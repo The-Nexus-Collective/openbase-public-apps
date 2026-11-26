@@ -92,6 +92,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
       e('div', { 'data-el': tag }, children as never)
   return {
     Avatar: () => null,
+    TINTS: ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'],
     Badge: box('badge'),
     Banner: box('banner'),
     Breadcrumbs: () => null,
@@ -103,7 +104,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Checkbox: () => null,
     Command: () => null,
     Toggle: ({ label, pressed, onChange }: any) => e('button', { onClick: () => onChange(!pressed) }, label),
-    Tree: () => null,
+    Tree: ({ label, items, onSelect }: any) => e('div', { 'data-tree': label }, ...(items ?? []).flatMap(function all(i: any): any[] { return [e('button', { key: i.id, 'data-tree-item': i.id, onClick: () => onSelect(i.id) }, i.label), ...(i.children ?? []).flatMap(all)] })),
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
@@ -150,16 +151,20 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     RichTextField: ({ value }: any) => e('textarea', { 'data-body': '1', value, readOnly: true }),
     Section: box('section'),
     SegmentedControl: () => null,
-    Select: () => null,
+    Select: ({ label, value, options, onChange }: any) => e('select', { 'data-field': label, value, onChange: (ev: any) => onChange(ev.target.value) }, ...options.map((o: any) => e('option', { key: o.value, value: o.value }, o.label))),
     Stack: box('stack'),
     TeamField: () => null,
     Text: box('text'),
     Tooltip: box('tooltip'),
-    TextField: () => null,
+    TextField: ({ label, value, onChange }: any) => e('input', { 'data-field': label, value, onChange: (ev: any) => onChange(ev.target.value) }),
     useNavigate: () => (to: string) => {
       h.navigations.push(to)
     },
     useShellContext: () => ({ formFactor: h.formFactor, locale: 'en' }),
+    usePath: () => '/pages/A',
+    Split: box('split'),
+    Pane: box('pane'),
+    Divider: () => null,
   }
 })
 
@@ -360,12 +365,13 @@ describe('the page screen with the editor', () => {
     await pressText(el, 'Comments')
     await until(() => expect(h.conversation?.messages).toHaveLength(3))
     expect(h.conversation.messages.map((m: any) => [m.id, m.menu.map((i: any) => i.id)])).toEqual([
-      ['c1', ['edit', 'delete']],
-      ['c2', ['delete']],
-      ['c3', []],
+      ['c1', ['unread', 'mute', 'copyLink', 'edit', 'delete']],
+      ['c2', ['unread', 'mute', 'copyLink', 'delete']],
+      ['c3', ['unread', 'mute', 'copyLink']],
     ])
     expect(h.conversation.composer).toBe(true)
-    h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)' })
+    expect(h.conversation.messages[0].menu.find((i: any) => i.id === 'copyLink').share.path).toBe('/pages/A?thread=c1')
+    h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)', attachments: [], mentions: [] })
     await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'Looks good @[Ana](person:p2)' }))
     unmount()
 
@@ -374,7 +380,7 @@ describe('the page screen with the editor', () => {
     const gone = await mount('A')
     await pressText(gone.el, 'Comments')
     await until(() => expect(h.conversation?.composer).toBe(false))
-    expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
+    expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['copyLink', 'delete'])
     gone.unmount()
   })
 
@@ -400,6 +406,91 @@ describe('the page screen with the editor', () => {
     expect(off.el.querySelector('[data-item="Linker"]')).toBeNull()
     expect(h.conversation).toBeNull()
     off.unmount()
+  })
+
+  it('puts reactions on selected words through the page and shows them in the editor', async () => {
+    const listed = h.handlers.comments!
+    h.handlers.comments = async (input) => ({ ...(await listed(input)), onWords: [{ id: 'w1', block: 'b1', quote: 'quick', offset: 4, endBlock: null, endQuote: null, span: null, reactions: [{ emoji: '👍', count: 2, mine: true, people: ['p1', 'p2'] }] }] })
+    h.handlers.reactToWords = async () => ({ id: 'w2', emoji: '🎉', on: true })
+    h.handlers.reactToComment = async () => ({ id: 'w1', emoji: '👍', on: false })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await until(() => expect(h.canvas.at(-1).props.wordReactions).toEqual([{ id: 'w1', block: 'b1', quote: { quote: 'quick', at: 4, endBlock: null, endQuote: null, span: null }, reactions: [{ emoji: '👍', count: 2, mine: true }] }]))
+    h.canvas.at(-1).onMessage({ type: 'reactWords', emoji: '🎉', block: 'b1', quote: 'fox', at: 10 })
+    await until(() => expect(h.calls.find((c) => c.name === 'reactToWords')?.input).toEqual({ page: 'A', block: 'b1', emoji: '🎉', quote: 'fox', offset: 10 }))
+    h.canvas.at(-1).onMessage({ type: 'react', comment: 'w1', emoji: '👍' })
+    await until(() => expect(h.calls.find((c) => c.name === 'reactToComment')?.input).toEqual({ id: 'w1', emoji: '👍' }))
+    unmount()
+  })
+
+  it('makes a page from the @ menu, under this one or a place picked, and mentions it where @ was typed', async () => {
+    h.handlers.createPage = async ({ title }) => ({ id: `new-${title}`, slug: title.toLowerCase().replace(/\s+/g, '-') })
+    h.handlers.tree = async () => ({ nodes: [{ id: 'S', slug: 's', title: 'Ops', parent: null, kind: 'space', private: false }, ...Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: 'S', kind: 'page', private: false }))] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k1', title: 'Gate rota', pick: false })
+    await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k1', mentions: [{ type: 'pageMention', slug: 'gate-rota', label: 'Gate rota' }] }))
+    expect(h.calls.find((c) => c.name === 'createPage')?.input).toEqual({ parent: 'A', title: 'Gate rota' })
+
+    h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k2', title: 'Night rota', pick: true })
+    await press(el, '[data-tree-item="B"]')
+    await pressText(el, 'Create')
+    await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k2', mentions: [{ type: 'pageMention', slug: 'night-rota', label: 'Night rota' }] }))
+    expect(h.calls.filter((c) => c.name === 'createPage').at(-1)?.input).toEqual({ parent: 'B', title: 'Night rota' })
+    unmount()
+  })
+
+  it('invites people from the @ menu to this page only, with a message as a comment, and mentions them', async () => {
+    const typed = (field: HTMLInputElement | HTMLSelectElement, value: string) => {
+      const proto = field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+      Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value)
+      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+    }
+    const field = (label: string) => until(() => {
+      const found = el.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${label}"]`)
+      if (!found) throw new Error(`no ${label}`)
+      return found
+    })
+    h.handlers.inviteToPage = async ({ email }) => ({ ...view(server.pages.A!).sharing, invited: { id: `id-${email}`, name: email.split('@')[0], guest: true } })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    expect(h.canvas.at(-1).props.mayShare).toBe(true)
+    h.canvas.at(-1).onMessage({ type: 'inviteMention', key: 'k3' })
+    const emails = await field('E-mail addresses')
+    typed(emails, 'ola@example.org, kari@example.org')
+    typed(el.querySelector<HTMLSelectElement>('[data-field="Access"]')!, 'comment')
+    typed(el.querySelector<HTMLInputElement>('[data-field="Message"]')!, 'Please check the rota')
+    const place = el.querySelector<HTMLSelectElement>('[data-field="Add to"]')!
+    typed(place, 'workspace')
+    await until(() => expect(el.textContent).toContain('OpenPages cannot add members to the workspace'))
+    typed(place, 'page')
+    await pressText(el, 'Invite')
+    await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k3', mentions: [{ type: 'personMention', id: 'id-ola@example.org', label: 'ola' }, { type: 'personMention', id: 'id-kari@example.org', label: 'kari' }] }))
+    expect(h.calls.filter((c) => c.name === 'inviteToPage').map((c) => c.input)).toEqual([
+      { page: 'A', email: 'ola@example.org', level: 'comment' },
+      { page: 'A', email: 'kari@example.org', level: 'comment' },
+    ])
+    expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: '@[ola](person:id-ola@example.org) @[kari](person:id-kari@example.org) Please check the rota' })
+    unmount()
+  })
+
+  it('switches the floating table of contents and the inline comments of a page in Appearance, and hands them to the editor', async () => {
+    h.handlers.pageView = async ({ id }: { id: string }) => ({ ...view(server.pages[id]!), page: { ...view(server.pages[id]!).page, floatingToc: false, inlineComments: true } })
+    h.handlers.setPageOptions = async () => ({})
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    expect(h.canvas.at(-1).props).toMatchObject({ floatingToc: false, inlineComments: true })
+    await press(el, '[data-menu="floatingToc"]')
+    await until(() => expect(h.calls.find((c) => c.name === 'setPageOptions')?.input).toEqual({ id: 'A', floatingToc: true }))
+    await press(el, '[data-menu="inlineComments"]')
+    await until(() => expect(h.calls.filter((c) => c.name === 'setPageOptions').at(-1)?.input).toEqual({ id: 'A', inlineComments: false }))
+    unmount()
+
+    h.handlers.pageView = async ({ id }: { id: string }) => ({ ...view(server.pages[id]!), page: { ...view(server.pages[id]!).page, floatingToc: true, inlineComments: false } })
+    const again = await mount('A')
+    await showing(again.el, 'a1')
+    await until(() => expect(h.canvas.at(-1).props).toMatchObject({ floatingToc: true, inlineComments: false }))
+    again.unmount()
   })
 
   it('shows a visitor holding a link the page as text, with where it sits and the pages inside it, and calls no action', async () => {

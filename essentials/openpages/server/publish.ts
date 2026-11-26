@@ -1,13 +1,15 @@
 import type { DatabaseProperty } from '../openbase.app'
 import { databaseById, previewText, queryView, viewsOf } from './database'
+import { publicLevel } from './property-access'
 import { canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
 import { isComputed } from './computed'
 import { readEnvelope } from './content'
 import { framedEmbeds } from '../shared/blocks/embeds'
 import { toMarkdown } from '../shared/blocks/markdown'
+import { bannerOf, siteRecord, type SiteBanner } from './site'
 
 export type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
-export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null }
+export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; banner: SiteBanner | null }
 export type PublishedListing = { page: string; slug: string; title: string; publisher: string; pages: number; indexed: boolean }
 
 const PUBLISH_MAX = 50
@@ -77,10 +79,10 @@ export function descriptionOf(markdown: string): string {
 }
 
 async function tableOf(ctx: Ctx, page: PageState, room: number): Promise<string> {
-  const { schema } = await databaseById(ctx, page.id)
+  const { schema, policies } = await databaseById(ctx, page.id)
   const [view] = await viewsOf(ctx, page.id)
   const shown = view?.shown.length ? view.shown.map((id) => schema.properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : schema.properties
-  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.type !== 'verification' && !isComputed(p))
+  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.type !== 'verification' && !isComputed(p) && publicLevel(policies, p) !== 'none')
   const q = await queryView(ctx, { database: page.id, ...(view ? { view: view.id } : {}) })
   if (!q.rows.length) return ''
   const names = new Map<string, string>()
@@ -502,7 +504,7 @@ export async function publishedView(ctx: Ctx, slug: string): Promise<PublishedVi
   if (!own) return null
   const inside = (await col.list({ where: { above: own.slug, live: true }, limit: PUBLISH_MAX })).map((r) => ({ slug: r.slug, title: r.title, icon: r.icon ?? null }))
   const [up] = own.above ? await col.list({ where: { slug: own.above, live: true }, limit: 1 }) : []
-  return { slug: own.slug, title: own.title, icon: own.icon ?? null, body: own.body ?? '', inside, above: up ? { slug: up.slug, title: up.title } : null }
+  return { slug: own.slug, title: own.title, icon: own.icon ?? null, body: own.body ?? '', inside, above: up ? { slug: up.slug, title: up.title } : null, banner: bannerOf(await siteRecord(ctx)) }
 }
 
 

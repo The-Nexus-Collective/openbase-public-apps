@@ -6,6 +6,7 @@ import { databaseById, ownedSlots, schemaOf } from './database'
 import { copyInto } from './look'
 import { insertNew, placeBefore, rowPosition, siblingsIn, writableParent } from './tree'
 import { saveAutomation } from './automations'
+import { levelsOf, policiesOf, writableOnly, type Levels } from './property-access'
 
 type CellRecord = RecordOf<typeof cells>
 
@@ -27,16 +28,16 @@ export async function copyForm(ctx: Ctx, from: string, to: { id: string; databas
   await ctx.db.collection('forms').insert({ view: to.id, database: to.database, title: form.title, description: form.description ?? '', questions: form.questions, audience, members: audience === 'workspace', open: form.open ?? true } as never)
 }
 
-async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: string, position: number, later: string[]): Promise<PageState> {
+async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: string, position: number, later: string[], levels: Levels): Promise<PageState> {
   const from = await pageById(ctx, cell.page)
   if (!from) throw notFound('Row')
   const owned = ownedSlots(schema)
-  const slots = Object.fromEntries(Object.entries(cell).filter(([k, v]) => owned.has(k) && !RELATION.test(k) && v !== null && v !== undefined))
+  const slots = writableOnly(levels, schema, Object.fromEntries(Object.entries(cell).filter(([k, v]) => owned.has(k) && !RELATION.test(k) && v !== null && v !== undefined)))
   const row = await insertNew(ctx, cell.title, { parent: to, kind: 'row', position })
   await ctx.db.collection('cells').insert({ page: row.id, database: to, title: cell.title, icon: cell.icon ?? null, status: 'active', position, ...(cell.template ? { template: true } : {}), ...slots } as never)
   if (cell.template) await ctx.db.collection('pages').update(row.id, { template: true })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: cell.page }, limit: 1 })
-  const links = rel ? Object.fromEntries(Object.entries(rel).filter(([k, v]) => RELATION.test(k) && owned.has(k) && !later.includes(k) && Array.isArray(v) && v.length)) : {}
+  const links = rel ? writableOnly(levels, schema, Object.fromEntries(Object.entries(rel).filter(([k, v]) => RELATION.test(k) && owned.has(k) && !later.includes(k) && Array.isArray(v) && v.length))) : {}
   if (Object.keys(links).length) await ctx.db.collection('relationCells').insert({ page: row.id, database: to, ...links } as never)
   const kept = new Set(schema.properties.map((p) => p.id))
   for (const f of await ctx.db.collection('cellFiles').list({ where: { page: cell.page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100 })) {
@@ -66,20 +67,20 @@ export async function duplicateRows(ctx: Ctx, input: { rows: string[] }): Promis
     const row = await pageById(ctx, id)
     if (!row || row.kind !== 'row' || !row.parent) throw notFound('Row')
     if (row.status !== 'active') throw refused('page_archived', 'A deleted row is not copied')
-    const { page: db, schema } = await databaseById(ctx, row.parent)
+    const { page: db, schema, policies } = await databaseById(ctx, row.parent)
     if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
     if (!(await canWrite(ctx, db.id))) throw forbidden('You may not add rows to this database')
     requireUnlocked(db)
     const cell = await cellOfRow(ctx, row)
     const [next] = await ctx.db.collection('pages').list({ where: { parent: db.id, kind: 'row', status: 'active', position: { gt: cell.position ?? 0 } }, orderBy: { field: 'position', direction: 'asc' }, limit: 1 })
     const position = await rowPosition(ctx, db.id, next?.id ?? null)
-    made.push((await copyRow(ctx, cell, schema, db.id, position, [])).id)
+    made.push((await copyRow(ctx, cell, schema, db.id, position, [], await levelsOf(ctx, policies))).id)
   }
   return { ids: made }
 }
 
 export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: string; rows: boolean; views: boolean; automations: boolean; templates: boolean }): Promise<{ id: string; copying: boolean }> {
-  const { page, schema } = await databaseById(ctx, input.id)
+  const { page, schema, policies } = await databaseById(ctx, input.id)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted database is not copied')
   if (!page.parent) throw refused('no_place', 'This database sits in no page; move it into one first')
   await writableParent(ctx, page.parent)
@@ -88,7 +89,7 @@ export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: st
   const position = await placeBefore(ctx, siblings, next?.id ?? null)
   const made = await insertNew(ctx, input.title, { parent: page.parent, kind: 'database', schema: { properties: [] } })
   const own = schema.properties.map((p) => (p.type === 'relation' && p.relation === page.id ? { ...p, relation: made.id } : p))
-  await ctx.db.collection('pages').update(made.id, { position, schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}), ...(schema.pageLayout ? { pageLayout: schema.pageLayout } : {}) } })
+  await ctx.db.collection('pages').update(made.id, { position, ...(Object.keys(policies).length ? { fieldAccess: policies } : {}), schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}), ...(schema.pageLayout ? { pageLayout: schema.pageLayout } : {}) } })
   await copyInto(ctx, page, (await pageById(ctx, made.id)) ?? made)
   const shown = input.views ? await ctx.db.collection('views').list({ where: { database: page.id, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 }) : []
   for (const v of shown) {
@@ -122,13 +123,15 @@ async function copyRows(ctx: Ctx, work: Duplicating, step: Step): Promise<boolea
   if (!source) return true
   const schema = schemaOf(source)
   const later = selfSlots(schema, work.from)
+  const into = await ctx.db.collection('pages').get(work.to)
+  const levels = await levelsOf(ctx, policiesOf(into?.fieldAccess))
   const which = work.rows && work.templates ? {} : work.rows ? { template: null } : { template: true }
   for (let offset = 0; ; offset += ROWS_PAGE) {
     const batch = await ctx.db.collection('cells').list({ where: { database: work.from, status: 'active', ...which } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit: ROWS_PAGE, offset })
     const copied = await copiesOf(ctx, work.to, batch.map((c) => c.page))
     for (const cell of batch) {
       if (copied.has(cell.page)) continue
-      const row = await copyRow(ctx, cell, schema, work.to, cell.position ?? 0, later)
+      const row = await copyRow(ctx, cell, schema, work.to, cell.position ?? 0, later, levels)
       await ctx.db.collection('rowCopies').insert({ database: work.to, from: cell.page, to: row.id })
       if (cell.page === schema.defaultTemplate) {
         const target = await ctx.db.collection('pages').get(work.to)

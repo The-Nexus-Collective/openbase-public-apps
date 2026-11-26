@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dateLabel, datesFor } from '../src/canvas/dates'
+import { dateMention } from '../shared/blocks/dates'
+import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
+import type { Block } from '../shared/blocks/types'
+import { addDays, dateLabel, datesFor, dateShown, rangeShown } from '../src/canvas/dates'
 import { dueAt } from '../server/reminders'
 
 const words = { today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday' }
@@ -33,5 +36,34 @@ describe('dates mentioned on a page', () => {
     expect(new Date(dueAt({ date: '2027-03-01', time: '08:00', remind: 'on' })!).toISOString()).toBe('2027-03-01T08:00:00.000Z')
     expect(dueAt({ date: '2027-03-01' })).toBeNull()
     expect(dueAt({ date: '2027-03-01', remind: 'on', zone: 'Not/AZone' })).toBeNull()
+  })
+
+  it('writes a date in the format chosen for it, and a range from its start to its end', () => {
+    expect(dateShown('2026-12-24', '', 'full', today, 'en', words)).toBe('December 24, 2026')
+    expect(dateShown('2026-12-24', '', 'short', today, 'en', words)).toBe('Dec 24, 2026')
+    expect(dateShown('2026-12-04', '', 'mdy', today, 'en', words)).toBe('12/04/2026')
+    expect(dateShown('2026-12-04', '', 'dmy', today, 'en', words)).toBe('04/12/2026')
+    expect(dateShown('2026-12-04', '15:00', 'ymd', today, 'en', words)).toBe('2026/12/04 15:00')
+    expect(dateShown(addDays(today, 3), '', 'relative', today, 'en', words)).toBe('in 3 days')
+    expect(dateShown(addDays(today, -1), '', 'relative', today, 'en', words)).toBe('Yesterday')
+    expect(dateShown('2026-12-24', '', '', today, 'en', words)).toBe('Dec 24')
+    expect(dateShown('2026-12-24', '', 'full', today, 'de', words)).toBe('24. Dezember 2026')
+    expect(rangeShown({ date: '2026-12-24', time: '', end: '2026-12-27', format: 'dmy' }, today, 'en', words)).toBe('24/12/2026 → 27/12/2026')
+    expect(rangeShown({ date: today, time: '09:00', end: '', format: '' }, today, 'en', words)).toBe('Today 09:00')
+  })
+
+  it('keeps an end after the start and a known format, and writes a range as text that reads back', () => {
+    expect(dateMention({ date: '2026-12-24', end: '2026-12-27', format: 'relative', id: 'm1' })).toEqual({ type: 'dateMention', props: { date: '2026-12-24', end: '2026-12-27', format: 'relative', id: 'm1' } })
+    expect(dateMention({ date: '2026-12-24', end: '2026-12-20', format: 'weekday' })).toEqual({ type: 'dateMention', props: { date: '2026-12-24' } })
+    const blocks = [{ id: 'b1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Fair ', styles: {} }, { type: 'dateMention', props: { date: '2026-12-24', time: '10:00', end: '2026-12-27' } }], children: [] }] as unknown as Block[]
+    const text = toMarkdown(blocks).trim()
+    expect(text).toBe('Fair @2026-12-24 10:00 → 2026-12-27')
+    expect(fromMarkdown(text).blocks[0]!.content).toEqual([{ type: 'text', text: 'Fair ', styles: {} }, { type: 'dateMention', props: { date: '2026-12-24', time: '10:00', end: '2026-12-27' } }])
+  })
+
+  it('reminds one, two or seven days before, at the same time', () => {
+    expect(new Date(dueAt({ date: '2027-03-10', remind: 'before2', zone: 'UTC' })!).toISOString()).toBe('2027-03-08T09:00:00.000Z')
+    expect(new Date(dueAt({ date: '2027-03-10', time: '14:30', remind: 'before7', zone: 'Europe/Oslo' })!).toISOString()).toBe('2027-03-03T13:30:00.000Z')
+    expect(dueAt({ date: '2027-03-10', remind: 'before3' })).toBeNull()
   })
 })

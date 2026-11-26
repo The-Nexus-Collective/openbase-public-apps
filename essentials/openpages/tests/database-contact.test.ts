@@ -33,6 +33,29 @@ describe('email and phone properties', () => {
   })
 })
 
+describe('place properties', () => {
+  it('keep an address with optional coordinates in a text slot, refuse coordinates off the globe, and filter like text', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Shops' })).id
+    const place = await employee.action<Property>('addProperty', { database: db, name: 'Place', type: 'place' })
+    expect(place.slot).toMatch(/^text\d+$/)
+
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery' })).id
+    const other = (await employee.action<Made>('addRow', { database: db, title: 'Market stall' })).id
+    await employee.action('setCell', { row, property: place.id, value: { address: 'Karl Johans gate 1, Oslo', lat: 59.9139, lng: 10.7522 } })
+    await employee.action('setCell', { row: other, property: place.id, value: 'Rynek 1, Kraków' })
+    await expect(employee.action('setCell', { row: other, property: place.id, value: 'Pole (95, 10)' })).rejects.toMatchObject({ status: 422 })
+
+    const rows = (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows
+    expect(rows.find((r) => r.id === row)!.values[place.id]).toBe('Karl Johans gate 1, Oslo (59.91390, 10.75220)')
+    expect(rows.find((r) => r.id === other)!.values[place.id]).toBe('Rynek 1, Kraków')
+
+    const [view] = (await employee.action<{ views: { id: string }[] }>('queryView', { database: db })).views
+    await employee.action('updateView', { view: view!.id, filters: [{ property: place.id, op: 'contains', value: 'Oslo' }] })
+    expect((await employee.action<{ rows: Row[] }>('queryView', { database: db, view: view!.id })).rows.map((r) => r.id)).toEqual([row])
+  })
+})
+
 describe('changing a property type', () => {
   it('turns text, email and phone into each other with their values, and refuses types that do not convert', async () => {
     const { own } = await employee.action<{ own: string }>('enter', {})

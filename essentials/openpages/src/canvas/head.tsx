@@ -1,6 +1,7 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
-import { EmojiGrid, useDismiss } from './blocks'
+import { useDismiss } from './blocks'
+import { CoverPicker, coverPicture, IconPicker, randomCover, randomEmoji, useCoverDrag, type CustomEmoji } from './pickers'
 import { useWords } from './words'
 
 export type Head = {
@@ -8,6 +9,8 @@ export type Head = {
   icon: string | null
   iconImage: string | null
   cover: string | null
+  coverY?: number | null
+  emoji?: CustomEmoji[]
   mayChange: boolean
   fresh?: boolean
 }
@@ -18,6 +21,9 @@ export type HeadMessage =
   | { type: 'iconFile'; file: FileRef }
   | { type: 'coverFile'; file: FileRef }
   | { type: 'removeCover' }
+  | { type: 'coverY'; y: number }
+  | { type: 'coverLink'; url: string }
+  | { type: 'manageEmoji' }
 
 type Props = {
   head: Head
@@ -55,6 +61,34 @@ function useFileUrl(id: string | null, files: FileRef[], readFile: Props['readFi
     }
   }, [file?.id])
   return url
+}
+
+function useFileUrls(ids: string[], files: FileRef[], readFile: Props['readFile']): Record<string, string> {
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const key = ids.join()
+  useEffect(() => {
+    let live = true
+    const made: string[] = []
+    void Promise.all(
+      ids.map(async (id) => {
+        const file = files.find((f) => f.id === id)
+        if (!file) return null
+        const url = URL.createObjectURL(await readFile(file))
+        made.push(url)
+        return [id, url] as const
+      }),
+    ).then(
+      (pairs) => {
+        if (live) setUrls(Object.fromEntries(pairs.filter((p): p is readonly [string, string] => p !== null)))
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+      for (const url of made) URL.revokeObjectURL(url)
+    }
+  }, [key])
+  return urls
 }
 
 function Title({ head, emit, onEnter }: Pick<Props, 'head' | 'emit' | 'onEnter'>) {
@@ -137,52 +171,84 @@ export function PageHead({ head, files, readFile, saveFile, emit, onEnter }: Pro
   const cover = useFileUrl(head.cover, files, readFile)
   const iconImage = useFileUrl(head.iconImage, files, readFile)
   const [picking, setPicking] = useState(false)
+  const [covering, setCovering] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const iconRef = useDismiss(picking, () => setPicking(false))
+  const coverRef = useDismiss(covering, () => setCovering(false))
   const coverInput = useRef<HTMLInputElement>(null)
   const iconInput = useRef<HTMLInputElement>(null)
   const hasIcon = Boolean(head.icon || head.iconImage)
+  const custom = head.emoji ?? []
+  const customUrls = useFileUrls(picking ? custom.map((e) => e.file) : [], files, readFile)
+  const position = useCoverDrag(head.coverY ?? 50, (y) => emit({ type: 'coverY', y }))
 
-  const upload = async (event: ChangeEvent<HTMLInputElement>, as: 'coverFile' | 'iconFile') => {
-    const picked = event.target.files?.[0]
-    event.target.value = ''
-    if (!picked) return
+  const saved = async (blob: Blob, name: string, as: 'coverFile' | 'iconFile') => {
     setBusy(true)
     try {
-      const file = await saveFile(picked, picked.name)
+      const file = await saveFile(blob, name)
       emit({ type: as, file })
     } finally {
       setBusy(false)
       setPicking(false)
+      setCovering(false)
     }
+  }
+
+  const upload = async (event: ChangeEvent<HTMLInputElement>, as: 'coverFile' | 'iconFile') => {
+    const picked = event.target.files?.[0]
+    event.target.value = ''
+    if (picked) await saved(picked, picked.name, as)
+  }
+
+  const fillCover = (fill: string | [string, string]) => void coverPicture(fill).then((blob) => saved(blob, 'cover.png', 'coverFile'), () => {})
+
+  const customIcon = (e: CustomEmoji) => {
+    const file = files.find((f) => f.id === e.file)
+    if (!file) return
+    void readFile(file).then((blob) => saved(blob, `${e.name}.png`, 'iconFile'), () => {})
   }
 
   const iconChoice = picking ? (
     <div className="popover">
-      <EmojiGrid
-        onPick={(icon) => {
+      <IconPicker
+        hasIcon={hasIcon}
+        busy={busy}
+        custom={custom}
+        customUrls={customUrls}
+        onEmoji={(icon) => {
           emit({ type: 'icon', icon })
           setPicking(false)
         }}
-        extra={
-          <div className="emoji-actions">
-            <button type="button" className="head-button" onClick={() => iconInput.current?.click()} disabled={busy}>
-              {words.uploadPicture}
-            </button>
-            {hasIcon ? (
-              <button
-                type="button"
-                className="head-button"
-                onClick={() => {
-                  emit({ type: 'icon', icon: '' })
-                  setPicking(false)
-                }}
-              >
-                {words.removeIcon}
-              </button>
-            ) : null}
-          </div>
-        }
+        onCustom={customIcon}
+        onIcon={(blob, name) => void saved(blob, name, 'iconFile')}
+        onUpload={() => iconInput.current?.click()}
+        onRemove={() => {
+          emit({ type: 'icon', icon: '' })
+          setPicking(false)
+        }}
+        onManageEmoji={() => {
+          setPicking(false)
+          emit({ type: 'manageEmoji' })
+        }}
+      />
+    </div>
+  ) : null
+
+  const coverChoice = covering ? (
+    <div className="popover cover-popover">
+      <CoverPicker
+        busy={busy}
+        onFill={fillCover}
+        onUpload={() => coverInput.current?.click()}
+        onLink={(url) => {
+          setCovering(false)
+          emit({ type: 'coverLink', url })
+        }}
+        onRemove={() => {
+          setCovering(false)
+          emit({ type: 'removeCover' })
+        }}
       />
     </div>
   ) : null
@@ -190,18 +256,41 @@ export function PageHead({ head, files, readFile, saveFile, emit, onEnter }: Pro
   return (
     <header className={`page-head${cover ? ' with-cover' : ''}${hasIcon ? ' with-icon' : ''}`}>
       {cover ? (
-        <div className="page-cover">
-          <img src={cover} alt="" />
+        <div className="page-cover-wrap" ref={coverRef}>
+        <div className={`page-cover${moving ? ' moving' : ''}`}>
+          <img src={cover} alt="" draggable={false} style={{ objectPosition: `50% ${moving ? position.y : (head.coverY ?? 50)}%` }} {...(moving ? position.handlers : {})} />
+          {moving ? <p className="cover-hint">{words.dragToReposition}</p> : null}
           {head.mayChange ? (
-            <div className="cover-actions">
-              <button type="button" className="head-button" disabled={busy} onClick={() => coverInput.current?.click()}>
-                {words.changeCover}
-              </button>
-              <button type="button" className="head-button" onClick={() => emit({ type: 'removeCover' })}>
-                {words.removeCover}
-              </button>
+            <div className={`cover-actions${moving || covering ? ' shown' : ''}`}>
+              {moving ? (
+                <>
+                  <button type="button" className="head-button" onClick={() => {
+                    position.save()
+                    setMoving(false)
+                  }}>
+                    {words.savePosition}
+                  </button>
+                  <button type="button" className="head-button" onClick={() => {
+                    position.setY(head.coverY ?? 50)
+                    setMoving(false)
+                  }}>
+                    {words.cancelPosition}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="head-button" disabled={busy} onClick={() => setCovering((open) => !open)}>
+                    {words.changeCover}
+                  </button>
+                  <button type="button" className="head-button" onClick={() => setMoving(true)}>
+                    {words.reposition}
+                  </button>
+                </>
+              )}
             </div>
           ) : null}
+        </div>
+          {coverChoice}
         </div>
       ) : null}
       <div className="page-head-body">
@@ -214,18 +303,17 @@ export function PageHead({ head, files, readFile, saveFile, emit, onEnter }: Pro
           </div>
         ) : null}
         {head.mayChange ? (
-          <div className="head-actions" ref={hasIcon ? undefined : iconRef}>
+          <div className="head-actions">
             {hasIcon ? null : (
-              <button type="button" className="head-button" onClick={() => setPicking((open) => !open)}>
+              <button type="button" className="head-button" onClick={() => emit({ type: 'icon', icon: randomEmoji() })}>
                 {words.addIcon}
               </button>
             )}
             {cover ? null : (
-              <button type="button" className="head-button" disabled={busy} onClick={() => coverInput.current?.click()}>
+              <button type="button" className="head-button" disabled={busy} onClick={() => fillCover(randomCover())}>
                 {words.addCover}
               </button>
             )}
-            {hasIcon ? null : iconChoice}
           </div>
         ) : null}
         <Title head={head} emit={emit} onEnter={onEnter} />

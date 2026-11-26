@@ -1,5 +1,6 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { AboutPage } from './pages/about'
+import { EmojiSettings } from './pages/emoji-settings'
 import { FormPage } from './pages/form'
 import { DeletedPage, HomePage } from './pages/home'
 import { NewPage } from './pages/new-page'
@@ -27,6 +28,7 @@ mountApp({
     '/rows/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: RowOpening, nav: false },
     '/updates': { title: 'Updates', titles: titles('updates'), icon: 'bell', component: UpdatesPage, visitors: false, nav: false },
     '/deleted': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
+    '/emoji': { title: 'Custom emoji', titles: titles('customEmoji'), icon: 'emoji', component: EmojiSettings, visitors: false, nav: false },
     '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage, visitors: false },
   },
   navigation: useNavigation,

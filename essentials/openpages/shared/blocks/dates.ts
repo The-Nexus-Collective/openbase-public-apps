@@ -3,8 +3,9 @@ import type { DateMention, StyledText, Styles } from './types'
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
-const WRITTEN = /(?<![\p{L}\p{N}_@/.:-])@(\d{4}-\d{2}-\d{2})(?: ((?:[01]\d|2[0-3]):[0-5]\d))?(?![\p{L}\p{N}_:-])/gu
-export const REMINDS = ['on', 'before'] as const
+const WRITTEN = /(?<![\p{L}\p{N}_@/.:-])@(\d{4}-\d{2}-\d{2})(?: ((?:[01]\d|2[0-3]):[0-5]\d))?(?: → (\d{4}-\d{2}-\d{2}))?(?![\p{L}\p{N}_:-])/gu
+export const REMINDS = ['on', 'before', 'before2', 'before7'] as const
+export const DATE_FORMATS = ['full', 'short', 'mdy', 'dmy', 'ymd', 'relative'] as const
 
 export function isDay(date: string): boolean {
   const m = DAY.exec(date)
@@ -19,10 +20,15 @@ export function dateMention(props: Record<string, unknown>): DateMention | null 
   if (!isDay(date)) return null
   const time = said('time')
   const id = said('id')
-  return { type: 'dateMention', props: { date, ...(isTime(time) ? { time } : {}), ...(KEY.test(id) ? { id } : {}) } }
+  const end = said('end')
+  const format = said('format')
+  return {
+    type: 'dateMention',
+    props: { date, ...(isTime(time) ? { time } : {}), ...(KEY.test(id) ? { id } : {}), ...(isDay(end) && end > date ? { end } : {}), ...((DATE_FORMATS as readonly string[]).includes(format) ? { format } : {}) },
+  }
 }
 
-export const dateText = (props: DateMention['props']) => `@${props.date}${props.time ? ` ${props.time}` : ''}`
+export const dateText = (props: DateMention['props']) => `@${props.date}${props.time ? ` ${props.time}` : ''}${props.end ? ` → ${props.end}` : ''}`
 
 export function datesIn(text: string, styles: Styles): (StyledText | DateMention)[] {
   if (styles.code || !text.includes('@')) return [{ type: 'text', text, styles }]
@@ -31,7 +37,7 @@ export function datesIn(text: string, styles: Styles): (StyledText | DateMention
   for (const m of text.matchAll(WRITTEN)) {
     if (!isDay(m[1]!)) continue
     if (m.index > at) out.push({ type: 'text', text: text.slice(at, m.index), styles })
-    out.push({ type: 'dateMention', props: { date: m[1]!, ...(m[2] ? { time: m[2] } : {}) } })
+    out.push({ type: 'dateMention', props: { date: m[1]!, ...(m[2] ? { time: m[2] } : {}), ...(m[3] && isDay(m[3]) && m[3] > m[1]! ? { end: m[3] } : {}) } })
     at = m.index + m[0].length
   }
   if (at < text.length) out.push({ type: 'text', text: text.slice(at), styles })

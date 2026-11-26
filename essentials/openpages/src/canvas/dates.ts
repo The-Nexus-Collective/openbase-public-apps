@@ -29,6 +29,30 @@ export function dateLabel(date: string, time: string, today: string, locale: str
   return time ? `${day} ${time}` : day
 }
 
+const NUMERIC: Record<string, [string, string, string]> = { mdy: ['m', 'd', 'y'], dmy: ['d', 'm', 'y'], ymd: ['y', 'm', 'd'] }
+
+export function dateShown(date: string, time: string, format: string, today: string, locale: string, words: { today: string; tomorrow: string; yesterday: string }): string {
+  const order = NUMERIC[format]
+  const at = utc(date)
+  const apart = between(today, date)
+  const day = order
+    ? order.map((part) => ({ y: date.slice(0, 4), m: date.slice(5, 7), d: date.slice(8, 10) })[part]).join('/')
+    : format === 'full'
+      ? new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(at)
+      : format === 'short'
+        ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at)
+        : format === 'relative' && Math.abs(apart) > 1
+          ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(apart, 'day')
+          : null
+  if (day === null) return dateLabel(date, time, today, locale, words)
+  return time ? `${day} ${time}` : day
+}
+
+export function rangeShown(props: { date: string; time: string; end: string; format: string }, today: string, locale: string, words: { today: string; tomorrow: string; yesterday: string }): string {
+  const start = dateShown(props.date, props.time, props.format, today, locale, words)
+  return props.end ? `${start} → ${dateShown(props.end, '', props.format, today, locale, words)}` : start
+}
+
 function weekdays(locale: string): string[][] {
   const sunday = utc('2026-11-01')
   return Array.from({ length: 7 }, (_, i) => {

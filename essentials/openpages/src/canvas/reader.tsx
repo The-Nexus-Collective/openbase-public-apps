@@ -1,6 +1,7 @@
 import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
 import './editor.css'
+import './suggest-tabs.css'
 import { de, en, no, pl } from '@blocknote/core/locales'
 import { BlockNoteView } from '@blocknote/mantine'
 import { useCreateBlockNote } from '@blocknote/react'
@@ -15,7 +16,7 @@ import { knownBlocks } from './newer'
 import { schema } from './schema'
 import { WordsContext, wordsFor } from './words'
 
-export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono'; focus?: { block: string; at: number } | null }
+export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono'; focus?: { block: string; at: number } | null; outlined?: string[] }
 export type ReaderMessage = { type: 'open'; slug: string }
 
 type Props = CanvasComponentProps<ReaderProps, ReaderMessage>
@@ -64,6 +65,16 @@ function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { b
   })
   const frame = useRef<HTMLDivElement>(null)
   useBlockFocus(frame, props?.focus ?? null)
+  const outlined = (props?.outlined ?? []).join()
+  useEffect(() => {
+    const root = frame.current
+    if (!root) return
+    const ids = outlined ? outlined.split(',') : []
+    for (const id of ids) root.querySelector(`[data-id="${CSS.escape(id)}"]`)?.classList.add('block-outlined')
+    return () => {
+      for (const el of root.querySelectorAll('.block-outlined')) el.classList.remove('block-outlined')
+    }
+  }, [outlined])
   const follow = (event: MouseEvent<HTMLDivElement>) => {
     const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
     if (slug) emit({ type: 'open', slug })

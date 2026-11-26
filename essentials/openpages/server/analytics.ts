@@ -1,4 +1,4 @@
-import { forbidden, isConflict, refused, requireChange, type Ctx, type PageState } from './engine'
+import { editorOf, forbidden, isConflict, refused, requireChange, type Ctx, type PageState } from './engine'
 
 export const ANALYTICS_SPANS = [30, 90] as const
 export type Span = (typeof ANALYTICS_SPANS)[number]
@@ -9,6 +9,8 @@ const ROWS_PAGE = 500
 const ROWS_MAX = 20_000
 const PRUNED = 50
 const VIEWERS_SHOWN = 50
+const EDITORS_SHOWN = 10
+const EDITS_READ = 200
 
 export type ViewRow = { person: string; day: string; at: string }
 export type Viewer = { person: string; at: string; days: number }
@@ -18,9 +20,12 @@ export type Analytics = {
   views: number
   viewers: number
   people: Viewer[]
-  history: { page: boolean; workspace: boolean; admin: boolean }
+  history: { page: boolean; workspace: boolean; admin: boolean; mine: boolean }
+  hidden: number
+  editors: Editors
   truncated: boolean
 }
+export type Editors = { createdBy: string | null; createdAt: string | null; recent: { person: string; at: string }[] }
 
 export const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 const startOf = (day: string) => Date.parse(`${day}T00:00:00.000Z`)
@@ -53,7 +58,45 @@ export async function recordView(ctx: Ctx, page: PageState, now = Date.now()): P
   for (const row of old) await col.delete(row.id)
 }
 
-export function summarize(rows: ViewRow[], span: Span, now: number, shown: boolean): Pick<Analytics, 'days' | 'views' | 'viewers' | 'people'> {
+export async function hiddenViewers(ctx: Ctx, people: string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (let i = 0; i < people.length; i += ROWS_PAGE) {
+    const rows = await ctx.db.collection('viewerSettings').list({ where: { person: { in: people.slice(i, i + ROWS_PAGE) }, hidden: true } as never, limit: ROWS_PAGE })
+    for (const r of rows) out.add(r.person as string)
+  }
+  return out
+}
+
+export async function myViewHistory(ctx: Ctx): Promise<{ shown: boolean }> {
+  const [mine] = await ctx.db.collection('viewerSettings').list({ where: { person: ctx.user.id }, limit: 1 })
+  return { shown: mine?.hidden !== true }
+}
+
+export async function setMyViewHistory(ctx: Ctx, shown: boolean): Promise<{ shown: boolean }> {
+  const by = editorOf(ctx)
+  if (!by) throw forbidden('Only a person chooses whether their views are shown')
+  const col = ctx.db.collection('viewerSettings')
+  const [mine] = await col.list({ where: { person: by }, limit: 1 })
+  if (mine) await col.update(mine.id, { hidden: !shown })
+  else {
+    await col.insert({ person: by, hidden: !shown }).catch(async (err: unknown) => {
+      if (!isConflict(err)) throw err
+      const [raced] = await col.list({ where: { person: by }, limit: 1 })
+      if (raced) await col.update(raced.id, { hidden: !shown })
+    })
+  }
+  return { shown }
+}
+
+export async function editorsOf(ctx: Ctx, page: string): Promise<Editors> {
+  const record = await ctx.db.collection('pages').get(page)
+  const rows = await ctx.db.collection('edits').list({ where: { page }, orderBy: { field: 'at', direction: 'desc' }, limit: EDITS_READ })
+  const seen = new Map<string, string>()
+  for (const r of rows) if (r.by && !seen.has(r.by)) seen.set(r.by, r.at)
+  return { createdBy: record?.createdBy ?? null, createdAt: record?.createdAt ?? null, recent: [...seen].slice(0, EDITORS_SHOWN).map(([person, at]) => ({ person, at })) }
+}
+
+export function summarize(rows: ViewRow[], span: Span, now: number, shown: boolean, hidden: ReadonlySet<string> = new Set()): Pick<Analytics, 'days' | 'views' | 'viewers' | 'people' | 'hidden'> {
   const today = startOf(dayOf(now))
   const days = Array.from({ length: span }, (_, i) => ({ day: dayOf(today - (span - 1 - i) * DAY_MS), viewers: 0 }))
   const index = new Map(days.map((d, i) => [d.day, i]))
@@ -68,8 +111,8 @@ export function summarize(rows: ViewRow[], span: Span, now: number, shown: boole
     if (!seen) people.set(row.person, { person: row.person, at: row.at, days: 1 })
     else people.set(row.person, { person: row.person, at: seen.at > row.at ? seen.at : row.at, days: seen.days + 1 })
   }
-  const listed = [...people.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-  return { days, views, viewers: people.size, people: shown ? listed.slice(0, VIEWERS_SHOWN) : [] }
+  const listed = [...people.values()].filter((p) => !hidden.has(p.person)).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  return { days, views, viewers: people.size, people: shown ? listed.slice(0, VIEWERS_SHOWN) : [], hidden: shown ? people.size - listed.length : 0 }
 }
 
 export async function pageAnalytics(ctx: Ctx, page: PageState, span: Span, now = Date.now()): Promise<Analytics> {
@@ -86,8 +129,8 @@ export async function pageAnalytics(ctx: Ctx, page: PageState, span: Span, now =
       break
     }
   }
-  const [workspace, own, me] = await Promise.all([workspaceHistory(ctx), pageHistory(ctx, page.id), ctx.access.me()])
-  return { span, ...summarize(rows, span, now, workspace && own), history: { page: own, workspace, admin: me.isAdmin }, truncated }
+  const [workspace, own, me, mine, hidden, editors] = await Promise.all([workspaceHistory(ctx), pageHistory(ctx, page.id), ctx.access.me(), myViewHistory(ctx), hiddenViewers(ctx, [...new Set(rows.map((r) => r.person))]), editorsOf(ctx, page.id)])
+  return { span, ...summarize(rows, span, now, workspace && own, hidden), history: { page: own, workspace, admin: me.isAdmin, mine: mine.shown }, editors, truncated }
 }
 
 export async function setViewHistory(ctx: Ctx, page: PageState, on: boolean): Promise<{ page: string; on: boolean }> {

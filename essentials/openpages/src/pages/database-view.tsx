@@ -37,6 +37,7 @@ import {
   type SelectOption,
   type TableColumn,
   type TableRow,
+  type Tint,
   type PageView,
   type TimelineRow,
   type TimelineScale,
@@ -44,16 +45,18 @@ import {
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
-import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
+import type { AutomationsResult, QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
-import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, toneOf, viewGroups, type DisplayPatch } from './view-display'
+import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
-import { DuplicateDatabase, PeekToolbar, RowSelection } from './database-rows'
+import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
+import { ButtonExtras, extrasDraft, extrasSpec, usePressFlow, type ExtrasDraft, type PressExtra } from './button-steps'
 import { arranged, PageLayoutDialog } from './page-layout'
 import { ColorRulesDialog } from './view-colors'
+import { ACCESS_TYPES, PropertyAccessDialog } from './property-access'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -68,7 +71,7 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'files', 'uniqueId', 'button', 'verification', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person', 'relation', 'files', 'uniqueId', 'button', 'verification', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const FILES_MAX = 10
 const ME = '@me'
 const TODAY = '@today'
@@ -80,7 +83,7 @@ const verifiedText = (t: Strings, v: unknown): string | null => {
 }
 const VERIFY_FOR: { id: string; days: number | null }[] = [{ id: 'verify:7', days: 7 }, { id: 'verify:30', days: 30 }, { id: 'verify:90', days: 90 }, { id: 'verify:365', days: 365 }, { id: 'verify:0', days: null }]
 type Pressed = { url: string | null; page: string | null }
-type ButtonDraft = { set: { property: string; value: string }[]; open: 'none' | 'url' | 'page'; url: string; page: string }
+type ButtonDraft = { set: { property: string; value: string }[]; open: 'none' | 'url' | 'page'; url: string; page: string; automation: string; extra: ExtrasDraft }
 const settable = (p: DatabaseProperty) => !computed(p) && !['relation', 'files', 'uniqueId', 'button', 'verification'].includes(p.type)
 
 function buttonValue(p: DatabaseProperty, raw: string): unknown {
@@ -105,7 +108,7 @@ function buttonSpec(draft: ButtonDraft, properties: DatabaseProperty[]): Record<
     const p = properties.find((x) => x.id === s.property)
     return p ? [[p.id, buttonValue(p, s.value)]] : []
   }))
-  return { ...(Object.keys(set).length ? { set } : {}), ...(draft.open === 'url' && draft.url.trim() ? { url: draft.url.trim() } : {}), ...(draft.open === 'page' && draft.page ? { page: draft.page } : {}) }
+  return { ...(Object.keys(set).length ? { set } : {}), ...extrasSpec(draft.extra), ...(draft.open === 'url' && draft.url.trim() ? { url: draft.url.trim() } : {}), ...(draft.open === 'page' && draft.page ? { page: draft.page } : {}), ...(draft.automation ? { automation: draft.automation } : {}) }
 }
 
 function buttonDraft(p: DatabaseProperty | undefined): ButtonDraft {
@@ -115,6 +118,8 @@ function buttonDraft(p: DatabaseProperty | undefined): ButtonDraft {
     open: spec?.url ? 'url' : spec?.page ? 'page' : 'none',
     url: spec?.url ?? '',
     page: spec?.page ?? '',
+    automation: spec?.automation ?? '',
+    extra: extrasDraft(spec),
   }
 }
 type CellFile = { id: string; file: FileRef }
@@ -214,7 +219,7 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const shown: TableColumn =
     p.type === 'number' ? { ...base, type: 'number', align: 'end' } : p.type === 'person' ? { ...base, type: 'people' } : p.type === 'checkbox' ? { ...base, type: 'checkbox' } : p.type === 'url' ? { ...base, type: 'url' } : p.type === 'email' ? { ...base, type: 'email' } : p.type === 'phone' ? { ...base, type: 'phone' } : p.type === 'date' ? { ...base, type: 'date' } : base
   if (!editable) return shown
-  const editor = p.type === 'person' ? 'people' : p.type === 'email' || p.type === 'phone' ? 'text' : p.type
+  const editor = p.type === 'person' ? 'people' : p.type === 'email' || p.type === 'phone' || p.type === 'place' ? 'text' : p.type
   return { ...shown, editor: { type: editor as 'text' | 'number' | 'url' | 'date' | 'checkbox' | 'people' } }
 }
 
@@ -297,8 +302,10 @@ function RowFiles({ row, p, files, writable, run, done }: { row: string; p: Data
   )
 }
 
-function ButtonFields({ value, onChange, properties, pages }: { value: ButtonDraft; onChange: (next: ButtonDraft) => void; properties: DatabaseProperty[]; pages: SelectOption[] }) {
+function ButtonFields({ database, value, onChange, properties, pages, databases }: { database: string; value: ButtonDraft; onChange: (next: ButtonDraft) => void; properties: DatabaseProperty[]; pages: SelectOption[]; databases: SelectOption[] }) {
   const t = useStrings()
+  const listed = useReadAction<AutomationsResult>(app, 'automations', { database }, { collections: ['automations'] })
+  const runnable = (listed.data?.automations ?? []).filter((a) => a.trigger.kind === 'pressed')
   const targets = properties.filter(settable)
   const choices = (p: DatabaseProperty | undefined): SelectOption[] | null => {
     if (!p) return null
@@ -327,6 +334,7 @@ function ButtonFields({ value, onChange, properties, pages }: { value: ButtonDra
           {t.buttonAddSet}
         </Button>
       ) : null}
+      <ButtonExtras value={value.extra} onChange={(extra) => onChange({ ...value, extra })} databases={databases} properties={properties} />
       <Select
         label={t.buttonOpens}
         value={value.open}
@@ -335,6 +343,9 @@ function ButtonFields({ value, onChange, properties, pages }: { value: ButtonDra
       />
       {value.open === 'url' ? <TextField label={t.buttonUrl} type="url" value={value.url} onChange={(url) => onChange({ ...value, url })} /> : null}
       {value.open === 'page' ? <Select label={t.buttonPage} searchable value={value.page || undefined} options={pages} onChange={(page) => onChange({ ...value, page })} /> : null}
+      {runnable.length || value.automation ? (
+        <Select label={t.buttonRuns} value={value.automation} options={[{ value: '', label: t.buttonRunsNothing }, ...runnable.map((a) => ({ value: a.id, label: a.name }))]} onChange={(automation) => onChange({ ...value, automation })} />
+      ) : null}
     </Stack>
   )
 }
@@ -342,9 +353,9 @@ function ButtonFields({ value, onChange, properties, pages }: { value: ButtonDra
 function usePress(run: Run, done: () => Promise<unknown>, opened: (url: string) => void) {
   const press = useAction<Pressed>(app, 'pressButton')
   const navigate = useNavigate()
-  return (row: string, p: DatabaseProperty, followUrl = true) =>
+  return (row: string, p: DatabaseProperty, followUrl = true, extra: PressExtra = {}) =>
     void run(async () => {
-      const pressed = await press.run({ row, property: p.id, today: localDay() })
+      const pressed = await press.run({ row, property: p.id, today: localDay(), press: crypto.randomUUID(), ...extra })
       await done()
       if (pressed.page) navigate(`/pages/${pressed.page}`)
       else if (pressed.url && followUrl) opened(pressed.url)
@@ -420,7 +431,8 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
   const setCell = useAction(app, 'setCell')
   const createOption = useOptionCreate()
-  const press = usePress(run, () => row.refresh(), () => undefined)
+  const pressNow = usePress(run, () => row.refresh(), () => undefined)
+  const pressing = usePressFlow((row, p, extra) => pressNow(row, p, false, extra))
   const fillWithAi = useAction(app, 'fillWithAi')
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
@@ -513,12 +525,13 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
       {buttons.length && data.writable ? (
         <Stack direction="horizontal" gap="xs">
           {buttons.map((p) => (
-            <Button key={p.id} icon="play" href={p.button?.url} onPress={() => press(page, p, false)}>
+            <Button key={p.id} icon="play" href={p.button?.url} onPress={() => pressing.start(page, p)}>
               {p.name}
             </Button>
           ))}
         </Stack>
       ) : null}
+      {pressing.dialog}
       {verification ? <RowVerification row={page} p={verification} value={(data.values as Values)[verification.id]} writable={data.writable} run={run} done={() => row.refresh()} /> : null}
       {files.map((p) => <RowFiles key={p.id} row={page} p={p} files={filesOf((data.values as Values)[p.id])} writable={data.writable} run={run} done={() => row.refresh()} />)}
     </Stack>
@@ -656,6 +669,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const [prefixing, setPrefixing] = useState<{ id: string; prefix: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
+  const [guarding, setGuarding] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
   const [automating, setAutomating] = useState(false)
   const [advanced, setAdvanced] = useState(false)
@@ -666,7 +680,12 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const setMyView = useAction(app, 'setMyView')
   const resetMyView = useAction(app, 'resetMyView')
   const saveForEveryone = useAction(app, 'saveViewForEveryone')
-  const press = usePress(run, () => query.refresh(), setOpening)
+  const pressNow = usePress(run, () => query.refresh(), setOpening)
+  const pressing = usePressFlow((row, p, extra) => pressNow(row, p, true, extra))
+  const press = pressing.start
+  const duplicateProperty = useAction<{ property: DatabaseProperty; copying: boolean }>(app, 'duplicateProperty')
+  const [describing, setDescribing] = useState<string | null>(null)
+  const [peekMode, setPeekMode] = useState<'side' | 'center' | null>(null)
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.view.display?.showTitle !== false}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -680,8 +699,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const { properties, view, groups } = data
   const rows = view.display?.showIcons === false ? data.rows.map((r) => ({ ...r, icon: null })) : data.rows
   const colorOf = (id: string) => {
-    const tone = toneOf(data.colors?.[id])
-    return tone ? { tone } : {}
+    const tint = tintOf(data.colors?.[id])
+    return tint ? { tint } : {}
   }
   const linked: Linked = data.linked ?? {}
   const writable = data.database.writable
@@ -801,10 +820,15 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   }
 
   const shown = view.shown.length ? view.shown.map((id) => properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : properties
+  const rowTints: Record<string, Tint> = Object.fromEntries(treed.rows.flatMap((r) => {
+    const tint = tintOf(data.colors?.[r.id])
+    return tint ? [[r.id, tint]] : []
+  }))
+  const editable = (p: DatabaseProperty) => writable && (data.myAccess[p.id] ?? 'write') === 'write'
   const tableRows: TableRow[] = treed.rows.map((r) => ({
     id: r.id,
     title: r.icon ? `${r.icon} ${r.title}` : r.title,
-    ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t, linked)])),
+    ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], editable(p), t, linked)])),
   }))
   const verification = shown.find((p) => p.type === 'verification')
   const verifiedOf = (r: (typeof rows)[number]) => !!verification && verificationOf((r.values as Values)[verification.id])?.expired === false
@@ -820,10 +844,10 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const columnMenu = (p: DatabaseProperty): MenuEntry[] => {
     const sorts = p.type === 'files' || p.type === 'button' || p.type === 'verification' ? [] : sortEntries
     return writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, ...(ACCESS_TYPES.includes(p.type) ? [{ id: 'access', label: t.propertyAccess, icon: 'lock' as const }] : []), { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, ...(p.type === 'uniqueId' || p.type === 'verification' || p.type === 'files' ? [] : [{ id: 'duplicate', label: t.duplicateProperty, icon: 'copy' as const }]), { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sorts
   }
-  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries, calculation: calculationFor('title', 'title') } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p), calculation: calculationFor(p.id, p.type) }))]
+  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries, calculation: calculationFor('title', 'title') } as TableColumn, ...shown.map((p) => ({ ...column(p, editable(p)), menu: columnMenu(p), calculation: calculationFor(p.id, p.type) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
     if (id === 'asc' || id === 'desc') return changeQuery({ sorts: [{ property: key, direction: id }] })
     const p = properties.find((x) => x.id === key)
@@ -834,6 +858,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     if (id === 'ai') setAiing({ id: p.id, on: true, instruction: p.ai?.instruction ?? '', auto: p.ai?.auto ?? false })
     if (id === 'ai-fill') fillAll(p)
     if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type })
+    if (id === 'access') setGuarding(p.id)
     if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '', addedGroup: 'todo' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
     if (id === 'insert-left' || id === 'insert-right') {
@@ -841,6 +866,16 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
       newProperty()
     }
     if (id === 'delete') void act(() => deleteProperty.run({ database, property: p.id }), t.propertyDeleted)
+    if (id === 'duplicate')
+      void act(async () => {
+        const made = await duplicateProperty.run({ database, property: p.id })
+        if (!view.id) return
+        const order = tableColumns.map((c) => c.key)
+        const at = order.indexOf(p.id)
+        order.splice(at < 0 ? order.length : at + 1, 0, made.property.id)
+        const shownIds = view.shown.length ? view.shown.flatMap((x) => (x === p.id ? [x, made.property.id] : [x])) : null
+        await updateView.run({ view: view.id, layout: { order, sizes: layout.sizes }, ...(shownIds ? { shown: shownIds } : {}) })
+      }, t.propertyDuplicated)
   }
   const saveOptions = async () => {
     if (!editing || renameProperty.loading) return
@@ -858,6 +893,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     setRetyping(null)
   }
   const pageOptions = (tree.data?.nodes ?? []).filter((n) => n.kind !== 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
+  const databaseOptions = (tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
   const saveAi = async () => {
     if (!aiing || renameProperty.loading) return
     const instruction = aiing.instruction.trim()
@@ -927,6 +963,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
           ...(view.type === 'table' || view.type === 'list' || view.type === 'gallery' ? [{ type: 'group' as const, label: t.loadLimit, items: [10, 25, 50, 100, 0].map((n) => ({ id: `limit:${n}`, label: n ? String(n) : t.loadAll, checked: (view.limit ?? 0) === n })) }] : []),
           { type: 'separator' as const },
           { id: 'colors', label: t.conditionalColor, icon: 'brush' },
+          { id: 'describe-view', label: view.description ? t.editViewDescription : t.addViewDescription, icon: 'edit' },
           { id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } },
           { id: 'duplicate-view', label: t.duplicateView, icon: 'copy' },
         ]
@@ -973,6 +1010,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     if (id.startsWith('limit:')) changeView({ limit: Number(id.slice('limit:'.length)) })
     if (id === 'duplicate-view') void run(async () => setViewId((await duplicateView.run({ view: view.id, name: fill(t.copyOf, { title: view.name }).slice(0, 100) })).id))
     if (id === 'colors') setColoring(true)
+    if (id === 'describe-view') setDescribing(view.description ?? '')
   }
   const readerViewMenu: MenuEntry[] = view.id ? [{ id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } }] : []
 
@@ -1024,6 +1062,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         tags: [...tags, ...(attached ? [{ label: `📎 ${attached}` }] : []), ...(verifiedOf(r) ? [{ label: `✓ ${t.verified}` }] : [])],
         people: person ? ((r.values as Values)[person.id] as string[]) : undefined,
         date: date ? ((r.values as Values)[date.id] as { start: string } | null)?.start : undefined,
+        ...colorOf(r.id),
       }
     }),
   }))
@@ -1083,7 +1122,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         const cover = preview === 'cover' ? (data.covers?.[r.id] ?? pictureOf(r)) : null
         const excerpt = preview === 'content' ? data.excerpts?.[r.id] : undefined
         return (
-          <Card key={r.id} padding="none" label={r.title} onPress={() => openRow(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
+          <Card key={r.id} padding="none" label={r.title} onPress={() => openRow(r.id)} {...colorOf(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
             {cover ? <Image file={cover} alt="" fit={display.fitImage ? 'contain' : 'cover'} aspect={size === 'small' ? 'square' : 'video'} /> : null}
             <Stack gap="xs">
               <Text weight="medium" truncate>
@@ -1119,6 +1158,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
           thumbnail={pictureOf(r)}
           title={r.icon ? `${r.icon} ${r.title}` : r.title}
           onPress={() => openRow(r.id)}
+          {...colorOf(r.id)}
           {...(nestBy && adding ? { depth: treed.depth[r.id] ?? 0 } : {})}
           {...(adding && r.id in treed.open ? { expanded: treed.open[r.id], onExpandChange: (open: boolean) => toggle(r.id, open) } : {})}
           {...(subItemEntry.length || pressEntries.length ? { menu: [...subItemEntry, ...pressEntries], onMenuSelect: (id: string) => (id === 'sub-item' ? startSubItem(r.id) : pressEntry(r.id, id)) } : {})}
@@ -1158,6 +1198,11 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
 
   return (
     <Stack>
+      {view.description ? (
+        <Text tone="muted" size="sm">
+          {view.description}
+        </Text>
+      ) : null}
       <Stack direction="horizontal">
         {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : readerViewMenu.length ? <Menu label={t.views} icon="layout" items={readerViewMenu} onSelect={() => undefined} /> : null}
         {writable ? (
@@ -1359,6 +1404,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
           rows={tableRows}
           {...(sections ? { groups: sections, onGroupChange } : {})}
           wrap={display.wrap}
+          verticalLines={display.verticalLines}
+          rowTints={rowTints}
           frozen={display.frozen}
           calculateLabel={t.calculate}
           onCalculationChange={({ key, id }) => setDisplay({ calculations: { [key]: id === 'none' ? null : (id as Calculation) } })}
@@ -1408,12 +1455,59 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
       <Dialog
         open={peek !== null}
         title={rows.find((r) => r.id === peek)?.title ?? ''}
-        {...(view.openIn === 'center' ? { side: 'center' as const, size: 'lg' as const } : { side: 'right' as const, modal: false })}
+        {...((peekMode ?? view.openIn) === 'center' ? { side: 'center' as const, size: 'lg' as const } : { side: 'right' as const, modal: false })}
         onClose={() => setPeek(null)}
-        toolbar={peek ? <PeekToolbar order={peekOrder} peek={peek} onPeek={setPeek} onOpen={() => navigate(`/pages/${peek}`)} /> : undefined}
+        toolbar={
+          peek ? (
+            <PeekToolbar
+              order={peekOrder}
+              peek={peek}
+              mode={(peekMode ?? view.openIn) === 'center' ? 'center' : 'side'}
+              writable={writable}
+              run={act}
+              onPeek={setPeek}
+              onOpen={() => navigate(`/pages/${peek}`)}
+              onClose={() => setPeek(null)}
+              onMode={(mode) => {
+                if (mode === 'page') navigate(`/pages/${peek}`)
+                else setPeekMode(mode)
+                if (writable && view.id) void act(() => updateView.run({ view: view.id, openIn: mode }))
+              }}
+            />
+          ) : undefined
+        }
       >
-        {peek ? <RowProperties page={peek} run={act} /> : null}
+        {peek ? (
+          <Stack gap="md">
+            <RowProperties page={peek} run={act} />
+            <EmptyRowHint page={peek} database={database} run={act} />
+          </Stack>
+        ) : null}
       </Dialog>
+      <Dialog
+        open={describing !== null}
+        title={t.viewDescription}
+        onClose={() => setDescribing(null)}
+        actions={
+          <>
+            <Button onPress={() => setDescribing(null)}>{t.cancel}</Button>
+            <Button
+              variant="primary"
+              loading={updateView.loading}
+              onPress={() => {
+                const description = describing ?? ''
+                setDescribing(null)
+                changeView({ description })
+              }}
+            >
+              {t.save}
+            </Button>
+          </>
+        }
+      >
+        <TextField label={t.viewDescription} multiline value={describing ?? ''} autoFocus onChange={setDescribing} />
+      </Dialog>
+      {pressing.dialog}
       <DuplicateDatabase open={copyingDatabase} database={database} title={data.database.title} onClose={() => setCopyingDatabase(false)} />
       <ColorRulesDialog
         open={coloring}
@@ -1470,7 +1564,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
               <TextField label={t.formula} description={t.formulaHint} multiline value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
             ) : null}
             {draft.type === 'uniqueId' ? <TextField label={t.idPrefix} description={t.idPrefixHint} value={draft.prefix} onChange={(prefix) => setDraft({ ...draft, prefix })} /> : null}
-            {draft.type === 'button' ? <ButtonFields value={draft.button} onChange={(button) => setDraft({ ...draft, button })} properties={properties} pages={pageOptions} /> : null}
+            {draft.type === 'button' ? <ButtonFields database={database} value={draft.button} onChange={(button) => setDraft({ ...draft, button })} properties={properties} pages={pageOptions} databases={databaseOptions} /> : null}
             {AI_TYPES.includes(draft.type) ? <AiFields value={draft.ai} onChange={(next) => setDraft({ ...draft, ai: { ...draft.ai, ...next } })} /> : null}
             {draft.type === 'rollup' ? (
               <>
@@ -1575,6 +1669,21 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         </Form>
       </Dialog>
 
+      {guarding && properties.some((p) => p.id === guarding) ? (
+        <PropertyAccessDialog
+          database={database}
+          property={properties.find((p) => p.id === guarding)!}
+          properties={properties}
+          access={data.propertyAccess[guarding]}
+          onClose={() => setGuarding(null)}
+          onSaved={() => {
+            setGuarding(null)
+            void notify(t.accessSaved)
+            void refresh()
+          }}
+        />
+      ) : null}
+
       <Dialog
         open={retyping !== null}
         title={retyping ? fill(t.changeTypeOf, { name: retyping.name }) : ''}
@@ -1643,7 +1752,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
           </>
         }
       >
-        {buttoning ? <ButtonFields value={buttoning.draft} onChange={(next) => setButtoning({ ...buttoning, draft: next })} properties={properties} pages={pageOptions} /> : null}
+        {buttoning ? <ButtonFields database={database} value={buttoning.draft} onChange={(next) => setButtoning({ ...buttoning, draft: next })} properties={properties} pages={pageOptions} databases={databaseOptions} /> : null}
       </Dialog>
 
       <Dialog

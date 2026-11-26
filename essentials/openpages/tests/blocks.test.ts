@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { carryOver, parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block, Envelope, Inline } from '../shared/blocks/types'
+import { laidOutMarkdown } from '../server/content'
 
 const A = '0b8f2a54-3c1d-4e7f-9a6b-1c2d3e4f5a6b'
 const B = '7d9e1f20-5a4b-4c3d-8e2f-6a7b8c9d0e1f'
@@ -237,6 +238,15 @@ describe('synced blocks and buttons in markdown', () => {
     expect(back.map((b) => b.type)).toEqual(['paragraph', 'columnList', 'paragraph'])
     expect(shape([back[1]!])).toEqual(shape([{ ...list, children: [column('c1', 1, [para('p1', 'Left'), para('p2', 'More left')]), column('c2', 2.5, [para('p3', 'Right')])] }]))
     expect(toMarkdown(back, {}, { columns: true })).toBe(`${md}\n\nOutro`)
+  })
+
+  it('lays an earlier state out in columns where its content had them, else keeps its body', () => {
+    const para = (id: string, value: string): Block => ({ id, type: 'paragraph', props: {}, content: [text(value)], children: [] })
+    const column = (id: string, children: Block[]): Block => ({ id, type: 'column', props: { width: 1 }, children })
+    const list: Block = { id: A, type: 'columnList', props: {}, children: [column('c1', [para('p1', 'Left')]), column('c2', [para('p2', 'Right')])] }
+    expect(laidOutMarkdown({ v: 1, blocks: [para('p0', 'Intro'), list], provenance: {} }, 'Intro\n\nLeft\n\nRight')).toBe('Intro\n\n::::columns\n:::column\nLeft\n:::\n:::column\nRight\n:::\n::::')
+    expect(laidOutMarkdown({ v: 1, blocks: [para('p0', 'Intro')], provenance: {} }, 'stored')).toBe('stored')
+    expect(laidOutMarkdown(null, 'stored')).toBe('stored')
   })
 
   it('reads directives that do not close, or columns inside code, as they are', () => {

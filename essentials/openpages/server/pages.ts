@@ -2,6 +2,7 @@ import { definePages, type PageResult } from '@openbase/app-sdk/server'
 import { Marked } from 'marked'
 import app from '../openbase.app'
 import { COLUMNS_HTML, MATH_HTML } from '../shared/blocks/html'
+import { bannerOf, homeRedirect, siteRecord, type SiteBanner } from './site'
 
 const SLUG = /^\/p\/([a-z0-9-]{1,80})\/?$/
 const SITEMAP_MAX = 1_000
@@ -29,7 +30,13 @@ export function htmlOfMarkdown(markdown: string, url: (path: string) => string, 
   return marked.parse(markdown, { async: false }) as string
 }
 
+export const bannerHtml = (banner: SiteBanner | null) =>
+  banner ? `<p class="site-banner">${banner.link ? `<a href="${esc(banner.link)}">${esc(banner.text)}</a>` : esc(banner.text)}</p>` : ''
+
 export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
+  const site = await siteRecord(ctx)
+  const home = homeRedirect(req, site)
+  if (home) return { redirect: home, status: 302 }
   if (req.path === '/sitemap.xml') {
     const rows = await ctx.db.collection('published').list({ where: { listed: true }, limit: SITEMAP_MAX })
     const urls = rows.map((r) => `<url><loc>${esc(ctx.url(`/p/${r.slug}`))}</loc><lastmod>${esc(r.updatedAt)}</lastmod></url>`).join('')
@@ -42,6 +49,6 @@ export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   const title = `${page.icon ? `${page.icon} ` : ''}${page.title}`
   return {
     head: `<title>${esc(title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}"><link rel="canonical" href="${esc(ctx.url(req.path))}">`,
-    body: `<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path), new Set((page.copies ?? '').split('\n').filter(Boolean)))}</article>`,
+    body: `${bannerHtml(bannerOf(site))}<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path), new Set((page.copies ?? '').split('\n').filter(Boolean)))}</article>`,
   }
 })

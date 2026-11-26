@@ -3,14 +3,17 @@ import { archivePage, commit, notFound, isConflict, pageById, pageState, refused
 import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
 import { newPage, placeBefore, siblingsIn } from './tree'
+import { noteUpdate } from './updates'
+
+export const PICTURE_ICON = '🖼️'
 
 const DUPLICATE_MAX = 50
 const LISTED = 20
 const FAVORITES_READ = 200
 const VISITS_READ = 100
 
-export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null }
-export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null; showBacklinks?: PageShow | null; showDiscussions?: PageShow | null }
+export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null; coverY?: number | null }
+export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null; showBacklinks?: PageShow | null; showDiscussions?: PageShow | null; floatingToc?: boolean | null; inlineComments?: boolean | null }
 export type PageLink = { id: string; title: string; icon: string | null; template?: string }
 
 async function ownAsset(ctx: Ctx, page: PageState, id: string): Promise<string> {
@@ -23,7 +26,7 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page keeps its look')
   await requireChange(ctx, page)
   requireUnlocked(page)
-  const patch: Record<string, string | null> = {}
+  const patch: Record<string, string | number | null> = {}
   if (typeof look.icon === 'string') {
     const icon = look.icon.trim()
     if ([...icon].length > 8) throw refused('icon_too_long', 'An icon is one emoji')
@@ -34,19 +37,28 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
     patch.iconImage = await ownAsset(ctx, page, look.iconImage)
     patch.icon = null
   }
-  if (look.cover) patch.cover = await ownAsset(ctx, page, look.cover)
-  else if (look.removeCover) patch.cover = null
+  if (look.cover) {
+    patch.cover = await ownAsset(ctx, page, look.cover)
+    patch.coverY = null
+  } else if (look.removeCover) {
+    patch.cover = null
+    patch.coverY = null
+  }
+  if (typeof look.coverY === 'number' && (patch.cover !== undefined ? patch.cover !== null : page.cover !== null)) patch.coverY = Math.round(Math.min(100, Math.max(0, look.coverY)))
   if (!Object.keys(patch).length) return page
-  const looked = await ctx.db.collection('pages').update(page.id, patch)
-  await syncRow(ctx, looked)
-  return pageState(looked)
+  const record = await ctx.db.collection('pages').update(page.id, patch)
+  await syncRow(ctx, record)
+  const looked = pageState(record)
+  const shown = (p: PageState) => p.icon ?? (p.iconImage ? PICTURE_ICON : null)
+  await noteUpdate(ctx, looked, { by: ctx.user.id, kind: 'icon', before: shown(page), after: shown(looked) })
+  return looked
 }
 
 export async function setOptions(ctx: Ctx, page: PageState, options: Options): Promise<PageState> {
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page cannot be changed')
   await requireChange(ctx, page)
   const patch: Record<string, boolean | string> = {}
-  for (const key of ['fullWidth', 'smallText', 'locked'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
+  for (const key of ['fullWidth', 'smallText', 'locked', 'floatingToc', 'inlineComments'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
   if (options.font) patch.font = options.font
   if (options.showBacklinks) patch.showBacklinks = options.showBacklinks
   if (options.showDiscussions) patch.showDiscussions = options.showDiscussions

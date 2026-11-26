@@ -74,6 +74,41 @@ describe('threads on words', () => {
     expect(listed.find((c) => c.text === 'Backwards?')).toMatchObject({ quote: 'slow cat', endBlock: null, endQuote: null, span: null })
     expect(listed.find((c) => c.text === 'Changed since?')).toMatchObject({ quote: 'quick fox', endBlock: second!.id, endQuote: null })
   })
+
+  it('gathers emoji reactions on the same words in one place, out of the threads, the updates and the notices, until the last one is taken off', async () => {
+    type Reacted = { comments: { id: string }[]; onWords: { id: string; block: string; quote: string | null; offset: number | null; reactions: { emoji: string; count: number; mine: boolean }[] }[] }
+    const page = await sharedPage('Reaction Words')
+    await employee.action('follow', { page, on: true })
+    await employee.action('editPage', { id: page, body: 'The quick fox and the quick dog.' })
+    const [block] = await blocksOf(page)
+    const second = 'The quick fox and the '.length
+    await tellFollowersNow(page)
+    const before = await noticesFor('employee', page)
+
+    expect(await colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })).toMatchObject({ emoji: '👍', on: true })
+    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second + 1, emoji: '👍' })
+    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '🎉' })
+    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: 4, emoji: '👀' })
+    const seen = await colleague.action<Reacted>('comments', { page })
+    expect(seen.comments).toEqual([])
+    expect(seen.onWords.map((w) => [w.block, w.quote, w.offset, w.reactions.map((r) => [r.emoji, r.count, r.mine])])).toEqual([
+      [block!.id, 'quick', second, [['👍', 2, true], ['🎉', 1, false]]],
+      [block!.id, 'quick', 4, [['👀', 1, false]]],
+    ])
+    await expect(colleague.action('addComment', { page, text: 'Why?', thread: seen.onWords[0]!.id })).rejects.toMatchObject({ status: 409 })
+    await tellFollowersNow(page)
+    expect(await noticesFor('employee', page)).toEqual(before)
+    expect((await employee.action<Updates>('updates', {})).updates.filter((u) => u.page.id === page && u.kind === 'comment')).toEqual([])
+
+    await colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })
+    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })
+    expect((await colleague.action<Reacted>('comments', { page })).onWords.map((w) => w.reactions.map((r) => r.emoji))).toEqual([['🎉'], ['👀']])
+    await employee.action('reactToComment', { id: seen.onWords[0]!.id, emoji: '🎉' })
+    expect((await colleague.action<Reacted>('comments', { page })).onWords.map((w) => w.offset)).toEqual([4])
+
+    await expect(colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', emoji: 'yes' })).rejects.toMatchObject({ status: 409 })
+    await expect(member.action('reactToWords', { page, block: block!.id, quote: 'quick', emoji: '👍' })).rejects.toMatchObject({ status: 404 })
+  })
 })
 
 describe('threads on blocks', () => {

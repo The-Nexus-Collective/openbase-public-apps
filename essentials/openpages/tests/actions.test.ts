@@ -18,6 +18,14 @@ describe('the actions behind the screens', () => {
     expect((await pageBySlug('old-kiosk')).body).not.toContain('Reopened')
   })
 
+  it('shows an earlier revision with its columns side by side', async () => {
+    const page = await newPage('Floor Plan', '::::columns\n:::column\nNorth wing\n:::\n:::column\nSouth wing\n:::\n::::')
+    await client.action('editPage', { id: page.id, body: 'One wing now.' })
+    const view = await client.action<PageView>('pageView', { id: page.id })
+    const before = await client.action<Revision>('revision', { page: page.id, number: view.revisions[0]!.number })
+    expect(before.body).toBe('::::columns\n:::column\nNorth wing\n:::\n:::column\nSouth wing\n:::\n::::')
+  })
+
   it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
     await newPage('Boiler Room', '## Overview\n\nThe boiler is serviced every October.')
     const page = await newPage('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].')

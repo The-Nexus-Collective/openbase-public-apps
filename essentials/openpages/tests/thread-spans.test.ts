@@ -134,7 +134,7 @@ describe('threads on words across blocks', () => {
   it('shows the words of a thread across blocks from start to end, and marks only open threads', () => {
     expect(quoted({ quote: 'fox jumps', endBlock: 'b3', endQuote: 'and the slow' })).toBe('fox jumps … and the slow')
     expect(quoted({ quote: 'fox jumps', endBlock: null, endQuote: null })).toBe('fox jumps')
-    const base = { author: null, text: 'x', at: '', edited: false, mine: false, removable: false, thread: null, resolved: false, resolvedBy: null, resolvable: false, reactions: [] }
+    const base = { author: null, text: 'x', at: '', edited: false, mine: false, removable: false, thread: null, resolved: false, resolvedBy: null, resolvable: false, reactions: [], attachments: [], unread: false, muted: false }
     const counts = threadCounts([
       { ...base, id: 'c1', block: 'b1', quote: null, offset: null, endBlock: 'b3', endQuote: 'and the slow', span: 'AAAA.AAAA' },
       { ...base, id: 'c2', block: 'b1', quote: 'fox', offset: 10, endBlock: null, endQuote: null, span: null, resolved: true },

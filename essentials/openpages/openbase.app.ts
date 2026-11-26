@@ -1,5 +1,8 @@
-import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { defineApp, defineCollection, f, type FieldPolicies } from '@openbase/app-sdk'
 import { EMBED_FRAMES } from './shared/blocks/embeds'
+import type { Inline } from './shared/blocks/types'
+
+export type BlockText = { inline: Inline[] }
 
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
@@ -8,9 +11,9 @@ export const PAGE_FONTS = ['default', 'serif', 'mono'] as const
 export type PageFont = (typeof PAGE_FONTS)[number]
 export const PAGE_SHOWS = ['expanded', 'popover', 'off'] as const
 export type PageShow = (typeof PAGE_SHOWS)[number]
-export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone', 'status'] as const
-export const TEXTLIKE_TYPES = ['text', 'email', 'phone'] as const
-export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'] as const
+export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone', 'place', 'status'] as const
+export const TEXTLIKE_TYPES = ['text', 'email', 'phone', 'place'] as const
+export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status'] as const
 export const STATUS_GROUPS = ['todo', 'progress', 'done'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
 export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
@@ -35,7 +38,6 @@ export type StatusGroup = (typeof STATUS_GROUPS)[number]
 export type SelectChoice = { id: string; label: string; color: string | null; group?: StatusGroup }
 export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill }
 export type AiFill = { instruction: string; auto: boolean }
-export type ButtonSpec = { set?: Record<string, unknown>; url?: string; page?: string }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
 export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
@@ -78,6 +80,7 @@ export type ViewDisplay = {
   colors?: ColorRule[]
   showTitle?: boolean
   showIcons?: boolean
+  verticalLines?: boolean
 }
 export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me'] as const
 export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
@@ -86,12 +89,23 @@ export type AutomationTrigger =
   | { kind: 'edited'; property: string | null; value?: ViewFilter['value'] }
   | { kind: 'daily'; at: string }
   | { kind: 'weekly'; at: string; weekday: number }
+  | { kind: 'pressed' }
 export type AutomationStep =
   | { kind: 'edit'; values: AutomationValue[] }
   | { kind: 'addRow'; database: string; title: string; values: AutomationValue[] }
   | { kind: 'notify'; people: string[]; property: string | null; message: string }
   | { kind: 'editRelated'; relation: string; values: AutomationValue[] }
+  | { kind: 'webhook'; url: string }
+  | { kind: 'slack'; url: string; message: string }
 export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[] }
+export const BUTTON_VARIABLE_KINDS = ['ask', 'today', 'me', 'title', 'property'] as const
+export type ButtonVariable = { name: string; kind: (typeof BUTTON_VARIABLE_KINDS)[number]; property?: string }
+export type ButtonStep =
+  | { kind: 'addRow'; database: string; title: string; values: AutomationValue[] }
+  | { kind: 'editRows'; database: string; filters: ViewFilter[]; values: AutomationValue[] }
+  | { kind: 'icon'; icon: string }
+  | { kind: 'notify'; people: string[]; property: string | null; message: string }
+export type ButtonSpec = { set?: Record<string, unknown>; url?: string; page?: string; steps?: ButtonStep[]; confirm?: string; variables?: ButtonVariable[]; automation?: string }
 export type ChartKind = (typeof CHART_KINDS)[number]
 export type ChartMeasure = (typeof CHART_MEASURES)[number]
 export type ChartStep = (typeof CHART_STEPS)[number]
@@ -158,12 +172,18 @@ export const pages = defineCollection({
     font: f.enum(PAGE_FONTS, { label: 'Font', description: 'The typeface of the page: the default one, a serif or a monospace.' }),
     locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
     schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
+    fieldAccess: f.json<FieldPolicies>({ label: 'Property access', description: 'On a database: who may see or edit each property, by the slot of `cells` or `relationCells` it keeps its values in. Set from the property menu by people with full access.' }),
     unplaced: f.boolean({ label: 'Waits for its block', description: 'True on a page made from the sidebar inside another page until a Page block for it is in that page.' }),
     template: f.boolean({ label: 'Template', description: 'True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else.' }),
     viewHistory: f.boolean({ label: 'Show view history', description: 'False when people who may change the page chose not to keep who viewed it; kept when not set.' }),
     showBacklinks: f.enum(PAGE_SHOWS, { label: 'Backlinks', description: 'How the pages linking here show above what the page says: listed, behind a button, or not at all; behind a button when not set.' }),
     showDiscussions: f.enum(PAGE_SHOWS, { label: 'Page discussions', description: 'How the comments on the whole page show above what it says: listed, behind a button, or not at all; listed when not set.' }),
+    floatingToc: f.boolean({ label: 'Floating table of contents', description: 'True when the page shows its headings as an outline at its side, marking the one being read.' }),
+    inlineComments: f.boolean({ label: 'Inline comments', description: 'False when the words comments are about are not highlighted in the text; highlighted when not set.' }),
     description: f.string({ maxLength: 500, label: 'Description', description: 'On a shared space: a line about what it holds, shown in the Library.' }),
+    coverY: f.number({ integer: true, min: 0, max: 100, label: 'Cover position', description: 'How far down the cover picture is shown, from its top (0) to its bottom (100); the middle when not set.' }),
+    wiki: f.boolean({ label: 'Wiki', description: 'True on a page turned into a wiki: the pages inside it have an owner and can be verified.' }),
+    owner: f.person({ label: 'Owner', description: 'On a page inside a wiki: the person who keeps it right.' }),
   },
 })
 
@@ -244,6 +264,22 @@ export const comments = defineCollection({
     thread: f.ref('comments', { onDelete: 'nullify', label: 'Reply to', description: 'The first comment of the thread this one answers; empty on a thread\'s first comment.' }),
     resolved: f.boolean({ label: 'Resolved', description: 'On a thread\'s first comment: the thread is settled and leaves the open ones.' }),
     resolvedBy: f.person({ label: 'Resolved by' }),
+    onWords: f.boolean({ label: 'Reactions on words', description: 'True on the place of emoji reactions put on words of the page rather than on a comment: its text is the first emoji, its reactions are the emoji, it takes no replies and goes when its last reaction goes.' }),
+  },
+})
+
+export const suggestions = defineCollection({
+  label: 'Suggestions',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'author', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
+  unique: [['page', 'block', 'author']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    author: f.person({ label: 'Suggested by' }),
+    block: f.string({ required: true, maxLength: 64, label: 'Block', description: 'The block of the page the suggestion changes.' }),
+    base: f.json<BlockText>({ label: 'Block as it was', description: 'The text of the block the suggestion was made on; an editor takes the suggestion in only while the block still reads so.' }),
+    content: f.json<BlockText>({ label: 'Block as suggested', description: 'The text of the block with the suggested words and formatting marked by who suggested them.' }),
   },
 })
 
@@ -368,6 +404,9 @@ export const edits = defineCollection({
   },
 })
 
+/** A slot of a row takes its access from the property access of its database. */
+const SLOT = { from: 'database.fieldAccess' } as const
+
 /** One row of a database: its title, place and property values except relations, in typed slots the database's schema names; whoever reads the row reads them. */
 export const cells = defineCollection({
   label: 'Rows',
@@ -387,86 +426,86 @@ export const cells = defineCollection({
     template: f.boolean({ label: 'Template', description: 'True when the row page is a template of its database; views leave it out.' }),
     editedBy: f.string({ maxLength: 64, label: 'Last edited by', description: 'The person who last changed a value, the title or the icon of the row.' }),
     seq: f.sequence({ per: 'database', pad: 9, label: 'Number' }),
-    text1: f.string({ maxLength: 2_000, label: 'Text 1' }),
-    text2: f.string({ maxLength: 2_000, label: 'Text 2' }),
-    text3: f.string({ maxLength: 2_000, label: 'Text 3' }),
-    text4: f.string({ maxLength: 2_000, label: 'Text 4' }),
-    text5: f.string({ maxLength: 2_000, label: 'Text 5' }),
-    text6: f.string({ maxLength: 2_000, label: 'Text 6' }),
-    text7: f.string({ maxLength: 2_000, label: 'Text 7' }),
-    text8: f.string({ maxLength: 2_000, label: 'Text 8' }),
-    text9: f.string({ maxLength: 2_000, label: 'Text 9' }),
-    text10: f.string({ maxLength: 2_000, label: 'Text 10' }),
-    text11: f.string({ maxLength: 2_000, label: 'Text 11' }),
-    text12: f.string({ maxLength: 2_000, label: 'Text 12' }),
-    number1: f.number({ label: 'Number 1' }),
-    number2: f.number({ label: 'Number 2' }),
-    number3: f.number({ label: 'Number 3' }),
-    number4: f.number({ label: 'Number 4' }),
-    number5: f.number({ label: 'Number 5' }),
-    number6: f.number({ label: 'Number 6' }),
-    number7: f.number({ label: 'Number 7' }),
-    number8: f.number({ label: 'Number 8' }),
-    number9: f.number({ label: 'Number 9' }),
-    number10: f.number({ label: 'Number 10' }),
-    number11: f.number({ label: 'Number 11' }),
-    number12: f.number({ label: 'Number 12' }),
-    date1: f.date({ label: 'Date 1' }),
-    dateEnd1: f.date({ label: 'Date 1 end' }),
-    date2: f.date({ label: 'Date 2' }),
-    dateEnd2: f.date({ label: 'Date 2 end' }),
-    date3: f.date({ label: 'Date 3' }),
-    dateEnd3: f.date({ label: 'Date 3 end' }),
-    date4: f.date({ label: 'Date 4' }),
-    dateEnd4: f.date({ label: 'Date 4 end' }),
-    date5: f.date({ label: 'Date 5' }),
-    dateEnd5: f.date({ label: 'Date 5 end' }),
-    date6: f.date({ label: 'Date 6' }),
-    dateEnd6: f.date({ label: 'Date 6 end' }),
-    date7: f.date({ label: 'Date 7' }),
-    dateEnd7: f.date({ label: 'Date 7 end' }),
-    date8: f.date({ label: 'Date 8' }),
-    dateEnd8: f.date({ label: 'Date 8 end' }),
-    select1: f.string({ maxLength: 40, label: 'Select 1' }),
-    select2: f.string({ maxLength: 40, label: 'Select 2' }),
-    select3: f.string({ maxLength: 40, label: 'Select 3' }),
-    select4: f.string({ maxLength: 40, label: 'Select 4' }),
-    select5: f.string({ maxLength: 40, label: 'Select 5' }),
-    select6: f.string({ maxLength: 40, label: 'Select 6' }),
-    select7: f.string({ maxLength: 40, label: 'Select 7' }),
-    select8: f.string({ maxLength: 40, label: 'Select 8' }),
-    select9: f.string({ maxLength: 40, label: 'Select 9' }),
-    select10: f.string({ maxLength: 40, label: 'Select 10' }),
-    select11: f.string({ maxLength: 40, label: 'Select 11' }),
-    select12: f.string({ maxLength: 40, label: 'Select 12' }),
-    multi1: f.string({ maxLength: 2_000, label: 'Multi-select 1', description: 'Option ids written as |id|id|.' }),
-    multi2: f.string({ maxLength: 2_000, label: 'Multi-select 2', description: 'Option ids written as |id|id|.' }),
-    multi3: f.string({ maxLength: 2_000, label: 'Multi-select 3', description: 'Option ids written as |id|id|.' }),
-    multi4: f.string({ maxLength: 2_000, label: 'Multi-select 4', description: 'Option ids written as |id|id|.' }),
-    multi5: f.string({ maxLength: 2_000, label: 'Multi-select 5', description: 'Option ids written as |id|id|.' }),
-    multi6: f.string({ maxLength: 2_000, label: 'Multi-select 6', description: 'Option ids written as |id|id|.' }),
-    multi7: f.string({ maxLength: 2_000, label: 'Multi-select 7', description: 'Option ids written as |id|id|.' }),
-    multi8: f.string({ maxLength: 2_000, label: 'Multi-select 8', description: 'Option ids written as |id|id|.' }),
-    checkbox1: f.boolean({ label: 'Checkbox 1' }),
-    checkbox2: f.boolean({ label: 'Checkbox 2' }),
-    checkbox3: f.boolean({ label: 'Checkbox 3' }),
-    checkbox4: f.boolean({ label: 'Checkbox 4' }),
-    checkbox5: f.boolean({ label: 'Checkbox 5' }),
-    checkbox6: f.boolean({ label: 'Checkbox 6' }),
-    checkbox7: f.boolean({ label: 'Checkbox 7' }),
-    checkbox8: f.boolean({ label: 'Checkbox 8' }),
-    checkbox9: f.boolean({ label: 'Checkbox 9' }),
-    checkbox10: f.boolean({ label: 'Checkbox 10' }),
-    url1: f.string({ maxLength: 2_000, label: 'URL 1' }),
-    url2: f.string({ maxLength: 2_000, label: 'URL 2' }),
-    url3: f.string({ maxLength: 2_000, label: 'URL 3' }),
-    url4: f.string({ maxLength: 2_000, label: 'URL 4' }),
-    url5: f.string({ maxLength: 2_000, label: 'URL 5' }),
-    url6: f.string({ maxLength: 2_000, label: 'URL 6' }),
-    person1: f.people({ label: 'People 1' }),
-    person2: f.people({ label: 'People 2' }),
-    person3: f.people({ label: 'People 3' }),
-    person4: f.people({ label: 'People 4' }),
+    text1: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 1' }),
+    text2: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 2' }),
+    text3: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 3' }),
+    text4: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 4' }),
+    text5: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 5' }),
+    text6: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 6' }),
+    text7: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 7' }),
+    text8: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 8' }),
+    text9: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 9' }),
+    text10: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 10' }),
+    text11: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 11' }),
+    text12: f.string({ access: SLOT, maxLength: 2_000, label: 'Text 12' }),
+    number1: f.number({ access: SLOT, label: 'Number 1' }),
+    number2: f.number({ access: SLOT, label: 'Number 2' }),
+    number3: f.number({ access: SLOT, label: 'Number 3' }),
+    number4: f.number({ access: SLOT, label: 'Number 4' }),
+    number5: f.number({ access: SLOT, label: 'Number 5' }),
+    number6: f.number({ access: SLOT, label: 'Number 6' }),
+    number7: f.number({ access: SLOT, label: 'Number 7' }),
+    number8: f.number({ access: SLOT, label: 'Number 8' }),
+    number9: f.number({ access: SLOT, label: 'Number 9' }),
+    number10: f.number({ access: SLOT, label: 'Number 10' }),
+    number11: f.number({ access: SLOT, label: 'Number 11' }),
+    number12: f.number({ access: SLOT, label: 'Number 12' }),
+    date1: f.date({ access: SLOT, label: 'Date 1' }),
+    dateEnd1: f.date({ access: SLOT, label: 'Date 1 end' }),
+    date2: f.date({ access: SLOT, label: 'Date 2' }),
+    dateEnd2: f.date({ access: SLOT, label: 'Date 2 end' }),
+    date3: f.date({ access: SLOT, label: 'Date 3' }),
+    dateEnd3: f.date({ access: SLOT, label: 'Date 3 end' }),
+    date4: f.date({ access: SLOT, label: 'Date 4' }),
+    dateEnd4: f.date({ access: SLOT, label: 'Date 4 end' }),
+    date5: f.date({ access: SLOT, label: 'Date 5' }),
+    dateEnd5: f.date({ access: SLOT, label: 'Date 5 end' }),
+    date6: f.date({ access: SLOT, label: 'Date 6' }),
+    dateEnd6: f.date({ access: SLOT, label: 'Date 6 end' }),
+    date7: f.date({ access: SLOT, label: 'Date 7' }),
+    dateEnd7: f.date({ access: SLOT, label: 'Date 7 end' }),
+    date8: f.date({ access: SLOT, label: 'Date 8' }),
+    dateEnd8: f.date({ access: SLOT, label: 'Date 8 end' }),
+    select1: f.string({ access: SLOT, maxLength: 40, label: 'Select 1' }),
+    select2: f.string({ access: SLOT, maxLength: 40, label: 'Select 2' }),
+    select3: f.string({ access: SLOT, maxLength: 40, label: 'Select 3' }),
+    select4: f.string({ access: SLOT, maxLength: 40, label: 'Select 4' }),
+    select5: f.string({ access: SLOT, maxLength: 40, label: 'Select 5' }),
+    select6: f.string({ access: SLOT, maxLength: 40, label: 'Select 6' }),
+    select7: f.string({ access: SLOT, maxLength: 40, label: 'Select 7' }),
+    select8: f.string({ access: SLOT, maxLength: 40, label: 'Select 8' }),
+    select9: f.string({ access: SLOT, maxLength: 40, label: 'Select 9' }),
+    select10: f.string({ access: SLOT, maxLength: 40, label: 'Select 10' }),
+    select11: f.string({ access: SLOT, maxLength: 40, label: 'Select 11' }),
+    select12: f.string({ access: SLOT, maxLength: 40, label: 'Select 12' }),
+    multi1: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 1', description: 'Option ids written as |id|id|.' }),
+    multi2: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 2', description: 'Option ids written as |id|id|.' }),
+    multi3: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 3', description: 'Option ids written as |id|id|.' }),
+    multi4: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 4', description: 'Option ids written as |id|id|.' }),
+    multi5: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 5', description: 'Option ids written as |id|id|.' }),
+    multi6: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 6', description: 'Option ids written as |id|id|.' }),
+    multi7: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 7', description: 'Option ids written as |id|id|.' }),
+    multi8: f.string({ access: SLOT, maxLength: 2_000, label: 'Multi-select 8', description: 'Option ids written as |id|id|.' }),
+    checkbox1: f.boolean({ access: SLOT, label: 'Checkbox 1' }),
+    checkbox2: f.boolean({ access: SLOT, label: 'Checkbox 2' }),
+    checkbox3: f.boolean({ access: SLOT, label: 'Checkbox 3' }),
+    checkbox4: f.boolean({ access: SLOT, label: 'Checkbox 4' }),
+    checkbox5: f.boolean({ access: SLOT, label: 'Checkbox 5' }),
+    checkbox6: f.boolean({ access: SLOT, label: 'Checkbox 6' }),
+    checkbox7: f.boolean({ access: SLOT, label: 'Checkbox 7' }),
+    checkbox8: f.boolean({ access: SLOT, label: 'Checkbox 8' }),
+    checkbox9: f.boolean({ access: SLOT, label: 'Checkbox 9' }),
+    checkbox10: f.boolean({ access: SLOT, label: 'Checkbox 10' }),
+    url1: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 1' }),
+    url2: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 2' }),
+    url3: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 3' }),
+    url4: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 4' }),
+    url5: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 5' }),
+    url6: f.string({ access: SLOT, maxLength: 2_000, label: 'URL 6' }),
+    person1: f.people({ access: SLOT, label: 'People 1' }),
+    person2: f.people({ access: SLOT, label: 'People 2' }),
+    person3: f.people({ access: SLOT, label: 'People 3' }),
+    person4: f.people({ access: SLOT, label: 'People 4' }),
   },
 })
 
@@ -480,10 +519,10 @@ export const relationCells = defineCollection({
   fields: {
     page: f.ref('pages', { required: true, label: 'Row' }),
     database: f.ref('pages', { required: true, label: 'Database' }),
-    relation1: f.refs('pages', { onDelete: 'remove', label: 'Relation 1' }),
-    relation2: f.refs('pages', { onDelete: 'remove', label: 'Relation 2' }),
-    relation3: f.refs('pages', { onDelete: 'remove', label: 'Relation 3' }),
-    relation4: f.refs('pages', { onDelete: 'remove', label: 'Relation 4' }),
+    relation1: f.refs('pages', { access: SLOT, onDelete: 'remove', label: 'Relation 1' }),
+    relation2: f.refs('pages', { access: SLOT, onDelete: 'remove', label: 'Relation 2' }),
+    relation3: f.refs('pages', { access: SLOT, onDelete: 'remove', label: 'Relation 3' }),
+    relation4: f.refs('pages', { access: SLOT, onDelete: 'remove', label: 'Relation 4' }),
   },
 })
 
@@ -554,6 +593,7 @@ export const views = defineCollection({
     chart: f.json<ChartSpec>({ label: 'Chart', description: 'What a chart draws: its kind, the property it groups rows by, what it measures and how it shows the groups.' }),
     limit: f.number({ integer: true, min: 10, max: 100, label: 'Load limit', description: 'How many rows a table, list or gallery shows before "Load more": 10, 25, 50 or 100; every row when not set.' }),
     openIn: f.enum(OPEN_IN, { label: 'Open pages in', description: 'How a row opens from the view: beside it (side, when not set), in the middle (center) or as a full page.' }),
+    description: f.string({ maxLength: 500, label: 'Description', description: 'A line about the view, shown under the view tabs.' }),
     holder: f.string({ maxLength: 200, label: 'Linked view in', description: 'On a view of a linked view block: the page and block it belongs to, as <page>:<block>; empty on the views of the database itself.' }),
   },
 })
@@ -637,6 +677,7 @@ export const automations = defineCollection({
     lastRun: f.datetime({ label: 'Last ran' }),
     lastStatus: f.enum(['done', 'failed'], { label: 'Last run' }),
     lastError: f.string({ maxLength: 500, label: 'Why it failed' }),
+    secret: f.string({ maxLength: 100, label: 'Signing key', description: 'Signs what its webhooks send, so the receiver can check it came from this automation.' }),
   },
 })
 
@@ -778,7 +819,115 @@ export const settings = defineCollection({
   fields: {
     membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web; on when not set.' }),
     viewHistory: f.boolean({ label: 'View history', description: 'Whether the app keeps who viewed pages, for people who may change them; on when not set.' }),
+    emojiAdminsOnly: f.boolean({ label: 'Only admins add emoji', description: 'Whether only workspace admins add and remove custom emoji; everyone may when not set.' }),
     trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
+  },
+})
+
+/** The published site as a whole: the workspace domain it is served under, its home page and a banner on every published page. One record; visitors read it, workspace admins change it. */
+export const site = defineCollection({
+  label: 'Published site',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['visitors:shown', 'members', 'app'], write: ['admin', 'app'] },
+  fields: {
+    shown: f.boolean({ label: 'Shown', description: 'Always true, so visitors read the record.' }),
+    domain: f.string({ maxLength: 253, label: 'Domain', description: 'The workspace domain, such as www.example.com, the published pages are served under.' }),
+    home: f.string({ maxLength: 80, label: 'Home page', description: 'The address slug of the published page the domain opens with.' }),
+    banner: f.string({ maxLength: 200, label: 'Banner', description: 'A line shown above every published page.' }),
+    bannerLink: f.string({ maxLength: 2_000, label: 'Banner link', description: 'Where the banner leads, an https address.' }),
+  },
+})
+
+export const UPDATE_KINDS = ['text', 'title', 'icon'] as const
+export type UpdateKind = (typeof UPDATE_KINDS)[number]
+export type DiffPart = { op: 'same' | 'added' | 'removed'; text: string }
+
+/** What changed on a page, change by change, for its Updates: the words added and removed, a new title or icon, who changed it and the version it made; whoever reads the page reads them. */
+export const updates = defineCollection({
+  label: 'Updates of pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    by: f.person({ label: 'Changed by' }),
+    kind: f.enum(UPDATE_KINDS, { required: true, label: 'What changed' }),
+    before: f.string({ maxLength: 300, label: 'Before', description: 'The title or icon before a change of it.' }),
+    after: f.string({ maxLength: 300, label: 'After', description: 'The title or icon after a change of it.' }),
+    diff: f.text({ maxLength: 9_000, label: 'Changes', description: 'The text around a change of what the page says, with the words added written as {+words+} and the words removed as [-words-].' }),
+    file: f.string({ maxLength: 64, label: 'Version', description: 'The content file the change made, to open that version.' }),
+  },
+})
+
+/** Names people gave versions of a page in its version history; whoever reads the page reads them. */
+export const versionNames = defineCollection({
+  label: 'Named versions',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page', 'file']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    file: f.string({ required: true, maxLength: 64, label: 'Version', description: 'The content file of the version.' }),
+    name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+    by: f.person({ label: 'Named by' }),
+  },
+})
+
+/** Whether a person lets people who may change a page see that they viewed it; one per person, read by everyone in the workspace so page analytics leave them out. */
+export const viewerSettings = defineCollection({
+  label: 'View history choices',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['members', 'app'], write: ['owner', 'app'] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    hidden: f.boolean({ label: 'View history hidden', description: 'True when the person does not let editors see their views; their views still count.' }),
+  },
+})
+
+/** A person's own state of a comment thread: marked unread, or replies muted; only that person sees it. */
+export const threadStates = defineCollection({
+  label: 'Thread states',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['thread', 'person']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    thread: f.string({ required: true, maxLength: 64, label: 'Thread', description: 'The first comment of the thread.' }),
+    person: f.person({ required: true, label: 'Person' }),
+    unread: f.boolean({ label: 'Marked unread' }),
+    muted: f.boolean({ label: 'Replies muted', description: 'The person is not told about replies in the thread.' }),
+  },
+})
+
+/** Files attached to comments; whoever reads the page reads them. */
+export const commentFiles = defineCollection({
+  label: 'Comment files',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['commenters:page', 'app'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    comment: f.string({ required: true, maxLength: 64, label: 'Comment' }),
+    file: f.file({ required: true, maxSizeMb: 20, label: 'File' }),
+  },
+})
+
+/** The workspace's own emoji for page icons, by name; everyone in the workspace sees them. */
+export const emoji = defineCollection({
+  label: 'Custom emoji',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['members', 'app'] },
+  unique: [['name']],
+  fields: {
+    name: f.string({ required: true, maxLength: 40, label: 'Name', description: 'Lowercase letters, digits, - and _.' }),
+    file: f.file({ required: true, accept: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], maxSizeMb: 1, label: 'Picture' }),
+    by: f.person({ label: 'Added by' }),
   },
 })
 
@@ -818,8 +967,8 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, pageViews, aiCalls, pdfExports },
-  services: ['ai', 'web'],
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji },
+  services: ['ai', 'web', 'http'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },

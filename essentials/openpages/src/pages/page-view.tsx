@@ -37,6 +37,7 @@ import {
   Tooltip,
   Tree,
   useNavigate,
+  usePath,
   useShellContext,
   type MenuEntry,
   type TreeNode,
@@ -45,7 +46,8 @@ import {
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import { countMarkdown } from '../../shared/blocks/count'
-import type { EditorMessage, EditorProps } from '../canvas/editor'
+import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
+import { useSuggesting } from './suggesting'
 import type { LinkCard } from '../canvas/link-cards'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
@@ -56,9 +58,13 @@ import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
-import { PageAnalytics } from './page-analytics'
+import { UpdatesPanel } from './updates-panel'
+import { VersionHistory } from './version-history'
+import type { WikiState } from '../../server/wikis'
+import type { CustomEmoji } from '../../server/emoji'
 import { DatabaseView, InlineDatabase as LiveDatabase, RowProperties, type DatabaseTabs } from './database-view'
 import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
+import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
 import { fileName, pack, printable, type ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
@@ -83,6 +89,13 @@ type Panel = 'comments' | 'history' | 'details'
 type Copying = { title: string; children: boolean }
 type BlockMove = { block: string; blocks: unknown[]; to: string | null; query: string }
 type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number }
+type InviteLevel = 'full' | 'edit' | 'comment' | 'view'
+type InviteMention = { key: string; emails: string; level: InviteLevel; message: string; place: 'page' | 'workspace' }
+
+export const emailsIn = (text: string) => [...new Set(text.split(/[\s,;]+/).map((e) => e.trim()).filter((e) => e.includes('@')))]
+type Translating = { language: string; mode: 'copy' | 'replace' }
+const VERIFY_DAYS = [7, 30, 90] as const
+const DAY_MS = 86_400_000
 
 const PDF_SCALES = [50, 75, 90, 100, 110, 125, 150, 200]
 
@@ -127,7 +140,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const date = useDate()
   const navigate = useNavigate()
   const id = params.id ?? ''
+  const askedThread = /[?&]thread=([A-Za-z0-9-]{1,64})/.exec(usePath())?.[1] ?? null
   const view = useReadAction<PageViewResult>(app, 'pageView', id ? { id } : null, { collections: WATCHED })
+  const customEmoji = useReadAction<{ emoji: CustomEmoji[] }>(app, 'customEmoji', {}, { collections: ['emoji'] })
+  const coverFromLink = useAction(app, 'coverFromLink')
+  const translate = useAction<{ id: string; mode: 'copy' | 'replace' }>(app, 'translatePage')
+  const turnIntoWiki = useAction(app, 'turnIntoWiki')
+  const setOwner = useAction(app, 'setPageOwner')
+  const verifyPage = useAction(app, 'verifyPage')
+  const unverifyPage = useAction(app, 'unverifyPage')
+  const [translating, setTranslating] = useState<Translating | null>(null)
+  const [undo, setUndo] = useState(0)
+  const [versionsOpen, setVersionsOpen] = useState<{ start: string | null } | null>(null)
   const edit = useAction(app, 'editPage')
   const archive = useAction(app, 'archivePage')
   const revert = useAction(app, 'revertPage')
@@ -135,14 +159,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const share = useAction(app, 'sharePage')
   const setAccess = useAction(app, 'setSpaceAccess')
   const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
-  const invite = useAction<PageViewResult['sharing'] & { invited: { name: string; guest: boolean } }>(app, 'inviteToPage')
+  const invite = useAction<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>(app, 'inviteToPage')
   const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'comment' | 'view' }>({ email: '', level: 'view' })
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
-  const createPage = useAction<{ id: string }>(app, 'createPage')
+  const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
   const placePages = useAction(app, 'placePages')
   const addComment = useAction(app, 'addComment')
+  const reactToWords = useAction(app, 'reactToWords')
+  const reactToComment = useAction(app, 'reactToComment')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const setLook = useAction(app, 'setPageLook')
   const setOptions = useAction(app, 'setPageOptions')
@@ -177,6 +203,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [viewsHere, setViewsHere] = useState<{ page: string; views: CanvasViewPlace[] }>({ page: id, views: [] })
   const openView = dbView.page === id && dbView.view ? dbView.view : (params.block ?? null)
   const [linking, setLinking] = useState<string | null>(null)
+  const [newDb, setNewDb] = useState<{ block: string | null } | null>(null)
   const linkView = useAction(app, 'createView')
   const followPage = useAction(app, 'follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
@@ -198,6 +225,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [copying, setCopying] = useState<Copying | null>(null)
   const [moving, setMoving] = useState<string | null | undefined>(undefined)
   const [blockMove, setBlockMove] = useState<BlockMove | null>(null)
+  const [mentioned, setMentioned] = useState<MentionAnswer | null>(null)
+  const [pageIn, setPageIn] = useState<{ key: string; title: string; to: string | null } | null>(null)
+  const [inviteMention, setInviteMention] = useState<InviteMention | null>(null)
   const [movedBlocks, setMovedBlocks] = useState<{ blocks: string[]; at: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const client = useClient(app)
@@ -222,6 +252,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
   const writes = data?.access.write === true
+  const suggesting = useSuggesting(data?.page ?? null, data?.access ?? null, myId)
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
   const nodes = tree?.nodes ?? []
@@ -278,7 +309,17 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setBlockMove(null)
     setMovedBlocks(null)
     setNeeded([])
+    setMentioned(null)
+    setPageIn(null)
+    setInviteMention(null)
   }, [id])
+
+  useEffect(() => {
+    if (!askedThread) return
+    setAnchor(null)
+    setThread(askedThread)
+    setPanel('comments')
+  }, [id, askedThread])
 
   const linkedBlock = params.block ?? null
   useEffect(() => {
@@ -311,10 +352,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     () => ({
       pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
-      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes, fresh: justMade },
+      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, coverY: look?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes, fresh: justMade },
+      undo,
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
       font: page?.font ?? 'default',
+      floatingToc: page?.floatingToc ?? false,
+      inlineComments: page?.inlineComments ?? true,
       locked: page?.locked ?? false,
       databases: previews.data?.databases ?? [],
       made,
@@ -325,17 +369,22 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
       reminders: reminders.data?.reminders ?? [],
       threads: threadCounts(comments.data?.comments ?? []),
+      wordReactions: (comments.data?.onWords ?? []).map((w) => ({ id: w.id, block: w.block, quote: { quote: w.quote ?? '', at: w.offset, endBlock: w.endBlock, endQuote: w.endQuote, span: w.span }, reactions: w.reactions.map(({ emoji, count, mine }) => ({ emoji, count, mine })) })),
       focus,
       moved: movedBlocks,
       page: id,
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
       cards,
+      mayShare: data?.sharing.mayShare === true && data.page.status === 'active',
+      mentioned,
+      ...suggesting.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, mentioned, look?.coverY, customEmoji.data, undo],
   )
-  const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
+  const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
+  const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
 
   const savePdf = async (file: FileRef, name: string) => {
     try {
@@ -409,6 +458,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const placed = async (file: FileRef) => (await attach.run({ page: page.id, file })).id
 
   const onEditor = (message: EditorMessage) => {
+    if (suggesting.message(message)) return
     if (message.type === 'open') {
       const to = nodes.find((n) => n.slug === message.slug)?.id ?? data.links[message.slug]?.id
       if (to) navigate(`/pages/${to}`)
@@ -435,12 +485,20 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'iconFile') void run(async () => setLook.run({ id: page.id, iconImage: await placed(message.file) }))
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
+    else if (message.type === 'coverY') void run(() => setLook.run({ id: page.id, coverY: message.y }))
+    else if (message.type === 'coverLink') void run(() => coverFromLink.run({ page: page.id, url: message.url }))
+    else if (message.type === 'manageEmoji') navigate('/emoji')
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
     else if (message.type === 'blockLink' || message.type === 'pageLink') {
       const block = message.type === 'blockLink' && BLOCK_ID.test(message.block) ? message.block : null
       if (message.type === 'blockLink' && !block) return
       void notify({ message: block ? t.blockLinkReady : t.pageLinkReady, links: [{ label: t.copyLink, share: { path: block ? `/pages/${page.id}/${block}` : `/pages/${page.id}`, title: page.title } }] })
     }
+    else if (message.type === 'mentionPage') {
+      if (message.pick) setPageIn({ key: message.key, title: message.title, to: null })
+      else void mentionNewPage(message.key, page.id, message.title)
+    }
+    else if (message.type === 'inviteMention') setInviteMention({ key: message.key, emails: '', level: 'edit', message: '', place: 'page' })
     else if (message.type === 'moveBlock') setBlockMove({ block: message.block, blocks: message.blocks, to: null, query: '' })
     else if (message.type === 'setReminder') {
       const { type: _type, ...ask } = message
@@ -459,6 +517,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       setThread(null)
       setAnchor({ block: message.block, quote: message.quote, at: message.at ?? null, endBlock: message.endBlock ?? null, endQuote: message.endQuote ?? null, span: message.span ?? null })
       setPanel('comments')
+    } else if (message.type === 'reactWords') {
+      const { emoji, block, quote, at, endBlock, endQuote, span } = message
+      void run(async () => {
+        await reactToWords.run({ page: page.id, block, emoji, quote, ...(at === null ? {} : { offset: at }), ...(endBlock ? { endBlock, endQuote: endQuote ?? '' } : {}), ...(span ? { span } : {}) })
+        await comments.refresh()
+      })
+    } else if (message.type === 'react') {
+      const { comment, emoji } = message
+      void run(async () => {
+        await reactToComment.run({ id: comment, emoji })
+        await comments.refresh()
+      })
     } else if (message.type === 'thread') {
       const open = (comments.data?.comments ?? []).filter((c) => !c.thread && c.block === message.block && !c.resolved)
       setAnchor(null)
@@ -468,16 +538,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'createDatabase') {
       const block = message.block
       setFailed((now) => now.filter((b) => b !== block))
-      void (async () => {
-        try {
-          const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase, tags: t.tagsProperty })
-          await previews.refresh()
-          setMade({ block, page: created.id, title: t.untitledDatabase })
-        } catch (err) {
-          setFailed((now) => [...now, block])
-          void notify(errorText(err, t))
-        }
-      })()
+      setNewDb({ block })
     }
     else if (message.type === 'linkView') setLinking(message.block)
     else if (message.type === 'blockToPage') {
@@ -519,6 +580,36 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       setRestoring(null)
       void notify(message.ok ? t.reverted : t.versionFailed)
     }
+  }
+
+  const mentionNewPage = async (key: string, parent: string, title: string) => {
+    try {
+      const made = await createPage.run({ parent, title })
+      setMentioned({ key, mentions: [{ type: 'pageMention', slug: made.slug, label: title }] })
+      setPageIn(null)
+      void loadTree.run({}).then(setTree, () => {})
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  const inviteAndMention = async () => {
+    if (!inviteMention || inviteMention.place !== 'page') return
+    const invited: { id: string; name: string }[] = []
+    for (const email of emailsIn(inviteMention.emails)) {
+      try {
+        const done = await invite.run({ page: page.id, email, level: inviteMention.level })
+        invited.push({ id: done.invited.id, name: done.invited.name })
+      } catch (err) {
+        void notify(`${email}: ${errorText(err, t)}`)
+      }
+    }
+    if (!invited.length) return
+    const said = inviteMention.message.trim()
+    if (said) await run(() => addComment.run({ page: page.id, text: `${invited.map((p) => `@[${p.name.replace(/[\[\]]/g, '')}](person:${p.id})`).join(' ')} ${said}` }))
+    setMentioned({ key: inviteMention.key, mentions: invited.map((p) => ({ type: 'personMention', id: p.id, label: p.name })) })
+    setInviteMention(null)
+    await view.refresh()
   }
 
   const startFromTemplate = async (template: string, parent: string) => {
@@ -707,18 +798,23 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const openSharing = () =>
     setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, commenters: data.sharing.commenters, commenterTeams: data.sharing.commenterTeams, contributors: data.sharing.contributors, contributorTeams: data.sharing.contributorTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
 
-  const newDatabase = async () => {
-    try {
-      const made = await createDatabase.run({ parent: page.id, title: t.untitledDatabase, tags: t.tagsProperty })
-      navigate(`/pages/${made.id}`)
-    } catch (err) {
-      void notify(errorText(err, t))
-    }
-  }
+  const newDatabase = () => setNewDb({ block: null })
+  const inlineDatabase = (block: string) =>
+    void (async () => {
+      try {
+        const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase, tags: t.tagsProperty })
+        await previews.refresh()
+        setMade({ block, page: created.id, title: t.untitledDatabase })
+      } catch (err) {
+        setFailed((now) => [...now, block])
+        void notify(errorText(err, t))
+      }
+    })()
 
   const more = (choice: string) => {
+    if (suggesting.select(choice)) return
     if (choice === 'inside') void addInside(page.id)
-    if (choice === 'database') void newDatabase()
+    if (choice === 'database') newDatabase()
     if (choice === 'import') void bringIn()
     if (choice === 'export') setExporting({ format: 'markdown', children: false, size: 'A4', scale: 100 })
     if (choice === 'brain') {
@@ -739,6 +835,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'editText') setDraft({ title: page.title, summary: page.summary, body: page.body })
     if (choice === 'details') setPanel('details')
     if (choice === 'history') setPanel('history')
+    if (choice === 'versions') setVersionsOpen({ start: null })
+    if (choice === 'undo') setUndo((n) => n + 1)
+    if (choice === 'translate') setTranslating({ language: '', mode: 'copy' })
+    if (choice === 'wiki') void run(() => turnIntoWiki.run({ page: page.id, on: !page.wiki }), page.wiki ? t.wikiOff : t.wikiOn)
     if (choice === 'duplicate') setCopying({ title: fill(t.copyOf, { title: page.title }).slice(0, 300), children: false })
     if (choice === 'move') setMoving(null)
     if (choice.startsWith('notify:')) {
@@ -747,6 +847,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
     if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
     if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
+    if (choice === 'floatingToc') void run(() => setOptions.run({ id: page.id, floatingToc: !page.floatingToc }))
+    if (choice === 'inlineComments') void run(() => setOptions.run({ id: page.id, inlineComments: !page.inlineComments }))
     if (choice.startsWith('font:')) void run(() => setOptions.run({ id: page.id, font: choice.slice(5) }))
     if (choice.startsWith('backlinks:')) void run(() => setOptions.run({ id: page.id, showBacklinks: choice.slice(10) }))
     if (choice.startsWith('discussions:')) void run(() => setOptions.run({ id: page.id, showDiscussions: choice.slice(12) }))
@@ -754,10 +856,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
 
+  const translateNow = async () => {
+    const ask = translating
+    if (!ask?.language.trim()) return
+    try {
+      const done = await translate.run({ page: page.id, language: ask.language.trim(), mode: ask.mode })
+      setTranslating(null)
+      void notify(t.translated)
+      if (done.mode === 'copy') navigate(`/pages/${done.id}`)
+      else await reopen()
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
   const editedName = data.edited?.by ? members.people.find((p) => p.id === data.edited?.by)?.name ?? null : null
   const edited = data.edited ? (editedName ? fill(t.editedBy, { when: date(data.edited.at), name: editedName }) : fill(t.editedAt, { when: date(data.edited.at) })) : null
   const counted = countMarkdown(page.body).words
-  const pageFooter = [edited, fill(counted === 1 ? t.pageOneWord : t.pageWords, { n: counted })].filter(Boolean).join(' · ')
+  const pageFooter = [edited, fill(counted === 1 ? t.pageOneWord : t.pageWords, { n: counted })].filter((line): line is string => Boolean(line))
 
   const pageMenu: MenuEntry[] = space
     ? [
@@ -785,6 +901,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                     : [
                         { type: 'group' as const, label: t.backlinksShown, items: SHOWS.map((v) => ({ id: `backlinks:${v}`, label: t[`shown_${v}`], checked: page.showBacklinks === v })) },
                         { type: 'group' as const, label: t.discussionsShown, items: SHOWS.map((v) => ({ id: `discussions:${v}`, label: t[`shown_${v}`], checked: page.showDiscussions === v })) },
+                        { id: 'floatingToc', label: t.floatingToc, icon: 'list' as const, checked: page.floatingToc },
+                        { id: 'inlineComments', label: t.inlineComments, icon: 'message' as const, checked: page.inlineComments },
                       ]),
                 ],
               },
@@ -798,8 +916,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
         ...(page.kind === 'database' ? [] : [{ id: 'contents', label: t.copyPageContents, icon: 'copy' as const, copy: page.body }]),
+        ...suggesting.menu,
         ...(active ? [{ id: 'notify', label: t.notifyMe, icon: 'bell' as const, items: (['all', 'replies', 'off'] as const).map((level) => ({ id: `notify:${level}`, label: t[`notify${level === 'all' ? 'All' : level === 'replies' ? 'Replies' : 'Off'}`], checked: data.notify === level })) }] : []),
         { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${page.id}` },
+        { id: 'history', label: t.updatesAndAnalytics, icon: 'history' },
+        ...(editing ? [{ id: 'versions', label: t.versionHistory, icon: 'history' as const }] : []),
+        ...(editing && mayChange && writable && !page.locked ? [{ id: 'undo', label: t.undoLast, icon: 'undo' as const }] : []),
+        ...(active && (page.kind === 'page' || page.kind === null) && page.body.trim() ? [{ id: 'translate', label: t.translatePage, icon: 'globe' as const }] : []),
+        ...(active && mayChange && (page.kind === 'page' || page.kind === null) && page.parent ? [{ id: 'wiki', label: t.turnIntoWiki, icon: 'list' as const, checked: page.wiki }] : []),
         { id: 'export', label: t.exportPage, icon: 'download' },
         ...(page.kind === 'page' || page.kind === 'row' || page.kind === null ? [{ id: 'brain', label: t.addToBrain, icon: 'sparkles' }] : []),
         ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
@@ -808,8 +932,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
         ...(phone && mayChange && page.kind !== 'database' && !(page as { bodyTruncated?: boolean }).bodyTruncated ? [{ id: 'editText', label: t.editAsText, icon: 'edit' }] : []),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
-        { type: 'separator' as const },
-        { id: 'footer', label: pageFooter, disabled: true },
       ]
 
   const commenting = comments.data?.commenting === true
@@ -939,9 +1061,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const history = (
     <>
-      {mayChange && active ? <PageAnalytics page={page.id} /> : null}
+      <UpdatesPanel page={page.id} mayChange={mayChange} active={active} onVersion={(file) => setVersionsOpen({ start: file })} />
       {editing ? (
         <Section title={t.versions}>
+          <Button icon="history" variant="ghost" onPress={() => setVersionsOpen({ start: null })}>
+            {t.openVersionHistory}
+          </Button>
           {versions?.length ? (
             <List>
               {versions.slice(0, VERSIONS_SHOWN).map((v) => (
@@ -1026,7 +1151,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
       <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
-      <Menu label={t.more} items={pageMenu} onSelect={more} />
+      <Menu label={t.more} items={pageMenu} onSelect={more} search={t.searchActions} footer={space ? undefined : pageFooter} />
     </>
   )
 
@@ -1049,6 +1174,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {active && page.locked && mayChange && !space ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
       {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
+      {data.wiki && active ? <WikiBar wiki={data.wiki} mayChange={mayChange} onOwner={(owner) => void run(() => setOwner.run({ page: page.id, ...(owner ? { owner } : {}) }))} onVerify={(days) => void run(() => (days === null ? unverifyPage.run({ page: page.id }) : verifyPage.run({ page: page.id, ...(days ? { until: new Date(Date.now() + days * DAY_MS).toISOString() } : {}) })))} /> : null}
       {top}
       {page.kind === 'database' && active ? (
         <DatabaseView database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
@@ -1127,8 +1253,48 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         />
       </Dialog>
 
-      <Dialog open={panel === 'history'} title={t.history} side="right" modal={false} onClose={() => setPanel(null)}>
+      <Dialog open={panel === 'history'} title={t.updatesAndAnalytics} side="right" modal={false} onClose={() => setPanel(null)}>
         {history}
+      </Dialog>
+
+      <VersionHistory
+        open={versionsOpen !== null}
+        page={page.id}
+        start={versionsOpen?.start ?? null}
+        files={editorFiles}
+        mayChange={mayChange && active}
+        mayRestore={mayChange && writable && !page.locked && active}
+        onClose={() => setVersionsOpen(null)}
+        onRestore={(file) => confirm({ text: t.versionConfirm, confirm: t.revert, run: async () => {
+          setRestoring({ page: page.id, file, at: Date.now() })
+          setVersionsOpen(null)
+        } })}
+      />
+
+      <Dialog
+        open={translating !== null}
+        title={t.translatePage}
+        size="sm"
+        onClose={() => setTranslating(null)}
+        actions={
+          <Button variant="primary" icon="globe" loading={translate.loading} disabled={!translating?.language.trim()} onPress={() => void translateNow()}>
+            {t.translateNow}
+          </Button>
+        }
+      >
+        <Stack gap="sm">
+          <TextField label={t.translateLanguage} placeholder={t.translateLanguageHint} value={translating?.language ?? ''} onChange={(language) => setTranslating((now) => (now ? { ...now, language } : now))} />
+          <Select
+            label={t.translateInto}
+            value={translating?.mode ?? 'copy'}
+            options={[
+              { value: 'copy', label: t.translateCopy },
+              ...(mayChange && !page.locked ? [{ value: 'replace', label: t.translateReplace }] : []),
+            ]}
+            onChange={(mode) => setTranslating((now) => (now ? { ...now, mode: mode === 'replace' ? 'replace' : 'copy' } : now))}
+          />
+          <Text tone="muted" size="sm">{t.translateHint}</Text>
+        </Stack>
       </Dialog>
 
       <Dialog open={panel === 'details'} title={t.pageDetails} side="right" modal={false} onClose={() => setPanel(null)}>
@@ -1377,6 +1543,21 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ) : null}
       </Dialog>
 
+      <NewDatabaseDialog
+        open={newDb !== null}
+        parent={page.id}
+        onClose={() => {
+          const block = newDb?.block
+          setNewDb(null)
+          if (block) inlineDatabase(block)
+        }}
+        onMade={(made) => {
+          const block = newDb?.block
+          setNewDb(null)
+          if (!block) return navigate(`/pages/${made.id}`)
+          void previews.refresh().then(() => setMade({ block, page: made.id, title: made.title }), () => setMade({ block, page: made.id, title: made.title }))
+        }}
+      />
       <LinkViewDialog
         open={linking !== null}
         sources={nodes.filter((n) => n.kind === 'database')}
@@ -1464,6 +1645,74 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       </Dialog>
 
       <Dialog
+        open={pageIn !== null}
+        title={t.newPageInTitle}
+        description={t.newPageInHint}
+        onClose={() => setPageIn(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setPageIn(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" disabled={!pageIn?.to || !pageIn.title.trim()} loading={createPage.loading} onPress={() => pageIn?.to && void mentionNewPage(pageIn.key, pageIn.to, pageIn.title.trim())}>
+              {t.create}
+            </Button>
+          </>
+        }
+      >
+        {pageIn ? (
+          <Stack>
+            <TextField label={t.title} value={pageIn.title} onChange={(title) => setPageIn({ ...pageIn, title })} />
+            <Tree label={t.newPageInTitle} items={moveTargets(nodes, '', t, tree?.own ?? null)} selected={pageIn.to ?? undefined} onSelect={(to) => setPageIn({ ...pageIn, to })} />
+          </Stack>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={inviteMention !== null}
+        title={t.inviteMentionTitle}
+        onClose={() => setInviteMention(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setInviteMention(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" disabled={!inviteMention || inviteMention.place !== 'page' || !emailsIn(inviteMention.emails).length} loading={invite.loading} onPress={() => void inviteAndMention()}>
+              {t.invite}
+            </Button>
+          </>
+        }
+      >
+        {inviteMention ? (
+          <Stack>
+            <TextField label={t.inviteEmails} description={t.inviteEmailsHint} value={inviteMention.emails} onChange={(emails) => setInviteMention({ ...inviteMention, emails })} />
+            <Select
+              label={t.inviteLevel}
+              value={inviteMention.level}
+              options={[
+                { value: 'full', label: t.everyone_full, description: t.level_full_hint },
+                { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
+                { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
+                { value: 'view', label: t.everyone_view, description: t.level_view_hint },
+              ]}
+              onChange={(level) => setInviteMention({ ...inviteMention, level: level === 'full' || level === 'edit' || level === 'comment' ? level : 'view' })}
+            />
+            <TextField label={t.inviteMessage} description={t.inviteMessageHint} multiline value={inviteMention.message} onChange={(message) => setInviteMention({ ...inviteMention, message })} />
+            <Select
+              label={t.inviteAddTo}
+              value={inviteMention.place}
+              options={[
+                { value: 'workspace', label: t.inviteToWorkspace, description: t.inviteToWorkspaceHint },
+                { value: 'page', label: t.inviteToPageOnly, description: t.inviteToPageOnlyHint },
+              ]}
+              onChange={(place) => setInviteMention({ ...inviteMention, place: place === 'workspace' ? 'workspace' : 'page' })}
+            />
+            {inviteMention.place === 'workspace' ? <Banner tone="warning">{t.inviteWorkspaceNote}</Banner> : null}
+          </Stack>
+        ) : null}
+      </Dialog>
+
+      <Dialog
         open={blockMove !== null}
         title={t.moveTo}
         description={t.moveBlockHint}
@@ -1530,5 +1779,35 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       </Dialog>
       {dialog}
     </Page>
+  )
+}
+
+function WikiBar({ wiki, mayChange, onOwner, onVerify }: { wiki: WikiState; mayChange: boolean; onOwner: (owner: string | null) => void; onVerify: (days: number | null | 0) => void }) {
+  const t = useStrings()
+  const date = useDate()
+  const people = usePeople(app, { ids: [wiki.owner, wiki.verified?.by].filter((p): p is string => Boolean(p)) })
+  const v = wiki.verified
+  const state = !v ? t.notVerified : v.expired ? t.verificationExpired : v.until ? fill(t.wikiVerifiedUntil, { name: people.name(v.by), when: date(v.until) }) : fill(t.wikiVerifiedBy, { name: people.name(v.by) })
+  return (
+    <Stack direction="horizontal" gap="sm">
+      <Badge tone="info">{fill(t.inWiki, { title: wiki.root.title })}</Badge>
+      {mayChange ? (
+        <PeopleField label={t.pageOwner} value={wiki.owner ? [wiki.owner] : []} onChange={(ids) => onOwner(ids.at(-1) ?? null)} />
+      ) : (
+        <Text size="sm">{fill(t.ownedBy, { name: wiki.owner ? people.name(wiki.owner) : t.nobody })}</Text>
+      )}
+      <Badge tone={v && !v.expired ? 'success' : v?.expired ? 'warning' : 'neutral'}>{state}</Badge>
+      {mayChange ? (
+        <Menu
+          label={t.verifyPage}
+          items={[
+            ...VERIFY_DAYS.map((d) => ({ id: String(d), label: fill(t.verifyForDays, { n: d }), icon: 'check' as const })),
+            { id: '0', label: t.verifyIndefinitely, icon: 'check' },
+            ...(v ? [{ type: 'separator' as const }, { id: 'remove', label: t.removeVerification, icon: 'x', tone: 'danger' as const }] : []),
+          ]}
+          onSelect={(choice) => onVerify(choice === 'remove' ? null : Number(choice))}
+        />
+      ) : null}
+    </Stack>
   )
 }

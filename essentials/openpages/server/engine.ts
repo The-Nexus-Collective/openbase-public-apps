@@ -5,6 +5,7 @@ import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha25
 
 import type { Envelope } from '../shared/blocks/types'
 import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
+import { noteChanges, noteUpdate } from './updates'
 
 export type Ctx = ActionContext<(typeof app)['collections']>
 type PageRecord = RecordOf<typeof pages>
@@ -41,6 +42,11 @@ export type PageState = {
   template: boolean
   showBacklinks: PageShow
   showDiscussions: PageShow
+  floatingToc: boolean
+  inlineComments: boolean
+  coverY: number | null
+  wiki: boolean
+  owner: string | null
 }
 
 export function pageState(r: PageRecord): PageState {
@@ -72,6 +78,11 @@ export function pageState(r: PageRecord): PageState {
     template: r.template === true,
     showBacklinks: r.showBacklinks ?? 'popover',
     showDiscussions: r.showDiscussions ?? 'expanded',
+    floatingToc: r.floatingToc === true,
+    inlineComments: r.inlineComments !== false,
+    coverY: typeof r.coverY === 'number' ? r.coverY : null,
+    wiki: r.wiki === true,
+    owner: r.owner ?? null,
   }
 }
 
@@ -231,6 +242,7 @@ export async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revisi
   await requireSpaceAdmin(ctx, page)
   const updated = await writePage(ctx, page, patch)
   await snapshot(ctx, page, page.version, revision)
+  if (revision.kind === 'manual_edit' && revision.actorKind === 'user') await noteChanges(ctx, page, updated, revision.actor)
   return { page: updated, revision: page.version }
 }
 
@@ -467,7 +479,7 @@ export async function revertPage(ctx: Ctx, page: PageState, number: number): Pro
 
 const EXTRACT_TRIES = 3
 
-export async function extract(ctx: Ctx, pageId: string): Promise<'done' | 'in_sync' | 'unreadable' | 'gone'> {
+export async function extract(ctx: Ctx, pageId: string, by: string | null = null): Promise<'done' | 'in_sync' | 'unreadable' | 'gone'> {
   for (let attempt = 0; ; attempt++) {
     const page = await pageById(ctx, pageId)
     if (!page) return 'gone'
@@ -484,6 +496,7 @@ export async function extract(ctx: Ctx, pageId: string): Promise<'done' | 'in_sy
       return 'unreadable'
     }
     if (derived) await syncLinks(ctx, page.id, derived.body, page.status === 'active')
+    if (derived && derived.body !== page.body) await noteUpdate(ctx, page, { by, kind: 'text', before: page.body, after: derived.body, file: page.content.id })
     return derived ? 'done' : 'unreadable'
   }
 }
@@ -552,7 +565,7 @@ async function assetRecords(ctx: Ctx, pageId: string) {
   return ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
 }
 
-export type PageLook = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null }
+export type PageLook = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null; coverY: number | null }
 
 export async function lookOf(ctx: Ctx, page: PageState): Promise<PageLook> {
   const wanted = [page.iconImage, page.cover].filter((id): id is string => Boolean(id))
@@ -561,7 +574,7 @@ export async function lookOf(ctx: Ctx, page: PageState): Promise<PageLook> {
     const asset = await ctx.db.collection('assets').get(id)
     if (asset?.page === page.id) files.set(id, asset.file)
   }
-  return { icon: page.icon, iconImage: page.iconImage ? (files.get(page.iconImage) ?? null) : null, cover: page.cover ? (files.get(page.cover) ?? null) : null }
+  return { icon: page.icon, iconImage: page.iconImage ? (files.get(page.iconImage) ?? null) : null, cover: page.cover ? (files.get(page.cover) ?? null) : null, coverY: page.coverY }
 }
 
 export async function attachmentsOf(ctx: Ctx, pageId: string): Promise<AttachmentRecord[]> {

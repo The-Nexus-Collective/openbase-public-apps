@@ -220,10 +220,12 @@ describe('writing with AI', () => {
     expect(await employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.', instruction: 'Make it sound excited' })).toEqual({ text: 'We launch on Monday!' })
     await expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 })
     await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
-    const used = (await employee.collection('aiCalls').list({ where: { at: { gte: new Date(Date.now() - 3_600_000).toISOString() } } as never, limit: 100 })).length
+    await employee.action('sharePage', { id: page, viewers: [people.member.id] })
+    const used = (await member.collection('aiCalls').list({ where: { at: { gte: new Date(Date.now() - 3_600_000).toISOString() } } as never, limit: 100 })).length
     const left = 30 - used
-    for (let i = 0; i < left; i += 10) await Promise.all(Array.from({ length: Math.min(10, left - i) }, () => employee.action('writeWithAi', { page, mode: 'continue' })))
-    await expect(employee.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 409 })
+    for (let i = 0; i < left; i += 10) await Promise.all(Array.from({ length: Math.min(10, left - i) }, () => member.action('writeWithAi', { page, mode: 'continue' })))
+    await expect(member.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('writeWithAi', { page, mode: 'continue' })).resolves.toMatchObject({ text: expect.any(String) })
   })
 })
 

@@ -1,6 +1,7 @@
 import { fromMarkdown } from '../shared/blocks/markdown'
 import type { Block, Inline } from '../shared/blocks/types'
 import { isConflict, notFound, pageById, type Ctx, type PageState } from './engine'
+import { mutedIn } from './comments'
 
 export const NOTICE_MS = 30 * 60_000
 export const NOTICE_DELAY_MS = 5 * 60_000
@@ -207,7 +208,7 @@ export async function tellFollowers(ctx: Ctx, pageId: string, now = Date.now()):
 
 export async function tellCommentFollowers(ctx: Ctx, commentId: string): Promise<string[]> {
   const comment = await ctx.db.collection('comments').get(commentId)
-  if (!comment) return []
+  if (!comment || comment.onWords === true) return []
   const page = await pageById(ctx, comment.page)
   if (!page || page.status !== 'active') return []
   const author: string | null = comment.author ?? null
@@ -219,7 +220,8 @@ export async function tellCommentFollowers(ctx: Ctx, commentId: string): Promise
   const mentioned: string[] = comment.mentions ?? []
   const quiet = await repliesOnly(ctx, page.id)
   const wrote = quiet.size && comment.thread ? await inThread(ctx, comment.thread) : new Set<string>()
-  const to = (await followersOf(ctx, page.id)).filter((p) => p !== author && !mentioned.includes(p) && (!quiet.has(p) || wrote.has(p)))
+  const muted = comment.thread ? await mutedIn(ctx, comment.thread) : new Set<string>()
+  const to = (await followersOf(ctx, page.id)).filter((p) => p !== author && !mentioned.includes(p) && !muted.has(p) && (!quiet.has(p) || wrote.has(p)))
   if (!to.length) return []
   const name = (await nameOf(ctx, author)) ?? 'Someone'
   const reply = Boolean(comment.thread)
@@ -328,7 +330,7 @@ export async function updatesOf(ctx: Ctx): Promise<{ updates: Update[]; followin
       ctx.db.collection('comments').list({ where: { page: { in: ids } }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: UPDATES_MAX * 2 }),
     ])
     for (const e of edits) if (e.by !== me) out.push({ kind: 'change', id: e.id, page: byId.get(e.page as string)!, by: (e.by as string | null) ?? null, at: e.at as string })
-    for (const c of comments) if (c.author !== me) out.push({ kind: 'comment', id: c.id, page: byId.get(c.page as string)!, by: (c.author as string | null) ?? null, at: c.createdAt, text: String(c.text).slice(0, 300), thread: (c.thread as string | null) ?? null })
+    for (const c of comments) if (c.author !== me && c.onWords !== true) out.push({ kind: 'comment', id: c.id, page: byId.get(c.page as string)!, by: (c.author as string | null) ?? null, at: c.createdAt, text: String(c.text).slice(0, 300), thread: (c.thread as string | null) ?? null })
   }
   out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   return { updates: out.slice(0, UPDATES_MAX), following: byId.size }

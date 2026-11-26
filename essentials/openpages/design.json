@@ -2154,6 +2154,14 @@
     "publicPages": {
       "effect": "read",
       "description": "For workspace admins: the pages on the web, the forms anyone may answer and the pages with open share links; titles only of pages the admin may read."
+    },
+    "setPropertyAccess": {
+      "effect": "write",
+      "description": "Sets who may see or edit one property of a database, as Notion's property access: a default and exceptions for people, teams and a person property, each none, read or write. Only people with full access on the database."
+    },
+    "setMyView": {
+      "effect": "write",
+      "description": "Keeps the person's own filters, sorts and groups of a view, seen only by them."
     }
   },
   "rules": [
@@ -2763,6 +2771,20 @@
         "createShareLink",
         "revokeShareLink",
         "linkShares.access"
+      ]
+    },
+    {
+      "id": "R76",
+      "text": "A property of a database can have access of its own, as Notion's property access: a default for everyone who reaches the row (as the database, can view or no access) and exceptions for people, teams and the people a person property names, the highest level winning. Only people with full access set it. The platform hides the values from everyone it leaves out on every read, refuses their edits, and filters and sorts by it only among what each person reads; changing or deleting such a property needs edit access to it.",
+      "enforcedBy": [
+        "setPropertyAccess",
+        "queryView",
+        "setCell",
+        "setCells",
+        "addRow",
+        "deleteProperty",
+        "changeProperty",
+        "cells.access"
       ]
     }
   ],
@@ -4275,6 +4297,43 @@
       "given": "a private page with two share links and a form open to anyone",
       "when": "a member and an admin ask for the public pages, and the links are ended one by one",
       "then": "the member is refused; the admin sees the form, the page's two links without its title, then one, then none"
+    },
+    {
+      "id": "S184",
+      "rule": "R76",
+      "covers": [
+        "setPropertyAccess",
+        "queryView",
+        "setCell"
+      ],
+      "expect": "refused",
+      "given": "a deals database whose Amount is hidden from everyone but the people its Owner names",
+      "when": "a member who may edit the rows reads the view and the rows and edits the amount",
+      "then": "the member sees no amount anywhere and the edit is refused; the owner reads it and may not edit it; the person with full access reads it"
+    },
+    {
+      "id": "S185",
+      "rule": "R76",
+      "covers": [
+        "queryView",
+        "setMyView"
+      ],
+      "expect": "allowed",
+      "given": "the same database with the amount hidden from a member",
+      "when": "the member filters and sorts their view by the amount",
+      "then": "the view filters among what the member reads and shows no rows, without telling any amount"
+    },
+    {
+      "id": "S186",
+      "rule": "R76",
+      "covers": [
+        "setPropertyAccess",
+        "deleteProperty"
+      ],
+      "expect": "refused",
+      "given": "the same database",
+      "when": "someone who may only edit rows sets the access, a member who may not edit the amount deletes it, and the person with full access takes the access away",
+      "then": "the first two are refused; then everyone reads the amount again"
     }
   ],
   "answers": {},

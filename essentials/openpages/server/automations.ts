@@ -18,6 +18,15 @@ const TARGETS_MAX = 100
 const CHAIN_MAX = 3
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const DAY_MS = 86_400_000
+const HOOK_URL_MAX = 2_000
+const HOOK_TRIES = 3
+const HOOK_WAITS_MS = [60_000, 600_000]
+const HOOK_TIMEOUT_MS = 10_000
+const SLACK_ROWS = 10
+const SLACK_HOOK = /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_/-]+$/
+export const HOOK_PURPOSE = 'Sends what database automations and their buttons report to the web addresses people give them (webhooks, Slack)'
+
+export type Approval = 'pending' | 'approved' | 'rejected'
 
 export type AutomationState = {
   id: string
@@ -26,6 +35,8 @@ export type AutomationState = {
   trigger: AutomationTrigger
   conditions: ViewFilter[]
   steps: AutomationStep[]
+  approvals: Record<string, Approval>
+  secret: string | null
   zone: string
   next: string | null
   lastRun: string | null
@@ -34,7 +45,8 @@ export type AutomationState = {
   by: string | null
 }
 
-export type RowEvent = { row: string; database: string; event: 'added' | 'edited'; changed: string[]; chain: string[] }
+export type RowEvent = { row: string; database: string; event: 'added' | 'edited' | 'pressed'; changed: string[]; chain: string[]; automation?: string }
+export type HookRetry = { automation: string; step: number; key: string; attempt: number; row: string | null }
 export type Watched = { row: string; database: string; schema: DatabaseSchema; before: RowValues; chain: string[] }
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
@@ -48,13 +60,23 @@ const personOf = (ctx: Ctx): string | null => {
 
 const scheduled = (t: AutomationTrigger) => t.kind === 'daily' || t.kind === 'weekly'
 
-const stateOf = (a: AutomationRecord): AutomationState => ({
+const isHook = (s: AutomationStep): s is Extract<AutomationStep, { kind: 'webhook' | 'slack' }> => s.kind === 'webhook' || s.kind === 'slack'
+
+const originOf = (url: string) => new URL(url).origin
+
+export const maskedUrl = (url: string) => `${originOf(url)}/…`
+
+const shownStep = (s: AutomationStep): AutomationStep => (isHook(s) ? { ...s, url: maskedUrl(s.url) } : s)
+
+const stateOf = (a: AutomationRecord, approvals: Record<string, Approval> = {}, writable = false): AutomationState => ({
   id: a.id,
   name: a.name,
   on: a.on === true,
   trigger: a.rule?.trigger ?? { kind: 'added' },
   conditions: a.rule?.conditions ?? [],
-  steps: a.rule?.steps ?? [],
+  steps: (a.rule?.steps ?? []).map(shownStep),
+  approvals: Object.fromEntries((a.rule?.steps ?? []).filter(isHook).map((s) => [originOf(s.url), approvals[originOf(s.url)] ?? 'pending'])),
+  secret: writable && (a.rule?.steps ?? []).some((s) => s.kind === 'webhook') ? (a.secret ?? null) : null,
   zone: a.zone ?? 'UTC',
   next: a.timer ? (a.timer.split(':').slice(2).join(':') || null) : null,
   lastRun: a.lastRun ?? null,
@@ -63,7 +85,7 @@ const stateOf = (a: AutomationRecord): AutomationState => ({
   by: a.createdBy ?? null,
 })
 
-function dayIn(zone: string, at: number): string {
+export function dayIn(zone: string, at: number): string {
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))
   } catch {
@@ -107,13 +129,14 @@ function cleanTrigger(schema: DatabaseSchema, raw: unknown): AutomationTrigger {
     if (typeof t.weekday !== 'number' || !Number.isInteger(t.weekday) || t.weekday < 0 || t.weekday > 6) throw invalid('A weekday is 0 (Sunday) to 6', ['trigger'])
     return { kind: 'weekly', at: t.at, weekday: t.weekday }
   }
-  throw invalid('An automation runs when a row is added, when a property is edited, or every day or week', ['trigger'])
+  if (t.kind === 'pressed') return { kind: 'pressed' }
+  throw invalid('An automation runs when a row is added, when a property is edited, when a button is pressed, or every day or week', ['trigger'])
 }
 
 const valueMap = (values: AutomationValue[]) =>
   Object.fromEntries(values.filter((v) => v.mode === 'set').flatMap((v) => [[v.property, v.value], ...(v.end ? [[`${v.property}:end`, v.end]] : [])]))
 
-async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts: { atTime: boolean; empty: boolean }): Promise<AutomationValue[]> {
+export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts: { atTime: boolean; empty: boolean }): Promise<AutomationValue[]> {
   const list = raw === undefined || raw === null ? [] : raw
   if (!Array.isArray(list) || list.length > VALUES_MAX || (!list.length && !opts.empty)) throw invalid(`Set 1 to ${VALUES_MAX} properties`, ['values'])
   const out: AutomationValue[] = []
@@ -134,10 +157,29 @@ async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts:
   return out
 }
 
-async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean): Promise<AutomationStep[]> {
+function hookUrl(raw: unknown, slack: boolean, before: AutomationStep | undefined): string {
+  const given = typeof raw === 'string' ? raw.trim() : ''
+  if (before && isHook(before) && before.kind === (slack ? 'slack' : 'webhook') && given === maskedUrl(before.url)) return before.url
+  if (given.endsWith('/…')) throw invalid('Give the whole address again', ['url'])
+  if (slack) {
+    if (!SLACK_HOOK.test(given) || given.length > HOOK_URL_MAX) throw invalid('A Slack notification goes to a Slack webhook address, https://hooks.slack.com/services/…', ['url'])
+    return given
+  }
+  let url: URL
+  try {
+    url = new URL(given)
+  } catch {
+    throw invalid('A webhook goes to a web address starting with https://', ['url'])
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || given.length > HOOK_URL_MAX) throw invalid('A webhook goes to a web address starting with https://, without a user name or password', ['url'])
+  url.hash = ''
+  return url.toString()
+}
+
+async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean, before: AutomationStep[] = []): Promise<AutomationStep[]> {
   if (!Array.isArray(raw) || !raw.length || raw.length > STEPS_MAX) throw invalid(`An automation does 1 to ${STEPS_MAX} things`, ['steps'])
   const out: AutomationStep[] = []
-  for (const s of raw) {
+  for (const [i, s] of raw.entries()) {
     if (!isObject(s)) throw invalid('Each thing an automation does names its kind', ['steps'])
     if (s.kind === 'edit') {
       out.push({ kind: 'edit', values: await cleanValues(ctx, db.schema, s.values, { atTime, empty: false }) })
@@ -166,7 +208,12 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean)
       const into = await databaseById(ctx, relation.relation)
       if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not change the related database')
       out.push({ kind: 'editRelated', relation: relation.id, values: await cleanValues(ctx, into.schema, s.values, { atTime: false, empty: false }) })
-    } else throw invalid('An automation edits the row, adds a row, notifies people or edits the related rows', ['steps'])
+    } else if (s.kind === 'webhook') {
+      out.push({ kind: 'webhook', url: hookUrl(s.url, false, before[i]) })
+    } else if (s.kind === 'slack') {
+      const message = typeof s.message === 'string' ? s.message.trim().slice(0, 500) : ''
+      out.push({ kind: 'slack', url: hookUrl(s.url, true, before[i]), message })
+    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows, sends a webhook or a Slack notification', ['steps'])
   }
   return out
 }
@@ -187,10 +234,23 @@ async function arm(ctx: Ctx, a: AutomationRecord, after = Date.now()): Promise<A
   return ctx.db.collection('automations').update(a.id, { timer: key })
 }
 
+async function approvalsOf(ctx: Ctx, list: AutomationRecord[]): Promise<Record<string, Approval>> {
+  if (!list.some((a) => (a.rule?.steps ?? []).some(isHook))) return {}
+  return Object.fromEntries((await ctx.http.origins.list()).map((o) => [o.origin, o.status]))
+}
+
+const newSecret = () => `whsec_${[...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('')}`
+
+async function askForOrigins(ctx: Ctx, steps: AutomationStep[]): Promise<void> {
+  for (const origin of new Set(steps.filter(isHook).map((s) => originOf(s.url)))) await ctx.http.origins.request({ origin, purpose: HOOK_PURPOSE })
+}
+
 export async function automationsOf(ctx: Ctx, database: string): Promise<{ automations: AutomationState[]; writable: boolean }> {
   const { page } = await databaseById(ctx, database)
   const list = await ctx.db.collection('automations').list({ where: { database: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: AUTOMATIONS_MAX })
-  return { automations: list.map(stateOf), writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) }
+  const writable = page.status === 'active' && !page.locked && (await canWrite(ctx, page.id))
+  const approvals = await approvalsOf(ctx, list)
+  return { automations: list.map((a) => stateOf(a, approvals, writable)), writable }
 }
 
 export async function saveAutomation(ctx: Ctx, input: { id?: string | null; database?: string | null; name: string; trigger: unknown; conditions?: unknown; steps: unknown; zone?: string | null; on?: boolean | null }): Promise<AutomationState> {
@@ -204,17 +264,21 @@ export async function saveAutomation(ctx: Ctx, input: { id?: string | null; data
   if (!name) throw invalid('The automation needs a name', ['name'])
   const trigger = cleanTrigger(db.schema, input.trigger)
   const conditions = input.conditions === undefined || input.conditions === null ? [] : cleanFilters(db.schema, input.conditions)
-  const steps = await cleanSteps(ctx, db, input.steps, scheduled(trigger))
+  const steps = await cleanSteps(ctx, db, input.steps, scheduled(trigger), existing?.rule?.steps ?? [])
   const zone = zoneOf(input.zone) ?? existing?.zone ?? 'UTC'
-  const fields = { name, rule: { trigger, conditions, steps }, zone, on: input.on ?? existing?.on ?? true }
+  await askForOrigins(ctx, steps)
+  const secret = existing?.secret ?? (steps.some((s) => s.kind === 'webhook') ? newSecret() : null)
+  const fields = { name, rule: { trigger, conditions, steps }, zone, on: input.on ?? existing?.on ?? true, ...(secret ? { secret } : {}) }
   const saved = existing ? await col.update(existing.id, fields) : await col.insert({ database: db.page.id, ...fields })
-  return stateOf(await arm(ctx, saved))
+  const armed = await arm(ctx, saved)
+  return stateOf(armed, await approvalsOf(ctx, [armed]), true)
 }
 
 export async function setAutomation(ctx: Ctx, input: { id: string; on: boolean }): Promise<AutomationState> {
   const a = await automationById(ctx, input.id)
   await changeableDatabase(ctx, a.database)
-  return stateOf(await arm(ctx, await ctx.db.collection('automations').update(a.id, { on: input.on })))
+  const armed = await arm(ctx, await ctx.db.collection('automations').update(a.id, { on: input.on }))
+  return stateOf(armed, await approvalsOf(ctx, [armed]), true)
 }
 
 export async function deleteAutomation(ctx: Ctx, id: string): Promise<{ deleted: string }> {
@@ -227,7 +291,7 @@ export async function deleteAutomation(ctx: Ctx, id: string): Promise<{ deleted:
 
 async function rowAutomations(ctx: Ctx, database: string): Promise<boolean> {
   const list = await ctx.db.collection('automations').list({ where: { database, on: true }, limit: AUTOMATIONS_MAX })
-  return list.some((a) => a.rule?.trigger && !scheduled(a.rule.trigger))
+  return list.some((a) => a.rule?.trigger && !scheduled(a.rule.trigger) && a.rule.trigger.kind !== 'pressed')
 }
 
 async function storedRow(ctx: Ctx, schema: DatabaseSchema, row: string): Promise<{ values: RowValues; stamp: string; at: string | null; template: boolean }> {
@@ -263,7 +327,16 @@ export async function noticeAdded(ctx: Ctx, database: string, row: string, chain
   await ctx.timers.set({ trigger: 'automate', key: `automate:${row}:added`, at: cell ? new Date(cell.createdAt) : new Date(), data })
 }
 
-function fires(trigger: AutomationTrigger, event: RowEvent): boolean {
+export async function noticePressed(ctx: Ctx, row: string, automation: string): Promise<void> {
+  const a = await ctx.db.collection('automations').get(automation)
+  const page = await pageById(ctx, row)
+  if (!a || a.on !== true || a.rule?.trigger.kind !== 'pressed' || !page || page.parent !== a.database) return
+  const data: RowEvent = { row, database: a.database, event: 'pressed', changed: [], chain: [], automation: a.id }
+  await ctx.timers.set({ trigger: 'automate', key: `pressed:${row}:${a.id}:${crypto.randomUUID()}`, at: new Date(), data })
+}
+
+function fires(a: AutomationRecord, trigger: AutomationTrigger, event: RowEvent): boolean {
+  if (event.event === 'pressed') return trigger.kind === 'pressed' && event.automation === a.id
   if (trigger.kind === 'added') return event.event === 'added'
   if (trigger.kind !== 'edited' || event.event !== 'edited') return false
   return trigger.property === null ? event.changed.length > 0 : event.changed.includes(trigger.property)
@@ -275,7 +348,7 @@ function reachedValue(trigger: AutomationTrigger, schema: DatabaseSchema, row: V
   return !!prop && rowMatches(schema, [{ property: prop.id, op: prop.type === 'multi' ? 'has' : 'is', value: trigger.value }], row, zone)
 }
 
-function resolved(ctx: Ctx, values: AutomationValue[], zone: string): Record<string, unknown> {
+export function resolved(ctx: Ctx, values: AutomationValue[], zone: string): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const v of values) {
     if (v.mode === 'clear') out[v.property] = null
@@ -298,7 +371,7 @@ async function readRow(ctx: Ctx, schema: DatabaseSchema, page: PageState): Promi
   return row!
 }
 
-async function editRow(ctx: Ctx, row: string, values: Record<string, unknown>, chain: string[]): Promise<void> {
+export async function editRow(ctx: Ctx, row: string, values: Record<string, unknown>, chain: string[]): Promise<void> {
   const watched = await watchRow(ctx, row, chain)
   await setCells(ctx, { row, values })
   await noticeEdit(ctx, watched)
@@ -320,8 +393,81 @@ async function tell(ctx: Ctx, a: AutomationRecord, step: Extract<AutomationStep,
   })
 }
 
-async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: string[], key: string): Promise<void> {
+type HookTarget = { db: { id: string; title: string }; schema: DatabaseSchema; rows: ViewRow[] }
+
+class HookFailure extends Error {
+  constructor(message: string, readonly again: boolean) {
+    super(message)
+  }
+}
+
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+export async function hookSignature(secret: string, at: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return `t=${at},v1=${hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${at}.${body}`)))}`
+}
+
+const slackText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export function hookBody(a: { id: string; name: string }, step: Extract<AutomationStep, { kind: 'webhook' | 'slack' }>, target: HookTarget, delivery: string): string {
+  if (step.kind === 'slack') {
+    const titles = target.rows.slice(0, SLACK_ROWS).map((r) => `• ${slackText(r.title || 'Untitled')}`)
+    const more = target.rows.length > SLACK_ROWS ? [`+${target.rows.length - SLACK_ROWS}`] : []
+    return JSON.stringify({ text: [`*${slackText(a.name)}* · ${slackText(target.db.title)}`, ...(step.message ? [slackText(step.message)] : []), ...titles, ...more].join('\n') })
+  }
+  const shown = target.schema.properties.filter((p) => p.type !== 'button')
+  return JSON.stringify({
+    delivery,
+    automation: { id: a.id, name: a.name },
+    database: { id: target.db.id, title: target.db.title },
+    rows: target.rows.map((r) => ({ id: r.id, title: r.title, properties: Object.fromEntries(shown.map((p) => [p.name, r.values[p.id] ?? null])) })),
+    sentAt: new Date().toISOString(),
+  })
+}
+
+async function post(ctx: Ctx, a: AutomationRecord, step: Extract<AutomationStep, { kind: 'webhook' | 'slack' }>, target: HookTarget, delivery: string): Promise<void> {
+  const origin = originOf(step.url)
+  const body = hookBody(a, step, target, delivery)
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (step.kind === 'webhook') {
+    headers['x-openpages-delivery'] = delivery
+    if (a.secret) headers['x-openpages-signature'] = await hookSignature(a.secret, String(Math.floor(Date.now() / 1000)), body)
+  }
+  let status: number
+  try {
+    status = (await ctx.http.fetch({ method: 'POST', url: step.url, headers, body, timeoutMs: HOOK_TIMEOUT_MS })).status
+  } catch (err) {
+    const code = isObject(err) ? err.code : null
+    if (code === 'forbidden') throw new HookFailure(`A workspace admin has not approved ${origin} for OpenPages yet (Admin, Outgoing requests)`, false)
+    if (code === 'unavailable' || code === 'rate_limited') throw new HookFailure(`${origin} did not answer`, true)
+    if (code === 'invalid') throw new HookFailure(`${origin} may not be called`, false)
+    throw err
+  }
+  if (status >= 200 && status < 300) return
+  throw new HookFailure(`${origin} answered ${status}`, status === 408 || status === 429 || status >= 500)
+}
+
+async function deliver(ctx: Ctx, a: AutomationRecord, i: number, step: Extract<AutomationStep, { kind: 'webhook' | 'slack' }>, target: HookTarget, key: string, attempt: number, row: string | null): Promise<string | null> {
+  try {
+    await post(ctx, a, step, target, `${key}:${i}`)
+    return null
+  } catch (err) {
+    if (!(err instanceof HookFailure)) throw err
+    if (!err.again || attempt >= HOOK_TRIES) return err.message
+    const retry: HookRetry = { automation: a.id, step: i, key, attempt: attempt + 1, row }
+    await ctx.timers.set({ trigger: 'automationDue', key: `hook:${key}:${i}:${attempt + 1}`, at: new Date(Date.now() + HOOK_WAITS_MS[attempt - 1]!), data: retry })
+    return `${err.message}; trying again`
+  }
+}
+
+const failedWith = (failures: string[]) => {
+  if (failures.length) throw new Error(failures.join('; '))
+}
+
+async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: string[], key: string, target: Omit<HookTarget, 'rows'>): Promise<void> {
   const zone = a.zone ?? 'UTC'
+  const failures: string[] = []
   for (const [i, step] of (a.rule?.steps ?? []).entries()) {
     if (step.kind === 'edit') await editRow(ctx, row.id, resolved(ctx, step.values, zone), chain)
     else if (step.kind === 'addRow') {
@@ -331,8 +477,13 @@ async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: stri
       await tell(ctx, a, step, row, [...step.people, ...(step.property ? people(row.values[step.property]) : [])], `automation:${a.id}:${key}:${i}`)
     } else if (step.kind === 'editRelated') {
       for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, resolved(ctx, step.values, zone), chain)
+    } else if (isHook(step)) {
+      const page = await pageById(ctx, row.id)
+      const failed = page ? await deliver(ctx, a, i, step, { ...target, rows: [await readRow(ctx, target.schema, page)] }, key, 1, row.id) : null
+      if (failed) failures.push(failed)
     }
   }
+  failedWith(failures)
 }
 
 async function mark(ctx: Ctx, a: AutomationRecord, err: unknown): Promise<void> {
@@ -344,7 +495,7 @@ async function mark(ctx: Ctx, a: AutomationRecord, err: unknown): Promise<void> 
 export async function automate(ctx: Ctx, event: RowEvent, key: string): Promise<string[]> {
   const page = await pageById(ctx, event.row)
   if (!page || page.status !== 'active' || page.kind !== 'row' || page.parent !== event.database) return []
-  const list = (await ctx.db.collection('automations').list({ where: { database: event.database, on: true }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: AUTOMATIONS_MAX })).filter((a) => a.rule?.trigger && !event.chain.includes(a.id) && fires(a.rule.trigger, event))
+  const list = (await ctx.db.collection('automations').list({ where: { database: event.database, on: true }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: AUTOMATIONS_MAX })).filter((a) => a.rule?.trigger && !event.chain.includes(a.id) && fires(a, a.rule.trigger, event))
   if (!list.length) return []
   const { page: db, schema } = await databaseById(ctx, event.database)
   if (db.status !== 'active') return []
@@ -354,7 +505,7 @@ export async function automate(ctx: Ctx, event: RowEvent, key: string): Promise<
     const zone = a.zone ?? 'UTC'
     if (!a.rule || !reachedValue(a.rule.trigger, schema, row, zone) || !rowMatches(schema, a.rule.conditions ?? [], row, zone, ctx.user.id)) continue
     try {
-      await runOnRow(ctx, a, row, [...event.chain, a.id], key)
+      await runOnRow(ctx, a, row, [...event.chain, a.id], key, { db: { id: db.id, title: db.title }, schema })
       await mark(ctx, a, null)
     } catch (err) {
       await mark(ctx, a, err)
@@ -375,12 +526,13 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
   const steps = a.rule.steps ?? []
   const conditions = a.rule.conditions ?? []
   try {
-    const needsRows = conditions.length > 0 || steps.some((s) => s.kind === 'edit' || (s.kind === 'notify' && s.property))
+    const needsRows = conditions.length > 0 || steps.some((s) => s.kind === 'edit' || (s.kind === 'notify' && s.property) || isHook(s))
     const rows = needsRows ? await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) : []
     if (conditions.length && !rows.length) {
       await mark(ctx, a, null)
       return true
     }
+    const failures: string[] = []
     for (const [i, step] of steps.entries()) {
       if (step.kind === 'edit') {
         for (const row of rows) await setCells(ctx, { row: row.id, values: resolved(ctx, step.values, zone) })
@@ -389,11 +541,32 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
       } else if (step.kind === 'notify') {
         if (step.people.length) await tell(ctx, a, step, { id: db.id, title: db.title }, step.people, `automation:${key}:${i}`)
         if (step.property) for (const row of rows) await tell(ctx, a, step, row, people(row.values[step.property]), `automation:${key}:${i}:${row.id}`)
+      } else if (isHook(step)) {
+        const failed = await deliver(ctx, a, i, step, { db: { id: db.id, title: db.title }, schema: schemaOf(db), rows: await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) }, key, 1, null)
+        if (failed) failures.push(failed)
       }
     }
+    failedWith(failures)
     await mark(ctx, a, null)
   } catch (err) {
     await mark(ctx, a, err)
   }
   return true
+}
+
+export async function retryHook(ctx: Ctx, data: HookRetry): Promise<void> {
+  const a = await ctx.db.collection('automations').get(data.automation)
+  const step = a?.rule?.steps?.[data.step]
+  if (!a || a.on !== true || !step || !isHook(step)) return
+  const db = await ctx.db.collection('pages').get(a.database)
+  if (!db || db.kind !== 'database' || db.status !== 'active') return
+  const schema = schemaOf(db)
+  let rows: ViewRow[]
+  if (data.row) {
+    const page = await pageById(ctx, data.row)
+    if (!page || page.status !== 'active' || page.parent !== db.id) return
+    rows = [await readRow(ctx, schema, page)]
+  } else rows = await matchingRows(ctx, db.id, a.rule?.conditions ?? [], a.zone ?? 'UTC', TARGETS_MAX)
+  const failed = await deliver(ctx, a, data.step, step, { db: { id: db.id, title: db.title }, schema, rows }, data.key, data.attempt, data.row)
+  await mark(ctx, a, failed === null ? null : new Error(failed))
 }

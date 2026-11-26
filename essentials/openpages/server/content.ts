@@ -20,6 +20,12 @@ export async function readEnvelope(files: Files, id: string | null | undefined):
 
 export const markdownOf = (envelope: Envelope) => toMarkdown(envelope.blocks, envelope.provenance)
 
+export function laidOutMarkdown(envelope: Envelope | null, fallback: string): string {
+  if (!envelope?.blocks.some((b) => b.type === 'columnList')) return fallback
+  const markdown = toMarkdown(envelope.blocks, envelope.provenance, { columns: true })
+  return bodyFits(markdown) ? markdown : fallback
+}
+
 export function bodyOf(envelope: Envelope, given?: string): { body: string; bodyTruncated: boolean } {
   if (given !== undefined && bodyFits(given)) return { body: given, bodyTruncated: false }
   const full = markdownOf(envelope)

@@ -60,7 +60,7 @@ describe('page analytics', () => {
       [people.manager.id, 1],
       [people.colleague.id, 1],
     ])
-    expect(seen.history).toEqual({ page: true, workspace: true, admin: false })
+    expect(seen.history).toEqual({ page: true, workspace: true, admin: false, mine: true })
     expect((await manager.action<Analytics>('pageAnalytics', { page, days: 90 })).days).toHaveLength(90)
 
     await expect(colleague.action('pageAnalytics', { page })).rejects.toMatchObject({ status: 403 })
@@ -96,10 +96,42 @@ describe('page analytics', () => {
     try {
       await manager.action('visit', { page })
       const off = await employee.action<Analytics>('pageAnalytics', { page })
-      expect([off.views, off.people, off.history]).toEqual([2, [], { page: true, workspace: false, admin: false }])
+      expect([off.views, off.people, off.history]).toEqual([2, [], { page: true, workspace: false, admin: false, mine: true }])
     } finally {
       expect(await admin.action('setWorkspaceViewHistory', { on: true })).toEqual({ on: true })
     }
     expect(await order()).toEqual([people.colleague.id, people.manager.id])
+  })
+})
+
+describe('each reader\'s own view history, and who edited a page', () => {
+  it('leaves a reader who hides their view history out of the viewers, still counting their views', async () => {
+    const own = (await employee.action<Entered>('enter', {})).own
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Hiring Plan' })).id
+    await employee.action('sharePage', { id: page, viewers: [people.colleague.id, people.manager.id] })
+    expect(await colleague.action('myViewHistory', {})).toEqual({ shown: true })
+    expect(await colleague.action('setMyViewHistory', { shown: false })).toEqual({ shown: false })
+    try {
+      expect(await colleague.action('myViewHistory', {})).toEqual({ shown: false })
+      await colleague.action('visit', { page })
+      await manager.action('visit', { page })
+      const seen = await employee.action<Analytics>('pageAnalytics', { page })
+      expect([seen.views, seen.viewers, seen.hidden]).toEqual([2, 2, 1])
+      expect(seen.people.map((p) => p.person)).toEqual([people.manager.id])
+      await expect(colleague.collection('viewerSettings').insert({ person: people.manager.id, hidden: true })).rejects.toMatchObject({ status: expect.any(Number) })
+    } finally {
+      await colleague.action('setMyViewHistory', { shown: true })
+    }
+    expect((await employee.action<Analytics>('pageAnalytics', { page })).people.map((p) => p.person).sort()).toEqual([people.colleague.id, people.manager.id].sort())
+  })
+
+  it('names who made the page and who changed it last', async () => {
+    const own = (await employee.action<Entered>('enter', {})).own
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Editors Page' })).id
+    await employee.action('sharePage', { id: page, editors: [people.manager.id] })
+    await manager.action('editPage', { id: page, body: 'Written by the manager.' })
+    const seen = await employee.action<Analytics>('pageAnalytics', { page })
+    expect(seen.editors.createdBy).toBe(people.employee.id)
+    expect(seen.editors.recent.map((e) => e.person)).toContain(people.manager.id)
   })
 })

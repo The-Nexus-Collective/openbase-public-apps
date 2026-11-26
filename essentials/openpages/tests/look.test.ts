@@ -4,7 +4,7 @@ import { as, people } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string; title: string }
-type Look = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null }
+type Look = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null; coverY: number | null }
 type Viewed = { page: { title: string; fullWidth: boolean; smallText: boolean; locked: boolean; body: string; parent: string | null }; look: Look; favorite: boolean; assets: FileRef[] }
 type Listed = { pages: { id: string; title: string; icon: string | null }[] }
 
@@ -41,7 +41,7 @@ describe('how a page looks and is kept', () => {
     expect(looked.look.iconImage?.id).toBe(looked.assets.find((a) => a.name === 'badge.png')?.id)
 
     await employee.action('setPageLook', { id: ids.page, removeCover: true, icon: '' })
-    expect((await employee.action<Viewed>('pageView', { id: ids.page })).look).toEqual({ icon: null, iconImage: null, cover: null })
+    expect((await employee.action<Viewed>('pageView', { id: ids.page })).look).toEqual({ icon: null, iconImage: null, cover: null, coverY: null })
   })
 
   it('[S88] takes no look from someone who may not change the page, nor a picture of another page', async () => {
@@ -88,6 +88,15 @@ describe('how a page looks and is kept', () => {
     expect((await colleague.action<Shown>('pageView', { id: page.id })).page).toMatchObject({ showBacklinks: 'expanded', showDiscussions: 'popover' })
 
     await expect(employee.action('setPageOptions', { id: page.id, showBacklinks: 'sometimes' })).rejects.toThrow()
+
+    type Appearance = { page: { floatingToc: boolean; inlineComments: boolean } }
+    expect((await colleague.action<Appearance>('pageView', { id: page.id })).page).toMatchObject({ floatingToc: false, inlineComments: true })
+    expect(await employee.action('setPageOptions', { id: page.id, floatingToc: true, inlineComments: false })).toMatchObject({ floatingToc: true, inlineComments: false })
+    await employee.action('setPageOptions', { id: page.id, fullWidth: true })
+    expect((await colleague.action<Appearance>('pageView', { id: page.id })).page).toMatchObject({ floatingToc: true, inlineComments: false })
+    await employee.action('setPageOptions', { id: page.id, inlineComments: true })
+    expect((await colleague.action<Appearance>('pageView', { id: page.id })).page).toMatchObject({ floatingToc: true, inlineComments: true })
+
     const viewed = await employee.action<Made>('createPage', { parent: ids.own, title: 'Parking Permits' })
     await employee.action('sharePage', { id: viewed.id, viewers: [people.colleague.id] })
     await expect(colleague.action('setPageOptions', { id: viewed.id, showBacklinks: 'off' })).rejects.toMatchObject({ status: 403 })

@@ -1,0 +1,241 @@
+.suggest-add {
+  color: var(--suggest);
+  text-decoration: underline;
+  text-decoration-color: var(--suggest);
+  text-underline-offset: 3px;
+}
+
+.suggest-del {
+  color: var(--suggest);
+  text-decoration: line-through;
+  text-decoration-color: var(--suggest);
+  opacity: 0.75;
+}
+
+.suggest-format {
+  background: color-mix(in srgb, var(--suggest) 12%, transparent);
+  border-bottom: 2px dotted var(--suggest);
+}
+
+.suggest-banner {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  font-size: 13px;
+}
+
+.suggest-banner span {
+  color: var(--ob-muted-foreground);
+}
+
+.suggest-banner button,
+.suggest-count,
+.suggest-list button,
+.suggest-pop button {
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  color: var(--ob-foreground);
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.suggest-banner button {
+  margin-left: auto;
+}
+
+.suggest-count-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+}
+
+.suggest-count {
+  height: 28px;
+}
+
+.suggest-list {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  width: min(360px, 90vw);
+  max-height: 360px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  font-size: 13px;
+}
+
+.suggest-list-all {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.suggest-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.suggest-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--suggest);
+  flex: none;
+}
+
+.suggest-who {
+  font-weight: 600;
+}
+
+.suggest-kind {
+  color: var(--ob-muted-foreground);
+}
+
+.suggest-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-pop {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--ob-border);
+  border-left: 3px solid var(--suggest);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
+  font-size: 13px;
+}
+
+.tabs {
+  margin: 4px 0;
+}
+
+.tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--ob-border);
+  margin-bottom: 8px;
+  user-select: none;
+}
+
+.tabs-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tabs-tab > button[role='tab'],
+.tabs-add,
+.tabs-more {
+  border: none;
+  background: none;
+  color: var(--ob-muted-foreground);
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.tabs-tab.active > button[role='tab'] {
+  color: var(--ob-foreground);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ob-foreground);
+}
+
+.tabs-more {
+  padding: 6px 4px;
+}
+
+.tabs-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.tabs-menu button {
+  border: none;
+  background: none;
+  color: var(--ob-foreground);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tabs-menu button:hover,
+.tabs-tab > button[role='tab']:hover,
+.tabs-add:hover {
+  background: var(--ob-accent);
+}
+
+.tabs-rename {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 8px;
+  border: 1px solid var(--ob-border);
+  border-radius: 4px;
+  background: var(--ob-background);
+  color: var(--ob-foreground);
+}
+
+.tabs .node-tab {
+  display: contents;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+@media print {
+  .tab-panel[hidden] {
+    display: block;
+  }
+
+  .suggest-banner,
+  .suggest-count-wrap,
+  .suggest-pop {
+    display: none;
+  }
+}

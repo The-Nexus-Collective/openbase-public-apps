@@ -1,3 +1,4 @@
+import type { FileRef } from '@openbase/app-sdk'
 import { dateText } from '../shared/blocks/dates'
 import type { Block } from '../shared/blocks/types'
 import { readEnvelope } from './content'
@@ -30,15 +31,21 @@ export type CommentView = {
   resolvedBy: string | null
   resolvable: boolean
   reactions: Reaction[]
+  attachments: FileRef[]
+  unread: boolean
+  muted: boolean
 }
 
 export type Reaction = { emoji: string; count: number; mine: boolean; people: string[] }
+export type WordsReaction = { id: string; block: string; quote: string | null; offset: number | null; endBlock: string | null; endQuote: string | null; span: string | null; reactions: Reaction[] }
 
 const BLOCK = /^[A-Za-z0-9_-]{1,64}$/
 const QUOTE_MAX = 300
 const SPAN = /^[A-Za-z0-9+/]{2,180}={0,2}\.[A-Za-z0-9+/]{2,180}={0,2}$/
 const REMOVED_BATCH = 500
 const REMOVED_ROUNDS = 40
+const FILES_MAX = 10
+const FILES_READ = 2_000
 
 const words = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -106,10 +113,68 @@ async function readable(ctx: Ctx, id: string): Promise<PageState> {
   return page
 }
 
-function cleanText(raw: string): string {
+function cleanText(raw: string, files: FileRef[] = []): string {
   const text = raw.trim()
-  if (!text) throw refused('empty_comment', 'Write something to comment')
-  return text
+  if (text) return text
+  if (files.length) return files.map((f) => f.name).join(', ').slice(0, 4_000)
+  throw refused('empty_comment', 'Write something to comment')
+}
+
+export function filesGiven(raw: unknown): FileRef[] {
+  if (raw === null || raw === undefined) return []
+  if (!Array.isArray(raw) || raw.length > FILES_MAX) throw refused('bad_files', `A comment takes up to ${FILES_MAX} files`)
+  return raw.map((f) => {
+    const file = f as Partial<FileRef> | null
+    if (!file || typeof file.id !== 'string' || typeof file.name !== 'string' || typeof file.size !== 'number' || typeof file.contentType !== 'string') throw refused('bad_files', 'Attach files uploaded for commentFiles.file')
+    return { id: file.id, name: file.name, size: file.size, contentType: file.contentType }
+  })
+}
+
+async function filesOn(ctx: Ctx, page: string): Promise<Map<string, FileRef[]>> {
+  const rows = await ctx.db.collection('commentFiles').list({ where: { page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: FILES_READ })
+  const out = new Map<string, FileRef[]>()
+  for (const r of rows) out.set(r.comment, [...(out.get(r.comment) ?? []), r.file])
+  return out
+}
+
+async function statesOf(ctx: Ctx, page: string): Promise<Map<string, { unread: boolean; muted: boolean }>> {
+  const rows = await ctx.db.collection('threadStates').list({ where: { page, person: ctx.user.id }, limit: LIST_MAX })
+  return new Map(rows.map((r) => [r.thread, { unread: r.unread === true, muted: r.muted === true }]))
+}
+
+async function dropFiles(ctx: Ctx, comment: string): Promise<void> {
+  const col = ctx.db.collection('commentFiles')
+  for (const f of await col.list({ where: { comment }, limit: FILES_MAX * 2 })) await col.delete(f.id)
+}
+
+export async function setThreadState(ctx: Ctx, input: { id: string; unread?: boolean | null; muted?: boolean | null }): Promise<{ id: string; unread: boolean; muted: boolean }> {
+  const root = await ctx.db.collection('comments').get(input.id)
+  if (!root) throw notFound('Thread')
+  if (root.thread) throw refused('not_a_thread', 'Only a thread is marked, through its first comment')
+  await readable(ctx, root.page)
+  if (ctx.user.app || ctx.user.customer || ctx.user.role === 'visitor') throw forbidden('Only a person marks a thread')
+  const col = ctx.db.collection('threadStates')
+  const [held] = await col.list({ where: { thread: root.id, person: ctx.user.id }, limit: 1 })
+  const next = {
+    unread: typeof input.unread === 'boolean' ? input.unread : held?.unread === true,
+    muted: typeof input.muted === 'boolean' ? input.muted : held?.muted === true,
+  }
+  if (held) {
+    if (!next.unread && !next.muted) await col.delete(held.id)
+    else await col.update(held.id, next)
+  } else if (next.unread || next.muted) {
+    await col.insert({ page: root.page, thread: root.id, person: ctx.user.id, ...next }).catch(async (err: unknown) => {
+      if (!isConflict(err)) throw err
+      const [raced] = await col.list({ where: { thread: root.id, person: ctx.user.id }, limit: 1 })
+      if (raced) await col.update(raced.id, next)
+    })
+  }
+  return { id: root.id, ...next }
+}
+
+export async function mutedIn(ctx: Ctx, thread: string): Promise<Set<string>> {
+  const rows = await ctx.db.collection('threadStates').list({ where: { thread, muted: true }, limit: LIST_MAX })
+  return new Set(rows.map((r) => r.person as string))
 }
 
 async function tell(ctx: Ctx, page: PageState, id: string, mentions: string[], text: string): Promise<void> {
@@ -132,14 +197,20 @@ async function tell(ctx: Ctx, page: PageState, id: string, mentions: string[], t
   })
 }
 
-export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments: CommentView[]; truncated: boolean; commenting: boolean }> {
+export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments: CommentView[]; onWords: WordsReaction[]; truncated: boolean; commenting: boolean }> {
   const page = await readable(ctx, pageId)
   const access = await ctx.db.collection('pages').can(page.id)
   const writes = access.write
   const rows = await ctx.db.collection('comments').list({ where: { page: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: LIST_MAX + 1 })
-  const reacted = await reactionsOn(ctx, page.id)
+  const [reacted, files, states] = await Promise.all([reactionsOn(ctx, page.id), filesOn(ctx, page.id), statesOf(ctx, page.id)])
+  const kept = rows.slice(0, LIST_MAX)
   return {
-    comments: rows.slice(0, LIST_MAX).map((c) => {
+    onWords: kept.flatMap((c) =>
+      c.onWords === true && c.block
+        ? [{ id: c.id, block: c.block, quote: c.quote ?? null, offset: typeof c.offset === 'number' ? c.offset : null, endBlock: c.endBlock ?? null, endQuote: c.endQuote ?? null, span: c.span ?? null, reactions: reacted.get(c.id) ?? [] }]
+        : [],
+    ),
+    comments: kept.filter((c) => c.onWords !== true).map((c) => {
       const mine = c.author === ctx.user.id
       const root = !c.thread
       return {
@@ -161,6 +232,9 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
         resolvedBy: root ? (c.resolvedBy ?? null) : null,
         resolvable: root && (mine || writes),
         reactions: reacted.get(c.id) ?? [],
+        attachments: files.get(c.id) ?? [],
+        unread: root && states.get(c.id)?.unread === true,
+        muted: root && states.get(c.id)?.muted === true,
       }
     }),
     truncated: rows.length > LIST_MAX,
@@ -191,6 +265,7 @@ export async function reactToComment(ctx: Ctx, input: { id: string; emoji: strin
   const [have] = await col.list({ where: { comment: comment.id, person: ctx.user.id, emoji }, limit: 1 })
   if (have) {
     await col.delete(have.id)
+    if (comment.onWords === true && !(await col.count({ comment: comment.id }))) await ctx.db.collection('comments').delete(comment.id)
     return { id: comment.id, emoji, on: false }
   }
   if ((await col.count({ comment: comment.id })) >= REACTIONS_ON_COMMENT) throw refused('too_many_reactions', 'This comment has as many reactions as it can take')
@@ -214,15 +289,34 @@ async function dropReactions(ctx: Ctx, comment: string): Promise<void> {
 async function rootOf(ctx: Ctx, id: string, page: string) {
   const root = await ctx.db.collection('comments').get(id)
   if (!root || root.page !== page) throw notFound('Thread')
-  if (root.thread) throw refused('not_a_thread', 'Reply to the first comment of a thread')
+  if (root.thread || root.onWords === true) throw refused('not_a_thread', 'Reply to the first comment of a thread')
   return root
 }
 
-export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null }): Promise<{ id: string }> {
+export async function reactToWords(ctx: Ctx, input: { page: string; block: string; emoji: string; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null }): Promise<{ id: string; emoji: string; on: boolean }> {
+  const emoji = input.emoji.trim()
+  if (!EMOJI.test(emoji) || !PICTURE.test(emoji)) throw refused('not_an_emoji', 'React with one emoji')
+  const page = await readable(ctx, input.page)
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no reactions')
+  if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to react')
+  const block = input.block.trim()
+  if (!BLOCK.test(block)) throw refused('bad_block', 'A reaction names a block of the page by its id')
+  const anchor = await anchorOf(ctx, page, block, input)
+  if (!anchor.quote) throw refused('no_words', 'Select words of the page to react to')
+  const col = ctx.db.collection('comments')
+  const placed = await col.list({ where: { page: page.id, block, onWords: true }, limit: LIST_MAX })
+  const same = placed.find((c) => (c.quote ?? null) === anchor.quote && (c.offset ?? null) === anchor.offset && (c.endBlock ?? null) === anchor.endBlock && (c.endQuote ?? null) === anchor.endQuote)
+  const span = input.span && SPAN.test(input.span) ? input.span : null
+  const target = same ?? (await col.insert({ page: page.id, author: ctx.user.id, text: emoji, mentions: [], edited: false, block, quote: anchor.quote, offset: anchor.offset, endBlock: anchor.endBlock, endQuote: anchor.endQuote, span, thread: null, onWords: true }))
+  return reactToComment(ctx, { id: target.id, emoji })
+}
+
+export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null; files?: unknown }): Promise<{ id: string }> {
   const page = await readable(ctx, input.page)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
   if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to comment')
-  const text = cleanText(input.text)
+  const files = filesGiven(input.files)
+  const text = cleanText(input.text, files)
   const mentions = await members(ctx, mentionsIn(text))
   const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null
   const block = root ? (root.block ?? null) : input.block?.trim() || null
@@ -230,6 +324,7 @@ export async function addComment(ctx: Ctx, input: { page: string; text: string; 
   const anchor = !root && block ? await anchorOf(ctx, page, block, input) : null
   const span = anchor && input.span && SPAN.test(input.span) ? input.span : null
   const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote ?? null, offset: anchor?.offset ?? null, endBlock: anchor?.endBlock ?? null, endQuote: anchor?.endQuote ?? null, span, thread: root?.id ?? null })
+  for (const file of files) await ctx.db.collection('commentFiles').insert({ page: page.id, comment: made.id, file })
   await tell(ctx, page, made.id, mentions, text)
   return { id: made.id }
 }
@@ -277,12 +372,14 @@ export async function removeComment(ctx: Ctx, id: string): Promise<{ id: string;
       const replies = await col.list({ where: { thread: comment.id }, limit: REMOVED_BATCH })
       for (const reply of replies) {
         await dropReactions(ctx, reply.id)
+        await dropFiles(ctx, reply.id)
         await col.delete(reply.id)
       }
       if (replies.length < REMOVED_BATCH) break
     }
   }
   await dropReactions(ctx, comment.id)
+  await dropFiles(ctx, comment.id)
   await ctx.db.collection('comments').delete(comment.id)
   return { id: comment.id, removed: true }
 }

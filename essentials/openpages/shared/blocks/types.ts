@@ -4,7 +4,7 @@ export type Link = { type: 'link'; href: string; content: StyledText[] }
 export type PageMention = { type: 'pageMention'; props: { slug: string; label: string } }
 export type PersonMention = { type: 'personMention'; props: { id: string; label: string } }
 export type InlineEquation = { type: 'inlineEquation'; props: Record<string, never>; content: string }
-export type DateMention = { type: 'dateMention'; props: { date: string; time?: string; id?: string } }
+export type DateMention = { type: 'dateMention'; props: { date: string; time?: string; id?: string; end?: string; format?: string } }
 export type LinkMention = { type: 'linkMention'; props: { url: string; label: string; icon: string } }
 export type Inline = StyledText | Link | PageMention | PersonMention | InlineEquation | DateMention | LinkMention
 

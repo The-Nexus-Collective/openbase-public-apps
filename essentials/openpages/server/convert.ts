@@ -1,6 +1,7 @@
+import { placeText } from '../shared/place'
 import type { DatabaseProperty, PropertyType, SelectChoice } from '../openbase.app'
 
-export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'])
+export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status'])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
@@ -82,6 +83,10 @@ function fromText(to: Target, text: string, addOption: AddOption): Record<string
       return EMAIL.test(v) && v.length <= 254 ? { [to.slot]: v } : null
     case 'phone':
       return PHONE.test(v) && v.replace(/\D/g, '').length >= 3 ? { [to.slot]: v } : null
+    case 'place': {
+      const text = placeText(v)
+      return text === null ? null : { [to.slot]: text }
+    }
     case 'number': {
       const n = numberOf(v)
       return n === null ? null : { [to.slot]: n }

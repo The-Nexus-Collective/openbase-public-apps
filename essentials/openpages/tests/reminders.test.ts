@@ -71,6 +71,12 @@ describe('reminders on dates mentioned on a page', () => {
     expect((await rowsOf(page)).map((r) => [r.at, r.block, r.seen])).toEqual([[`${later}T09:00:00.000Z`, 'b1', true]])
     expect((await pending(page)).map((p) => p.at)).toEqual([`${later}T09:00:00.000Z`])
 
+    await remind(page, 'm1', later, 'before7')
+    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(53)}T09:00:00.000Z`])
+    await save(page, envelope({ type: 'dateMention', props: { date: later, time: '', id: 'm1', end: day(62), format: 'full' } }))
+    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(53)}T09:00:00.000Z`])
+    await remind(page, 'm1', later, 'before2')
+    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(58)}T09:00:00.000Z`])
     await remind(page, 'm1', later, 'before')
     expect((await pending(page)).map((p) => p.at)).toEqual([`${day(59)}T09:00:00.000Z`])
 

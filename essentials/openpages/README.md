@@ -24,8 +24,9 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
 | `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
-| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page; added by whoever may comment on it |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom; `onWords` marks the place of emoji reactions on words, which is no comment | whoever reads the page; added by whoever may comment on it |
 | `reactions` | Emoji people put on a comment, one per person, comment and emoji | whoever reads the page; added by whoever may comment on it |
+| `suggestions` | What someone who may comment but not edit suggests for one block of a page: the block's text as it was (`base`) and with the suggestions marked (`content`); one per page, block and person, until an editor takes it in | whoever reads the page; added through `suggestEdits` by whoever may comment on it |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`); `comments: replies` tells only replies in threads the person wrote in (Notify me: Replies and @mentions) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
@@ -36,12 +37,18 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), and on the views of a linked view block the page and block they belong to (`holder`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), a line about the view shown under its tabs (`description`), and on the views of a linked view block the page and block they belong to (`holder`) | whoever reads the database |
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 | `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
 | `linkShares` | The share links people made (page, link id, end, when it was ended), so admins see every page with an open link | workspace admins |
 | `viewPrefs` | The filters and sorts a person set on a view for themselves (`query`), until they reset them or save them for everyone | that person only |
+| `updates` | Each change of a page for its Updates: what it says (the words added and removed with the text around them, `diff`, as `{+added+}` and `[-removed-]`), its title or icon (`before`, `after`), who made it and the content version it made (`file`) | whoever reads the page |
+| `versionNames` | Names people gave versions of a page in its version history (bookmarks) | whoever reads the page |
+| `viewerSettings` | A person's own choice not to show editors their view history (`hidden`); their views still count | everyone in the workspace reads it, so analytics leave the person out; only that person writes it |
+| `threadStates` | A person's own state of a comment thread: marked unread, replies muted | that person only |
+| `commentFiles` | Files attached to comments and replies | whoever reads the page; added by whoever may comment on it |
+| `emoji` | The workspace's custom emoji (name, picture, who added it), shown under Custom in the icon picker | everyone in the workspace; added by members unless admins keep it to themselves (`settings.emojiAdminsOnly`) |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -125,9 +132,17 @@ platform allows whoever may change the page.
   card). Import offers bringing in a file and a Notion export, as the page
   menu does. The block menu (⋮⋮) starts with Search actions, which opens the
   searchable block actions, and the block's type, and ends with its words and
-  characters. The formatting toolbar adds Clear format, ⋯ (block actions) and
-  an AI menu: Improve writing, Proofread, Explain and Reformat run at once,
-  Edit with AI asks what to change.
+  characters. Selected text opens Notion's selection menu, a popover in
+  rows: turn into; colour, bold, italic, underline and Clear format; link,
+  strikethrough, code, inline equation and ⋯ (block actions); Comment and
+  Add reaction; then the skills Improve writing, Proofread, Explain and
+  Reformat, which run at once, and Edit with AI, which asks what to change.
+  Add reaction puts an emoji on the selected words (`reactToWords`): the
+  reactions on the same words gather in one `comments` record marked
+  `onWords`, kept like comment reactions in `reactions`, highlighted in the
+  text and shown beside the block, where pressing one adds or takes off the
+  person's own. It is no thread: it takes no replies, tells no follower and
+  goes when its last reaction goes.
   The canvas has no network: when an address is put on a page, the canvas
   asks the page (message `preview`), the `previewLink` action loads it with
   `ctx.web.preview`, keeps the icon and picture as page files (`assets`)
@@ -152,7 +167,21 @@ platform allows whoever may change the page.
   comment threads about it, then the editor takes it out of this page for
   everyone editing. Both pages must be ones the person may change. A block
   with a page or a database inside it is moved with the page menu instead.
-- `@` in the text links another page. The History panel lists the versions
+- `@` in the text links another page, a person or a date. Its New page
+  items make a page titled with what was typed and mention it: Add new
+  sub-page under this page, Add new page in… in a place picked from the
+  tree. People who may share the page also get Invite…, which invites
+  addresses to this page at a level (`inviteToPage`, a guest when they are
+  not members), mentions them, and sends the message as a comment that
+  mentions them; adding them to the workspace as members is left to admins
+  in the workspace settings, as the SDK has no member invite.
+- A date mention keeps its date, an end date for a range (`end`), whether it
+  has a time, and a format (`format`: full, short, month/day/year,
+  day/month/year, year/month/day or relative; default otherwise). Markdown
+  writes a range as `@2026-12-24 → 2026-12-27`. Its picker also sets the
+  person's reminder (none, on the day at 9:00 or at the time, one, two or
+  seven days before) and Clear takes the mention away with it.
+- The History panel lists the versions
   of the content file; restoring one replaces the content for everyone
   editing.
 - Notion's keys work in the editor (`src/canvas/keys.ts`): Mod+Alt+0 to 9
@@ -276,6 +305,23 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   kept in group order; it starts with one option a group, in the reader's
   language as the client names them. Deleting a property empties its slot in every row before
   another property may take it.
+- Property access (Notion's, from the column menu): `setPropertyAccess`
+  keeps a policy per slot in the database's `fieldAccess`, a default (as the
+  database, can view, no access) and exceptions for people, teams and the
+  people a person property names, the highest level winning. Every slot of
+  `cells` and `relationCells` is declared `access: { from:
+  'database.fieldAccess' }`, so the platform hides the values from everyone
+  the policy leaves out on every read and refuses their edits (ADR 0031).
+  Only people with full access set it; changing or deleting the property
+  needs edit access to it. A conversion carries the policy to the new slot
+  before any value moves, and a slot emptied for good drops it. Views
+  filter and sort in the query only by properties the reader sees on every
+  row, the rest among the rows read; `queryView` returns `propertyAccess`
+  and the reader's `myAccess`. Templates and copies leave out what the
+  person may not edit, AI filling never reads such properties, and a
+  published database shows only properties everyone may read. Files,
+  formulas, rollups, unique IDs, buttons and verification have no access of
+  their own.
 - A view reads only `cells`: the row's title, icon, status and position are
   kept there in step with the row page, so the rows, their values and their
   order come from one query. Filters and sorts run as the platform's `where`
@@ -408,16 +454,41 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   `TASK12` or `TASK-12` as well as by its title. Boards, lists, calendars and
   timelines show it before the title.
 - A button (`button`, at most 10 a database) keeps what it does in the
-  schema (`button`): values to set on the row it is pressed on (as in
-  `setCells`; `@me` sets a people property to whoever presses it, `@today` a
-  date to their day), and a web address or a page to open. Every value is
-  checked when the button is saved. `pressButton` writes the values as the
-  person, so only someone who may change the row sets them, and returns
-  what to open; a page they may not read opens nothing. The row panel shows
+  schema (`button`), as Notion's button actions: values to set on the row
+  it is pressed on (as in `setCells`; `@me` sets a people property to
+  whoever presses it, `@today` a date to their day), then up to ten steps
+  in order (`steps`), then an automation of the database to run on the row
+  (`automation`, one whose trigger is "button is pressed"), then a web
+  address or a page to open. A step adds a page to a database with values
+  ("Add page to"), edits the pages of a database that a filter keeps, at
+  most 100 ("Edit pages in"), changes the icon of the row ("Edit page
+  icon"), or notifies chosen people and the people of a people property
+  ("Send notification to", `ctx.notify`). Step values are written as an
+  automation's (set, clear, today, the person). `confirm` is a message the
+  person confirms before anything runs; `pressButton` refuses without
+  `confirmed`. `variables` (up to ten) are asked when pressed or taken from
+  today, the person, the row's title or one of its properties, and written
+  `{{name}}` in titles, text values and messages. Every value and step is
+  checked when the button is saved, and adding or editing rows of another
+  database needs the right to change it. `pressButton` runs everything as
+  the person: values only on a row they may change, pages of "Edit pages
+  in" they may not change are left out, the icon only on a row they may
+  change. `press` names a press so a retry notifies once. A webhook or a
+  Slack message goes through the automation a button runs. "Send mail to"
+  is not a button action yet: it waits for a send-only mail service, since
+  the workspace's mailboxes service would let OpenPages read the presser's
+  mail. The row panel shows
   buttons as buttons (a web address opens in a new tab); a table shows them
   as buttons in their cells, and tables, boards, galleries and lists offer
-  them in the row's menu. Buttons hold no value,
+  them in the row's menu. A button with a confirmation or asked variables
+  opens a dialog first. Buttons hold no value,
   do not filter or sort, and are left out of published tables.
+- A property is duplicated (`duplicateProperty`, the column menu's
+  Duplicate property) right after itself as "Name (1)": its type, options,
+  format, relation, formula, rollup, button and AI setting, and its value in
+  every row, copied by slot (in steps with `continueWork` for a large
+  database, `copying` in the answer). Unique ID, verification and Files &
+  media are not duplicated.
 - Verification (`verification`, one a database) is Notion's wiki
   verification: `verifyRow` marks the row verified by the person, until a
   time within 400 days or with no end; `unverifyRow` takes it back. Each
@@ -540,10 +611,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 - Conditional colour (Views menu): a view keeps up to ten rules
   (`display.colors`), each a filter as the view's own and a colour of the
   option palette; `queryView` returns the colour of each row it reads
-  (`colors`), the first rule that matches. Calendars and timelines draw it as
-  the entry's tone (gray, blue, green, yellow or orange, red); the SDK
-  `Table`, `ListItem`, `BoardCard` and `Card` take no colour, so tables,
-  lists, boards and galleries do not show it yet.
+  (`colors`), the first rule that matches. Every layout draws it in the
+  rule's colour: tables (`rowTints`), lists, boards and galleries as a soft
+  background, calendars and timelines as the entry's colour (`tint`).
+- "Show vertical lines" in a table's view options draws lines between the
+  columns (`display.verticalLines`).
 - View options also show or hide the database title above an inline or
   linked view (`display.showTitle`) and the row icons (`display.showIcons`).
   "Copy link to view" in the Views menu copies `/pages/<database>/<view>`,
@@ -585,8 +657,10 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 
 ### Automations
 
-As Notion's database automations, kept to the rows of OpenPages databases;
-OpenPages is no workflow tool and calls nothing outside itself.
+As Notion's database automations, kept to the rows of OpenPages databases.
+OpenPages is no workflow tool: the only calls outside are the webhooks and
+Slack notifications people set up, to origins a workspace admin allowed
+(ADR 0032).
 
 - **Automations** in a database's toolbar lists its automations with on/off,
   edit, delete, when each last ran and, when it failed, why. Whoever may
@@ -603,7 +677,29 @@ OpenPages is no workflow tool and calls nothing outside itself.
   or people to the person who set it off), add a row to a database the
   person may change, notify people chosen and the people of a people
   property (`ctx.notify`, only those who may read the row are told), edit
-  the rows linked through a relation.
+  the rows linked through a relation, send a webhook, send a Slack
+  notification.
+- A webhook (`webhook`, an https address) posts `{ delivery, automation,
+  database, rows: [{ id, title, properties: { name: value } }], sentAt }`
+  with `x-openpages-delivery` and `x-openpages-signature: t=<unix>,v1=<hex
+  HMAC-SHA256 of "<t>.<body>">`, keyed with the automation's `secret`
+  (made with its first webhook, shown only to people who may change the
+  database). A Slack notification (`slack`) posts `{ text }` with the
+  automation's name, the database, the message and up to 10 row titles to
+  a Slack incoming-webhook address (`https://hooks.slack.com/services/…`).
+  Saving asks for the address's origin through `ctx.http.origins.request`
+  with one purpose for both, and `automations` answers each origin's
+  approval; until an admin approved it the run fails and says so.
+  Addresses come back as their origin and `/…`; sending that back keeps the
+  stored one. Timeouts, `rate_limited`, 408, 429 and 5xx are tried again by
+  a timer of the `automationDue` trigger after one and ten minutes, three tries in all,
+  as the app, with the row as it is then; other answers are not. A failed
+  delivery does not stop the steps after it; the run shows why.
+- "When a button is pressed" (`pressed`) runs only when a button property
+  that names the automation (`button.automation`, an automation of the same
+  database with this trigger) is pressed on a row: `pressButton` sets the
+  `automate` timer for that row, which runs it as the person, after the
+  values the button sets.
 - A row change sets the `automate` timer with the properties whose values
   changed, keyed by the row's versions, so a retried action runs nothing
   twice; it runs as the person who made the change, with what they may
@@ -622,6 +718,16 @@ OpenPages is no workflow tool and calls nothing outside itself.
 
 - `publishPage` puts a page, and with `children` the pages inside it (at
   most 50, no rows), on the web at `/p/<slug>` of the app's public address.
+- The published site (`site`, one record visitors read, admins change
+  under Pages on the web): a workspace domain such as `www.example.com`
+  (`setSiteDomain` adds it through `ctx.hosting.domains` and answers the
+  TXT and CNAME records to set at the DNS provider; `checkSiteDomain` looks
+  for them and, once verified, mounts OpenPages at `/` of the domain, so
+  `/p/<slug>` serves there; only live serves), a home page the domain's `/`
+  redirects to (a page on the web, only on that domain, so the app's own
+  address keeps its home), and a banner of up to 200 characters with an
+  optional https link above every published page, for visitors and in the
+  page search engines read.
   Only someone who may change the page publishes, and only admins once an
   admin turned off "Members may publish pages to the web" (`settings`,
   `setPublishSettings`). `indexed` lets search engines find it; a page they
@@ -729,6 +835,40 @@ OpenPages is no workflow tool and calls nothing outside itself.
   "Set up" shows its blocks and settings; set up, they are hidden. Buttons
   and their blocks have no markdown form, so they stay where they are when a
   page changes as text, and stay out of search.
+- Tabs (`/Tabs`, `src/canvas/tabs.tsx`) hold blocks in named tabs: a
+  `tabs` layout block whose children are `tab` blocks (`title`), each
+  holding any blocks but another set of tabs. The bar above shows one tab
+  at a time: click or the arrow keys switch, double-click or F2 renames, +
+  adds a tab, ⋯ renames, moves or deletes one, Alt+Shift+arrow and
+  dragging a tab reorder them; deleting the last tab deletes the set.
+  Which tab shows is each reader's own, and moving the cursor into a tab
+  shows it. Read only, published and exported, a set reads as a `###`
+  heading per tab with its blocks below, in Markdown, HTML and the
+  shell's text.
+- Suggest edits (page menu, the block menu, the selection bar, or
+  Cmd+Shift+Option+X) turns typing into suggestions, as in Notion: added
+  words carry `suggestAdd`, deleted words stay with `suggestDel` and a
+  formatting change carries `suggestFormat` with the styles it replaced,
+  each naming the person and drawn in their colour
+  (`src/canvas/suggest.ts`). While suggesting only text and its formatting
+  change; blocks are not added, removed, moved or turned into others.
+  Deleting one's own suggested words takes them back. The marks live in the
+  page like any style, so they survive editing together and saving; an
+  older editor sees them as newer and turns read only. "N suggestions"
+  lists them with Accept and Reject each and all; Accept and Reject also
+  show when the cursor is in one. People who may edit accept and reject;
+  whoever suggested may reject their own. The page's text for search,
+  export and publishing leaves suggested words out and keeps suggested
+  deletions (`shared/blocks/suggestions.ts`).
+- Someone who may comment but not edit suggests in the same editor, which
+  then saves nothing itself: it sends the blocks it changed to
+  `suggestEdits`, which keeps them only if they differ from the stored page
+  by that person's suggestions alone (the text with every suggestion
+  rejected is unchanged, and no one else's suggestions changed), and the
+  page itself does not change. The editor of someone who may edit (the
+  one leading the room) takes a waiting suggestion into the page while its
+  block still reads as it did, and settles it (`settleSuggestions`); one
+  whose block changed meanwhile is listed as out of date to dismiss.
 - Side-by-side columns are not built: BlockNote's multi-column package is
   GPL-3.0 or commercial.
 
@@ -823,13 +963,18 @@ OpenPages is no workflow tool and calls nothing outside itself.
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
 - Appearance and layout in the page menu holds the font, small text, full
-  width and, per page, how the pages linking here (backlinks) and the
+  width, a floating table of contents (`floatingToc`: the headings as short
+  marks at the side of the page that open into an outline on hover, marking
+  the heading being read and scrolling to one pressed; not on narrow
+  screens), inline comments (`inlineComments: false` stops highlighting the
+  words comments and reactions are about) and, per page, how the pages linking here (backlinks) and the
   comments on the whole page show above what the page says: expanded,
   behind a button (popover) or off. Backlinks start behind a button and
   page comments expanded, as in Notion; whoever may change the page chooses
   for everyone. The page menu also copies the page's contents as Markdown,
-  sets Notify me (all comments, replies and @mentions, off) and ends with
-  who edited the page last, when, and its word count (`pageView.edited`,
+  sets Notify me (all comments, replies and @mentions, off), starts with
+  "Search actions…" that narrows it, submenus included, and has a footer
+  with who edited the page last, when, and its word count (`pageView.edited`,
   from `edits` or the newest revision). The Share dialog says what each
   level allows and has Copy link.
 - The History panel starts with the page's views for people who may change
@@ -867,6 +1012,29 @@ OpenPages is no workflow tool and calls nothing outside itself.
   says: checkboxes, numbers in their currency, addresses, date ranges and
   relations picked by searching the linked database. New database is in the page
   menu and the sidebar entry menu.
+- New database (the page menu, `/Database – inline`) opens Notion's dialog:
+  "Describe what you want to build" sends the description to the model
+  (`proposeDatabase`, the person's hourly limit of requests to the model
+  and the app's AI budget) and shows the properties, options and views it
+  proposes, which the person names and creates or goes back from; nothing
+  is made before that. New empty database is the database as before. Import
+  CSV makes the database from a CSV file in Files (`importCsv`: the file's
+  name, the first column as titles, the other columns as properties of the
+  type their values fit, as a Notion export's tables are read; up to 200
+  rows and 40 columns). Suggested templates (Tasks tracker, Projects,
+  Document hub, Meeting notes) are ready sets of properties, views and a
+  default row template, named in the reader's language and made through
+  `createDatabase`'s `setup`. Closing the dialog of an inline database
+  leaves the empty database. A database that already exists is shown with
+  `/Linked view` (below); the dialog points there.
+- The Views menu adds or edits a view's description, shown above the view.
+- The peek of a row (side or center) has, as Notion's: open as a full
+  page, switch the peek mode (side peek, center peek, full page; saved on
+  the view for whoever may change the database), previous and next row,
+  copy link, favourite (`favorite`), and ⋯ with open, copy link, duplicate
+  and delete. A row whose page is empty shows "Press Enter to continue with
+  an empty page, or create a template", with buttons to open the page and to
+  make a new template row (`row` says `empty`, `template` and `favorite`).
 - Comments sit in a panel beside the page, open and resolved apart. Selecting
   text in the editor offers Comment in its toolbar; people who may only read
   the page get a 💬 on the block under the pointer. Either starts a thread on
@@ -950,7 +1118,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `shareLinks` | read | A page's share links, revoked ones included; for someone who may change the page. |
 | `createShareLink` | write | A link anyone can read the page and the pages inside it with, without signing in; `expiresAt` ends it. Answers the address once. |
 | `revokeShareLink` | write | Ends a share link at once. |
-| `comments` | read | A page's comments, oldest first, with whether the person may remove each, and whether they may comment (`commenting`). |
+| `comments` | read | A page's comments, oldest first, with whether the person may remove each, and whether they may comment (`commenting`); the reactions on words apart (`onWords`). |
 | `addComment` | write | A comment on a page the person may comment on (shared to comment or edit), on one of its blocks (`block`, `quote`) or answering a thread (`thread`); `@[Name](person:<id>)` mentions are told if they may read the page, followers quietly. |
 | `resolveThread` | write | Resolves a thread or opens it again; the person who started it or someone who may change the page. |
 | `follow` | write | Follows a page the person may read (`on`), or stops following it. |
@@ -958,6 +1126,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `editComment` | write | Changes a comment; its author only. |
 | `removeComment` | write | Removes a comment with its reactions; its author or someone who may change the page. |
 | `reactToComment` | write | Puts the person's emoji on a comment, or takes it off when they reacted with it already; whoever may comment on the page. |
+| `reactToWords` | write | Puts the person's emoji on words of a page (Add reaction in the selection menu), or takes it off again; reactions on the same words gather in one place, listed by `comments` as `onWords`. |
 | `createSpace` | write | A space, with what everyone may do in it and a `description`. Admins only. |
 | `spaces` | read | The shared spaces the person may read with description, what everyone may do and how many people and teams they are shared with. |
 | `describeSpace` | write | The description of a shared space. Admins only. |
@@ -970,7 +1139,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setInherit` | write | Whether a page takes access from its place; stopping keeps everyone who reaches it now as its own access. Full access only; not on spaces or rows. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
-| `setPageOptions` | write | Full width, small text, the font and the lock; as Customize page, how backlinks and the comments on the whole page show above it (`showBacklinks`, `showDiscussions`: `expanded`, `popover` or `off`). |
+| `setPageOptions` | write | Full width, small text, the font and the lock; the floating table of contents and inline comments (`floatingToc`, `inlineComments`); as Customize page, how backlinks and the comments on the whole page show above it (`showBacklinks`, `showDiscussions`: `expanded`, `popover` or `off`). |
 | `duplicatePage` | write | Copies a page right after it under a new title, with its text, its own copies of its pictures and files and its look; `children` also copies the pages inside it in their order. More than 50 pages are refused before anything is made; a copy that fails halfway is deleted again. |
 | `favorite` | write | Keeps a page among the person's favourites (`on`) or takes it out; taking out works also for a page they may no longer read. |
 | `favorites` | read | The person's favourite pages in their order. |
@@ -979,10 +1148,14 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setViewHistory` | write | Keeps and shows who views a page, or stops; someone who may change the page. |
 | `setWorkspaceViewHistory` | write | View history on or off for every page. Admins only. |
 | `recent` | read | The pages the person opened last, newest first. |
-| `createDatabase` | write | A database inside a space or page, with no properties and one table view. |
+| `createDatabase` | write | A database inside a space or page, with no properties and one table view, or ready made from a `setup` of properties, views and a row template. |
+| `proposeDatabase` | write | A database the model proposes from a description, for the person to check before it is made. |
+| `importCsv` | write | A database made from a CSV file in Files. |
 | `addProperty` | write | A property of a type, in the first free slot of that type. |
 | `changeProperty` | write | Renames a property or changes its options or number format; a removed option is taken off every row. |
 | `deleteProperty` | write | Deletes a property with its values and takes it out of every view. |
+| `setPropertyAccess` | write | Who may see or edit one property: a default and exceptions for people, teams and a person property; people with full access only. |
+| `duplicateProperty` | write | Copies a property with its settings and its values in every row. |
 | `addRow` | write | A row page with property values, from a template row, the default template, or `blank`. |
 | `setTemplate` | write | Marks a page or row as a template, or takes it back. |
 | `templates` | read | The page templates the person may read. |
@@ -1004,7 +1177,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
 | `setDependencies` | write | Turns dependencies of a database on or off, shifting or not. |
 | `setPageLayout` | write | How the page of every row of a database shows its properties: at the top, in the panel, hidden, empty ones hidden. |
-| `row` | read | A row's properties and values, its database, and its sub-items and the rows it blocks when those are on. |
+| `row` | read | A row's properties and values, its database, its sub-items and the rows it blocks when those are on, and whether its page is empty, a template or a favourite of the person. |
 | `queryView` | read | The rows of a database through a view, filtered, sorted and grouped, with the person's own filters and sorts when they set some (`personal`). |
 | `setMyView` | write | The filters, groups and sorts of a view for the person only; anyone who may read the database. |
 | `resetMyView` | write | Drops the person's own filters and sorts of a view. |
@@ -1017,6 +1190,17 @@ Every action is a described contract, so the assistant can do what the screens d
 | `submitForm` | write | Answers a form; the answer becomes a row of its database. Public. |
 | `duplicateView` | write | Copies a view right after it under a new name. |
 | `databasePreviews` | read | The databases inside a page with their first rows as text, for inline databases. |
+| `coverFromLink` | write | The picture of a web page (its Open Graph picture, through `ctx.web.preview`) as the cover; a link straight to a picture file gives none. |
+| `pageUpdates` | read | The page's Updates, newest first: text changes with the words added and removed, title and icon changes, who and when, and the version each made. |
+| `versionHistory` | read | The content versions of a page with who saved each, the current one and the names given to versions. |
+| `versionDiff` | read | What a version changed against the one before (or `before`): blocks added or changed (outlined), blocks removed, the number of changes and the words added and removed. |
+| `nameVersion` | write | Names (bookmarks) a version; an empty name takes it away. Whoever may change the page. |
+| `myViewHistory`, `setMyViewHistory` | read, write | The person's own "Show your view history": when off, editors no longer see that they viewed pages. |
+| `setThreadState` | write | Mark as unread and Mute replies on a thread, for the person only. |
+| `translatePage` | write | AI translation of a page into a language, as a new page next to it or in place; each part of the page is one request within the hourly AI limit. |
+| `turnIntoWiki` | write | Turns a page into a wiki: the pages inside it get an owner and a verification. |
+| `setPageOwner`, `verifyPage`, `unverifyPage` | write | The owner and verification (until a time, or until taken back) of a page inside a wiki; verification runs out through the `expireVerification` timer of rows. |
+| `customEmoji`, `addEmoji`, `removeEmoji`, `setEmojiSettings` | read, write | The workspace's custom emoji for page icons; admins choose whether only they add them. |
 
 The `pageChanged` and `extract` triggers run as the app.
 

@@ -6,7 +6,7 @@ import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block } from '../shared/blocks/types'
 import { arranged } from '../src/pages/page-layout'
 import { movedRule } from '../src/pages/view-colors'
-import { toneOf } from '../src/pages/view-display'
+import { tintOf } from '../src/pages/view-display'
 
 const size: DatabaseProperty = { id: 'n', name: 'Size', type: 'number', slot: 'number1' }
 const stage: DatabaseProperty = { id: 's', name: 'Stage', type: 'select', slot: 'select1', options: [{ id: 'todo', label: 'Todo', color: 'gray' }, { id: 'done', label: 'Done', color: 'green' }] }
@@ -55,8 +55,8 @@ describe('conditional colour of a view', () => {
     expect(movedRule(rules, 0, -1)).toBe(rules)
   })
 
-  it('draws the colours the shell has a tone for', () => {
-    expect([toneOf('red'), toneOf('green'), toneOf('blue'), toneOf('yellow'), toneOf('gray'), toneOf('purple'), toneOf(undefined)]).toEqual(['danger', 'success', 'info', 'warning', 'neutral', undefined, undefined])
+  it('hands every colour of a rule to the shell as a tint', () => {
+    expect([tintOf('red'), tintOf('brown'), tintOf('purple'), tintOf('pink'), tintOf('teal'), tintOf(undefined)]).toEqual(['red', 'brown', 'purple', 'pink', undefined, undefined])
   })
 })
 

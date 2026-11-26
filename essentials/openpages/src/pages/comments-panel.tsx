@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, usePeople } from '@openbase/app-sdk/react'
 import { Banner, Button, Conversation, EmptyState, SegmentedControl, Select, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -51,11 +51,16 @@ export function CommentsPanel(props: {
   const remove = useAction(app, 'removeComment')
   const resolve = useAction(app, 'resolveThread')
   const react = useAction(app, 'reactToComment')
+  const mark = useAction(app, 'setThreadState')
 
   const replies = new Map<string, Comment[]>()
   for (const c of comments) if (c.thread) replies.set(c.thread, [...(replies.get(c.thread) ?? []), c])
   const roots = comments.filter((c) => !c.thread)
   const head = props.thread ? (roots.find((c) => c.id === props.thread) ?? null) : null
+  const headUnread = head?.unread === true ? head.id : null
+  useEffect(() => {
+    if (headUnread) void mark.run({ id: headUnread, unread: false }).then(() => refresh(), () => {})
+  }, [headUnread])
 
   const done = (call: () => Promise<unknown>) => run(async () => {
     await call()
@@ -73,8 +78,16 @@ export function CommentsPanel(props: {
       edited: c.edited,
       reactions: c.reactions,
       ...(root && !head ? { thread: { count: answers.length, ...(answers.length ? { lastAt: answers.at(-1)!.at, people: [...new Set(answers.map((a) => a.author).filter((a): a is string => Boolean(a)))].reverse() } : {}) } } : {}),
-      ...(c.resolved ? { badges: [{ icon: 'check' as const, label: t.resolvedThreads }] } : c.block ? { badges: [{ icon: 'message' as const, label: t.onBlockShort }] } : {}),
+      attachments: c.attachments,
+      badges: [
+        ...(c.resolved ? [{ icon: 'check' as const, label: t.resolvedThreads }] : c.block ? [{ icon: 'message' as const, label: t.onBlockShort }] : []),
+        ...(root && c.unread ? [{ icon: 'circle' as const, label: t.unreadThread }] : []),
+        ...(root && c.muted ? [{ icon: 'bell' as const, label: t.repliesMuted }] : []),
+      ],
       menu: [
+        ...(root && active ? [c.unread ? { id: 'read', label: t.markRead, icon: 'check' as const } : { id: 'unread', label: t.markUnread, icon: 'circle' as const }] : []),
+        ...(root && active ? [c.muted ? { id: 'unmute', label: t.unmuteReplies, icon: 'bell' as const } : { id: 'mute', label: t.muteReplies, icon: 'bell' as const }] : []),
+        { id: 'copyLink', label: t.copyCommentLink, icon: 'link' as const, share: { path: `/pages/${props.page}?thread=${c.thread ?? c.id}`, title: t.comments } },
         ...(root && c.block ? [{ id: 'show', label: t.showInPage, icon: 'search' as const }] : []),
         ...(root && c.resolvable && active ? [c.resolved ? { id: 'reopen', label: t.reopen, icon: 'restore' as const } : { id: 'resolve', label: t.resolve, icon: 'check' as const }] : []),
         ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
@@ -87,6 +100,11 @@ export function CommentsPanel(props: {
     const c = comments.find((x) => x.id === messageId)
     if (!c) return
     if (actionId === 'show' && c.block) props.onShow(c.block)
+    if (actionId === 'unread' || actionId === 'read') {
+      void done(() => mark.run({ id: c.id, unread: actionId === 'unread' }))
+      if (actionId === 'unread' && head?.id === c.id) props.onThread(null)
+    }
+    if (actionId === 'mute' || actionId === 'unmute') void done(() => mark.run({ id: c.id, muted: actionId === 'mute' }))
     if (actionId === 'resolve' || actionId === 'reopen') {
       void done(() => resolve.run({ id: c.id, resolved: actionId === 'resolve' }))
       if (actionId === 'resolve' && head?.id === c.id) props.onThread(null)
@@ -109,6 +127,8 @@ export function CommentsPanel(props: {
     label: t.comments,
     height: HEIGHT,
     mentions: true,
+    collection: 'commentFiles',
+    field: 'file',
     reactions: active && props.commenting,
     onReact: ({ messageId, emoji }: { messageId: string; emoji: string }) => void done(() => react.run({ id: messageId, emoji })),
     editing,
@@ -134,7 +154,7 @@ export function CommentsPanel(props: {
           placeholder={t.replyPlaceholder}
           composer={props.active && props.commenting}
           draftKey={`reply:${head.id}`}
-          onSend={({ value }) => void done(() => add.run({ page: props.page, text: value, thread: head.id }))}
+          onSend={({ value, attachments }) => void done(() => add.run({ page: props.page, text: value, thread: head.id, ...(attachments.length ? { files: attachments } : {}) }))}
         />
       </Stack>
     )
@@ -173,9 +193,9 @@ export function CommentsPanel(props: {
         composer={props.active && props.commenting && tab === 'open'}
         draftKey={anchor ? `block:${anchor.block}` : `page:${props.page}`}
         onOpenThread={(messageId) => props.onThread(messageId)}
-        onSend={({ value }) => {
+        onSend={({ value, attachments }) => {
           const at = anchor
-          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}), ...(at.endBlock ? { endBlock: at.endBlock, endQuote: at.endQuote ?? null } : {}), ...(at.span ? { span: at.span } : {}) } : {}) }))
+          void done(() => add.run({ page: props.page, text: value, ...(attachments.length ? { files: attachments } : {}), ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}), ...(at.endBlock ? { endBlock: at.endBlock, endQuote: at.endQuote ?? null } : {}), ...(at.span ? { span: at.span } : {}) } : {}) }))
           if (at) props.onAnchorDone()
         }}
       />

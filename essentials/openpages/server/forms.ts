@@ -9,7 +9,7 @@ type FormRecord = RecordOf<typeof forms>
 export type FormState = { id: string; title: string; description: string; questions: FormQuestion[]; audience: FormAudience; open: boolean }
 export type FilledForm = FormState & { writable: boolean }
 
-export const FORM_TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone']
+export const FORM_TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place']
 const QUESTIONS_MAX = 30
 const TITLE_QUESTION: FormQuestion = { property: 'title', name: '', type: 'text', required: true, description: '' }
 

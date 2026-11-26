@@ -77,9 +77,9 @@ export function Callout({ block, editor, contentRef }: RenderProps) {
   )
 }
 
-type Heading = { id: string; level: number; text: string }
+export type Heading = { id: string; level: number; text: string }
 
-function headingsOf(blocks: unknown[], out: Heading[] = []): Heading[] {
+export function headingsOf(blocks: unknown[], out: Heading[] = []): Heading[] {
   for (const raw of blocks) {
     const b = raw as { id: string; type: string; props: { level?: number }; content?: unknown; children: unknown[] }
     if (b.type === 'heading' && Array.isArray(b.content)) {

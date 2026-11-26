@@ -1,4 +1,4 @@
-import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs } from '@blocknote/core'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
 import { codeBlock } from './code-block'
 import { Bookmark, Breadcrumb, Callout, Contents, DatabaseBlock, LinkedViewBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
@@ -7,6 +7,8 @@ import { EmbedBlock } from './embed'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
 import { DateMention } from './date-mention'
 import { LinkMentionView } from './link-mention'
+import { suggestStyles } from './suggest'
+import { tabsBlocks } from './tabs'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -129,8 +131,10 @@ export const schema = BlockNoteSchema.create({
     column: column(),
     equation: equation(),
     embed: embed(),
+    ...tabsBlocks,
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation, dateMention: DateMention, linkMention: LinkMention },
+  styleSpecs: { ...defaultStyleSpecs, ...suggestStyles },
 })
 
 export type PageEditor = typeof schema.BlockNoteEditor

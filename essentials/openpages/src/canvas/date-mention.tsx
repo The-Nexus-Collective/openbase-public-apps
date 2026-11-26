@@ -1,10 +1,14 @@
 import { createReactInlineContentSpec } from '@blocknote/react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { addDays, dateLabel, datesFor, localDay } from './dates'
+import type { EditorView } from 'prosemirror-view'
+import { DATE_FORMATS } from '../../shared/blocks/dates'
+import { addDays, dateLabel, datesFor, localDay, rangeShown } from './dates'
 import { useWords, type Words } from './words'
 
-type DateProps = { date: string; time: string; id: string }
+type DateProps = { date: string; time: string; id: string; end: string; format: string }
+const REMIND_CHOICES = ['on', 'before', 'before2', 'before7'] as const
+const DAY_TIME = '09:00'
 export type ReminderAsk = { mention: string; date: string; time: string; remind: string; zone: string }
 
 export const DatesContext = createContext<{
@@ -50,7 +54,7 @@ export function dateItems(insert: (props: DateProps) => void, open: (id: string)
   const q = query.trim().toLowerCase()
   const named = fixed.filter((f) => f.title.toLowerCase().includes(q))
   const found = datesFor(query, today, locale).filter((d) => !named.some((n) => n.date === d))
-  const fresh = (date: string, id: string): DateProps => ({ date, time: '', id })
+  const fresh = (date: string, id: string): DateProps => ({ date, time: '', id, end: '', format: '' })
   const add = (date: string) => () => insert(fresh(date, crypto.randomUUID()))
   return [
     ...named.map((f) => ({ title: f.title, subtext: f.date, group: words.dates, onItemClick: add(f.date) })),
@@ -77,14 +81,37 @@ export function mentionItems<P extends MentionItem, Q extends MentionItem, D ext
   return query.trim() && dates.some((d) => d.subtext) ? [...dates, ...pages, ...people] : [...pages, ...people, ...dates]
 }
 
-function DateEditor({ props, anchor, change, close }: { props: DateProps; anchor: HTMLElement; change: (next: Partial<DateProps>) => void; close: () => void }) {
+export function removeDate(view: EditorView, dom: HTMLElement, id: string): boolean {
+  let at = -1
+  if (id) {
+    view.state.doc.descendants((node, pos) => {
+      if (at >= 0) return false
+      if (node.type.name === 'dateMention' && node.attrs.id === id) at = pos
+      return true
+    })
+  }
+  if (at < 0) {
+    try {
+      const pos = view.posAtDOM(dom, 0)
+      at = [pos, pos - 1].find((p) => p >= 0 && view.state.doc.nodeAt(p)?.type.name === 'dateMention') ?? -1
+    } catch {
+      at = -1
+    }
+  }
+  const node = at >= 0 ? view.state.doc.nodeAt(at) : null
+  if (!node) return false
+  view.dispatch(view.state.tr.delete(at, at + node.nodeSize))
+  return true
+}
+
+export function DateEditor({ props, anchor, change, clear, close }: { props: DateProps; anchor: HTMLElement; change: (next: Partial<DateProps>) => void; clear: () => void; close: () => void }) {
   const words = useWords()
   const { reminders, setReminder } = useContext(DatesContext)
   const box = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState({ top: 0, left: 0 })
   useLayoutEffect(() => {
     const at = anchor.getBoundingClientRect()
-    setPlace({ top: at.bottom + 4, left: Math.max(8, Math.min(at.left, anchor.ownerDocument.documentElement.clientWidth - 248)) })
+    setPlace({ top: at.bottom + 4, left: Math.max(8, Math.min(at.left, anchor.ownerDocument.documentElement.clientWidth - 268)) })
   }, [anchor])
   useEffect(() => {
     const doc = anchor.ownerDocument
@@ -101,29 +128,78 @@ function DateEditor({ props, anchor, change, close }: { props: DateProps; anchor
       doc.removeEventListener('keydown', key)
     }
   }, [anchor, close])
-  const remind = (value: string) => {
+  const reminded = reminders[props.id] ?? ''
+  const remind = (value: string, at: { date: string; time: string } = props) => {
     const mention = props.id || crypto.randomUUID()
     if (!props.id) change({ id: mention })
-    setReminder({ mention, date: props.date, time: props.time, remind: value, zone: zone() })
+    setReminder({ mention, date: at.date, time: at.time, remind: value, zone: zone() })
+  }
+  const setDate = (date: string) => {
+    if (!date) return
+    change(props.end && props.end <= date ? { date, end: addDays(date, 1) } : { date })
+  }
+  const setTime = (time: string) => {
+    change({ time })
+    if (reminded) remind(reminded, { date: props.date, time })
   }
   return createPortal(
     <div ref={box} className="date-editor" style={{ top: place.top, left: place.left }} role="dialog">
       <label>
-        <span>{words.date}</span>
-        <input type="date" value={props.date} onChange={(e) => e.target.value && change({ date: e.target.value })} />
+        <span>{props.end ? words.startDate : words.date}</span>
+        <input type="date" value={props.date} onChange={(e) => setDate(e.target.value)} />
       </label>
+      {props.end ? (
+        <label>
+          <span>{words.endDate}</span>
+          <input type="date" value={props.end} min={addDays(props.date, 1)} onChange={(e) => e.target.value > props.date && change({ end: e.target.value })} />
+        </label>
+      ) : null}
+      <label className="date-switch">
+        <input type="checkbox" checked={Boolean(props.end)} onChange={(e) => change({ end: e.target.checked ? addDays(props.date, 1) : '' })} />
+        <span>{words.endDate}</span>
+      </label>
+      <label className="date-switch">
+        <input type="checkbox" checked={Boolean(props.time)} onChange={(e) => setTime(e.target.checked ? DAY_TIME : '')} />
+        <span>{words.includeTime}</span>
+      </label>
+      {props.time ? (
+        <label>
+          <span>{words.time}</span>
+          <input type="time" value={props.time} onChange={(e) => e.target.value && setTime(e.target.value)} />
+        </label>
+      ) : null}
       <label>
-        <span>{words.time}</span>
-        <input type="time" value={props.time} onChange={(e) => change({ time: e.target.value })} />
+        <span>{words.dateFormat}</span>
+        <select value={props.format} onChange={(e) => change({ format: e.target.value })}>
+          <option value="">{words.format_default}</option>
+          {DATE_FORMATS.map((f) => (
+            <option key={f} value={f}>
+              {words[`format_${f}`]}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         <span>{words.remind}</span>
-        <select value={reminders[props.id] ?? ''} onChange={(e) => remind(e.target.value)}>
+        <select value={reminded} onChange={(e) => remind(e.target.value)}>
           <option value="">{words.remindNone}</option>
-          <option value="on">{props.time ? words.remindAt : words.remindOnDay}</option>
-          <option value="before">{words.remindBefore}</option>
+          {REMIND_CHOICES.map((r) => (
+            <option key={r} value={r}>
+              {r === 'on' ? (props.time ? words.remindAt : words.remindOnDay) : words[`remind_${r}`]}
+            </option>
+          ))}
         </select>
       </label>
+      <button
+        type="button"
+        className="date-clear"
+        onClick={() => {
+          if (reminded) remind('')
+          clear()
+        }}
+      >
+        {words.clearDate}
+      </button>
     </div>,
     anchor.ownerDocument.body,
   )
@@ -132,7 +208,7 @@ function DateEditor({ props, anchor, change, close }: { props: DateProps; anchor
 export const DateMention = createReactInlineContentSpec(
   {
     type: 'dateMention',
-    propSchema: { date: { default: '' }, time: { default: '' }, id: { default: '' } },
+    propSchema: { date: { default: '' }, time: { default: '' }, id: { default: '' }, end: { default: '' }, format: { default: '' } },
     content: 'none',
   },
   {
@@ -159,8 +235,19 @@ export const DateMention = createReactInlineContentSpec(
           data-date={props.date}
           onClick={() => editor.isEditable && setOpen(true)}
         >
-          {reminders[props.id] ? <span aria-hidden>⏰ </span> : null}@{props.date ? dateLabel(props.date, props.time, today, locale, words) : ''}
-          {open && ref.current ? <DateEditor props={props} anchor={ref.current} change={change} close={() => setOpen(false)} /> : null}
+          {reminders[props.id] ? <span aria-hidden>⏰ </span> : null}@{props.date ? rangeShown(props, today, locale, words) : ''}
+          {open && ref.current ? (
+            <DateEditor
+              props={props}
+              anchor={ref.current}
+              change={change}
+              clear={() => {
+                setOpen(false)
+                if (ref.current) removeDate(editor.prosemirrorView as EditorView, ref.current, props.id)
+              }}
+              close={() => setOpen(false)}
+            />
+          ) : null}
         </span>
       )
     },

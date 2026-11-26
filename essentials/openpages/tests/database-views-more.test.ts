@@ -81,10 +81,10 @@ describe('conditional colour, display options and linked views', () => {
     await employee.action('addRow', { database: db, title: 'Middle', values: { [size]: 5 } })
     const view = (await employee.action<Queried>('queryView', { database: db })).views[0]!.id
     const colors = [{ color: 'red', filters: [{ property: size, op: 'gt', value: 7 }] }, { color: 'green', match: 'or', filters: [{ property: size, op: 'lt', value: 2 }, { property: 'title', op: 'is', value: 'Big' }] }]
-    await employee.action('updateView', { view, display: { colors, showTitle: false, showIcons: false } })
+    await employee.action('updateView', { view, display: { colors, showTitle: false, showIcons: false, verticalLines: true } })
     const read = await employee.action<{ colors: Record<string, string>; view: { display: Record<string, unknown> } }>('queryView', { database: db, view })
     expect(read.colors).toEqual({ [big.id]: 'red', [small.id]: 'green' })
-    expect(read.view.display).toMatchObject({ showTitle: false, showIcons: false, colors: [{ color: 'red', match: 'and', groups: [] }, { color: 'green', match: 'or' }] })
+    expect(read.view.display).toMatchObject({ showTitle: false, showIcons: false, verticalLines: true, colors: [{ color: 'red', match: 'and', groups: [] }, { color: 'green', match: 'or' }] })
     await employee.action('updateView', { view, filters: [{ property: size, op: 'lt', value: 5 }] })
     expect((await employee.action<{ colors: Record<string, string> }>('queryView', { database: db, view })).colors).toEqual({ [small.id]: 'green' })
     await expect(employee.action('updateView', { view, display: { colors: [{ color: 'teal', filters: [] }] } })).rejects.toMatchObject({ status: 422 })

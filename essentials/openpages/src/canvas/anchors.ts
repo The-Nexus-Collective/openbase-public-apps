@@ -139,10 +139,10 @@ export function threadRanges(root: Element, threads: { block: string; quotes: Qu
   return ranges
 }
 
-export function markQuotes(root: Element, threads: { block: string; quotes: QuoteMark[] }[], resolve?: SpanResolver): () => void {
+export function markQuotes(root: Element, threads: { block: string; quotes: QuoteMark[] }[], resolve?: SpanResolver, name = 'thread-quote'): () => void {
   const registry = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> } | undefined)?.highlights
   const Highlight = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight
   if (!registry || !Highlight) return () => {}
-  registry.set('thread-quote', new Highlight(...threadRanges(root, threads, resolve)))
-  return () => registry.delete('thread-quote')
+  registry.set(name, new Highlight(...threadRanges(root, threads, resolve)))
+  return () => registry.delete(name)
 }

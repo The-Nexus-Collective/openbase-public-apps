@@ -1,6 +1,7 @@
 import { Lexer, type Token, type Tokens } from 'marked'
 import { embedOf } from './embeds'
 import { dateText, datesIn } from './dates'
+import { rejectSuggestions } from './suggestions'
 import { LIST_ITEMS, type Block, type Inline, type Link, type Props, type Provenance, type StyledText, type Styles, type TableCell, type TableContent } from './types'
 
 const MARKER = /<!--\s*contrib:([0-9a-f-]{36})\s*-->/gi
@@ -689,7 +690,7 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
   const table = shape === 'cell'
   let raw = ''
   let afterText = false
-  for (const item of content) {
+  for (const item of rejectSuggestions(content)) {
     const node: Exclude<Inline, { type: 'linkMention' }> = item.type === 'linkMention' ? { type: 'link', href: item.props.url, content: [{ type: 'text', text: item.props.label || item.props.url, styles: {} }] } : item
     let piece: string
     if (node.type === 'link') {
@@ -762,8 +763,20 @@ function columnsText(b: Block, provenance: Provenance): string {
   return columns.length ? `::::columns\n${columns.join('\n')}\n::::` : ''
 }
 
+function tabsText(b: Block, provenance: Provenance, columns: boolean): string {
+  return b.children
+    .filter((tab) => tab.type === 'tab')
+    .map((tab) => {
+      const head = `### ${label(tab.props.title) || 'Tab'}`
+      const below = blocksText(tab.children, provenance, columns)
+      return below ? `${head}\n\n${below}` : head
+    })
+    .join('\n\n')
+}
+
 function blockText(b: Block, provenance: Provenance, number: number, columns: boolean): string {
   if (columns && b.type === 'columnList') return columnsText(b, provenance)
+  if (b.type === 'tabs') return tabsText(b, provenance, columns)
   const inside = () => blocksText(b.children, provenance, columns)
   const sourced = (text: string) => (text ? sourcesOf(provenance, b.id).reduce((all, id) => `${all}\n<!-- contrib:${id} -->`, text) : '')
   const item = (marker: string, width: number, box = false) => {

@@ -12,22 +12,30 @@ type Mode = AutomationValue['mode']
 type StepKind = AutomationStep['kind']
 type When = AutomationTrigger['kind']
 type ValueDraft = { property: string; mode: Mode; value: unknown }
-type StepDraft = { kind: StepKind; values: ValueDraft[]; database: string; title: string; people: string[]; property: string; message: string; relation: string }
-type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; conditions: ViewFilter[]; steps: StepDraft[] }
+type StepDraft = { kind: StepKind; values: ValueDraft[]; database: string; title: string; people: string[]; property: string; message: string; relation: string; url: string }
+type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; conditions: ViewFilter[]; steps: StepDraft[]; approvals: Record<string, string>; secret: string | null }
 type Automation = AutomationsResult['automations'][number]
 type Fields = { properties: DatabaseProperty[] }
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const WORKED = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const stored = (p: DatabaseProperty) => !WORKED.includes(p.type)
-const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'notify', 'editRelated']
-const WHENS: When[] = ['added', 'edited', 'daily', 'weekly']
+const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'notify', 'editRelated', 'webhook', 'slack']
+const WHENS: When[] = ['added', 'edited', 'pressed', 'daily', 'weekly']
+const sends = (kind: StepKind) => kind === 'webhook' || kind === 'slack'
+const originOf = (url: string) => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
 const atTime = (when: When) => when === 'daily' || when === 'weekly'
 
-const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], database, title: '', people: [], property: '', message: '', relation: '' })
+const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], database, title: '', people: [], property: '', message: '', relation: '', url: '' })
 
 function draftOf(a: Automation | null, database: string): Draft {
-  if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', conditions: [], steps: [blankStep('edit', database)] }
+  if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', conditions: [], steps: [blankStep('edit', database)], approvals: {}, secret: null }
   const tr = a.trigger
   return {
     id: a.id,
@@ -38,11 +46,15 @@ function draftOf(a: Automation | null, database: string): Draft {
     at: tr.kind === 'daily' || tr.kind === 'weekly' ? tr.at : '09:00',
     weekday: tr.kind === 'weekly' ? String(tr.weekday) : '1',
     conditions: a.conditions,
+    approvals: a.approvals,
+    secret: a.secret,
     steps: a.steps.map((s) => ({
       ...blankStep(s.kind, database),
       ...(s.kind === 'addRow' ? { database: s.database, title: s.title } : {}),
       ...(s.kind === 'notify' ? { people: s.people, property: s.property ?? '', message: s.message } : {}),
       ...(s.kind === 'editRelated' ? { relation: s.relation } : {}),
+      ...(s.kind === 'webhook' ? { url: s.url } : {}),
+      ...(s.kind === 'slack' ? { url: s.url, message: s.message } : {}),
       values: 'values' in s ? s.values.map((v) => ({ property: v.property, mode: v.mode, value: v.value ?? null })) : [],
     })),
   }
@@ -52,6 +64,7 @@ function triggerOf(d: Draft, properties: DatabaseProperty[]): AutomationTrigger 
   if (d.when === 'daily') return { kind: 'daily', at: d.at }
   if (d.when === 'weekly') return { kind: 'weekly', at: d.at, weekday: Number(d.weekday) }
   if (d.when === 'added') return { kind: 'added' }
+  if (d.when === 'pressed') return { kind: 'pressed' }
   const p = properties.find((x) => x.id === d.property)
   if (!p || d.to === '') return { kind: 'edited', property: p?.id ?? null }
   return { kind: 'edited', property: p.id, value: p.type === 'checkbox' ? d.to === 'true' : p.type === 'number' ? Number(d.to) : d.to }
@@ -64,12 +77,14 @@ function stepsOf(d: Draft) {
     if (s.kind === 'addRow') return { kind: s.kind, database: s.database, title: s.title.trim(), values: valuesOut(s.values) }
     if (s.kind === 'notify') return { kind: s.kind, people: s.people, property: s.property || null, message: s.message.trim() }
     if (s.kind === 'editRelated') return { kind: s.kind, relation: s.relation, values: valuesOut(s.values) }
+    if (s.kind === 'webhook') return { kind: s.kind, url: s.url.trim() }
+    if (s.kind === 'slack') return { kind: s.kind, url: s.url.trim(), message: s.message.trim() }
     return { kind: s.kind, values: valuesOut(s.values) }
   })
 }
 
-const whenLabel = (t: Strings, when: When) => ({ added: t.whenAdded, edited: t.whenEdited, daily: t.whenDaily, weekly: t.whenWeekly })[when]
-const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, notify: t.stepNotify, editRelated: t.stepEditRelated })[kind]
+const whenLabel = (t: Strings, when: When) => ({ added: t.whenAdded, edited: t.whenEdited, pressed: t.whenPressed, daily: t.whenDaily, weekly: t.whenWeekly })[when]
+const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, notify: t.stepNotify, editRelated: t.stepEditRelated, webhook: t.stepWebhook, slack: t.stepSlack })[kind]
 const modeLabel = (t: Strings, mode: Mode) => ({ set: t.modeSet, clear: t.modeClear, now: t.modeNow, me: t.modeMe })[mode]
 
 function ValueField({ p, value, onChange }: { p: DatabaseProperty; value: unknown; onChange: (v: unknown) => void }) {
@@ -129,7 +144,15 @@ function TriggerValue({ p, value, onChange }: { p: DatabaseProperty; value: stri
   return <TextField label={t.automationEditedTo} description={t.automationAnyValueHint} type={p.type === 'number' ? 'number' : p.type === 'date' ? 'date' : 'text'} value={value} onChange={onChange} />
 }
 
-function StepEditor({ step, database, properties, scheduled, onChange, onRemove }: { step: StepDraft; database: string; properties: DatabaseProperty[]; scheduled: boolean; onChange: (s: StepDraft) => void; onRemove: () => void }) {
+function Approval({ url, approvals }: { url: string; approvals: Record<string, string> }) {
+  const t = useStrings()
+  const origin = originOf(url)
+  const status = origin ? approvals[origin] : undefined
+  if (!origin || !status || status === 'approved') return null
+  return <Banner tone={status === 'rejected' ? 'danger' : 'warning'}>{fill(status === 'rejected' ? t.hookRejected : t.hookPending, { origin })}</Banner>
+}
+
+function StepEditor({ step, database, properties, scheduled, approvals, onChange, onRemove }: { step: StepDraft; database: string; properties: DatabaseProperty[]; scheduled: boolean; approvals: Record<string, string>; onChange: (s: StepDraft) => void; onRemove: () => void }) {
   const t = useStrings()
   const tree = useReadAction<TreeResult>(app, 'tree', step.kind === 'addRow' && !scheduled ? {} : null, { collections: ['pages'] })
   const relation = properties.find((p) => p.id === step.relation)
@@ -157,7 +180,20 @@ function StepEditor({ step, database, properties, scheduled, onChange, onRemove 
         {step.kind === 'editRelated' ? (
           <Select label={t.automationThrough} value={step.relation || undefined} options={properties.filter((p) => p.type === 'relation').map((p) => ({ value: p.id, label: p.name }))} onChange={(rel) => onChange({ ...step, relation: rel, values: [] })} />
         ) : null}
-        {step.kind === 'notify' ? (
+        {step.kind === 'webhook' ? (
+          <>
+            <TextField label={t.webhookUrl} description={t.webhookUrlHint} type="url" value={step.url} onChange={(url) => onChange({ ...step, url })} />
+            <Approval url={step.url} approvals={approvals} />
+          </>
+        ) : null}
+        {step.kind === 'slack' ? (
+          <>
+            <TextField label={t.slackUrl} description={t.slackUrlHint} type="url" value={step.url} onChange={(url) => onChange({ ...step, url })} />
+            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+            <Approval url={step.url} approvals={approvals} />
+          </>
+        ) : null}
+        {sends(step.kind) ? null : step.kind === 'notify' ? (
           <>
             <PeopleField label={t.automationPeople} value={step.people} onChange={(people) => onChange({ ...step, people })} />
             <Select label={t.automationPeopleIn} value={step.property} options={[{ value: '', label: t.automationNoProperty }, ...properties.filter((p) => p.type === 'person').map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => onChange({ ...step, property })} />
@@ -284,6 +320,7 @@ export function AutomationsPanel({ database, properties, open, onClose, run }: {
                   database={database}
                   properties={properties}
                   scheduled={scheduled}
+                  approvals={draft.approvals}
                   onChange={(next) => setDraft({ ...draft, steps: draft.steps.map((x, j) => (j === i ? next : x)) })}
                   onRemove={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}
                 />
@@ -291,6 +328,13 @@ export function AutomationsPanel({ database, properties, open, onClose, run }: {
               {!draft.steps.length ? <Banner tone="warning">{t.automationNoSteps}</Banner> : null}
               <Menu label={t.automationAddStep} icon="add" items={addMenu} onSelect={(kind) => setDraft({ ...draft, steps: [...draft.steps, blankStep(kind as StepKind, database)] })} />
             </Stack>
+            {draft.secret && draft.steps.some((s) => s.kind === 'webhook') ? (
+              <Stack gap="xs">
+                <Text weight="medium">{t.hookSecret}</Text>
+                <Text>{draft.secret}</Text>
+                <Text tone="muted">{t.hookSecretHint}</Text>
+              </Stack>
+            ) : null}
           </Stack>
         ) : null}
       </Dialog>

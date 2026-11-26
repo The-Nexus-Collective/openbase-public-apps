@@ -11,6 +11,7 @@ const DAY_TIME = '09:00'
 const UNSEEN_MS = 10 * 60_000
 const ZONE = /^[A-Za-z0-9_+/-]{1,64}$/
 const MENTION = /^[A-Za-z0-9_-]{1,40}$/
+const DAYS_BEFORE: Record<string, number> = { on: 0, before: 1, before2: 2, before7: 7 }
 
 type Row = RecordOf<typeof reminders>
 type Mentioned = { date: string; time: string; block: string }
@@ -35,10 +36,11 @@ function instant(day: string, time: string, zone: string): number | null {
 export function dueAt(when: { date: string; time?: string; remind?: string; zone?: string }): number | null {
   const time = when.time || DAY_TIME
   const zone = when.zone || 'UTC'
-  if (when.remind === 'on') return instant(when.date, time, zone)
-  if (when.remind !== 'before') return null
+  const early = DAYS_BEFORE[when.remind ?? '']
+  if (early === undefined) return null
+  if (!early) return instant(when.date, time, zone)
   const [y, m, d] = when.date.split('-').map(Number) as [number, number, number]
-  return instant(new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10), time, zone)
+  return instant(new Date(Date.UTC(y, m - 1, d - early)).toISOString().slice(0, 10), time, zone)
 }
 
 const iso = (at: number) => new Date(at).toISOString()

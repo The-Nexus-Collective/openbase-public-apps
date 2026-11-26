@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Chart, List, ListItem, notify, Section, SegmentedControl, Stack, Stat, Switch, Text } from '@openbase/app-sdk/ui'
+import { Banner, Chart, List, ListItem, notify, Section, SegmentedControl, Select, Stack, Stat, Switch, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Analytics, Span } from '../../server/analytics'
 import { fill, useDate, useStrings } from '../i18n'
@@ -14,7 +14,7 @@ export function PageAnalytics({ page }: { page: string }) {
   const setPage = useAction(app, 'setViewHistory')
   const setWorkspace = useAction(app, 'setWorkspaceViewHistory')
   const data = analytics.data
-  const people = usePeople(app, { ids: (data?.people ?? []).map((p) => p.person) })
+  const people = usePeople(app, { ids: [...(data?.people ?? []).map((p) => p.person), ...(data?.editors.recent ?? []).map((e) => e.person), ...(data?.editors.createdBy ? [data.editors.createdBy] : [])] })
   const run = async (call: () => Promise<unknown>) => {
     try {
       await call()
@@ -61,11 +61,42 @@ export function PageAnalytics({ page }: { page: string }) {
         ) : (
           <Banner>{t.viewHistoryOff}</Banner>
         )}
+        {shown && data.hidden ? <Text tone="muted" size="sm">{fill(data.hidden === 1 ? t.viewerHidden : t.viewersHidden, { n: data.hidden })}</Text> : null}
+        <MyViewHistory />
         <Switch label={t.viewHistoryPage} description={t.viewHistoryPageHint} checked={data.history.page} disabled={!data.history.workspace} onChange={(on) => void run(() => setPage.run({ page, on }))} />
         {data.history.admin ? (
           <Switch label={t.viewHistoryWorkspace} description={t.viewHistoryWorkspaceHint} checked={data.history.workspace} onChange={(on) => void run(() => setWorkspace.run({ on }))} />
         ) : null}
       </Stack>
+      <Section title={t.editorsSection}>
+        <List>
+          {data.editors.createdBy ? <ListItem person={data.editors.createdBy} title={people.name(data.editors.createdBy)} subtitle={t.createdByLabel} meta={data.editors.createdAt ? date(data.editors.createdAt) : undefined} /> : null}
+          {data.editors.recent.map((e) => (
+            <ListItem key={e.person} person={e.person} title={people.name(e.person)} subtitle={t.recentlyEditedBy} meta={date(e.at)} />
+          ))}
+        </List>
+      </Section>
     </Section>
+  )
+}
+
+export function MyViewHistory() {
+  const t = useStrings()
+  const mine = useReadAction<{ shown: boolean }>(app, 'myViewHistory', {}, { collections: ['viewerSettings'] })
+  const set = useAction(app, 'setMyViewHistory')
+  if (!mine.data) return null
+  return (
+    <Stack gap="xs">
+    <Select
+      label={t.myViewHistory}
+      value={mine.data.shown ? 'allow' : 'deny'}
+      options={[
+        { value: 'allow', label: t.allowViewHistory },
+        { value: 'deny', label: t.denyViewHistory },
+      ]}
+      onChange={(v) => void set.run({ shown: v === 'allow' }).then(() => mine.refresh(), (err: unknown) => void notify(errorText(err, t)))}
+    />
+    <Text tone="muted" size="sm">{t.myViewHistoryHint}</Text>
+    </Stack>
   )
 }

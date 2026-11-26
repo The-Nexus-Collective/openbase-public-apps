@@ -2,6 +2,7 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import { AI_MODEL, type DatabaseProperty, type DatabaseSchema } from '../openbase.app'
 import { isConflict, notFound, pageById, type Ctx, type PageState } from './engine'
 import { AI_TYPES, changeableDatabase, databaseById, previewText, rowValues, setCells, unslotted } from './database'
+import { slotsOfProperty } from '../shared/property-access'
 import { isComputed } from './computed'
 import { plain, spendAiCall } from './ai'
 
@@ -44,7 +45,8 @@ function valueFrom(prop: DatabaseProperty, answer: string): unknown {
 
 async function inputOf(ctx: Ctx, schema: DatabaseSchema, prop: DatabaseProperty, row: PageState): Promise<string> {
   const values = await rowValues(ctx, schema, row)
-  const read = schema.properties.filter((p) => p.id !== prop.id && !aiFilled(p) && !isComputed(p) && !unslotted(p) && p.type !== 'relation')
+  const { policies } = await databaseById(ctx, row.parent!)
+  const read = schema.properties.filter((p) => p.id !== prop.id && !aiFilled(p) && !isComputed(p) && !unslotted(p) && p.type !== 'relation' && !slotsOfProperty(p).some((s) => policies[s]))
   const people = [...new Set(read.filter((p) => p.type === 'person').flatMap((p) => (Array.isArray(values[p.id]) ? (values[p.id] as string[]) : [])))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
   const lines = read.map((p) => {

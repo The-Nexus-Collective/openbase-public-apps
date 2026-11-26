@@ -26,7 +26,7 @@ export type Plan = { items: Planned[]; links: Record<string, string> }
 const stem = (path: string) => path.replace(/\.[^./]+$/, '')
 const dirOf = (path: string) => path.split('/').slice(0, -1).join('/')
 const nameOf = (path: string) => path.split('/').at(-1) ?? path
-const titleText = (text: string) => text.replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Untitled'
+export const titleText = (text: string) => text.replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Untitled'
 
 function titled(name: string): { title: string; id: string | null } {
   const m = ID.exec(name)
@@ -244,7 +244,7 @@ function cellValue(prop: DatabaseProperty, raw: string): { value: unknown; end?:
   }
 }
 
-async function makeDatabase(ctx: Ctx, item: Planned, parent: string, rows: Planned[]): Promise<string> {
+export async function makeDatabase(ctx: Ctx, item: Planned, parent: string, rows: Planned[]): Promise<string> {
   const { id } = await createDatabase(ctx, { parent, title: item.title })
   for (const column of (item.columns ?? []).slice(1)) {
     if (!column) continue
@@ -262,7 +262,7 @@ async function makeDatabase(ctx: Ctx, item: Planned, parent: string, rows: Plann
   return id
 }
 
-async function makeRow(ctx: Ctx, item: Planned, database: string): Promise<string> {
+export async function makeRow(ctx: Ctx, item: Planned, database: string): Promise<string> {
   const { schema } = await databaseById(ctx, database)
   const values: Record<string, unknown> = {}
   for (const prop of schema.properties) {

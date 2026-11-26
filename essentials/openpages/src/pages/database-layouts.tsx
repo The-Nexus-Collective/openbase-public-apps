@@ -9,11 +9,11 @@ import { errorText, readableMarkdown } from '../shared'
 
 type Data = QueryViewResult
 const NONE = '__none'
-const GROUPABLE = ['select', 'status', 'multi', 'person', 'createdBy', 'editedBy', 'date', 'created', 'edited', 'checkbox', 'text', 'email', 'phone', 'url']
+const GROUPABLE = ['select', 'status', 'multi', 'person', 'createdBy', 'editedBy', 'date', 'created', 'edited', 'checkbox', 'text', 'email', 'phone', 'place', 'url']
 const MEASURABLE = ['number', 'formula', 'rollup']
 const DATED = ['date', 'created', 'edited']
 const PEOPLE = ['person', 'createdBy', 'editedBy']
-const ASKABLE = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone']
+const ASKABLE = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place']
 const CURRENCY: Record<string, string> = { euro: 'EUR', dollar: 'USD' }
 
 function bucketLabel(key: string, step: ChartSpec['step'], locale: string): string {

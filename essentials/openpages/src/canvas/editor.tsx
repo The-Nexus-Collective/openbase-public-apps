@@ -1,6 +1,7 @@
 import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
 import './editor.css'
+import './suggest-tabs.css'
 import { BlockNoteEditor, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
 import { syntaxHighlighter } from '@blocknote/code-block'
 import { SuggestionMenu } from '@blocknote/core/extensions'
@@ -8,20 +9,32 @@ import { de, en, no, pl } from '@blocknote/core/locales'
 import { blocksToYDoc, withCollaboration, yDocToBlocks } from '@blocknote/core/yjs'
 import { BlockNoteView } from '@blocknote/mantine'
 import {
+  BasicTextStyleButton,
+  BlockTypeSelect,
+  ColorStyleButton,
+  CreateLinkButton,
+  FileCaptionButton,
+  FileDeleteButton,
+  FileDownloadButton,
+  FilePreviewButton,
+  FileRenameButton,
+  FileReplaceButton,
   FormattingToolbar,
   FormattingToolbarController,
   getDefaultReactSlashMenuItems,
-  getFormattingToolbarItems,
+  NestBlockButton,
   SideMenuController,
   SuggestionMenuController,
   useBlockNoteEditor,
   useComponentsContext,
+  TableCellMergeButton,
+  TextAlignButton,
+  UnnestBlockButton,
   useCreateBlockNote,
-  usePortalElement,
 } from '@blocknote/react'
 import type { FileRef } from '@openbase/app-sdk'
 import type { CanvasComponentProps, CanvasDocument } from '@openbase/app-sdk/canvas'
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../../shared/blocks/envelope'
 import { toMarkdown } from '../../shared/blocks/markdown'
@@ -50,18 +63,25 @@ import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } fro
 import { WordsContext, wordsFor, type Words } from './words'
 import { TouchToolbar, useBlockDrag, useTouch } from './touch'
 import { cardUpdates, LinkCardContext, type LinkCard } from './link-cards'
+import { FloatingOutline } from './outline'
+import { contentOf, SuggestBar, SuggestButton, useCommenterSuggestions, useMergeSuggestions, useSuggestKeys, useSuggestMode, type SuggestMessage, type SuggestProps } from './suggest-view'
+import { insertTabs, revealTabs } from './tabs'
+import { moreWordsFor, type MoreWords } from './words-more'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
   people?: { id: string; name: string }[]
   reminders?: { mention: string; remind: string }[]
   threads?: { block: string; count: number; quotes?: QuoteMark[] }[]
+  wordReactions?: WordReactionPlace[]
   focus?: { block: string; at: number } | null
   restore: { file: string; at: number } | null
   head: Head
   fullWidth: boolean
   smallText: boolean
   font?: 'default' | 'serif' | 'mono'
+  floatingToc?: boolean
+  inlineComments?: boolean
   locked: boolean
   databases?: InlineDatabase[]
   made?: { block: string; page: string; title: string } | null
@@ -75,10 +95,16 @@ export type EditorProps = {
   moved?: { blocks: string[]; at: number } | null
   cards?: LinkCard[]
   trail?: { id: string; title: string; icon: string | null }[]
-}
+  mayShare?: boolean
+  mentioned?: MentionAnswer | null
+  undo?: number
+} & SuggestProps
+export type MentionAnswer = { key: string; mentions: ({ type: 'pageMention'; slug: string; label: string } | { type: 'personMention'; id: string; label: string })[] }
 export type AiSkill = 'improve' | 'proofread' | 'explain' | 'reformat' | 'edit'
+export type WordReactionPlace = { id: string; block: string; quote: QuoteMark; reactions: { emoji: string; count: number; mine: boolean }[] }
 export type EditorMessage =
   | HeadMessage
+  | SuggestMessage
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
@@ -91,6 +117,10 @@ export type EditorMessage =
   | { type: 'pageLink' }
   | { type: 'moveBlock'; block: string; blocks: Block[] }
   | ({ type: 'comment' } & TextAnchor)
+  | ({ type: 'reactWords'; emoji: string } & TextAnchor)
+  | { type: 'react'; comment: string; emoji: string }
+  | { type: 'mentionPage'; key: string; title: string; pick: boolean }
+  | { type: 'inviteMention'; key: string }
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null; mode?: AiSkill }
   | { type: 'import'; kind: 'file' | 'notion' }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
@@ -119,6 +149,7 @@ const UNREADABLE = {
 let restoredAt = 0
 const HIDDEN_ITEMS = new Set(['heading_5', 'heading_6'])
 const AI_SKILLS = ['improve', 'proofread', 'explain', 'reformat'] as const
+export const REACTIONS = ['👍', '❤️', '😄', '🎉', '👀', '🙏', '✅', '🔥'] as const
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
 
@@ -212,11 +243,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const keyHooks = useRef<KeyHooks>({ comment: () => {}, pageLink: () => {}, actions: () => {}, toPage: () => {} })
   const [keys] = useState(() => pageKeys(() => keyHooks.current))
   const [pasted, setPasted] = useState<PastedLink | null>(null)
+  const suggest = useSuggestMode(props?.suggest, (message) => host.current.emit(message), props?.me)
   const editor = useCreateBlockNote(
     withCollaboration({
       schema,
       dictionary: language(context.locale, DICTIONARIES),
-      extensions: [syntaxHighlighter, drop.extension, columnsOnTop, keys],
+      extensions: [syntaxHighlighter, drop.extension, columnsOnTop, keys, suggest.extension, revealTabs],
       dropCursor: drop.dropCursor,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
@@ -325,6 +357,19 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     const target = editor.getBlock(turned.block)
     if (target && target.type !== 'subpage') editor.replaceBlocks([target], [{ type: 'subpage', props: { page: turned.page, title: turned.title } }])
   }, [editor, turned?.block, turned?.page])
+  const pendingMentions = useRef(new Map<string, string>())
+  const mentioned = props?.mentioned ?? null
+  useEffect(() => {
+    const block = mentioned ? pendingMentions.current.get(mentioned.key) : undefined
+    if (!mentioned || !block || !editor.isEditable) return
+    pendingMentions.current.delete(mentioned.key)
+    placeMentions(editor as PageEditor, block, mentioned.mentions)
+  }, [editor, mentioned?.key])
+  const askMention = (ask: (key: string) => void) => {
+    const key = crypto.randomUUID()
+    pendingMentions.current.set(key, editor.getTextCursorPosition().block.id)
+    ask(key)
+  }
   const moved = props?.moved ?? null
   useEffect(() => {
     if (!moved || !editor.isEditable) return
@@ -371,7 +416,14 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
     [props?.synced, props?.templates],
   )
-  const editable = document.writable && !(layout?.locked ?? false) && !newer
+  const locked = layout?.locked ?? false
+  const commenter = !document.writable && (props?.mayComment ?? false) && !newer
+  const editable = (document.writable || (commenter && suggest.on)) && !locked && !newer
+  const maySuggest = (document.writable || commenter) && !locked && !newer
+  const pending = props?.pending ?? []
+  const original = useMemo(() => (commenter ? contentOf(parseEnvelope(new TextDecoder().decode(document.bytes))?.blocks ?? []) : null), [document, commenter])
+  useCommenterSuggestions({ editor, original, active: commenter, on: suggest.on, me: props?.me, pending, emit: (message) => host.current.emit(message) })
+  const outOfDate = useMergeSuggestions({ editor, active: document.writable && !newer, leads: () => session.provider?.leads ?? true, pending, emit: (message) => host.current.emit(message) })
   const today = useToday()
   const [opening, setOpening] = useState<string | null>(null)
   const dates = useMemo(
@@ -387,6 +439,15 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   )
   const frame = useRef<HTMLDivElement>(null)
   useBlockFocus(frame, props?.focus ?? null)
+  useSuggestKeys(frame, suggest.toggle, maySuggest)
+  const more = moreWordsFor(context.locale)
+  const undoAsked = props?.undo ?? 0
+  const undone = useRef(undoAsked)
+  useEffect(() => {
+    if (undoAsked === undone.current) return
+    undone.current = undoAsked
+    if (editable) editor.undo()
+  }, [undoAsked])
   const sideMenu = useMemo(
     () =>
       blockSideMenu({
@@ -395,6 +456,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         onAi: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
         onPage: (block, title, body) => host.current.emit({ type: 'blockToPage', block, title, body }),
         onLink: (block) => host.current.emit({ type: 'blockLink', block }),
+        suggest: { label: more.suggestEdits, run: () => suggest.toggle() },
         onMove: (block) => host.current.emit({ type: 'moveBlock', block: block.id, blocks: [block as Block] }),
         onSearch: (block) =>
           requestAnimationFrame(() => {
@@ -403,7 +465,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             keyHooks.current.actions()
           }),
       }),
-    [words],
+    [words, more],
   )
   const actionHooks = {
     comment: (block: string) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
@@ -449,9 +511,25 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
-          <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
+          <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
+          <WordReactions frame={frame} editor={editor} places={props?.wordReactions ?? []} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.addReaction} onToggle={(comment, emoji) => host.current.emit({ type: 'react', comment, emoji })} />
+          {layout?.floatingToc ? <FloatingOutline editor={editor as PageEditor} frame={frame} label={words.contents} /> : null}
           {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
           {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
+          <SuggestBar
+            editor={editor}
+            frame={frame}
+            locale={context.locale}
+            people={props?.people ?? []}
+            me={props?.me}
+            on={suggest.on && maySuggest}
+            mayResolve={document.writable && !locked && !newer}
+            maySuggest={maySuggest}
+            pending={pending}
+            stale={outOfDate}
+            onToggle={suggest.toggle}
+            onDismiss={(id) => host.current.emit({ type: 'merged', ids: [id] })}
+          />
           {layout ? (
             <PageHead
               head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
@@ -467,17 +545,16 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             <SideMenuController sideMenu={sideMenu} />
             {touch ? null : <FormattingToolbarController
               formattingToolbar={() => (
-                <FormattingToolbar>
-                  {[
-                    ...getFormattingToolbarItems(),
-                    <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />,
-                    <EquationButton key="equation" label={words.equationButton} />,
-                    <ClearFormatButton key="clear" label={words.clearFormat} />,
-                    <MoreButton key="more" label={words.moreActions} onMore={showActions} />,
-                    <AiMenu key="ai" words={words} onAsk={(block, selection, anchor, mode) => host.current.emit({ type: 'ai', block, selection, anchor, mode })} />,
-                    ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
-                  ]}
-                </FormattingToolbar>
+                <SelectionMenu
+                  words={words}
+                  frame={frame}
+                  page={host.current.props?.page ?? null}
+                  onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })}
+                  onReact={(anchor, emoji) => host.current.emit({ type: 'reactWords', emoji, ...withSpan(editor, anchor) })}
+                  onMore={showActions}
+                  onAsk={(block, selection, anchor, mode) => host.current.emit({ type: 'ai', block, selection, anchor, mode })}
+                  suggest={<SuggestButton label={suggest.on ? more.stopSuggesting : more.suggestEdits} on={suggest.on} onToggle={suggest.toggle} />}
+                />
               )}
             />}
             <SuggestionMenuController
@@ -485,6 +562,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
               getItems={async (query) =>
                 filterSuggestionItems(
                   slashItems(editor, words, {
+                    more,
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
                     linkView: (block) => host.current.emit({ type: 'linkView', block }),
                     createSubpage: (block) => host.current.emit({ type: 'createSubpage', block }),
@@ -520,8 +598,20 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                       onItemClick: () => editor.insertInlineContent([{ type: 'personMention', props: { id: person.id, label: person.name } }, ' ']),
                     })),
                     query,
-                  ).slice(0, 8),
+                  ).slice(0, 8).concat(
+                    mentionExtras(query, words, {
+                      mayShare: host.current.props?.mayShare === true,
+                      newPage: (title, pick) => askMention((key) => host.current.emit({ type: 'mentionPage', key, title, pick })),
+                      invite: () => askMention((key) => host.current.emit({ type: 'inviteMention', key })),
+                    }).people,
+                  ),
                   dateItems((date) => editor.insertInlineContent([{ type: 'dateMention', props: date }, ' ']), setOpening, words, query, today, context.locale),
+                ).concat(
+                  mentionExtras(query, words, {
+                    mayShare: false,
+                    newPage: (title, pick) => askMention((key) => host.current.emit({ type: 'mentionPage', key, title, pick })),
+                    invite: () => {},
+                  }).pages,
                 )
               }
             />
@@ -538,32 +628,93 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   )
 }
 
-function AiMenu({ words, onAsk }: { words: Words; onAsk: (block: string, selection: string, range: AiRange | null, mode: AiSkill) => void }) {
+type SelectionHooks = {
+  suggest?: ReactNode
+  words: Words
+  frame: RefObject<HTMLDivElement | null>
+  page: string | null
+  onComment: (anchor: TextAnchor) => void
+  onReact: (anchor: TextAnchor, emoji: string) => void
+  onMore: () => void
+  onAsk: (block: string, selection: string, range: AiRange | null, mode: AiSkill) => void
+}
+
+export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, onAsk, suggest }: SelectionHooks) {
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
-  const portal = usePortalElement()
+  const [reacting, setReacting] = useState(false)
   if (!Components) return null
+  const Button = Components.FormattingToolbar.Button
+  const here = (): TextAnchor => (frame.current ? selectionAnchor(frame.current) : null) ?? { block: editor.getTextCursorPosition().block.id, quote: editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300), at: null }
   const ask = (mode: AiSkill) => {
     const block = editor.getTextCursorPosition().block.id
     onAsk(block, editor.getSelectedText().slice(0, 8_000), selectedRange(editor as PageEditor, block), mode)
   }
   return (
-    <Components.Generic.Menu.Root portalElement={portal}>
-      <Components.Generic.Menu.Trigger>
-        <Components.FormattingToolbar.Button mainTooltip={words.ai} label={words.ai} icon={<span aria-hidden>✨</span>} />
-      </Components.Generic.Menu.Trigger>
-      <Components.Generic.Menu.Dropdown className="bn-menu-dropdown">
+    <FormattingToolbar>
+      <div className="selection-row" role="group">
+        <BlockTypeSelect />
+        <TableCellMergeButton />
+        <FileCaptionButton />
+        <FileReplaceButton />
+        <FileRenameButton />
+        <FileDeleteButton />
+        <FileDownloadButton />
+        <FilePreviewButton />
+        <TextAlignButton textAlignment="left" />
+        <TextAlignButton textAlignment="center" />
+        <TextAlignButton textAlignment="right" />
+        <NestBlockButton />
+        <UnnestBlockButton />
+      </div>
+      <div className="selection-row" role="group">
+        <ColorStyleButton />
+        <BasicTextStyleButton basicTextStyle="bold" />
+        <BasicTextStyleButton basicTextStyle="italic" />
+        <BasicTextStyleButton basicTextStyle="underline" />
+        <ClearFormatButton label={words.clearFormat} />
+      </div>
+      <div className="selection-row" role="group">
+        <CreateLinkButton />
+        <BasicTextStyleButton basicTextStyle="strike" />
+        <BasicTextStyleButton basicTextStyle="code" />
+        <EquationButton label={words.equationButton} />
+        <MoreButton label={words.moreActions} onMore={onMore} />
+      </div>
+      <div className="selection-row" role="group">
+        <CommentButton label={words.comment} frame={frame} onComment={onComment} />
+        <Button mainTooltip={words.addReaction} label={words.addReaction} isSelected={reacting} icon={<span aria-hidden>☺+</span>} onClick={() => setReacting((now) => !now)} />
+        {suggest}
+        {page ? <CopySyncedButton label={words.copySynced} done={words.copiedSynced} page={page} /> : null}
+      </div>
+      {reacting ? (
+        <div className="selection-row selection-reactions" role="group" aria-label={words.addReaction}>
+          {REACTIONS.map((emoji) => (
+            <Button
+              key={emoji}
+              mainTooltip={emoji}
+              label={emoji}
+              icon={<span aria-hidden>{emoji}</span>}
+              onClick={() => {
+                setReacting(false)
+                onReact(here(), emoji)
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className="selection-skills" role="group" aria-label={words.skills}>
+        <span className="selection-label">{words.skills}</span>
         {AI_SKILLS.map((mode) => (
-          <Components.Generic.Menu.Item key={mode} className="bn-menu-item" onClick={() => ask(mode)}>
+          <Button key={mode} mainTooltip={words[`ai_${mode}`]} label={words[`ai_${mode}`]} icon={<span aria-hidden>✨</span>} onClick={() => ask(mode)}>
             {words[`ai_${mode}`]}
-          </Components.Generic.Menu.Item>
+          </Button>
         ))}
-        <Components.Generic.Menu.Divider />
-        <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => ask('edit')}>
+        <Button mainTooltip={words.aiEdit} label={words.aiEdit} icon={<span aria-hidden>✎</span>} onClick={() => ask('edit')}>
           {words.aiEdit}
-        </Components.Generic.Menu.Item>
-      </Components.Generic.Menu.Dropdown>
-    </Components.Generic.Menu.Root>
+        </Button>
+      </div>
+    </FormattingToolbar>
   )
 }
 
@@ -762,7 +913,7 @@ function spanRange(editor: PageEditor, span: string): Range | null {
 
 type Mark = { block: string; count: number; top: number }
 
-function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number; quotes?: QuoteMark[] }[]; label: string; onOpen: (block: string) => void }) {
+function ThreadMarks({ frame, editor, threads, inline, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number; quotes?: QuoteMark[] }[]; inline: boolean; label: string; onOpen: (block: string) => void }) {
   const [marks, setMarks] = useState<Mark[]>([])
   useEffect(() => {
     let unmark = () => {}
@@ -770,7 +921,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
       const root = frame.current
       if (!root) return
       unmark()
-      unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })), (span) => spanRange(editor, span))
+      if (inline) unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })), (span) => spanRange(editor, span))
       const base = root.getBoundingClientRect().top
       setMarks(
         threads.flatMap((t) => {
@@ -788,7 +939,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
       observer.disconnect()
       unmark()
     }
-  }, [frame, editor, threads])
+  }, [frame, editor, threads, inline])
   return (
     <>
       {marks.map((m) => (
@@ -800,7 +951,85 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void }
+type MentionHooks = { mayShare: boolean; newPage: (title: string, pick: boolean) => void; invite: () => void }
+
+export function mentionExtras(query: string, words: Words, hooks: MentionHooks) {
+  const title = query.trim()
+  return {
+    people: hooks.mayShare ? [{ title: words.inviteMention, group: words.people, onItemClick: hooks.invite }] : [],
+    pages: [
+      { title: words.addSubpage, ...(title ? { subtext: title } : {}), group: words.newPageGroup, onItemClick: () => hooks.newPage(title || words.untitled, false) },
+      { title: words.addPageIn, ...(title ? { subtext: title } : {}), group: words.newPageGroup, onItemClick: () => hooks.newPage(title || words.untitled, true) },
+    ],
+  }
+}
+
+export function placeMentions(editor: PageEditor, block: string, mentions: MentionAnswer['mentions']) {
+  const target = editor.getBlock(block)
+  if (!target || !mentions.length) return
+  const content = mentions.flatMap((m, i) => [...(i ? [', '] : []), m.type === 'pageMention' ? { type: 'pageMention' as const, props: { slug: m.slug, label: m.label } } : { type: 'personMention' as const, props: { id: m.id, label: m.label } }])
+  if (editor.getTextCursorPosition().block.id === block) editor.insertInlineContent([...content, ' '])
+  else if (Array.isArray(target.content)) editor.updateBlock(target, { content: [...target.content, ' ', ...content] as never })
+}
+
+type Placed = { id: string; top: number; reactions: WordReactionPlace['reactions'] }
+
+export function WordReactions({ frame, editor, places, threads, inline, label, onToggle }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; places: WordReactionPlace[]; threads: { block: string }[]; inline: boolean; label: string; onToggle: (comment: string, emoji: string) => void }) {
+  const [placed, setPlaced] = useState<Placed[]>([])
+  useEffect(() => {
+    let unmark = () => {}
+    const place = () => {
+      const root = frame.current
+      if (!root) return
+      unmark()
+      if (inline) unmark = markQuotes(root, places.map((p) => ({ block: p.block, quotes: [p.quote] })), (span) => spanRange(editor, span), 'word-reaction')
+      const base = root.getBoundingClientRect().top
+      const rows = new Map<string, number>(threads.map((t) => [t.block, 1]))
+      setPlaced(
+        places.flatMap((p) => {
+          const node = root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(p.block)}"]`)
+          if (!node) return []
+          const row = rows.get(p.block) ?? 0
+          rows.set(p.block, row + 1)
+          return [{ id: p.id, top: node.getBoundingClientRect().top - base + row * 26, reactions: p.reactions }]
+        }),
+      )
+    }
+    place()
+    const stop = editor.onChange(place)
+    const observer = new ResizeObserver(place)
+    if (frame.current) observer.observe(frame.current)
+    return () => {
+      stop?.()
+      observer.disconnect()
+      unmark()
+    }
+  }, [frame, editor, places, threads, inline])
+  return (
+    <>
+      {placed.map((p) => (
+        <span key={p.id} className="word-reactions" style={{ top: p.top }} role="group" aria-label={label}>
+          {p.reactions.map((r) => (
+            <button
+              key={r.emoji}
+              type="button"
+              className="word-reaction"
+              aria-pressed={r.mine}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggle(p.id, r.emoji)
+              }}
+            >
+              {r.emoji} {r.count}
+            </button>
+          ))}
+        </span>
+      ))}
+    </>
+  )
+}
+
+type SlashHooks = { more?: MoreWords; createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -826,6 +1055,7 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
   const { createDatabase } = hooks
   const group = editor.dictionary.slash_menu.emoji.group
   const importing = hooks.importing
+  const more = hooks.more ?? moreWordsFor('en')
   const own = [
     {
       title: words.toggleHeading4,
@@ -1000,6 +1230,14 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       group: words.actions,
       icon: <span aria-hidden>⋯</span>,
       onItemClick: () => hooks.actions(),
+    },
+    {
+      title: more.tabs,
+      subtext: more.tabsHint,
+      aliases: ['tabs', 'tab', 'layout'],
+      group,
+      icon: <span aria-hidden>▭</span>,
+      onItemClick: () => insertTabs(editor, more),
     },
     ...Array.from({ length: MOST_COLUMNS - 1 }, (_, i) => ({
       title: words.columns[i]!,

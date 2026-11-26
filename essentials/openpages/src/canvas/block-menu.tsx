@@ -18,7 +18,7 @@ import { turnShapes } from './actions'
 import type { PageEditor } from './schema'
 import type { Words } from './words'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void } }
 export type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 const OWN_PAGE = new Set(['database', 'subpage'])
@@ -141,7 +141,7 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch }: Hooks) {
+function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
@@ -163,6 +163,7 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch }:
       </Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>
+      {suggest ? <Action run={() => suggest.run()}>{suggest.label}</Action> : null}
       <BlockColorsItem>{dictionary.drag_handle.colors_menuitem}</BlockColorsItem>
       <TableRowHeaderItem>{dictionary.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dictionary.drag_handle.header_column_menuitem}</TableColumnHeaderItem>

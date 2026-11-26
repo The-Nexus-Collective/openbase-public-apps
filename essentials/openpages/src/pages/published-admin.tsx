@@ -1,8 +1,9 @@
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, EmptyState, Grid, List, ListItem, Page, Section, Stat, Switch, Text, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, EmptyState, Grid, List, ListItem, Page, Section, Select, Stack, Stat, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import { useState } from 'react'
 import app from '../../openbase.app'
 import type { PublicPagesResult } from '../../server/index'
+import type { SiteState } from '../../server/site'
 import { fill, useDate, useStrings } from '../i18n'
 
 export function PublishedAdminPage() {
@@ -14,12 +15,18 @@ export function PublishedAdminPage() {
   const rules = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] })
   const unpublish = useAction(app, 'unpublishPage')
   const save = useAction(app, 'setPublishSettings')
+  const site = useReadAction<SiteState>(app, 'site', {}, { collections: ['site'] })
+  const setDomain = useAction(app, 'setSiteDomain')
+  const checkDomain = useAction(app, 'checkSiteDomain')
+  const saveSite = useAction(app, 'setSite')
+  const [domain, setDomainText] = useState('')
+  const [banner, setBanner] = useState<{ text: string; link: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const run = async (call: () => Promise<unknown>) => {
     setError(null)
     try {
       await call()
-      await Promise.all([overview.refresh(), rules.refresh()])
+      await Promise.all([overview.refresh(), rules.refresh(), site.refresh()])
     } catch (err) {
       setError(err instanceof Error ? err.message : t.actionFailed)
     }
@@ -31,6 +38,61 @@ export function PublishedAdminPage() {
       {rules.data?.admin ? (
         <Section>
           <Switch label={t.membersPublish} description={t.membersPublishHint} checked={rules.data.membersPublish} onChange={(on) => void run(() => save.run({ membersPublish: on }))} />
+        </Section>
+      ) : null}
+      {site.data?.admin ? (
+        <Section title={t.siteTitle}>
+          <Stack gap="sm">
+            {site.data.domain ? (
+              <>
+                <Text weight="medium">{site.data.domain.domain}</Text>
+                {site.data.domain.serving ? (
+                  <Banner tone="success">{fill(t.siteServing, { domain: site.data.domain.domain })}</Banner>
+                ) : (
+                  <>
+                    <Text tone="muted">{t.siteDnsHint}</Text>
+                    <List>
+                      {site.data.domain.records.map((r) => (
+                        <ListItem key={`${r.type}:${r.name}`} icon="globe" title={`${r.type} ${r.name}`} subtitle={r.value} />
+                      ))}
+                    </List>
+                    {site.data.domain.error ? <Banner tone="warning">{fill(t.siteWaiting, { error: site.data.domain.error })}</Banner> : null}
+                  </>
+                )}
+                <Stack direction="horizontal" gap="xs">
+                  {site.data.domain.serving ? null : <Button variant="primary" loading={checkDomain.loading} onPress={() => void run(() => checkDomain.run({}))}>{t.siteDomainCheck}</Button>}
+                  <Button variant="danger" onPress={() => void run(() => setDomain.run({ domain: null }))}>{t.siteDomainRemove}</Button>
+                </Stack>
+              </>
+            ) : (
+              <Stack direction="horizontal" gap="xs" align="end">
+                <Stack grow>
+                  <TextField label={t.siteDomain} description={t.siteDomainHint} placeholder="www.example.com" value={domain} onChange={setDomainText} />
+                </Stack>
+                <Button variant="primary" loading={setDomain.loading} onPress={() => domain.trim() && void run(async () => {
+                  await setDomain.run({ domain: domain.trim() })
+                  setDomainText('')
+                })}>{t.siteDomainUse}</Button>
+              </Stack>
+            )}
+            <Select
+              label={t.siteHome}
+              value={site.data.home ?? ''}
+              options={[{ value: '', label: t.siteHomeNone }, ...(overview.data?.published ?? []).map((p) => ({ value: p.slug, label: p.title }))]}
+              onChange={(home) => void run(() => saveSite.run({ home: home || null }))}
+            />
+            <TextField label={t.siteBanner} description={t.siteBannerHint} value={banner?.text ?? site.data.banner?.text ?? ''} onChange={(text) => setBanner({ text, link: banner?.link ?? site.data?.banner?.link ?? '' })} />
+            <TextField label={t.siteBannerLink} type="url" placeholder="https://" value={banner?.link ?? site.data.banner?.link ?? ''} onChange={(link) => setBanner({ text: banner?.text ?? site.data?.banner?.text ?? '', link })} />
+            {banner ? (
+              <Stack direction="horizontal" gap="xs">
+                <Button variant="primary" loading={saveSite.loading} onPress={() => void run(async () => {
+                  await saveSite.run({ banner: banner.text.trim() || null, bannerLink: banner.link.trim() || null })
+                  setBanner(null)
+                })}>{t.save}</Button>
+                <Button onPress={() => setBanner(null)}>{t.cancel}</Button>
+              </Stack>
+            ) : null}
+          </Stack>
         </Section>
       ) : null}
       {overview.data ? (

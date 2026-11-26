@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Command, Dialog, Form, Menu, notify, PeopleField, Select, SelectionBar, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app, { type DatabaseProperty } from '../../openbase.app'
 import { fill, useStrings } from '../i18n'
@@ -7,7 +7,7 @@ import { errorText } from '../shared'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
-const BULK_TYPES = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person']
+const BULK_TYPES = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person']
 export const bulkEditable = (p: DatabaseProperty) => BULK_TYPES.includes(p.type)
 
 function bulkValue(p: DatabaseProperty, raw: string | string[]): unknown {
@@ -134,19 +134,84 @@ export function DuplicateDatabase({ open, database, title, onClose }: { open: bo
   )
 }
 
-export function PeekToolbar({ order, peek, onPeek, onOpen }: { order: string[]; peek: string; onPeek: (id: string) => void; onOpen: () => void }) {
+type PeekRow = { row: { empty: boolean; template: boolean; favorite: boolean; writable: boolean } | null }
+
+export function PeekToolbar({ order, peek, mode, writable, run, onPeek, onOpen, onClose, onMode }: { order: string[]; peek: string; mode: 'side' | 'center'; writable: boolean; run: Run; onPeek: (id: string) => void; onOpen: () => void; onClose: () => void; onMode: (mode: 'side' | 'center' | 'page') => void }) {
   const t = useStrings()
+  const row = useReadAction<PeekRow>(app, 'row', { page: peek }, { collections: ['favorites', 'pages'] })
+  const favorite = useAction(app, 'favorite')
+  const duplicateRows = useAction<{ ids: string[] }>(app, 'duplicateRows')
+  const archive = useAction(app, 'archivePage')
   const at = order.indexOf(peek)
   const previous = () => at > 0 && onPeek(order[at - 1]!)
   const next = () => at >= 0 && at < order.length - 1 && onPeek(order[at + 1]!)
+  const starred = row.data?.row?.favorite === true
+  const modes: MenuEntry[] = [
+    { id: 'mode:side', label: t.openSide, checked: mode === 'side' },
+    { id: 'mode:center', label: t.openCenter, checked: mode === 'center' },
+    { id: 'mode:page', label: t.openFull },
+  ]
+  const more: MenuEntry[] = [
+    { id: 'open', label: t.openAsPage, icon: 'maximize' },
+    { id: 'link', label: t.copyLink, icon: 'link', share: { path: `/pages/${peek}` } },
+    ...(writable
+      ? [
+          { id: 'duplicate', label: t.duplicate, icon: 'copy' as const },
+          { type: 'separator' as const },
+          { id: 'delete', label: t.archive, icon: 'trash' as const, tone: 'danger' as const },
+        ]
+      : []),
+  ]
+  const onMore = (id: string) => {
+    if (id === 'open') onOpen()
+    if (id === 'duplicate') void run(() => duplicateRows.run({ rows: [peek] }))
+    if (id === 'delete') {
+      onClose()
+      void run(() => archive.run({ id: peek }))
+    }
+  }
   return (
     <Stack direction="horizontal" gap="xs">
       <Command label={t.previousRow} shortcut="Mod+Shift+K" icon="chevron-up" disabled={at <= 0} onRun={previous} />
       <Command label={t.nextRow} shortcut="Mod+Shift+J" icon="chevron-down" disabled={at < 0 || at >= order.length - 1} onRun={next} />
+      <Button variant="ghost" size="sm" icon="maximize" label={t.openAsPage} onPress={onOpen} />
+      <Menu label={t.peekMode} icon="layout" items={modes} onSelect={(id) => onMode(id.slice('mode:'.length) as 'side' | 'center' | 'page')} />
       <Button variant="ghost" size="sm" icon="chevron-up" label={t.previousRow} disabled={at <= 0} onPress={previous} />
       <Button variant="ghost" size="sm" icon="chevron-down" label={t.nextRow} disabled={at < 0 || at >= order.length - 1} onPress={next} />
       <Button variant="ghost" size="sm" icon="link" label={t.copyLink} share={{ path: `/pages/${peek}` }} />
-      <Button variant="ghost" size="sm" icon="maximize" label={t.openAsPage} onPress={onOpen} />
+      <Button variant="ghost" size="sm" icon="star" label={starred ? t.unfavorite : t.favorite} onPress={() => void run(() => favorite.run({ page: peek, on: !starred }).then(() => row.refresh()))} />
+      <Menu label={t.more} icon="more" items={more} onSelect={onMore} />
+    </Stack>
+  )
+}
+
+export function EmptyRowHint({ page, database, run }: { page: string; database: string; run: Run }) {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const row = useReadAction<PeekRow>(app, 'row', { page }, { collections: ['pages'] })
+  const addRow = useAction<{ id: string }>(app, 'addRow')
+  const setTemplate = useAction(app, 'setTemplate')
+  const data = row.data?.row
+  if (!data || !data.empty || data.template || !data.writable) return null
+  const newTemplate = () =>
+    void run(async () => {
+      const made = await addRow.run({ database, title: t.newTemplateTitle, blank: true })
+      await setTemplate.run({ page: made.id, on: true })
+      navigate(`/pages/${made.id}`)
+    })
+  return (
+    <Stack gap="xs">
+      <Text tone="muted" size="sm">
+        {t.emptyRowHint}
+      </Text>
+      <Stack direction="horizontal" gap="xs">
+        <Button variant="ghost" size="sm" icon="document" onPress={() => navigate(`/pages/${page}`)}>
+          {t.continueEmpty}
+        </Button>
+        <Button variant="ghost" size="sm" icon="copy" onPress={newTemplate}>
+          {t.createTemplate}
+        </Button>
+      </Stack>
     </Stack>
   )
 }
