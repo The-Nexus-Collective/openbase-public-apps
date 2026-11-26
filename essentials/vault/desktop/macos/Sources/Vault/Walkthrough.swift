@@ -25,9 +25,10 @@ enum Walkthrough {
     static func start(model: AppModel, openSettings: OpenSettingsAction) {
         guard active, !started else { return }
         started = true
+        let began = Date()
         Task { @MainActor in
             await run(model, openSettings)
-            log("passed \(steps) steps")
+            log("passed \(steps) steps in \(Int(Date().timeIntervalSince(began))) s")
             exit(0)
         }
     }
@@ -66,7 +67,7 @@ enum Walkthrough {
         log("\(steps). \(name)")
         action()
         if !(await settled(done)) { fail(model, "\(name) did not finish") }
-        try? await Task.sleep(for: .milliseconds(400))
+        try? await Task.sleep(for: .milliseconds(150))
     }
 
     private static func editorCompleteness(_ model: AppModel, tracker: ItemRow) async {

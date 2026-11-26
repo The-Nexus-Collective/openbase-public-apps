@@ -34,15 +34,20 @@ pkill -P "$watchdog" 2>/dev/null || true
 kill "$watchdog" 2>/dev/null || true
 
 grep '^walkthrough:' "$log" || true
+last="$(grep -E '^walkthrough: [0-9]+\. ' "$log" | tail -n 1 | sed 's/^walkthrough: //')"
 if [ -f "$timeout" ]; then
-  echo "Vault walkthrough timed out after ${seconds}s" >&2
+  reason="timed out after ${seconds}s"
 elif [ "$status" -ne 0 ]; then
-  echo "Vault walkthrough ended with status $status" >&2
+  reason="ended with status $status"
 elif ! grep -q '^walkthrough: passed' "$log"; then
-  echo "Vault walkthrough exited before its last step" >&2
+  reason="exited before its last step"
 else
   exit 0
 fi
+if ! grep -q '^walkthrough: FAILED' "$log"; then
+  echo "walkthrough: FAILED: $reason, during step ${last:-none}" >>"$log"
+fi
+echo "Vault walkthrough $reason, during step ${last:-none}" >&2
 echo "--- app output" >&2
 grep -v '^walkthrough:' "$log" | tail -n 100 >&2 || true
 sleep 5
