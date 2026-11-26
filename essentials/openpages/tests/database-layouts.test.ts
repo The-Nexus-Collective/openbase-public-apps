@@ -28,12 +28,17 @@ describe('chart, feed and form views', () => {
     const stage = await employee.action<Property>('addProperty', { database: ids.db, name: 'Stage', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }, { label: 'Done', color: 'green' }] })
     ids.stage = stage.id
     ;[option.todo, option.doing, option.done] = stage.options!.map((o) => o.id) as [string, string, string]
-    ids.points = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' })).id
-    ids.due = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Due', type: 'date' })).id
-    const tags = await employee.action<Property>('addProperty', { database: ids.db, name: 'Tags', type: 'multi', options: [{ label: 'Red', color: 'red' }, { label: 'Blue', color: 'blue' }] })
+    const [points, due, tags, done] = await Promise.all([
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' }),
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Due', type: 'date' }),
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Tags', type: 'multi', options: [{ label: 'Red', color: 'red' }, { label: 'Blue', color: 'blue' }] }),
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Shipped', type: 'checkbox' }),
+    ])
+    ids.points = points.id
+    ids.due = due.id
     ids.tags = tags.id
     ;[option.red, option.blue] = tags.options!.map((o) => o.id) as [string, string]
-    ids.done = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Shipped', type: 'checkbox' })).id
+    ids.done = done.id
     await Promise.all([
       employee.action('addRow', { database: ids.db, title: 'Login', values: { [ids.stage]: option.todo, [ids.points]: 3, [ids.due]: '2026-01-10', [ids.tags]: [option.red, option.blue] } }),
       employee.action('addRow', { database: ids.db, title: 'Signup', values: { [ids.stage]: option.todo, [ids.points]: 5, [ids.due]: '2026-03-02', [ids.tags]: [option.red] } }),
