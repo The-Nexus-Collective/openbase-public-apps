@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import { Inline, OFFER_TTL_MS, type Target, type ToContent } from '../src/inline'
+import { OWNER } from '../fixtures/platform'
+import { harness, inProcess } from './harness'
+
+const SITE = 'https://example.com/login'
+const TAB = 7
+
+async function setup(options: { unlock?: boolean } = {}) {
+  const h = await harness()
+  await h.connections.connect()
+  if (options.unlock !== false) await h.keyring.unlock(OWNER.password, inProcess)
+  const sent: Array<{ target: Target; message: ToContent }> = []
+  let counter = 0
+  let generated = 0
+  const inline = new Inline({
+    keyring: h.keyring,
+    session: h.session,
+    unlocked: async () => Object.keys(await h.store.unlocked()).length > 0,
+    generate: async () => `generated-${++generated}`,
+    send: async (target, message) => {
+      sent.push({ target, message })
+    },
+    now: () => h.clock.now,
+    token: () => `token-${String(++counter).padStart(16, '0')}`,
+  })
+  const frame = (url = SITE, tabId = TAB) => ({ tabId, frameId: 3, documentId: 'doc-1', url })
+  return { ...h, inline, sent, frame }
+}
+
+describe('inline menu', () => {
+  it('suggests only the logins for the frame’s site and fills the chosen one into that frame', async () => {
+    const { inline, sent, frame } = await setup()
+    const token = await inline.openMenu(frame(), 'login')
+    const view = await inline.menuView(token, { tabId: TAB })
+    expect(view).toMatchObject({ state: 'ready', site: 'example.com', entries: [{ title: 'Example login', username: 'ana@example.com', hasCode: true }] })
+    if (view.state !== 'ready') throw new Error('not ready')
+    await inline.pick(token, { tabId: TAB }, { kind: 'login', id: view.entries[0]!.id })
+    expect(sent).toEqual([
+      { target: { tabId: TAB, documentId: 'doc-1' }, message: { type: 'fill', origin: 'https://example.com', login: { username: 'ana@example.com', password: 'correct horse battery' } } },
+      { target: { tabId: TAB, documentId: 'doc-1' }, message: { type: 'close' } },
+    ])
+  })
+
+  it('never fills a login into a frame of another site, nor answers a menu of another tab', async () => {
+    const { inline, keyring, sent, frame } = await setup()
+    const { entries } = await keyring.list(null)
+    const bank = entries.find((e) => e.title === 'Bank')!
+    const token = await inline.openMenu(frame(), 'login')
+    await expect(inline.pick(token, { tabId: TAB }, { kind: 'login', id: bank.id })).rejects.toThrow('not_found')
+    await expect(inline.menuView(token, { tabId: TAB + 1 })).rejects.toThrow('not_found')
+    expect(sent).toEqual([])
+  })
+
+  it('offers the one-time code of the matching login for a code field', async () => {
+    const { inline, sent, frame } = await setup()
+    const token = await inline.openMenu(frame(), 'code')
+    const view = await inline.menuView(token, { tabId: TAB })
+    if (view.state !== 'ready') throw new Error('not ready')
+    await inline.pick(token, { tabId: TAB }, { kind: 'code', id: view.entries[0]!.id })
+    expect(sent[0]?.message).toMatchObject({ type: 'fill', origin: 'https://example.com', code: expect.stringMatching(/^\d{6}$/) })
+  })
+
+  it('keeps a generated password for the site until it is saved', async () => {
+    const { inline, sent, frame } = await setup()
+    const first = await inline.openMenu(frame('https://example.com/signup'), 'new')
+    expect(await inline.menuView(first, { tabId: TAB })).toMatchObject({ state: 'ready', generated: 'generated-1', entries: [] })
+    await inline.pick(first, { tabId: TAB }, { kind: 'generated' })
+    expect(sent[0]?.message).toEqual({ type: 'fill', origin: 'https://example.com', generated: 'generated-1' })
+    const again = await inline.openMenu(frame('https://example.com/signup'), 'new')
+    expect(await inline.menuView(again, { tabId: TAB })).toMatchObject({ generated: 'generated-1' })
+  })
+
+  it('asks to unlock while Vault is locked', async () => {
+    const { inline, frame } = await setup({ unlock: false })
+    const token = await inline.openMenu(frame(), 'login')
+    expect(await inline.menuView(token, { tabId: TAB })).toEqual({ state: 'locked' })
+  })
+})
+
+describe('save and update', () => {
+  it('offers to save a new login in the top frame and saves it sealed in the personal vault', async () => {
+    const { inline, keyring, platform, sent, frame } = await setup()
+    await inline.capture(frame(), { username: 'new@example.com', password: 'brand new' })
+    const offered = sent.at(-1)
+    expect(offered).toEqual({ target: { tabId: TAB, frameId: 0 }, message: { type: 'offer', token: expect.any(String) } })
+    const token = (offered!.message as { token: string }).token
+    expect(await inline.pending(TAB)).toBe(token)
+    const view = await inline.offerView(token, { tabId: TAB })
+    if (view.state !== 'save') throw new Error(view.state)
+    expect(view).toMatchObject({ site: 'example.com', username: 'new@example.com', title: 'example.com' })
+    expect(view.destinations.map((d) => d.name)).toEqual(['Personal'])
+    const before = platform.items.length
+    await inline.offerSave(token, { tabId: TAB }, view.destinations[0]!.id)
+    expect(platform.items.length).toBe(before + 1)
+    expect(JSON.stringify(platform.items.at(-1))).not.toContain('brand new')
+    expect(await keyring.same(SITE, 'new@example.com')).toEqual([{ id: expect.any(String), title: 'example.com', password: 'brand new' }])
+    expect(await inline.pending(TAB)).toBeNull()
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose' })
+  })
+
+  it('offers an update when the username is known with another password, and keeps the item', async () => {
+    const { inline, keyring, platform, sent, frame } = await setup()
+    await inline.capture(frame(), { username: 'ana@example.com', password: 'changed' })
+    const token = (sent.at(-1)!.message as { token: string }).token
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'update', title: 'Example login' })
+    await inline.offerSave(token, { tabId: TAB }, null)
+    const [same] = await keyring.same(SITE, 'ana@example.com')
+    expect(same?.password).toBe('changed')
+    expect(platform.items.find((i) => i.id === same!.id.split('/')[2])?.version).toBe(2)
+  })
+
+  it('stays quiet when the login is already saved with this password', async () => {
+    const { inline, sent, frame } = await setup()
+    await inline.capture(frame(), { username: 'ana@example.com', password: 'correct horse battery' })
+    expect(sent).toEqual([])
+  })
+
+  it('keeps the offer while locked and turns it into a save after unlocking, for at most five minutes', async () => {
+    const { inline, keyring, clock, sent, frame } = await setup({ unlock: false })
+    await inline.capture(frame(), { username: 'later@example.com', password: 'pw' })
+    const token = (sent.at(-1)!.message as { token: string }).token
+    expect(await inline.offerView(token, { tabId: TAB })).toEqual({ state: 'locked', site: 'example.com', username: 'later@example.com' })
+    await keyring.unlock(OWNER.password, inProcess)
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'save' })
+    clock.now += OFFER_TTL_MS
+    expect(await inline.offerView(token, { tabId: TAB })).toEqual({ state: 'gone' })
+  })
+
+  it('answers an offer only in its own tab', async () => {
+    const { inline, sent, frame } = await setup()
+    await inline.capture(frame(), { username: 'x@example.com', password: 'pw' })
+    const token = (sent.at(-1)!.message as { token: string }).token
+    expect(await inline.offerView(token, { tabId: TAB + 1 })).toEqual({ state: 'gone' })
+    await expect(inline.offerSave(token, { tabId: TAB + 1 }, null)).rejects.toThrow('not_found')
+  })
+})

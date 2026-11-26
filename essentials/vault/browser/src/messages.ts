@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
+import type { MenuView, OfferView } from './inline'
 import type { Blocked, Detail, Entry, WorkspaceProblem } from './keyring'
 import { oneOf, profileSchema, type LockReason } from './store'
 
@@ -40,6 +41,45 @@ export type Responses = {
   lock: null
   settings: Settings
   disconnect: { revoked: boolean }
+}
+
+const token = z.string().min(16).max(100)
+const choice = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('login'), id }),
+  z.object({ kind: z.literal('code'), id }),
+  z.object({ kind: z.literal('generated') }),
+])
+
+export const frameRequest = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('menuView'), token }),
+  z.object({ type: z.literal('menuPick'), token, choice }),
+  z.object({ type: z.literal('offerView'), token }),
+  z.object({ type: z.literal('offerSave'), token, destination: id.nullable() }),
+  z.object({ type: z.literal('offerDismiss'), token }),
+  z.object({ type: z.literal('openPopup') }),
+])
+export type FrameRequest = z.infer<typeof frameRequest>
+
+export type FrameResponses = {
+  menuView: MenuView & { language: string }
+  menuPick: { filled: boolean }
+  offerView: OfferView & { language: string }
+  offerSave: null
+  offerDismiss: null
+  openPopup: { opened: boolean }
+}
+
+export const contentRequest = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('menu'), field: z.enum(['login', 'new', 'code']) }),
+  z.object({ type: z.literal('capture'), username: z.string().max(1024), password: z.string().min(1).max(1024) }),
+  z.object({ type: z.literal('hello') }),
+])
+export type ContentRequest = z.infer<typeof contentRequest>
+
+export type ContentResponses = {
+  menu: { token: string }
+  capture: null
+  hello: { offer: string | null }
 }
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: string }

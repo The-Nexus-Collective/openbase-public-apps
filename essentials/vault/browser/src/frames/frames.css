@@ -1,0 +1,19 @@
+body.in-page {
+  background: var(--card);
+}
+
+.in-page .guard {
+  height: 100vh;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.in-page .generated {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-all;
+}

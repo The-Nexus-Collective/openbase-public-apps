@@ -1,10 +1,25 @@
+import { base64urlnopad } from '@scure/base'
+import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
 import { CLIPBOARD_ALARM, Clipboard } from './clipboard'
 import { Connections } from './connection'
 import { errorCode } from './errors'
 import { fillTab } from './fill'
+import { Inline, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
-import { request, type Answer, type Request, type Responses, type State } from './messages'
+import {
+  contentRequest,
+  frameRequest,
+  request,
+  type Answer,
+  type ContentRequest,
+  type ContentResponses,
+  type FrameRequest,
+  type FrameResponses,
+  type Request,
+  type Responses,
+  type State,
+} from './messages'
 import { Store, type Area } from './store'
 
 const OFFSCREEN = 'offscreen.html'
@@ -25,6 +40,17 @@ const connections = new Connections({
 })
 const keyring = new Keyring(store, connections)
 const locks = new Locks(store, chrome.alarms, () => keyring.lock())
+const inline = new Inline({
+  keyring,
+  session: area(chrome.storage.session),
+  unlocked: () => locks.touch(),
+  generate: () => generate(recipeOf(DEFAULT_OPTIONS)),
+  send: async (target: Target, message: ToContent) => {
+    await chrome.tabs.sendMessage(target.tabId, message, target.documentId ? { documentId: target.documentId } : { frameId: target.frameId ?? 0 })
+  },
+  now: Date.now,
+  token: () => base64urlnopad.encode(crypto.getRandomValues(new Uint8Array(24))),
+})
 
 let creating: Promise<void> | null = null
 async function offscreen(): Promise<void> {
@@ -147,22 +173,69 @@ const handlers: Handlers = {
   },
 }
 
-async function handle(message: Request): Promise<unknown> {
-  const run = handlers[message.type] as (m: Request) => Promise<unknown>
-  return run(message)
+type Viewer = { tabId: number }
+type FrameHandlers = { [K in FrameRequest['type']]: (message: Extract<FrameRequest, { type: K }>, viewer: Viewer) => Promise<FrameResponses[K]> }
+
+const frameHandlers: FrameHandlers = {
+  menuView: async ({ token }, viewer) => ({ ...(await inline.menuView(token, viewer)), language: await language() }),
+  menuPick: ({ token, choice }, viewer) => inline.pick(token, viewer, choice),
+  offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
+  offerSave: async ({ token, destination }, viewer) => {
+    await inline.offerSave(token, viewer, destination)
+    return null
+  },
+  offerDismiss: async ({ token }, viewer) => {
+    await inline.offerDismiss(token, viewer)
+    return null
+  },
+  openPopup: async () => ({ opened: await chrome.action.openPopup().then(() => true, () => false) }),
 }
+
+type Frame = { tabId: number; frameId: number; documentId: string; url: string }
+type ContentHandlers = { [K in ContentRequest['type']]: (message: Extract<ContentRequest, { type: K }>, frame: Frame) => Promise<ContentResponses[K]> }
+
+const contentHandlers: ContentHandlers = {
+  menu: async ({ field }, frame) => ({ token: await inline.openMenu(frame, field) }),
+  capture: async ({ username, password }, frame) => {
+    await inline.capture(frame, { username, password })
+    return null
+  },
+  hello: async (_, frame) => ({ offer: frame.frameId === 0 ? await inline.pending(frame.tabId) : null }),
+}
+
+function answer(work: Promise<unknown>, reply: (answer: Answer<unknown>) => void): true {
+  work.then(
+    (value) => reply({ ok: true, value }),
+    (error: unknown) => reply({ ok: false, error: errorCode(error) }),
+  )
+  return true
+}
+
+const own = (page: string, url: string | undefined) => !!url && url.split('#')[0]!.startsWith(chrome.runtime.getURL(page))
 
 void chrome.storage.session.setAccessLevel({ accessLevel: chrome.storage.AccessLevel.TRUSTED_CONTEXTS })
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL('popup.html'))) return false
-  const parsed = request.safeParse(message)
+  if (sender.id !== chrome.runtime.id) return false
+  if (own('popup.html', sender.url)) {
+    const parsed = request.safeParse(message)
+    if (!parsed.success) return false
+    const run = handlers[parsed.data.type] as (m: Request) => Promise<unknown>
+    return answer(run(parsed.data), reply)
+  }
+  const tabId = sender.tab?.id
+  if (tabId === undefined) return false
+  if (own('menu.html', sender.url) || own('offer.html', sender.url)) {
+    const parsed = frameRequest.safeParse(message)
+    if (!parsed.success) return false
+    const run = frameHandlers[parsed.data.type] as (m: FrameRequest, v: Viewer) => Promise<unknown>
+    return answer(run(parsed.data, { tabId }), reply)
+  }
+  if (sender.url?.startsWith(chrome.runtime.getURL('')) || sender.frameId === undefined || !sender.documentId || !sender.url) return false
+  const parsed = contentRequest.safeParse(message)
   if (!parsed.success) return false
-  handle(parsed.data).then(
-    (value) => reply({ ok: true, value } satisfies Answer<unknown>),
-    (error: unknown) => reply({ ok: false, error: errorCode(error) } satisfies Answer<unknown>),
-  )
-  return true
+  const run = contentHandlers[parsed.data.type] as (m: ContentRequest, f: Frame) => Promise<unknown>
+  return answer(run(parsed.data, { tabId, frameId: sender.frameId, documentId: sender.documentId, url: sender.url }), reply)
 })
 
 chrome.alarms.onAlarm.addListener((alarm) => {

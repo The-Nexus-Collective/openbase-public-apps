@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Answer, FrameRequest, FrameResponses } from '../messages'
+import { translator, type T } from '../strings'
+import '../popup/styles.css'
+import './frames.css'
+
+export const token = location.hash.slice(1)
+
+export async function ask<R extends FrameRequest>(message: R): Promise<FrameResponses[R['type']]> {
+  const answer = (await chrome.runtime.sendMessage(message)) as Answer<FrameResponses[R['type']]> | undefined
+  if (!answer?.ok) throw new Error(answer?.ok === false ? answer.error : 'failed')
+  return answer.value
+}
+
+export function useView<V extends { language: string }>(load: () => Promise<V>): { view: V | null; failed: boolean; t: T; reload: () => void } {
+  const [view, setView] = useState<V | null>(null)
+  const [failed, setFailed] = useState(false)
+  const reload = useCallback(() => {
+    load().then(setView, () => setFailed(true))
+  }, [load])
+  useEffect(() => {
+    reload()
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if ('unlocked' in changes) reload()
+    }
+    chrome.storage.session.onChanged.addListener(changed)
+    return () => chrome.storage.session.onChanged.removeListener(changed)
+  }, [reload])
+  const t = translator(view?.language ?? chrome.i18n.getUILanguage()).t
+  return { view, failed, t, reload }
+}
+
+type VisibilityInit = IntersectionObserverInit & { trackVisibility: boolean; delay: number }
+type VisibilityEntry = IntersectionObserverEntry & { isVisible?: boolean }
+
+export function Guarded({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const init: VisibilityInit = { threshold: [1], trackVisibility: true, delay: 100 }
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries.at(-1) as VisibilityEntry | undefined
+      setVisible(!!last && last.isIntersecting && last.isVisible !== false)
+    }, init)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div ref={ref} className="guard" inert={!visible || undefined}>
+      {children}
+    </div>
+  )
+}

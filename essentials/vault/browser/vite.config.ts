@@ -25,7 +25,7 @@ export default defineConfig({
     target: 'chrome116',
     modulePreload: false,
     rollupOptions: {
-      input: { popup: 'popup.html', offscreen: 'offscreen.html', background: 'src/background.ts' },
+      input: { popup: 'popup.html', offscreen: 'offscreen.html', menu: 'menu.html', offer: 'offer.html', background: 'src/background.ts' },
       output: { entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js', assetFileNames: 'assets/[name]-[hash][extname]' },
     },
   },

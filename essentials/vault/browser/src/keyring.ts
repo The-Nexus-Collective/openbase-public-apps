@@ -3,8 +3,8 @@ import { z } from 'zod'
 import { VaultSession } from '../../src/crypto/session'
 import { parseTotp, totpCode } from '../../src/crypto/totp'
 import { Identity, type Ciphertext, type LockedProfile } from '../../src/crypto/vault'
-import { readContents, type Contents } from '../../src/item'
-import { nameContext, readLabel } from '../../src/sealing'
+import { EMPTY, readContents, type Contents } from '../../src/item'
+import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
 import { errorCode } from './errors'
 import { fits, service, sites, type Site } from './matching'
@@ -23,6 +23,8 @@ const vaultRecord = z.object({
   keyVersion: z.number().int().min(1),
   pendingKeyVersion: z.number().int().min(1).nullable().optional(),
   encryptedName: z.string(),
+  editors: z.array(z.string()).nullable().optional(),
+  rotationRequired: z.boolean().nullable().optional(),
 })
 type VaultRecord = z.infer<typeof vaultRecord>
 const itemRecord = z.object({ id: z.string(), version: z.number().int().min(1), keyId: z.string(), keyVersion: z.number().int().min(1), payload: z.string() })
@@ -69,6 +71,13 @@ export type Detail = {
 }
 
 type Held = { workspace: string; vault: VaultRecord; record: ItemRecord; name: string }
+type Opened = { workspace: string; vault: VaultRecord; name: string; editable: boolean }
+
+export type Suggestion = { id: string; title: string; username: string; hasCode: boolean }
+export type Destination = { id: string; name: string; workspaceName: string }
+export type NewLogin = { title: string; url: string; username: string; password: string }
+
+const LISTING_FRESH_MS = 30_000
 
 export type Derive = (profile: LockedProfile, personId: string, password: string) => Promise<string | null>
 
@@ -84,6 +93,8 @@ export class Keyring {
   #sessions = new Map<string, VaultSession>()
   #held = new Map<string, Held>()
   #pages = new Map<string, ItemsPage>()
+  #vaults = new Map<string, Opened>()
+  #listedAt: number | null = null
 
   constructor(private readonly store: Store, private readonly connections: Connections, private readonly now: () => number = Date.now) {}
 
@@ -103,12 +114,16 @@ export class Keyring {
     this.#sessions.clear()
     this.#held.clear()
     this.#pages.clear()
+    this.#vaults.clear()
+    this.#listedAt = null
   }
 
   forget(slug: string): void {
     this.#sessions.get(slug)?.lock()
     this.#sessions.delete(slug)
     for (const [id, held] of this.#held) if (held.workspace === slug) this.#held.delete(id)
+    for (const [id, opened] of this.#vaults) if (opened.workspace === slug) this.#vaults.delete(id)
+    this.#listedAt = null
   }
 
   async unlockedWorkspaces(): Promise<string[]> {
@@ -171,6 +186,7 @@ export class Keyring {
         problems.push(problemOf(slug, error))
       }
     }
+    this.#listedAt = this.now()
     return { entries, blocked, problems }
   }
 
@@ -181,6 +197,8 @@ export class Keyring {
     const vaults = z.array(vaultRecord).parse(await this.connections.action(slug, 'listVaults', {}))
     const names = await this.#owners(slug, vaults.filter((v) => v.owner !== session.identity().personId).map((v) => v.owner))
     for (const id of [...this.#held.keys()]) if (this.#held.get(id)?.workspace === slug) this.#held.delete(id)
+    for (const id of [...this.#vaults.keys()]) if (this.#vaults.get(id)?.workspace === slug) this.#vaults.delete(id)
+    const me = session.identity().personId
     let trust = workspace.trust
     for (const listed of vaults) {
       const ownerName = names.get(listed.owner) ?? ''
@@ -205,6 +223,8 @@ export class Keyring {
         }
         const vault = pageData.vault
         const name = readLabel(session.vault(vault.keyId, vault.keyVersion).decrypt(JSON.parse(vault.encryptedName) as Ciphertext, nameContext(vault)), vault.keyId).name
+        const editable = (vault.owner === me || !!vault.editors?.includes(me)) && !vault.rotationRequired && !vault.pendingKeyVersion
+        this.#vaults.set(`${slug}/${vault.id}`, { workspace: slug, vault, name, editable })
         for (const record of items) {
           const contents = this.#open(session, vault, record)
           if (!contents) continue
@@ -298,6 +318,82 @@ export class Keyring {
     const found = await this.contents(id)
     if (!found || found.contents.kind !== 'login') return null
     return { sites: sites(found.contents), username: found.contents.username, password: found.contents.password }
+  }
+
+  async #fresh(): Promise<void> {
+    if (this.#listedAt === null || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.list(null)
+  }
+
+  async suggestions(pageUrl: string, withCode = false): Promise<Suggestion[]> {
+    const page = service('url', pageUrl)
+    if (!page) return []
+    await this.#fresh()
+    const found: Suggestion[] = []
+    for (const id of this.#held.keys()) {
+      const opened = await this.contents(id)
+      if (!opened || !fits(opened.contents, [page])) continue
+      const hasCode = !!parseTotp(opened.contents.totp)
+      if (withCode && !hasCode) continue
+      found.push({ id, title: opened.contents.title, username: opened.contents.username, hasCode })
+    }
+    return found
+  }
+
+  async same(pageUrl: string, username: string): Promise<Array<{ id: string; title: string; password: string }>> {
+    const wanted = username.trim().toLowerCase()
+    const found: Array<{ id: string; title: string; password: string }> = []
+    for (const s of await this.suggestions(pageUrl)) {
+      if (s.username.trim().toLowerCase() !== wanted) continue
+      const opened = await this.contents(s.id)
+      if (opened) found.push({ id: s.id, title: s.title, password: opened.contents.password })
+    }
+    return found
+  }
+
+  async destinations(): Promise<Destination[]> {
+    await this.#fresh()
+    const names = new Map(Object.values(await this.store.workspaces()).map((w) => [w.slug, w.name]))
+    const editable = [...this.#vaults.entries()].filter(([, v]) => v.editable)
+    editable.sort(([, a], [, b]) => Number(b.vault.kind === 'personal') - Number(a.vault.kind === 'personal'))
+    return editable.map(([id, v]) => ({ id, name: v.name, workspaceName: names.get(v.workspace) ?? v.workspace }))
+  }
+
+  async #current(slug: string, vaultId: string): Promise<{ session: VaultSession; vault: VaultRecord }> {
+    const session = await this.#session(slug)
+    if (!session) throw new Error('locked')
+    const vaults = z.array(vaultRecord).parse(await this.connections.action(slug, 'listVaults', {}))
+    const vault = vaults.find((v) => v.id === vaultId)
+    if (!vault) throw new Error('not_found')
+    return { session, vault }
+  }
+
+  async #save(slug: string, vault: VaultRecord, session: VaultSession, contents: Contents, old: ItemRecord | null): Promise<void> {
+    const keyId = old?.keyId ?? crypto.randomUUID()
+    const payload = encrypt(session.vault(vault.keyId, vault.keyVersion), contents, { vaultId: vault.keyId, itemId: keyId, keyVersion: vault.keyVersion, revision: old ? old.version + 1 : 1 })
+    await this.connections.action(slug, 'saveItem', {
+      vault: vault.id,
+      expectedVersion: vault.version,
+      keyId,
+      keyVersion: vault.keyVersion,
+      payload,
+      ...(old ? { item: old.id, expectedItemVersion: old.version } : {}),
+    })
+    this.#listedAt = null
+  }
+
+  async saveLogin(destination: string, login: NewLogin): Promise<void> {
+    const opened = this.#vaults.get(destination)
+    if (!opened?.editable) throw new Error('forbidden')
+    const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
+    await this.#save(opened.workspace, vault, session, { ...EMPTY, ...login }, null)
+  }
+
+  async updatePassword(id: string, password: string): Promise<void> {
+    const found = await this.contents(id)
+    const opened = found && this.#vaults.get(`${found.held.workspace}/${found.held.vault.id}`)
+    if (!found || !opened?.editable) throw new Error('forbidden')
+    const { session, vault } = await this.#current(found.held.workspace, found.held.vault.id)
+    await this.#save(found.held.workspace, vault, session, { ...found.contents, password }, found.held.record)
   }
 
   async trustOwner(slug: string, vault: string): Promise<void> {

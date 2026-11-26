@@ -125,6 +125,22 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
       const sender = vault.owner === OWNER.personId ? OWNER.publicKey : MEMBER.publicKey
       return { vault, items: items.filter((i) => i.vault === vault.id), grant: mine[0], grants: mine, senderPublicKey: sender, next: null }
     },
+    saveItem: (input) => {
+      const vault = vaults.find((v) => v.id === input.vault)
+      if (!vault || vault.version !== input.expectedVersion || vault.keyVersion !== input.keyVersion) return { error: 'conflict' }
+      if (vault.owner !== OWNER.personId && !vault.editors.includes(OWNER.personId)) return { error: 'forbidden' }
+      vault.version++
+      if (input.item) {
+        const item = items.find((i) => i.id === input.item)
+        if (!item || item.version !== input.expectedItemVersion || item.keyId !== input.keyId) return { error: 'conflict' }
+        item.version++
+        item.payload = String(input.payload)
+        return { results: [vault, item] }
+      }
+      const item: Item = { id: `${vault.id}-item-${items.length}`, version: 1, vault: vault.id, keyId: String(input.keyId), keyVersion: vault.keyVersion, payload: String(input.payload) }
+      items.push(item)
+      return { results: [vault, item] }
+    },
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -183,9 +199,13 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
       const action = /^actions\/(\w+)$/.exec(rest)?.[1]
       const run = action ? actions[action] : undefined
       if (!run) return json({ error: 'not_found' }, 404)
-      return json({ result: run((body ?? {}) as Record<string, unknown>) })
+      const result = run((body ?? {}) as Record<string, unknown>) as { error?: string } | null
+      if (result && typeof result === 'object' && 'error' in result) return json({ error: result.error }, 409)
+      return json({ result })
     }
     if (url.pathname === '/login') return new Response(LOGIN_PAGE, { headers: { 'content-type': 'text/html' } })
+    const form = /^\/forms\/([a-z-]+\.html)$/.exec(url.pathname)?.[1]
+    if (form) return new Response(readFileSync(new URL(`./forms/${form}`, import.meta.url), 'utf8'), { headers: { 'content-type': 'text/html' } })
     return new Response('not found', { status: 404 })
   }
 

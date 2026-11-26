@@ -1,5 +1,7 @@
 import { MANIFEST_KEY, PRODUCTION_URL, RUNTIME_HOSTS } from './config'
 
+const PAGES = ['http://*/*', 'https://*/*']
+
 export function manifest(version: string, openbaseUrl = PRODUCTION_URL): chrome.runtime.ManifestV3 {
   const origin = new URL(openbaseUrl)
   const own = `${origin.protocol}//${origin.hostname}/*`
@@ -16,6 +18,8 @@ export function manifest(version: string, openbaseUrl = PRODUCTION_URL): chrome.
     host_permissions: [...new Set([`${PRODUCTION_URL}/*`, ...RUNTIME_HOSTS, own])],
     background: { service_worker: 'background.js', type: 'module' },
     action: { default_popup: 'popup.html', default_title: '__MSG_name__' },
+    content_scripts: [{ matches: PAGES, js: ['content.js'], all_frames: true, run_at: 'document_idle' }],
+    web_accessible_resources: [{ resources: ['menu.html', 'offer.html'], matches: PAGES }],
     content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" },
   }
 }
