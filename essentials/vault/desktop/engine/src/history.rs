@@ -1,7 +1,9 @@
 use crate::backend::{ItemRecord, RestoreItem, SaveItem, VaultRecord, VersionRecord};
+use crate::bridge::Field;
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey};
 use crate::device::DeviceStore;
 use crate::item::{Contents, parse_json, read_contents};
+use crate::item_types;
 use crate::session::Session;
 use crate::text::msg;
 use crate::vaults::{Entry, VaultError, Vaults, editable};
@@ -24,6 +26,46 @@ pub struct Removed {
 pub struct Version {
     pub record: VersionRecord,
     pub peek: Option<Peek>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Password,
+    Named { id: String, section: String, label: String },
+}
+
+pub fn slot(contents: &Contents, field: Field) -> Option<Slot> {
+    match field {
+        Field::Password => Some(Slot::Password),
+        Field::Concealed { section, field } => {
+            let s = contents.sections.get(section as usize)?;
+            let f = s.fields.get(field as usize)?;
+            let meta = item_types::metas(contents).get(section as usize)?.get(field as usize)?.clone();
+            Some(Slot::Named { id: meta.id, section: s.title.clone(), label: f.label.clone() })
+        }
+        _ => None,
+    }
+}
+
+pub fn slot_value(contents: &Contents, slot: &Slot) -> String {
+    let Slot::Named { id, section, label } = slot else { return contents.password.clone() };
+    let metas = item_types::metas(contents);
+    contents
+        .sections
+        .iter()
+        .zip(&metas)
+        .flat_map(|(s, row)| s.fields.iter().zip(row).map(move |(f, meta)| (s, f, meta)))
+        .find(|(s, f, meta)| if id.is_empty() { meta.id.is_empty() && s.title == *section && f.label == *label } else { meta.id == *id })
+        .map(|(_, f, _)| f.value.clone())
+        .unwrap_or_default()
+}
+
+pub fn old_passwords(newest_first: &[(String, String)]) -> Vec<(String, String)> {
+    newest_first
+        .windows(2)
+        .filter(|pair| !pair[1].1.is_empty() && pair[1].1 != pair[0].1)
+        .map(|pair| (pair[0].0.clone(), pair[1].1.clone()))
+        .collect()
 }
 
 fn context(vault: &VaultRecord, item_key: &str, key_version: u64, revision: u64) -> ItemContext {

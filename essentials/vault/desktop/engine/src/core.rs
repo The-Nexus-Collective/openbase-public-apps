@@ -13,16 +13,17 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
-    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, PasskeyView, Phase, QuickItem, QuickRow,
-    QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    ItemKind, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword, OneTimeCode, PasskeyView,
+    PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey, VaultRow,
+    VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
 use crate::field_kinds;
-use crate::history::{Removed, Version};
+use crate::history::{self, Removed, Slot, Version};
 use crate::importer::{ImportAct, Importer};
-use crate::item::{Contents, Field as ItemField, Kind, Section};
+use crate::item::{Contents, Field as ItemField, Kind, Link, Section};
 use crate::item_types::{self, Meta};
 use crate::listing::{self, Showing};
 use crate::local::Local;
@@ -97,6 +98,9 @@ pub enum Recover {
     CloseHistory,
     RestoreVersion(u64),
     CopyVersion(u64),
+    OpenPasswords(String, String, Field),
+    RevealOld(u32, bool),
+    CopyOld(u32),
 }
 
 pub enum Input {
@@ -214,7 +218,12 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
         username: contents.username.clone(),
         password: contents.password.clone(),
         url: contents.url.clone(),
-        urls: contents.urls.iter().map(|link| LinkView { label: link.label.clone(), url: link.url.clone() }).collect(),
+        urls: contents
+            .urls
+            .iter()
+            .zip(0u32..)
+            .map(|(link, i)| LinkDraft { label: link.label.clone(), url: link.url.clone(), origin: Some(i) })
+            .collect(),
         totp: contents.totp.clone(),
         sections: contents
             .sections
@@ -261,9 +270,16 @@ pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
     contents.notes = draft.notes;
     contents.tags = draft.tags.into_iter().map(|tag| tag.trim().to_string()).filter(|tag| !tag.is_empty()).collect();
     contents.favorite = draft.favorite;
-    for (link, edited) in contents.urls.iter_mut().zip(draft.urls) {
-        link.url = edited.url;
-    }
+    let mut links: Vec<Option<Link>> = std::mem::take(&mut contents.urls).into_iter().map(Some).collect();
+    contents.urls = draft
+        .urls
+        .into_iter()
+        .filter(|link| !link.url.trim().is_empty())
+        .map(|link| {
+            let extra = link.origin.and_then(|i| links.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
+            Link { label: link.label.trim().into(), url: link.url, extra }
+        })
+        .collect();
     contents.sections = sections(std::mem::take(&mut contents.sections), draft.sections);
 }
 
@@ -506,6 +522,24 @@ struct ItemHistory {
     vault: String,
     item: String,
     versions: Vec<Version>,
+    passwords: Option<OldPasswords>,
+}
+
+struct OldPasswords {
+    slot: Slot,
+    label: String,
+    shown: BTreeSet<u32>,
+}
+
+impl ItemHistory {
+    fn old_passwords(&self, slot: &Slot) -> Vec<(String, String)> {
+        let values: Vec<(String, String)> = self
+            .versions
+            .iter()
+            .filter_map(|v| Some((v.record.at.clone(), history::slot_value(v.peek.as_ref()?.contents.as_ref()?, slot))))
+            .collect();
+        history::old_passwords(&values)
+    }
 }
 
 fn changed_password(newer: &Version, older: Option<&Version>) -> bool {
@@ -671,8 +705,42 @@ impl Space {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let versions = self.vaults.versions(session, &vault, &item).map_err(|e| message(&e))?;
         self.learn(versions.iter().filter_map(|v| v.record.actor.clone()).collect());
-        self.history = Some(ItemHistory { vault, item, versions });
+        self.history = Some(ItemHistory { vault, item, versions, passwords: None });
         Ok(())
+    }
+
+    fn open_passwords(&mut self, vault: String, item: String, field: Field) -> Result<(), String> {
+        self.open_history(vault, item)?;
+        let history = self.history.as_mut().ok_or_else(|| msg("historyClosed"))?;
+        let current = history.versions.first().and_then(|v| v.peek.as_ref()?.contents.as_ref()).ok_or_else(|| msg("versionNotOpened"))?;
+        let slot = history::slot(current, field).ok_or_else(|| msg("versionNotOpened"))?;
+        let label = match &slot {
+            Slot::Password => String::new(),
+            Slot::Named { label, .. } => label.clone(),
+        };
+        history.passwords = Some(OldPasswords { slot, label, shown: BTreeSet::new() });
+        Ok(())
+    }
+
+    fn reveal_old(&mut self, index: u32, shown: bool) {
+        if let Some(passwords) = self.history.as_mut().and_then(|h| h.passwords.as_mut()) {
+            if shown {
+                passwords.shown.insert(index);
+            } else {
+                passwords.shown.remove(&index);
+            }
+        }
+    }
+
+    fn old_password(&self, index: u32) -> Result<Zeroizing<String>, String> {
+        let history = self.history.as_ref().ok_or_else(|| msg("historyClosed"))?;
+        let passwords = history.passwords.as_ref().ok_or_else(|| msg("historyClosed"))?;
+        history
+            .old_passwords(&passwords.slot)
+            .into_iter()
+            .nth(index as usize)
+            .map(|(_, value)| Zeroizing::new(value))
+            .ok_or_else(|| msg("versionNotListed"))
     }
 
     fn restore_version(&mut self, version: u64) -> Result<(), String> {
@@ -732,6 +800,15 @@ impl Space {
             versions,
             unreadable: u32::try_from(history.versions.len() - readable.len()).unwrap_or(u32::MAX),
             editable: views.iter().any(|v| v.id == history.vault && v.editable),
+            passwords: history.passwords.as_ref().map(|p| PasswordHistoryView {
+                label: p.label.clone(),
+                entries: history
+                    .old_passwords(&p.slot)
+                    .into_iter()
+                    .zip(0u32..)
+                    .map(|((replaced, value), index)| OldPassword { index, replaced, value: p.shown.contains(&index).then_some(value) })
+                    .collect(),
+            }),
         })
     }
 
@@ -1705,6 +1782,25 @@ impl Core {
                 Some(Ok(())) => {
                     self.say(msg("restoredVersion"));
                     self.offer_current();
+                }
+                Some(Err(e)) => self.say(e),
+                None => {}
+            },
+            Recover::OpenPasswords(vault, item, field) => {
+                if let Some(Err(e)) = self.space().map(|space| space.open_passwords(vault, item, field)) {
+                    self.say(e);
+                }
+            }
+            Recover::RevealOld(index, shown) => {
+                if let Some(space) = self.space() {
+                    space.reveal_old(index, shown);
+                }
+            }
+            Recover::CopyOld(index) => match self.space().map(|space| space.old_password(index)) {
+                Some(Ok(value)) => {
+                    if let Some(listener) = &self.listener {
+                        listener.clipboard(value.to_string());
+                    }
                 }
                 Some(Err(e)) => self.say(e),
                 None => {}

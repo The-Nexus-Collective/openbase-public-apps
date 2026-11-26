@@ -1,6 +1,7 @@
 #if VAULT_WALKTHROUGH
 import AppKit
 import Carbon.HIToolbox
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 @MainActor
@@ -8,6 +9,7 @@ enum Walkthrough {
     static let password = "walkthrough-master"
     private static var started = false
     private static var steps = 0
+    private static var pastedIssuer: String?
 
     static var active: Bool { ProcessInfo.processInfo.environment["VAULT_WALKTHROUGH"] == "1" }
 
@@ -53,6 +55,56 @@ enum Walkthrough {
         action()
         if !(await settled(done)) { fail(model, "\(name) did not finish") }
         try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    private static func editorCompleteness(_ model: AppModel, tracker: ItemRow) async {
+        await step(model, "edit Issue Tracker again", until: { model.screen.editor?.item == tracker.id }) {
+            model.engine.editItem(vault: tracker.vault, item: tracker.id)
+        }
+        let samples = [
+            "password": "Kz8-Pw4-Lm2-Qx7",
+            "url": "https://help.example.com",
+            "email": "help@example.com",
+            "phone": "+47 22 33 44 55",
+            "date": "2027-01-31",
+            "otp": "otpauth://totp/Tracker:walker?secret=JBSWY3DPEHPK3PXP&issuer=Tracker",
+        ]
+        let kinds = TypedField.allCases.map(\.kind)
+        let moved = Array(kinds.dropFirst()) + [kinds[0]]
+        await step(model, "save another website, a field of every type moved by drag, and a suggested tag", until: {
+            guard let item = model.screen.item, model.screen.editor == nil, item.id == tracker.id else { return false }
+            let fields = item.sections.last?.fields ?? []
+            return item.links.map(\.url).contains("https://status.example.com") && fields.map(\.kind) == moved
+                && fields.first { $0.kind == "otp" }?.oneTime != nil && item.tags.contains("tracker") && item.tags.contains { $0.caseInsensitiveCompare("work") == .orderedSame }
+        }) {
+            guard var draft = model.screen.editor?.draft else { return }
+            draft.urls.append(LinkDraft(label: "Status", url: "https://status.example.com", origin: nil))
+            draft.sections.append(SectionDraft(
+                title: "Support",
+                fields: TypedField.allCases.map { FieldDraft(label: $0.name, value: samples[$0.kind] ?? "", concealed: $0.concealed, origin: nil, kind: $0.kind, id: "") },
+                origin: nil
+            ))
+            _ = draft.moveField(section: draft.sections.count - 1, from: 0, to: kinds.count - 1)
+            let suggested = tagSuggestions(for: "WO", known: model.screen.tags.map(\.name), taken: draft.tags).first ?? ""
+            model.engine.saveItem(draft: draft.addingTags(from: "tracker, \(suggested)"))
+        }
+        await step(model, "paste a one-time password QR code from the clipboard", until: { pastedIssuer == "Tracker" }) {
+            pastedIssuer = nil
+            copyQrCode(samples["otp"] ?? "")
+            Task { @MainActor in
+                if case .found(_, let link) = await ScreenScan.clipboardCode() { pastedIssuer = link.issuer }
+            }
+        }
+    }
+
+    private static func copyQrCode(_ text: String) {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        guard let code = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return }
+        let framed = code.composited(over: CIImage(color: .white).cropped(to: code.extent.insetBy(dx: -64, dy: -64)))
+        guard let image = CIContext().createCGImage(framed, from: framed.extent) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))])
     }
 
     private static func panels() -> [NSWindow] {
@@ -145,6 +197,13 @@ enum Walkthrough {
             model.engine.openHistory(vault: tracker.vault, item: tracker.id)
         }
         await step(model, "close item history", until: { model.history == nil }) { model.engine.closeHistory() }
+        await step(model, "password history", until: { model.history?.passwords?.entries.count == 2 && model.history?.passwords?.entries.allSatisfy { $0.value == nil } == true }) {
+            model.engine.openPasswordHistory(vault: tracker.vault, item: tracker.id, field: .password)
+        }
+        await step(model, "reveal a replaced password", until: { model.history?.passwords?.entries.last?.value == "first-Pass-2024" }) {
+            model.engine.revealOldPassword(index: 1, shown: true)
+        }
+        await step(model, "close password history", until: { model.history == nil }) { model.engine.closeHistory() }
         await step(model, "edit Issue Tracker", until: { model.screen.editor?.item == tracker.id }) {
             model.engine.editItem(vault: tracker.vault, item: tracker.id)
         }
@@ -153,6 +212,7 @@ enum Walkthrough {
             draft.notes += "\nChecked by the walkthrough."
             model.engine.saveItem(draft: draft)
         }
+        await editorCompleteness(model, tracker: tracker)
         await step(model, "new item", until: { model.screen.editor != nil && model.screen.editor?.item == nil }) { model.engine.newItem() }
         await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
 

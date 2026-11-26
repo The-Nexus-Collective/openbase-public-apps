@@ -383,6 +383,31 @@ mod tests {
     }
 
     #[test]
+    fn walkthrough_password_history_lists_replaced_passwords_concealed_until_revealed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.handle(Input::Cmd(Command::SelectScope(ItemScope::All)));
+        core.publish();
+        let tracker = shared.views().screen.items.iter().find(|r| r.title == "Issue Tracker").cloned().unwrap();
+        let mut send = |command| {
+            core.handle(Input::Cmd(Command::Recover(command)));
+            core.publish();
+            shared.views().history.clone().and_then(|h| h.passwords)
+        };
+        let opened = send(Recover::OpenPasswords(tracker.vault.clone(), tracker.id.clone(), crate::bridge::Field::Password)).unwrap();
+        assert_eq!(opened.label, "");
+        assert_eq!(opened.entries.len(), 2);
+        assert!(opened.entries.iter().all(|e| e.value.is_none() && !e.replaced.is_empty()));
+        let revealed = send(Recover::RevealOld(1, true)).unwrap();
+        assert_eq!(revealed.entries.iter().map(|e| e.value.clone()).collect::<Vec<_>>(), [None, Some("first-Pass-2024".into())]);
+        let hidden = send(Recover::RevealOld(1, false)).unwrap();
+        assert!(hidden.entries.iter().all(|e| e.value.is_none()));
+        assert!(send(Recover::CloseHistory).is_none());
+    }
+
+    #[test]
     fn walkthrough_sidebar_lists_all_items_favorites_and_tags_in_every_sort_order() {
         let dir = tempfile::tempdir().unwrap();
         let (tx, _rx) = channel();

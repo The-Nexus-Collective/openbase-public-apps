@@ -2,6 +2,7 @@
   "de": [
     "editor.login",
     "editor.text",
+    "editor.typeUrl",
     "editor.website",
     "editor.websites",
     "fieldAlias",
@@ -40,6 +41,7 @@
   ],
   "nb": [
     "editor.type",
+    "editor.typeUrl",
     "fieldAlias",
     "fieldDatabase",
     "fieldIban",

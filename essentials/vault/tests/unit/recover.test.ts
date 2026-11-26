@@ -2,7 +2,7 @@ import { afterEach, beforeAll, expect, it } from 'vitest'
 import { Identity, VaultKey, type ItemContext, type LockedProfile } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
 import { EMPTY, parseContents } from '../../src/item'
-import { readDeleted, readVersions, restorable, restoredPayload, restoredVersion, vaultKey, writer, type SavedVersion } from '../../src/recover'
+import { oldPasswords, readDeleted, readVersions, restorable, restoredPayload, restoredVersion, slotValue, vaultKey, writer, type SavedVersion } from '../../src/recover'
 import type { NamePage } from '../../src/naming'
 
 const password = new TextEncoder().encode('recover test master password')
@@ -97,4 +97,20 @@ it('opens a vault key only from a grant by the verified owner, or one the sessio
   const opened = vaultKey(session, page, bob.publicKey)!
   expect(opened.equals(k)).toBe(true)
   expect(vaultKey(session, page, undefined)).toBe(opened)
+})
+
+it('password history lists each replaced password newest first with the time it was replaced', () => {
+  const rows = [['t5', 'pw-3'], ['t4', 'pw-3'], ['t3', 'pw-2'], ['t2', ''], ['t1', 'pw-1']].map(([at, pw]) => ({ at: at!, contents: item('Bank', pw) }))
+  expect(oldPasswords(rows, { kind: 'password' })).toEqual([{ replaced: 't4', value: 'pw-2' }, { replaced: 't2', value: 'pw-1' }])
+  expect(oldPasswords(rows.slice(0, 1), { kind: 'password' })).toEqual([])
+})
+
+it('a field slot follows its field by id, or by section and label when it has none', () => {
+  const c = { ...item('Server'), sections: [
+    { title: '', fields: [{ label: 'Renamed', value: 'key-2', concealed: true, id: 'k' }] },
+    { title: 'Admin', fields: [{ label: 'Root', value: 'root-2', concealed: true, kind: 'password' }] },
+  ] }
+  expect(slotValue(c, { kind: 'field', id: 'k', section: 'x', label: 'Key' })).toBe('key-2')
+  expect(slotValue(c, { kind: 'field', section: 'Admin', label: 'Root' })).toBe('root-2')
+  expect(slotValue(c, { kind: 'field', section: '', label: 'Root' })).toBe('')
 })

@@ -265,7 +265,7 @@ struct ItemDetail: View {
                     }
                 }
                 if item.hasPassword {
-                    SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, largeType: true)
+                    SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, largeType: true, history: true)
                 }
                 if let otp = item.oneTime {
                     DetailRow(label: tr("item.oneTimeCode"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }) {
@@ -326,7 +326,7 @@ struct ItemDetail: View {
                                 LabeledContent(label) { Text(tr("item.otpNotSupported")).foregroundStyle(.secondary) }
                             }
                         } else if field.concealed {
-                            SecretRow(label: label, value: displayed, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline")
+                            SecretRow(label: label, value: displayed, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline", history: field.kind == "password")
                         } else if field.kind == "multiline" {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
                                 Text(displayed ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -451,6 +451,7 @@ struct SecretRow: View {
     let item: ItemView
     var largeType = false
     var multiline = false
+    var history = false
 
     var body: some View {
         DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: field) }) {
@@ -469,6 +470,11 @@ struct SecretRow: View {
                 IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType() }
             } else if largeType, let value {
                 IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType(text: value) }
+            }
+            if history {
+                IconButton(symbol: "clock.arrow.circlepath", label: tr("item.passwordHistory")) {
+                    model.engine.openPasswordHistory(vault: item.vault, item: item.id, field: field)
+                }
             }
         }
     }

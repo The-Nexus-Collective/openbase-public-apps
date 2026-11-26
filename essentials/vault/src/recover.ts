@@ -61,3 +61,19 @@ export function restoredVersion(from: VaultKey, to: VaultKey, v: Pick<HeldVault,
   if (saved.keyId !== item.keyId) throw new Error('This version belongs to another item')
   return reseal(from, to, saved.payload, context(v, item.keyId, saved.keyVersion, saved.version), context(v, item.keyId, v.keyVersion, item.version + 1))
 }
+
+export type Slot = { kind: 'password' } | { kind: 'field'; id?: string; section: string; label: string }
+
+export function slotValue(c: Contents, slot: Slot): string {
+  if (slot.kind === 'password') return c.password
+  for (const s of c.sections) {
+    const found = s.fields.find((f) => slot.id ? f.id === slot.id : !f.id && s.title === slot.section && f.label === slot.label)
+    if (found) return found.value
+  }
+  return ''
+}
+
+export function oldPasswords(rows: Array<{ at: string; contents: Contents }>, slot: Slot): Array<{ replaced: string; value: string }> {
+  const values = rows.map((row) => ({ at: row.at, value: slotValue(row.contents, slot) }))
+  return values.slice(1).flatMap((older, n) => older.value && older.value !== values[n]!.value ? [{ replaced: values[n]!.at, value: older.value }] : [])
+}

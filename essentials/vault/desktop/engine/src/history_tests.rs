@@ -1,7 +1,9 @@
 use serde_json::json;
 
 use crate::backend::{DeletedRecord, VersionRecord};
+use crate::bridge::Field;
 use crate::crypto::{Ciphertext, ItemContext, VaultKey};
+use crate::history;
 use crate::item::{Contents, parse_contents};
 use crate::session::Session;
 use crate::session_tests::{MemoryStore, person};
@@ -158,4 +160,42 @@ fn a_viewer_sees_versions_but_no_deleted_items_and_restores_nothing() {
     assert_eq!(vaults.restore_version(&mut session, &vault, &item, &versions[0].record), Err(VaultError::ReadOnly));
     assert_eq!(vaults.restore(&mut session, &vault, &record), Err(VaultError::ReadOnly));
     assert_eq!(calls(&world, "saveItem") + calls(&world, "restoreItem"), 0);
+}
+
+#[test]
+fn old_passwords_list_each_replaced_value_newest_first_with_the_time_it_was_replaced() {
+    let values = |rows: &[(&str, &str)]| rows.iter().map(|(at, v)| (at.to_string(), v.to_string())).collect::<Vec<_>>();
+    let newest_first = values(&[("t5", "pw-3"), ("t4", "pw-3"), ("t3", "pw-2"), ("t2", ""), ("t1", "pw-1")]);
+    assert_eq!(history::old_passwords(&newest_first), values(&[("t4", "pw-2"), ("t2", "pw-1")]));
+    assert!(history::old_passwords(&values(&[("t1", "pw-1")])).is_empty());
+    assert!(history::old_passwords(&[]).is_empty());
+}
+
+#[test]
+fn a_field_slot_follows_its_field_across_versions_by_id_or_by_section_and_label() {
+    let older = parse_contents(json!({
+        "title": "Server", "kind": "note", "username": "", "password": "main-1", "url": "", "notes": "",
+        "sections": [
+            { "title": "Admin", "fields": [{ "label": "Root", "value": "root-1", "concealed": true, "kind": "password" }] },
+            { "title": "", "fields": [{ "label": "Key", "value": "key-1", "concealed": true, "id": "k" }] }
+        ]
+    }))
+    .unwrap();
+    let newer = parse_contents(json!({
+        "title": "Server", "kind": "note", "username": "", "password": "main-2", "url": "", "notes": "",
+        "sections": [
+            { "title": "", "fields": [{ "label": "Renamed key", "value": "key-2", "concealed": true, "id": "k" }] },
+            { "title": "Admin", "fields": [{ "label": "Note", "value": "x", "concealed": false }, { "label": "Root", "value": "root-2", "concealed": true, "kind": "password" }] }
+        ]
+    }))
+    .unwrap();
+
+    let root = history::slot(&newer, Field::Concealed { section: 1, field: 1 }).unwrap();
+    assert_eq!((history::slot_value(&newer, &root), history::slot_value(&older, &root)), ("root-2".into(), "root-1".into()));
+    let key = history::slot(&newer, Field::Concealed { section: 0, field: 0 }).unwrap();
+    assert_eq!((history::slot_value(&newer, &key), history::slot_value(&older, &key)), ("key-2".into(), "key-1".into()));
+    let main = history::slot(&newer, Field::Password).unwrap();
+    assert_eq!(history::slot_value(&older, &main), "main-1");
+    assert!(history::slot(&newer, Field::Concealed { section: 4, field: 0 }).is_none());
+    assert!(history::slot(&newer, Field::Username).is_none());
 }

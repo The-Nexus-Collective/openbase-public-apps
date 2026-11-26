@@ -6,7 +6,7 @@ struct ItemEditor: View {
     @Environment(AppModel.self) private var model
     let editor: EditorView
     @State private var draft: Draft
-    @State private var tags: String
+    @State private var tagText = ""
     @State private var deleting = false
     @State private var scanning = false
     @State private var scanProblem: String?
@@ -21,7 +21,6 @@ struct ItemEditor: View {
     init(editor: EditorView) {
         self.editor = editor
         _draft = State(initialValue: editor.draft)
-        _tags = State(initialValue: editor.draft.tags.joined(separator: ", "))
     }
 
     var body: some View {
@@ -71,13 +70,26 @@ struct ItemEditor: View {
                         }
                         if !passwordOnly {
                             TextField(tr("editor.website"), text: $draft.url)
+                            Button(tr("editor.addWebsite")) {
+                                draft.urls.append(LinkDraft(label: "", url: "", origin: nil))
+                            }
+                            .buttonStyle(.link)
                         }
                     }
                 }
                 if !draft.urls.isEmpty {
                     Section(tr("editor.websites")) {
                         ForEach(draft.urls.indices, id: \.self) { i in
-                            TextField(draft.urls[i].label.isEmpty ? tr("editor.website") : shown(draft.urls[i].label), text: $draft.urls[i].url)
+                            HStack(spacing: 8) {
+                                TextField(tr("editor.label"), text: linkText(i, \.label), prompt: Text(tr("editor.website")))
+                                    .labelsHidden()
+                                    .frame(width: 140)
+                                TextField(tr("editor.website"), text: linkText(i, \.url), prompt: Text(verbatim: "https://"))
+                                    .labelsHidden()
+                                IconButton(symbol: "minus.circle", label: tr("editor.removeWebsite")) {
+                                    if draft.urls.indices.contains(i) { draft.urls.remove(at: i) }
+                                }
+                            }
                         }
                     }
                 }
@@ -86,6 +98,8 @@ struct ItemEditor: View {
                         SecureField(tr("editor.oneTimeSecret"), text: $draft.totp)
                         HStack {
                             Button(tr("editor.scanQr")) { scan() }
+                                .disabled(scanning)
+                            Button(tr("editor.pasteQr")) { pasteQr() }
                                 .disabled(scanning)
                             if scanning { ProgressView().controlSize(.small) }
                         }
@@ -103,6 +117,7 @@ struct ItemEditor: View {
                 ForEach(draft.sections.indices, id: \.self) { s in
                     Section {
                         HStack {
+                            DragHandle(token: DragToken.section(s), label: tr("editor.dragSection"))
                             TextField(tr("editor.sectionName"), text: sectionTitle(s), prompt: Text(tr("editor.sectionName")))
                                 .labelsHidden()
                                 .font(.headline)
@@ -120,6 +135,7 @@ struct ItemEditor: View {
                             .menuIndicator(.hidden)
                             .fixedSize()
                         }
+                        .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveSection(token: $0, to: s) } }
                         ForEach(draft.sections[s].fields.indices, id: \.self) { f in
                             FieldRow(
                                 label: fieldText(s, f, \.label),
@@ -129,16 +145,21 @@ struct ItemEditor: View {
                                 template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
                                 first: f == 0,
                                 last: f == draft.sections[s].fields.count - 1,
+                                drag: DragToken.field(s, f),
                                 move: { moveField(s, f, by: $0) },
                                 remove: { removeField(s, f) }
                             )
+                            .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveField(token: $0, to: s, f) } }
                         }
-                        addFieldMenu { draft.sections[s].fields.append(FieldDraft(label: "", value: "", concealed: $0, origin: nil, kind: "", id: "")) }
+                        addFieldMenu { draft.sections[s].fields.append($0) }
+                            .dropDestination(for: String.self) { tokens, _ in
+                                tokens.contains { moveField(token: $0, to: s, draft.sections.indices.contains(s) ? draft.sections[s].fields.count : 0) }
+                            }
                     }
                 }
                 Section {
-                    addFieldMenu(title: tr("editor.addSectionWithField")) { concealed in
-                        draft.sections.append(SectionDraft(title: "", fields: [FieldDraft(label: "", value: "", concealed: concealed, origin: nil, kind: "", id: "")], origin: nil))
+                    addFieldMenu(title: tr("editor.addSectionWithField")) { field in
+                        draft.sections.append(SectionDraft(title: "", fields: [field], origin: nil))
                     }
                 } footer: {
                     Text(tr("editor.emptyLeftOut")).font(.caption).foregroundStyle(.secondary)
@@ -149,7 +170,7 @@ struct ItemEditor: View {
                         .frame(minHeight: 80)
                 }
                 Section(tr("editor.organization")) {
-                    TextField(tr("item.tags"), text: $tags, prompt: Text(tr("editor.separateWithCommas")))
+                    TagField(tags: $draft.tags, text: $tagText, known: model.screen.tags.map(\.name))
                     Toggle(tr("editor.favorite"), isOn: $draft.favorite)
                 }
             }
@@ -171,7 +192,7 @@ struct ItemEditor: View {
                 if editor.saving { ProgressView().controlSize(.small) }
                 Button(tr("cancel")) { model.engine.cancelEdit() }
                     .keyboardShortcut(.cancelAction)
-                Button(tr("save")) { model.engine.saveItem(draft: draft) }
+                Button(tr("save")) { model.engine.saveItem(draft: draft.addingTags(from: tagText)) }
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -179,22 +200,45 @@ struct ItemEditor: View {
             .padding(16)
         }
         .frame(minWidth: 520, idealWidth: 560, minHeight: 560, idealHeight: 680)
-        .onChange(of: tags) { _, text in
-            draft.tags = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
         .onChange(of: draft) { model.engine.touch() }
         .deleteConfirmation(isPresented: $deleting) {
             if let item = editor.item { model.engine.deleteItem(vault: editor.vault, item: item) }
         }
     }
 
-    private func addFieldMenu(title: String = tr("editor.addField"), add: @escaping (Bool) -> Void) -> some View {
+    private func addFieldMenu(title: String = tr("editor.addField"), add: @escaping (FieldDraft) -> Void) -> some View {
         Menu(title) {
-            Button(tr("editor.text")) { add(false) }
-            Button(tr("editor.hiddenText")) { add(true) }
+            Button(tr("editor.text")) { add(newField(label: "", kind: "", concealed: false)) }
+            Button(tr("editor.hiddenText")) { add(newField(label: "", kind: "", concealed: true)) }
+            Divider()
+            ForEach(TypedField.allCases, id: \.self) { type in
+                Button(type.name) { add(newField(label: type.name, kind: type.kind, concealed: type.concealed)) }
+            }
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    private func newField(label: String, kind: String, concealed: Bool) -> FieldDraft {
+        FieldDraft(label: label, value: "", concealed: concealed, origin: nil, kind: kind, id: "")
+    }
+
+    private func linkText(_ i: Int, _ path: WritableKeyPath<LinkDraft, String>) -> Binding<String> {
+        Binding(
+            get: { draft.urls.indices.contains(i) ? draft.urls[i][keyPath: path] : "" },
+            set: { if draft.urls.indices.contains(i) { draft.urls[i][keyPath: path] = $0 } }
+        )
+    }
+
+    private func moveSection(token: String, to s: Int) -> Bool {
+        guard case .section(let from) = DragToken(token), draft.sections.indices.contains(from), draft.sections.indices.contains(s), from != s else { return false }
+        draft.sections.insert(draft.sections.remove(at: from), at: s)
+        return true
+    }
+
+    private func moveField(token: String, to s: Int, _ f: Int) -> Bool {
+        guard case .field(let fs, let from) = DragToken(token), fs == s else { return false }
+        return draft.moveField(section: s, from: from, to: f)
     }
 
     private func hasField(_ s: Int, _ f: Int) -> Bool {
@@ -243,6 +287,23 @@ struct ItemEditor: View {
         draft.sections[s].fields.remove(at: f)
     }
 
+    private func pasteQr() {
+        scanProblem = nil
+        scanDenied = false
+        Task {
+            switch await ScreenScan.clipboardCode() {
+            case .found(let url, let link):
+                draft.totp = url
+                if draft.title.trimmingCharacters(in: .whitespaces).isEmpty { draft.title = link.issuer }
+                if draft.username.isEmpty { draft.username = link.account }
+            case .problem(let text):
+                scanProblem = text
+            case .denied:
+                break
+            }
+        }
+    }
+
     private func scan() {
         scanning = true
         scanProblem = nil
@@ -273,11 +334,13 @@ private struct FieldRow: View {
     let template: TemplateFieldView?
     let first: Bool
     let last: Bool
+    let drag: String
     let move: (Int) -> Void
     let remove: () -> Void
     @State private var revealed = false
     @State private var generating = false
     @State private var picking = false
+    @State private var pasteProblem: String?
 
     private var day: Binding<Date> {
         Binding(get: { IsoDay.date(value) ?? Date() }, set: { value = IsoDay.text($0) })
@@ -286,7 +349,7 @@ private struct FieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let template {
-                LabeledContent(shown(template.label)) {
+                LabeledContent {
                     HStack(spacing: 6) {
                         input(prompt: kind == "expiry" ? tr("editor.expiryPrompt") : kind == "date" ? tr("editor.datePrompt") : shown(template.label))
                         if !template.options.isEmpty {
@@ -302,9 +365,17 @@ private struct FieldRow: View {
                             .fixedSize()
                         }
                     }
+                } label: {
+                    HStack(spacing: 6) {
+                        DragHandle(token: drag, label: tr("editor.dragField"))
+                        Text(shown(template.label))
+                    }
                 }
             } else {
                 custom
+            }
+            if let pasteProblem {
+                Text(shown(pasteProblem)).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
             if kind == "password" && !value.isEmpty {
                 StrengthMeter(password: value)
@@ -345,6 +416,18 @@ private struct FieldRow: View {
                         }
                     }
             }
+            if kind == "otp" {
+                IconButton(symbol: "qrcode", label: tr("editor.pasteQr")) {
+                    pasteProblem = nil
+                    Task {
+                        switch await ScreenScan.clipboardCode() {
+                        case .found(let url, _): value = url
+                        case .problem(let text): pasteProblem = text
+                        case .denied: break
+                        }
+                    }
+                }
+            }
             if kind == "date" {
                 IconButton(symbol: "calendar", label: tr("editor.chooseDate")) { picking = true }
                     .popover(isPresented: $picking, arrowEdge: .bottom) {
@@ -360,6 +443,7 @@ private struct FieldRow: View {
 
     private var custom: some View {
         HStack(spacing: 8) {
+            DragHandle(token: drag, label: tr("editor.dragField"))
             TextField(tr("editor.label"), text: $label, prompt: Text(tr("editor.label")))
                 .labelsHidden()
                 .frame(width: 140)
@@ -380,5 +464,152 @@ private struct FieldRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
         }
+    }
+}
+
+enum TypedField: CaseIterable {
+    case password, url, email, phone, date, oneTimePassword
+
+    var kind: String {
+        switch self {
+        case .password: "password"
+        case .url: "url"
+        case .email: "email"
+        case .phone: "phone"
+        case .date: "date"
+        case .oneTimePassword: "otp"
+        }
+    }
+
+    var concealed: Bool { self == .password || self == .oneTimePassword }
+
+    var name: String {
+        switch self {
+        case .password: tr("editor.typePassword")
+        case .url: tr("editor.typeUrl")
+        case .email: tr("editor.typeEmail")
+        case .phone: tr("editor.typePhone")
+        case .date: tr("editor.typeDate")
+        case .oneTimePassword: tr("editor.typeOneTimePassword")
+        }
+    }
+}
+
+enum DragToken: Equatable {
+    case section(Int)
+    case field(Int, Int)
+
+    private static let prefix = "vault-editor:"
+
+    init?(_ token: String) {
+        guard token.hasPrefix(Self.prefix) else { return nil }
+        let parts = token.dropFirst(Self.prefix.count).split(separator: ":").compactMap { Int($0) }
+        switch parts.count {
+        case 1: self = .section(parts[0])
+        case 2: self = .field(parts[0], parts[1])
+        default: return nil
+        }
+    }
+
+    static func section(_ s: Int) -> String { "\(prefix)\(s)" }
+    static func field(_ s: Int, _ f: Int) -> String { "\(prefix)\(s):\(f)" }
+}
+
+private struct DragHandle: View {
+    let token: String
+    let label: String
+
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .foregroundStyle(.tertiary)
+            .frame(width: 14)
+            .contentShape(Rectangle())
+            .draggable(token)
+            .accessibilityLabel(label)
+            .help(label)
+    }
+}
+
+extension Draft {
+    mutating func moveField(section s: Int, from: Int, to: Int) -> Bool {
+        guard sections.indices.contains(s), sections[s].fields.indices.contains(from), from != to else { return false }
+        let field = sections[s].fields.remove(at: from)
+        sections[s].fields.insert(field, at: min(max(to, 0), sections[s].fields.count))
+        return true
+    }
+
+    func addingTags(from text: String) -> Draft {
+        var next = self
+        next.tags = Self.merged(tags, text.split(separator: ",").map(String.init))
+        return next
+    }
+
+    static func merged(_ tags: [String], _ more: [String]) -> [String] {
+        more.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.reduce(into: tags) { all, tag in
+            if !all.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) { all.append(tag) }
+        }
+    }
+}
+
+func tagSuggestions(for text: String, known: [String], taken: [String]) -> [String] {
+    let query = text.trimmingCharacters(in: .whitespaces)
+    guard !query.isEmpty else { return [] }
+    let open = known.filter { tag in
+        tag.localizedCaseInsensitiveContains(query) && !taken.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
+    }
+    let first = open.filter { $0.lowercased().hasPrefix(query.lowercased()) }
+    return Array((first + open.filter { !first.contains($0) }).prefix(6))
+}
+
+private struct TagField: View {
+    @Binding var tags: [String]
+    @Binding var text: String
+    let known: [String]
+
+    private var suggestions: [String] { tagSuggestions(for: text, known: known, taken: tags) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !tags.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(tags, id: \.self) { tag in
+                            HStack(spacing: 4) {
+                                Text(tag).lineLimit(1)
+                                Button {
+                                    tags.removeAll { $0 == tag }
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tr("editor.removeTag", ["tag": tag]))
+                            }
+                            .font(.callout)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.tint.opacity(0.15), in: Capsule())
+                        }
+                    }
+                }
+            }
+            TextField(tr("item.tags"), text: $text, prompt: Text(tr("editor.addTagPrompt")))
+                .onSubmit { add(text) }
+                .onChange(of: text) { _, typed in
+                    guard typed.contains(",") else { return }
+                    var parts = typed.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+                    let rest = parts.removeLast()
+                    tags = Draft.merged(tags, parts)
+                    text = rest
+                }
+            ForEach(suggestions, id: \.self) { tag in
+                Button { add(tag) } label: { Label(tag, systemImage: "tag") }
+                    .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func add(_ tag: String) {
+        tags = Draft.merged(tags, [tag])
+        text = ""
     }
 }

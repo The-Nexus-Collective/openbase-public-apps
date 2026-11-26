@@ -89,10 +89,12 @@ struct ItemHistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(tr("recover.itemHistory")).font(.title2.weight(.bold))
+                Text(history.passwords == nil ? tr("recover.itemHistory") : tr("recover.passwordHistory")).font(.title2.weight(.bold))
                 Text(shown(history.title)).foregroundStyle(.secondary)
             }
-            if history.versions.isEmpty {
+            if let passwords = history.passwords {
+                PasswordHistoryList(passwords: passwords)
+            } else if history.versions.isEmpty {
                 ContentUnavailableView(tr("recover.noVersions"), systemImage: "clock.arrow.circlepath")
             } else {
                 List(history.versions, id: \.version) { version in
@@ -109,7 +111,7 @@ struct ItemHistorySheet: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if !history.editable {
+            if !history.editable && history.passwords == nil {
                 Label(tr("recover.viewOnlyHistory"), systemImage: "eye")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -167,5 +169,39 @@ struct VersionRowView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct PasswordHistoryList: View {
+    @Environment(AppModel.self) private var model
+    let passwords: PasswordHistoryView
+
+    var body: some View {
+        let label = passwords.label.isEmpty ? tr("item.password") : shown(passwords.label)
+        if passwords.entries.isEmpty {
+            ContentUnavailableView(tr("recover.noOldPasswords"), systemImage: "key", description: Text(tr("recover.noOldPasswordsHint", ["label": label])))
+        } else {
+            List(passwords.entries, id: \.index) { entry in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let value = entry.value {
+                            Text(PasswordText.coloured(value)).font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(verbatim: "••••••••••••").font(.body.monospaced()).foregroundStyle(.secondary)
+                        }
+                        Text(tr("recover.replaced", ["date": stamp(entry.replaced)])).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    IconButton(symbol: entry.value == nil ? "eye" : "eye.slash", label: entry.value == nil ? tr("item.showLabel", ["label": label]) : tr("item.hideLabel", ["label": label])) {
+                        model.engine.revealOldPassword(index: entry.index, shown: entry.value == nil)
+                    }
+                    IconButton(symbol: "doc.on.doc", label: tr("item.copyLabel", ["label": label])) {
+                        model.engine.copyOldPassword(index: entry.index)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .frame(minHeight: 280)
+        }
     }
 }

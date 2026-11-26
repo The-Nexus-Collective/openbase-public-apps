@@ -256,6 +256,13 @@ pub struct ItemView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LinkDraft {
+    pub label: String,
+    pub url: String,
+    pub origin: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FieldDraft {
     pub label: String,
     pub value: String,
@@ -280,7 +287,7 @@ pub struct Draft {
     pub username: String,
     pub password: String,
     pub url: String,
-    pub urls: Vec<LinkView>,
+    pub urls: Vec<LinkDraft>,
     pub totp: String,
     pub sections: Vec<SectionDraft>,
     pub notes: String,
@@ -531,6 +538,20 @@ pub struct HistoryView {
     pub versions: Vec<VersionRow>,
     pub unreadable: u32,
     pub editable: bool,
+    pub passwords: Option<PasswordHistoryView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OldPassword {
+    pub index: u32,
+    pub replaced: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasswordHistoryView {
+    pub label: String,
+    pub entries: Vec<OldPassword>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -870,6 +891,18 @@ impl Engine {
 
     pub fn copy_version_password(&self, version: u64) {
         self.send(Command::Recover(Recover::CopyVersion(version)));
+    }
+
+    pub fn open_password_history(&self, vault: String, item: String, field: Field) {
+        self.send(Command::Recover(Recover::OpenPasswords(vault, item, field)));
+    }
+
+    pub fn reveal_old_password(&self, index: u32, shown: bool) {
+        self.send(Command::Recover(Recover::RevealOld(index, shown)));
+    }
+
+    pub fn copy_old_password(&self, index: u32) {
+        self.send(Command::Recover(Recover::CopyOld(index)));
     }
 
     pub fn importing(&self) -> Option<ImportView> {

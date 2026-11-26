@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::backend::{GrantRecord, ItemRecord, VaultRecord};
-use crate::bridge::{Field, FieldDraft, ItemKind, SectionDraft};
+use crate::bridge::{Field, FieldDraft, ItemKind, LinkDraft, SectionDraft};
 use crate::core::{apply, blank, draft, item_view};
 use crate::crypto::{Ciphertext, Error, GrantContext, Identity, ItemContext, VaultKey, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Scope, Slot};
@@ -558,6 +558,55 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
     emptied.sections[0].fields.clear();
     apply(emptied, &mut contents);
     assert!(contents.sections.is_empty());
+}
+
+#[test]
+fn a_draft_adds_and_removes_websites_and_keeps_what_it_does_not_know_on_the_ones_it_keeps() {
+    let mut contents = parse_contents(json!({
+        "title": "Bank", "kind": "login", "username": "ana", "password": "pw", "url": "https://bank.example", "notes": "",
+        "urls": [{ "label": "Old", "url": "https://old.example", "mode": "exact" }, { "label": "App", "url": "https://app.example", "mode": "host" }]
+    }))
+    .unwrap();
+    let mut edited = draft(&contents);
+    assert_eq!(edited.urls.iter().map(|l| l.origin).collect::<Vec<_>>(), [Some(0), Some(1)]);
+    edited.urls.remove(0);
+    edited.urls.push(LinkDraft { label: " Sign in ".into(), url: "https://login.example".into(), origin: None });
+    edited.urls.push(LinkDraft { label: "Blank".into(), url: "  ".into(), origin: None });
+    apply(edited, &mut contents);
+    assert_eq!(
+        serde_json::to_value(&contents).unwrap()["urls"],
+        json!([{ "label": "App", "url": "https://app.example", "mode": "host" }, { "label": "Sign in", "url": "https://login.example" }])
+    );
+}
+
+#[test]
+fn a_custom_field_keeps_the_type_it_was_added_with() {
+    let mut contents = blank();
+    let mut edited = draft(&contents);
+    let field = |label: &str, value: &str, concealed: bool, kind: &str| FieldDraft {
+        label: label.into(),
+        value: value.into(),
+        concealed,
+        origin: None,
+        kind: kind.into(),
+        id: String::new(),
+    };
+    edited.sections = vec![SectionDraft {
+        title: String::new(),
+        fields: vec![
+            field("password", "hunter2", true, "password"),
+            field("website", "https://a.example", false, "url"),
+            field("email", "a@b.example", false, "email"),
+            field("phone", "+47 123", false, "phone"),
+            field("date", "2026-11-26", false, "date"),
+            field("one-time password", "otpauth://totp/A?secret=JBSWY3DPEHPK3PXP", true, "otp"),
+        ],
+        origin: None,
+    }];
+    apply(edited, &mut contents);
+    let kinds: Vec<String> = draft(&contents).sections[0].fields.iter().map(|f| f.kind.clone()).collect();
+    assert_eq!(kinds, ["password", "url", "email", "phone", "date", "otp"]);
+    assert_eq!(crate::core::codes(&contents).len(), 1);
 }
 
 #[test]

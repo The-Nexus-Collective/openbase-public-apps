@@ -25,11 +25,21 @@ enum ScreenScan {
         } catch {
             return CGPreflightScreenCaptureAccess() ? .problem(tr("scan.failed", ["reason": error.localizedDescription])) : .denied
         }
+        return outcome(payloads, none: tr("scan.noCode"), other: tr("scan.notOneTimeCode"))
+    }
+
+    static func clipboardCode() async -> ScanOutcome {
+        guard let image = NSImage(pasteboard: .general)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return .problem(tr("scan.noClipboardImage"))
+        }
+        let payloads = (try? await Task.detached { try codes(in: image) }.value) ?? []
+        return outcome(payloads, none: tr("scan.noClipboardCode"), other: tr("scan.clipboardNotOneTimeCode"))
+    }
+
+    private static func outcome(_ payloads: [String], none: String, other: String) -> ScanOutcome {
         let links = payloads.filter { $0.lowercased().hasPrefix("otpauth://") }
         guard let url = links.first(where: { $0.lowercased().hasPrefix("otpauth://totp/") }) ?? links.first else {
-            return .problem(payloads.isEmpty
-                ? tr("scan.noCode")
-                : tr("scan.notOneTimeCode"))
+            return .problem(payloads.isEmpty ? none : other)
         }
         do {
             return .found(url, try parseOtpauth(url: url))

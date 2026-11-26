@@ -4,7 +4,7 @@ import { Badge, Banner, Button, Card, Dialog, EmptyState, Progress, Stack, Text 
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { currentSession } from './session-state'
-import { readVersions, restoredVersion, type SavedVersion, type VersionRow } from './recover'
+import { oldPasswords, readVersions, restoredVersion, type SavedVersion, type Slot, type VersionRow } from './recover'
 import type { Contents } from './item'
 import type { T } from './i18n'
 
@@ -93,6 +93,47 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
       </Stack></Card>)}
       {!!read?.unreadable && <Text size="sm" tone="muted">{read.unreadable === 1 ? t('unreadableOne') : t('unreadableMany', { n: read.unreadable })}</Text>}
       {read && !canEdit && <Text size="sm" tone="muted">{t('historyReadOnly')}</Text>}
+    </Stack>
+  </Dialog>
+}
+
+export function PasswordHistory({ vault, item, slot, label, onClose, touch, t, locale }: {
+  vault: Vault | undefined
+  item: Item | null
+  slot: Slot | null
+  label: string
+  onClose: () => void
+  touch: () => void
+  t: T
+  locale: string
+}) {
+  const [entries, setEntries] = useState<Array<{ replaced: string; value: string }> | null>(null)
+  const [shown, setShown] = useState<Set<number>>(new Set()), [error, setError] = useState('')
+  const slotKey = JSON.stringify(slot)
+  useEffect(() => {
+    setEntries(null); setShown(new Set()); setError('')
+    if (!vault || !item || !slot) return
+    let current = true
+    void api.action<{ versions: SavedVersion[] }>('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+      const session = currentSession()
+      if (!current || !session) return
+      const { rows } = readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions)
+      setEntries(oldPasswords(rows, slot))
+    }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
+    return () => { current = false }
+  }, [vault?.id, item?.id, item?.version, slotKey])
+  const date = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const toggle = (i: number) => { touch(); setShown((old) => { const next = new Set(old); if (!next.delete(i)) next.add(i); return next }) }
+  return <Dialog open={!!item && !!slot} title={t('passwordHistory')} description={label} onClose={onClose}>
+    <Stack gap="lg">
+      {error && <Banner tone="danger">{error}</Banner>}
+      {!entries && !error && <Progress label={t('loading')} />}
+      {entries && !entries.length && <EmptyState icon="history" title={t('noOldPasswords')} description={t('noOldPasswordsText')} />}
+      {entries?.map((entry, i) => <Stack key={i} direction="horizontal" justify="between" align="center">
+        <Stack gap="xs" grow><Text>{shown.has(i) ? entry.value : HIDDEN}</Text><Text size="sm" tone="muted">{t('replacedOn', { date: date(entry.replaced) })}</Text></Stack>
+        <Button size="sm" icon={shown.has(i) ? 'eye-off' : 'eye'} onPress={() => toggle(i)}>{shown.has(i) ? t('hide') : t('show')}</Button>
+        <Button size="sm" icon="copy" copy={entry.value} onPress={touch}>{t('copy')}</Button>
+      </Stack>)}
     </Stack>
   </Dialog>
 }
