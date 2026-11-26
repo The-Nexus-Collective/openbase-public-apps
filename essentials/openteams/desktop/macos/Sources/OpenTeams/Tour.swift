@@ -132,6 +132,11 @@ enum Tour {
             model.meeting.join()
             try? await Task.sleep(for: .seconds(3.5))
             shot("15-meeting", folder)
+            model.meeting.toggleScreen()
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("15a-meeting-share", folder)
+            model.meeting.choosingScreen = false
+            try? await Task.sleep(for: .seconds(1))
             model.engine.meetingHand(raised: true)
             model.engine.meetingReact(emoji: "🎉")
             model.engine.meetingCaptions(on: true)

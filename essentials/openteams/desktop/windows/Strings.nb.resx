@@ -121,6 +121,7 @@
   <data name="Message" xml:space="preserve"><value>Melding</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Melding til alle</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Meldinger her ser alle i møtet så lenge det varer.</value></data>
+  <data name="Mini window" xml:space="preserve"><value>Minivindu</value></data>
   <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
   <data name="Microphone (Ctrl+Shift+M)" xml:space="preserve"><value>Mikrofon (Ctrl+Shift+M)</value></data>
   <data name="Microphone on / off (meeting)" xml:space="preserve"><value>Mikrofon på / av (møte)</value></data>
@@ -178,6 +179,7 @@
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Sendes så snart du er tilkoblet</value></data>
   <data name="Set status" xml:space="preserve"><value>Angi status</value></data>
   <data name="Share" xml:space="preserve"><value>Del</value></data>
+  <data name="Share screen" xml:space="preserve"><value>Del skjermen</value></data>
   <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Del skjermen (Ctrl+Shift+E)</value></data>
   <data name="Share screen (meeting)" xml:space="preserve"><value>Del skjermen (møte)</value></data>
   <data name="Shift" xml:space="preserve"><value>Shift</value></data>

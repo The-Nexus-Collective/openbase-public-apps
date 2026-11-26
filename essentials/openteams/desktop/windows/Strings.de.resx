@@ -121,6 +121,7 @@
   <data name="Message" xml:space="preserve"><value>Nachricht</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Nachricht an alle</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Nachrichten hier sehen alle in der Besprechung, solange sie läuft.</value></data>
+  <data name="Mini window" xml:space="preserve"><value>Mini-Fenster</value></data>
   <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
   <data name="Microphone (Ctrl+Shift+M)" xml:space="preserve"><value>Mikrofon (Strg+Umschalt+M)</value></data>
   <data name="Microphone on / off (meeting)" xml:space="preserve"><value>Mikrofon ein / aus (Besprechung)</value></data>
@@ -178,6 +179,7 @@
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Wird gesendet, sobald die Verbindung da ist</value></data>
   <data name="Set status" xml:space="preserve"><value>Status festlegen</value></data>
   <data name="Share" xml:space="preserve"><value>Teilen</value></data>
+  <data name="Share screen" xml:space="preserve"><value>Bildschirm teilen</value></data>
   <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Bildschirm teilen (Strg+Umschalt+E)</value></data>
   <data name="Share screen (meeting)" xml:space="preserve"><value>Bildschirm teilen (Besprechung)</value></data>
   <data name="Shift" xml:space="preserve"><value>Umschalt</value></data>

@@ -121,6 +121,7 @@
   <data name="Message" xml:space="preserve"><value>Message</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Message to everyone</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Messages here are seen by everyone in the meeting while it lasts.</value></data>
+  <data name="Mini window" xml:space="preserve"><value>Mini window</value></data>
   <data name="Microphone" xml:space="preserve"><value>Microphone</value></data>
   <data name="Microphone (Ctrl+Shift+M)" xml:space="preserve"><value>Microphone (Ctrl+Shift+M)</value></data>
   <data name="Microphone on / off (meeting)" xml:space="preserve"><value>Microphone on / off (meeting)</value></data>
@@ -178,6 +179,7 @@
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Sends as soon as you are connected</value></data>
   <data name="Set status" xml:space="preserve"><value>Set status</value></data>
   <data name="Share" xml:space="preserve"><value>Share</value></data>
+  <data name="Share screen" xml:space="preserve"><value>Share screen</value></data>
   <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Share screen (Ctrl+Shift+E)</value></data>
   <data name="Share screen (meeting)" xml:space="preserve"><value>Share screen (meeting)</value></data>
   <data name="Shift" xml:space="preserve"><value>Shift</value></data>

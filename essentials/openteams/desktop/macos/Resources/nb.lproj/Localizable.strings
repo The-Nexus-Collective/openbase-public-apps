@@ -73,6 +73,7 @@
 "Edit" = "Rediger";
 "Emoji" = "Emoji";
 "End for everyone" = "Avslutt for alle";
+"Entire screen" = "Hele skjermen";
 "Expand %@" = "Vis %@";
 "Filter" = "Filtrer";
 "Forward" = "Frem";
@@ -103,6 +104,8 @@
 "Lower hand" = "Senk hånden";
 "Lower hand (⇧⌘K)" = "Senk hånden (⇧⌘K)";
 "Meeting" = "Møte";
+"No window to share is open." = "Ingen vinduer å dele er åpne.";
+"Open System Settings" = "Åpne Systeminnstillinger";
 "Open thread" = "Åpne tråd";
 "Members" = "Medlemmer";
 "Mention someone" = "Nevn noen";
@@ -134,6 +137,7 @@
 "Only in this conversation" = "Bare i denne samtalen";
 "Open" = "Åpne";
 "Open large as a chat" = "Åpne stort som chat";
+"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams kan ikke ta opp skjermen ennå – tillat det i Systeminnstillinger under Personvern.";
 "People" = "Personer";
 "People (⇧⌘P)" = "Personer (⇧⌘P)";
 "Phone" = "Telefon";
@@ -156,6 +160,7 @@
 "Remove the file that cannot be sent" = "Fjern filen som ikke kan sendes";
 "Reply in thread" = "Svar i tråden";
 "Save" = "Lagre";
+"Screen %@" = "Skjerm %@";
 "Search" = "Søk";
 "Search (⌘F)" = "Søk (⌘F)";
 "Search channels" = "Søk etter kanaler";
@@ -168,6 +173,7 @@
 "Send again" = "Send på nytt";
 "Sends as soon as you are connected" = "Sendes så snart du er tilkoblet";
 "Set status" = "Angi status";
+"Share" = "Del";
 "Share screen" = "Del skjermen";
 "Share screen (⇧⌘E)" = "Del skjermen (⇧⌘E)";
 "Show" = "Vis";
@@ -233,8 +239,10 @@
 "Welcome to OpenTeams" = "Velkommen til OpenTeams";
 "What can you do for me?" = "Hva kan du gjøre for meg?";
 "What did I miss?" = "Hva har jeg gått glipp av?";
+"What do you want to share?" = "Hva vil du dele?";
 "What is still open here?" = "Hva er fortsatt åpent her?";
 "What's your status?" = "Hva er statusen din?";
+"Window" = "Vindu";
 "With %@ · only visible to you" = "Med %@ · bare synlig for deg";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Systeminnstillinger under Personvern.";
 "Writing a reply" = "Skriver et svar";

@@ -267,8 +267,10 @@ internal sealed partial class MeetingWindow : Window
     public void ToggleScreen()
     {
         if (!IsIn || view == null) return;
-        if (view.Screen) Engine.MeetingStopScreen();
-        else _ = PickScreen();
+        if (view.Screen) { Engine.MeetingStopScreen(); return; }
+        // The choice is asked in this window, so it comes forward when the mini window asked.
+        Front();
+        _ = PickScreen();
     }
 
     public void Leave() => Engine.LeaveMeeting();
@@ -792,7 +794,7 @@ internal sealed partial class MeetingWindow : Window
             menu.Items.Add(record);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        var small = new MenuFlyoutItem { Text = "Mini-Fenster", Icon = new FontIcon { Glyph = "\uE73F" } };
+        var small = new MenuFlyoutItem { Text = L("Mini window"), Icon = new FontIcon { Glyph = "\uE73F" } };
         small.Click += (_, _) => ShowMini();
         menu.Items.Add(small);
         return menu;
@@ -1520,7 +1522,7 @@ internal sealed class PersonTile : Grid
     }
 }
 
-/// Above every window while the meeting's own is minimised: who speaks, mute, camera, leave.
+/// Above every window while the meeting's own is minimised: who speaks, mute, camera, screen, leave.
 internal sealed class MiniMeeting : Window
 {
     private readonly MeetingWindow meeting;
@@ -1530,6 +1532,7 @@ internal sealed class MiniMeeting : Window
     private readonly TextBlock name = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 8, 10, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly RoundButton mic = new("\uE720", L("Microphone"));
     private readonly RoundButton cam = new("\uE714", L("Camera"));
+    private readonly RoundButton screen = new("\uE7F4", L("Share screen"));
     private string faceShown = "";
 
     public MiniMeeting(MeetingWindow meeting, Engine engine, Camera camera)
@@ -1545,6 +1548,7 @@ internal sealed class MiniMeeting : Window
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 10) };
         mic.Click += (_, _) => meeting.ToggleMicrophone();
         cam.Click += (_, _) => meeting.ToggleCamera();
+        screen.Click += (_, _) => meeting.ToggleScreen();
         var back = new RoundButton("\uE73F", L("Back to meeting"));
         back.Click += (_, _) => meeting.Front();
         var leave = new RoundButton("\uE778", L("Leave"));
@@ -1552,6 +1556,7 @@ internal sealed class MiniMeeting : Window
         leave.Click += (_, _) => meeting.Leave();
         bar.Children.Add(mic);
         bar.Children.Add(cam);
+        bar.Children.Add(screen);
         bar.Children.Add(back);
         bar.Children.Add(leave);
         root.Children.Add(bar);
@@ -1563,6 +1568,10 @@ internal sealed class MiniMeeting : Window
     {
         mic.Set(on: v.Microphone);
         cam.Set(on: v.Camera);
+        screen.Set(on: true, accent: v.Screen);
+        var screenTip = v.Screen ? L("Stop screen sharing") : L("Share screen");
+        ToolTipService.SetToolTip(screen, screenTip);
+        AutomationProperties.SetName(screen, screenTip);
         if (v.Stage is string stage)
         {
             video.Source = new VideoSource.Remote(stage);

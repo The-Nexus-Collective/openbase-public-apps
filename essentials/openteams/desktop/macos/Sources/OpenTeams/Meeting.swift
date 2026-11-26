@@ -30,6 +30,8 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         didSet { UserDefaults.standard.set(layout.rawValue, forKey: "meetingLayout") }
     }
     var panel: MeetingPanel?
+    /// The sheet that asks which screen or window to share is open.
+    var choosingScreen = false
     var blur = UserDefaults.standard.bool(forKey: "meetingBlur") {
         didSet {
             UserDefaults.standard.set(blur, forKey: "meetingBlur")
@@ -165,7 +167,13 @@ final class MeetingModel: NSObject, NSWindowDelegate {
 
     func toggleScreen() {
         guard let view, isIn else { return }
-        if view.screen { engine.meetingStopScreen() } else { engine.meetingShareScreen(window: false, source: nil) }
+        if view.screen {
+            engine.meetingStopScreen()
+        } else {
+            // The choice is asked in the meeting's window, so it comes forward from the mini window or the Dock.
+            front()
+            choosingScreen = true
+        }
     }
 
     func toggleCaptions() {
@@ -293,6 +301,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         hideMini()
         dock(nil)
         panel = nil
+        choosingScreen = false
         inviting = false
         guard let window else { return }
         closing = true
@@ -368,6 +377,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: view.microphone ? L("Turn off microphone") : L("Turn on microphone"), action: #selector(dockMicrophone), keyEquivalent: "").target = self
         menu.addItem(withTitle: view.camera ? L("Turn off camera") : L("Turn on camera"), action: #selector(dockCamera), keyEquivalent: "").target = self
+        menu.addItem(withTitle: view.screen ? L("Stop screen sharing") : L("Share screen"), action: #selector(dockScreen), keyEquivalent: "").target = self
         menu.addItem(withTitle: L("Back to the meeting"), action: #selector(dockFront), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: L("Leave meeting"), action: #selector(dockLeave), keyEquivalent: "").target = self
@@ -376,6 +386,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
 
     @objc private func dockMicrophone() { toggleMicrophone() }
     @objc private func dockCamera() { toggleCamera() }
+    @objc private func dockScreen() { toggleScreen() }
     @objc private func dockFront() { front() }
     @objc private func dockLeave() { leave() }
 }

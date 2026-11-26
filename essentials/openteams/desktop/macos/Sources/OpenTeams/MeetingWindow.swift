@@ -174,7 +174,8 @@ struct LivePane: View {
     let view: MeetingView
 
     var body: some View {
-        VStack(spacing: 0) {
+        @Bindable var meet = meet
+        return VStack(spacing: 0) {
             MeetingBanners(view: view)
             HStack(spacing: 0) {
                 ZStack(alignment: .bottom) {
@@ -203,6 +204,7 @@ struct LivePane: View {
             ControlBar(view: view)
         }
         .padding(.top, 28)
+        .sheet(isPresented: $meet.choosingScreen) { ScreenChooser() }
     }
 }
 
@@ -560,7 +562,7 @@ struct ControlBar: View {
                 }
             }
             .background(.white.opacity(0.06), in: Capsule())
-            RoundButton(symbol: view.screen ? "rectangle.on.rectangle.slash" : "rectangle.on.rectangle", on: true, accent: view.screen, help: view.screen ? L("Stop sharing (⇧⌘E)") : L("Share screen (⇧⌘E)")) { meet.toggleScreen() }
+            RoundButton(icon: MonitorUpIcon(), accent: view.screen, help: view.screen ? L("Stop sharing (⇧⌘E)") : L("Share screen (⇧⌘E)")) { meet.toggleScreen() }
             RoundButton(symbol: "hand.raised.fill", on: true, accent: view.hand, help: view.hand ? L("Lower hand (⇧⌘K)") : L("Raise hand (⇧⌘K)")) { meet.toggleHand() }
             RoundButton(symbol: "face.smiling", on: true, help: L("React")) { reacting.toggle() }
                 .popover(isPresented: $reacting, arrowEdge: .top) {
@@ -660,8 +662,8 @@ struct LeaveButton: View {
     }
 }
 
-struct RoundButton: View {
-    let symbol: String
+struct RoundButton<Icon: View>: View {
+    let icon: Icon
     var on = true
     var accent = false
     let help: String
@@ -669,7 +671,7 @@ struct RoundButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            icon
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(on ? Color.white : Color.red)
                 .frame(width: 40, height: 40)
@@ -679,6 +681,12 @@ struct RoundButton: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+extension RoundButton where Icon == Image {
+    init(symbol: String, on: Bool = true, accent: Bool = false, help: String, action: @escaping () -> Void) {
+        self.init(icon: Image(systemName: symbol), on: on, accent: accent, help: help, action: action)
     }
 }
 
@@ -854,7 +862,7 @@ struct PersonRow: View {
             }
             Spacer()
             if person.hand { Text("✋") }
-            if person.screen != nil { Image(systemName: "rectangle.on.rectangle").foregroundStyle(.secondary) }
+            if person.screen != nil { MonitorUpIcon(size: 14).foregroundStyle(.secondary) }
             Image(systemName: person.microphone ? (person.speaking ? "waveform" : "mic") : "mic.slash")
                 .foregroundStyle(person.microphone ? Color.secondary : Color.red)
             if view.moderator && !person.own {
@@ -885,7 +893,7 @@ struct PanelHeader: View {
 
 // MARK: Mini window
 
-/// Above every window while the meeting's own is out of sight: who speaks, mute, camera, leave.
+/// Above every window while the meeting's own is out of sight: who speaks, mute, camera, screen, leave.
 struct MiniMeeting: View {
     @Environment(MeetingModel.self) private var meet
 
@@ -902,6 +910,7 @@ struct MiniMeeting: View {
                 HStack(spacing: 8) {
                     RoundButton(symbol: view.microphone ? "mic.fill" : "mic.slash.fill", on: view.microphone, help: L("Microphone")) { meet.toggleMicrophone() }
                     RoundButton(symbol: view.camera ? "video.fill" : "video.slash.fill", on: view.camera, help: L("Camera")) { meet.toggleCamera() }
+                    RoundButton(icon: MonitorUpIcon(), accent: view.screen, help: view.screen ? L("Stop screen sharing") : L("Share screen")) { meet.toggleScreen() }
                     RoundButton(symbol: "arrow.up.left.and.arrow.down.right", on: true, help: L("Back to the meeting")) { meet.front() }
                     RoundButton(symbol: "phone.down.fill", on: true, accent: false, help: L("Leave")) { meet.leave() }
                         .background(Color.red, in: Circle())

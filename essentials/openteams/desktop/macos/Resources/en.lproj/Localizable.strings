@@ -73,6 +73,7 @@
 "Edit" = "Edit";
 "Emoji" = "Emoji";
 "End for everyone" = "End for everyone";
+"Entire screen" = "Entire screen";
 "Expand %@" = "Expand %@";
 "Filter" = "Filter";
 "Forward" = "Forward";
@@ -103,6 +104,8 @@
 "Lower hand" = "Lower hand";
 "Lower hand (⇧⌘K)" = "Lower hand (⇧⌘K)";
 "Meeting" = "Meeting";
+"No window to share is open." = "No window to share is open.";
+"Open System Settings" = "Open System Settings";
 "Open thread" = "Open thread";
 "Members" = "Members";
 "Mention someone" = "Mention someone";
@@ -134,6 +137,7 @@
 "Only in this conversation" = "Only in this conversation";
 "Open" = "Open";
 "Open large as a chat" = "Open large as a chat";
+"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams may not record the screen yet – allow it in System Settings under Privacy.";
 "People" = "People";
 "People (⇧⌘P)" = "People (⇧⌘P)";
 "Phone" = "Phone";
@@ -156,6 +160,7 @@
 "Remove the file that cannot be sent" = "Remove the file that cannot be sent";
 "Reply in thread" = "Reply in thread";
 "Save" = "Save";
+"Screen %@" = "Screen %@";
 "Search" = "Search";
 "Search (⌘F)" = "Search (⌘F)";
 "Search channels" = "Search channels";
@@ -168,6 +173,7 @@
 "Send again" = "Send again";
 "Sends as soon as you are connected" = "Sends as soon as you are connected";
 "Set status" = "Set status";
+"Share" = "Share";
 "Share screen" = "Share screen";
 "Share screen (⇧⌘E)" = "Share screen (⇧⌘E)";
 "Show" = "Show";
@@ -233,8 +239,10 @@
 "Welcome to OpenTeams" = "Welcome to OpenTeams";
 "What can you do for me?" = "What can you do for me?";
 "What did I miss?" = "What did I miss?";
+"What do you want to share?" = "What do you want to share?";
 "What is still open here?" = "What is still open here?";
 "What's your status?" = "What's your status?";
+"Window" = "Window";
 "With %@ · only visible to you" = "With %@ · only visible to you";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy.";
 "Writing a reply" = "Writing a reply";

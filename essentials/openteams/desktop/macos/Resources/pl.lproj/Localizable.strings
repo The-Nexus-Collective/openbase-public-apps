@@ -73,6 +73,7 @@
 "Edit" = "Edytuj";
 "Emoji" = "Emoji";
 "End for everyone" = "Zakończ dla wszystkich";
+"Entire screen" = "Cały ekran";
 "Expand %@" = "Rozwiń: %@";
 "Filter" = "Filtruj";
 "Forward" = "Dalej";
@@ -103,6 +104,8 @@
 "Lower hand" = "Opuść rękę";
 "Lower hand (⇧⌘K)" = "Opuść rękę (⇧⌘K)";
 "Meeting" = "Spotkanie";
+"No window to share is open." = "Nie ma otwartego okna do udostępnienia.";
+"Open System Settings" = "Otwórz Ustawienia systemowe";
 "Open thread" = "Otwórz wątek";
 "Members" = "Członkowie";
 "Mention someone" = "Wspomnij osobę";
@@ -134,6 +137,7 @@
 "Only in this conversation" = "Tylko w tej rozmowie";
 "Open" = "Otwórz";
 "Open large as a chat" = "Otwórz jako duży czat";
+"OpenTeams may not record the screen yet – allow it in System Settings under Privacy." = "OpenTeams nie może jeszcze nagrywać ekranu – zezwól na to w Ustawieniach systemowych w sekcji Prywatność.";
 "People" = "Osoby";
 "People (⇧⌘P)" = "Osoby (⇧⌘P)";
 "Phone" = "Telefon";
@@ -156,6 +160,7 @@
 "Remove the file that cannot be sent" = "Usuń plik, którego nie można wysłać";
 "Reply in thread" = "Odpowiedz w wątku";
 "Save" = "Zapisz";
+"Screen %@" = "Ekran %@";
 "Search" = "Szukaj";
 "Search (⌘F)" = "Szukaj (⌘F)";
 "Search channels" = "Szukaj kanałów";
@@ -168,6 +173,7 @@
 "Send again" = "Wyślij ponownie";
 "Sends as soon as you are connected" = "Zostanie wysłana, gdy wróci połączenie";
 "Set status" = "Ustaw status";
+"Share" = "Udostępnij";
 "Share screen" = "Udostępnij ekran";
 "Share screen (⇧⌘E)" = "Udostępnij ekran (⇧⌘E)";
 "Show" = "Pokaż";
@@ -233,8 +239,10 @@
 "Welcome to OpenTeams" = "Witamy w OpenTeams";
 "What can you do for me?" = "Co możesz dla mnie zrobić?";
 "What did I miss?" = "Co mnie ominęło?";
+"What do you want to share?" = "Co chcesz udostępnić?";
 "What is still open here?" = "Co tu jest jeszcze otwarte?";
 "What's your status?" = "Jaki jest twój status?";
+"Window" = "Okno";
 "With %@ · only visible to you" = "Z %@ · widoczne tylko dla Ciebie";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach systemowych w sekcji Prywatność.";
 "Writing a reply" = "Pisanie odpowiedzi";
