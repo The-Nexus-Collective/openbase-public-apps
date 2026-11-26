@@ -40,7 +40,7 @@ import {
   urlsIn,
   webhookText,
 } from '../shared/teams'
-import { isSystemEvent, systemText, type SystemEvent } from '../shared/system'
+import { systemText, type SystemEvent } from '../shared/system'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 
@@ -197,8 +197,12 @@ async function draftFilesOf(ctx: Ctx, key: string): Promise<FileRef[]> {
 const who = (ctx: Ctx, person: string) => whoAll(ctx, [person])
 
 async function whoAll(ctx: Ctx, people: string[]): Promise<string> {
+  return (await mentionsOf(ctx, people)).join(', ')
+}
+
+async function mentionsOf(ctx: Ctx, people: string[]): Promise<string[]> {
   const byId = await names(ctx, people)
-  return people.map((p) => `@[${(byId.get(p) ?? '').replace(/[[\]]/g, '')}](person:${p})`).join(', ')
+  return people.map((p) => `@[${(byId.get(p) ?? '').replace(/[[\]]/g, '')}](person:${p})`)
 }
 
 const NOTICE: Record<Language, { someone: string; in: string; thread: string; meeting: string; file: string }> = {
@@ -973,39 +977,42 @@ async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
   const c = (await ctx.db.collection('channels').get(e.recordId).catch(() => null)) as unknown as Channel | null
   if (!c) return
   const before = c.huddle ?? []
-  if (e.event === 'started' || e.event === 'ended') await huddleLine(e, ctx, c, inside)
+  if (e.event !== 'left') await huddleLine(e, ctx, c, inside)
   if (before.length === inside.length && before.every((p) => inside.includes(p))) return
   await ctx.db.collection('channels').update(c.id, { huddle: inside })
 }
 
 /**
  * The conversation's line about a huddle: who started it, and once it ended who was in it and
- * how long it lasted, from the room's attendance. One line per meeting of the room, changed in
- * place when it ends; written then if its start was missed.
+ * how long it lasted, from the room's attendance. One line per meeting of the room (`huddle`,
+ * unique), written by whichever of the start and the first joins comes when someone is in it:
+ * the room usually starts before anyone's join is kept. Changed in place when it ends; written
+ * then if its start was missed.
  */
 async function huddleLine(e: Extract<TriggerEvent, { kind: 'meeting' }>, ctx: Ctx, c: Channel, inside: string[]): Promise<void> {
   const session = e.session
   if (!session) return
-  const recent = (await ctx.db.collection('messages').list({ where: { channel: c.id, kind: 'system' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })) as unknown as MessageRecord[]
-  const line = recent.find((m) => isSystemEvent(m.event) && m.event.session === session)
-  if (e.event === 'started' && line) return
+  const col = ctx.db.collection('messages')
+  const line = ((await col.list({ where: { channel: c.id, huddle: session }, limit: 1 }))[0] as unknown as MessageRecord | undefined) ?? null
+  if (e.event !== 'ended' && line) return
   const attended = (await ctx.meetings.attendance({ collection: 'channels', record: c.id, session }).catch(() => []))
     .filter((a) => a.kind === 'member' && a.personId)
     .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
   const people = [...new Set([...attended.map((a) => a.personId as string), ...inside])]
   const first = people[0]
   if (!first) return
-  const col = ctx.db.collection('messages')
-  if (e.event === 'started') {
-    const event: SystemEvent = { kind: 'huddleStarted', who: await who(ctx, first), session }
-    await col.insert({ channel: c.id, author: first, kind: 'system', event, text: systemText(event, 'en') })
-    return
+  const write = async (event: SystemEvent): Promise<void> => {
+    await col.insert({ channel: c.id, author: first, kind: 'system', huddle: session, event, text: systemText(event, 'en') }).catch(async (err: unknown) => {
+      if (!(err instanceof OpenBaseError && err.code === 'conflict')) throw err
+      if (event.kind === 'huddleEnded') await huddleLine(e, ctx, c, inside)
+    })
   }
+  if (e.event !== 'ended') return write({ kind: 'huddleStarted', who: await who(ctx, first), session })
   const from = Date.parse(attended[0]?.joinedAt ?? line?.createdAt ?? e.at)
   const to = Math.max(Date.parse(e.at), ...attended.map((a) => Date.parse(a.leftAt ?? e.at)))
-  const event: SystemEvent = { kind: 'huddleEnded', whom: await whoAll(ctx, people.slice(0, 20)), minutes: Math.max(1, Math.round((to - from) / 60_000)), session }
+  const event: SystemEvent = { kind: 'huddleEnded', people: await mentionsOf(ctx, people.slice(0, 20)), minutes: Math.max(1, Math.round((to - from) / 60_000)), session }
   if (line) await col.update(line.id, { event, text: systemText(event, 'en') })
-  else await col.insert({ channel: c.id, author: first, kind: 'system', event, text: systemText(event, 'en') })
+  else await write(event)
 }
 
 const huddle = (event: 'started' | 'joined' | 'left' | 'ended') =>

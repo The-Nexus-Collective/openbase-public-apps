@@ -25,10 +25,19 @@ export const SYSTEM_EVENTS = [
   'huddleEnded',
 ] as const
 
-/** `session` and `minutes` belong to a huddle's line: the room's meeting it is about, and how long it lasted. */
-export type SystemEvent = { kind: (typeof SYSTEM_EVENTS)[number]; who?: string; whom?: string; name?: string; topic?: string; session?: string; minutes?: number }
+/**
+ * `session`, `people` and `minutes` belong to a huddle's line: the room's meeting it is about, who
+ * was in it in the order they joined, and how long it lasted. Lines written before `people` keep
+ * them, already listed, in `whom`.
+ */
+export type SystemEvent = { kind: (typeof SYSTEM_EVENTS)[number]; who?: string; whom?: string; name?: string; topic?: string; session?: string; people?: string[]; minutes?: number }
 
-type Lines = Record<SystemEvent['kind'], (e: Required<SystemEvent>) => string>
+/** `whom` is `people` as a list in the reader's language when the event has them; `many`: it names more than one. */
+type Line = Required<Omit<SystemEvent, 'people'>> & { many: boolean }
+
+type Lines = Record<SystemEvent['kind'], (e: Line) => string>
+
+const AND: Record<Language, string> = { en: 'and', de: 'und', pl: 'i', nb: 'og' }
 
 const QUOTES: Record<Language, [string, string]> = { en: ['“', '”'], de: ['„', '“'], pl: ['„', '”'], nb: ['«', '»'] }
 
@@ -55,7 +64,7 @@ const LINES: Record<Language, Lines> = {
     appAdded: (e) => `${e.who} added the app ${e.name}`,
     appRemoved: (e) => `${e.who} removed the app ${e.name}`,
     huddleStarted: (e) => `${e.who} started a huddle`,
-    huddleEnded: (e) => `Huddle with ${e.whom} ended after ${e.minutes} min`,
+    huddleEnded: (e) => `${e.whom} ${e.many ? 'were' : 'was'} in the huddle for ${e.minutes} min`,
   },
   de: {
     created: (e) => `${e.who} hat #${e.name} erstellt`,
@@ -79,7 +88,7 @@ const LINES: Record<Language, Lines> = {
     appAdded: (e) => `${e.who} hat die App ${e.name} hinzugefügt`,
     appRemoved: (e) => `${e.who} hat die App ${e.name} entfernt`,
     huddleStarted: (e) => `${e.who} hat einen Huddle gestartet`,
-    huddleEnded: (e) => `Huddle mit ${e.whom} nach ${e.minutes} Min. beendet`,
+    huddleEnded: (e) => `${e.whom} ${e.many ? 'waren' : 'war'} ${e.minutes} Min. im Huddle`,
   },
   pl: {
     created: (e) => `${e.who} tworzy #${e.name}`,
@@ -103,7 +112,7 @@ const LINES: Record<Language, Lines> = {
     appAdded: (e) => `${e.who} dodaje aplikację ${e.name}`,
     appRemoved: (e) => `${e.who} usuwa aplikację ${e.name}`,
     huddleStarted: (e) => `${e.who} rozpoczyna huddle`,
-    huddleEnded: (e) => `Huddle (${e.whom}) zakończony po ${e.minutes} min`,
+    huddleEnded: (e) => `Huddle z: ${e.whom} trwał ${e.minutes} min`,
   },
   nb: {
     created: (e) => `${e.who} opprettet #${e.name}`,
@@ -127,7 +136,7 @@ const LINES: Record<Language, Lines> = {
     appAdded: (e) => `${e.who} la til appen ${e.name}`,
     appRemoved: (e) => `${e.who} fjernet appen ${e.name}`,
     huddleStarted: (e) => `${e.who} startet en huddle`,
-    huddleEnded: (e) => `Huddle med ${e.whom} ble avsluttet etter ${e.minutes} min`,
+    huddleEnded: (e) => `${e.whom} var i huddlen i ${e.minutes} min`,
   },
 }
 
@@ -137,8 +146,16 @@ export function isSystemEvent(value: unknown): value is SystemEvent {
   return Boolean(value) && typeof value === 'object' && (SYSTEM_EVENTS as readonly unknown[]).includes((value as SystemEvent).kind)
 }
 
+/** "Anna, Ben and Cara", the same in the engine of the Mac and the iPhone. */
+function listOf(people: string[], language: Language): string {
+  if (people.length < 2) return people[0] ?? ''
+  return `${people.slice(0, -1).join(', ')} ${AND[language]} ${people[people.length - 1]}`
+}
+
 export function systemText(e: SystemEvent, language: Language): string {
   const [open, close] = QUOTES[language]
   const name = e.name ?? ''
-  return LINES[language][e.kind]({ kind: e.kind, who: e.who ?? '', whom: e.whom ?? '', topic: e.topic ?? '', name: QUOTED.has(e.kind) ? `${open}${name}${close}` : name, session: e.session ?? '', minutes: e.minutes ?? 0 })
+  const whom = e.people?.length ? listOf(e.people, language) : (e.whom ?? '')
+  const many = e.people ? e.people.length > 1 : (whom.match(/\]\(person:/g) ?? []).length > 1
+  return LINES[language][e.kind]({ kind: e.kind, who: e.who ?? '', whom, topic: e.topic ?? '', name: QUOTED.has(e.kind) ? `${open}${name}${close}` : name, session: e.session ?? '', minutes: e.minutes ?? 0, many })
 }

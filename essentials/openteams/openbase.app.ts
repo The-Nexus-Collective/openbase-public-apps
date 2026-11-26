@@ -42,7 +42,7 @@ export const messages = defineCollection({
   label: 'Messages',
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['channel'] },
-  unique: [['channel', 'ts']],
+  unique: [['channel', 'ts'], ['channel', 'huddle']],
   imports: true,
   fields: {
     channel: f.ref('channels', { required: true, label: 'Channel' }),
@@ -64,6 +64,7 @@ export const messages = defineCollection({
     meeting: f.string({ maxLength: 300, label: 'The meeting, as kept by the app that holds meetings' }),
     meetingUrl: f.string({ maxLength: 500, label: 'Where to join the meeting' }),
     meetingStart: f.datetime({ label: 'When the meeting starts' }),
+    huddle: f.string({ maxLength: 100, label: 'For a huddle’s line: the room’s meeting, so each huddle has one line' }),
     key: f.string({ maxLength: 80, label: 'Key of the sending screen, to match the message it showed' }),
     alsoInChannel: f.boolean({ label: 'A thread reply also sent to the conversation' }),
     echo: f.ref('messages', { onDelete: 'nullify', label: 'The thread reply this message shows in the conversation' }),

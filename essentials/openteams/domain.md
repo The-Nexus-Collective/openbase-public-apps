@@ -70,8 +70,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: slackSubmitView, slackCloseView, slackApi, slackViews.access, slackViews.unique(viewId)
 - **R32** Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in OpenTeams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.
   - Enforced by: chatPost, chatUpdate, chatDelete, chatChannels, addOpenbaseApp, slackApps.openbaseApp
-- **R33** A conversation's huddle is the meeting room of its record: whoever may read the conversation joins it, whoever may write it moderates, and nobody else gets in. The conversation says who of the workspace is in it now, from the room itself, and nobody once it ended. A line in the conversation says who started it and, once it ended, who was in it and how long it lasted; nothing else of the call is kept.
-  - Enforced by: huddleStarted, huddleJoined, huddleLeft, huddleEnded, channels.access, channels.huddle
+- **R33** A conversation's huddle is the meeting room of its record: whoever may read the conversation joins it, whoever may write it moderates, and nobody else gets in. The conversation says who of the workspace is in it now, from the room itself, and nobody once it ended. One line in the conversation per huddle says who started it and, once it ended, who was in it and how long it lasted; nothing else of the call is kept.
+  - Enforced by: huddleStarted, huddleJoined, huddleLeft, huddleEnded, channels.access, channels.huddle, messages.huddle
 
 ## Scenarios
 

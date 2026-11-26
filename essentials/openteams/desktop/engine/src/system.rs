@@ -10,8 +10,17 @@ use crate::lang::Lang;
 /// The line of `event` in `lang`, or none when the event is not one this engine knows.
 pub fn line(event: &Value, lang: Lang) -> Option<String> {
     let field = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
-    let (who, whom, topic) = (field("who"), field("whom"), field("topic"));
+    let (who, topic) = (field("who"), field("topic"));
     let kind = field("kind");
+    let people: Option<Vec<&str>> = event.get("people").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).collect());
+    let whom = match &people {
+        Some(p) if !p.is_empty() => list(p, lang),
+        _ => field("whom").to_string(),
+    };
+    let many = match &people {
+        Some(p) => p.len() > 1,
+        None => whom.matches("](person:").count() > 1,
+    };
     let (open, close) = match lang {
         Lang::En => ("“", "”"),
         Lang::De => ("„", "“"),
@@ -46,7 +55,7 @@ pub fn line(event: &Value, lang: Lang) -> Option<String> {
         (Lang::En, "appAdded") => format!("{who} added the app {name}"),
         (Lang::En, "appRemoved") => format!("{who} removed the app {name}"),
         (Lang::En, "huddleStarted") => format!("{who} started a huddle"),
-        (Lang::En, "huddleEnded") => format!("Huddle with {whom} ended after {minutes} min"),
+        (Lang::En, "huddleEnded") => format!("{whom} {} in the huddle for {minutes} min", if many { "were" } else { "was" }),
 
         (Lang::De, "created") => format!("{who} hat #{name} erstellt"),
         (Lang::De, "renamed") => format!("{who} hat den Kanal in #{name} umbenannt"),
@@ -69,7 +78,7 @@ pub fn line(event: &Value, lang: Lang) -> Option<String> {
         (Lang::De, "appAdded") => format!("{who} hat die App {name} hinzugefügt"),
         (Lang::De, "appRemoved") => format!("{who} hat die App {name} entfernt"),
         (Lang::De, "huddleStarted") => format!("{who} hat einen Huddle gestartet"),
-        (Lang::De, "huddleEnded") => format!("Huddle mit {whom} nach {minutes} Min. beendet"),
+        (Lang::De, "huddleEnded") => format!("{whom} {} {minutes} Min. im Huddle", if many { "waren" } else { "war" }),
 
         (Lang::Pl, "created") => format!("{who} tworzy #{name}"),
         (Lang::Pl, "renamed") => format!("{who} zmienia nazwę kanału na #{name}"),
@@ -92,7 +101,7 @@ pub fn line(event: &Value, lang: Lang) -> Option<String> {
         (Lang::Pl, "appAdded") => format!("{who} dodaje aplikację {name}"),
         (Lang::Pl, "appRemoved") => format!("{who} usuwa aplikację {name}"),
         (Lang::Pl, "huddleStarted") => format!("{who} rozpoczyna huddle"),
-        (Lang::Pl, "huddleEnded") => format!("Huddle ({whom}) zakończony po {minutes} min"),
+        (Lang::Pl, "huddleEnded") => format!("Huddle z: {whom} trwał {minutes} min"),
 
         (Lang::Nb, "created") => format!("{who} opprettet #{name}"),
         (Lang::Nb, "renamed") => format!("{who} ga kanalen nytt navn: #{name}"),
@@ -115,10 +124,25 @@ pub fn line(event: &Value, lang: Lang) -> Option<String> {
         (Lang::Nb, "appAdded") => format!("{who} la til appen {name}"),
         (Lang::Nb, "appRemoved") => format!("{who} fjernet appen {name}"),
         (Lang::Nb, "huddleStarted") => format!("{who} startet en huddle"),
-        (Lang::Nb, "huddleEnded") => format!("Huddle med {whom} ble avsluttet etter {minutes} min"),
+        (Lang::Nb, "huddleEnded") => format!("{whom} var i huddlen i {minutes} min"),
         _ => return None,
     };
     Some(text)
+}
+
+/// "Anna, Ben and Cara", as the web's `listOf`.
+fn list(people: &[&str], lang: Lang) -> String {
+    let and = match lang {
+        Lang::En => "and",
+        Lang::De => "und",
+        Lang::Pl => "i",
+        Lang::Nb => "og",
+    };
+    match people.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} {and} {last}", rest.join(", ")),
+        Some((last, _)) => (*last).to_string(),
+        None => String::new(),
+    }
 }
 
 #[cfg(test)]
@@ -130,11 +154,16 @@ mod tests {
 
     #[test]
     fn a_line_reads_in_each_language_as_on_the_web() {
-        let ended = json!({ "kind": "huddleEnded", "whom": "@[Ben](person:b2)", "minutes": 12, "session": "s1" });
-        assert_eq!(line(&ended, Lang::En).as_deref(), Some("Huddle with @[Ben](person:b2) ended after 12 min"));
-        assert_eq!(line(&ended, Lang::De).as_deref(), Some("Huddle mit @[Ben](person:b2) nach 12 Min. beendet"));
-        assert_eq!(line(&ended, Lang::Pl).as_deref(), Some("Huddle (@[Ben](person:b2)) zakończony po 12 min"));
-        assert_eq!(line(&ended, Lang::Nb).as_deref(), Some("Huddle med @[Ben](person:b2) ble avsluttet etter 12 min"));
+        let ended = json!({ "kind": "huddleEnded", "people": ["@[Anna](person:a1)", "@[Ben](person:b2)", "@[Cara](person:c3)"], "minutes": 12, "session": "s1" });
+        assert_eq!(line(&ended, Lang::En).as_deref(), Some("@[Anna](person:a1), @[Ben](person:b2) and @[Cara](person:c3) were in the huddle for 12 min"));
+        assert_eq!(line(&ended, Lang::De).as_deref(), Some("@[Anna](person:a1), @[Ben](person:b2) und @[Cara](person:c3) waren 12 Min. im Huddle"));
+        assert_eq!(line(&ended, Lang::Pl).as_deref(), Some("Huddle z: @[Anna](person:a1), @[Ben](person:b2) i @[Cara](person:c3) trwał 12 min"));
+        assert_eq!(line(&ended, Lang::Nb).as_deref(), Some("@[Anna](person:a1), @[Ben](person:b2) og @[Cara](person:c3) var i huddlen i 12 min"));
+        let alone = json!({ "kind": "huddleEnded", "people": ["@[Ben](person:b2)"], "minutes": 3 });
+        assert_eq!(line(&alone, Lang::En).as_deref(), Some("@[Ben](person:b2) was in the huddle for 3 min"));
+        assert_eq!(line(&alone, Lang::De).as_deref(), Some("@[Ben](person:b2) war 3 Min. im Huddle"));
+        let before = json!({ "kind": "huddleEnded", "whom": "@[Ben](person:b2), @[Anna](person:a1)", "minutes": 12 });
+        assert_eq!(line(&before, Lang::En).as_deref(), Some("@[Ben](person:b2), @[Anna](person:a1) were in the huddle for 12 min"));
         let joined = json!({ "kind": "appJoined", "name": "Build bot" });
         assert_eq!(line(&joined, Lang::De).as_deref(), Some("Die App „Build bot“ ist beigetreten"));
         assert_eq!(line(&joined, Lang::Nb).as_deref(), Some("Appen «Build bot» ble med"));

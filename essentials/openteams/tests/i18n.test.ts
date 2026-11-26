@@ -56,13 +56,21 @@ describe('lines about a channel', () => {
     }
   })
 
+  const cara = '@[Cara](person:c3)'
   it.each([
-    ['en', 'Huddle with @[Ben](person:b2) ended after 12 min'],
-    ['de', 'Huddle mit @[Ben](person:b2) nach 12 Min. beendet'],
-    ['pl', 'Huddle (@[Ben](person:b2)) zakończony po 12 min'],
-    ['nb', 'Huddle med @[Ben](person:b2) ble avsluttet etter 12 min'],
-  ] as const)('a huddle that ended says in %s who was in it and how long it lasted', (language, line) => {
-    expect(systemText({ kind: 'huddleEnded', whom, minutes: 12, session: 's1' }, language)).toBe(line)
+    ['en', [whom], `${whom} was in the huddle for 12 min`],
+    ['en', [who, whom, cara], `${who}, ${whom} and ${cara} were in the huddle for 12 min`],
+    ['de', [whom], `${whom} war 12 Min. im Huddle`],
+    ['de', [who, whom], `${who} und ${whom} waren 12 Min. im Huddle`],
+    ['pl', [who, whom], `Huddle z: ${who} i ${whom} trwał 12 min`],
+    ['nb', [who, whom], `${who} og ${whom} var i huddlen i 12 min`],
+  ] as const)('a huddle that ended says in %s, as in Slack, who was in it and how long it lasted', (language, people, line) => {
+    expect(systemText({ kind: 'huddleEnded', people: [...people], minutes: 12, session: 's1' }, language)).toBe(line)
+  })
+
+  it('a huddle line written before the list of people reads with its people as kept', () => {
+    expect(systemText({ kind: 'huddleEnded', whom: `${whom}, ${who}`, minutes: 12 }, 'en')).toBe(`${whom}, ${who} were in the huddle for 12 min`)
+    expect(systemText({ kind: 'huddleEnded', whom, minutes: 12 }, 'de')).toBe(`${whom} war 12 Min. im Huddle`)
   })
 
   it.each([

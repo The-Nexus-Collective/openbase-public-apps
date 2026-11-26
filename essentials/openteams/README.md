@@ -28,10 +28,12 @@ moderates. The headphones in the header open `/h/:id`, which joins at once with 
 and the camera off; going elsewhere keeps the call in the shell's corner window. The meeting
 triggers (`huddleStarted`, `huddleJoined`, `huddleLeft`, `huddleEnded`) write who of the workspace
 is in it into `channels.huddle`, read from the room itself, so the header shows their faces and
-*Join*, and the sidebar a marker. `huddleStarted` also writes a line into the conversation ("Anna
-started a huddle", `event.session` naming the room's meeting); `huddleEnded` turns that line into
-who was in it and how long it lasted, from the room's attendance, and writes it then if the start
-was missed. Nothing else of the call is kept.
+*Join*, and the sidebar a marker. Each huddle also has one line in the conversation (`messages.huddle`
+naming the room's meeting, unique): "Anna started a huddle", written by `huddleStarted` or, as the
+room usually starts before anyone's join is kept, the first `huddleJoined`; `huddleEnded` turns it,
+as in Slack, into who was in it and how long it lasted, from the room's attendance ("Anna and Ben
+were in the huddle for 12 min"), and writes it then if the start was missed. Nothing else of the
+call is kept.
 
 ## Meetings
 

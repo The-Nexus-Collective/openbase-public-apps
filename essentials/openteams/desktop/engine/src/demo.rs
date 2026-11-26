@@ -380,8 +380,8 @@ impl World {
             (
                 "m-huddle-ben",
                 "d-ben",
-                format!("Huddle with {ben}, @[Anna Becker](person:{ME}) ended after 12 min"),
-                json!({ "kind": "huddleEnded", "whom": format!("{ben}, @[Anna Becker](person:{ME})"), "minutes": 12, "session": "s-ben" }),
+                format!("{ben} and @[Anna Becker](person:{ME}) were in the huddle for 12 min"),
+                json!({ "kind": "huddleEnded", "people": [ben, format!("@[Anna Becker](person:{ME})")], "minutes": 12, "session": "s-ben" }),
                 95,
             ),
         ] {
