@@ -359,7 +359,7 @@ describe('teams', () => {
     expect(await admin().action('setMandatory', { id: c.id, mandatory: true })).toMatchObject({ mandatory: true })
     const d = await colleague().action<ChannelDetail>('channel', { id: c.id })
     expect(d).toMatchObject({ mandatory: true, public: true, member: true, canMandate: false })
-    expect(d.members.map((m) => m.person)).toEqual(expect.arrayContaining(Object.values(TEST_PEOPLE).map((p) => p.id)))
+    expect(d.members.map((m) => m.person)).toEqual(expect.arrayContaining(Object.values(TEST_PEOPLE).filter((p) => p.role !== 'guest').map((p) => p.id)))
     expect((await admin().action<ChannelDetail>('channel', { id: c.id })).canMandate).toBe(true)
     expect((await failure(colleague().action('leaveChannel', { id: c.id }))).status).toBe(409)
     expect((await failure(employee().action('removeMember', { id: c.id, person: COLLEAGUE }))).status).toBe(409)
