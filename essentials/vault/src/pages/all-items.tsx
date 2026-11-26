@@ -17,9 +17,11 @@ import { encrypt } from '../sealing'
 import { retag, type RetagResult, type TagChange } from '../retag'
 import { Locked } from './locked'
 import { useT } from '../i18n'
+import { vaultActions } from '../vault-api'
 
 const PAGE = 200
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 
 export function AllItemsPage() {
   const [generation, setGeneration] = useState(sessionGeneration())
@@ -72,7 +74,7 @@ function AllItemsScreen({ generation }: { generation: number }) {
     {(error || vaults.error) && <Banner tone="danger">{error || vaults.error?.message}</Banner>}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerForAll', { vault: name(v) })}</Banner>)}
     {!rows ? <Progress label={t('loadingItems')} /> : <Section>
-      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next); setShown(PAGE) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void api.action('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchAllVaults')} t={t} />
+      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next); setShown(PAGE) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchAllVaults')} t={t} />
       {shownFilter.tag && <Stack direction="horizontal">
         <Button icon="edit" disabled={!!progress} onPress={() => { touch(); setNewName(shownFilter.tag); setAsking('rename') }}>{t('renameTag')}</Button>
         <Button icon="trash" variant="danger" disabled={!!progress} onPress={() => { touch(); setAsking('delete') }}>{t('deleteTag')}</Button>

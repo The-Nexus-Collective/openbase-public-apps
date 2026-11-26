@@ -7,18 +7,18 @@ import type { Ciphertext, VaultKey } from './crypto/vault'
 import { currentSession, rememberVaultName, sessionGeneration, trustedKeys, vaultLabels } from './session-state'
 import { vaultKey } from './recover'
 import { nameContext, readLabel } from './sealing'
-import type { NamePage } from './naming'
 import { EMPTY, readContents, type Contents } from './item'
 import type { T } from './i18n'
+import { vaultActions } from './vault-api'
 
 export type Vault = RecordOf<typeof app.collections.vaults>
 export type Item = RecordOf<typeof app.collections.items>
-type ItemsPage = NamePage & { vault: Vault; items: Item[]; next: string | null }
 export type Row = { vault: Vault; record: Item; content: Contents; damaged?: true }
 const PAGE = 200
 const GROUP = 8
 const DAMAGED: Contents = { ...EMPTY, kind: 'note', title: '' }
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 
 export function useAllRows(generation: number, t: T) {
   const session = currentSession()
@@ -30,7 +30,7 @@ export function useAllRows(generation: number, t: T) {
   async function readVault(v: Vault): Promise<Row[] | null> {
     if (!session) return null
     const me = session.identity()
-    let page = await api.action<ItemsPage>('listItems', { vault: v.id, limit: PAGE })
+    let page = await vaultAction('listItems', { vault: v.id, limit: PAGE })
     const first = page
     const ownerKey = first.vault.owner === me.personId ? me.publicKey : trustedKeys().get(first.vault.owner)
     const key = vaultKey(session, first, ownerKey)
@@ -38,7 +38,7 @@ export function useAllRows(generation: number, t: T) {
     if (!vaultLabels()[v.id]) rememberVaultName(v.id, readLabel(key.decrypt(JSON.parse(first.vault.encryptedName) as Ciphertext, nameContext(first.vault)), first.vault.keyId))
     const items = [...page.items]
     while (page.next) {
-      page = await api.action<ItemsPage>('listItems', { vault: v.id, limit: PAGE, after: page.next })
+      page = await vaultAction('listItems', { vault: v.id, limit: PAGE, after: page.next })
       items.push(...page.items)
     }
     const keys = new Map<number, VaultKey | null>([[first.vault.keyVersion, key]])

@@ -10,13 +10,15 @@ import { withIgnoredAlerts } from '../item'
 import { encrypt } from '../sealing'
 import { restorable } from '../recover'
 import { categoryOf, typeIcon } from '../item-types'
-import { useAllRows, type Item, type Row, type Vault } from '../all-rows'
+import { useAllRows, type Row, type Vault } from '../all-rows'
 import { today, watchtower, type Issue, type Watched } from '../watchtower'
 import { ISSUE_ICONS, issueTitle, watchMenu, watchNote } from '../watch-banners'
 import { Locked } from './locked'
 import { useT, type Key } from '../i18n'
+import { vaultActions } from '../vault-api'
 
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1)
 const SHOWN: Issue[] = ['reused', 'weak', 'unsecured', 'weakBesidePasskey', 'expired', 'expiring', 'duplicates', 'twoFactorAvailable', 'passkeyAvailable']
 
@@ -54,7 +56,7 @@ function WatchtowerScreen({ generation }: { generation: number }) {
     try {
       const content = withIgnoredAlerts(row.content, alerts, ignoring)
       const payload = encrypt(session.vault(v.keyId, v.keyVersion), content, { vaultId: v.keyId, itemId: row.record.keyId, keyVersion: v.keyVersion, revision: row.record.version + 1 })
-      const { results: [vault, record] } = await api.action<{ results: [Vault, Item] }>('saveItem', { vault: v.id, expectedVersion: v.version, keyId: row.record.keyId, keyVersion: v.keyVersion, payload, item: row.record.id, expectedItemVersion: row.record.version })
+      const { results: [vault, record] } = await vaultAction('saveItem', { vault: v.id, expectedVersion: v.version, keyId: row.record.keyId, keyVersion: v.keyVersion, payload, item: row.record.id, expectedItemVersion: row.record.version })
       if (alive()) setRows((old) => old && old.map((r) => (r.record.id === record.id ? { vault, record, content } : r.vault.id === vault.id ? { ...r, vault } : r)))
     } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { if (alive()) setBusy(false) }
   }

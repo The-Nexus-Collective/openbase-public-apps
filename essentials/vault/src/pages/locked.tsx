@@ -11,8 +11,10 @@ import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
 import { applyPreferences, idleMinutes, idleText, savedPreferences, type SavedPreferences } from '../preferences'
 import { readOpened, startOpened } from '../recent'
+import { vaultActions } from '../vault-api'
 
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 const LOCKED_ITSELF = { idle: 'lockedIdle', away: 'lockedAway' } as const
 const FACTS: Array<[Key, Key]> = [
   ['factOne', 'factOneText'],
@@ -44,7 +46,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     const entered = new TextEncoder().encode(password)
     setPassword(''); setConfirmation('')
     let identity: Identity | undefined
-    const fresh = api.action<SavedPreferences | null>('getPreferences', {}).then((found) => ({ found }), () => null)
+    const fresh = vaultAction('getPreferences', {}).then((found) => ({ found }), () => null)
     try {
       if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new Error(t('clientOutdated'))
       if (profile.data && profile.data.personId !== shell.user.id) throw new Error(t('otherAccount'))
@@ -53,7 +55,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
         const created = await Identity.create(shell.user.id, entered)
         identity = created.identity
         if (!alive()) return
-        await api.action('setupProfile', { ...created.profile, personId: undefined, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
+        await vaultAction('setupProfile', { format: created.profile.format, publicKey: created.profile.publicKey, salt: created.profile.salt, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
       }
       const latest = await fresh
       if (!alive()) return
@@ -61,7 +63,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
       if (latest) { try { opened = readOpened(identity, latest.found?.recent) } catch { opened = [] } }
       const next = new VaultSession(identity, idleMinutes() * 60_000, undefined, () => lockSession('idle'))
       identity = undefined
-      startOpened(opened, (recent) => api.action('savePreferences', { ...savedPreferences(), recent }))
+      startOpened(opened, (recent) => vaultAction('savePreferences', { ...savedPreferences(), recent }))
       installSession(next)
     } catch (e) {
       if (!alive()) return

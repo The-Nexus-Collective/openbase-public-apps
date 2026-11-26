@@ -45,42 +45,43 @@ type Collections = typeof app.collections
 export type VaultRecord = RecordOf<Collections['vaults']>
 export type ItemRecord = RecordOf<Collections['items']>
 export type GrantRecord = RecordOf<Collections['keyGrants']>
+export type ProfileRecord = RecordOf<Collections['profiles']>
 export type PublicKeyRecord = RecordOf<Collections['publicKeys']>
-type AnyRecord = RecordOf<Collections[keyof Collections]>
+export type DeletedItem = ItemRecord & { deletedAt: string; deletedBy?: string | null }
 
-export type Written = { results: Array<AnyRecord | { deleted: boolean }> }
-export type Changed = { id: unknown; version: unknown; keyId?: string } | { deleted: boolean }
-export type ChangedResults = { results: Changed[] }
+export type Removed = { deleted: boolean }
+export type Changed = { id: string; version: number; keyId?: string }
+export type Batch = { results: [Changed, ...Changed[]] }
 
 export type Profile = { format: string; personId: string; publicKey: string; salt: string; encryptedPrivateKey: unknown }
 export type Preferences = { sortBy: Request<'savePreferences'>['sortBy']; ascending: boolean; idleMinutes: number; recent?: string }
 export type ItemsPage = { vault: VaultRecord; items: ItemRecord[]; grant: GrantRecord; grants: GrantRecord[]; senderPublicKey: string; next: string | null }
-export type HistoryVersion = { version: number; at: string; actor: string | null; keyId: unknown; keyVersion: unknown; payload: unknown }
+export type HistoryVersion = { version: number; at: string; actor: string | null; keyId: string; keyVersion: number; payload: string }
 export type RotationStatus = { keyVersion: number; pendingKeyVersion: number | null; total: number; remaining: number }
 
 export type Responses = {
-  setupProfile: Written
+  setupProfile: { results: [ProfileRecord, PublicKeyRecord] }
   getProfile: Profile | null
   getPreferences: Preferences | null
   savePreferences: Preferences
   getPublicKey: PublicKeyRecord
   listVaults: VaultRecord[]
-  createVault: Written
+  createVault: { results: [VaultRecord, GrantRecord] }
   listItems: ItemsPage
-  saveItem: Written
-  importItems: ChangedResults
-  updateItems: ChangedResults
-  deleteItem: Written
-  listDeletedItems: { items: ItemRecord[] }
-  restoreItem: { results: Array<Written['results'][number] | undefined> }
+  saveItem: { results: [VaultRecord, ItemRecord] }
+  importItems: Batch
+  updateItems: Batch
+  deleteItem: { results: [VaultRecord, Removed] }
+  listDeletedItems: { items: DeletedItem[] }
+  restoreItem: { results: [VaultRecord, ItemRecord] }
   itemHistory: { versions: HistoryVersion[] }
-  grantAccess: Written
-  revokeAccess: Written
-  changeRole: ChangedResults
-  startRotation: ChangedResults
-  rotateItems: ChangedResults
-  finishRotation: ChangedResults
-  relabelVault: ChangedResults
-  abortRotation: ChangedResults
+  grantAccess: { results: [VaultRecord, GrantRecord] }
+  revokeAccess: { results: Array<Removed | VaultRecord> }
+  changeRole: { results: [Changed] }
+  startRotation: Batch
+  rotateItems: Batch
+  finishRotation: { results: Array<Removed | Changed> }
+  relabelVault: { results: [Changed] }
+  abortRotation: { results: Array<Removed | Changed> }
   rotationStatus: RotationStatus
 }

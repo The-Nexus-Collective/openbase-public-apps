@@ -12,6 +12,7 @@ import { defaultTargets, importVaultItems } from '../import/run'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel } from '../sealing'
 import { useT } from '../i18n'
 import { shownName } from '../navigation'
+import { vaultActions } from '../vault-api'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Item = RecordOf<typeof app.collections.items>
@@ -21,6 +22,7 @@ type Target = { vault: Vault; name: string }
 const targetList = (targets: Target[]) => targets.map((t) => ({ id: t.vault.id, name: t.name, personal: t.vault.kind === 'personal' }))
 type Outcome = { name: string; imported: number; alreadyThere: number; skipped: Skipped[]; shared: boolean }
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 const MAX_EXPORT_BYTES = 50 * 1024 * 1024
 
 export function ImportPage() {
@@ -58,7 +60,7 @@ function ImportScreen({ generation }: { generation: number }) {
     void (async () => {
       const found: Target[] = []
       for (const vault of vaults.items.filter((v) => v.owner === me.personId && !v.rotationRequired)) {
-        const page = await api.action<ItemsPage>('listItems', { vault: vault.id, limit: 1 })
+        const page = await vaultAction('listItems', { vault: vault.id, limit: 1 })
         if (cancelled || !alive()) return
         if (page.senderPublicKey !== me.publicKey) continue
         const key = me.accept(JSON.parse(page.grant.wrappedKey) as KeyGrant, me.publicKey, { vaultId: page.vault.keyId, keyVersion: page.vault.keyVersion, recipientId: me.personId })
@@ -98,7 +100,7 @@ function ImportScreen({ generation }: { generation: number }) {
     const key = await VaultKey.create(keyId)
     try {
       const label = { name: source.name, avatar: defaultAvatar(keyId) }
-      const { results: [vault] } = await api.action<{ results: [Vault] }>('createVault', { kind: 'shared', keyId, encryptedName: sealLabel(key, label, nameContext({ keyId, keyVersion: 1 })), wrappedKey: JSON.stringify(me.grant(key, me.publicKey, { vaultId: keyId, keyVersion: 1, recipientId: me.personId })) })
+      const { results: [vault] } = await vaultAction('createVault', { kind: 'shared', keyId, encryptedName: sealLabel(key, label, nameContext({ keyId, keyVersion: 1 })), wrappedKey: JSON.stringify(me.grant(key, me.publicKey, { vaultId: keyId, keyVersion: 1, recipientId: me.personId })) })
       session!.attach(key)
       rememberVaultName(vault.id, label)
       return vault
@@ -110,7 +112,7 @@ function ImportScreen({ generation }: { generation: number }) {
     let after: string | null = null
     let page: ItemsPage
     do {
-      page = await api.action<ItemsPage>('listItems', { vault: id, limit: 500, ...(after ? { after } : {}) })
+      page = await vaultAction('listItems', { vault: id, limit: 500, ...(after ? { after } : {}) })
       page.items.forEach((item) => keyIds.add(item.keyId))
       after = page.next
     } while (after)

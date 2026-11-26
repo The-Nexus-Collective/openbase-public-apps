@@ -9,13 +9,14 @@ import { currentSession, rememberVaultName, sessionGeneration, subscribeSession,
 import { readDeleted, restorable, restoredPayload, vaultKey, writer, type Deleted } from '../recover'
 import { nameContext, readLabel } from '../sealing'
 import { vaultTitle } from '../navigation'
-import type { NamePage } from '../naming'
 import type { Contents } from '../item'
 import { useT } from '../i18n'
+import { vaultActions } from '../vault-api'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Row = { vault: string; record: Deleted; content: Contents }
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 
 export function DeletedPage() {
   const [generation, setGeneration] = useState(sessionGeneration())
@@ -44,12 +45,12 @@ function DeletedScreen({ generation }: { generation: number }) {
     let problem = ''
     for (const v of mine) {
       try {
-        const page = await api.action<NamePage & { vault: Vault }>('listItems', { vault: v.id, limit: 1 })
+        const page = await vaultAction('listItems', { vault: v.id, limit: 1 })
         const ownerKey = page.vault.owner === me ? session.identity().publicKey : trustedKeys().get(page.vault.owner)
         const key = vaultKey(session, page, ownerKey)
         if (!key) { skipped.push(v); continue }
         if (!vaultLabels()[v.id]) rememberVaultName(v.id, readLabel(key.decrypt(JSON.parse(page.vault.encryptedName) as Ciphertext, nameContext(page.vault)), page.vault.keyId))
-        const { items } = await api.action<{ items: Deleted[] }>('listDeletedItems', { vault: v.id })
+        const { items } = await vaultAction('listDeletedItems', { vault: v.id })
         for (const record of items) {
           const content = readDeleted(key, page.vault, v.id, record)
           if (content) found.push({ vault: v.id, record, content })
@@ -69,7 +70,7 @@ function DeletedScreen({ generation }: { generation: number }) {
     setBusy(true); setError(''); setNotice(''); session.touch()
     try {
       const payload = restoredPayload(session.vault(v.keyId, v.keyVersion), v, v.id, row.record)
-      await api.action('restoreItem', { vault: v.id, expectedVersion: v.version, item: row.record.id, keyId: row.record.keyId, expectedItemVersion: row.record.version, payload })
+      await vaultAction('restoreItem', { vault: v.id, expectedVersion: v.version, item: row.record.id, keyId: row.record.keyId, expectedItemVersion: row.record.version, payload })
       if (!alive()) return
       setRows((old) => old?.filter((r) => r.record.id !== row.record.id) ?? old)
       setNotice(t('restoredItem', { title: row.content.title }))

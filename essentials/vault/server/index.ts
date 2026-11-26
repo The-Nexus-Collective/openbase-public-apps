@@ -3,7 +3,7 @@ import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
 import { IDLE_OPTIONS } from '../src/preferences'
-import { requests, type Changed, type HistoryVersion, type Responses } from '../src/dtos'
+import { requests, type Batch, type Changed, type DeletedItem, type HistoryVersion, type ImportRow, type Removed, type Responses, type RotateRow, type UpdateRow } from '../src/dtos'
 
 type Context = ActionContext<typeof app.collections>
 type Operation = AtomicRecordOperation<typeof app.collections>
@@ -26,7 +26,7 @@ function editor(ctx: Context, vault: Awaited<ReturnType<typeof vaultFor>>) {
 }
 const memberIds = (v: Awaited<ReturnType<typeof vaultFor>>) => [...new Set([v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])])]
 type Row = Record<string, unknown>
-function batch(value: unknown, keys: string[], id: string, check: (row: Row) => void): Row[] {
+function batch<T>(value: unknown, keys: string[], id: string, check: (row: Row) => void): T[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_BATCH) invalid(`Send 1 to ${MAX_BATCH} items per batch`)
   const seen = new Set<unknown>()
   let chars = 0
@@ -37,7 +37,7 @@ function batch(value: unknown, keys: string[], id: string, check: (row: Row) => 
     check(row)
   }
   if (chars > MAX_BATCH_CHARS) invalid('This batch is too large')
-  return value as Row[]
+  return value as T[]
 }
 function grantSet(value: unknown): Map<string, string> {
   if (!Array.isArray(value) || value.length > 20) invalid()
@@ -48,7 +48,7 @@ function grantSet(value: unknown): Map<string, string> {
   }
   return result
 }
-const slim = (results: Array<Row>) => results.map((r): Changed => ('deleted' in r ? r as Changed : { id: r.id, version: r.version, ...(typeof r.keyId === 'string' ? { keyId: r.keyId } : {}) }))
+const slim = (results: Array<Row>) => results.map((r): Changed | Removed => ('deleted' in r ? r as Removed : { id: r.id as string, version: r.version as number, ...(typeof r.keyId === 'string' ? { keyId: r.keyId } : {}) }))
 async function enrolled(ctx: Context, person: string) {
   const key = (await ctx.db.collection('publicKeys').list({ where: { person }, limit: 1 }))[0]
   if (!key) invalid('This member must set up Vault before receiving access')
@@ -65,7 +65,7 @@ const setupProfile = defineAction(app, {
   return ctx.db.atomic({ operations: [
     { op: 'insert', collection: 'profiles', data: { person: ctx.user.id, salt: input.salt, encryptedPrivateKey: input.encryptedPrivateKey, keyVersion: 1 } },
     { op: 'insert', collection: 'publicKeys', data: { person: ctx.user.id, publicKey: input.publicKey, keyVersion: 1 } },
-  ] })
+  ] }) as Promise<Responses['setupProfile']>
 })
 const getProfile = defineAction(app, { description: 'Read your encrypted profile for local unlocking. Does not decrypt it.', effect: 'read', input: requests.getProfile }, async (_input, ctx): Promise<Responses['getProfile']> => {
   const profile = (await ctx.db.collection('profiles').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
@@ -100,7 +100,7 @@ const createVault = defineAction(app, {
   return ctx.db.atomic({ operations: [
     { op: 'insert', collection: 'vaults', as: 'vault', data: { owner: ctx.user.id, kind: input.kind, ...(input.kind === 'personal' ? { personalOwner: ctx.user.id } : {}), keyId: input.keyId, encryptedName: input.encryptedName, keyVersion: 1, rotationRequired: false, editors: [], viewers: [] } },
     { op: 'insert', collection: 'keyGrants', data: { vault: { result: 'vault' }, recipient: ctx.user.id, sender: ctx.user.id, wrappedKey: input.wrappedKey, keyVersion: 1 } },
-  ] })
+  ] }) as Promise<Responses['createVault']>
 })
 const listItems = defineAction(app, {
   description: 'Read one page of encrypted items and your encrypted vault-key grants (current and, during a rotation, pending). Pass `next` as `after` for the following page. No plaintext credentials are returned.', effect: 'read',
@@ -135,7 +135,7 @@ const saveItem = defineAction(app, {
   } else {
     ops.push({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: input.keyId, keyVersion: vault.keyVersion, payload: input.payload } })
   }
-  return ctx.db.atomic({ operations: ops })
+  return ctx.db.atomic({ operations: ops }) as Promise<Responses['saveItem']>
 })
 const importItems = defineAction(app, {
   description: 'Insert up to 90 locally encrypted items in one batch, for imports. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -144,12 +144,12 @@ const importItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
   editor(ctx, vault)
   if (input.keyVersion !== vault.keyVersion) conflict()
-  const rows = batch(input.items, ['keyId', 'payload'], 'keyId', (row) => { uuid(row.keyId as string) })
+  const rows = batch<ImportRow>(input.items, ['keyId', 'payload'], 'keyId', (row) => { uuid(row.keyId as string) })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
     ...rows.map((row): Operation => ({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: row.keyId, keyVersion: vault.keyVersion, payload: row.payload } })),
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as Batch['results'] }
 })
 const updateItems = defineAction(app, {
   description: 'Replace up to 90 items of one vault in one atomic batch, each re-encrypted locally for its next revision, for changes to many items at once such as renaming a tag. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -158,14 +158,14 @@ const updateItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
   editor(ctx, vault)
   if (input.keyVersion !== vault.keyVersion) conflict()
-  const rows = batch(input.items, ['id', 'keyId', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid(); uuid(row.keyId as string) })
+  const rows = batch<UpdateRow>(input.items, ['id', 'keyId', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid(); uuid(row.keyId as string) })
   const records = await Promise.all(rows.map((row) => ctx.db.collection('items').get(row.id as string)))
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyId !== rows[i]!.keyId || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
     ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload } })),
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as Batch['results'] }
 })
 const deleteItem = defineAction(app, {
   description: 'Delete an encrypted item as its vault owner or editor, with concurrency checks. Editors cannot delete while a key rotation is required; the owner can, so an item that cannot be re-encrypted never blocks the rotation.', effect: 'write',
@@ -178,7 +178,7 @@ const deleteItem = defineAction(app, {
   return ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
     { op: 'delete', collection: 'items', id: item.id, expectedVersion: item.version },
-  ] })
+  ] }) as Promise<Responses['deleteItem']>
 })
 const listDeletedItems = defineAction(app, {
   description: 'Owners and editors: read the encrypted items deleted from a vault that can still be restored, newest deletion first, with when and by whom. Items deleted before the vault key was rotated are left out, because their key no longer exists. No plaintext credentials are returned.', effect: 'read',
@@ -187,7 +187,7 @@ const listDeletedItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault)
   if (vault.owner !== ctx.user.id && !vault.editors?.includes(ctx.user.id)) forbidden()
   const items = await ctx.db.collection('items').list({ where: { vault: vault.id, keyVersion: vault.keyVersion }, deleted: true, limit: 500 })
-  return { items }
+  return { items: items as DeletedItem[] }
 })
 const restoreItem = defineAction(app, {
   description: 'Owners and editors: bring back a deleted item, with its contents encrypted again locally for its next revision. Refuses stale versions, pending key rotation and items deleted before the vault key was rotated. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -205,7 +205,7 @@ const restoreItem = defineAction(app, {
     { op: 'restore', collection: 'items', id: item.id, expectedVersion: item.version },
     { op: 'update', collection: 'items', id: item.id, expectedVersion: item.version + 1, patch: { payload: input.payload } },
   ] })
-  return { results: [results[0], results[2]] }
+  return { results: [results[0], results[2]] } as Responses['restoreItem']
 })
 const itemHistory = defineAction(app, {
   description: 'Read the saved encrypted versions of an item in a vault you can open, newest first, with when and by whom each was saved. Versions encrypted with a vault key that a rotation replaced can no longer be opened. No plaintext credentials are returned.', effect: 'read',
@@ -219,7 +219,7 @@ const itemHistory = defineAction(app, {
     if (entry.op !== 'insert' && entry.op !== 'update') continue
     const after = entry.changes.after ?? {}
     state = { ...state, ...after }
-    if ('payload' in after) versions.push({ version: entry.version, at: entry.at, actor: entry.actor, keyId: state.keyId, keyVersion: state.keyVersion, payload: state.payload })
+    if ('payload' in after) versions.push({ version: entry.version, at: entry.at, actor: entry.actor, keyId: state.keyId as string, keyVersion: state.keyVersion as number, payload: state.payload as string })
   }
   if (state.vault !== vault.id) throw new OpenBaseError(404, 'not_found', 'Item not found')
   return { versions: versions.reverse().slice(0, 100) }
@@ -240,7 +240,7 @@ const grantAccess = defineAction(app, {
   return ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors, viewers } },
     { op: 'insert', collection: 'keyGrants', data: { vault: vault.id, recipient: input.recipient, sender: ctx.user.id, wrappedKey: input.wrappedKey, keyVersion: vault.keyVersion } },
-  ] })
+  ] }) as Promise<Responses['grantAccess']>
 })
 const revokeAccess = defineAction(app, {
   description: 'Owner only: revoke a member immediately and freeze writes until all remaining keys and items are rotated. Refused while the vault is frozen by an earlier revocation, until its rotation finishes.', effect: 'write',
@@ -255,7 +255,7 @@ const revokeAccess = defineAction(app, {
   return ctx.db.atomic({ operations: [
     ...grants.map((grant): Operation => ({ op: 'delete', collection: 'keyGrants', id: grant.id, expectedVersion: grant.version })),
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors: vault.editors?.filter((p) => p !== input.recipient) ?? [], viewers: vault.viewers?.filter((p) => p !== input.recipient) ?? [], rotationRequired: true } },
-  ] })
+  ] }) as Promise<Responses['revokeAccess']>
 })
 const changeRole = defineAction(app, {
   description: 'Owner only: make a member of a shared vault an editor or a viewer. Both roles already hold the vault key, so no key changes. Refused while the vault is frozen by a revocation.', effect: 'write',
@@ -270,7 +270,7 @@ const changeRole = defineAction(app, {
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors, viewers } },
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as [Changed] }
 })
 const startRotation = defineAction(app, {
   description: 'Owner only, after a revocation: begin a key rotation by granting the next vault key to exactly the remaining members. Items are then re-encrypted in batches with rotateItems and the rotation completes with finishRotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -287,7 +287,7 @@ const startRotation = defineAction(app, {
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { pendingKeyVersion: input.keyVersion } },
     ...members.map((recipient): Operation => ({ op: 'insert', collection: 'keyGrants', data: { vault: vault.id, recipient, sender: ctx.user.id, wrappedKey: grants.get(recipient)!, keyVersion: input.keyVersion } })),
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as Batch['results'] }
 })
 const rotateItems = defineAction(app, {
   description: 'Owner only, during a key rotation: replace up to 90 items still on the old key with payloads encrypted under the pending key. Requires an unlocked local client; assistants must never invent encrypted inputs.', effect: 'write',
@@ -296,14 +296,14 @@ const rotateItems = defineAction(app, {
   const vault = await vaultFor(ctx, input.vault)
   owner(ctx, vault)
   if (!vault.pendingKeyVersion || input.keyVersion !== vault.pendingKeyVersion) conflict()
-  const rows = batch(input.items, ['id', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid() })
+  const rows = batch<RotateRow>(input.items, ['id', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid() })
   const records = await Promise.all(rows.map((row) => ctx.db.collection('items').get(row.id as string)))
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
     ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, keyVersion: input.keyVersion } })),
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as Batch['results'] }
 })
 const finishRotation = defineAction(app, {
   description: 'Owner only: complete a key rotation once every item uses the pending key. Switches the vault to the new key, re-enables writes and deletes old key grants. Requires an unlocked local client; assistants must never invent encrypted inputs.', effect: 'write',
@@ -339,7 +339,7 @@ const relabelVault = defineAction(app, {
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { encryptedName: input.encryptedName } },
   ] })
-  return { results: slim(results as Row[]) }
+  return { results: slim(results as Row[]) as [Changed] }
 })
 const abortRotation = defineAction(app, {
   description: 'Owner only: cancel a key rotation before any item was re-encrypted, e.g. after a fingerprint mistake. Writes stay frozen until a new rotation completes.', effect: 'write',

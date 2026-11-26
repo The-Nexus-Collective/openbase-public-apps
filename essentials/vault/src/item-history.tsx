@@ -7,10 +7,12 @@ import { currentSession } from './session-state'
 import { oldPasswords, readVersions, restoredVersion, type SavedVersion, type Slot, type VersionRow } from './recover'
 import type { Contents } from './item'
 import type { T } from './i18n'
+import { vaultActions } from './vault-api'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Item = RecordOf<typeof app.collections.items>
 const api = createClient(app)
+const vaultAction = vaultActions(api)
 const HIDDEN = '••••••••'
 
 function Value({ label, value, concealed, t, touch }: { label: string; value: string; concealed?: boolean; t: T; touch: () => void }) {
@@ -50,7 +52,7 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
     setRead(null); setOpen(null); setError('')
     if (!vault || !item) { setDone(false); return }
     let current = true
-    void api.action<{ versions: SavedVersion[] }>('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
       const session = currentSession()
       if (!current || !session) return
       setSaved(versions)
@@ -65,7 +67,7 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
     setBusy(true); setError(''); touch()
     try {
       const payload = restoredVersion(session.vault(vault.keyId, from.keyVersion), session.vault(vault.keyId, vault.keyVersion), vault, item, from)
-      const { results: [updated, record] } = await api.action<{ results: [Vault, Item] }>('saveItem', { vault: vault.id, expectedVersion: vault.version, keyId: item.keyId, keyVersion: vault.keyVersion, payload, item: item.id, expectedItemVersion: item.version })
+      const { results: [updated, record] } = await vaultAction('saveItem', { vault: vault.id, expectedVersion: vault.version, keyId: item.keyId, keyVersion: vault.keyVersion, payload, item: item.id, expectedItemVersion: item.version })
       setDone(true)
       onRestored(updated, record)
     } catch (e) { setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { setBusy(false) }
@@ -114,7 +116,7 @@ export function PasswordHistory({ vault, item, slot, label, onClose, touch, t, l
     setEntries(null); setShown(new Set()); setError('')
     if (!vault || !item || !slot) return
     let current = true
-    void api.action<{ versions: SavedVersion[] }>('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
       const session = currentSession()
       if (!current || !session) return
       const { rows } = readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions)
