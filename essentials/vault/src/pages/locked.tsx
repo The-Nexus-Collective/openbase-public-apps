@@ -9,7 +9,8 @@ import { installSession, lockReason, lockSession, sessionGeneration } from '../s
 import { MIN_MASTER_PASSWORD, STRENGTH_TEXT, masterStrength } from '../strength'
 import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
-import { applyPreferences, idleMinutes, idleText, type SavedPreferences } from '../preferences'
+import { applyPreferences, idleMinutes, idleText, savedPreferences, type SavedPreferences } from '../preferences'
+import { readOpened, startOpened } from '../recent'
 
 const api = createClient(app)
 const LOCKED_ITSELF = { idle: 'lockedIdle', away: 'lockedAway' } as const
@@ -43,6 +44,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     const entered = new TextEncoder().encode(password)
     setPassword(''); setConfirmation('')
     let identity: Identity | undefined
+    const fresh = api.action<SavedPreferences | null>('getPreferences', {}).then((found) => ({ found }), () => null)
     try {
       if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new Error(t('clientOutdated'))
       if (profile.data && profile.data.personId !== shell.user.id) throw new Error(t('otherAccount'))
@@ -53,9 +55,13 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
         if (!alive()) return
         await api.action('setupProfile', { ...created.profile, personId: undefined, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
       }
+      const latest = await fresh
       if (!alive()) return
+      let opened: string[] | null = null
+      if (latest) { try { opened = readOpened(identity, latest.found?.recent) } catch { opened = [] } }
       const next = new VaultSession(identity, idleMinutes() * 60_000, undefined, () => lockSession('idle'))
       identity = undefined
+      startOpened(opened, (recent) => api.action('savePreferences', { ...savedPreferences(), recent }))
       installSession(next)
     } catch (e) {
       if (!alive()) return

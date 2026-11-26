@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { EMPTY, type Contents } from '../../src/item'
 import { found } from '../../src/search'
-import { DEFAULT_SORT, NO_FILTER, facets, monogram, shownRows, sortRows, tagList, within, type Listable, type SortBy } from '../../src/listing'
+import { DEFAULT_SORT, NO_FILTER, RECENT_ROWS, facets, monogram, recentRows, shownRows, sortRows, tagList, within, type Listable, type SortBy } from '../../src/listing'
 import { applyPreferences, DEFAULT_IDLE, idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../../src/preferences'
 import { sorted, sortMenu } from '../../src/item-filters'
 import { textFor } from '../../src/i18n'
@@ -87,10 +87,28 @@ it.each([
 it('offers the sort fields and order of Vault for Mac with the current ones ticked, and changes only what was picked', () => {
   const menu = sortMenu({ by: 'created', ascending: false }, t)
   expect(menu.map((group) => 'items' in group && group.items?.map((entry) => 'id' in entry && [entry.id, entry.label, !!entry.checked]))).toEqual([
-    [['by:title', 'Title', false], ['by:modified', 'Date modified', false], ['by:created', 'Date created', true]],
+    [['by:title', 'Title', false], ['by:modified', 'Date modified', false], ['by:created', 'Date created', true], ['by:recent', 'Recently opened', false]],
     [['asc', 'Ascending', false], ['desc', 'Descending', true]],
   ])
   expect(sorted(DEFAULT_SORT, 'by:modified')).toEqual({ by: 'modified', ascending: true })
   expect(sorted(DEFAULT_SORT, 'desc')).toEqual({ by: 'title', ascending: false })
   expect(sorted(DEFAULT_SORT, 'by:size')).toEqual(DEFAULT_SORT)
+  expect(sorted(DEFAULT_SORT, 'by:recent')).toEqual({ by: 'recent', ascending: false })
+  expect(sorted({ by: 'recent', ascending: true }, 'by:recent')).toEqual({ by: 'recent', ascending: true })
+})
+
+it('sorts by recent use as Vault for Mac does: newest first by default, items never opened last by title', () => {
+  const rows = [item('a', { title: 'Alpha' }), item('b', { title: 'Bravo' }), item('c', { title: 'Charlie' }), item('d', { title: 'Delta' })]
+  const opened = ['c', 'a']
+  const by = (ascending: boolean) => titles(sortRows(rows, { by: 'recent', ascending }, 'en', (r) => r.content.title, opened))
+  expect(by(false)).toEqual(['Charlie', 'Alpha', 'Bravo', 'Delta'])
+  expect(by(true)).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta'])
+  expect(titles(shownRows(rows, { ...NO_FILTER, query: 'a' }, { by: 'recent', ascending: false }, 'en', t, () => '', opened))).toEqual(['Charlie', 'Alpha', 'Bravo', 'Delta'])
+})
+
+it('lists up to ten recently opened items, newest first, leaving out archived, damaged and unknown ones', () => {
+  const rows = [item('a', { title: 'Alpha' }), item('b', { title: 'Bravo', archived: true }), { ...item('c', { title: '' }), damaged: true as const }, item('d', { title: 'Delta' })]
+  expect(titles(recentRows(rows, ['gone', 'd', 'b', 'c', 'a']))).toEqual(['Delta', 'Alpha'])
+  const many = Array.from({ length: 12 }, (_, i) => item(`${i}`, { title: `Item ${i}` }))
+  expect(recentRows(many, many.map((row) => row.record.id))).toHaveLength(RECENT_ROWS)
 })

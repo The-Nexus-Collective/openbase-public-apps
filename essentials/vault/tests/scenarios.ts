@@ -5,6 +5,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
 import { readDeleted, readVersions, restoredPayload, restoredVersion } from '../src/recover'
+import { readOpened, sealOpened } from '../src/recent'
 import { testIdentity, testProfile } from './identity'
 
 type Api = ReturnType<typeof createClient<typeof app.collections>>
@@ -456,6 +457,18 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await bob.action('savePreferences', { sortBy: 'title', ascending: true, idleMinutes: 1 })
     expect(await bob.action('getPreferences')).toEqual({ sortBy: 'title', ascending: true, idleMinutes: 1 })
     expect(await alice.action('getPreferences')).toEqual({ sortBy: 'created', ascending: false, idleMinutes: 240 })
+  })
+  it('[S24] the recently opened list is stored only as the person\'s own encrypted envelope', async () => {
+    const sealed = sealOpened(identity, ['item-1', 'item-2'])
+    await expect(alice.action('savePreferences', { sortBy: 'recent', ascending: false, idleMinutes: 5, recent: JSON.stringify(['item-1', 'item-2']) })).rejects.toThrow()
+    await alice.action('savePreferences', { sortBy: 'recent', ascending: false, idleMinutes: 5, recent: sealed })
+    await alice.action('savePreferences', { sortBy: 'title', ascending: true, idleMinutes: 5 })
+    const read = await alice.action<{ recent?: string }>('getPreferences')
+    expect(read).toEqual({ sortBy: 'title', ascending: true, idleMinutes: 5, recent: sealed })
+    expect(readOpened(identity, read.recent)).toEqual(['item-1', 'item-2'])
+    const [record] = await alice.collection('preferences').list()
+    expect(await bob.collection('preferences').get(record!.id)).toBeNull()
+    expect(await admin.collection('preferences').get(record!.id)).toBeNull()
   })
   it('[S15] a person has one personal vault', async () => {
     const extra = await VaultKey.create(crypto.randomUUID()); cleanup.push(extra)

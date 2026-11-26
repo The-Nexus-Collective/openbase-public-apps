@@ -9,6 +9,7 @@ import { currentSession, lockSession, sessionGeneration, rememberVaultName, reme
 import { PERSONAL_NAME, shownName, vaultTitle } from '../navigation'
 import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
 import { idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../preferences'
+import { noteOpened, openedItems, subscribeOpened } from '../recent'
 import { duplicated, transfer, transferMenu, type TargetPage, type TransferKind, type Transferred } from '../transfer'
 import { ItemFilters } from '../item-filters'
 import { nameVaults } from '../naming'
@@ -78,6 +79,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [pending, setPending] = useState<Details | null>(null), [ownerFingerprint, setOwnerFingerprint] = useState('')
   const [verified, setVerified] = useState(false)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
+  const recent = useSyncExternalStore(subscribeOpened, openedItems)
   const trusted = useRef(trustedKeys()), serial = useRef(0), recipientRequest = useRef(0)
   const [filter, setFilter] = useState<Filter>(NO_FILTER), [sort, setSort] = useState(savedSort), [deletingPasskey, setDeletingPasskey] = useState(false), [choosing, setChoosing] = useState(false)
   const [idle, setIdle] = useState(idleMinutes), [notice, setNotice] = useState<Transferred | null>(null), [moving, setMoving] = useState<{ row: Row; to: string } | null>(null)
@@ -99,6 +101,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   shownItem.current = editing
   const alive = () => generation === sessionGeneration()
   const touch = () => { if (session && !session.locked) session.touch() }
+  const seen = (id: string) => { if (session && !session.locked) noteOpened(session.identity(), id) }
   async function run(task: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError(''); setNotice(null); touch()
@@ -205,7 +208,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const row = rows.get(itemId)
     if (!row || row.damaged) return
     routedItem.current = itemId
-    touch(); setDraft(typed({ ...row.content })); setEditing(row.record); setEditMode(false); setRevealed(new Set())
+    touch(); seen(itemId); setDraft(typed({ ...row.content })); setEditing(row.record); setEditMode(false); setRevealed(new Set())
   }, [itemId, details, rows])
 
   const named = useRef(new Set<string>())
@@ -253,7 +256,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const canDelete = canEdit || isOwner
   const present = facets(rows.values(), filter.archive, locale)
   const shownFilter = within(filter, present)
-  const filtered = shownRows(rows.values(), shownFilter, sort, locale, t, () => (v ? vaultTitle(v, labels, directory.name, t) : ''))
+  const filtered = shownRows(rows.values(), shownFilter, sort, locale, t, () => (v ? vaultTitle(v, labels, directory.name, t) : ''), recent)
   async function persist(old: Item | null, content: Contents): Promise<Item | null> {
     if (!session || !v || !canEdit) return null
     const keyId = old?.keyId ?? crypto.randomUUID()
@@ -426,7 +429,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void api.action('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
-  const openItem = (record: Item, content: Contents) => { touch(); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
+  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
   const newItem = (type: string) => { touch(); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
   const closeItem = () => { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
   const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) { setEditing(row.record); setDraft(typed({ ...row.content })); setEditMode(false) } else closeItem() }

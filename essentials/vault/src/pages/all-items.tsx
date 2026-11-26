@@ -6,12 +6,13 @@ import app from '../../openbase.app'
 import type { LockedProfile } from '../crypto/vault'
 import { sessionGeneration, subscribeSession, vaultLabels } from '../session-state'
 import { vaultTitle } from '../navigation'
-import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
+import { NO_FILTER, facets, monogram, recentRows, shownRows, within, type Filter } from '../listing'
 import { keepSort, savedPreferences, savedSort } from '../preferences'
+import { openedItems, subscribeOpened } from '../recent'
 import { ItemFilters } from '../item-filters'
 import { itemSubtitle } from '../screen'
 import { categoryOf, typeIcon } from '../item-types'
-import { useAllRows, type Vault } from '../all-rows'
+import { useAllRows, type Row, type Vault } from '../all-rows'
 import { encrypt } from '../sealing'
 import { retag, type RetagResult, type TagChange } from '../retag'
 import { Locked } from './locked'
@@ -34,6 +35,7 @@ function AllItemsScreen({ generation }: { generation: number }) {
   const { session, vaults, rows, unchecked, error } = useAllRows(generation, t)
   const directory = usePeople(app)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
+  const opened = useSyncExternalStore(subscribeOpened, openedItems)
   const [filter, setFilter] = useState<Filter>(NO_FILTER), [sort, setSort] = useState(savedSort), [shown, setShown] = useState(PAGE)
   const touch = () => { if (session && !session.locked) session.touch() }
   const [asking, setAsking] = useState<'rename' | 'delete' | null>(null), [newName, setNewName] = useState('')
@@ -56,8 +58,16 @@ function AllItemsScreen({ generation }: { generation: number }) {
   const present = facets(rows ?? [], filter.archive, locale)
   const shownFilter = within(filter, present)
   const name = (v: Vault) => vaultTitle(v, labels, directory.name, t)
-  const filtered = shownRows(rows ?? [], shownFilter, sort, locale, t, (row) => name(row.vault))
+  const filtered = shownRows(rows ?? [], shownFilter, sort, locale, t, (row) => name(row.vault), opened)
   const narrowed = shownFilter.query || shownFilter.category || shownFilter.tag || shownFilter.passkeys
+  const recent = narrowed || shownFilter.favorites || shownFilter.archive ? [] : recentRows(rows ?? [], opened)
+  const listed = ({ vault, record, content, damaged }: Row) => damaged
+    ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={t('undecryptable')} meta={name(vault)} onPress={() => { touch(); navigate(`/vaults/${vault.id}`) }} />
+    : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })}
+      marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined}
+      title={content.title} subtitle={itemSubtitle(content, t)} meta={[content.passkey ? t('passkey') : '', name(vault)].filter(Boolean).join(' · ')}
+      menu={content.username ? [{ id: 'user', label: t('copyUsername'), icon: 'copy', copy: content.username }] : undefined} quickActions={content.username ? ['user'] : undefined} onMenuSelect={touch}
+      onPress={() => { touch(); navigate(`/vaults/${vault.id}/items/${record.id}`) }} />
   return <Page title={t('allItems')} icon="grid">
     {(error || vaults.error) && <Banner tone="danger">{error || vaults.error?.message}</Banner>}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerForAll', { vault: name(v) })}</Banner>)}
@@ -70,13 +80,8 @@ function AllItemsScreen({ generation }: { generation: number }) {
       {progress && <Progress label={t('tagChanging', { done: progress[0], total: progress[1] })} value={progress[0]} max={progress[1] || undefined} />}
       {outcome && <Banner tone={outcome.failed ? 'danger' : 'success'}>{outcome.failed ? t('tagFailed', { reason: outcome.failed }) : t('tagChanged', { n: outcome.changed })}</Banner>}
       {outcome && outcome.skipped.length > 0 && <Banner tone="warning">{t('tagSkipped', { titles: outcome.skipped.join(', ') })}</Banner>}
-      <List>{filtered.slice(0, shown).map(({ vault, record, content, damaged }) => damaged
-        ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={t('undecryptable')} meta={name(vault)} onPress={() => { touch(); navigate(`/vaults/${vault.id}`) }} />
-        : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })}
-          marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined}
-          title={content.title} subtitle={itemSubtitle(content, t)} meta={[content.passkey ? t('passkey') : '', name(vault)].filter(Boolean).join(' · ')}
-          menu={content.username ? [{ id: 'user', label: t('copyUsername'), icon: 'copy', copy: content.username }] : undefined} quickActions={content.username ? ['user'] : undefined} onMenuSelect={touch}
-          onPress={() => { touch(); navigate(`/vaults/${vault.id}/items/${record.id}`) }} />)}</List>
+      {recent.length > 0 && <Section title={t('recentlyOpened')}><List>{recent.map(listed)}</List></Section>}
+      <List>{filtered.slice(0, shown).map(listed)}</List>
       {filtered.length > shown && <Button onPress={() => { touch(); setShown(shown + PAGE) }}>{t('showMore', { n: filtered.length - shown })}</Button>}
       {!filtered.length && (!rows.length
         ? <EmptyState icon="document" title={t('noItems')} />

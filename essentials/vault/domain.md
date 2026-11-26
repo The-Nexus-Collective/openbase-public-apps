@@ -1,6 +1,6 @@
 # Domain
 
-Design version 17, status: confirmed.
+Design version 18, status: confirmed.
 
 Client-encrypted personal and shared team vaults for logins, secure notes and other typed items such as cards, servers and Wi-Fi. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local OpenBase.one extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
 
@@ -24,7 +24,7 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
   - Enforced by: createVault, grantAccess, relabelVault, vaults.unique(personalOwner)
 - **R9** A deleted item stays restorable by the vault's owner and editors: restoring encrypts it again locally for its next revision, checks revisions like any write and is refused while a revocation has frozen the vault. Items deleted, and versions saved, before a key rotation stay under the retired key, whose grants the rotation deleted; they are not offered and cannot be restored. Every member of a vault reads its items' earlier encrypted versions with time and author; restoring a version saves it as a new revision. Deleted items are kept; there is no permanent deletion.
   - Enforced by: listDeletedItems, restoreItem, itemHistory, saveItem
-- **R10** Each person keeps one Vault preferences record: the list sort and the idle lock time, so both survive a reload and follow them to other browsers. Only that person reads or changes it; it holds no secret and is not encrypted. Only the offered lock times are accepted.
+- **R10** Each person keeps one Vault preferences record: the list sort, the idle lock time and the items they opened most recently, so all three survive a reload and follow them to other browsers. Only that person reads or changes it. The sort and lock time hold no secret and are not encrypted; the recently opened list holds only item record IDs, at most 100, sealed in the browser under a key derived from the person’s private key, so the server and admins cannot see which items they open. Only the offered lock times and an encrypted envelope for the list are accepted.
   - Enforced by: preferences.access, preferences.unique, getPreferences, savePreferences
 
 ## Further decisions
@@ -206,3 +206,10 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The editor re-encrypts several items in one batch, and anyone sends a stale, foreign, oversize, duplicate, plaintext or viewer batch
 - Then The good batch commits atomically, advances the vault revision once and each item's revision by one; every refused batch changes nothing
 - Covers: updateItems, listItems
+
+### S24 (R10) - refused
+
+- Given Alice saved her sort with an encrypted list of the items she opened recently
+- When She sends the list as plain text, Bob or a workspace admin reads her record, or she later saves only her sort
+- Then The plain-text list is refused and the record is inaccessible to them; a save without a list keeps the encrypted one, and she reads back exactly the envelope she saved
+- Covers: getPreferences, savePreferences

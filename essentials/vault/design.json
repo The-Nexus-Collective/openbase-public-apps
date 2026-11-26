@@ -258,7 +258,8 @@
           "values": [
             "title",
             "modified",
-            "created"
+            "created",
+            "recent"
           ],
           "required": true
         },
@@ -272,6 +273,10 @@
           "integer": true,
           "min": 1,
           "max": 240
+        },
+        "recent": {
+          "type": "string",
+          "maxLength": 10000
         }
       },
       "access": {
@@ -354,11 +359,11 @@
     },
     "getPreferences": {
       "effect": "read",
-      "description": "Read only the caller’s own list sort and idle lock time."
+      "description": "Read only the caller’s own list sort, idle lock time and encrypted list of recently opened items."
     },
     "savePreferences": {
       "effect": "write",
-      "description": "Keep the caller’s own list sort and an offered idle lock time (1, 5, 10 or 30 minutes, 1 or 4 hours) in their one preferences record."
+      "description": "Keep the caller’s own list sort, an offered idle lock time (1, 5, 10 or 30 minutes, 1 or 4 hours) and, when sent, their list of recently opened items as an encrypted envelope in their one preferences record."
     },
     "importItems": {
       "effect": "write",
@@ -505,7 +510,7 @@
     },
     {
       "id": "R10",
-      "text": "Each person keeps one Vault preferences record: the list sort and the idle lock time, so both survive a reload and follow them to other browsers. Only that person reads or changes it; it holds no secret and is not encrypted. Only the offered lock times are accepted.",
+      "text": "Each person keeps one Vault preferences record: the list sort, the idle lock time and the items they opened most recently, so all three survive a reload and follow them to other browsers. Only that person reads or changes it. The sort and lock time hold no secret and are not encrypted; the recently opened list holds only item record IDs, at most 100, sealed in the browser under a key derived from the person’s private key, so the server and admins cannot see which items they open. Only the offered lock times and an encrypted envelope for the list are accepted.",
       "enforcedBy": [
         "preferences.access",
         "preferences.unique",
@@ -819,6 +824,18 @@
       "given": "An editor and a viewer of a shared vault that holds items",
       "when": "The editor re-encrypts several items in one batch, and anyone sends a stale, foreign, oversize, duplicate, plaintext or viewer batch",
       "then": "The good batch commits atomically, advances the vault revision once and each item's revision by one; every refused batch changes nothing"
+    },
+    {
+      "id": "S24",
+      "rule": "R10",
+      "expect": "refused",
+      "covers": [
+        "getPreferences",
+        "savePreferences"
+      ],
+      "given": "Alice saved her sort with an encrypted list of the items she opened recently",
+      "when": "She sends the list as plain text, Bob or a workspace admin reads her record, or she later saves only her sort",
+      "then": "The plain-text list is refused and the record is inaccessible to them; a save without a list keeps the encrypted one, and she reads back exactly the envelope she saved"
     }
   ],
   "answers": {

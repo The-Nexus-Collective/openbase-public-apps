@@ -11,7 +11,7 @@ export function keepSort(next: ItemSort): void { sort = next }
 export const idleMinutes = (): number => idle
 export function keepIdle(minutes: number): void { if (IDLE_OPTIONS.includes(minutes)) idle = minutes }
 
-export type SavedPreferences = { sortBy: SortBy; ascending: boolean; idleMinutes: number }
+export type SavedPreferences = { sortBy: SortBy; ascending: boolean; idleMinutes: number; recent?: string | null }
 export const savedPreferences = (): SavedPreferences => ({ sortBy: sort.by, ascending: sort.ascending, idleMinutes: idle })
 export function applyPreferences(saved: SavedPreferences | null | undefined): void {
   if (!saved) return

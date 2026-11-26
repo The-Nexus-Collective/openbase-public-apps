@@ -92,6 +92,9 @@ function grantContext(c: GrantContext, sender: string, recipient: string): strin
 function profileContext(p: Pick<LockedProfile, 'personId' | 'publicKey'>): string {
   return JSON.stringify([PROFILE_FORMAT, id(p.personId), p.publicKey])
 }
+function ownContext(p: Pick<Identity, 'personId' | 'publicKey'>, purpose: string): string {
+  return JSON.stringify(['vault-own-v1', id(p.personId), p.publicKey, id(purpose)])
+}
 function seal(plain: Uint8Array, key: Uint8Array, context: string): Ciphertext {
   const nonce = randomBytes(NONCE_BYTES)
   const encrypted = xchacha20poly1305(key, nonce, utf8(context)).encrypt(plain)
@@ -166,6 +169,18 @@ export class Identity {
     return identity
   }
   exportSecret(): Uint8Array { return this.#key().slice() }
+  sealOwn(plaintext: Uint8Array, purpose: string): Ciphertext {
+    if (!(plaintext instanceof Uint8Array) || plaintext.length > MAX_ITEM_BYTES) throw new VaultCryptoError('Item is too large')
+    const key = this.#ownKey(purpose)
+    try { return seal(plaintext, key, ownContext(this, purpose)) } finally { wipe(key) }
+  }
+  openOwn(envelope: Ciphertext, purpose: string): Uint8Array {
+    const key = this.#ownKey(purpose)
+    try { return open(envelope, key, ownContext(this, purpose), MAX_ITEM_BYTES) } finally { wipe(key) }
+  }
+  #ownKey(purpose: string): Uint8Array {
+    return blake2b(utf8(`vault-own-key-v1\u0000${id(purpose)}`), { key: this.#key(), dkLen: KEY_BYTES })
+  }
   #key(): Uint8Array {
     if (!this.#secret) throw new VaultCryptoError('Vault is locked')
     return this.#secret

@@ -3,7 +3,7 @@ import { typeIcon, typeName, type Category } from './item-types'
 import { SORT_BY, type Filter, type ItemSort, type SortBy, type TagCount } from './listing'
 import type { Key, T } from './i18n'
 
-const SORT_TEXT: Record<SortBy, Key> = { title: 'sortTitle', modified: 'sortModified', created: 'sortCreated' }
+const SORT_TEXT: Record<SortBy, Key> = { title: 'sortTitle', modified: 'sortModified', created: 'sortCreated', recent: 'recentlyOpened' }
 
 export function sortMenu(sort: ItemSort, t: T): MenuEntry[] {
   return [
@@ -15,7 +15,8 @@ export function sortMenu(sort: ItemSort, t: T): MenuEntry[] {
 export function sorted(sort: ItemSort, id: string): ItemSort {
   if (id === 'asc' || id === 'desc') return { ...sort, ascending: id === 'asc' }
   const by = id.slice(3) as SortBy
-  return id.startsWith('by:') && SORT_BY.includes(by) ? { ...sort, by } : sort
+  if (!id.startsWith('by:') || !SORT_BY.includes(by)) return sort
+  return { by, ascending: by === 'recent' && sort.by !== 'recent' ? false : sort.ascending }
 }
 
 const depth = (name: string) => name.split('/').length - 1

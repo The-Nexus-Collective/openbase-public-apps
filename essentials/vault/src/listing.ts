@@ -3,9 +3,10 @@ import type { T } from './i18n'
 import { categories, categoryOf, type Category } from './item-types'
 import { isEmptyQuery, localKeywords, matchesQuery, parseQuery, tagTree, titledBy, under, type TagNode } from './search'
 
-export type SortBy = 'title' | 'modified' | 'created'
+export type SortBy = 'title' | 'modified' | 'created' | 'recent'
 export type ItemSort = { by: SortBy; ascending: boolean }
-export const SORT_BY: SortBy[] = ['title', 'modified', 'created']
+export const SORT_BY: SortBy[] = ['title', 'modified', 'created', 'recent']
+export const RECENT_ROWS = 10
 export const DEFAULT_SORT: ItemSort = { by: 'title', ascending: true }
 
 export type Filter = { query: string; category: string; tag: string; favorites: boolean; passkeys: boolean; archive: boolean }
@@ -35,28 +36,39 @@ export function within(filter: Filter, { categories: present, tags }: Facets): F
   return { ...filter, category: present.some((c) => c.name === filter.category) ? filter.category : '', tag: tags.find((tag) => lower(tag.name) === lower(filter.tag))?.name ?? '' }
 }
 
-export function sortRows<R extends Listable>(rows: R[], sort: ItemSort, locale: string, title: (row: R) => string): R[] {
+export function sortRows<R extends Listable>(rows: R[], sort: ItemSort, locale: string, title: (row: R) => string, opened: readonly string[] = []): R[] {
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
   const stamp = (row: R) => Date.parse(sort.by === 'created' ? row.record.createdAt : row.record.updatedAt || row.record.createdAt)
+  const ranks = new Map(opened.map((id, i) => [id, i]))
   const direction = sort.ascending ? 1 : -1
+  const recency = (a: R, b: R) => {
+    const x = ranks.get(a.record.id), y = ranks.get(b.record.id)
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1
+    return direction * (y - x)
+  }
   return [...rows].sort((a, b) => {
     const byTitle = collator.compare(title(a), title(b))
-    const first = sort.by === 'title' ? byTitle : stamp(a) - stamp(b)
-    return direction * first || byTitle || (a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0)
+    const first = sort.by === 'recent' ? recency(a, b) : direction * (sort.by === 'title' ? byTitle : stamp(a) - stamp(b))
+    return first || byTitle || (a.record.id < b.record.id ? -1 : a.record.id > b.record.id ? 1 : 0)
   })
 }
 
-export function shownRows<R extends Listable>(rows: Iterable<R>, filter: Filter, sort: ItemSort, locale: string, t: T, vaultName: (row: R) => string = () => ''): R[] {
+export function recentRows<R extends Listable>(rows: Iterable<R>, opened: readonly string[], limit = RECENT_ROWS): R[] {
+  const byId = new Map([...rows].filter((row) => !row.damaged && !row.content.archived).map((row) => [row.record.id, row]))
+  return opened.flatMap((id) => byId.get(id) ?? []).slice(0, limit)
+}
+
+export function shownRows<R extends Listable>(rows: Iterable<R>, filter: Filter, sort: ItemSort, locale: string, t: T, vaultName: (row: R) => string = () => '', opened: readonly string[] = []): R[] {
   const query = parseQuery(filter.query, localKeywords(t))
   const title = (row: R) => row.damaged ? t('damagedItem') : row.content.title
   const kept = [...rows].filter(({ content, damaged }) => !!content.archived === filter.archive
     && (!filter.favorites || content.favorite) && (!filter.passkeys || !!content.passkey)
     && (!filter.category || (!damaged && categoryOf(content) === filter.category))
     && (!filter.tag || (!damaged && hasTag(content, filter.tag))))
-  if (isEmptyQuery(query)) return sortRows(kept, sort, locale, title)
+  if (isEmptyQuery(query)) return sortRows(kept, sort, locale, title, opened)
   const matches = kept.filter((row) => row.damaged ? matchesQuery({ ...row.content, title: title(row) }, vaultName(row), query, t) : matchesQuery(row.content, vaultName(row), query, t))
   const titled = new Set(matches.filter((row) => titledBy(title(row), query)))
-  return [...sortRows([...titled], sort, locale, title), ...sortRows(matches.filter((row) => !titled.has(row)), sort, locale, title)]
+  return [...sortRows([...titled], sort, locale, title, opened), ...sortRows(matches.filter((row) => !titled.has(row)), sort, locale, title, opened)]
 }
 
 export function monogram(title: string, locale: string): string {

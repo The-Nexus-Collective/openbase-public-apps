@@ -84,9 +84,10 @@ export const preferences = defineCollection({
   writes: 'actions',
   fields: {
     person: f.person({"required": true}),
-    sortBy: f.enum(["title", "modified", "created"] as const, {"required": true}),
+    sortBy: f.enum(["title", "modified", "created", "recent"] as const, {"required": true}),
     ascending: f.boolean({"required": true}),
     idleMinutes: f.number({"required": true, "integer": true, "min": 1, "max": 240}),
+    recent: f.string({"maxLength": 10000}),
   },
 })
 

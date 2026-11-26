@@ -1,6 +1,7 @@
 import type { ShellContext } from '@openbase/app-sdk/ui'
 import { VaultSession } from './crypto/session'
 import type { VaultLabel } from './sealing'
+import { forgetOpened } from './recent'
 let session: VaultSession | null = null
 let generation = 0
 let locking = false
@@ -23,6 +24,7 @@ export function lockSession(why?: LockReason): void {
   if (old) reason = typeof why === 'string' ? why : null
   session = null
   old?.lock()
+  forgetOpened()
   labels = {}
   trusted = new Map()
   locking = false

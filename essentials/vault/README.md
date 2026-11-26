@@ -51,7 +51,9 @@ gateway in PostgreSQL.
   key. Copied old secrets cannot be recalled.
 - Keys live in memory, expire after five minutes without interaction (1 minute
   to 4 hours, chosen under More and kept with the sort in the person's own
-  preferences record, which holds no secret), and are
+  preferences record, which holds no secret; the recently opened list in the
+  same record is sealed under a key derived from the person's private key),
+  and are
   discarded on background/logout/user change. JavaScript string copies and OS
   clipboard contents cannot be reliably erased by the app.
 - No item limit per vault (imports and rotations run in batches of 90),

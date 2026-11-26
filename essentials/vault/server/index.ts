@@ -76,16 +76,16 @@ const getProfile = defineAction(app, { description: 'Read your encrypted profile
   const key = await enrolled(ctx, ctx.user.id)
   return { format: PROFILE_FORMAT, personId: ctx.user.id, publicKey: key.publicKey, salt: profile.salt, encryptedPrivateKey: JSON.parse(profile.encryptedPrivateKey) }
 })
-const getPreferences = defineAction(app, { description: 'Read your own Vault list sort and the time after which Vault locks itself.', effect: 'read', input: {} }, async (_input, ctx) => {
+const getPreferences = defineAction(app, { description: 'Read your own Vault list sort, the time after which Vault locks itself, and your encrypted list of recently opened items.', effect: 'read', input: {} }, async (_input, ctx) => {
   const saved = (await ctx.db.collection('preferences').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
-  return saved ? { sortBy: saved.sortBy, ascending: saved.ascending, idleMinutes: saved.idleMinutes } : null
+  return saved ? { sortBy: saved.sortBy, ascending: saved.ascending, idleMinutes: saved.idleMinutes, ...(saved.recent ? { recent: saved.recent } : {}) } : null
 })
 const savePreferences = defineAction(app, {
-  description: 'Keep your own Vault list sort and the time after which Vault locks itself, for your next visit.', effect: 'write',
-  input: { sortBy: f.enum(['title', 'modified', 'created'] as const, { required: true }), ascending: f.boolean({ required: true }), idleMinutes: f.number({ required: true, integer: true, min: 1, max: 240 }) },
+  description: 'Keep your own Vault list sort, the time after which Vault locks itself and, when given, your list of recently opened items encrypted in the Vault screen, for your next visit.', effect: 'write',
+  input: { sortBy: f.enum(['title', 'modified', 'created', 'recent'] as const, { required: true }), ascending: f.boolean({ required: true }), idleMinutes: f.number({ required: true, integer: true, min: 1, max: 240 }), recent: f.string({ maxLength: 10000 }) },
 }, async (input, ctx) => {
   if (!IDLE_OPTIONS.includes(input.idleMinutes)) invalid('Choose one of the offered lock times')
-  const data = { sortBy: input.sortBy, ascending: input.ascending, idleMinutes: input.idleMinutes }
+  const data = { sortBy: input.sortBy, ascending: input.ascending, idleMinutes: input.idleMinutes, ...(typeof input.recent === 'string' ? { recent: encrypted(input.recent, 'item') } : {}) }
   const saved = (await ctx.db.collection('preferences').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
   if (saved) await ctx.db.collection('preferences').update(saved.id, data, { expectedVersion: saved.version })
   else await ctx.db.collection('preferences').insert({ person: ctx.user.id, ...data })
