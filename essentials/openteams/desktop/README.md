@@ -200,5 +200,7 @@ on). `../ios/build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_T
 the bundle identifier in the Apple developer account, and the team needs at least one registered
 device: Xcode signs the archive for development first and only signs for the App Store when it
 exports it, and a development profile needs a device (the workflow's `device` input registers
-one by its UDID). OpenBase.one sends pushes with the APNs key
+one by its UDID). Both signings use the fixed Apple Development and Apple Distribution certificates
+in the workflow's `OPENBASE_IOS_CERT_P12`, so a fresh runner never makes a certificate of its own
+(the team would soon reach Apple's limit). OpenBase.one sends pushes with the APNs key
 in `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`.
