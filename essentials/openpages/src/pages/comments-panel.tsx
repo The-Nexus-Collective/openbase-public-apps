@@ -4,6 +4,7 @@ import { Banner, Button, Conversation, EmptyState, SegmentedControl, Select, Sta
 import app from '../../openbase.app'
 import type { CommentsResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
+import { useCommentMentions } from './comment-mentions'
 
 type Comment = CommentsResult['comments'][number]
 export type Anchor = { block: string; quote: string; at: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null }
@@ -40,8 +41,10 @@ export function CommentsPanel(props: {
   thread: string | null
   onThread: (id: string | null) => void
   onShow: (block: string) => void
+  pages?: { id: string; title: string }[]
 }) {
   const { t, comments, active, run, refresh } = props
+  const mentionable = useCommentMentions(props.pages ?? [])
   const [tab, setTab] = useState<'open' | 'resolved'>('open')
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [from, setFrom] = useState(ANYONE)
@@ -127,6 +130,7 @@ export function CommentsPanel(props: {
     label: t.comments,
     height: HEIGHT,
     mentions: true,
+    ...mentionable,
     collection: 'commentFiles',
     field: 'file',
     reactions: active && props.commenting,

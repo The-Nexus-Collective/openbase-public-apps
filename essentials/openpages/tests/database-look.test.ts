@@ -4,7 +4,7 @@ import { chartOf } from '../server/chart'
 import { cleanColors, colorsOf, colorsWithout, scopeOf, type ViewRow } from '../server/database'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block } from '../shared/blocks/types'
-import { arranged } from '../src/pages/page-layout'
+import { arranged, iconOf, opened } from '../src/pages/page-layout'
 import { movedRule } from '../src/pages/view-colors'
 import { tintOf } from '../src/pages/view-display'
 
@@ -65,17 +65,32 @@ describe('page layout of the rows of a database', () => {
   const all = [size, stage, due, button]
 
   it('puts the chosen properties at the top in their order, leaves the hidden ones out and the rest in the panel', () => {
-    const placed = arranged(all, { top: ['d', 'n'], hidden: ['s'], hideEmpty: false, collapsed: true }, { n: 2 })
+    const placed = arranged(all, { top: ['d', 'n'], hidden: ['s'], hideEmpty: false, collapsed: true, whenEmpty: [], icons: true }, { n: 2 })
     expect(placed.top.map((p) => p.id)).toEqual(['d', 'n'])
     expect(placed.panel.map((p) => p.id)).toEqual(['b'])
     expect(placed.empty).toEqual([])
   })
 
   it('sets empty properties apart when they are hidden, and shows everything without a layout', () => {
-    const placed = arranged(all, { top: [], hidden: [], hideEmpty: true, collapsed: false }, { n: 0, s: null, d: null })
+    const placed = arranged(all, { top: [], hidden: [], hideEmpty: true, collapsed: false, whenEmpty: [], icons: true }, { n: 0, s: null, d: null })
     expect(placed.panel.map((p) => p.id)).toEqual(['n', 'b'])
     expect(placed.empty.map((p) => p.id)).toEqual(['s', 'd'])
     expect(arranged(all, null, {}).panel).toHaveLength(4)
+  })
+
+  it('hides only the properties chosen to hide while empty, and shows them once they have a value', () => {
+    const layout = { top: [], hidden: [], hideEmpty: false, collapsed: false, whenEmpty: ['s', 'd'], icons: true }
+    expect(arranged(all, layout, { s: null, d: null }).empty.map((p) => p.id)).toEqual(['s', 'd'])
+    expect(arranged(all, layout, { s: 'todo', d: null }).panel.map((p) => p.id)).toEqual(['n', 's', 'b'])
+  })
+
+  it('opens an older layout that hid every empty property as each of them hidden when empty', () => {
+    expect(opened({ top: ['n'], hidden: ['b'], hideEmpty: true, collapsed: false, whenEmpty: [], icons: true }, all)).toMatchObject({ hideEmpty: false, whenEmpty: ['s', 'd'] })
+  })
+
+  it('shows the icon of each property type unless the layout turns icons off', () => {
+    expect(iconOf(due, null)).toBe('calendar')
+    expect(iconOf(due, { top: [], hidden: [], hideEmpty: false, collapsed: false, whenEmpty: [], icons: false })).toBeUndefined()
   })
 })
 

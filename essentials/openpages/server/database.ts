@@ -106,17 +106,21 @@ export function schemaOf(page: { schema?: unknown } | null | undefined): Databas
     ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
     ...(isLinking<SubItems>(subItems, 'display', SUB_ITEM_DISPLAYS) ? { subItems } : {}),
     ...(isLinking<Dependencies>(dependencies, 'shift', DEPENDENCY_SHIFTS) ? { dependencies } : {}),
-    ...(isPageLayout(raw?.pageLayout) ? { pageLayout: raw.pageLayout } : {}),
+    ...(isPageLayout(raw?.pageLayout) ? { pageLayout: { ...raw.pageLayout, whenEmpty: isIds(raw.pageLayout.whenEmpty) ? raw.pageLayout.whenEmpty : [], icons: raw.pageLayout.icons !== false } } : {}),
   }
 }
 
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 const isPageLayout = (v: unknown): v is PageLayout => !!v && typeof v === 'object' && isIds((v as PageLayout).top) && isIds((v as PageLayout).hidden) && typeof (v as PageLayout).hideEmpty === 'boolean' && typeof (v as PageLayout).collapsed === 'boolean'
-const TOP_MAX = 4
+const TOP_MAX = 15
 
-export async function setPageLayout(ctx: Ctx, input: { database: string; top?: unknown; hidden?: unknown; hideEmpty?: boolean | null; collapsed?: boolean | null }): Promise<PageLayout> {
+export async function setPageLayout(ctx: Ctx, input: { database: string; top?: unknown; hidden?: unknown; whenEmpty?: unknown; hideEmpty?: boolean | null; collapsed?: boolean | null; icons?: boolean | null; reset?: boolean | null }): Promise<PageLayout | null> {
   return withSchema(ctx, input.database, ({ schema }) => {
-    const before = schema.pageLayout ?? { top: [], hidden: [], hideEmpty: false, collapsed: false }
+    if (input.reset) {
+      const { pageLayout: _dropped, ...rest } = schema
+      return { schema: rest, result: null }
+    }
+    const before = schema.pageLayout ?? { top: [], hidden: [], hideEmpty: false, collapsed: false, whenEmpty: [], icons: true }
     const known = (raw: unknown, name: string): string[] => {
       if (!Array.isArray(raw)) throw invalid(`${name} is a list of properties`, [name])
       const ids = [...new Set(raw.filter((x): x is string => typeof x === 'string'))]
@@ -126,10 +130,11 @@ export async function setPageLayout(ctx: Ctx, input: { database: string; top?: u
     }
     const top = input.top !== undefined && input.top !== null ? known(input.top, 'top') : before.top
     const hidden = input.hidden !== undefined && input.hidden !== null ? known(input.hidden, 'hidden') : before.hidden.filter((id) => !top.includes(id))
-    if (top.length > TOP_MAX) throw invalid(`At most ${TOP_MAX} properties sit at the top of a page`, ['top'])
+    const whenEmpty = (input.whenEmpty !== undefined && input.whenEmpty !== null ? known(input.whenEmpty, 'whenEmpty') : before.whenEmpty).filter((id) => !top.includes(id) && !hidden.includes(id))
+    if (top.length > TOP_MAX) throw invalid(`At most ${TOP_MAX} properties are pinned to the heading of a page`, ['top'])
     const both = top.filter((id) => hidden.includes(id))
-    if (both.length) throw invalid('A property is at the top or hidden, not both', both)
-    const layout: PageLayout = { top, hidden, hideEmpty: input.hideEmpty ?? before.hideEmpty, collapsed: input.collapsed ?? before.collapsed }
+    if (both.length) throw invalid('A property is pinned or hidden, not both', both)
+    const layout: PageLayout = { top, hidden, hideEmpty: input.hideEmpty ?? before.hideEmpty, collapsed: input.collapsed ?? before.collapsed, whenEmpty, icons: input.icons ?? before.icons }
     return { schema: { ...schema, pageLayout: layout }, result: layout }
   })
 }

@@ -96,13 +96,23 @@ describe('conditional colour, display options and linked views', () => {
     const note = (await employee.action<Property>('addProperty', { database: db, name: 'Note', type: 'text' })).id
     const row = await employee.action<Made>('addRow', { database: db, title: 'One' })
     const set = await employee.action<{ layout: { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean } }>('setPageLayout', { database: db, top: [size], hidden: [note], hideEmpty: true })
-    expect(set.layout).toEqual({ top: [size], hidden: [note], hideEmpty: true, collapsed: false })
+    expect(set.layout).toEqual({ top: [size], hidden: [note], hideEmpty: true, collapsed: false, whenEmpty: [], icons: true })
     expect((await employee.action<{ row: { layout: unknown } }>('row', { page: row.id })).row.layout).toEqual(set.layout)
     expect((await employee.action<{ pageLayout: unknown }>('queryView', { database: db })).pageLayout).toEqual(set.layout)
     await expect(employee.action('setPageLayout', { database: db, top: [size], hidden: [size] })).rejects.toMatchObject({ status: 422 })
     await expect(employee.action('setPageLayout', { database: db, top: ['nope'] })).rejects.toMatchObject({ status: 422 })
     await employee.action('sharePage', { id: db, viewers: [people.colleague.id] })
     await expect(colleague.action('setPageLayout', { database: db, collapsed: true })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('hides a property while it is empty, turns the property icons off, and goes back to the original layout', async () => {
+    const db = await database('Layout per property')
+    const size = (await employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' })).id
+    const note = (await employee.action<Property>('addProperty', { database: db, name: 'Note', type: 'text' })).id
+    const set = await employee.action<{ layout: unknown }>('setPageLayout', { database: db, top: [size], whenEmpty: [note, size], icons: false })
+    expect(set.layout).toMatchObject({ top: [size], whenEmpty: [note], icons: false, hideEmpty: false })
+    expect(await employee.action('setPageLayout', { database: db, reset: true })).toEqual({ layout: null })
+    expect((await employee.action<{ pageLayout: unknown }>('queryView', { database: db })).pageLayout).toBeNull()
   })
 
   it('gives a linked view block views of its own, apart from the views of the database, and opens a view by its link', async () => {

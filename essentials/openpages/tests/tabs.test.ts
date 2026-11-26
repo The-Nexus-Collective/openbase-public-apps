@@ -62,4 +62,11 @@ describe('tabs block', () => {
     expect(markdown).toBe('### Tab 1\n\nRent the hall\n\n### Music\n\nBook the band')
     expect(htmlOf('Party', markdown)).toContain('<h3>Music</h3>')
   })
+
+  it('writes a tab without a title as its blocks alone, with no made-up heading', () => {
+    const para = (id: string, text: string) => ({ id, type: 'paragraph', props: {}, content: [{ type: 'text' as const, text, styles: {} }], children: [] })
+    const tab = (id: string, title: string, children: Block[]) => ({ id, type: 'tab', props: { title }, content: undefined, children })
+    const blocks = [{ id: 's', type: 'tabs', props: {}, content: undefined, children: [tab('t1', '', [para('p1', 'Rent the hall')]), tab('t2', 'Music', []), tab('t3', '', [])] }] as unknown as Block[]
+    expect(toMarkdown(blocks)).toBe('Rent the hall\n\n### Music')
+  })
 })

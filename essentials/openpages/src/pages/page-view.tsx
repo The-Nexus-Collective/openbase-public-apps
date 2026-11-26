@@ -10,6 +10,7 @@ import {
   Canvas,
   CanvasView,
   Checkbox,
+  Command,
   Conversation,
   Dialog,
   Disclosure,
@@ -58,6 +59,7 @@ import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
+import { useCommentMentions } from './comment-mentions'
 import { UpdatesPanel } from './updates-panel'
 import { VersionHistory } from './version-history'
 import type { WikiState } from '../../server/wikis'
@@ -230,6 +232,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [inviteMention, setInviteMention] = useState<InviteMention | null>(null)
   const [movedBlocks, setMovedBlocks] = useState<{ blocks: string[]; at: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [findAsk, setFindAsk] = useState(0)
+  const [presentAsk, setPresentAsk] = useState(0)
+  const [jump, setJump] = useState<{ person: string; at: number } | null>(null)
+  const [unlockedFor, setUnlockedFor] = useState<string | null>(null)
   const client = useClient(app)
   const phone = useShellContext().formFactor === 'phone'
   const open = useAction(app, 'openPage')
@@ -252,10 +258,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
   const writes = data?.access.write === true
+  const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'] })
   const suggesting = useSuggesting(data?.page ?? null, data?.access ?? null, myId)
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
   const nodes = tree?.nodes ?? []
+  const linkable = useMemo(() => nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, title: n.title })), [nodes, id])
+  const mentionable = useCommentMentions(linkable)
 
   useEffect(() => {
     if (!reads && !content && writes) void open.run({ id }).then(() => view.refresh(), () => {})
@@ -268,6 +277,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [renameAsked, setRenameAsked] = useState(false)
   const [backlinksOpen, setBacklinksOpen] = useState(true)
   useEffect(() => onPageRequest(id, (kind) => (kind === 'move' ? setMoving(null) : setRenameAsked(true))), [id])
+  const lockedNow = data?.page.locked === true
+  useEffect(() => {
+    if (!lockedNow) setUnlockedFor(null)
+  }, [lockedNow])
   useEffect(() => {
     if (!renameAsked || view.data?.page.id !== id) return
     setRenaming(view.data.page.title)
@@ -352,14 +365,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     () => ({
       pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
-      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, coverY: look?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes, fresh: justMade },
+      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, coverY: look?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes && !page?.locked, fresh: justMade },
       undo,
+      present: presentAsk,
+      jump,
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
       font: page?.font ?? 'default',
       floatingToc: page?.floatingToc ?? false,
       inlineComments: page?.inlineComments ?? true,
-      locked: page?.locked ?? false,
+      locked: (page?.locked ?? false) && unlockedFor !== id,
       databases: previews.data?.databases ?? [],
       made,
       turned,
@@ -381,7 +396,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ...suggesting.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, mentioned, look?.coverY, customEmoji.data, undo],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
@@ -416,6 +431,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }
   const active = page.status === 'active'
   const others = presence.here.filter((p) => p !== myId)
+  const lately = (visitors.data?.people ?? []).filter((v) => !others.includes(v.person))
+  const lockedHere = page.locked && unlockedFor !== page.id
+  const lockable = active && page.kind !== 'space' && page.kind !== 'database'
   const space = page.kind === 'space'
   const own = data.sharing.own && space
   const mayChange = data.access.write
@@ -489,6 +507,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverLink') void run(() => coverFromLink.run({ page: page.id, url: message.url }))
     else if (message.type === 'manageEmoji') navigate('/emoji')
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'find') setFindAsk(Date.now())
+    else if (message.type === 'jumped') {
+      if (!message.found) void notify(t.notInText)
+    }
     else if (message.type === 'blockLink' || message.type === 'pageLink') {
       const block = message.type === 'blockLink' && BLOCK_ID.test(message.block) ? message.block : null
       if (message.type === 'blockLink' && !block) return
@@ -853,6 +875,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice.startsWith('backlinks:')) void run(() => setOptions.run({ id: page.id, showBacklinks: choice.slice(10) }))
     if (choice.startsWith('discussions:')) void run(() => setOptions.run({ id: page.id, showDiscussions: choice.slice(12) }))
     if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
+    if (choice === 'present') setPresentAsk(Date.now())
+    if (choice === 'deleted') navigate(`/deleted/${page.id}`)
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
 
@@ -883,6 +907,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         { id: 'details', label: t.pageDetails, icon: 'list' },
         { id: 'history', label: t.history, icon: 'history' },
         ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
+        { id: 'deleted', label: t.showDeletedPages, icon: 'trash' },
         ...(own || page.defaultSpace ? [] : [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }]),
       ]
     : [
@@ -921,7 +946,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${page.id}` },
         { id: 'history', label: t.updatesAndAnalytics, icon: 'history' },
         ...(editing ? [{ id: 'versions', label: t.versionHistory, icon: 'history' as const }] : []),
-        ...(editing && mayChange && writable && !page.locked ? [{ id: 'undo', label: t.undoLast, icon: 'undo' as const }] : []),
+        ...(editing && mayChange && writable && !lockedHere ? [{ id: 'undo', label: t.undoLast, icon: 'undo' as const }] : []),
+        ...(editing ? [{ id: 'present', label: t.present, icon: 'presentation' as const, shortcut: 'Mod+Alt+P' }] : []),
         ...(active && (page.kind === 'page' || page.kind === null) && page.body.trim() ? [{ id: 'translate', label: t.translatePage, icon: 'globe' as const }] : []),
         ...(active && mayChange && (page.kind === 'page' || page.kind === null) && page.parent ? [{ id: 'wiki', label: t.turnIntoWiki, icon: 'list' as const, checked: page.wiki }] : []),
         { id: 'export', label: t.exportPage, icon: 'download' },
@@ -931,6 +957,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         { id: 'details', label: t.pageDetails, icon: 'list' },
         ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
         ...(phone && mayChange && page.kind !== 'database' && !(page as { bodyTruncated?: boolean }).bodyTruncated ? [{ id: 'editText', label: t.editAsText, icon: 'edit' }] : []),
+        ...(page.kind === 'row' ? [] : [{ id: 'deleted', label: t.showDeletedPages, icon: 'trash' as const }]),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
       ]
 
@@ -942,6 +969,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       label={t.pageDiscussions}
       height={height}
       mentions
+      {...mentionable}
       threads
       messages={pageThreads.map((c) => ({ id: c.id, at: c.at, author: c.author ? { person: c.author } : { name: t.someone }, text: c.text, mine: c.mine, edited: c.edited, thread: { count: repliesTo(c.id) }, menu: [] }))}
       placeholder={t.commentPlaceholder}
@@ -1133,21 +1161,47 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           {t.newPage}
         </Button>
       ) : null}
+      {page.locked && mayChange && lockable ? (
+        lockedHere ? (
+          <Menu
+            label={t.lockedLabel}
+            icon="lock"
+            variant="ghost"
+            size="sm"
+            items={[
+              { id: 'me', label: t.unlockForMe, icon: 'unlock' },
+              { id: 'everyone', label: t.unlockForEveryone, icon: 'unlock' },
+            ]}
+            onSelect={(choice) => (choice === 'me' ? setUnlockedFor(page.id) : void run(() => setOptions.run({ id: page.id, locked: false }), t.unlocked))}
+          />
+        ) : (
+          <Button variant="ghost" size="sm" icon="lock" onPress={() => setUnlockedFor(null)}>
+            {t.relock}
+          </Button>
+        )
+      ) : null}
       {data.sharing.mayShare ? (
         <Button icon="share" onPress={openSharing}>
           {t.share}
         </Button>
       ) : null}
       {panels}
-      {others.length ? (
-        <Tooltip text={t.alsoHere}>
-          <Stack direction="horizontal" gap="xs">
+      {others.length || lately.length ? (
+        <Stack direction="horizontal" gap="xs">
           {others.slice(0, PRESENCE_SHOWN).map((person) => (
-            <Avatar key={person} person={person} size="sm" status="none" />
+            <Tooltip key={person} text={fill(t.goToCursor, { name: members.name(person) })}>
+              <Button variant="ghost" size="sm" label={fill(t.goToCursor, { name: members.name(person) })} disabled={!editing} onPress={() => setJump({ person, at: Date.now() })}>
+                <Avatar person={person} size="sm" status="online" />
+              </Button>
+            </Tooltip>
           ))}
           {others.length > PRESENCE_SHOWN ? <Badge>{`+${others.length - PRESENCE_SHOWN}`}</Badge> : null}
-          </Stack>
-        </Tooltip>
+          {lately.slice(0, Math.max(0, PRESENCE_SHOWN - others.length)).map((v) => (
+            <Tooltip key={v.person} text={fill(t.lastVisit, { name: members.name(v.person), when: date(v.at) })}>
+              <Avatar person={v.person} size="sm" status="none" />
+            </Tooltip>
+          ))}
+        </Stack>
       ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
       <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
@@ -1165,13 +1219,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       actions={actions}
       {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }), ...(tabs.add ? { onViewAdd: tabs.add, viewAddLabel: t.newView } : {}) } : {})}
     >
-      <QuickFind />
+      <QuickFind ask={findAsk} />
+      {editing ? <Command label={t.present} shortcut="Mod+Alt+P" icon="presentation" group={t.page} onRun={() => setPresentAsk(Date.now())} /> : null}
       {phone && data.path.length ? (
         <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
       ) : null}
       {active ? null : <Banner tone="warning">{t.pageArchived}</Banner>}
       {own ? <Banner tone="info">{t.privateHint}</Banner> : null}
-      {active && page.locked && mayChange && !space ? <Banner tone="info">{t.locked}</Banner> : null}
+      {active && page.locked && mayChange && !space && !lockable ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
       {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
       {data.wiki && active ? <WikiBar wiki={data.wiki} mayChange={mayChange} onOwner={(owner) => void run(() => setOwner.run({ page: page.id, ...(owner ? { owner } : {}) }))} onVerify={(days) => void run(() => (days === null ? unverifyPage.run({ page: page.id }) : verifyPage.run({ page: page.id, ...(days ? { until: new Date(Date.now() + days * DAY_MS).toISOString() } : {}) })))} /> : null}
@@ -1250,6 +1305,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           thread={thread}
           onThread={setThread}
           onShow={(block) => setFocus({ block, at: Date.now() })}
+          pages={linkable}
         />
       </Dialog>
 

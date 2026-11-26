@@ -69,6 +69,16 @@ describe('the New database dialog', () => {
     expect(q.rows.map((r) => r.title).sort()).toEqual(['Gdańsk', 'Oslo', 'Remote'])
     await expect(colleague.action('importCsv', { parent: own, file: saved.id })).rejects.toMatchObject({ status: expect.any(Number) })
   })
+
+  it('merges a CSV file into a database, filling the properties its columns are named after', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Rooms' })).id
+    const seats = (await employee.action<{ id: string }>('addProperty', { database: db, name: 'Seats', type: 'number' })).id
+    const saved = await employee.files.save(new Blob(['Room,seats,Floor\nAtrium,40,1\nLoft,8,3\n']), { folder: null, name: 'Rooms.csv' })
+    expect(await employee.action('mergeCsv', { database: db, file: saved.id })).toEqual({ rows: 2, matched: ['seats'], skipped: ['Floor'] })
+    const q = await employee.action<{ rows: { title: string; values: Record<string, unknown> }[] }>('queryView', { database: db })
+    expect(q.rows.map((r) => [r.title, r.values[seats]]).sort()).toEqual([['Atrium', 40], ['Loft', 8]])
+  })
 })
 
 describe('the row peek and the column menu', () => {

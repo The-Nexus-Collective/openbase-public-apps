@@ -75,39 +75,44 @@ describe('button properties', () => {
 })
 
 describe('verification', () => {
-  it('marks a row verified by a person until a time, lets it run out on its timer, and filters by it', async () => {
-    const { db } = await database('Wiki')
+  async function verifiable(title: string) {
+    const { db } = await database(title)
     const check = await employee.action<Property>('addProperty', { database: db, name: 'Verified', type: 'verification' })
-    await expect(employee.action('addProperty', { database: db, name: 'Second', type: 'verification' })).rejects.toMatchObject({ status: 409 })
     const policy = (await employee.action<Made>('addRow', { database: db, title: 'Travel policy' })).id
     await employee.action<Made>('addRow', { database: db, title: 'Old notes' })
-
-    const until = new Date(Date.now() + 7 * DAY).toISOString()
-    const values = await employee.action<Record<string, Verified>>('verifyRow', { row: policy, property: check.id, until })
-    expect(values[check.id]).toMatchObject({ by: people.employee.id, expired: false })
-    expect(Date.parse(values[check.id]!.until!)).toBe(Date.parse(until))
-
     const [view] = (await employee.action<Queried>('queryView', { database: db })).views
     const kept = async (state: string) => {
       await employee.action('updateView', { view: view!.id, filters: [{ property: check.id, op: 'is', value: state }] })
       return titles(await employee.action<Queried>('queryView', { database: db, view: view!.id }))
     }
+    return { db, check, policy, kept }
+  }
+
+  it('marks a row verified by a person until a time or for good, and filters by it', async () => {
+    const { db, check, policy, kept } = await verifiable('Wiki')
+    await expect(employee.action('addProperty', { database: db, name: 'Second', type: 'verification' })).rejects.toMatchObject({ status: 409 })
+    const until = new Date(Date.now() + 7 * DAY).toISOString()
+    const values = await employee.action<Record<string, Verified>>('verifyRow', { row: policy, property: check.id, until })
+    expect(values[check.id]).toMatchObject({ by: people.employee.id, expired: false })
+    expect(Date.parse(values[check.id]!.until!)).toBe(Date.parse(until))
     expect(await kept('verified')).toEqual(['Travel policy'])
     expect(await kept('none')).toEqual(['Old notes'])
 
+    const again = await employee.action<Record<string, Verified>>('verifyRow', { row: policy, property: check.id })
+    expect(again[check.id]).toMatchObject({ expired: false, until: null })
+    expect((await employee.action<Record<string, Verified>>('unverifyRow', { row: policy, property: check.id }))[check.id]).toBeNull()
+    expect(await kept('none')).toEqual(['Old notes', 'Travel policy'])
+  })
+
+  it('lets a verification run out on its timer', async () => {
+    const { check, policy, kept } = await verifiable('Runbook')
+    await employee.action('verifyRow', { row: policy, property: check.id, until: new Date(Date.now() + 7 * DAY).toISOString() })
     await client.triggers.fire('expireVerification', `verify:${policy}:${check.id}`)
     await settle()
     const read = await employee.action<{ row: { values: Record<string, Verified> } }>('row', { page: policy })
     expect(read.row.values[check.id]).toMatchObject({ expired: true, by: people.employee.id })
     expect(await kept('expired')).toEqual(['Travel policy'])
     expect(await kept('verified')).toEqual([])
-
-    const again = await employee.action<Record<string, Verified>>('verifyRow', { row: policy, property: check.id })
-    expect(again[check.id]).toMatchObject({ expired: false, until: null })
-    expect(await kept('verified')).toEqual(['Travel policy'])
-
-    expect((await employee.action<Record<string, Verified>>('unverifyRow', { row: policy, property: check.id }))[check.id]).toBeNull()
-    expect(await kept('none')).toEqual(['Old notes', 'Travel policy'])
   })
 
   it('refuses times out of reach and people who may not change the row, and drops its records with the property', async () => {

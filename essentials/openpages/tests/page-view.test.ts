@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   calls: [] as { name: string; input: any }[],
   conversation: null as any,
   visitor: false,
+  here: [] as string[],
 }))
 
 vi.mock('@openbase/app-sdk/react', async () => {
@@ -78,7 +79,7 @@ vi.mock('@openbase/app-sdk/react', async () => {
     },
     useClient: () => client,
     usePeople: () => ({ people: [], byId: new Map(), name: () => '', loading: false, error: null }),
-    usePresence: () => ({ here: [], typing: [], setTyping: () => {} }),
+    usePresence: () => ({ here: h.here, typing: [], setTyping: () => {} }),
     useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
   }
 })
@@ -251,6 +252,7 @@ describe('the page screen with the editor', () => {
     h.formFactor = 'desktop'
     h.writable = true
     h.visitor = false
+    h.here = []
     server.pages = {
       A: { id: 'A', title: 'Alpha', status: 'active', content: file('a1'), write: true },
       B: { id: 'B', title: 'Beta', status: 'active', content: file('b1'), write: true },
@@ -572,6 +574,46 @@ describe('the page screen with the editor', () => {
       { message: 'Link to the block', links: [{ label: 'Copy link', share: { path: '/pages/A/blk-1', title: 'Alpha' } }] },
       { message: 'Link to this page', links: [{ label: 'Copy link', share: { path: '/pages/A', title: 'Alpha' } }] },
     ])
+    unmount()
+  })
+
+  it('unlocks a locked page for me only, from "Locked" in the header, and locks it again', async () => {
+    h.handlers.pageView = async ({ id }: { id: string }) => ({ ...view(server.pages[id]!), page: { ...view(server.pages[id]!).page, locked: true } })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    expect(editor().props.locked).toBe(true)
+    expect(el.querySelector('[data-el="banner"]')).toBeNull()
+    await press(el, '[data-menu="me"]')
+    await until(() => expect(editor().props.locked).toBe(false))
+    expect(editor().props.head.mayChange).toBe(false)
+    await pressText(el, 'Re-lock')
+    await until(() => expect(editor().props.locked).toBe(true))
+    expect(h.calls.some((c) => c.name === 'setPageOptions')).toBe(false)
+    unmount()
+  })
+
+  it('opens quick find when the editor asks with Mod+K, and starts presenting from the page menu', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    expect(h.calls.some((c) => c.name === 'recent')).toBe(false)
+    editor().onMessage({ type: 'find' })
+    await until(() => expect(h.calls.some((c) => c.name === 'recent')).toBe(true))
+    await press(el, '[data-menu="present"]')
+    await until(() => expect(editor().props.present).toBeGreaterThan(0))
+    unmount()
+  })
+
+  it('jumps to where someone on the page is when their face is pressed, and says so when they have no cursor', async () => {
+    h.here = ['p2']
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    await press(el, '[data-el="tooltip"] button')
+    await until(() => expect(editor().props.jump).toMatchObject({ person: 'p2' }))
+    editor().onMessage({ type: 'jumped', at: editor().props.jump.at, found: false })
+    await until(() => expect(h.notes).toEqual(['This person has no cursor on the page right now']))
     unmount()
   })
 })

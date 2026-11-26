@@ -104,6 +104,20 @@ describe('page analytics', () => {
   })
 })
 
+describe('faces at the top of a page', () => {
+  it('shows who else opened the page lately, newest first, to people who may change it, and nobody to readers', async () => {
+    const own = (await employee.action<Entered>('enter', {})).own
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Stand-up Notes' })).id
+    await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
+    await colleague.action('visit', { page })
+    await manager.action('visit', { page })
+    await employee.action('visit', { page })
+    const seen = await employee.action<{ people: { person: string; at: string }[] }>('pageVisitors', { page })
+    expect(seen.people.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
+    expect((await colleague.action<{ people: unknown[] }>('pageVisitors', { page })).people).toEqual([])
+  })
+})
+
 describe('each reader\'s own view history, and who edited a page', () => {
   it('leaves a reader who hides their view history out of the viewers, still counting their views', async () => {
     const own = (await employee.action<Entered>('enter', {})).own

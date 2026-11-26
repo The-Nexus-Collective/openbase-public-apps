@@ -155,6 +155,45 @@ describe('suggesting in the canvas', () => {
   })
 })
 
+describe('talking about a suggestion', () => {
+  it('comments on and reacts to the words of a suggestion from the list of suggestions', async () => {
+    const content: Inline[] = [
+      { type: 'text', text: 'Bring two', styles: {} },
+      { type: 'text', text: ' red', styles: { suggestAdd: suggestedValue({ by: BEN }) } },
+      { type: 'text', text: ' chairs', styles: {} },
+    ]
+    const { doc } = fakeDocument(bytesOf([{ ...para('b1', ''), content }]), false)
+    const shown = await show(doc, { me: ANN, mayComment: true })
+    await waitFor(() => expect(shown.el.querySelector('.suggest-count')).not.toBeNull())
+    shown.el.querySelector<HTMLButtonElement>('.suggest-count')!.click()
+    await waitFor(() => expect(shown.el.querySelector('.suggest-list [aria-label="Comment"]')).not.toBeNull())
+    shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Comment"]')!.click()
+    expect(shown.emitted.at(-1)).toMatchObject({ type: 'comment', block: 'b1', quote: 'red', at: 10 })
+    shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Add reaction"]')!.click()
+    await waitFor(() => expect(shown.el.querySelector('.suggest-reactions')).not.toBeNull())
+    ;[...shown.el.querySelectorAll<HTMLButtonElement>('.suggest-reactions button')].find((b) => b.textContent === '🎉')!.click()
+    expect(shown.emitted.at(-1)).toMatchObject({ type: 'reactWords', emoji: '🎉', block: 'b1', quote: 'red' })
+  })
+})
+
+describe('page keys and presenting', () => {
+  it('presents the page full screen and read only with Mod+Alt+P, leaves with Esc, and asks for quick find with Mod+K', async () => {
+    const { doc } = fakeDocument(bytesOf([para('b1', 'Doors at nine')]), true)
+    const shown = await show(doc, { me: ANN })
+    await settled()
+    const press = (init: KeyboardEventInit) => window.document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+    press({ code: 'KeyP', key: 'π', metaKey: true, altKey: true })
+    await waitFor(() => expect(shown.el.querySelector('.page.presenting')).not.toBeNull())
+    expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('false')
+    expect(shown.el.querySelector('.present-leave')?.textContent).toBe('Leave presentation (Esc)')
+    press({ key: 'Escape' })
+    await waitFor(() => expect(shown.el.querySelector('.page.presenting')).toBeNull())
+    expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('true')
+    press({ key: 'k', code: 'KeyK', metaKey: true })
+    expect(shown.emitted).toContainEqual({ type: 'find' })
+  })
+})
+
 describe('tabs in the canvas', () => {
   const tabs = {
     id: 't0',

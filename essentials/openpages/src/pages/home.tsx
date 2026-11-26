@@ -46,8 +46,8 @@ function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: str
   }
 }
 
-export function DeletedPage() {
-  return <Pages start="trash" />
+export function DeletedPage({ params }: { params?: Record<string, string> }) {
+  return <Pages start="trash" within={params?.in ?? null} />
 }
 
 export function HomePage() {
@@ -56,7 +56,7 @@ export function HomePage() {
 
 const accessLabel = (t: Strings, access: Access) => (access === 'none' ? t.everyone_none : t[`everyone_${access}`])
 
-function Pages({ start }: { start: View }) {
+function Pages({ start, within = null }: { start: View; within?: string | null }) {
   const t = useStrings()
   const date = useDate()
   const navigate = useNavigate()
@@ -73,6 +73,7 @@ function Pages({ start }: { start: View }) {
   const [trashQuery, setTrashQuery] = useState('')
   const [trashBy, setTrashBy] = useState(ALL)
   const [trashSpace, setTrashSpace] = useState(ALL)
+  const [trashIn, setTrashIn] = useState(within ?? ALL)
   const [restoring, setRestoring] = useState<Restoring | null>(null)
   const [chosen, setChosen] = useState<string[]>([])
   const erase = useAction(app, 'deleteForever')
@@ -87,7 +88,7 @@ function Pages({ start }: { start: View }) {
   const deleted = useReadAction<DeletedResult>(
     app,
     'deletedPages',
-    { ...(trashQuery.trim() ? { query: trashQuery.trim() } : {}), ...(trashBy !== ALL ? { by: trashBy } : {}), ...(trashSpace !== ALL ? { space: trashSpace } : {}) },
+    { ...(trashQuery.trim() ? { query: trashQuery.trim() } : {}), ...(trashBy !== ALL ? { by: trashBy } : {}), ...(trashSpace !== ALL ? { space: trashSpace } : {}), ...(trashIn !== ALL ? { in: trashIn } : {}) },
     { collections: WATCHED },
   )
   const search = useSearch(app, 'pages', query.trim() ? { semantic: query.trim(), where: { status: 'active' }, limit: 30 } : null)
@@ -102,7 +103,7 @@ function Pages({ start }: { start: View }) {
   const built = data ? treeItems(data, t) : { items: [], open: [] }
   const home = data?.company ?? data?.own ?? null
   const trash = deleted.data
-  const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL
+  const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL || trashIn !== ALL
   const nodes = data?.nodes ?? []
   const listed = byTitle<Listed>(
     view === 'recents' ? (recent.data?.pages ?? []) : view === 'favorites' ? (favorites.data?.pages ?? []) : view === 'shared' ? sharedPages(nodes) : view === 'private' ? privatePages(nodes, data?.own ?? null) : [],
@@ -192,6 +193,7 @@ function Pages({ start }: { start: View }) {
               <Stack direction="horizontal" gap="sm">
                 <Select label={t.deletedBy} value={trashBy} options={[{ value: ALL, label: t.anyone }, ...trash.people.map((p) => ({ value: p, label: people.name(p) }))]} onChange={setTrashBy} />
                 <Select label={t.deletedFrom} value={trashSpace} options={[{ value: ALL, label: t.allSpaces }, ...trash.spaces.map((s) => ({ value: s.id, label: s.id === data?.own ? t.privateSpace : s.title }))]} onChange={setTrashSpace} />
+                <Select label={t.deletedInPage} value={trashIn} options={[{ value: ALL, label: t.allPagesFilter }, ...trash.places.map((p) => ({ value: p.id, label: p.title || t.untitled }))]} onChange={setTrashIn} />
               </Stack>
             </>
           ) : null}

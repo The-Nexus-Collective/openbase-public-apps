@@ -27,6 +27,7 @@ const en = {
   dismiss: 'Dismiss',
   notSent: 'Your suggestions could not be kept. Try again in a moment.',
   notKept: 'Some suggestions were not kept: those blocks changed meanwhile.',
+  leavePresenting: 'Leave presentation (Esc)',
 }
 
 export type MoreWords = typeof en
@@ -60,6 +61,7 @@ const de: MoreWords = {
   dismiss: 'Verwerfen',
   notSent: 'Deine Vorschläge konnten nicht gespeichert werden. Versuche es gleich noch einmal.',
   notKept: 'Einige Vorschläge wurden nicht übernommen: Diese Blöcke haben sich inzwischen geändert.',
+  leavePresenting: 'Präsentation beenden (Esc)',
 }
 
 const nb: MoreWords = {
@@ -91,6 +93,7 @@ const nb: MoreWords = {
   dismiss: 'Forkast',
   notSent: 'Forslagene dine kunne ikke lagres. Prøv igjen om litt.',
   notKept: 'Noen forslag ble ikke lagret: de blokkene er endret i mellomtiden.',
+  leavePresenting: 'Avslutt presentasjonen (Esc)',
 }
 
 const pl: MoreWords = {
@@ -122,6 +125,7 @@ const pl: MoreWords = {
   dismiss: 'Pomiń',
   notSent: 'Nie udało się zachować sugestii. Spróbuj ponownie za chwilę.',
   notKept: 'Części sugestii nie zachowano: te bloki zmieniły się w międzyczasie.',
+  leavePresenting: 'Zakończ prezentację (Esc)',
 }
 
 const TABLE: Record<string, MoreWords> = { en, de, nb, no: nb, pl }

@@ -18,6 +18,7 @@ import {
   ListItem,
   Menu,
   notify,
+  openFileDialog,
   Properties,
   Property,
   Select,
@@ -54,7 +55,7 @@ import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, gro
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
 import { ButtonExtras, extrasDraft, extrasSpec, usePressFlow, type ExtrasDraft, type PressExtra } from './button-steps'
-import { arranged, PageLayoutDialog } from './page-layout'
+import { arranged, iconOf, PageLayoutDialog } from './page-layout'
 import { ColorRulesDialog } from './view-colors'
 import { ACCESS_TYPES, PropertyAccessDialog } from './property-access'
 
@@ -245,12 +246,12 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
 
 const NUMBER_FORMATS: Record<string, { style: 'currency' | 'percent'; currency?: string }> = { euro: { style: 'currency', currency: 'EUR' }, dollar: { style: 'currency', currency: 'USD' }, percent: { style: 'percent' } }
 
-export function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void }) {
+export function RelationProperty({ p, value, onChange, icon }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void; icon?: string }) {
   const t = useStrings()
   const [search, setSearch] = useState('')
   const found = useReadAction<Choices>(app, 'relationChoices', p.relation ? { database: p.relation, browse: true, ...(value.length ? { ids: value } : {}), ...(search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
   const options = (found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))
-  return <Property label={p.name} type="relation" value={value} options={options} note={found.data?.more ? t.relationChoicesMore : undefined} onSearch={setSearch} onChange={(ids) => onChange(Array.isArray(ids) ? ids : [ids])} />
+  return <Property label={p.name} icon={icon} type="relation" value={value} options={options} note={found.data?.more ? t.relationChoicesMore : undefined} onSearch={setSearch} onChange={(ids) => onChange(Array.isArray(ids) ? ids : [ids])} />
 }
 
 function useOptionCreate() {
@@ -447,21 +448,23 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
     })
   const field = (p: DatabaseProperty) => {
     const v = (data.values as Values)[p.id]
-    if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
-    if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} readOnly value={idText(p, v) ?? undefined} />
-    if (p.type === 'files') return <Property key={p.id} label={p.name} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
+    const icon = iconOf(p, data.layout)
+    if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} icon={icon} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
+    if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} icon={icon} readOnly value={idText(p, v) ?? undefined} />
+    if (p.type === 'files') return <Property key={p.id} label={p.name} icon={icon} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
     if (p.type === 'button' || p.type === 'verification') return null
-    if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
-    if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
-    if (single(p)) return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
-    if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
-    if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
+    if (stamped(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={stampText(v) ?? undefined} />
+    if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={computedText(v) ?? undefined} />
+    if (single(p)) return <Property key={p.id} label={p.name} icon={icon} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
+    if (p.type === 'multi') return <Property key={p.id} label={p.name} icon={icon} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
+    if (p.type === 'person') return <Property key={p.id} label={p.name} icon={icon} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
     if (p.type === 'date') {
       const d = v as { start: string; end: string | null } | null
       return (
         <Property
           key={p.id}
           label={p.name}
+          icon={icon}
           type="date"
           range
           value={[d?.start ?? '', d?.end ?? '']}
@@ -472,13 +475,13 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
         />
       )
     }
-    if (p.type === 'checkbox') return <Property key={p.id} label={p.name} type="checkbox" value={v === true ? 'true' : 'false'} onChange={(x) => set(p.id, x === 'true')} />
-    if (p.type === 'relation') return <RelationProperty key={p.id} p={p} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, p.id === data.subItems?.property ? ids.filter((id) => !((v as string[] | null) ?? []).includes(id)).slice(-1) : ids)} />
+    if (p.type === 'checkbox') return <Property key={p.id} label={p.name} icon={icon} type="checkbox" value={v === true ? 'true' : 'false'} onChange={(x) => set(p.id, x === 'true')} />
+    if (p.type === 'relation') return <RelationProperty key={p.id} p={p} icon={icon} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, p.id === data.subItems?.property ? ids.filter((id) => !((v as string[] | null) ?? []).includes(id)).slice(-1) : ids)} />
     if (p.type === 'number') {
-      return <Property key={p.id} label={p.name} type="number" numberFormat={p.format ? NUMBER_FORMATS[p.format] : undefined} value={v === null || v === undefined ? undefined : String(v)} onChange={(x) => set(p.id, x === '' ? null : Number(x))} />
+      return <Property key={p.id} label={p.name} icon={icon} type="number" numberFormat={p.format ? NUMBER_FORMATS[p.format] : undefined} value={v === null || v === undefined ? undefined : String(v)} onChange={(x) => set(p.id, x === '' ? null : Number(x))} />
     }
-    if (p.type === 'url') return <Property key={p.id} label={p.name} type="url" value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
-    return <Property key={p.id} label={p.name} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
+    if (p.type === 'url') return <Property key={p.id} label={p.name} icon={icon} type="url" value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
+    return <Property key={p.id} label={p.name} icon={icon} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
   }
   const placed = arranged(data.properties, data.layout, data.values as Values)
   const linking = (
@@ -490,7 +493,7 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   const panel = [...placed.panel, ...(showEmpty ? placed.empty : [])]
   const fields = data.layout ? (
     <Stack gap="sm">
-      {placed.top.length ? <Properties>{placed.top.map(field)}</Properties> : null}
+      {placed.top.length ? <Properties layout="inline">{placed.top.map(field)}</Properties> : null}
       <Disclosure title={t.properties} count={placed.panel.length + placed.empty.length} open={panelOpen ?? !data.layout.collapsed} onToggle={setPanelOpen}>
         <Stack gap="xs">
           <Properties>
@@ -649,6 +652,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const archive = useAction(app, 'archivePage')
   const setSubItems = useAction(app, 'setSubItems')
   const setDependencies = useAction(app, 'setDependencies')
+  const mergeCsv = useAction<{ rows: number; skipped: string[] }>(app, 'mergeCsv')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [subOf, setSubOf] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -791,9 +795,20 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     { type: 'separator' as const },
     { id: 'page-layout', label: t.customizePageLayout, icon: 'layout' },
     { id: 'duplicate-database', label: t.duplicateDatabase, icon: 'copy' },
+    { id: 'merge-csv', label: t.mergeCsv, icon: 'upload' },
   ]
+  const mergeFromCsv = async () => {
+    const [file] = (await openFileDialog({ title: t.importCsvPick, accept: ['.csv'] })) ?? []
+    if (!file) return
+    await run(async () => {
+      const merged = await mergeCsv.run({ database, file: file.id })
+      await refresh()
+      void notify(merged.skipped.length ? fill(t.csvMergedSkipped, { n: merged.rows, columns: merged.skipped.join(', ') }) : fill(t.csvImported, { n: merged.rows }))
+    })
+  }
   const onLinksMenu = (id: string) => {
     if (id === 'duplicate-database') setCopyingDatabase(true)
+    if (id === 'merge-csv') void mergeFromCsv()
     if (id === 'page-layout') setLaying(true)
     if (id === 'sub-items') void act(() => setSubItems.run({ database, on: !data.subItems, name: t.parentItem }))
     if (id.startsWith('display:')) void act(() => setSubItems.run({ database, on: true, display: id.slice('display:'.length) }))
@@ -1528,6 +1543,10 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         onSave={(layout) => {
           setLaying(false)
           void act(() => setPageLayout.run({ database, ...layout }))
+        }}
+        onReset={() => {
+          setLaying(false)
+          void act(() => setPageLayout.run({ database, reset: true }))
         }}
       />
 

@@ -119,6 +119,19 @@ describe('deleted pages: finding them and bringing them back elsewhere', () => {
     expect((await colleague.action<Trash>('deletedPages', {})).pages.map((p) => p.id)).not.toContain(ids.draft)
   })
 
+  it('finds the pages deleted from inside one page, at any depth, and offers the pages they sat in', async () => {
+    const { company } = await employee.action<Entered>('enter', {})
+    const hall = (await employee.action<Made>('createPage', { parent: company, title: 'Lobby Hall' })).id
+    const desk = (await employee.action<Made>('createPage', { parent: hall, title: 'Lobby Desk' })).id
+    const lamp = (await employee.action<Made>('createPage', { parent: desk, title: 'Desk Lamp' })).id
+    const sign = (await employee.action<Made>('createPage', { parent: company, title: 'Lobby Sign' })).id
+    await employee.action('archivePage', { id: lamp })
+    await employee.action('archivePage', { id: sign })
+    const inHall = await employee.action<Trash & { places: { id: string; title: string }[] }>('deletedPages', { in: hall })
+    expect(inHall.pages.map((p) => p.id)).toEqual([lamp])
+    expect(inHall.places).toEqual(expect.arrayContaining([{ id: hall, title: 'Lobby Hall' }, { id: desk, title: 'Lobby Desk' }]))
+  })
+
   it('[S164] restores a deleted page into another place the person may change, with the pages deleted with it', async () => {
     ids.wing = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Old Wing' })).id
     ids.keys = (await employee.action<Made>('createPage', { parent: ids.wing, title: 'Wing Keys' })).id

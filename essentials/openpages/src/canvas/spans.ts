@@ -4,7 +4,7 @@ import * as Y from 'yjs'
 
 export const SPAN = /^[A-Za-z0-9+/]{2,180}={0,2}\.[A-Za-z0-9+/]{2,180}={0,2}$/
 
-type Bound = { doc: Y.Doc; type: Y.XmlFragment; mapping: ProsemirrorBinding['mapping'] }
+export type Bound = { doc: Y.Doc; type: Y.XmlFragment; mapping: ProsemirrorBinding['mapping'] }
 
 const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))

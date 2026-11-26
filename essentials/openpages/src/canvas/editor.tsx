@@ -67,6 +67,8 @@ import { FloatingOutline } from './outline'
 import { contentOf, SuggestBar, SuggestButton, useCommenterSuggestions, useMergeSuggestions, useSuggestKeys, useSuggestMode, type SuggestMessage, type SuggestProps } from './suggest-view'
 import { insertTabs, revealTabs } from './tabs'
 import { moreWordsFor, type MoreWords } from './words-more'
+import { LeavePresenting, useFrameKeys, usePresenting } from './present'
+import { cursorOf, suggestionAnchor } from './room'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -98,6 +100,8 @@ export type EditorProps = {
   mayShare?: boolean
   mentioned?: MentionAnswer | null
   undo?: number
+  present?: number
+  jump?: { person: string; at: number } | null
 } & SuggestProps
 export type MentionAnswer = { key: string; mentions: ({ type: 'pageMention'; slug: string; label: string } | { type: 'personMention'; id: string; label: string })[] }
 export type AiSkill = 'improve' | 'proofread' | 'explain' | 'reformat' | 'edit'
@@ -115,6 +119,8 @@ export type EditorMessage =
   | { type: 'openPage'; id: string }
   | { type: 'blockLink'; block: string }
   | { type: 'pageLink' }
+  | { type: 'find' }
+  | { type: 'jumped'; at: number; found: boolean }
   | { type: 'moveBlock'; block: string; blocks: Block[] }
   | ({ type: 'comment' } & TextAnchor)
   | ({ type: 'reactWords'; emoji: string } & TextAnchor)
@@ -416,9 +422,11 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
     [props?.synced, props?.templates],
   )
+  const frame = useRef<HTMLDivElement>(null)
+  const presenting = usePresenting(frame, props?.present ?? 0)
   const locked = layout?.locked ?? false
   const commenter = !document.writable && (props?.mayComment ?? false) && !newer
-  const editable = (document.writable || (commenter && suggest.on)) && !locked && !newer
+  const editable = (document.writable || (commenter && suggest.on)) && !locked && !newer && !presenting.on
   const maySuggest = (document.writable || commenter) && !locked && !newer
   const pending = props?.pending ?? []
   const original = useMemo(() => (commenter ? contentOf(parseEnvelope(new TextDecoder().decode(document.bytes))?.blocks ?? []) : null), [document, commenter])
@@ -437,9 +445,37 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
     [props?.reminders, context.locale, today, opening],
   )
-  const frame = useRef<HTMLDivElement>(null)
   useBlockFocus(frame, props?.focus ?? null)
   useSuggestKeys(frame, suggest.toggle, maySuggest)
+  useFrameKeys(frame, {
+    find: () => host.current.emit({ type: 'find' }),
+    present: presenting.toggle,
+    linking: () => editor.isEditable && !editor.prosemirrorState.selection.empty,
+  })
+  const me = props?.me
+  useEffect(() => {
+    const awareness = session.provider?.awareness
+    if (!awareness || !me) return
+    const user = (awareness.getLocalState()?.user ?? {}) as Record<string, unknown>
+    if (user.id !== me) awareness.setLocalStateField('user', { ...user, id: me })
+  }, [session, me])
+  const jump = props?.jump ?? null
+  useEffect(() => {
+    if (!jump) return
+    const bound = boundOf(editor.prosemirrorState)
+    const at = bound && session.provider ? cursorOf(bound, session.provider.awareness.getStates() as Map<number, Record<string, unknown>>, jump.person) : null
+    if (at !== null) {
+      try {
+        const { node } = editor.prosemirrorView.domAtPos(at)
+        const shown = node instanceof Element ? node : node.parentElement
+        shown?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      } catch {
+        host.current.emit({ type: 'jumped', at: jump.at, found: false })
+        return
+      }
+    }
+    host.current.emit({ type: 'jumped', at: jump.at, found: at !== null })
+  }, [editor, session, jump?.at])
   const more = moreWordsFor(context.locale)
   const undoAsked = props?.undo ?? 0
   const undone = useRef(undoAsked)
@@ -510,12 +546,13 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       <LinkCardContext.Provider value={askCard}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
-        <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
+        <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}${presenting.on ? ' presenting' : ''}`} onClick={follow}>
+          {presenting.on ? <LeavePresenting label={more.leavePresenting} onLeave={presenting.stop} /> : null}
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           <WordReactions frame={frame} editor={editor} places={props?.wordReactions ?? []} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.addReaction} onToggle={(comment, emoji) => host.current.emit({ type: 'react', comment, emoji })} />
           {layout?.floatingToc ? <FloatingOutline editor={editor as PageEditor} frame={frame} label={words.contents} /> : null}
-          {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
-          {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
+          {editable || presenting.on ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
+          {editable || presenting.on ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
           <SuggestBar
             editor={editor}
             frame={frame}
@@ -529,6 +566,17 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             stale={outOfDate}
             onToggle={suggest.toggle}
             onDismiss={(id) => host.current.emit({ type: 'merged', ids: [id] })}
+            talk={
+              (document.writable || props?.mayComment) && !newer
+                ? {
+                    comment: words.comment,
+                    react: words.addReaction,
+                    reactions: REACTIONS,
+                    onComment: (s) => host.current.emit({ type: 'comment', ...suggestionAnchor(editor.prosemirrorState, boundOf(editor.prosemirrorState), s) }),
+                    onReact: (s, emoji) => host.current.emit({ type: 'reactWords', emoji, ...suggestionAnchor(editor.prosemirrorState, boundOf(editor.prosemirrorState), s) }),
+                  }
+                : null
+            }
           />
           {layout ? (
             <PageHead

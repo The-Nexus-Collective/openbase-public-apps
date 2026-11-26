@@ -1,3 +1,4 @@
+import { afterEach } from 'vitest'
 import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 
@@ -29,6 +30,8 @@ export async function settle(): Promise<void> {
     before = res.open
   }
 }
+
+afterEach(settle)
 
 export async function pageBySlug(slug: string) {
   const [page] = await client.collection('pages').list({ where: { slug }, limit: 1 })

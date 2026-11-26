@@ -767,10 +767,11 @@ function tabsText(b: Block, provenance: Provenance, columns: boolean): string {
   return b.children
     .filter((tab) => tab.type === 'tab')
     .map((tab) => {
-      const head = `### ${label(tab.props.title) || 'Tab'}`
+      const title = label(tab.props.title)
       const below = blocksText(tab.children, provenance, columns)
-      return below ? `${head}\n\n${below}` : head
+      return [title ? `### ${title}` : '', below].filter(Boolean).join('\n\n')
     })
+    .filter(Boolean)
     .join('\n\n')
 }
 

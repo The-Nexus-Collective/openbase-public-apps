@@ -1536,3 +1536,39 @@
   border-color: #2563eb;
   background: rgba(37, 99, 235, 0.1);
 }
+
+.page.presenting {
+  --page-width: 960px;
+  min-height: 100vh;
+  padding: 48px 32px;
+  overflow-y: auto;
+  background: var(--ob-background);
+}
+
+.page.presenting .bn-editor {
+  margin: 0 auto;
+  font-size: 22px;
+}
+
+.page.presenting .thread-mark,
+.page.presenting .word-reactions,
+.page.presenting .floating-outline,
+.page.presenting .suggest-count-wrap,
+.page.presenting .suggest-pop,
+.page.presenting .bn-collaboration-cursor__base {
+  display: none;
+}
+
+.present-leave {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  padding: 4px 10px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 6px);
+  background: var(--ob-background);
+  color: var(--ob-foreground);
+  font-size: 13px;
+  cursor: pointer;
+}

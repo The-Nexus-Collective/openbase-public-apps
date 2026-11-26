@@ -21,7 +21,7 @@ export type DeletedPage = {
   erasable: boolean
 }
 
-export type Deleted = { pages: DeletedPage[]; total: number; people: string[]; spaces: { id: string; title: string; private: boolean }[]; days: number; admin: boolean }
+export type Deleted = { pages: DeletedPage[]; total: number; people: string[]; spaces: { id: string; title: string; private: boolean }[]; places: { id: string; title: string }[]; days: number; admin: boolean }
 
 
 async function mayErase(ctx: Ctx, id: string): Promise<boolean> {
@@ -30,12 +30,16 @@ async function mayErase(ctx: Ctx, id: string): Promise<boolean> {
   return (await ctx.access.me()).isAdmin || fullAccess(ctx, r)
 }
 
-export async function deletedPages(ctx: Ctx, filter: { query: string | null; by: string | null; space: string | null }): Promise<Deleted> {
+export async function deletedPages(ctx: Ctx, filter: { query: string | null; by: string | null; space: string | null; in?: string | null }): Promise<Deleted> {
   const col = ctx.db.collection('pages')
   const rows = await col.list({ where: { status: 'archived', trashedAt: { empty: false } }, orderBy: { field: 'trashedAt', direction: 'desc' }, limit: LISTED })
   const all: DeletedPage[] = []
+  const inside = new Map<string, string[]>()
+  const places = new Map<string, { id: string; title: string }>()
   for (const r of rows) {
     const path = (await col.path(r.id)).filter((p) => p.id !== r.id)
+    inside.set(r.id, path.map((p) => p.id))
+    for (const p of path) if (p.kind !== 'space') places.set(p.id, { id: p.id, title: p.title })
     const top = path[0]
     const above = path.at(-1)
     all.push({
@@ -51,11 +55,15 @@ export async function deletedPages(ctx: Ctx, filter: { query: string | null; by:
       erasable: r.trashRoot === r.id && (await mayErase(ctx, r.id)),
     })
   }
+  if (filter.in && !places.has(filter.in)) {
+    const r = await col.get(filter.in)
+    if (r) places.set(r.id, { id: r.id, title: r.title })
+  }
   const words = filter.query?.trim().toLowerCase() ?? ''
-  const pages = all.filter((p) => (!words || p.title.toLowerCase().includes(words)) && (!filter.by || p.trashedBy === filter.by) && (!filter.space || p.space?.id === filter.space))
+  const pages = all.filter((p) => (!words || p.title.toLowerCase().includes(words)) && (!filter.by || p.trashedBy === filter.by) && (!filter.space || p.space?.id === filter.space) && (!filter.in || (inside.get(p.id) ?? []).includes(filter.in)))
   const people = [...new Set(all.map((p) => p.trashedBy).filter((p): p is string => p !== null))]
   const spaces = [...new Map(all.flatMap((p) => (p.space ? [[p.space.id, p.space] as const] : []))).values()]
-  return { pages, total: all.length, people, spaces, days: await trashDays(ctx), admin: (await ctx.access.me()).isAdmin }
+  return { pages, total: all.length, people, spaces, places: [...places.values()], days: await trashDays(ctx), admin: (await ctx.access.me()).isAdmin }
 }
 
 export async function deleteForever(ctx: Ctx, ids: string[]): Promise<{ deleted: string[] }> {

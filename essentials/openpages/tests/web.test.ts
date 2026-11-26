@@ -154,13 +154,17 @@ describe('pictures and pages that come later', () => {
     await expect(member.files.download(copy!)).rejects.toBeTruthy()
   })
 
-  it('[S149] puts pages made or moved into a page published with the pages inside it on the web once they have a title, credits who added them, and keeps pages taken off the web off', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    const root = await ownPage('Field Guide', 'Start here.')
+  async function publishedGuide(title: string) {
+    const root = await ownPage(title, 'Start here.')
     await employee.action('sharePage', { id: root, editors: [people.colleague.id] })
     const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
     const shown = async () => (await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()
+    await settle()
+    return { root, shown }
+  }
 
+  it('[S149] puts pages made in a page published with the pages inside it on the web once they have a title, credits who added them, and keeps pages taken off the web off', async () => {
+    const { root, shown } = await publishedGuide('Field Guide')
     const blank = await employee.action<{ id: string }>('createPage', { parent: root, title: 'Untitled' })
     await settle()
     expect(await shown()).toEqual([])
@@ -178,17 +182,28 @@ describe('pictures and pages that come later', () => {
     await colleague.action('unpublishPage', { page: owls.id })
     await settle()
     expect(await shown()).toEqual(['Birds'])
+    await employee.action('unpublishPage', { page: root })
+  })
 
+  it('puts a page moved into a page published with the pages inside it on the web, and keeps one moved out and back off', async () => {
+    const entered = await employee.action<Entered>('enter', {})
+    const { root, shown } = await publishedGuide('Bird Guide')
+    const nest = (await employee.action<{ id: string }>('createPage', { parent: root, title: 'Nests' })).id
+    await settle()
     const loose = await ownPage('Trees', 'Oak and ash.', entered.own)
     await employee.action('movePage', { id: loose, parent: root })
     await settle()
-    expect(await shown()).toEqual(['Birds', 'Trees'])
-    await employee.action('movePage', { id: blank.id, parent: entered.own })
+    expect(await shown()).toEqual(['Nests', 'Trees'])
+    await employee.action('movePage', { id: nest, parent: entered.own })
     await settle()
-    await employee.action('movePage', { id: blank.id, parent: root })
+    await employee.action('movePage', { id: nest, parent: root })
     await settle()
     expect(await shown()).toEqual(['Trees'])
+    await employee.action('unpublishPage', { page: root })
+  })
 
+  it('puts no new page on the web inside a page published alone, nor while members may not publish', async () => {
+    const { root, shown } = await publishedGuide('Plant Guide')
     const alone = await ownPage('Single Sheet', 'Only this.')
     const single = await employee.action<Publication>('publishPage', { page: alone, indexed: false })
     await employee.action('createPage', { parent: alone, title: 'Not on the web' })
@@ -200,10 +215,9 @@ describe('pictures and pages that come later', () => {
       await admin.action('setPublishSettings', { membersPublish: true })
     }
     expect((await visitor.action<Published>('publishedPage', { slug: single.slug })).inside).toEqual([])
-    expect(await shown()).toEqual(['Trees'])
+    expect(await shown()).toEqual([])
     await employee.action('unpublishPage', { page: root })
     await employee.action('unpublishPage', { page: alone })
-    await settle()
   })
 })
 

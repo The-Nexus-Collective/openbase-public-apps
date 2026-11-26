@@ -135,6 +135,11 @@
   font-size: 13px;
 }
 
+.suggest-reactions {
+  display: inline-flex;
+  gap: 2px;
+}
+
 .tabs {
   margin: 4px 0;
 }

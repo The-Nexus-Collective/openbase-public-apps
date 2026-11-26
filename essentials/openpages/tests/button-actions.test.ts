@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, client, people, settle } from './helpers'
+import { as, client, people } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; options?: { id: string; label: string }[]; button?: Record<string, unknown> }
@@ -55,7 +55,6 @@ describe('button actions as in Notion', () => {
     for (const id of [first, second]) expect((await valuesOf(id))[state.id]).toBe(closed)
     expect((await client.collection('pages').get(row))?.icon).toBe('🚀')
     for (const persona of ['colleague', 'member'] as const) expect((await told(persona, row)).map((n) => [n.title, n.body])).toEqual([['Ship: Atlas', 'Atlas is out']])
-    await settle()
   })
 
   it('edits only the pages the person may change', async () => {

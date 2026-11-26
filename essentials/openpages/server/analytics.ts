@@ -11,6 +11,8 @@ const PRUNED = 50
 const VIEWERS_SHOWN = 50
 const EDITORS_SHOWN = 10
 const EDITS_READ = 200
+const VISITORS_DAYS = 30
+const VISITORS_SHOWN = 8
 
 export type ViewRow = { person: string; day: string; at: string }
 export type Viewer = { person: string; at: string; days: number }
@@ -131,6 +133,16 @@ export async function pageAnalytics(ctx: Ctx, page: PageState, span: Span, now =
   }
   const [workspace, own, me, mine, hidden, editors] = await Promise.all([workspaceHistory(ctx), pageHistory(ctx, page.id), ctx.access.me(), myViewHistory(ctx), hiddenViewers(ctx, [...new Set(rows.map((r) => r.person))]), editorsOf(ctx, page.id)])
   return { span, ...summarize(rows, span, now, workspace && own, hidden), history: { page: own, workspace, admin: me.isAdmin, mine: mine.shown }, editors, truncated }
+}
+
+export async function recentVisitors(ctx: Ctx, page: PageState, now = Date.now()): Promise<{ people: { person: string; at: string }[] }> {
+  if (!(await workspaceHistory(ctx)) || !(await pageHistory(ctx, page.id))) return { people: [] }
+  const since = new Date(startOf(dayOf(now)) - (VISITORS_DAYS - 1) * DAY_MS).toISOString()
+  const rows = await ctx.db.collection('pageViews').list({ where: { page: page.id, at: { gte: since } }, orderBy: { field: 'at', direction: 'desc' }, limit: ROWS_PAGE })
+  const last = new Map<string, string>()
+  for (const r of rows) if (r.person !== ctx.user.id && !last.has(r.person as string)) last.set(r.person as string, r.at)
+  const hidden = await hiddenViewers(ctx, [...last.keys()])
+  return { people: [...last].filter(([person]) => !hidden.has(person)).slice(0, VISITORS_SHOWN).map(([person, at]) => ({ person, at })) }
 }
 
 export async function setViewHistory(ctx: Ctx, page: PageState, on: boolean): Promise<{ page: string; on: boolean }> {

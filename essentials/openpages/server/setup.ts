@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { AI_MODEL, STATUS_GROUPS, type DatabaseProperty, type StatusGroup } from '../openbase.app'
 import { archivePage, editPage, pageById, refused, type Ctx } from './engine'
-import { addProperty, addRow, createDatabase, createView, setDefaultTemplate, updateView } from './database'
+import { addProperty, addRow, createDatabase, createView, databaseById, setDefaultTemplate, updateView } from './database'
 import { setTemplate } from './templates'
 import { spendAiCall } from './ai'
 import { makeDatabase, makeRow, titleText, type Planned } from './notion'
@@ -127,8 +127,8 @@ export async function proposeDatabase(ctx: Ctx, input: { description: string }):
   return { title: text(raw.title, 300) || description.slice(0, 60), setup: { ...setup, views: setup.views.slice(0, VIEWS_MAX) } }
 }
 
-export async function importCsv(ctx: Ctx, input: { parent: string; file: string }): Promise<{ id: string; rows: number }> {
-  const file = await ctx.drive.file(input.file)
+async function readCsv(ctx: Ctx, id: string): Promise<{ name: string; columns: string[]; body: string[][] }> {
+  const file = await ctx.drive.file(id)
   const name = file.name
   const csv = textOf(file.bytes)
   let table: string[][]
@@ -140,10 +140,30 @@ export async function importCsv(ctx: Ctx, input: { parent: string; file: string 
   }
   const [head, ...body] = table
   if (!head?.length || !head.some((c) => c.trim())) throw refused('empty_file', `${name} has no columns to bring in`)
-  const columns = head.map((c) => c.trim())
+  return { name, columns: head.map((c) => c.trim()), body }
+}
+
+export async function importCsv(ctx: Ctx, input: { parent: string; file: string }): Promise<{ id: string; rows: number }> {
+  const { name, columns, body } = await readCsv(ctx, input.file)
   const rows: Planned[] = body.map((r, i) => ({ key: String(i), kind: 'row', title: titleText(r[0] ?? ''), parent: null, md: null, dir: '', values: Object.fromEntries(columns.map((c, j) => [c, r[j] ?? ''])) }))
   const title = titleText(name.replace(/\.csv$/i, '') || name)
   const id = await makeDatabase(ctx, { key: 'csv', kind: 'database', title, parent: null, md: null, dir: '', columns }, input.parent, rows)
   for (const row of rows) await makeRow(ctx, row, id)
   return { id, rows: rows.length }
+}
+
+export async function mergeCsv(ctx: Ctx, input: { database: string; file: string }): Promise<{ rows: number; matched: string[]; skipped: string[] }> {
+  const { schema } = await databaseById(ctx, input.database)
+  const { columns, body } = await readCsv(ctx, input.file)
+  const named = (column: string) => schema.properties.find((p) => p.name.toLowerCase() === column.toLowerCase())
+  const rest = columns.slice(1).filter((c) => c)
+  const matched = rest.filter((c) => named(c))
+  for (const r of body) {
+    const values = Object.fromEntries(rest.flatMap((c) => {
+      const p = named(c)
+      return p ? [[p.name, r[columns.indexOf(c)] ?? '']] : []
+    }))
+    await makeRow(ctx, { key: '', kind: 'row', title: titleText(r[0] ?? ''), parent: null, md: null, dir: '', values }, input.database)
+  }
+  return { rows: body.length, matched, skipped: rest.filter((c) => !named(c)) }
 }

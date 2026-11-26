@@ -10,6 +10,7 @@ export type Pending = { id: string; block: string; by: string; base: Inline[]; c
 export type SuggestProps = { me?: string; mayComment?: boolean; suggest?: { on: boolean; at: number } | null; pending?: Pending[] }
 export type SuggestMessage = { type: 'suggesting'; on: boolean } | { type: 'suggested'; blocks: { id: string; content: Inline[] }[] } | { type: 'merged'; ids: string[] }
 
+export type Talk = { comment: string; react: string; reactions: readonly string[]; onComment: (s: Suggestion) => void; onReact: (s: Suggestion, emoji: string) => void }
 type Unsubscribe = () => void
 type AnyBlock = { id: string; type: string; content?: unknown; children: AnyBlock[] }
 type Loose = {
@@ -188,6 +189,7 @@ export function SuggestBar({
   stale,
   onToggle,
   onDismiss,
+  talk = null,
 }: {
   editor: unknown
   frame: RefObject<HTMLElement | null>
@@ -201,6 +203,7 @@ export function SuggestBar({
   stale: Set<string>
   onToggle: () => void
   onDismiss: (id: string) => void
+  talk?: Talk | null
 }) {
   const words = useMemo(() => moreWordsFor(locale), [locale])
   const e = editor as Loose
@@ -289,6 +292,7 @@ export function SuggestBar({
                       ✕
                     </button>
                   ) : null}
+                  {talk ? <SuggestTalk talk={talk} s={s} /> : null}
                 </div>
               ))}
               {out.map((p) => (
@@ -307,7 +311,7 @@ export function SuggestBar({
           ) : null}
         </div>
       ) : null}
-      {here && (mayAct(here.s).accept || mayAct(here.s).reject) ? (
+      {here && (mayAct(here.s).accept || mayAct(here.s).reject || talk) ? (
         <div className="suggest-pop" role="toolbar" style={{ top: here.top, left: here.left, ['--suggest' as string]: colourOf(here.s.by) }}>
           <span className="suggest-who">{nameOf(people, here.s.by, words)}</span>
           <span className="suggest-kind">{kindWord(here.s, words)}</span>
@@ -321,7 +325,41 @@ export function SuggestBar({
               ✕
             </button>
           ) : null}
+          {talk ? <SuggestTalk talk={talk} s={here.s} /> : null}
         </div>
+      ) : null}
+    </>
+  )
+}
+
+function SuggestTalk({ talk, s }: { talk: Talk; s: Suggestion }) {
+  const [reacting, setReacting] = useState(false)
+  const keep = (event: { preventDefault: () => void }) => event.preventDefault()
+  return (
+    <>
+      <button type="button" aria-label={talk.comment} title={talk.comment} onMouseDown={keep} onClick={() => talk.onComment(s)}>
+        💬
+      </button>
+      <button type="button" aria-label={talk.react} title={talk.react} aria-expanded={reacting} onMouseDown={keep} onClick={() => setReacting(!reacting)}>
+        ☺+
+      </button>
+      {reacting ? (
+        <span className="suggest-reactions" role="group" aria-label={talk.react}>
+          {talk.reactions.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={emoji}
+              onMouseDown={keep}
+              onClick={() => {
+                setReacting(false)
+                talk.onReact(s, emoji)
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </span>
       ) : null}
     </>
   )

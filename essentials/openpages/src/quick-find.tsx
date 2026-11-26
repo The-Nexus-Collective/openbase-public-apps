@@ -17,7 +17,7 @@ const SPANS: DateSpan[] = ['today', 'week', 'month', 'year']
 
 const text = (v: FilterValue | undefined) => (typeof v === 'string' ? v : '')
 
-export function QuickFind() {
+export function QuickFind({ ask = 0 }: { ask?: number }) {
   const t = useStrings()
   const date = useDate()
   const navigate = useNavigate()
@@ -38,6 +38,10 @@ export function QuickFind() {
   const loadTree = useAction<TreeResult>(app, 'tree')
   const search = useAction<{ hits: SearchHit[] }>(app, 'search')
   const read = useAction<{ markdown: string }>(app, 'readPage')
+
+  useEffect(() => {
+    if (ask) setOpen(true)
+  }, [ask])
 
   useEffect(() => {
     if (!open) return

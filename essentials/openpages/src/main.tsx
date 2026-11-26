@@ -28,6 +28,7 @@ mountApp({
     '/rows/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: RowOpening, nav: false },
     '/updates': { title: 'Updates', titles: titles('updates'), icon: 'bell', component: UpdatesPage, visitors: false, nav: false },
     '/deleted': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
+    '/deleted/:in': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
     '/emoji': { title: 'Custom emoji', titles: titles('customEmoji'), icon: 'emoji', component: EmojiSettings, visitors: false, nav: false },
     '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage, visitors: false },
   },

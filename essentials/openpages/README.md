@@ -192,7 +192,11 @@ platform allows whoever may change the page.
   makes the selected text an inline equation; Mod+Shift+M comments; Mod+L
   offers the page's link. Typing `>` and a space makes a toggle, `a.` or
   `i.` a numbered list, and `~words~` strikes the words. The canvas runs in
-  its own frame, so the shell's shortcuts never see these keys.
+  its own frame, so the shell's shortcuts never see these keys: Mod+P and
+  Mod+K open Quick find from the editor too (Mod+K with words selected
+  makes a link), and Mod+Alt+P presents the page (`src/canvas/present.tsx`).
+- Present (page menu, Mod+Alt+P) shows the page full screen, read only and
+  in larger type, without comment marks or cursors; Esc leaves.
 - Mod+/ opens the block actions at the cursor (`src/canvas/actions.tsx`), a
   searchable menu: turn into (a callout among them), colour and background,
   duplicate, copy link to block, comment, AI and delete. The slash menu has
@@ -213,7 +217,12 @@ platform allows whoever may change the page.
 - A locked page opens read only, in the editor too, and the actions refuse
   to change what it says, its title, its look and pictures, or to take it
   back to an earlier version. The lock guards against accidents: whoever may
-  change the page unlocks it in the page menu, and a content file saved by
+  change the page sees "Locked" in the header and unlocks it there or in the
+  page menu, for everyone or only for themselves (Unlock for me, then
+  Re-lock): their editor opens for this visit while the page stays locked
+  for others and its title, icon and cover stay locked. Pictures and link
+  previews placed on the page are kept while it is locked (`attachAsset`,
+  `previewLink`), as the text an editor saves is, and a content file saved by
   an editor that was already open when it was locked still goes in. Full
   width and small text are kept with the page for everyone and can be
   switched while it is locked.
@@ -857,7 +866,9 @@ Slack notifications people set up, to origins a workspace admin allowed
   older editor sees them as newer and turns read only. "N suggestions"
   lists them with Accept and Reject each and all; Accept and Reject also
   show when the cursor is in one. People who may edit accept and reject;
-  whoever suggested may reject their own. The page's text for search,
+  whoever suggested may reject their own. Whoever may comment comments on a
+  suggestion or reacts to it from the same places; the thread or reaction
+  sits on the suggested words. The page's text for search,
   export and publishing leaves suggested words out and keeps suggested
   deletions (`shared/blocks/suggestions.ts`).
 - Someone who may comment but not edit suggests in the same editor, which
@@ -1066,8 +1077,14 @@ Slack notifications people set up, to origins a workspace admin allowed
   a page's text are told once per page (`mentions`), when the text a person
   wrote is turned into the body, named after that person; a mention inside
   code does not count, and restoring a version tells nobody twice. A mention
-  in a comment is told when the comment is sent.
-- The page header shows who else has the page open (`usePresence`), and
+  in a comment is told when the comment is sent. After @ a comment also
+  offers the editor's dates (written out in full, so they stay true) and
+  links to pages (`src/pages/comment-mentions.ts`).
+- The page header shows who else has the page open (`usePresence`);
+  pressing one scrolls to their cursor (their editor shares its person id
+  with its cursor). To people who may change the page it also shows who
+  opened it in the last 30 days, with when on hover (`pageVisitors`, from
+  the page's view history and left out while that is off). And
   Follow. Making a page, writing in it, editing, renaming or restoring a
   version, or commenting follows it, unless the person stopped following it;
   moving, deleting, bringing back and the page look do not. Followers are
@@ -1145,6 +1162,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `favorites` | read | The person's favourite pages in their order. |
 | `visit` | write | Notes that the person opened a page, and, while view history is on, a view for the page's analytics. |
 | `pageAnalytics` | read | How many people opened a page each day over the last 30 or 90 days and who viewed it last; for someone who may change the page. |
+| `pageVisitors` | read | Who else opened a page in the last 30 days and when, at most 8, for the faces in the header; empty for readers and while view history is off. |
 | `setViewHistory` | write | Keeps and shows who views a page, or stops; someone who may change the page. |
 | `setWorkspaceViewHistory` | write | View history on or off for every page. Admins only. |
 | `recent` | read | The pages the person opened last, newest first. |

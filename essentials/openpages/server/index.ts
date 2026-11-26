@@ -30,7 +30,7 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
 import { pendingSuggestionsAction, settleSuggestionsAction, suggestEditsAction } from './suggestions'
-import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
+import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
 import { nameVersion, versionDiff, versionHistory } from './versions'
 import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './wikis'
@@ -48,7 +48,7 @@ import { setPropertyAccess } from './property-access'
 import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages } from './search'
 import { pressButton } from './buttons'
-import { createWithSetup, importCsv, proposeDatabase } from './setup'
+import { createWithSetup, importCsv, mergeCsv, proposeDatabase } from './setup'
 import { continueDuplicating, copyForm, duplicateDatabase, duplicateRows, type Duplicating } from './duplicate'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, noticePressed, retryHook, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
@@ -288,7 +288,6 @@ const previewLinkAction = defineAction(
   async (input, ctx) => {
     const page = await requirePage(ctx, input.page)
     await requireChange(ctx, page)
-    requireUnlocked(page)
     const found = await ctx.web.preview({ url: input.url, into: { collection: 'assets', field: 'file' } })
     const kept = async (file: FileRef | null) => {
       if (!file) return ''
@@ -330,11 +329,11 @@ const deletedPagesAction = defineAction(
   app,
   {
     description:
-      'The pages in the trash the person may read, newest first: each page deleted on its own or with the pages inside it, with who deleted it, the space and page it sat in, and whether the person may restore it. `query` keeps pages whose title holds those words, `by` the ones a person deleted, `space` the ones from one space. Also lists everyone who deleted a page there and every space they came from, for choosing.',
+      'The pages in the trash the person may read, newest first: each page deleted on its own or with the pages inside it, with who deleted it, the space and page it sat in, and whether the person may restore it. `query` keeps pages whose title holds those words, `by` the ones a person deleted, `space` the ones from one space, `in` the ones that sat inside a page, at any depth. Also lists everyone who deleted a page there, every space and every page they came from, for choosing.',
     effect: 'read',
-    input: { query: f.string({ maxLength: 200 }), by: f.person(), space: f.ref('pages') },
+    input: { query: f.string({ maxLength: 200 }), by: f.person(), space: f.ref('pages'), in: f.ref('pages') },
   },
-  async (input, ctx) => deletedPages(ctx, { query: input.query ?? null, by: input.by ?? null, space: input.space ?? null }),
+  async (input, ctx) => deletedPages(ctx, { query: input.query ?? null, by: input.by ?? null, space: input.space ?? null, in: input.in ?? null }),
 )
 
 const deleteForeverAction = defineAction(
@@ -1717,11 +1716,11 @@ const setDependenciesAction = defineAction(
 const setPageLayoutAction = defineAction(
   app,
   {
-    description: 'Sets how the page of every row of a database shows its properties, as Notion\'s Customize page layout: `top` the properties at the top of the page (up to 4, in order), `hidden` the ones never shown, the rest in a Properties panel that starts closed with `collapsed`; `hideEmpty` leaves out properties without a value. A list given replaces the earlier one. Only someone who may change the database does.',
+    description: 'Sets how the page of every row of a database shows its properties, as Notion\'s Customize page layout: `top` the properties pinned to the heading of the page (up to 15, in order), `hidden` the ones always hidden, `whenEmpty` the ones hidden while they have no value, the rest always shown in a Properties panel that starts closed with `collapsed`; `hideEmpty` hides every property without a value; `icons` shows the icon of each property\'s type. A list given replaces the earlier one. `reset` goes back to the original layout. Only someone who may change the database does.',
     effect: 'write',
-    input: { database: f.ref('pages', { required: true }), top: f.json(), hidden: f.json(), hideEmpty: f.boolean(), collapsed: f.boolean() },
+    input: { database: f.ref('pages', { required: true }), top: f.json(), hidden: f.json(), whenEmpty: f.json(), hideEmpty: f.boolean(), collapsed: f.boolean(), icons: f.boolean(), reset: f.boolean() },
   },
-  async (input, ctx) => ({ layout: await setPageLayout(ctx, { database: input.database, top: input.top, hidden: input.hidden, hideEmpty: input.hideEmpty ?? null, collapsed: input.collapsed ?? null }) }),
+  async (input, ctx) => ({ layout: await setPageLayout(ctx, { database: input.database, top: input.top, hidden: input.hidden, whenEmpty: input.whenEmpty, hideEmpty: input.hideEmpty ?? null, collapsed: input.collapsed ?? null, icons: input.icons ?? null, reset: input.reset ?? null }) }),
 )
 
 const automationsAction = defineAction(
@@ -2065,6 +2064,16 @@ const importCsvAction = defineAction(
   },
 )
 
+const mergeCsvAction = defineAction(
+  app,
+  {
+    description: 'Adds the lines of a CSV file in Files the person may read to an existing database, as Notion\'s Merge with CSV: the first column gives the row titles, every other column fills the property of the same name (case does not matter), each line a new row; columns no property is named after are left out and listed in `skipped`. Values that do not fit a property\'s type, or name an option it lacks, stay empty. Up to 200 rows and 40 columns; the person needs to be allowed to add rows.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), file: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => mergeCsv(ctx, { database: input.database, file: input.file.trim() }),
+)
+
 const writeWithAiAction = defineAction(
   app,
   {
@@ -2129,6 +2138,17 @@ const pageAnalyticsAction = defineAction(
     const span = ANALYTICS_SPANS.find((s) => s === input.days) ?? ANALYTICS_SPANS[0]
     return pageAnalytics(ctx, await requirePage(ctx, input.page), span)
   },
+)
+
+const pageVisitorsAction = defineAction(
+  app,
+  {
+    description:
+      'Who else opened a page in the last 30 days and when they last did, newest first, at most 8 people, for the faces at the top of the page. Empty while view history is off for the page or the workspace; people who hid their view history are left out. Someone who may only read the page gets none.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => recentVisitors(ctx, await requirePage(ctx, input.page)),
 )
 
 const setViewHistoryAction = defineAction(
@@ -2497,6 +2517,7 @@ export default createWorker(app, {
     visit: visitAction,
     recent: recentAction,
     pageAnalytics: pageAnalyticsAction,
+    pageVisitors: pageVisitorsAction,
     setViewHistory: setViewHistoryAction,
     setWorkspaceViewHistory: setWorkspaceViewHistoryAction,
     createDatabase: createDatabaseAction,
@@ -2584,6 +2605,7 @@ export default createWorker(app, {
     setMyViewHistory: setMyViewHistoryAction,
     proposeDatabase: proposeDatabaseAction,
     importCsv: importCsvAction,
+    mergeCsv: mergeCsvAction,
   },
   triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger, pdfRendered: pdfRenderedTrigger },
   pages,
