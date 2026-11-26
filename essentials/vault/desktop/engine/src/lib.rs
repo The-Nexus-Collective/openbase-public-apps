@@ -2,6 +2,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod admin;
+mod alerts;
+#[cfg(test)]
+mod alerts_tests;
 #[cfg(test)]
 mod archive_tests;
 mod autofill;

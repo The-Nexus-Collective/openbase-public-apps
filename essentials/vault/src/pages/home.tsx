@@ -13,7 +13,8 @@ import { duplicated, transfer, transferMenu, type TargetPage, type TransferKind,
 import { ItemFilters } from '../item-filters'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
-import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
+import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
+import { WatchBanners } from '../watch-banners'
 import { addField, addSection, changeField, FIELD_TYPES, mergeTags, moveField, moveSection, newField, placeField, placeSection, removeField, removeSection, renameSection, sortIds, tidySections, type FieldType } from '../fields'
 import { PasswordGenerator } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
@@ -284,6 +285,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const record = await persist(row.record, withArchived(row.content, archived))
     if (record && shownItem.current === editing) closeItem()
   }
+  async function ignoreAlerts(alerts: string[], ignoring: boolean) {
+    const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined
+    if (!row || row.damaged) return
+    const content = withIgnoredAlerts(row.content, alerts, ignoring)
+    const record = await persist(row.record, content)
+    if (record && shownItem.current === editing) { setEditing(record); setDraft(typed({ ...content })) }
+  }
   function restoredVersion(vault: Vault, record: Item) {
     if (!session || !alive()) return
     const row = readRow(session.vault(vault.keyId, record.keyVersion), vault, record)
@@ -488,6 +496,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived)) }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button> : undefined}</>}>
       {!editMode ? <Stack gap="lg">
         {draft.archived && <Banner tone="info">{t('archivedBanner')}</Banner>}
+        {!draft.archived && editing && editing !== 'new' && <WatchBanners content={draft} canEdit={canEdit} busy={busy} locale={locale} t={t} onIgnore={(alerts, ignoring) => { touch(); void run(() => ignoreAlerts(alerts, ignoring)) }} onOpen={touch} />}
         <Stack direction="horizontal" align="center" gap="xs"><Icon name={typeIcon(categoryOf(draft))} tone="muted" size="sm" /><Text tone="muted">{typeName(categoryOf(draft), t)}</Text></Stack>
         {draft.username && <Line label={t('username')} value={draft.username}><Button icon="copy" copy={draft.username} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.password && secret('password', t('password'), draft.password, draft.password, { kind: 'password' })}
@@ -559,6 +568,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           <TextField label={t('fieldLabel')} value={field.label} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { label: s }))} />
           {value}
           <Checkbox label={t('hidden')} checked={field.concealed} disabled={!canEdit} onChange={(b) => editSections((all) => changeField(all, i, j, { concealed: b }))} />
+          {(field.kind === 'date' || field.kind === 'expiry') && <Checkbox label={t('expiryAlert')} checked={field.expiryAlert === true} disabled={!canEdit} onChange={(b) => editSections((all) => changeField(all, i, j, { expiryAlert: b || undefined }))} />}
           {copy}
           {canEdit && <Menu label={t('more')} items={[{ id: 'up', label: t('moveUp'), icon: 'arrow-up', disabled: j === 0 }, { id: 'down', label: t('moveDown'), icon: 'arrow-down', disabled: j === section.fields.length - 1 }, { id: 'remove', label: t('removeField'), icon: 'trash', tone: 'danger' }]}
             onSelect={(id) => editSections((all) => id === 'remove' ? removeField(all, i, j) : moveField(all, i, j, id === 'up' ? -1 : 1))} />}

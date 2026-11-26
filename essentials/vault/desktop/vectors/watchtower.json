@@ -1,0 +1,632 @@
+{
+ "format": "vault-watchtower-v1",
+ "today": "2026-11-26",
+ "soonDays": 30,
+ "items": [
+  {
+   "name": "weak-password",
+   "contents": {
+    "title": "Forum",
+    "kind": "login",
+    "username": "ana",
+    "password": "password",
+    "url": "https://example.com",
+    "notes": ""
+   },
+   "issues": [
+    "weak"
+   ],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "unsecured-website",
+   "contents": {
+    "title": "Intranet",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$",
+    "url": "http://intranet.example",
+    "notes": ""
+   },
+   "issues": [
+    "unsecured"
+   ],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "two-factor-and-passkey-available",
+   "contents": {
+    "title": "GitHub",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$",
+    "url": "https://github.com/login",
+    "notes": ""
+   },
+   "issues": [
+    "passkeyAvailable",
+    "twoFactorAvailable"
+   ],
+   "link": "https://docs.github.com/en/github/authenticating-to-github/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "listed-under-the-registrable-domain",
+   "contents": {
+    "title": "Mail",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$1",
+    "url": "mail.google.com",
+    "notes": ""
+   },
+   "issues": [
+    "passkeyAvailable",
+    "twoFactorAvailable"
+   ],
+   "link": "https://safety.google/authentication/",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "listed-only-in-extra-websites",
+   "contents": {
+    "title": "Console",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$2",
+    "url": "https://intranet.example",
+    "notes": "",
+    "urls": [
+     {
+      "label": "",
+      "url": "https://signin.aws.amazon.com/console"
+     }
+    ]
+   },
+   "issues": [
+    "passkeyAvailable",
+    "twoFactorAvailable"
+   ],
+   "link": "https://aws.amazon.com/iam/features/mfa/",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "one-time-password-set",
+   "contents": {
+    "title": "GitHub OTP",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$3",
+    "url": "https://github.com",
+    "notes": "",
+    "totp": "otpauth://totp/GitHub:ana?secret=JBSWY3DPEHPK3PXP"
+   },
+   "issues": [
+    "passkeyAvailable"
+   ],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "one-time-password-in-a-field",
+   "contents": {
+    "title": "GitHub field",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$4",
+    "url": "https://github.com",
+    "notes": "",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "one-time password",
+        "value": "JBSWY3DPEHPK3PXP",
+        "concealed": false,
+        "kind": "otp"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "passkeyAvailable"
+   ],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "no-password-no-site-alerts",
+   "contents": {
+    "title": "Passwordless",
+    "kind": "login",
+    "username": "ana",
+    "password": "",
+    "url": "https://github.com",
+    "notes": ""
+   },
+   "issues": [],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "weak-password-beside-a-passkey",
+   "contents": {
+    "title": "GitHub passkey",
+    "kind": "login",
+    "username": "ana",
+    "password": "password",
+    "url": "https://github.com",
+    "notes": "",
+    "passkey": {
+     "v": 1,
+     "rpId": "github.com",
+     "credentialId": "Y3JlZA",
+     "userHandle": "aGFuZGxl",
+     "userName": "ana",
+     "userDisplayName": "Ana",
+     "algorithm": -7,
+     "privateKey": "a2V5",
+     "created": 1764000000000
+    }
+   },
+   "issues": [
+    "twoFactorAvailable",
+    "weak",
+    "weakBesidePasskey"
+   ],
+   "link": "https://docs.github.com/en/github/authenticating-to-github/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "unlisted-site",
+   "contents": {
+    "title": "Elsewhere",
+    "kind": "login",
+    "username": "ana",
+    "password": "Rm4#tY8!vQ2@pL6$5",
+    "url": "https://example.com",
+    "notes": ""
+   },
+   "issues": [],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "card-expired",
+   "contents": {
+    "title": "Old card",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Credit Card",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expiry date",
+        "value": "10/2026",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "expiry"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expired"
+   ],
+   "link": "",
+   "expires": "2026-10-31",
+   "ignored": []
+  },
+  {
+   "name": "card-expiring-this-month",
+   "contents": {
+    "title": "Card",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Credit Card",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expiry date",
+        "value": "11/2026",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "expiry"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expiring"
+   ],
+   "link": "",
+   "expires": "2026-11-30",
+   "ignored": []
+  },
+  {
+   "name": "card-expiring-later",
+   "contents": {
+    "title": "New card",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Credit Card",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expiry date",
+        "value": "12/2026",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "expiry"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "card-valid-from-is-not-an-expiry",
+   "contents": {
+    "title": "Card from",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Credit Card",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Valid from",
+        "value": "01/2020",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "validFrom"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "passport-expiry-inferred-from-the-label",
+   "contents": {
+    "title": "Passport",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Passport",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expiry date",
+        "value": "2026-12-20",
+        "concealed": false
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expiring"
+   ],
+   "link": "",
+   "expires": "2026-12-20",
+   "ignored": []
+  },
+  {
+   "name": "expires-today",
+   "contents": {
+    "title": "API key",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "API Credential",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expires",
+        "value": "2026-11-26",
+        "concealed": false,
+        "kind": "date",
+        "id": "expires"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expiring"
+   ],
+   "link": "",
+   "expires": "2026-11-26",
+   "ignored": []
+  },
+  {
+   "name": "expired-yesterday",
+   "contents": {
+    "title": "API key old",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "API Credential",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Expires",
+        "value": "2026-11-25",
+        "concealed": false,
+        "kind": "date",
+        "id": "expires"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expired"
+   ],
+   "link": "",
+   "expires": "2026-11-25",
+   "ignored": []
+  },
+  {
+   "name": "membership-month-and-year",
+   "contents": {
+    "title": "Gym",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "Membership",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Member since",
+        "value": "01/2019",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "member_since"
+       },
+       {
+        "label": "Expiry date",
+        "value": "11/2026",
+        "concealed": false,
+        "kind": "expiry",
+        "id": "expiry_date"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expiring"
+   ],
+   "link": "",
+   "expires": "2026-11-30",
+   "ignored": []
+  },
+  {
+   "name": "earliest-expiry-wins",
+   "contents": {
+    "title": "Two dates",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Contract ends",
+        "value": "2027-06-01",
+        "concealed": false,
+        "kind": "date",
+        "expiryAlert": true
+       },
+       {
+        "label": "Notice by",
+        "value": "2026-12-10",
+        "concealed": false,
+        "kind": "date",
+        "expiryAlert": true
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "expiring"
+   ],
+   "link": "",
+   "expires": "2026-12-10",
+   "ignored": []
+  },
+  {
+   "name": "custom-date-without-an-alert",
+   "contents": {
+    "title": "Plain date",
+    "kind": "note",
+    "username": "",
+    "password": "",
+    "url": "",
+    "notes": "",
+    "type": "",
+    "sections": [
+     {
+      "title": "",
+      "fields": [
+       {
+        "label": "Anniversary",
+        "value": "2026-11-27",
+        "concealed": false,
+        "kind": "date"
+       }
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "link": "",
+   "expires": "",
+   "ignored": []
+  },
+  {
+   "name": "ignored-alert",
+   "contents": {
+    "title": "Ignored forum",
+    "kind": "login",
+    "username": "ana",
+    "password": "password",
+    "url": "http://example.com",
+    "notes": "",
+    "ignoredAlerts": [
+     "weak"
+    ]
+   },
+   "issues": [
+    "unsecured"
+   ],
+   "link": "",
+   "expires": "",
+   "ignored": [
+    "weak"
+   ]
+  }
+ ],
+ "duplicates": [
+  {
+   "name": "same-site-and-username",
+   "items": [
+    {
+     "title": "GitHub",
+     "kind": "login",
+     "username": "Ana@example.com",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "https://github.com",
+     "notes": ""
+    },
+    {
+     "title": "GitHub old",
+     "kind": "login",
+     "username": "ana@example.com",
+     "password": "other-Pass-1234",
+     "url": "www.github.com/login",
+     "notes": ""
+    },
+    {
+     "title": "GitHub bob",
+     "kind": "login",
+     "username": "bob",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "https://github.com",
+     "notes": ""
+    },
+    {
+     "title": "Example",
+     "kind": "login",
+     "username": "ana@example.com",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "https://example.com",
+     "notes": ""
+    },
+    {
+     "title": "No site",
+     "kind": "login",
+     "username": "ana@example.com",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "",
+     "notes": ""
+    },
+    {
+     "title": "No site 2",
+     "kind": "login",
+     "username": "ana@example.com",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "",
+     "notes": ""
+    },
+    {
+     "title": "Ignored copy",
+     "kind": "login",
+     "username": "ana@example.com",
+     "password": "Rm4#tY8!vQ2@pL6$",
+     "url": "https://github.com/",
+     "notes": "",
+     "ignoredAlerts": [
+      "duplicates"
+     ]
+    }
+   ],
+   "groups": [
+    [
+     0,
+     1,
+     6
+    ]
+   ],
+   "ignored": [
+    6
+   ]
+  }
+ ]
+}

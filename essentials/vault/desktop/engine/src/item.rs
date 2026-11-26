@@ -70,6 +70,8 @@ pub struct Contents {
     pub passkey: Option<Passkey>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
+    #[serde(rename = "ignoredAlerts", skip_serializing_if = "Vec::is_empty")]
+    pub ignored_alerts: Vec<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -158,6 +160,16 @@ fn passkey(value: Value) -> Option<Passkey> {
     })
 }
 
+fn ignored(value: Option<Value>) -> Vec<String> {
+    let mut alerts: Vec<String> = match value {
+        Some(Value::Array(values)) => values.into_iter().filter_map(string).filter(|alert| !alert.is_empty()).collect(),
+        _ => Vec::new(),
+    };
+    alerts.sort();
+    alerts.dedup();
+    alerts
+}
+
 fn kind(value: Value) -> Option<Kind> {
     match value.as_str()? {
         "login" => Some(Kind::Login),
@@ -188,6 +200,7 @@ pub fn parse_contents(value: Value) -> Option<Contents> {
         sections: optional(&mut data, "sections", |v| list(v, section))?,
         passkey,
         archived: data.shift_remove("archived") == Some(Value::Bool(true)),
+        ignored_alerts: ignored(data.shift_remove("ignoredAlerts")),
         extra: data,
     })
 }

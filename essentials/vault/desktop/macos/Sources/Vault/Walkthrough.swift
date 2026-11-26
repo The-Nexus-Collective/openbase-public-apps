@@ -67,22 +67,22 @@ enum Walkthrough {
             "url": "https://help.example.com",
             "email": "help@example.com",
             "phone": "+47 22 33 44 55",
-            "date": "2027-01-31",
+            "date": IsoDay.text(Date().addingTimeInterval(10 * 86_400)),
             "otp": "otpauth://totp/Tracker:walker?secret=JBSWY3DPEHPK3PXP&issuer=Tracker",
         ]
         let kinds = TypedField.allCases.map(\.kind)
         let moved = Array(kinds.dropFirst()) + [kinds[0]]
-        await step(model, "save another website, a field of every type moved by drag, and a suggested tag", until: {
+        await step(model, "save another website, a field of every type moved by drag, a date with an expiry alert, and a suggested tag", until: {
             guard let item = model.screen.item, model.screen.editor == nil, item.id == tracker.id else { return false }
             let fields = item.sections.last?.fields ?? []
             return item.links.map(\.url).contains("https://status.example.com") && fields.map(\.kind) == moved
-                && fields.first { $0.kind == "otp" }?.oneTime != nil && item.tags.contains("tracker") && item.tags.contains { $0.caseInsensitiveCompare("work") == .orderedSame }
+                && fields.first { $0.kind == "otp" }?.oneTime != nil && model.watchtower.expiring.contains { $0.id == tracker.id } && item.tags.contains("tracker") && item.tags.contains { $0.caseInsensitiveCompare("work") == .orderedSame }
         }) {
             guard var draft = model.screen.editor?.draft else { return }
             draft.urls.append(LinkDraft(label: "Status", url: "https://status.example.com", origin: nil))
             draft.sections.append(SectionDraft(
                 title: "Support",
-                fields: TypedField.allCases.map { FieldDraft(label: $0.name, value: samples[$0.kind] ?? "", concealed: $0.concealed, origin: nil, kind: $0.kind, id: "") },
+                fields: TypedField.allCases.map { FieldDraft(label: $0.name, value: samples[$0.kind] ?? "", concealed: $0.concealed, origin: nil, kind: $0.kind, id: "", expiryAlert: $0.kind == "date") },
                 origin: nil
             ))
             _ = draft.moveField(section: draft.sections.count - 1, from: 0, to: kinds.count - 1)
@@ -278,6 +278,19 @@ enum Walkthrough {
         }) {
             log("passkey issues: \(titles(model.watchtower.passkeyAvailable)) \(titles(model.watchtower.sharedAfterRemoval)) \(titles(model.watchtower.weakBesidePasskey))")
         }
+        await step(model, "watchtower second round issues", until: {
+            titles(model.watchtower.twoFactorAvailable).contains("Cloud Console") && titles(model.watchtower.expired).contains("Cloud Console")
+                && titles(model.watchtower.expiring).contains("Passport") && titles(model.watchtower.duplicates).contains("Issue Tracker")
+        }) {
+            log("second round: \(titles(model.watchtower.twoFactorAvailable)) \(titles(model.watchtower.expired)) \(titles(model.watchtower.expiring)) \(titles(model.watchtower.duplicates))")
+        }
+        guard let router = model.watchtower.weak.first(where: { $0.title == "Home Router" }) else { fail(model, "Home Router is not weak") }
+        await step(model, "watchtower: ignore one alert of Home Router", until: {
+            !model.watchtower.weak.contains { $0.key == router.key } && model.watchtower.ignored.contains { $0.key == router.key && $0.issue == WatchFilter.weak.rawValue }
+                && model.watchtower.unsecured.contains { $0.key == router.key }
+        }) {
+            model.ignore(router, alerts: [WatchFilter.weak.rawValue], true)
+        }
         for filter in WatchFilter.allCases {
             await step(model, "watchtower \(filter.title)", until: { model.watch == filter }) {
                 model.selectSidebar(filter.tag)
@@ -287,6 +300,9 @@ enum Walkthrough {
             await step(model, "watchtower \(filter.title): \(row.title)", until: { model.screen.item?.id == row.id }) {
                 model.openWatched(row)
             }
+        }
+        await step(model, "watchtower: restore the ignored alert", until: { model.watchtower.weak.contains { $0.key == router.key } && model.watchtower.ignored.isEmpty }) {
+            model.ignore(router, alerts: [WatchFilter.weak.rawValue], false)
         }
         await step(model, "breach check off", until: { !model.watchtower.breachCheck }) { model.setBreachCheck(false) }
         await step(model, "breach check on", until: { model.watchtower.breachCheck && model.watchtower.checking == 0 }) { model.setBreachCheck(true) }

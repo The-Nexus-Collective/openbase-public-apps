@@ -1,23 +1,24 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use blake2::Blake2bMac;
 use blake2::digest::Mac;
 use blake2::digest::consts::U32;
-use serde::Deserialize;
 use sha1::{Digest, Sha1};
 use zeroize::Zeroizing;
 
+use crate::alerts::{
+    self, BREACHED, DUPLICATES, EXPIRED, EXPIRING, PASSKEY, REUSED, SHARED_AFTER_REMOVAL, TWO_FACTOR, UNSECURED, WEAK, WEAK_BESIDE_PASSKEY,
+};
 use crate::crypto::random;
 use crate::item::{Contents, Kind};
-use crate::matching;
 use crate::strength::{self, FAIR};
 
 pub const RANGE_URL: &str = "https://api.pwnedpasswords.com/range/";
 pub const WORKERS: usize = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct WatchRow {
     pub workspace: String,
     pub vault: String,
@@ -27,6 +28,11 @@ pub struct WatchRow {
     pub detail: String,
     pub count: u64,
     pub group: u32,
+    pub issue: String,
+    pub website: String,
+    pub link: String,
+    pub date: String,
+    pub editable: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -41,29 +47,11 @@ pub struct WatchtowerView {
     pub passkey_available: Vec<WatchRow>,
     pub shared_after_removal: Vec<WatchRow>,
     pub weak_beside_passkey: Vec<WatchRow>,
-}
-
-#[derive(Deserialize)]
-struct PasskeySites {
-    domains: Vec<String>,
-}
-
-static PASSKEY_SITES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
-    serde_json::from_str::<PasskeySites>(include_str!("passkey_sites.json"))
-        .map(|list| list.domains.iter().map(|domain| registrable(domain)).collect())
-        .unwrap_or_default()
-});
-
-fn registrable(host: &str) -> String {
-    psl::domain(host.as_bytes())
-        .filter(|domain| domain.suffix().is_known())
-        .and_then(|domain| std::str::from_utf8(domain.as_bytes()).ok())
-        .unwrap_or(host)
-        .to_string()
-}
-
-pub fn offers_passkeys(contents: &Contents) -> bool {
-    matching::sites(contents).iter().any(|site| PASSKEY_SITES.contains(&registrable(matching::host(site))))
+    pub two_factor_available: Vec<WatchRow>,
+    pub expired: Vec<WatchRow>,
+    pub expiring: Vec<WatchRow>,
+    pub duplicates: Vec<WatchRow>,
+    pub ignored: Vec<WatchRow>,
 }
 
 pub trait Ranges: Send + Sync {
@@ -139,6 +127,10 @@ pub struct Assessed {
     passkey: bool,
     available: bool,
     exposed: bool,
+    two_factor: Option<String>,
+    expiry: Option<alerts::Expiry>,
+    duplicate: Option<[u8; 32]>,
+    ignored: Vec<String>,
     reuse: Option<[u8; 32]>,
     hash: Option<Zeroizing<String>>,
 }
@@ -172,10 +164,6 @@ fn order(row: &WatchRow) -> (String, String, String, String) {
     (row.title.to_lowercase(), row.workspace.clone(), row.vault.clone(), row.id.clone())
 }
 
-fn unsecured(contents: &Contents) -> bool {
-    std::iter::once(&contents.url).chain(contents.urls.iter().map(|link| &link.url)).any(|url| url.trim().to_ascii_lowercase().starts_with("http://"))
-}
-
 impl Watchtower {
     pub fn new(source: Arc<dyn Ranges>, done: Done) -> Watchtower {
         Watchtower {
@@ -194,11 +182,9 @@ impl Watchtower {
         Some(mac.finalize().into_bytes().into())
     }
 
-    pub fn assess(&self, row: WatchRow, contents: &Contents, exposed: bool) -> Option<Assessed> {
-        if contents.kind != Kind::Login {
-            return None;
-        }
-        let password = contents.password.as_str();
+    pub fn assess(&self, row: WatchRow, contents: &Contents, exposed: bool, today: i64) -> Option<Assessed> {
+        let login = contents.kind == Kind::Login;
+        let password = if login { contents.password.as_str() } else { "" };
         let has = !password.is_empty();
         let hash = has.then(|| {
             let mut digest = Sha1::digest(password.as_bytes());
@@ -206,18 +192,30 @@ impl Watchtower {
             digest.iter_mut().for_each(|b| *b = 0);
             hex
         });
-        let passkey = contents.passkey.is_some();
+        let passkey = login && contents.passkey.is_some();
         let assessed = Assessed {
             row,
             weak: has && strength::score(password) < FAIR,
-            unsecured: unsecured(contents),
+            unsecured: login && alerts::unsecured(contents),
             passkey,
-            available: has && !passkey && offers_passkeys(contents),
+            available: has && !passkey && alerts::offers_passkeys(contents),
             exposed: passkey && exposed,
+            two_factor: alerts::two_factor_available(contents),
+            expiry: alerts::expiry(contents, today),
+            duplicate: alerts::duplicate_key(contents).and_then(|key| self.reuse(&key)),
+            ignored: contents.ignored_alerts.clone(),
             reuse: if has { self.reuse(password) } else { None },
             hash,
         };
-        (assessed.weak || assessed.unsecured || assessed.available || assessed.exposed || assessed.hash.is_some()).then_some(assessed)
+        (assessed.weak
+            || assessed.unsecured
+            || assessed.available
+            || assessed.exposed
+            || assessed.two_factor.is_some()
+            || assessed.expiry.is_some()
+            || assessed.duplicate.is_some()
+            || assessed.hash.is_some())
+        .then_some(assessed)
     }
 
     pub fn retry(&mut self) {
@@ -267,41 +265,56 @@ impl Watchtower {
         None
     }
 
+    fn found(&self, a: &Assessed, view: &mut WatchtowerView, wanted: &mut BTreeSet<String>) {
+        let row = |issue: &str| WatchRow { issue: issue.into(), ..a.row.clone() };
+        let ignores = |issue: &str| a.ignored.iter().any(|ignored| ignored == issue);
+        let mut put = |rows: fn(&mut WatchtowerView) -> &mut Vec<WatchRow>, row: WatchRow| {
+            if ignores(&row.issue) {
+                view.ignored.push(row);
+            } else {
+                rows(view).push(row);
+            }
+        };
+        if a.weak {
+            put(|v| &mut v.weak, row(WEAK));
+        }
+        if a.unsecured {
+            put(|v| &mut v.unsecured, row(UNSECURED));
+        }
+        if a.available {
+            put(|v| &mut v.passkey_available, row(PASSKEY));
+        }
+        if a.exposed {
+            put(|v| &mut v.shared_after_removal, row(SHARED_AFTER_REMOVAL));
+        }
+        if a.weak && a.passkey {
+            put(|v| &mut v.weak_beside_passkey, row(WEAK_BESIDE_PASSKEY));
+        }
+        if let Some(link) = &a.two_factor {
+            put(|v| &mut v.two_factor_available, WatchRow { link: link.clone(), ..row(TWO_FACTOR) });
+        }
+        if let Some(expiry) = &a.expiry {
+            let rows: fn(&mut WatchtowerView) -> &mut Vec<WatchRow> = if expiry.expired { |v| &mut v.expired } else { |v| &mut v.expiring };
+            put(rows, WatchRow { date: expiry.date.clone(), ..row(if expiry.expired { EXPIRED } else { EXPIRING }) });
+        }
+        if self.enabled
+            && let Some(hash) = &a.hash
+            && let Some(count) = self.breached(hash, wanted, view)
+        {
+            let row = WatchRow { count, ..row(BREACHED) };
+            if ignores(BREACHED) {
+                view.ignored.push(row);
+            } else {
+                view.breached.push(row);
+            }
+        }
+    }
+
     pub fn view(&mut self, assessed: Vec<Assessed>) -> WatchtowerView {
         let mut view = WatchtowerView { breach_check: self.enabled, ..WatchtowerView::default() };
-        let mut shared: HashMap<[u8; 32], u64> = HashMap::new();
-        for digest in assessed.iter().filter_map(|a| a.reuse) {
-            *shared.entry(digest).or_default() += 1;
-        }
         let mut wanted = BTreeSet::new();
-        let mut reused = Vec::new();
         for a in &assessed {
-            if a.weak {
-                view.weak.push(a.row.clone());
-            }
-            if a.unsecured {
-                view.unsecured.push(a.row.clone());
-            }
-            if a.available {
-                view.passkey_available.push(a.row.clone());
-            }
-            if a.exposed {
-                view.shared_after_removal.push(a.row.clone());
-            }
-            if a.weak && a.passkey {
-                view.weak_beside_passkey.push(a.row.clone());
-            }
-            if let Some(digest) = a.reuse
-                && let Some(count) = shared.get(&digest).copied().filter(|&count| count > 1)
-            {
-                reused.push((digest, WatchRow { count, ..a.row.clone() }));
-            }
-            if self.enabled
-                && let Some(hash) = &a.hash
-                && let Some(count) = self.breached(hash, &mut wanted, &mut view)
-            {
-                view.breached.push(WatchRow { count, ..a.row.clone() });
-            }
+            self.found(a, &mut view, &mut wanted);
         }
         for prefix in &wanted {
             self.ranges.insert(prefix.clone(), Range::Pending);
@@ -309,6 +322,8 @@ impl Watchtower {
         if !wanted.is_empty() {
             self.look_up(wanted);
         }
+        view.reused = grouped(&assessed, REUSED, |a| a.reuse, &mut view.ignored);
+        view.duplicates = grouped(&assessed, DUPLICATES, |a| a.duplicate, &mut view.ignored);
         for rows in [
             &mut view.weak,
             &mut view.breached,
@@ -316,17 +331,43 @@ impl Watchtower {
             &mut view.passkey_available,
             &mut view.shared_after_removal,
             &mut view.weak_beside_passkey,
+            &mut view.two_factor_available,
+            &mut view.ignored,
         ] {
             rows.sort_by_cached_key(order);
         }
-        reused.sort_by_cached_key(|(_, row)| order(row));
-        let mut groups: HashMap<[u8; 32], u32> = HashMap::new();
-        for (digest, mut row) in reused {
-            let next = u32::try_from(groups.len()).unwrap_or(u32::MAX);
-            row.group = *groups.entry(digest).or_insert(next);
-            view.reused.push(row);
+        for rows in [&mut view.expired, &mut view.expiring] {
+            rows.sort_by_cached_key(|row| (row.date.clone(), order(row)));
         }
-        view.reused.sort_by_key(|row| row.group);
         view
     }
+}
+
+fn grouped(assessed: &[Assessed], issue: &str, digest: fn(&Assessed) -> Option<[u8; 32]>, ignored: &mut Vec<WatchRow>) -> Vec<WatchRow> {
+    let mut counts: HashMap<[u8; 32], u64> = HashMap::new();
+    for found in assessed.iter().filter_map(digest) {
+        *counts.entry(found).or_default() += 1;
+    }
+    let mut shown = Vec::new();
+    for a in assessed {
+        let Some(found) = digest(a) else { continue };
+        let Some(count) = counts.get(&found).copied().filter(|&count| count > 1) else { continue };
+        let row = WatchRow { count, issue: issue.into(), ..a.row.clone() };
+        if a.ignored.iter().any(|ignored| ignored == issue) {
+            ignored.push(row);
+        } else {
+            shown.push((found, row));
+        }
+    }
+    shown.sort_by_cached_key(|(_, row)| order(row));
+    let mut groups: HashMap<[u8; 32], u32> = HashMap::new();
+    let mut rows: Vec<WatchRow> = shown
+        .into_iter()
+        .map(|(found, row)| {
+            let next = u32::try_from(groups.len()).unwrap_or(u32::MAX);
+            WatchRow { group: *groups.entry(found).or_insert(next), ..row }
+        })
+        .collect();
+    rows.sort_by_key(|row| row.group);
+    rows
 }

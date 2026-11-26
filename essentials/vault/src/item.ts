@@ -1,4 +1,4 @@
-export type Field = { label: string; value: string; concealed: boolean; kind?: string; id?: string }
+export type Field = { label: string; value: string; concealed: boolean; kind?: string; id?: string; expiryAlert?: boolean }
 export type ItemSection = { title: string; fields: Field[] }
 export type Passkey = { v: number; rpId: string; credentialId: string; userHandle: string; userName: string; userDisplayName: string; algorithm: number; privateKey: string; created: number }
 export type Contents = {
@@ -16,6 +16,7 @@ export type Contents = {
   sections: ItemSection[]
   passkey?: Passkey
   archived?: true
+  ignoredAlerts?: string[]
 }
 export const EMPTY: Contents = { title: '', kind: 'login', username: '', password: '', url: '', notes: '', favorite: false, type: '', urls: [], totp: '', tags: [], sections: [] }
 export const MAX_ITEM_TEXT = 7168
@@ -44,13 +45,25 @@ export function parseContents(data: unknown): Contents {
     && (data.sections === undefined || isList(data.sections, isSection))
     && (data.passkey === undefined || (data.kind === 'login' && isPasskey(data.passkey)))
   if (!valid) throw new Error('An encrypted item has an unsupported format')
-  const { archived, ...rest } = data as Partial<Contents>
-  return { ...EMPTY, ...rest, favorite: data.favorite === true, ...(archived === true ? { archived } : {}) }
+  const { archived, ignoredAlerts, ...rest } = data as Partial<Contents>
+  const ignored = withIgnored([], Array.isArray(ignoredAlerts) ? ignoredAlerts.filter(isString) : [], true)
+  return { ...EMPTY, ...rest, favorite: data.favorite === true, ...(archived === true ? { archived } : {}), ...(ignored.length ? { ignoredAlerts: ignored } : {}) }
 }
 
 export function withArchived(contents: Contents, archived: boolean): Contents {
   const { archived: _, ...rest } = contents
   return archived ? { ...rest, archived: true } : rest
+}
+
+function withIgnored(ignored: string[], alerts: string[], ignore: boolean): string[] {
+  const next = ignore ? [...ignored, ...alerts.filter(Boolean)] : ignored.filter((alert) => !alerts.includes(alert))
+  return [...new Set(next)].sort()
+}
+
+export function withIgnoredAlerts(contents: Contents, alerts: string[], ignore: boolean): Contents {
+  const { ignoredAlerts, ...rest } = contents
+  const next = withIgnored(ignoredAlerts ?? [], alerts, ignore)
+  return next.length ? { ...rest, ignoredAlerts: next } : rest
 }
 
 export function withoutPasskey(contents: Contents): Contents {

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::Map;
 use sha1::{Digest, Sha1};
 
 use crate::core::blank;
@@ -77,13 +77,12 @@ fn row(id: &str) -> WatchRow {
         id: id.into(),
         title: id.into(),
         detail: String::new(),
-        count: 0,
-        group: 0,
+        ..WatchRow::default()
     }
 }
 
 fn check(tower: &mut Watchtower, logins: &[(&str, Contents)]) -> WatchtowerView {
-    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, false)).collect();
+    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, false, 0)).collect();
     tower.view(assessed)
 }
 
@@ -218,7 +217,7 @@ fn finds_weak_reused_and_unsecured_logins() {
 fn reuse_digests_are_keyed_per_watchtower() {
     let (first, _, _) = tower(Box::new(|_| None));
     let (second, _, _) = tower(Box::new(|_| None));
-    let digest = |tower: &Watchtower| tower.assess(row("a"), &login(STRONG, ""), false).and_then(|a| a.reuse_digest());
+    let digest = |tower: &Watchtower| tower.assess(row("a"), &login(STRONG, ""), false, 0).and_then(|a| a.reuse_digest());
     assert!(digest(&first).is_some());
     assert_ne!(digest(&first), digest(&second));
 }
@@ -274,18 +273,6 @@ fn passkey(contents: Contents) -> Contents {
 }
 
 #[test]
-fn the_bundled_passkey_list_is_sorted_lowercase_and_names_its_source() {
-    let list: Value = serde_json::from_str(include_str!("passkey_sites.json")).unwrap();
-    assert!(list["source"].as_str().unwrap().contains("passkeys.2fa.directory"));
-    assert!(list["license"].as_str().unwrap().starts_with("CC BY 4.0"));
-    let domains: Vec<&str> = list["domains"].as_array().unwrap().iter().map(|d| d.as_str().unwrap()).collect();
-    assert!(domains.len() > 100);
-    assert!(domains.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(domains.iter().all(|d| *d == d.to_lowercase() && !d.contains('/') && d.contains('.')));
-    assert!(domains.contains(&"github.com"));
-}
-
-#[test]
 fn suggests_a_passkey_for_logins_with_a_password_at_a_listed_site() {
     let (mut tower, _, _) = tower(Box::new(|_| None));
     tower.enabled = false;
@@ -318,7 +305,7 @@ fn flags_passkeys_a_removed_member_could_use_and_weak_passwords_beside_passkeys(
         ("strong", passkey(login(STRONG, "https://github.com"))),
         ("plain", login("password1", "https://example.com")),
     ];
-    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, *id != "strong")).collect();
+    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, *id != "strong", 0)).collect();
     let view = tower.view(assessed);
     assert_eq!(ids(&view.shared_after_removal), [("only", 0), ("weak", 0)]);
     assert_eq!(ids(&view.weak_beside_passkey), [("weak", 0)]);

@@ -278,6 +278,7 @@ pub struct FieldDraft {
     pub origin: Option<u32>,
     pub kind: String,
     pub id: String,
+    pub expiry_alert: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -699,6 +700,10 @@ impl Engine {
 
     pub fn set_favorite(&self, vault: String, item: String, favorite: bool) {
         self.send(Command::Favorite(vault, item, favorite));
+    }
+
+    pub fn ignore_alerts(&self, workspace: String, vault: String, item: String, alerts: Vec<String>, ignore: bool) {
+        self.send(Command::IgnoreAlerts(workspace, vault, item, alerts, ignore));
     }
 
     pub fn set_archived(&self, vault: String, item: String, archived: bool) {

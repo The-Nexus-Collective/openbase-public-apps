@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act, Admin, Context};
+use crate::alerts;
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
@@ -60,6 +61,7 @@ pub enum Command {
     Sort(ItemSort),
     Favorite(String, String, bool),
     Archive(String, String, bool),
+    IgnoreAlerts(String, String, String, Vec<String>, bool),
     DeletePasskey(String, String),
     UploadOutbox,
     #[cfg(feature = "walkthrough")]
@@ -222,6 +224,7 @@ pub(crate) fn blank() -> Contents {
         sections: Vec::new(),
         passkey: None,
         archived: false,
+        ignored_alerts: Vec::new(),
         extra: Map::new(),
     }
 }
@@ -261,6 +264,7 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
                         origin: Some(i),
                         kind: meta.kind.clone(),
                         id: meta.id.clone(),
+                        expiry_alert: f.extra.get(alerts::EXPIRY_ALERT) == Some(&Value::Bool(true)),
                     })
                     .collect(),
                 origin: Some(s),
@@ -320,6 +324,11 @@ fn sections(before: Vec<Section>, edited: Vec<SectionDraft>) -> Vec<Section> {
                         } else {
                             extra.insert(key.into(), Value::String(value.clone()));
                         }
+                    }
+                    if f.expiry_alert && matches!(f.kind.as_str(), "date" | "expiry") {
+                        extra.insert(alerts::EXPIRY_ALERT.into(), Value::Bool(true));
+                    } else {
+                        extra.shift_remove(alerts::EXPIRY_ALERT);
                     }
                     ItemField { label: f.label.trim().into(), value: field_kinds::stored(&f.kind, &f.value), concealed: f.concealed, extra }
                 })
@@ -1027,6 +1036,25 @@ impl Space {
         saved.map(|_| ())
     }
 
+    fn ignore_alerts(&mut self, vault: &str, item: &str, alerts: &[String], ignore: bool) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let saved = self
+            .vaults
+            .edit(session, vault, item, |contents| {
+                let ignored = &mut contents.ignored_alerts;
+                if ignore {
+                    ignored.extend(alerts.iter().filter(|alert| !alert.is_empty()).cloned());
+                } else {
+                    ignored.retain(|alert| !alerts.contains(alert));
+                }
+                ignored.sort();
+                ignored.dedup();
+            })
+            .map_err(|e| message(&e));
+        self.reopen();
+        saved.map(|_| ())
+    }
+
     fn archive(&mut self, vault: &str, item: &str, archived: bool) -> Result<(), String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let saved = self.vaults.edit(session, vault, item, |contents| contents.archived = archived).map_err(|e| message(&e));
@@ -1182,7 +1210,7 @@ impl Space {
         })
     }
 
-    fn assess(&mut self, watch: &Watchtower, tenant: &str, out: &mut Vec<Assessed>) {
+    fn assess(&mut self, watch: &Watchtower, tenant: &str, today: i64, out: &mut Vec<Assessed>) {
         let Some(session) = self.session.as_mut() else { return };
         let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
         let exposed = self.vaults.exposed();
@@ -1195,10 +1223,11 @@ impl Space {
                 id: listed.item,
                 title: listed.title,
                 detail: listed.detail,
-                count: 0,
-                group: 0,
+                website: listed.website,
+                editable: listed.editable,
+                ..WatchRow::default()
             };
-            watch.assess(row, contents, shared)
+            watch.assess(row, contents, shared, today)
         }));
     }
 
@@ -1589,6 +1618,12 @@ impl Core {
         })
     }
 
+    fn ignore_alerts(&mut self, workspace: &str, vault: &str, item: &str, alerts: &[String], ignore: bool) {
+        if let Some(Err(e)) = self.spaces.get_mut(workspace).map(|space| space.ignore_alerts(vault, item, alerts, ignore)) {
+            self.say(e);
+        }
+    }
+
     fn space(&mut self) -> Option<&mut Space> {
         self.spaces.get_mut(self.current.as_deref()?)
     }
@@ -1602,6 +1637,7 @@ impl Core {
                         | Command::Save(_)
                         | Command::Delete(..)
                         | Command::Archive(..)
+                        | Command::IgnoreAlerts(..)
                         | Command::Duplicate(..)
                         | Command::Transfer(..)
                         | Command::Recover(Recover::RestoreDeleted(..) | Recover::RestoreVersion(_))
@@ -1696,6 +1732,7 @@ impl Core {
             Command::WalkthroughPasskey => self.walkthrough_passkey(),
             Command::SaveUnsynced(id, vault) => self.save_unsynced(&id, &vault),
             Command::DiscardUnsynced(id) => self.discard_unsynced(&id),
+            Command::IgnoreAlerts(workspace, vault, item, alerts, ignore) => self.ignore_alerts(&workspace, &vault, &item, &alerts, ignore),
             Command::Archive(vault, item, archived) => match self.space().map(|space| space.archive(&vault, &item, archived)) {
                 Some(Err(e)) => self.say(e),
                 Some(Ok(())) => self.offer_current(),
@@ -1965,8 +2002,9 @@ impl Core {
             self.watch.retry();
         }
         let mut assessed = Vec::new();
+        let today = alerts::today();
         for (tenant, space) in &mut self.spaces {
-            space.assess(&self.watch, tenant, &mut assessed);
+            space.assess(&self.watch, tenant, today, &mut assessed);
         }
         self.watchtower = self.watch.view(assessed);
     }

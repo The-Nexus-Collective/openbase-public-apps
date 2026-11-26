@@ -87,3 +87,19 @@ The password strength table both clients must agree on. TS checks `passwordStren
 ```
 
 How a typed field (`cardNumber`, `cvv`, `pin`, `expiry`, `iban`, `date`, `email`, `phone`, `menu`, none) shows, stores and warns. Written by hand; `tests/unit/field-kinds.test.ts` and the engine's `field_kinds_tests.rs` both check every case. `display` is what the item shows (card numbers grouped by brand, IBANs in upper case in groups of four, `MM/YYYY` as `MM/YY`; a `date` stays `YYYY-MM-DD` here and each client shows it in the reader's language), `stored` is what a save writes (card numbers and IBANs without spaces, a readable expiry as `MM/YYYY`), `warning` is the warning code or `null` (a warning never blocks a save), and `brand` is the card brand from the number, only for `cardNumber`.
+
+## `watchtower.json`
+
+```
+{ "format": "vault-watchtower-v1", "today": "YYYY-MM-DD", "soonDays": 30,
+  "items": [{ name, contents, issues, link, expires, ignored }],
+  "duplicates": [{ name, items, groups, ignored }] }
+```
+
+The Watchtower alerts both clients must agree on, written by hand. `tests/unit/watchtower.test.ts` checks `watchtower` in `src/watchtower.ts`; Rust checks `Watchtower::assess` and `view` in `engine/src/alerts_tests.rs`. Each item is checked alone on `today`:
+
+- `issues` are the alerts it raises, sorted: `weak`, `unsecured`, `passkeyAvailable`, `weakBesidePasskey`, `twoFactorAvailable`, `expired`, `expiring`. Breached and reused passwords and passkeys removed members could use need other items or the network and are tested elsewhere.
+- A website is listed when its host, or a parent of it with at least two labels, is in `src/watchtower-sites.json`. `link` is the 2FA Directory setup page for `twoFactorAvailable`, raised for a login with a password and no one-time password (`totp` or an `otp` field).
+- `expires` is the earliest expiry: a field whose id (stored, or inferred from the type's English label) is `expiry`, `expires` or `expiry_date`, or any `date` or `expiry` field with `"expiryAlert": true`. A `date` expires on its day, a month and year at the end of the month. Before today is `expired`; up to `soonDays` days ahead is `expiring`.
+- `ignored` lists the alerts the item's `ignoredAlerts` hides; they are reported apart and not in `issues`.
+- `duplicates`: logins with the same first website host (without `www.`) and the same username, compared case-insensitively. `groups` lists item indexes per group; an item that ignores `duplicates` is reported in `ignored` and still counts in its group's size.

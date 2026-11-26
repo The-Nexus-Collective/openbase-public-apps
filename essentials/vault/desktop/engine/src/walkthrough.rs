@@ -10,6 +10,7 @@ use sha1::{Digest, Sha1};
 
 use super::{Core, Input, Shared, Space, blank, crypto_message, message, now};
 use crate::admin::Admin;
+use crate::alerts;
 use crate::backend::{SLUG, VaultBackend};
 use crate::bridge::{Config, LockState, Phase};
 use crate::bulk::Bulk;
@@ -133,6 +134,13 @@ fn note(title: &str, notes: &str) -> Contents {
     Contents { title: title.into(), kind: Kind::Note, notes: notes.into(), ..blank() }
 }
 
+fn dated(label: &str, value: &str) -> Field {
+    let mut extra = Map::new();
+    extra.insert("kind".into(), "date".into());
+    extra.insert(alerts::EXPIRY_ALERT.into(), true.into());
+    Field { label: label.into(), value: value.into(), concealed: false, extra }
+}
+
 fn section(title: &str, fields: &[(&str, &str, bool)]) -> Section {
     Section {
         title: title.into(),
@@ -200,7 +208,17 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
             ..note("Wi-Fi", "The guest network has no password.")
         },
     )?;
-    vaults.create(session, &personal, Contents { item_type: "Passport".into(), ..note("Passport", "Number P1234567, renew in 2031.") })?;
+    let today = alerts::today();
+    let expires = alerts::date(today + 20);
+    vaults.create(
+        session,
+        &personal,
+        Contents {
+            item_type: "Passport".into(),
+            sections: vec![section("", &[("expiry date", &expires, false)])],
+            ..note("Passport", "Number P1234567, renew it soon.")
+        },
+    )?;
     vaults.create(
         session,
         &personal,
@@ -230,12 +248,13 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
                     &[("Access key ID", "AKIAWALKTHROUGH0001", false), ("Secret access key", "wJalrXUtnFEMI-K7MDENG-bPxRfiCY", true)],
                 ),
                 section("", &[("Account", "123456789012", false)]),
+                Section { fields: vec![dated("Key expires", &alerts::date(today - 10))], ..section("", &[]) },
             ],
             tags: vec!["work".into(), "cloud".into()],
             ..login("Cloud Console", "walker", "Rm4#tY8!vQ2@pL6$", "https://signin.aws.amazon.com")
         },
     )?;
-    let tracker = vaults.create(session, &work, login("Issue Tracker", "walker", "first-Pass-2024", "https://tracker.example.com"))?;
+    let tracker = vaults.create(session, &work, login("Issue Tracker", "walker", "first-Pass-2024", "https://intranet.example.com/tracker"))?;
     vaults.edit(session, &work, &tracker, |c| c.password = "second-Pass-2025!".into())?;
     vaults.edit(session, &work, &tracker, |c| {
         c.password = "Nq7-Hb3-Xs9-Vd2".into();
@@ -319,7 +338,37 @@ mod tests {
         assert_eq!(titles(&views.watchtower.passkey_available), ["Cloud Console"]);
         assert_eq!(titles(&views.watchtower.shared_after_removal), ["GitHub"]);
         assert_eq!(titles(&views.watchtower.weak_beside_passkey), ["GitHub"]);
+        assert_eq!(titles(&views.watchtower.two_factor_available), ["Cloud Console"]);
+        assert_eq!(titles(&views.watchtower.expiring), ["Passport"]);
+        assert_eq!(titles(&views.watchtower.expired), ["Cloud Console"]);
+        assert_eq!(titles(&views.watchtower.duplicates), ["Intranet", "Issue Tracker"]);
+        assert!(views.watchtower.ignored.is_empty());
         assert_eq!(views.trash.as_ref().map(|t| t.rows.iter().map(|r| r.title.clone()).collect::<Vec<_>>()), Some(vec!["Old Build Server".into()]));
+    }
+
+    #[test]
+    fn walkthrough_ignores_one_alert_of_an_item_and_restores_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.publish();
+        let router = shared.views().watchtower.weak.iter().find(|r| r.title == "Home Router").cloned().unwrap();
+        let mut ignore = |ignore: bool| {
+            core.handle(Input::Cmd(Command::IgnoreAlerts(
+                router.workspace.clone(),
+                router.vault.clone(),
+                router.id.clone(),
+                vec!["weak".into()],
+                ignore,
+            )));
+            core.publish();
+            let watch = shared.views().watchtower.clone();
+            let mine = |rows: &[crate::watchtower::WatchRow]| rows.iter().filter(|r| r.id == router.id).map(|r| r.issue.clone()).collect::<Vec<_>>();
+            (mine(&watch.weak), mine(&watch.unsecured), mine(&watch.ignored))
+        };
+        assert_eq!(ignore(true), (vec![], vec!["unsecured".to_string()], vec!["weak".to_string()]));
+        assert_eq!(ignore(false), (vec!["weak".to_string()], vec!["unsecured".to_string()], vec![]));
     }
 
     #[test]

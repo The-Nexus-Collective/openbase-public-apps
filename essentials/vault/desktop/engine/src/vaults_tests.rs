@@ -493,8 +493,24 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
     start.sections = vec![SectionDraft {
         title: "Card".into(),
         fields: vec![
-            FieldDraft { label: "PIN".into(), value: "1234".into(), concealed: true, origin: None, kind: String::new(), id: String::new() },
-            FieldDraft { label: "Bank".into(), value: "Example".into(), concealed: false, origin: None, kind: String::new(), id: String::new() },
+            FieldDraft {
+                label: "PIN".into(),
+                value: "1234".into(),
+                concealed: true,
+                origin: None,
+                kind: String::new(),
+                id: String::new(),
+                expiry_alert: false,
+            },
+            FieldDraft {
+                label: "Bank".into(),
+                value: "Example".into(),
+                concealed: false,
+                origin: None,
+                kind: String::new(),
+                id: String::new(),
+                expiry_alert: false,
+            },
         ],
         origin: None,
     }];
@@ -513,6 +529,7 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
         origin: None,
         kind: String::new(),
         id: String::new(),
+        expiry_alert: false,
     });
     edited.sections[0].fields.push(FieldDraft {
         label: " ".into(),
@@ -521,6 +538,7 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
         origin: None,
         kind: String::new(),
         id: String::new(),
+        expiry_alert: false,
     });
     edited.sections.insert(
         0,
@@ -533,6 +551,7 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
                 origin: None,
                 kind: String::new(),
                 id: String::new(),
+                expiry_alert: false,
             }],
             origin: None,
         },
@@ -590,6 +609,7 @@ fn a_custom_field_keeps_the_type_it_was_added_with() {
         origin: None,
         kind: kind.into(),
         id: String::new(),
+        expiry_alert: false,
     };
     edited.sections = vec![SectionDraft {
         title: String::new(),

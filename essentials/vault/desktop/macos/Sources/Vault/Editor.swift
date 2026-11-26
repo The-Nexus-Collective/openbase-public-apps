@@ -141,6 +141,7 @@ struct ItemEditor: View {
                                 label: fieldText(s, f, \.label),
                                 value: fieldText(s, f, \.value),
                                 concealed: fieldConcealed(s, f),
+                                expiryAlert: fieldExpiryAlert(s, f),
                                 kind: hasField(s, f) ? draft.sections[s].fields[f].kind : "",
                                 template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
                                 first: f == 0,
@@ -220,7 +221,7 @@ struct ItemEditor: View {
     }
 
     private func newField(label: String, kind: String, concealed: Bool) -> FieldDraft {
-        FieldDraft(label: label, value: "", concealed: concealed, origin: nil, kind: kind, id: "")
+        FieldDraft(label: label, value: "", concealed: concealed, origin: nil, kind: kind, id: "", expiryAlert: false)
     }
 
     private func linkText(_ i: Int, _ path: WritableKeyPath<LinkDraft, String>) -> Binding<String> {
@@ -263,6 +264,13 @@ struct ItemEditor: View {
         Binding(
             get: { hasField(s, f) && draft.sections[s].fields[f].concealed },
             set: { if hasField(s, f) { draft.sections[s].fields[f].concealed = $0 } }
+        )
+    }
+
+    private func fieldExpiryAlert(_ s: Int, _ f: Int) -> Binding<Bool> {
+        Binding(
+            get: { hasField(s, f) && draft.sections[s].fields[f].expiryAlert },
+            set: { if hasField(s, f) { draft.sections[s].fields[f].expiryAlert = $0 } }
         )
     }
 
@@ -330,6 +338,7 @@ private struct FieldRow: View {
     @Binding var label: String
     @Binding var value: String
     @Binding var concealed: Bool
+    @Binding var expiryAlert: Bool
     let kind: String
     let template: TemplateFieldView?
     let first: Bool
@@ -450,6 +459,9 @@ private struct FieldRow: View {
             input(prompt: tr("editor.value"))
             Menu {
                 Toggle(tr("editor.hidden"), isOn: $concealed)
+                if kind == "date" || kind == "expiry" {
+                    Toggle(tr("editor.expiryAlert"), isOn: $expiryAlert)
+                }
                 Divider()
                 Button(tr("editor.moveUp")) { move(-1) }
                     .disabled(first)
