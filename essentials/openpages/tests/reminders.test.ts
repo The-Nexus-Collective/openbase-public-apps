@@ -58,6 +58,14 @@ async function told(persona: Persona, page: string) {
 
 describe('reminders on dates mentioned on a page', () => {
 
+  it('lists the reminders a person set on a page, with when each is due', async () => {
+    const page = await pageOf('Launch Plan')
+    const due = day(3)
+    await save(page, envelope(dated('m1', due, '09:00')))
+    await remind(page, 'm1', due, 'on', { time: '09:00' })
+    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${due}T09:00:00.000Z` }])
+  })
+
   it('never makes a reminder from saved content, and keeps one set by someone else whoever saves next', async () => {
     const page = await pageOf('Offsite', { editors: [people.colleague.id] })
     await save(page, envelope(dated('m2', day(30))), 'colleague')
