@@ -139,6 +139,11 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         engine.openHuddle(channel: channel, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice)
     }
 
+    /// Goes into the huddle of the direct conversation with someone, as from their profile.
+    func huddle(with person: String) {
+        engine.huddleWith(person: person, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice)
+    }
+
     func invite() {
         if let link = view?.guestLink {
             NSPasteboard.general.clearContents()

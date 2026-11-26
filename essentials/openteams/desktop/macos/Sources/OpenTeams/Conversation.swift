@@ -342,7 +342,7 @@ private struct Reachable: View {
 }
 
 /// Who someone is at a glance: their picture, how they are reachable, the status they wrote,
-/// and the way into the direct conversation with them.
+/// and the ways to write or huddle with them.
 struct ProfileCard: View {
     @Environment(AppModel.self) private var model
     let profile: ProfileView
@@ -362,11 +362,20 @@ struct ProfileCard: View {
                 Text(profile.status).fixedSize(horizontal: false, vertical: true)
             }
             if !profile.me {
-                Button {
-                    close()
-                    model.engine.openDirect(people: [profile.person.id])
-                } label: {
-                    Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                HStack(spacing: 8) {
+                    Button {
+                        close()
+                        model.engine.openDirect(people: [profile.person.id])
+                    } label: {
+                        Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                    }
+                    Button {
+                        close()
+                        model.meeting.huddle(with: profile.person.id)
+                    } label: {
+                        Label(L("Huddle"), systemImage: "headphones").frame(maxWidth: .infinity)
+                    }
+                    .help(L("Start a huddle with %@", profile.person.name))
                 }
                 .controlSize(.large)
             }
@@ -378,7 +387,7 @@ struct ProfileCard: View {
 }
 
 /// Someone's whole profile in the column at the right, where a thread would be: what the card
-/// shows, larger, and their role in the workspace. Its content keeps one width and its place at
+/// shows, larger, their role in the workspace, and the ways to write or huddle with them. Its content keeps one width and its place at
 /// the top left, so nothing in it wraps or travels while the column is made wider or narrower.
 struct ProfilePane: View {
     @Environment(AppModel.self) private var model
@@ -411,8 +420,14 @@ struct ProfilePane: View {
                         Text(profile.status).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                     if !profile.me {
-                        Button { model.engine.openDirect(people: [profile.person.id]) } label: {
-                            Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                        HStack(spacing: 8) {
+                            Button { model.engine.openDirect(people: [profile.person.id]) } label: {
+                                Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                            }
+                            Button { model.meeting.huddle(with: profile.person.id) } label: {
+                                Label(L("Huddle"), systemImage: "headphones").frame(maxWidth: .infinity)
+                            }
+                            .help(L("Start a huddle with %@", profile.person.name))
                         }
                         .controlSize(.large)
                     }

@@ -285,6 +285,8 @@
 "Join the huddle with %@" = "Join the huddle with %@";
 "Huddle going on" = "Huddle going on";
 "Huddle in %@" = "Huddle in %@";
+"Huddle" = "Huddle";
+"Start a huddle with %@" = "Start a huddle with %@";
 "Home" = "Home";
 "DMs" = "DMs";
 "Activity" = "Activity";

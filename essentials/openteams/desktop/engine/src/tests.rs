@@ -576,6 +576,24 @@ fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
 }
 
 #[test]
+fn a_huddle_from_a_profile_goes_into_the_direct_conversation_with_them() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+
+    engine.huddle_with("p-dana".into(), Some("mic-headset".into()), None);
+    let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
+    assert!(live.huddle);
+    assert!(live.microphone && !live.camera);
+    assert_eq!(live.title, "Dana Yilmaz");
+    let c = until(&engine, &rx, "the direct conversation", |e| e.conversation().filter(|c| c.channel == "d-dana"));
+    assert!(c.can_huddle);
+
+    engine.leave_meeting();
+    until(&engine, &rx, "closed", |e| e.meeting().is_none().then_some(()));
+}
+
+#[test]
 fn a_meeting_started_in_a_channel_opens_in_the_program() {
     let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (engine, rx) = demo();

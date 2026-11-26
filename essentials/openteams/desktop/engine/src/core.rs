@@ -19,7 +19,7 @@ use crate::backend::{Backend, SLUG, Server};
 use crate::demo::{self, Demo};
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
-use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Devices, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
@@ -104,6 +104,8 @@ pub enum Command {
     FindPeople(String),
     ShowProfile(String),
     OpenNew(&'static str, Value),
+    /// Opens the direct conversation with someone and goes into its huddle.
+    HuddleWith(String, Devices),
     Meeting,
     LoadStatus,
     SetStatus {
@@ -775,10 +777,14 @@ impl Core {
         let mut alerts = Vec::new();
         let mut drafts = Vec::new();
         let mut started = Vec::new();
+        let mut huddles = Vec::new();
         for (tenant, space) in &mut self.spaces {
             alerts.append(&mut space.alerts);
             if let Some(s) = space.started.take() {
                 started.push((tenant.clone(), s));
+            }
+            if let Some(h) = space.huddle_due.take() {
+                huddles.push((tenant.clone(), h));
             }
             let in_front = current.as_deref() == Some(tenant.as_str());
             space.tick(now, self.focused && in_front);
@@ -800,6 +806,10 @@ impl Core {
                 Some(_) => self.meet(Meet::Open { workspace: Some(tenant), reference: s.reference, link: Some(s.link), title: s.title }, now),
                 None => urls.push(s.link),
             }
+        }
+        for (tenant, (channel, devices)) in huddles {
+            self.dirty |= MEETING;
+            self.open_huddle(tenant, channel, devices.microphone, devices.speaker, now);
         }
         urls.extend(self.meeting_tick(now));
         self.shared.unsent.store(self.spaces.values().map(Space::unsent).sum(), Ordering::Relaxed);
@@ -828,7 +838,10 @@ impl Core {
         self.dirty |= MEETING;
         let meet = match meet {
             Meet::Open { workspace, reference, link, title } => return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now),
-            Meet::Huddle { channel, microphone_device, speaker_device } => return self.open_huddle(channel, microphone_device, speaker_device, now),
+            Meet::Huddle { channel, microphone_device, speaker_device } => {
+                let Some(tenant) = self.current.clone() else { return };
+                return self.open_huddle(tenant, channel, microphone_device, speaker_device, now);
+            }
             other => other,
         };
         let Some(m) = &mut self.meeting else { return };
@@ -842,11 +855,10 @@ impl Core {
         }
     }
 
-    /// The huddle of a conversation of the workspace in front: the room of its record, joined at
-    /// once with the microphone on and the camera off, on the devices the person chose (the
-    /// system's without a choice). Without media it opens on the web.
-    fn open_huddle(&mut self, channel: String, microphone_device: Option<String>, speaker_device: Option<String>, now: f64) {
-        let Some(tenant) = self.current.clone() else { return };
+    /// The huddle of a conversation of a workspace: the room of its record, joined at once with
+    /// the microphone on and the camera off, on the devices the person chose (the system's
+    /// without a choice). Without media it opens on the web.
+    fn open_huddle(&mut self, tenant: String, channel: String, microphone_device: Option<String>, speaker_device: Option<String>, now: f64) {
         let Some(space) = self.spaces.get(&tenant) else { return };
         let title = space.conversation_title(&channel);
         let reference = format!("huddle:{channel}");
@@ -1051,6 +1063,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::FindPeople(query) => space.find_people(&query),
         Command::ShowProfile(person) => space.read_again(&person),
         Command::OpenNew(name, input) => space.open_new(name, input),
+        Command::HuddleWith(person, devices) => space.huddle_with(person, devices),
         Command::Meeting => space.start_meeting(),
         Command::LoadStatus => space.load_status(),
         Command::SetStatus { text, emoji, busy, end } => space.set_status(&text, &emoji, busy, &end),

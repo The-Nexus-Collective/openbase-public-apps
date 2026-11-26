@@ -47,6 +47,7 @@ use crate::assistant::Ask;
 use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
+use crate::space::Devices;
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
     AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RowKind, SearchView,
@@ -575,6 +576,12 @@ impl Engine {
     /// the system's); the meeting views follow it like any meeting.
     pub fn open_huddle(&self, channel: String, microphone_device: Option<String>, speaker_device: Option<String>) {
         self.send(Command::Meet(Meet::Huddle { channel, microphone_device, speaker_device }));
+    }
+
+    /// Opens the direct conversation with someone of the workspace in front and goes into its
+    /// huddle, as `open_huddle` does: a huddle from their profile.
+    pub fn huddle_with(&self, person: String, microphone_device: Option<String>, speaker_device: Option<String>) {
+        self.send(Command::HuddleWith(person, Devices { microphone: microphone_device, speaker: speaker_device }));
     }
 
     /// Goes into the open meeting with what the person chose.

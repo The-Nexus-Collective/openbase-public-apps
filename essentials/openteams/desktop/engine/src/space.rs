@@ -110,7 +110,8 @@ pub enum Reply {
         key: String,
         outcome: Posted,
     },
-    Opened(Answer<String>),
+    /// A conversation opened, and the devices of the huddle to go into in it.
+    Opened(Answer<String>, Option<Devices>),
     Meeting(Answer<Meeting>),
     /// The person's own status; `set` when they changed it, so a failure is said.
     OwnStatus { set: bool, got: Answer<OwnStatus> },
@@ -163,6 +164,13 @@ pub struct Started {
     pub reference: String,
     pub link: String,
     pub title: String,
+}
+
+/// The microphone and speaker the person chose for a huddle (`None`: the system's).
+#[derive(Debug, Clone, Default)]
+pub struct Devices {
+    pub microphone: Option<String>,
+    pub speaker: Option<String>,
 }
 
 fn answer<T>(r: Result<T, ApiError>) -> Answer<T> {
@@ -234,6 +242,8 @@ pub struct Space {
     pub opened_url: Option<String>,
     /// A meeting the person just started, for the engine to join.
     pub started: Option<Started>,
+    /// A conversation the person opened to huddle in, and their devices, for the engine to go in.
+    pub huddle_due: Option<(String, Devices)>,
     pub opened_file: Option<String>,
     /// Where attachments are kept when the person opens them.
     pub files: PathBuf,
@@ -332,6 +342,7 @@ impl Space {
             notice: None,
             opened_url: None,
             started: None,
+            huddle_due: None,
             opened_file: None,
             files,
             previews: HashMap::new(),
@@ -1158,10 +1169,18 @@ impl Space {
     }
 
     pub fn open_new(&self, name: &'static str, input: Value) {
+        self.open_new_then(name, input, None);
+    }
+
+    /// Opens the direct conversation with someone and goes into its huddle there.
+    pub fn huddle_with(&self, person: String, devices: Devices) {
+        self.open_new_then("openDirect", json!({ "people": [person] }), Some(devices));
+    }
+
+    fn open_new_then(&self, name: &'static str, input: Value, huddle: Option<Devices>) {
         self.run(move |b| {
-            Reply::Opened(answer(
-                b.action(name, &input, None).and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string).ok_or(ApiError::NotFound)),
-            ))
+            let id = b.action(name, &input, None).and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string).ok_or(ApiError::NotFound));
+            Reply::Opened(answer(id), huddle)
         });
     }
 
@@ -1297,9 +1316,10 @@ impl Space {
             },
             Reply::Searched(asked, result) => self.searched(&asked, result),
             Reply::Posted { key, outcome } => self.posted(&key, outcome, now),
-            Reply::Opened(Ok(id)) => {
+            Reply::Opened(Ok(id), huddle) => {
                 self.sidebar_due = Some(now);
                 self.open_channel(&id);
+                self.huddle_due = huddle.map(|devices| (id, devices));
             }
             Reply::Meeting(Ok(m)) => {
                 let title = self.open.as_deref().map(|c| self.ctx().channel_title(c)).unwrap_or_default();
@@ -1330,7 +1350,7 @@ impl Space {
                 }
             }
             Reply::File(Err(e)) => self.say(lang::fill(lang::t().file_not_opened, &[("error", &e)])),
-            Reply::EchoRoot(Err(e), _) | Reply::Opened(Err(e)) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
+            Reply::EchoRoot(Err(e), _) | Reply::Opened(Err(e), _) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
             Reply::Presence(conv, snapshot) => {
                 if let Some(c) = self.conv_mut(&conv)
