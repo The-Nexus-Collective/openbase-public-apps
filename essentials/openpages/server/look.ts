@@ -5,6 +5,7 @@ import type { Block } from '../shared/blocks/types'
 import { newPage, placeBefore, siblingsIn } from './tree'
 import { noteUpdate } from './updates'
 import { copyHeldViews } from './database'
+import { requireDesign } from './access'
 
 const linkedViewBlocks = (blocks: Block[]): string[] => blocks.flatMap((b) => [...(b.type === 'linkedView' ? [b.id] : []), ...linkedViewBlocks(b.children ?? [])])
 
@@ -29,6 +30,7 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page keeps its look')
   await requireChange(ctx, page)
   requireUnlocked(page)
+  if (page.kind === 'database') await requireDesign(ctx, page)
   const patch: Record<string, string | number | null> = {}
   if (typeof look.icon === 'string') {
     const icon = look.icon.trim()
@@ -60,6 +62,7 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
 export async function setOptions(ctx: Ctx, page: PageState, options: Options): Promise<PageState> {
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page cannot be changed')
   await requireChange(ctx, page)
+  if (page.kind === 'database') await requireDesign(ctx, page)
   const patch: Record<string, boolean | string> = {}
   for (const key of ['fullWidth', 'smallText', 'locked', 'floatingToc', 'inlineComments'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
   if (options.font) patch.font = options.font

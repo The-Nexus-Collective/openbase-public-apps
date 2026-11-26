@@ -1,13 +1,16 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { CURRENCIES, DATE_FORMATS, DATE_REMINDS, NUMBER_SHOWS, OPTION_SORTS, ROW_COLORS, type DatabaseProperty, type DatabaseSchema, type PropertySettings, type SelectChoice } from '../openbase.app'
-import { pageById, type Ctx } from './engine'
-import { databaseById, rowValues, withSchema, zoneOf, type RowValues } from './database'
+import { continueLater, pageById, spend, stepBudget, type Ctx, type Step } from './engine'
+import { databaseById, rowValues, schemaOf, valuesOf, withSchema, zoneOf, type RowValues } from './database'
 import { dueAt } from './reminders'
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 const DECIMALS_MAX = 8
 const DIVIDE_MAX = 1e12
 const NOTIFY_MAX = 20
+const ROWS_PAGE = 500
+const DAY_MS = 86_400_000
+const REMIND_KEYS = ['remind', 'remindAt', 'timeZone'] as const
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -107,8 +110,42 @@ export async function setPropertySettings(ctx: Ctx, input: { database: string; p
     if (Object.keys(settings).length) next.settings = settings
     else delete next.settings
     if (next.options && (next.type === 'select' || next.type === 'multi')) next.options = sortedOptions(next.options, settings.optionSort)
-    return { schema: { ...schema, properties: schema.properties.map((p) => (p.id === before.id ? next : p)) }, result: next }
+    return { schema: { ...schema, properties: schema.properties.map((p) => (p.id === before.id ? next : p)) }, result: { before, next } }
+  }).then(async ({ before, next }) => {
+    if (next.type === 'date' && next.settings?.remind && REMIND_KEYS.some((k) => before.settings?.[k] !== next.settings?.[k])) await remindRows(ctx, { database: input.database, property: next.id, after: null, seen: [] })
+    return next
   })
+}
+
+export type Reminding = { database: string; property: string; after: string | null; seen: string[] }
+
+export async function remindRows(ctx: Ctx, work: Reminding, step: Step = stepBudget(ctx), now = Date.now()): Promise<boolean> {
+  const db = await ctx.db.collection('pages').get(work.database)
+  if (!db || db.kind !== 'database' || db.status !== 'active') return true
+  const schema = schemaOf(db)
+  const prop = schema.properties.find((p) => p.id === work.property)
+  if (!prop || prop.type !== 'date' || !prop.slot || !prop.settings?.remind) return true
+  const from = new Date(now - DAY_MS).toISOString().slice(0, 10)
+  let after = work.after
+  let seen = work.seen
+  for (;;) {
+    const limit = ROWS_PAGE + seen.length
+    const batch = await ctx.db.collection('cells').list({ where: { database: db.id, status: 'active', [prop.slot]: { gte: from }, ...(after ? { createdAt: { gte: after } } : {}) } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit })
+    const fresh = batch.filter((c) => !(c.createdAt === after && seen.includes(c.id)))
+    for (const c of fresh) {
+      seen = c.createdAt === after ? [...seen, c.id] : [c.id]
+      after = c.createdAt
+      const value = datedOf(valuesOf(schema, c)[prop.id])
+      const at = value ? remindAt(prop, value) : null
+      if (!value || at === null || at <= now) continue
+      await ctx.timers.set({ trigger: 'remind', key: remindKey(c.page, prop.id, value), at: new Date(at), data: { cell: { row: c.page, property: prop.id, start: value.start, time: value.time ?? '' } } })
+      if (!spend(step)) {
+        await continueLater(ctx, `remindRows:${db.id}:${prop.id}`, { reminding: { ...work, after, seen } })
+        return false
+      }
+    }
+    if (batch.length < limit) return true
+  }
 }
 
 export function defaultValues(schema: DatabaseSchema, given: Record<string, unknown>): Record<string, unknown> {

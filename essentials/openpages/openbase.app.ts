@@ -247,9 +247,10 @@ export const pages = defineCollection({
     hideInSearch: f.boolean({ label: 'Hidden in search', description: 'People not named on the page do not find it or the pages inside it in search; they still open it when they may read it.' }),
     membersInvite: f.boolean({ label: 'Members add members', description: 'On a shared space: members may add people as members; only owners when not set.' }),
     ownersArrange: f.boolean({ label: 'Only owners edit the sidebar', description: 'On a shared space: only its owners and admins add, move or remove pages at its top level.' }),
-    noPublicLinks: f.boolean({ label: 'No public pages', description: 'On a shared space: its pages are not published to the web and get no share links.' }),
-    noGuests: f.boolean({ label: 'No guests', description: 'On a shared space: its pages are not shared with guests.' }),
-    noExport: f.boolean({ label: 'No export', description: 'On a shared space: its pages are not exported.' }),
+    noPublicLinks: f.boolean({ label: 'No public pages', description: 'On a shared space: its pages are not published to the web and get no share links. On a page shared on its own, the app keeps its space\'s setting.' }),
+    noGuests: f.boolean({ label: 'No guests', description: 'On a shared space: its pages are not shared with guests. On a page shared on its own, the app keeps its space\'s setting.' }),
+    keptRules: f.string({ maxLength: 60, label: 'Rules kept below', description: 'On a shared space: the rules the app last put on the pages inside it that have access of their own, so it does so again only when they change.' }),
+    noExport: f.boolean({ label: 'No export', description: 'On a shared space: its pages are not exported. On a page shared on its own, the app keeps its space\'s setting.' }),
     ruleGrants: f.json<RuleGrants>({ label: 'Shared by database rules', description: 'On a row: the people its database\'s access rules added to who may view, comment on, edit or fully reach it, taken off again when they leave the property.' }),
   },
 })

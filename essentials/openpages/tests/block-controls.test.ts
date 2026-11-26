@@ -5,7 +5,7 @@ import { NodeSelection } from 'prosemirror-state'
 import { act, createElement, createRef, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { ReuseContext, type SyncedView } from '../src/canvas/blocks'
+import { placeUnsynced, ReuseContext, type SyncedView } from '../src/canvas/blocks'
 import { SelectionMenu } from '../src/canvas/editor'
 import { EmbedBlock } from '../src/canvas/embed'
 import { ImageViewer, imageKeys, showImage } from '../src/canvas/image'
@@ -164,14 +164,17 @@ describe('synced blocks', () => {
     expect(asked).toEqual(['rota'])
   })
 
-  it('turns a synced copy into blocks of its own with Unsync', async () => {
+  it('asks the page for a copy of its own with Unsync, and puts the copy in place of the synced block', async () => {
     const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
     const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: true, blocks: [{ id: 'rota', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }] }]
-    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {} }
+    const asked: { at: string; page: string; block: string }[] = []
+    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: (ref: { at: string; page: string; block: string }) => asked.push(ref) }
     const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
     await act(async () => button(host, more.unsync).click())
-    expect(editor.document.map((b) => b.type)).toEqual(['paragraph'])
-    expect(editor.document[0]!.id).not.toBe('rota')
-    expect(editor.document[0]!.content).toMatchObject([{ text: 'On call: Ann' }])
+    expect(asked).toEqual([{ at: 'copy', page: 'source', block: 'rota' }])
+    await act(async () => placeUnsynced(editor as never, { at: 'copy', blocks: [{ id: 'own', type: 'image', props: { url: 'file:copied' }, children: [] }] }))
+    expect(editor.document.map((b) => b.type)).toEqual(['image'])
+    expect(editor.document[0]!.id).not.toBe('own')
+    expect(editor.document[0]!.props).toMatchObject({ url: 'file:copied' })
   })
 })

@@ -173,7 +173,8 @@ platform allows whoever may change the page.
   (`caption`). An embed: View original. The original of a synced block shows
   ORIGINAL and how many other pages show it (`syncedCopies`) with Unsync all
   (`unsyncAll`: each page the person may change gets its own copy with the
-  pictures); a copy has Unsync. Turn into adds Block equation, Synced block
+  pictures); a copy has Unsync (`unsyncCopy`: the page gets its own copy
+  with the pictures). Turn into adds Block equation, Synced block
   (copies it to paste elsewhere), 2 to 5 columns and, for a simple table,
   Database (`tableToDatabase`: the first column titles the rows, the others
   become text properties).
@@ -326,6 +327,13 @@ platform allows whoever may change the page.
   the workspace. Guests have no private space and invite nobody; only
   people with full access invite, and the workspace may let only admins
   invite guests or turn guests off.
+- A shared space can turn off public pages, guests and export
+  (`setSpaceRules`). The app keeps those rules on every page in the space
+  that has access of its own (`pageChanged`, again only when the rules
+  change, `keptRules`; and below a page moved to another space, in steps),
+  so they hold for people who reach only that page. With guests off, nobody gives a guest new access;
+  pages already shared with guests stay shared, and the space settings list
+  them for its owners (`guestShares`).
 - A page can stop taking access from its place (`restricted`, the
   platform's `access.stopInherit`), like Notion's "Remove inherited
   access": the share dialog shows what the page takes from its place next

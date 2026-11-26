@@ -46,7 +46,7 @@ import { guardStore } from './guard'
 import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from './newer'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
-import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
+import { InlineContext, ReuseContext, placeUnsynced, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type QuoteMark, type TextAnchor } from './anchors'
 import { boundOf, spanAt, spanOf } from './spans'
 import { blockSideMenu, holdsPage, textOf, type SavedSkill } from './block-menu'
@@ -122,6 +122,7 @@ export type EditorProps = {
   groups?: MenuGroup[]
   skills?: SavedSkill[]
   filled?: { block: string; page: string; title: string } | { block: string; failed: true } | null
+  unsynced?: { at: string; blocks: unknown[] } | null
 } & SuggestProps &
   ButtonProps &
   DatabaseMoveProps &
@@ -169,6 +170,7 @@ export type EditorMessage =
   | { type: 'tooLarge'; large: boolean }
   | ({ type: 'setReminder' } & ReminderAsk)
   | { type: 'unsyncAll'; block: string }
+  | { type: 'unsync'; at: string; page: string; block: string }
   | { type: 'tableToDatabase'; block: string; columns: string[]; rows: string[][] }
   | { type: 'syncedCopied' }
   | { type: 'newSubpage'; block: string; title: string }
@@ -410,6 +412,10 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     else if (table) editor.replaceBlocks([target], [{ type: 'table', content: table.content } as never])
     else editor.removeBlocks([target])
   }, [editor, filled?.block, 'page' in (filled ?? {}) ? (filled as { page: string }).page : null])
+  const unsynced = props?.unsynced ?? null
+  useEffect(() => {
+    if (unsynced) placeUnsynced(editor as never, unsynced)
+  }, [editor, unsynced])
   const turned = props?.turned ?? null
   useEffect(() => {
     if (!turned) return
@@ -473,6 +479,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       need: (ref: { page: string; block: string }) => host.current.emit({ type: 'syncedNeeded', ...ref }),
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       fromTemplate: (template: string) => host.current.emit({ type: 'fromTemplate', template }),
+      unsync: (ref: { at: string; page: string; block: string }) => host.current.emit({ type: 'unsync', ...ref }),
     }),
     [props?.synced, props?.templates],
   )

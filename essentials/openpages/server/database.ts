@@ -9,7 +9,7 @@ import { copyInto, isFavorite } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
 import { CONVERTIBLE, converted } from './convert'
 import { cleanExtras } from './buttons'
-import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
+import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, rolledUp, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
 import { FormulaError } from './formula'
 import { calcInput, calculate, type CalcValue } from './calculate'
 import { calculationsFor } from '../shared/calculations'
@@ -218,12 +218,20 @@ export async function databaseById(ctx: Ctx, id: string): Promise<{ page: PageSt
 /** Properties the caller reads on every row may be filtered and sorted in the query; the others only among the rows read. */
 const queryableBy = (levels: Levels) => (p: DatabaseProperty): boolean => p === TITLE || !p.slot || atLeast(levels(p), 'read')
 
+const MAY_CHANGE = new WeakMap<Ctx, Set<string>>()
+
 export async function changeableDatabase(ctx: Ctx, id: string, rows = false): Promise<{ page: PageState; schema: DatabaseSchema; policies: FieldPolicies }> {
   const db = await databaseById(ctx, id)
   if (db.page.status !== 'active') throw refused('page_archived', 'The database is deleted')
-  await requireChange(ctx, db.page)
+  const known = MAY_CHANGE.get(ctx) ?? new Set<string>()
+  if (!known.has(`rows:${db.page.id}`)) await requireChange(ctx, db.page)
+  known.add(`rows:${db.page.id}`)
+  MAY_CHANGE.set(ctx, known)
   requireUnlocked(db.page)
-  if (!rows) await requireDesign(ctx, db.page)
+  if (!rows && !known.has(`design:${db.page.id}`)) {
+    await requireDesign(ctx, db.page)
+    known.add(`design:${db.page.id}`)
+  }
   return db
 }
 
@@ -1108,7 +1116,7 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
 }
 
-export async function setCells(ctx: Ctx, input: { row: string; values: Record<string, unknown> }): Promise<RowValues> {
+export async function setCells(ctx: Ctx, input: { row: string; values: Record<string, unknown> }, computed = true): Promise<RowValues> {
   const row = await rowById(ctx, input.row)
   if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
   await requireChange(ctx, row)
@@ -1127,6 +1135,7 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
   const after = valuesOf(now, cell ?? null, rel ?? null)
   await afterValues(ctx, now, row, valuesOf(now, was), after)
+  if (!computed) return after
   return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
 }
 
@@ -1287,7 +1296,7 @@ export async function shiftDependents(ctx: Ctx, input: { row: string; view: stri
         patch[`${p.id}:end`] = v.end ? addDays(v.end, endDays) : null
       }
       try {
-        await setCells(ctx, { row: d.page, values: patch })
+        await setCells(ctx, { row: d.page, values: patch }, false)
       } catch (err) {
         if (err instanceof OpenBaseError && err.status < 500) continue
         throw err
@@ -2563,8 +2572,7 @@ const dayIn = (iso: string, zone: string | null) => (zone && zoneOf(zone) && !Nu
 
 function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: string | null = null): boolean {
   if (f.each && prop.type === 'rollup') {
-    const whole = row.values[prop.id]
-    const items = typeof whole === 'string' ? whole.split(', ').filter(Boolean) : []
+    const items = rolledUp(row.values, prop.id)
     const one = { ...f, each: undefined }
     const hit = (item: string) => matches(prop, one, { ...row, values: { ...row.values, [prop.id]: item } }, zone)
     if (f.each === 'every') return items.length > 0 && items.every(hit)

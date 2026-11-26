@@ -9,7 +9,7 @@ type SpaceType = 'open' | 'closed' | 'private'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type Role = 'owner' | 'member'
 type Members = { members: { person: string; role: Role }[]; type: SpaceType; access: Access; manage: boolean; invite: boolean; role: Role | null }
-type Rules = { membersInvite: boolean; ownersArrange: boolean; noPublicLinks: boolean; noGuests: boolean; noExport: boolean; manage: boolean }
+type Rules = { membersInvite: boolean; ownersArrange: boolean; noPublicLinks: boolean; noGuests: boolean; noExport: boolean; manage: boolean; guestShares: { id: string; title: string }[] }
 const RULES = ['membersInvite', 'ownersArrange', 'noPublicLinks', 'noGuests', 'noExport'] as const
 
 const TYPES: SpaceType[] = ['open', 'closed', 'private']
@@ -129,6 +129,16 @@ export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string
                   onChange={(on) => void run(() => setRules.run({ id: space, [rule]: on }), t.spaceSaved)}
                 />
               ))}
+              {rules.data.guestShares.length ? (
+                <>
+                  <Text tone="muted">{t.spaceGuestShares}</Text>
+                  <List>
+                    {rules.data.guestShares.map((p) => (
+                      <ListItem key={p.id} title={p.title} />
+                    ))}
+                  </List>
+                </>
+              ) : null}
             </Stack>
           ) : null}
         </Stack>

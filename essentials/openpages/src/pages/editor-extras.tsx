@@ -20,6 +20,8 @@ export function useEditorExtras(page: ExtrasPage | null) {
   const id = page?.status === 'active' ? page.id : ''
   const copies = useReadAction<{ copies: SyncedOriginal[] }>(app, 'syncedCopies', id ? { page: id } : null, { collections: ['pages'] })
   const unsync = useAction<{ unsynced: number; skipped: number }>(app, 'unsyncAll')
+  const unsyncCopy = useAction<{ blocks: unknown[] }>(app, 'unsyncCopy')
+  const [unsynced, setUnsynced] = useState<EditorProps['unsynced']>(null)
   const toDatabase = useAction<{ id: string; title: string }>(app, 'tableToDatabase')
   const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
   const teams = useTeams(app)
@@ -34,7 +36,7 @@ export function useEditorExtras(page: ExtrasPage | null) {
   const pageIn = usePageIn()
   const fail = (err: unknown) => void notify(err instanceof Error && err.message ? err.message : words.failed)
   const groups = useMemo(() => teams.teams.map((t) => ({ id: t.id, name: t.name })), [teams.teams])
-  const props = useMemo<Partial<EditorProps>>(() => ({ originals: copies.data?.copies ?? [], filled, groups, skills: skills.data?.skills ?? [], ...buttons.props, ...databaseBlocks.props, ...pageIn.props }), [copies.data, filled, groups, skills.data, buttons.props, databaseBlocks.props, pageIn.props])
+  const props = useMemo<Partial<EditorProps>>(() => ({ originals: copies.data?.copies ?? [], filled, unsynced, groups, skills: skills.data?.skills ?? [], ...buttons.props, ...databaseBlocks.props, ...pageIn.props }), [copies.data, filled, unsynced, groups, skills.data, buttons.props, databaseBlocks.props, pageIn.props])
   const message = (m: EditorMessage): boolean => {
     if (buttons.message(m)) return true
     if (databaseBlocks.message(m)) return true
@@ -44,6 +46,11 @@ export function useEditorExtras(page: ExtrasPage | null) {
         void notify([done.unsynced === 1 ? words.unsyncedOne : words.unsyncedMany.replace('{n}', String(done.unsynced)), done.skipped ? words.unsyncSkipped.replace('{n}', String(done.skipped)) : ''].filter(Boolean).join('. '))
         void copies.refresh()
       }, fail)
+      return true
+    }
+    if (m.type === 'unsync') {
+      const at = m.at
+      void unsyncCopy.run({ page: id, source: m.page, block: m.block }).then((done) => setUnsynced({ at, blocks: done.blocks }), fail)
       return true
     }
     if (m.type === 'syncedCopied') {

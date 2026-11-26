@@ -1,6 +1,6 @@
 import type { RecordOf } from '@openbase/app-sdk'
 import type { pages } from '../openbase.app'
-import { forbidden, refused, requireSpaceAdmin, pageState, type Ctx } from './engine'
+import { continueLater, forbidden, isConflict, refused, requireSpaceAdmin, pageState, spend, stepBudget, type Ctx, type Step } from './engine'
 
 type PageRecord = RecordOf<typeof pages>
 
@@ -9,10 +9,103 @@ export type SpaceRule = (typeof SPACE_RULES)[number]
 
 const RULE_FIELD = { links: 'noPublicLinks', guests: 'noGuests', export: 'noExport' } as const
 
+const MIRRORED = ['noPublicLinks', 'noGuests', 'noExport'] as const
+const SHARED_WITH = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams'] as const
+const PEOPLE_FIELDS = ['viewers', 'commenters', 'contributors', 'editors', 'rowEditors'] as const
+const WALK_MAX = 5_000
+const IN_MAX = 100
+const PAGE_READ = 500
+const PEOPLE_READ = 200
+const GUEST_SHARES_MAX = 50
+
+const sharedSpace = (r: PageRecord | null | undefined): r is PageRecord => !!r && r.kind === 'space' && (r.privateOf ?? []).length === 0
+
+const ownAccess = (r: PageRecord) =>
+  r.kind !== 'space' && (r.restricted === true || r.membersView === true || r.membersComment === true || r.membersContribute === true || r.membersEdit === true || r.adminManaged === true || SHARED_WITH.some((k) => (r[k] ?? []).length > 0))
+
 export async function spaceAbove(ctx: Ctx, pageId: string): Promise<PageRecord | null> {
   const chain = await ctx.db.collection('pages').path(pageId)
   const top = chain[0] ?? (await ctx.db.collection('pages').get(pageId))
-  return top && top.kind === 'space' && (top.privateOf ?? []).length === 0 ? top : null
+  if (!top) return null
+  if (top.kind === 'space') return sharedSpace(top) ? top : null
+  return top.parent ? top : null
+}
+
+async function pagesBelow(ctx: Ctx, root: string): Promise<PageRecord[]> {
+  const col = ctx.db.collection('pages')
+  const out: PageRecord[] = []
+  let level = [root]
+  while (level.length && out.length < WALK_MAX) {
+    const next: string[] = []
+    for (let i = 0; i < level.length && out.length < WALK_MAX; i += IN_MAX) {
+      for (let offset = 0; ; offset += PAGE_READ) {
+        const rows = await col.list({ where: { parent: { in: level.slice(i, i + IN_MAX) } }, limit: PAGE_READ, offset })
+        out.push(...rows)
+        next.push(...rows.map((r) => r.id))
+        if (rows.length < PAGE_READ || out.length >= WALK_MAX) break
+      }
+    }
+    level = next
+  }
+  return out
+}
+
+function rulesFrom(r: PageRecord, space: PageRecord | null): Partial<Record<(typeof MIRRORED)[number], boolean>> {
+  const patch: Partial<Record<(typeof MIRRORED)[number], boolean>> = {}
+  for (const key of MIRRORED) if ((r[key] === true) !== (space?.[key] === true)) patch[key] = space?.[key] === true
+  return patch
+}
+
+export const rulesKey = (r: PageRecord): string => MIRRORED.filter((key) => r[key] === true).join(',')
+
+export async function keepSpaceRules(ctx: Ctx, r: PageRecord): Promise<void> {
+  const col = ctx.db.collection('pages')
+  if (r.kind === 'space') {
+    if (!sharedSpace(r) || (r.keptRules ?? '') === rulesKey(r)) return
+    for (const below of await pagesBelow(ctx, r.id)) {
+      const patch = ownAccess(below) ? rulesFrom(below, r) : {}
+      if (Object.keys(patch).length) await col.update(below.id, patch)
+    }
+    await col.update(r.id, { keptRules: rulesKey(r) }, { expectedVersion: r.version }).catch((err: unknown) => {
+      if (!isConflict(err)) throw err
+    })
+    return
+  }
+  if (!ownAccess(r) && !MIRRORED.some((key) => r[key] === true)) return
+  const [top] = await col.path(r.id)
+  const patch = rulesFrom(r, ownAccess(r) && sharedSpace(top) ? top : null)
+  if (Object.keys(patch).length) await col.update(r.id, patch)
+}
+
+export type KeepingRules = { root: string }
+
+export async function keepRulesBelow(ctx: Ctx, work: KeepingRules, step: Step = stepBudget(ctx)): Promise<boolean> {
+  const col = ctx.db.collection('pages')
+  const root = await col.get(work.root)
+  if (!root || root.kind === 'space') return true
+  const holder = root.parent ? await spaceAbove(ctx, root.parent) : null
+  for (const r of [root, ...(await pagesBelow(ctx, root.id))]) {
+    const patch = ownAccess(r) ? rulesFrom(r, holder) : {}
+    if (!Object.keys(patch).length) continue
+    await col.update(r.id, patch).catch(() => null)
+    if (!spend(step)) {
+      await continueLater(ctx, `keepRules:${root.id}`, { keepingRules: work })
+      return false
+    }
+  }
+  return true
+}
+
+export async function guestShares(ctx: Ctx, space: string): Promise<{ id: string; title: string }[]> {
+  const pages = (await pagesBelow(ctx, space)).filter((r) => r.status === 'active')
+  const named = [...new Set(pages.flatMap((r) => PEOPLE_FIELDS.flatMap((k) => r[k] ?? [])))]
+  const guests = new Set<string>()
+  for (let i = 0; i < named.length; i += PEOPLE_READ) for (const p of await ctx.people.list({ ids: named.slice(i, i + PEOPLE_READ), limit: PEOPLE_READ })) if (p.role === 'guest') guests.add(p.id)
+  if (!guests.size) return []
+  return pages
+    .filter((r) => PEOPLE_FIELDS.some((k) => (r[k] ?? []).some((id) => guests.has(id))))
+    .slice(0, GUEST_SHARES_MAX)
+    .map((r) => ({ id: r.id, title: r.title }))
 }
 
 export async function spaceForbids(ctx: Ctx, pageId: string, rule: SpaceRule): Promise<boolean> {

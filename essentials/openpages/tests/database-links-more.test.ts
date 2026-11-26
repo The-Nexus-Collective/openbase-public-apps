@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { offWeekend } from '../server/database'
-import { as } from './helpers'
+import { as, settle } from './helpers'
 
 type Made = { id: string }
 type Queried = { rows: { id: string; title: string; values: Record<string, unknown> }[] }
@@ -28,22 +28,45 @@ describe('sub-items and dependencies, more', () => {
     await expect(employee.action('updateView', { view, display: { subItemFilter: 'some' } })).rejects.toMatchObject({ status: 422 })
   })
 
-  it('moves blocked rows by as many days as the row they wait for, and off weekends', async () => {
-    const db = await database('Release')
+  const release = async (title: string) => {
+    const db = await database(title)
     const when = (await employee.action<{ id: string }>('addProperty', { database: db, name: 'When', type: 'date' })).id
     const timeline = (await employee.action<Made>('createView', { database: db, name: 'Timeline', type: 'timeline' })).id
     const { dependencies } = await employee.action<{ dependencies: { property: string; shift: string; weekends?: boolean } }>('setDependencies', { database: db, on: true, shift: 'keep', weekends: true })
-    expect(dependencies).toMatchObject({ shift: 'keep', weekends: true })
     const design = (await employee.action<Made>('addRow', { database: db, title: 'Design', values: { [when]: '2026-11-30' } })).id
     const build = (await employee.action<Made>('addRow', { database: db, title: 'Build', values: { [when]: '2026-12-07', [`${when}:end`]: '2026-12-09', [dependencies.property]: [design] } })).id
     const ship = (await employee.action<Made>('addRow', { database: db, title: 'Ship', values: { [when]: '2026-12-14', [dependencies.property]: [build] } })).id
-    await employee.action('setCells', { row: design, values: { [when]: '2026-12-02' }, view: timeline })
-    const after = Object.fromEntries((await employee.action<Queried>('queryView', { database: db, view: timeline })).rows.map((r) => [r.id, r.values[when]]))
-    expect(after[build]).toEqual({ start: '2026-12-09', end: '2026-12-11' })
-    expect(after[ship]).toEqual({ start: '2026-12-16', end: null })
-    await employee.action('setCells', { row: design, values: { [when]: '2026-12-05' }, view: timeline })
-    const moved = Object.fromEntries((await employee.action<Queried>('queryView', { database: db, view: timeline })).rows.map((r) => [r.id, r.values[when]]))
-    expect(moved[build]).toEqual({ start: '2026-12-14', end: '2026-12-16' })
+    await settle()
+    return { db, when, timeline, dependencies, design, build, ship }
+  }
+  const datesAfter = async (r: Awaited<ReturnType<typeof release>>, day: string) => {
+    await employee.action('setCells', { row: r.design, values: { [r.when]: day }, view: r.timeline })
+    return Object.fromEntries((await employee.action<Queried>('queryView', { database: r.db, view: r.timeline })).rows.map((row) => [row.id, row.values[r.when]]))
+  }
+
+  describe('a blocked row moved by the row it waits for', () => {
+    const at = {} as Awaited<ReturnType<typeof release>>
+    beforeAll(async () => {
+      Object.assign(at, await release('Release'))
+    })
+
+    it('moves blocked rows by as many days as the row they wait for', async () => {
+      expect(at.dependencies).toMatchObject({ shift: 'keep', weekends: true })
+      const after = await datesAfter(at, '2026-12-02')
+      expect(after[at.build]).toEqual({ start: '2026-12-09', end: '2026-12-11' })
+      expect(after[at.ship]).toEqual({ start: '2026-12-16', end: null })
+    })
+  })
+
+  describe('a blocked row moved onto a weekend', () => {
+    const at = {} as Awaited<ReturnType<typeof release>>
+    beforeAll(async () => {
+      Object.assign(at, await release('Release on weekends'))
+    })
+
+    it('moves blocked rows off weekends', async () => {
+      expect((await datesAfter(at, '2026-12-05'))[at.build]).toEqual({ start: '2026-12-14', end: '2026-12-16' })
+    })
   })
 
   it('keeps a shifted day off Saturdays and Sundays, in the direction it moves', () => {

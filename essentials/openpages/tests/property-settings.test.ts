@@ -87,4 +87,17 @@ describe('property settings', () => {
     const { items } = await createTestClient(app, { as: 'colleague' }).notifications.list({ limit: 50 })
     expect(items.filter((n) => n.path === `/pages/${row.id}`).map((n) => n.title)).toEqual(['Påminnelse: Due for Licence'])
   })
+
+  it('reminds about rows dated before the reminder was turned on', async () => {
+    const db = await database('Contracts', true)
+    const due = (await employee.action<Property>('addProperty', { database: db, name: 'Ends', type: 'date' })).id
+    const owner = (await employee.action<Property>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
+    const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Lease', values: { [owner]: [people.colleague.id], [due]: day(6) } })
+    await settle_(db, due, { remind: 'on' })
+    await settle()
+    await client.triggers.fire('remind', `cellRemind:${row.id}:${due}:${day(6)}:`)
+    await settle()
+    const { items } = await createTestClient(app, { as: 'colleague' }).notifications.list({ limit: 50 })
+    expect(items.filter((n) => n.path === `/pages/${row.id}`).map((n) => n.title)).toEqual(['Påminnelse: Ends for Lease'])
+  })
 })

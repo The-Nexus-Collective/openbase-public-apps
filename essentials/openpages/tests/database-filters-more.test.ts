@@ -53,6 +53,16 @@ describe('more filters and templates', () => {
     it('keeps rows where no value matches', async () => {
       expect(await titles(at.db, { view: (await each('none')).id })).toEqual(['blue', 'red'])
     })
+
+    it('reads a linked title with a comma as one value', async () => {
+      const db = await database('Pairs')
+      const rel = (await employee.action<Property>('addProperty', { database: db, name: 'Pair', type: 'relation', relation: db })).id
+      const roll = (await employee.action<Property>('addProperty', { database: db, name: 'Names', type: 'rollup', rollup: { relation: rel, property: 'title', aggregate: 'original' } })).id
+      const pair = await employee.action<Made>('addRow', { database: db, title: 'red, blue' })
+      await employee.action('addRow', { database: db, title: 'Linked', values: { [rel]: [pair.id] } })
+      const view = await employee.action<Made>('createView', { database: db, name: 'Any red', type: 'table', filters: [{ property: roll, op: 'is', value: 'red', each: 'any' }] })
+      expect(await titles(db, { view: view.id })).toEqual([])
+    })
   })
 
   it('makes a page from a template on its schedule', async () => {

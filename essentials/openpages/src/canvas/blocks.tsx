@@ -355,7 +355,8 @@ export const ReuseContext = createContext<{
   need: (ref: { page: string; block: string }) => void
   open: (id: string) => void
   fromTemplate: (id: string) => void
-}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {} })
+  unsync: (ref: { at: string; page: string; block: string }) => void
+}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {} })
 
 export const SYNCED_KEY = 'openpages.syncedBlock'
 const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
@@ -435,7 +436,7 @@ export function rememberSynced(ref: { page: string; block: string }): void {
 export function SyncedBlock({ block, editor }: RenderProps) {
   const words = useWords()
   const more = useEditorWords()
-  const { synced, need, open } = useContext(ReuseContext)
+  const { synced, need, open, unsync } = useContext(ReuseContext)
   const [draft, setDraft] = useState('')
   const page = block.props.page ?? ''
   const id = block.props.block ?? ''
@@ -473,7 +474,7 @@ export function SyncedBlock({ block, editor }: RenderProps) {
           {words.openSource}
         </button>
         {editor.isEditable ? (
-          <button type="button" className="head-button" onClick={() => (editor as unknown as UnsyncEditor).replaceBlocks([block], withoutIds(shown.blocks))}>
+          <button type="button" className="head-button" onClick={() => unsync({ at: block.id, page: shown.page, block: shown.block })}>
             {more.unsync}
           </button>
         ) : null}
@@ -487,11 +488,16 @@ export function SyncedBlock({ block, editor }: RenderProps) {
   )
 }
 
-type UnsyncEditor = { replaceBlocks(remove: { id: string }[], insert: unknown[]): unknown }
-
 type ButtonEditor = Editor & {
   getBlock(id: string): { id: string; children: unknown[] } | undefined
   insertBlocks(blocks: unknown[], at: { id: string }, placement: 'before' | 'after'): void
+}
+
+type UnsyncEditor = { getBlock(id: string): { id: string; type: string } | undefined; replaceBlocks(remove: { id: string }[], insert: unknown[]): unknown }
+
+export function placeUnsynced(editor: UnsyncEditor, unsynced: { at: string; blocks: unknown[] }): void {
+  const target = editor.getBlock(unsynced.at)
+  if (target?.type === 'synced') editor.replaceBlocks([target], withoutIds(unsynced.blocks))
 }
 
 function withoutIds(blocks: unknown[]): unknown[] {

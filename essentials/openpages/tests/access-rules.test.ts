@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_EMAILS } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, people } from './helpers'
+import { as, client, people, settle } from './helpers'
 
 type Made = { id: string; title: string }
 type Entered = { own: string; company: string }
@@ -36,6 +36,15 @@ describe('access levels and space security', () => {
     await expect(colleague.action('createView', { database: db.id, name: 'Board', type: 'board' })).rejects.toMatchObject({ status: 403 })
     await employee.action('sharePage', { id: db.id, contributors: [people.colleague.id], rowEditors: [] })
     await expect(colleague.action('addProperty', { database: db.id, name: 'Rating', type: 'number' })).resolves.toMatchObject({ name: 'Rating' })
+  })
+
+  it('[S260] keeps someone who can edit content from renaming the database or changing its look', async () => {
+    const db = await ownDatabase('Wine List')
+    await employee.action('sharePage', { id: db.id, rowEditors: [people.colleague.id] })
+    await expect(colleague.action('renamePage', { id: db.id, title: 'Beer List' })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('setPageLook', { id: db.id, icon: '🍷' })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('setPageOptions', { id: db.id, fullWidth: true })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('describeDatabase', { database: db.id, description: 'Reds' })).rejects.toMatchObject({ status: 403 })
   })
 
   it('keeps Can edit content to databases', async () => {
@@ -78,6 +87,54 @@ describe('access levels and space security', () => {
     await expect(client.action('exportPages', { page: page.id })).rejects.toMatchObject({ status: 409 })
     await expect(member.action('setSpaceRules', { id: space.id, noExport: false })).rejects.toMatchObject({ status: 403 })
     expect(await member.action<Rules>('spaceRules', { id: space.id })).toMatchObject({ noExport: true, manage: false })
+  })
+
+  it('[S263] keeps a page shared on its own in a space without export from being exported', async () => {
+    const space = await client.action<Made>('createSpace', { title: 'Board Minutes', access: 'none', type: 'closed' })
+    const page = await client.action<Made>('createPage', { parent: space.id, title: 'Q3 Minutes' })
+    await client.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
+    await client.action('setSpaceRules', { id: space.id, noExport: true })
+    await settle()
+    await expect(colleague.action('exportPages', { page: page.id })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('[S263] keeps guests off a page shared on its own in a space without guests, and lists the guests it was shared with before', async () => {
+    const space = await client.action<Made>('createSpace', { title: 'Payroll', access: 'none', type: 'closed' })
+    const page = await client.action<Made>('createPage', { parent: space.id, title: 'Bonus Plan' })
+    await client.action('sharePage', { id: page.id, viewers: [people.guest.id], editors: [people.colleague.id] })
+    await client.action('setSpaceRules', { id: space.id, noGuests: true })
+    await settle()
+    await expect(colleague.action('inviteToPage', { page: page.id, email: TEST_EMAILS.guest, level: 'edit' })).rejects.toMatchObject({ status: 409 })
+    expect(await client.action('spaceRules', { id: space.id })).toMatchObject({ noGuests: true, guestShares: [{ id: page.id, title: 'Bonus Plan' }] })
+  })
+
+  it('[S263] puts a space\'s rules on the pages shared on their own only when the rules change, not when the space is renamed', async () => {
+    const space = await client.action<Made>('createSpace', { title: 'Audit', access: 'none', type: 'closed' })
+    const page = await client.action<Made>('createPage', { parent: space.id, title: 'Findings' })
+    await client.action('sharePage', { id: page.id, viewers: [people.colleague.id] })
+    await settle()
+    const version = async () => (await client.collection('pages').get(space.id))!.version
+    const before = await version()
+    await client.action('renamePage', { id: space.id, title: 'Audit 2027' })
+    await settle()
+    expect(await version()).toBe(before + 1)
+    await client.action('setSpaceRules', { id: space.id, noExport: true })
+    await settle()
+    expect(await version()).toBe(before + 3)
+    expect(await client.collection('pages').get(page.id)).toMatchObject({ noExport: true })
+  })
+
+  it('[S263] holds a page shared on its own to the rules of the space it is moved into with the page above it', async () => {
+    const open = await client.action<Made>('createSpace', { title: 'Drafts', access: 'none', type: 'closed' })
+    const locked = await client.action<Made>('createSpace', { title: 'Final', access: 'none', type: 'closed' })
+    await client.action('setSpaceRules', { id: locked.id, noExport: true })
+    const report = await client.action<Made>('createPage', { parent: open.id, title: 'Annual Report' })
+    const chapter = await client.action<Made>('createPage', { parent: report.id, title: 'Chapter One' })
+    await client.action('sharePage', { id: chapter.id, viewers: [people.colleague.id] })
+    await settle()
+    await client.action('movePage', { id: report.id, parent: locked.id })
+    await settle()
+    await expect(colleague.action('exportPages', { page: chapter.id })).rejects.toMatchObject({ status: 409 })
   })
 
   it('[S264] lets only owners change the top of a space, and members add members when allowed', async () => {

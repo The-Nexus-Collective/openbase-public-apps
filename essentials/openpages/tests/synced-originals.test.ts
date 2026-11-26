@@ -3,6 +3,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import { as, newPage } from './helpers'
 
 const employee = as('employee')
+const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 
 async function blocksOf(page: string): Promise<{ id: string; type: string; content?: { text?: string }[] }[]> {
   const record = await employee.collection('pages').get(page)
@@ -30,6 +31,20 @@ describe('the original of a synced block', () => {
     expect(after[1]).toMatchObject({ content: [{ text: 'On call: Ann' }] })
     expect(after[1]!.id).not.toBe(block)
     expect(await employee.action('syncedCopies', { page: source })).toEqual({ copies: [] })
+  })
+
+  it('gives one copy its own pictures with Unsync', async () => {
+    const source = await newPage('Floor Plan', undefined, { by: employee })
+    const file = await employee.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'assets', field: 'file', name: 'plan.png' })
+    await employee.action('attachAsset', { page: source.id, file })
+    await employee.action('editPage', { id: source.id, body: `![plan](file:${file.id})` })
+    const [block] = await blocksOf(source.id)
+    const host = await newPage('Office', `[Floor Plan](/pages/${source.id}#${block!.id} "synced")`, { by: employee })
+    const { blocks } = await employee.action<{ blocks: { type: string; props: { url?: string } }[] }>('unsyncCopy', { page: host.id, source: source.id, block: block!.id })
+    const url = blocks[0]!.props.url!
+    expect(blocks[0]!.type).toBe('image')
+    expect(url).not.toBe(`file:${file.id}`)
+    expect((await employee.collection('assets').list({ where: { page: host.id } })).map((a) => `file:${(a.file as FileRef).id}`)).toEqual([url])
   })
 
   it('leaves a locked page synced and says so', async () => {

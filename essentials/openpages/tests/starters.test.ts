@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STARTER_CATEGORIES, STARTER_LANGUAGES, STARTERS, starterLanguage } from '../shared/starter-templates'
+import { welcomePlace } from '../server/starters'
 import { as, people } from './helpers'
 
 type Entered = { own: string }
@@ -27,11 +28,13 @@ describe('starter templates', () => {
     await expect(employee.action('fromStarter', { starter: 'nope', parent: own })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('[S272] puts the starter pages of a new workspace in a place', async () => {
+  it('[S272] puts the starter pages in the space of a new workspace on its first entry, in the person\'s language', async () => {
+    expect(welcomePlace({ company: 'space', fresh: true }, 'pl')).toBe('space')
+    expect([welcomePlace({ company: 'space', fresh: false }, 'pl'), welcomePlace({ company: 'space', fresh: true }, null), welcomePlace({ company: null, fresh: true }, 'pl')]).toEqual([null, null, null])
     const { own } = await employee.action<Entered>('enter', {})
-    const place = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Fresh Start' })).id
-    await employee.action('addStarters', { parent: place, language: 'en', today: '2027-01-02' })
-    expect((await employee.action<Read>('readPage', { page: place })).children.map((c) => c.title).sort()).toEqual(['Meeting notes 2027-01-02', 'Project brief', 'Team home'].sort())
+    const place = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Nowy start' })).id
+    await employee.action('addStarters', { parent: place, language: 'pl', today: '2027-01-02' })
+    expect((await employee.action<Read>('readPage', { page: place })).children.map((c) => c.title).sort()).toEqual(STARTERS.filter((s) => s.welcome).map((s) => s.title.pl.replace('@today', '2027-01-02')).sort())
   })
 
   it('adds no starter pages when someone enters a workspace whose space is already there', async () => {

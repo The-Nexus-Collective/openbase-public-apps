@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f, type RecordOf } from '@openbase/app-sdk'
 import app, { type pages } from '../openbase.app'
 import { forbidden, notFound, pageById, refused, requireSpaceAdmin, type Ctx, type PageState } from './engine'
-import { mayExport } from './space-rules'
+import { guestShares, mayExport } from './space-rules'
 import { placesOf, requireShare, sharing } from './tree'
 
 type PageRecord = RecordOf<typeof pages>
@@ -39,7 +39,7 @@ export async function designsDatabase(ctx: Ctx, database: PageState): Promise<bo
 }
 
 export async function requireDesign(ctx: Ctx, database: PageState): Promise<void> {
-  if (!(await designsDatabase(ctx, database))) throw forbidden('You may change the rows of this database, not its properties, views or automations')
+  if (!(await designsDatabase(ctx, database))) throw forbidden('You may change the rows of this database, not its title, look, properties, views or automations')
 }
 
 async function fullAccessPeople(ctx: Ctx, r: PageRecord): Promise<string[]> {
@@ -96,11 +96,12 @@ function sharedSpace(page: PageState): void {
   if (page.kind !== 'space' || page.privateOf.length > 0) throw refused('not_a_space', 'Only a shared space has these settings')
 }
 
-export async function spaceRules(ctx: Ctx, page: PageState): Promise<SpaceRules & { manage: boolean }> {
+export async function spaceRules(ctx: Ctx, page: PageState): Promise<SpaceRules & { manage: boolean; guestShares: { id: string; title: string }[] }> {
   sharedSpace(page)
   const r = await ctx.db.collection('pages').get(page.id)
   if (!r) throw notFound('Space')
-  return { ...rulesOf(r), manage: await requireSpaceAdmin(ctx, page).then(() => true, () => false) }
+  const manage = await requireSpaceAdmin(ctx, page).then(() => true, () => false)
+  return { ...rulesOf(r), manage, guestShares: manage && r.noGuests === true ? await guestShares(ctx, page.id) : [] }
 }
 
 export async function setSpaceRules(ctx: Ctx, page: PageState, input: Partial<SpaceRules>): Promise<SpaceRules> {

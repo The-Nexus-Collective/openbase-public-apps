@@ -1,6 +1,6 @@
 import type { Block, Envelope } from '../shared/blocks/types'
 import { readEnvelope } from './content'
-import { canWrite, commit, isConflict, pageById, refused, requireChange, type Ctx, type PageState } from './engine'
+import { canWrite, commit, isConflict, pageById, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
 import { relinked } from './look'
 import { copyFiles, filesIn } from './move'
 
@@ -109,6 +109,16 @@ export async function unsyncAll(ctx: Ctx, source: PageState, block: string): Pro
     }
   }
   return { unsynced: done, skipped }
+}
+
+export async function unsyncCopy(ctx: Ctx, host: PageState, source: string, block: string): Promise<{ blocks: Block[] }> {
+  await requireChange(ctx, host)
+  requireUnlocked(host)
+  const from = source === host.id ? null : await pageById(ctx, source)
+  const original = from?.status === 'active' ? find((await readEnvelope(ctx.files, from.content?.id))?.blocks ?? [], block) : null
+  if (!from || !original || original.type === 'synced') throw refused('no_block', 'The block is not on this page')
+  const files = await copyFiles(ctx, from.id, host.id, filesIn([original]))
+  return { blocks: fresh(relinked([original], files)) }
 }
 
 export async function syncedOf(ctx: Ctx, host: PageState, extra: { page: string; block: string }[] = []): Promise<SyncedSource[]> {

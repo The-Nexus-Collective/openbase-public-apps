@@ -17,6 +17,7 @@ import {
   notFound,
   pageById,
   pageMarkdown,
+  pageState,
   refused,
   renamePage,
   requireChange,
@@ -40,7 +41,7 @@ import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
 import { autoFollow, changedBy, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
-import { syncedCopies, syncedOf, unsyncAll } from './synced'
+import { syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
 import { tableToDatabase } from './table'
 import { deleteSkill, saveSkill, skillsOf } from './skills'
 import { remind, remindersOf, setReminder, syncReminders } from './reminders'
@@ -48,7 +49,7 @@ import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { setPropertyAccess } from './property-access'
-import { remindCell, setPropertySettings } from './property-settings'
+import { remindCell, remindRows, setPropertySettings, type Reminding } from './property-settings'
 import { moveRows } from './move-rows'
 import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, spanBefore, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages, SEARCH_SORTS } from './search'
@@ -69,14 +70,14 @@ import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
 import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
-import { accessActions } from './access'
+import { accessActions, requireDesign } from './access'
 import { publishOptionActions } from './publish-options'
-import { addWelcome, starterActions } from './starters'
+import { addWelcome, starterActions, welcomePlace } from './starters'
 import { dashboardActions } from './dashboard'
 import { dataSourceActions } from './data-sources'
 import { rowAccessActions, syncRowAccess, syncRowsAccess, type RowAccessWork } from './row-access'
 import { turnIntoWikiDatabase } from './wiki-database'
-import { requireSpaceAllows } from './space-rules'
+import { keepRulesBelow, keepSpaceRules, requireSpaceAllows, type KeepingRules } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 import { editorActions } from './editor-actions'
@@ -387,7 +388,9 @@ const renamePageAction = defineAction(
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
-    const renamed = await renamePage(ctx, await requirePage(ctx, input.id), title)
+    const page = await requirePage(ctx, input.id)
+    if (page.kind === 'database') await requireDesign(ctx, page)
+    const renamed = await renamePage(ctx, page, title)
     await quietly(() => changedBy(ctx, renamed, ctx.user.id))
     return renamed
   },
@@ -402,9 +405,10 @@ const enterAction = defineAction(
     input: { language: f.string({ maxLength: 20 }), today: f.string({ maxLength: 10 }) },
   },
   async (input, ctx) => {
-    const { own, company, fresh } = await enter(ctx)
-    if (fresh && company && input.language) await quietly(() => addWelcome(ctx, company, input.language, input.today))
-    return { own, company }
+    const entered = await enter(ctx)
+    const place = welcomePlace(entered, input.language)
+    if (place) await quietly(() => addWelcome(ctx, place, input.language, input.today))
+    return { own: entered.own, company: entered.company }
   },
 )
 
@@ -1357,6 +1361,16 @@ const unsyncAllAction = defineAction(
     input: { page: f.ref('pages', { required: true }), block: f.string({ required: true, maxLength: 64 }) },
   },
   async (input, ctx) => unsyncAll(ctx, await requirePage(ctx, input.page), input.block),
+)
+
+const unsyncCopyAction = defineAction(
+  app,
+  {
+    description: 'Unsync on a copy: gives `page` its own copy of `block` of the page `source` that it shows as a synced block, with the pictures and files the block holds copied to `page`, and answers the blocks to put in its place. Only someone who may change `page` does, and not while it is locked.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), source: f.ref('pages', { required: true }), block: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => unsyncCopy(ctx, await requirePage(ctx, input.page), input.source, input.block),
 )
 
 const tableToDatabaseAction = defineAction(
@@ -2377,13 +2391,15 @@ const pageChanged = defineTrigger(
   {
     on: { collection: 'pages', event: 'updated' },
     as: 'app',
-    description: 'Writes the text of a page whose content was saved without it, keeps its published copy current, keeps who changed it for its followers, and tells people newly mentioned on it',
+    description: 'Writes the text of a page whose content was saved without it, keeps its published copy current, keeps who changed it for its followers, tells people newly mentioned on it, and keeps the rules of its space on a page shared on its own',
   },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const page = await pageById(ctx, event.recordId)
-    if (!page) return
+    const record = await ctx.db.collection('pages').get(event.recordId)
+    if (!record) return
+    const page = pageState(record)
     if (page.kind === 'space') await quietly(() => syncCard(ctx, page.id))
+    await quietly(() => keepSpaceRules(ctx, record))
     let guardFailed: unknown = null
     if (page.kind === 'row') {
       if (page.parent) await republishSoon(ctx, page.parent)
@@ -2610,10 +2626,10 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring what is below a page, emptying a deleted property or option, moving values into a new type, deleting a deleted property\'s files, copying a database or property, sharing rows by access rules' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring pages below a page, emptying a deleted property or option, converting values, deleting a deleted property\'s files, copying a database or property, sharing rows by rules, reminders of dated rows' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
@@ -2621,6 +2637,8 @@ const continueWork = defineTrigger(
     else if (data?.duplicating) await continueDuplicating(ctx, data.duplicating)
     else if (data?.copying) await continueCopying(ctx, data.copying)
     else if (data?.rowAccess) await syncRowsAccess(ctx, data.rowAccess)
+    else if (data?.reminding) await remindRows(ctx, data.reminding)
+    else if (data?.keepingRules) await keepRulesBelow(ctx, data.keepingRules)
   },
 )
 
@@ -2750,6 +2768,7 @@ export default createWorker(app, {
     syncedBlocks: syncedBlocksAction,
     syncedCopies: syncedCopiesAction,
     unsyncAll: unsyncAllAction,
+    unsyncCopy: unsyncCopyAction,
     tableToDatabase: tableToDatabaseAction,
     aiSkills: aiSkillsAction,
     saveAiSkill: saveAiSkillAction,

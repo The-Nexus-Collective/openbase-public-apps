@@ -24,7 +24,7 @@ import {
   type Ctx,
   type PageState,
 } from './engine'
-import { requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
+import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
@@ -332,11 +332,13 @@ export async function movePage(ctx: Ctx, page: PageState, parentId: string, befo
   const parent = await writableParent(ctx, parentId, await levelsBelow(ctx, page.id))
   if (parent.kind === 'database' && page.kind !== 'row') throw refused('database_rows', 'A database holds rows; add a row instead')
   const to = await rootOf(ctx, parent)
-  if (to.kind !== 'shared' && to.id !== (await rootOf(ctx, page)).id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
+  const was = await rootOf(ctx, page)
+  if (to.kind !== 'shared' && to.id !== was.id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
   const own = page.kind === null ? { kind: 'page' as const, membersEdit: false, adminManaged: false } : {}
   const position = page.kind === 'row' ? await rowPosition(ctx, parent.id, before === page.id ? null : before) : await placeBefore(ctx, (await siblingsIn(ctx, parent.id)).filter((r) => r.id !== page.id), before)
   const moved = await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own })
   await syncRow(ctx, moved)
+  if (to.id !== was.id) await keepRulesBelow(ctx, { root: page.id })
   return pageState(moved)
 }
 

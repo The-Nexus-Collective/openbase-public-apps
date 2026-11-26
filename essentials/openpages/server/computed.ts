@@ -139,7 +139,16 @@ function aggregate(rollup: Rollup, target: RollupTarget, values: unknown[]): Com
 
 export type ComputeRow = { id: string; title: string; values: Record<string, unknown> }
 
-export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row: ComputeRow, linked: Linked): Computed {
+const ROLLED_UP = new WeakMap<object, Map<string, string[]>>()
+
+export const rolledUp = (values: object, prop: string): string[] => ROLLED_UP.get(values)?.get(prop) ?? []
+
+function rollupItems(target: RollupTarget, values: unknown[]): string[] {
+  if (target !== 'title' && target.type === 'multi') return values.flatMap((v) => (Array.isArray(v) ? v.map((id) => (target.options ?? []).find((o) => o.id === id)?.label ?? '') : [])).filter(Boolean)
+  return values.map((v) => display(target, v)).filter(Boolean)
+}
+
+export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row: ComputeRow, linked: Linked, keep?: (items: string[]) => void): Computed {
   const spec = prop.rollup
   if (!spec) return { error: 'The rollup is not set up' }
   const relation = schema.properties.find((p) => p.id === spec.relation && p.type === 'relation')
@@ -155,6 +164,7 @@ export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row:
     const r = linked.rows.get(id)
     if (r) values.push(target === 'title' ? r.title : (r.values[target.id] ?? null))
   }
+  if (keep && spec.aggregate === 'original') keep(rollupItems(target, values))
   return aggregate(spec, target, values)
 }
 
@@ -174,7 +184,13 @@ export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: 
   const formulas = computed.filter((p) => p.type === 'formula').length
   for (const row of rows) {
     const rowLeft = { left: FORMULA_STEPS * formulas }
-    for (const p of computed) if (p.type === 'rollup') row.values[p.id] = rollupValue(schema, p, row, linked.get(p.rollup?.relation ?? '') ?? null)
+    for (const p of computed) {
+      if (p.type !== 'rollup') continue
+      row.values[p.id] = rollupValue(schema, p, row, linked.get(p.rollup?.relation ?? '') ?? null, (items) => {
+        const kept = ROLLED_UP.get(row.values) ?? new Map<string, string[]>()
+        ROLLED_UP.set(row.values, kept.set(p.id, items))
+      })
+    }
     const done = new Map<string, Value>()
     const busy = new Set<string>()
     const formulaOf = (p: DatabaseProperty): Value => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, client, settle } from './helpers'
 
 type Made = { id: string }
@@ -26,43 +26,71 @@ describe('automations: combined triggers, variables, formulas and locked databas
     return { db, stage, points, flag, row, saved }
   }
 
-  it('runs on any of its triggers, and combines only row triggers', async () => {
-    const { db, points, flag, row, saved } = await combined('Any', 'any')
-    expect(saved).toMatchObject({ match: 'any', also: [{ kind: 'edited', property: points.id }] })
-    expect((await valuesOf(row))[flag.id]).toBe(true)
-    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'daily', at: '08:00' }, also: [{ kind: 'added' }], steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'clear' }] }] })).rejects.toThrow(/combine/)
-  })
-
-  it('runs on all of its triggers only when they happen in one change', async () => {
-    const { stage, points, flag, row } = await combined('All', 'all')
-    expect((await valuesOf(row))[flag.id]).toBe(false)
-    await employee.action('setCells', { row, values: { [stage.id]: 'go', [points.id]: 4 } })
-    await settle()
-    expect((await valuesOf(row))[flag.id]).toBe(true)
-  })
-
-  it('defines variables and fills values with formulas, copies and {{names}} of the page that set it off', async () => {
-    const [db, log] = await Promise.all([database('Scores'), database('Log')])
-    const [points, score, copy, level] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number'), property(db, 'Copy', 'text'), property(db, 'Level', 'select', { options: [{ label: 'High' }, { label: 'Low' }] })])
-    const when = await property(log, 'When', 'date')
-    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Nope") + 1' }] }] })).rejects.toThrow(/Nope/)
-    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: points.id, mode: 'copy', value: copy.id }] }] })).rejects.toThrow(/cannot be copied/)
-    const saved = await employee.action<Automation>('saveAutomation', {
-      database: db,
-      name: 'Score',
-      trigger: { kind: 'added' },
-      steps: [
-        { kind: 'variables', variables: [{ name: 'Double', formula: 'prop("Points") * 2' }] },
-        { kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Double") + 1' }, { property: copy.id, mode: 'copy', value: points.id }, { property: level.id, mode: 'formula', value: 'if(prop("Points") > 5, "High", "Low")' }] },
-        { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [{ property: when.id, mode: 'formula', value: '"2026-12-24"' }] },
-      ],
+  describe('with any of its triggers', () => {
+    const at = {} as Awaited<ReturnType<typeof combined>>
+    beforeAll(async () => {
+      Object.assign(at, await combined('Any', 'any'))
     })
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
-    await settle()
-    expect(await valuesOf(row)).toMatchObject({ [score.id]: 15, [copy.id]: '7', [level.id]: level.options![0]!.id })
-    const [logged] = await employee.collection('cells').list({ where: { database: log } })
-    expect(logged?.title).toBe('Ada scored 14')
-    expect(await automation(saved.id)).toMatchObject({ lastStatus: 'done' })
+
+    it('runs on any of its triggers', async () => {
+      expect(at.saved).toMatchObject({ match: 'any', also: [{ kind: 'edited', property: at.points.id }] })
+      expect((await valuesOf(at.row))[at.flag.id]).toBe(true)
+    })
+
+    it('combines only row triggers', async () => {
+      await expect(employee.action('saveAutomation', { database: at.db, name: 'Bad', trigger: { kind: 'daily', at: '08:00' }, also: [{ kind: 'added' }], steps: [{ kind: 'edit', values: [{ property: at.flag.id, mode: 'clear' }] }] })).rejects.toThrow(/combine/)
+    })
+  })
+
+  describe('with all of its triggers', () => {
+    const at = {} as Awaited<ReturnType<typeof combined>>
+    beforeAll(async () => {
+      Object.assign(at, await combined('All', 'all'))
+    })
+
+    it('runs on all of its triggers only when they happen in one change', async () => {
+      expect((await valuesOf(at.row))[at.flag.id]).toBe(false)
+      await employee.action('setCells', { row: at.row, values: { [at.stage.id]: 'go', [at.points.id]: 4 } })
+      await settle()
+      expect((await valuesOf(at.row))[at.flag.id]).toBe(true)
+    })
+  })
+
+  describe('with variables and formulas', () => {
+    const at = { db: '', log: '', row: '', saved: {} as Automation, points: {} as Property, score: {} as Property, copy: {} as Property, level: {} as Property }
+    beforeAll(async () => {
+      const [db, log] = await Promise.all([database('Scores'), database('Log')])
+      const [points, score, copy, level] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number'), property(db, 'Copy', 'text'), property(db, 'Level', 'select', { options: [{ label: 'High' }, { label: 'Low' }] })])
+      const when = await property(log, 'When', 'date')
+      const saved = await employee.action<Automation>('saveAutomation', {
+        database: db,
+        name: 'Score',
+        trigger: { kind: 'added' },
+        steps: [
+          { kind: 'variables', variables: [{ name: 'Double', formula: 'prop("Points") * 2' }] },
+          { kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Double") + 1' }, { property: copy.id, mode: 'copy', value: points.id }, { property: level.id, mode: 'formula', value: 'if(prop("Points") > 5, "High", "Low")' }] },
+          { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [{ property: when.id, mode: 'formula', value: '"2026-12-24"' }] },
+        ],
+      })
+      const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
+      await settle()
+      Object.assign(at, { db, log, row, saved, points, score, copy, level })
+    })
+
+    it('refuses a formula naming no property and a copy between kinds that do not fit', async () => {
+      await expect(employee.action('saveAutomation', { database: at.db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.score.id, mode: 'formula', value: 'prop("Nope") + 1' }] }] })).rejects.toThrow(/Nope/)
+      await expect(employee.action('saveAutomation', { database: at.db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: at.points.id, mode: 'copy', value: at.copy.id }] }] })).rejects.toThrow(/cannot be copied/)
+    })
+
+    it('fills values with formulas, variables and copies of the page that set it off', async () => {
+      expect(await valuesOf(at.row)).toMatchObject({ [at.score.id]: 15, [at.copy.id]: '7', [at.level.id]: at.level.options![0]!.id })
+    })
+
+    it('adds a row named with {{names}} of the page that set it off, and says the run went well', async () => {
+      const [logged] = await employee.collection('cells').list({ where: { database: at.log } })
+      expect(logged?.title).toBe('Ada scored 14')
+      expect(await automation(at.saved.id)).toMatchObject({ lastStatus: 'done' })
+    })
   })
 
   it('does not fire while its database is locked, for a row trigger or a timed one', async () => {

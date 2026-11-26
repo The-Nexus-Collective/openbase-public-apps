@@ -46,6 +46,10 @@ const addStartersAction = defineAction(
   async (input, ctx) => ({ pages: await addWelcome(ctx, input.parent, input.language, input.today) }),
 )
 
+export function welcomePlace(entered: { company: string | null; fresh: boolean }, language: string | null | undefined): string | null {
+  return entered.fresh && entered.company && language ? entered.company : null
+}
+
 export async function addWelcome(ctx: Ctx, parent: string, language: string | null | undefined, today: string | null | undefined): Promise<{ id: string; title: string }[]> {
   const made: { id: string; title: string }[] = []
   for (const starter of STARTERS.filter((s) => s.welcome)) made.push(await makeStarter(ctx, starter, parent, language, today))
