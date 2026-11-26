@@ -612,13 +612,20 @@ enum Walkthrough {
             (.created, true, ["GitHub", "Bank"]),
             (.created, false, ["Recipes", "Streaming"]),
             (.modified, true, ["GitHub", "Email"]),
-            (.modified, false, ["Bank", "Recipes"]),
             (.title, true, ["Bank", "Cloud Console"]),
         ]
         for (by, ascending, first) in orders {
             let order = ItemSort(by: by, ascending: ascending)
             await step(model, "sort by \(by.title) \(ascending ? "ascending" : "descending")", until: { model.sort == order && Array(titles().prefix(2)) == first }) {
                 model.setSort(order)
+            }
+            if by == .modified {
+                let oldest = titles()
+                let newest = ItemSort(by: .modified, ascending: false)
+                await step(model, "sort by \(by.title) descending", until: { model.sort == newest && Array(titles().prefix(2)) == Array(oldest.reversed().prefix(2)) }) {
+                    model.setSort(newest)
+                }
+                log("modified, newest first: \(titles().prefix(3))")
             }
         }
         await step(model, "new item from All Items", until: { model.screen.editor != nil && model.screen.editor?.vault == model.screen.addsTo }) {
