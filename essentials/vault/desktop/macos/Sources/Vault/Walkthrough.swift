@@ -36,6 +36,17 @@ enum Walkthrough {
         FileHandle.standardOutput.write(Data("walkthrough: \(line)\n".utf8))
     }
 
+    private static var lastSeen: String?
+
+    private static func seen(_ titles: [String]) -> [String] {
+        let line = titles.joined(separator: ", ")
+        if line != lastSeen {
+            lastSeen = line
+            log("  saw [\(line)]")
+        }
+        return titles
+    }
+
     private static func fail(_ model: AppModel, _ why: String) -> Never {
         log("FAILED: \(why) (screen \(model.screen.state), phase \(model.account.phase))")
         exit(1)
@@ -701,25 +712,37 @@ enum Walkthrough {
         let titles = { model.screen.items.map(\.title) }
         let finished = { model.screen.bulk == nil && !model.bulkRunning }
         let tag = { (name: String) in model.screen.tags.first { $0.name == name } }
-        await step(model, "search: =tag:work =favorite", until: { model.screen.query == "=tag:work =favorite" && titles() == ["GitHub"] }) {
+        let underWork = { (row: ItemRow) in row.tags.contains { $0.lowercased() == "work" || $0.lowercased().hasPrefix("work/") } }
+        await step(model, "All Items before the filters", until: { model.screen.scope == .all && model.screen.query.isEmpty }) {
+            model.engine.search(query: "")
+            model.selectSidebar(ItemScope.all.sidebarTag)
+        }
+        let favoriteWork = model.screen.items.filter { $0.favorite && underWork($0) }.map(\.title).sorted()
+        let workCount = model.screen.items.filter(underWork).count
+        guard favoriteWork.contains("GitHub"), workCount >= 3 else { fail(model, "no favorite GitHub tagged work: \(favoriteWork), \(workCount) items tagged work") }
+        await step(model, "search: =tag:work =favorite", until: { model.screen.query == "=tag:work =favorite" && seen(titles()).sorted() == favoriteWork }) {
+            log("  expecting [\(favoriteWork.joined(separator: ", "))]")
             model.engine.search(query: "=tag:work =favorite")
         }
-        await step(model, "search: a quoted phrase in one vault", until: { titles() == ["Streaming"] }) {
+        await step(model, "search: a quoted phrase in one vault", until: { seen(titles()) == ["Streaming"] }) {
+            log("  expecting [Streaming]")
             model.engine.search(query: "=vault:fam \"family@example\"")
         }
         await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
         await step(model, "Rename Tag: sheet", until: { model.renamingTag == "work" }) { model.renamingTag = "work" }
         await step(model, "Rename Tag work to Office/Work", until: {
-            finished() && tag("Office")?.count == 3 && tag("Office/Work")?.parent == "Office" && tag("work") == nil && model.notice?.hasPrefix("Tag renamed") == true
+            finished() && tag("Office")?.count == UInt32(workCount) && tag("Office/Work")?.parent == "Office" && !model.screen.tags.contains { $0.name.lowercased() == "work" }
+                && model.notice?.hasPrefix("Tag renamed") == true
         }) {
+            log("  expecting \(workCount) items under Office")
             model.renamingTag = nil
             model.renameTag("work", to: "Office/Work")
         }
         let office = ItemScope.tag(name: "Office")
-        await step(model, "parent tag Office lists the nested items", until: { model.screen.scope == office && titles().count == 3 }) {
+        await step(model, "parent tag Office lists the nested items", until: { model.screen.scope == office && seen(titles()).count == workCount }) {
             model.selectSidebar(office.sidebarTag)
         }
-        await step(model, "Rename Tag back to work", until: { finished() && tag("work")?.count == 3 && tag("Office") == nil }) {
+        await step(model, "Rename Tag back to work", until: { finished() && tag("work")?.count == UInt32(workCount) && tag("Office") == nil }) {
             model.renameTag("Office/Work", to: "work")
         }
         guard let personal = model.screen.vaults.first(where: { $0.name == "Personal" }) else { fail(model, "no Personal vault") }

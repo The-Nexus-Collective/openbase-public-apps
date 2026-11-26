@@ -742,4 +742,37 @@ mod tests {
         let sorted = run(&mut core, Command::Sort(ItemSort { by: SortBy::Recent, ascending: false }));
         assert_eq!(titles(&sorted)[..2], ["Streaming", "Bank"]);
     }
+
+    #[test]
+    fn walkthrough_filters_see_the_copies_and_tags_the_earlier_steps_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+        let all = send(Command::SelectScope(ItemScope::All));
+        let vault = |name: &str| all.vaults.iter().find(|v| v.name == name).unwrap().id.clone();
+        let (personal, work, family) = (vault("Personal"), vault("Work"), vault("Family"));
+        let find = |title: &str| all.items.iter().find(|r| r.title == title).unwrap().clone();
+        assert_eq!(titles(&send(Command::Search("=tag:work =favorite".into()))), ["GitHub"]);
+
+        let tracker = find("Issue Tracker");
+        let mut editor = send(Command::Edit(Some((tracker.vault.clone(), tracker.id.clone())))).editor.unwrap();
+        editor.draft.tags.extend(["tracker".to_string(), "Work".to_string()]);
+        send(Command::Save(editor.draft));
+        let github = find("GitHub");
+        let copy = send(Command::Duplicate(personal.clone(), github.id.clone())).item.unwrap();
+        let moved = send(Command::Transfer(personal, copy.id, work.clone(), false)).item.unwrap();
+        send(Command::Transfer(work, moved.id, family, true));
+
+        assert_eq!(titles(&send(Command::Search("=tag:work =favorite".into()))), ["GitHub", "GitHub copy", "GitHub copy"]);
+        assert_eq!(titles(&send(Command::Search("=vault:fam \"family@example\"".into()))), ["Streaming"]);
+        let screen = send(Command::Search(String::new()));
+        assert_eq!(screen.tags.iter().find(|t| t.name == "work").map(|t| t.count), Some(6));
+    }
 }
