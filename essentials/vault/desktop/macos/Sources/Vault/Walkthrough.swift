@@ -444,6 +444,42 @@ enum Walkthrough {
         }
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
         await lockedQuickAccess(model)
+        await unlockOptions(model)
+    }
+
+    private static func unlockOptions(_ model: AppModel) async {
+        let opened = { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
+        await step(model, "quick unlock on, master password every 30 days", until: { model.screen.quickUnlock && model.screen.passwordDue == nil && !model.screen.macPassword }) {
+            model.engine.setRequirePassword(seconds: 30 * 86_400)
+            model.engine.setQuickUnlock(enabled: true)
+        }
+        await step(model, "Mac password on", until: { model.screen.macPassword }) { model.engine.setMacPassword(enabled: true) }
+        await step(model, "lock with quick unlock on", until: { model.screen.state == .locked && model.screen.passwordDue == nil }) { model.engine.lock() }
+        await step(model, "quick unlock after 29 days", until: opened) {
+            model.engine.walkthroughAge(days: 29)
+            model.engine.quickUnlock()
+        }
+        await step(model, "lock after 31 days asks for the master password", until: { model.screen.state == .locked && model.screen.passwordDue == .expired }) {
+            model.engine.walkthroughAge(days: 2)
+            model.engine.lock()
+        }
+        await step(model, "quick unlock is refused after the interval", until: { model.screen.state == .locked && model.screen.problem != nil }) { model.engine.quickUnlock() }
+        await step(model, "the master password turns quick unlock back on", until: {
+            opened() && model.screen.quickUnlock && model.screen.macPassword && model.screen.passwordDue == nil
+        }) {
+            model.engine.unlock(password: password)
+        }
+        await step(model, "lock after a restart asks for the master password", until: { model.screen.state == .locked && model.screen.passwordDue == .restarted }) {
+            model.engine.walkthroughRestart()
+            model.engine.lock()
+        }
+        await step(model, "quick unlock is refused after the restart", until: { model.screen.state == .locked && model.screen.problem != nil }) { model.engine.quickUnlock() }
+        await step(model, "unlock after the restart", until: { opened() && model.screen.passwordDue == nil }) { model.engine.unlock(password: password) }
+        await step(model, "Mac password and quick unlock off again", until: { opened() && !model.screen.quickUnlock && !model.screen.macPassword }) {
+            model.engine.setMacPassword(enabled: false)
+            model.engine.setQuickUnlock(enabled: false)
+            model.engine.setRequirePassword(seconds: UInt64(Preferences.requirePasswordSeconds))
+        }
     }
 
     private static func menuItems(_ menu: NSMenu?) -> [NSMenuItem] {

@@ -87,16 +87,19 @@ impl DeviceStore for Keychain {
     }
 
     fn write(&self, scope: &Scope, slot: Slot, bytes: &[u8]) -> Result<(), Error> {
-        let query = self.query(&scope.workspace, Some(account(scope, slot)));
-        self.remove(&query)?;
-        let flags = if slot == Slot::UnlockKey { AccessControlOptions::BIOMETRY_CURRENT_SET } else { AccessControlOptions::empty() };
-        let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), flags.bits())
-            .map_err(|error| Error::Keychain(error.code()))?;
-        let mut item = query;
-        item.push((key(unsafe { kSecAttrAccessControl }), access.into_CFType()));
-        item.push((key(unsafe { kSecValueData }), CFData::from_buffer(bytes).into_CFType()));
-        let status = unsafe { SecItemAdd(CFDictionary::from_CFType_pairs(&item).as_concrete_TypeRef(), std::ptr::null_mut()) };
-        if status == errSecSuccess { Ok(()) } else { Err(Error::Keychain(status)) }
+        if slot == Slot::UnlockKey {
+            return self.write_key(scope, bytes, false);
+        }
+        self.add(scope, slot, bytes, AccessControlOptions::empty())
+    }
+
+    fn write_key(&self, scope: &Scope, bytes: &[u8], mac_password: bool) -> Result<(), Error> {
+        let mut either = AccessControlOptions::WATCH | AccessControlOptions::OR;
+        if mac_password {
+            either |= AccessControlOptions::DEVICE_PASSCODE;
+        }
+        self.add(scope, Slot::UnlockKey, bytes, either | AccessControlOptions::BIOMETRY_CURRENT_SET)
+            .or_else(|_| self.add(scope, Slot::UnlockKey, bytes, either))
     }
 
     fn delete(&self, scope: &Scope, slot: Slot) -> Result<(), Error> {
@@ -105,5 +108,19 @@ impl DeviceStore for Keychain {
 
     fn delete_workspace(&self, workspace: &str) -> Result<(), Error> {
         self.remove(&self.query(workspace, None))
+    }
+}
+
+impl Keychain {
+    fn add(&self, scope: &Scope, slot: Slot, bytes: &[u8], flags: AccessControlOptions) -> Result<(), Error> {
+        let query = self.query(&scope.workspace, Some(account(scope, slot)));
+        self.remove(&query)?;
+        let access = SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), flags.bits())
+            .map_err(|error| Error::Keychain(error.code()))?;
+        let mut item = query;
+        item.push((key(unsafe { kSecAttrAccessControl }), access.into_CFType()));
+        item.push((key(unsafe { kSecValueData }), CFData::from_buffer(bytes).into_CFType()));
+        let status = unsafe { SecItemAdd(CFDictionary::from_CFType_pairs(&item).as_concrete_TypeRef(), std::ptr::null_mut()) };
+        if status == errSecSuccess { Ok(()) } else { Err(Error::Keychain(status)) }
     }
 }

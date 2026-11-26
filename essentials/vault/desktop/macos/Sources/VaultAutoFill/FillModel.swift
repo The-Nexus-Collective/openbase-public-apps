@@ -62,7 +62,8 @@ private func makeAutoFill() -> AutoFill? {
     guard let container else { return nil }
     let task = SecTaskCreateFromSelf(nil)
     let groups = task.flatMap { SecTaskCopyValueForEntitlement($0, "keychain-access-groups" as CFString, nil) as? [String] }
-    return AutoFill(dataDir: container.path, accessGroup: groups?.first)
+    let require = UserDefaults(suiteName: group)?.object(forKey: "requirePasswordSeconds") as? Int ?? 14 * 86_400
+    return AutoFill(dataDir: container.path, accessGroup: groups?.first, requirePasswordSeconds: UInt64(max(require, 0)))
 }
 
 private final class Box<T>: @unchecked Sendable {

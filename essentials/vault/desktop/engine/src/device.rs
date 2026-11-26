@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::crypto::{Ciphertext, Error, GrantContext, KeyGrant, LockedProfile, VaultKey, digest, public_key_fingerprint};
-use crate::session::{Clock, Session};
+use crate::session::{Clock, DEFAULT_REQUIRE, Due, Session, Stamp};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope {
@@ -26,6 +26,10 @@ pub trait DeviceStore {
     fn write(&self, scope: &Scope, slot: Slot, bytes: &[u8]) -> Result<(), Error>;
     fn delete(&self, scope: &Scope, slot: Slot) -> Result<(), Error>;
     fn delete_workspace(&self, workspace: &str) -> Result<(), Error>;
+
+    fn write_key(&self, scope: &Scope, bytes: &[u8], _mac_password: bool) -> Result<(), Error> {
+        self.write(scope, Slot::UnlockKey, bytes)
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -33,6 +37,9 @@ pub trait DeviceStore {
 struct Trust {
     binding: Option<String>,
     profile: Option<String>,
+    unlocked: Option<Stamp>,
+    #[serde(default)]
+    mac_password: bool,
     pins: BTreeMap<String, String>,
     versions: BTreeMap<String, u64>,
 }
@@ -65,22 +72,23 @@ fn profile_stamp(profile: &LockedProfile) -> Result<String, Error> {
     Ok(digest(&serde_json::to_vec(profile).map_err(|_| Error::Crypto)?))
 }
 
-fn identity_context(scope: &Scope, stamp: &str, binding: &str) -> Result<String, Error> {
-    serde_json::to_string(&("vault-device-identity-v1", &scope.workspace, &scope.person, stamp, binding)).map_err(|_| Error::Crypto)
+fn identity_context(scope: &Scope, stamp: &str, binding: &str, unlocked: &Stamp) -> Result<String, Error> {
+    serde_json::to_string(&("vault-device-identity-v2", &scope.workspace, &scope.person, stamp, binding, unlocked)).map_err(|_| Error::Crypto)
 }
 
 pub struct Device<S: DeviceStore> {
     store: S,
     read_only: bool,
+    pub require: Option<Duration>,
 }
 
 impl<S: DeviceStore> Device<S> {
     pub fn new(store: S) -> Device<S> {
-        Device { store, read_only: false }
+        Device { store, read_only: false, require: DEFAULT_REQUIRE }
     }
 
     pub fn read_only(store: S) -> Device<S> {
-        Device { store, read_only: true }
+        Device { store, read_only: true, require: DEFAULT_REQUIRE }
     }
 
     fn trust(&self, scope: &Scope) -> Result<Trust, Error> {
@@ -98,17 +106,32 @@ impl<S: DeviceStore> Device<S> {
     }
 
     pub fn enable_quick_unlock(&self, scope: &Scope, session: &mut Session, profile: &LockedProfile, binding: &str) -> Result<(), Error> {
+        let mac_password = self.trust(scope)?.mac_password;
+        self.seal(scope, session, profile, binding, mac_password)
+    }
+
+    pub fn set_mac_password(&self, scope: &Scope, session: &mut Session, profile: &LockedProfile, binding: &str, on: bool) -> Result<(), Error> {
+        if self.trust(scope)?.profile.is_none() {
+            return Err(Error::NeedsPassword);
+        }
+        self.seal(scope, session, profile, binding, on)
+    }
+
+    fn seal(&self, scope: &Scope, session: &mut Session, profile: &LockedProfile, binding: &str, mac_password: bool) -> Result<(), Error> {
         let identity = session.identity()?;
         if profile.person_id != scope.person || identity.person_id() != scope.person || identity.public_key() != profile.public_key {
             return Err(Error::ProfileMismatch);
         }
         let stamp = profile_stamp(profile)?;
-        let (unlock_key, sealed) = session.seal_identity(&identity_context(scope, &stamp, binding)?)?;
+        let unlocked = session.stamp(self.require);
+        let (unlock_key, sealed) = session.seal_identity(&identity_context(scope, &stamp, binding, &unlocked)?)?;
         self.store.write(scope, Slot::Identity, &serde_json::to_vec(&sealed).map_err(|_| Error::Crypto)?)?;
-        self.store.write(scope, Slot::UnlockKey, unlock_key.as_slice())?;
+        self.store.write_key(scope, unlock_key.as_slice(), mac_password)?;
         let mut trust = self.trust(scope)?;
         trust.binding = Some(binding.into());
         trust.profile = Some(stamp);
+        trust.unlocked = Some(unlocked);
+        trust.mac_password = mac_password;
         self.save(scope, &trust)
     }
 
@@ -121,21 +144,53 @@ impl<S: DeviceStore> Device<S> {
         clock: Arc<dyn Clock>,
     ) -> Result<Session, Error> {
         self.check_sign_in(scope, Some(binding))?;
-        let Some(stamp) = self.trust(scope)?.profile else {
+        let trust = self.trust(scope)?;
+        let Some(stamp) = trust.profile else {
             return Err(Error::NeedsPassword);
         };
         if profile.person_id != scope.person || profile_stamp(profile)? != stamp {
             self.forget_unlock(scope)?;
             return Err(Error::ProfileMismatch);
         }
+        let Some(unlocked) = trust.unlocked.filter(|unlocked| unlocked.due(clock.as_ref(), self.require).is_none()) else {
+            self.expire(scope)?;
+            return Err(Error::NeedsPassword);
+        };
         let sealed = self.store.read(scope, Slot::Identity)?.ok_or(Error::NeedsPassword)?;
         let sealed: Ciphertext = serde_json::from_slice(&sealed).map_err(|_| Error::Crypto)?;
         let unlock_key = self.store.read(scope, Slot::UnlockKey)?.ok_or(Error::NeedsPassword)?;
-        Session::unseal(profile, &unlock_key, &sealed, &identity_context(scope, &stamp, binding)?, idle, clock)
+        let context = identity_context(scope, &stamp, binding, &unlocked)?;
+        Session::unseal(profile, &unlock_key, &sealed, &context, unlocked, idle, clock)
     }
 
     pub fn quick_unlock_enabled(&self, scope: &Scope) -> Result<bool, Error> {
         Ok(self.trust(scope)?.profile.is_some())
+    }
+
+    pub fn due(&self, scope: &Scope, clock: &dyn Clock) -> Result<Option<Due>, Error> {
+        let trust = self.trust(scope)?;
+        if trust.profile.is_none() {
+            return Ok(None);
+        }
+        Ok(trust.unlocked.map_or(Some(Due::Expired), |unlocked| unlocked.due(clock, self.require)))
+    }
+
+    pub fn mac_password(&self, scope: &Scope) -> Result<bool, Error> {
+        let trust = self.trust(scope)?;
+        Ok(trust.profile.is_some() && trust.mac_password)
+    }
+
+    fn expire(&self, scope: &Scope) -> Result<(), Error> {
+        if self.read_only {
+            return Ok(());
+        }
+        self.store.delete(scope, Slot::UnlockKey)?;
+        self.store.delete(scope, Slot::Identity)?;
+        let mut trust = self.trust(scope)?;
+        if trust.unlocked.take().is_some() {
+            self.save(scope, &trust)?;
+        }
+        Ok(())
     }
 
     pub fn check_sign_in(&self, scope: &Scope, binding: Option<&str>) -> Result<(), Error> {
@@ -161,9 +216,11 @@ impl<S: DeviceStore> Device<S> {
         self.store.delete(scope, Slot::UnlockKey)?;
         self.store.delete(scope, Slot::Identity)?;
         let mut trust = self.trust(scope)?;
-        if trust.binding.is_some() || trust.profile.is_some() {
+        if trust.binding.is_some() || trust.profile.is_some() || trust.unlocked.is_some() || trust.mac_password {
             trust.binding = None;
             trust.profile = None;
+            trust.unlocked = None;
+            trust.mac_password = false;
             self.save(scope, &trust)?;
         }
         Ok(())

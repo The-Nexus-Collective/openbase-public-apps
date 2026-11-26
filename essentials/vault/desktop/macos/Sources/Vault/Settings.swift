@@ -17,9 +17,21 @@ enum Preferences {
     static let markdownNotes = "markdownNotes"
     static let holdOption = "holdOptionToReveal"
     static let alwaysShow = "alwaysShowSecrets"
+    static let requirePassword = "requirePasswordSeconds"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
     static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
+    static let requirePasswordOptions: [Int] = [14 * 86_400, 30 * 86_400, 0]
+
+    static let shared: UserDefaults = AutoFillSetup.container == nil ? .standard : UserDefaults(suiteName: AutoFillSetup.group) ?? .standard
+
+    static func requireLabel(seconds: Int) -> String {
+        switch seconds {
+        case 14 * 86_400: tr("settings.every2Weeks")
+        case 30 * 86_400: tr("settings.every30Days")
+        default: tr("settings.never")
+        }
+    }
 
     static func label(seconds: Int) -> String {
         if seconds == 0 { return tr("settings.never") }
@@ -30,6 +42,12 @@ enum Preferences {
 
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
+        shared.register(defaults: [requirePassword: requirePasswordOptions[0]])
+    }
+
+    static var requirePasswordSeconds: Int {
+        let value = shared.integer(forKey: requirePassword)
+        return requirePasswordOptions.contains(value) ? value : requirePasswordOptions[0]
     }
 
     static var autoLockSeconds: Int {
@@ -120,6 +138,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.markdownNotes) private var markdownNotes = true
     @AppStorage(Preferences.holdOption) private var holdOption = false
     @AppStorage(Preferences.alwaysShow) private var alwaysShow = false
+    @AppStorage(Preferences.requirePassword, store: Preferences.shared) private var requirePassword = Preferences.requirePasswordOptions[0]
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
     @State private var browsers = BrowserApprovals.all()
@@ -200,6 +219,7 @@ struct SettingsView: View {
         .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
         .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
         .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
+        .onChange(of: requirePassword) { _, seconds in model.engine.setRequirePassword(seconds: UInt64(max(seconds, 0))) }
         .onAppear { refreshLaunchAtLogin() }
     }
 
@@ -215,6 +235,22 @@ struct SettingsView: View {
                 }
             }
             .disabled(!model.screen.quickUnlock && model.screen.state != .unlocked)
+            if model.screen.quickUnlock {
+                Toggle(isOn: Binding(
+                    get: { model.screen.macPassword },
+                    set: { model.engine.setMacPassword(enabled: $0) }
+                )) {
+                    Text(tr("settings.macPassword"))
+                    Text(tr("settings.macPasswordDetail"))
+                }
+                .disabled(model.screen.state != .unlocked)
+                Picker(selection: $requirePassword) {
+                    ForEach(Preferences.requirePasswordOptions, id: \.self) { Text(Preferences.requireLabel(seconds: $0)).tag($0) }
+                } label: {
+                    Text(tr("settings.requirePassword"))
+                    Text(tr("settings.requirePasswordDetail"))
+                }
+            }
         }
     }
 

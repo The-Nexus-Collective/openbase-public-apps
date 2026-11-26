@@ -15,8 +15,8 @@ use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet,
     ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword, OneTimeCode,
-    PasskeyView, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey,
-    VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView,
+    UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -33,7 +33,7 @@ use crate::matching;
 use crate::outbox::Outbox;
 use crate::passkeys::{self, Unsynced};
 use crate::search;
-use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
+use crate::session::{self, Clock, DEFAULT_IDLE, DEFAULT_REQUIRE, Due, MonotonicClock, Session};
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
@@ -58,6 +58,8 @@ pub enum Command {
     Unlock(Zeroizing<String>),
     QuickUnlock,
     SetQuickUnlock(bool),
+    SetMacPassword(bool),
+    RequirePassword(u64),
     Lock,
     SelectVault(String),
     SelectScope(ItemScope),
@@ -181,6 +183,8 @@ fn screen(state: LockState) -> ScreenView {
         state,
         touch_id: false,
         quick_unlock: false,
+        mac_password: false,
+        password_due: None,
         problem: None,
         syncing: false,
         vaults: Vec::new(),
@@ -610,6 +614,8 @@ struct Space {
     session: Option<Session>,
     state: LockState,
     quick: bool,
+    mac_password: bool,
+    due: Option<PasswordDue>,
     problem: Option<String>,
     syncing: bool,
     outcomes: BTreeMap<String, Result<Access, VaultError>>,
@@ -873,17 +879,30 @@ impl Space {
             e => crypto_message(e),
         })?;
         self.vaults.device.check_sign_in(&self.scope, binding).map_err(crypto_message)?;
-        self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
-        let session = Session::new(identity, idle, clock).map_err(crypto_message)?;
+        let mut session = Session::new(identity, idle, Arc::clone(&clock)).map_err(crypto_message)?;
+        if let Some(binding) = binding.filter(|_| self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false)) {
+            let _ = self.vaults.device.enable_quick_unlock(&self.scope, &mut session, &profile, binding);
+        }
+        self.refresh_unlock(clock.as_ref());
         let _ = self.vaults.store.keep_profile(&self.scope, &self.name, &profile);
         Ok(session)
+    }
+
+    fn refresh_unlock(&mut self, clock: &dyn Clock) {
+        let device = &self.vaults.device;
+        self.quick = device.quick_unlock_enabled(&self.scope).unwrap_or(false);
+        self.mac_password = device.mac_password(&self.scope).unwrap_or(false);
+        self.due = device.due(&self.scope, clock).unwrap_or(Some(Due::Expired)).map(|due| match due {
+            Due::Restarted => PasswordDue::Restarted,
+            Due::Expired => PasswordDue::Expired,
+        });
     }
 
     fn quick_unlock(&mut self, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Option<String>> {
         let binding = binding.ok_or_else(|| Some(api_code(&ApiError::Unauthorized)))?;
         let profile = profile(self.backend.as_ref()).map_err(Some)?;
-        let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, idle, clock);
-        self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
+        let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, idle, Arc::clone(&clock));
+        self.refresh_unlock(clock.as_ref());
         let session = outcome.map_err(|e| match e {
             Error::Keychain(CANCELLED) => None,
             e => Some(crypto_message(e)),
@@ -892,18 +911,31 @@ impl Space {
         Ok(session)
     }
 
-    fn set_quick_unlock(&mut self, enabled: bool, binding: Option<&str>) -> Result<(), String> {
+    fn set_quick_unlock(&mut self, enabled: bool, binding: Option<&str>, clock: &dyn Clock) -> Result<(), String> {
+        let changed = self.change_unlock(enabled, None, binding);
+        self.refresh_unlock(clock);
+        changed
+    }
+
+    fn set_mac_password(&mut self, on: bool, binding: Option<&str>, clock: &dyn Clock) -> Result<(), String> {
+        let changed = self.change_unlock(true, Some(on), binding);
+        self.refresh_unlock(clock);
+        changed
+    }
+
+    fn change_unlock(&mut self, enabled: bool, mac_password: Option<bool>, binding: Option<&str>) -> Result<(), String> {
         if !enabled {
-            self.vaults.device.forget_unlock(&self.scope).map_err(crypto_message)?;
-            self.quick = false;
-            return Ok(());
+            return self.vaults.device.forget_unlock(&self.scope).map_err(crypto_message);
         }
         let binding = binding.ok_or_else(|| api_code(&ApiError::Unauthorized))?;
         let profile = profile(self.backend.as_ref())?;
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
-        self.vaults.device.enable_quick_unlock(&self.scope, session, &profile, binding).map_err(crypto_message)?;
-        self.quick = true;
-        Ok(())
+        let device = &self.vaults.device;
+        match mac_password {
+            Some(on) => device.set_mac_password(&self.scope, session, &profile, binding, on),
+            None => device.enable_quick_unlock(&self.scope, session, &profile, binding),
+        }
+        .map_err(crypto_message)
     }
 
     fn cached(&mut self) {
@@ -1368,6 +1400,8 @@ impl Space {
         let mut view = screen(self.state.clone());
         view.touch_id = touch_id;
         view.quick_unlock = self.quick;
+        view.mac_password = self.mac_password;
+        view.password_due = self.due.filter(|_| self.quick);
         view.problem = self.problem.clone();
         view.syncing = self.syncing;
         view.query = self.query.clone();
@@ -1432,6 +1466,7 @@ struct Core {
     store: Option<PathBuf>,
     clock: Arc<dyn Clock>,
     idle: Duration,
+    require: Option<Duration>,
     phase: Phase,
     current: Option<String>,
     unavailable: Option<String>,
@@ -1523,6 +1558,7 @@ impl Core {
             store,
             clock: Arc::new(MonotonicClock::default()),
             idle: DEFAULT_IDLE,
+            require: DEFAULT_REQUIRE,
             phase: Phase::Starting,
             current: None,
             unavailable: None,
@@ -1606,15 +1642,15 @@ impl Core {
             self.config.access_group.as_deref(),
             &render("touchIdUnlockReason", "unlock your vaults in {workspace}", &[("workspace", name)]),
         );
-        let vaults = Vaults::new(scope.clone(), Arc::clone(&backend), store, Device::new(local));
+        let mut vaults = Vaults::new(scope.clone(), Arc::clone(&backend), store, Device::new(local));
+        vaults.device.require = self.require;
         vaults.device.check_sign_in(&scope, self.binding(tenant).as_deref()).map_err(crypto_message)?;
         let state = match backend.get_profile() {
             Ok(Some(_)) => LockState::Locked,
             Ok(None) => LockState::NoProfile,
             Err(e) => return Err(unavailable(&e)),
         };
-        let quick = vaults.device.quick_unlock_enabled(&scope).unwrap_or(false);
-        Ok(Space {
+        let mut space = Space {
             scope,
             name: name.into(),
             client,
@@ -1622,7 +1658,9 @@ impl Core {
             vaults,
             session: None,
             state,
-            quick,
+            quick: false,
+            mac_password: false,
+            due: None,
             problem: None,
             syncing: false,
             outcomes: BTreeMap::new(),
@@ -1641,7 +1679,9 @@ impl Core {
             history: None,
             outbox: self.store.as_deref().map(Outbox::beside),
             unsynced: Vec::new(),
-        })
+        };
+        space.refresh_unlock(self.clock.as_ref());
+        Ok(space)
     }
 
     fn ignore_alerts(&mut self, workspace: &str, vault: &str, item: &str, alerts: &[String], ignore: bool) {
@@ -1720,13 +1760,23 @@ impl Core {
             Command::QuickUnlock => self.quick_unlock(),
             Command::SetQuickUnlock(enabled) => {
                 let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
-                if let Some(Err(e)) = self.space().map(|space| space.set_quick_unlock(enabled, binding.as_deref())) {
+                let clock = Arc::clone(&self.clock);
+                if let Some(Err(e)) = self.space().map(|space| space.set_quick_unlock(enabled, binding.as_deref(), clock.as_ref())) {
                     self.say(e);
                 }
             }
+            Command::SetMacPassword(on) => {
+                let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
+                let clock = Arc::clone(&self.clock);
+                if let Some(Err(e)) = self.space().map(|space| space.set_mac_password(on, binding.as_deref(), clock.as_ref())) {
+                    self.say(e);
+                }
+            }
+            Command::RequirePassword(seconds) => self.set_require(session::require(seconds)),
             Command::Lock => {
                 for space in self.spaces.values_mut() {
                     space.lock();
+                    space.refresh_unlock(self.clock.as_ref());
                 }
             }
             Command::SelectVault(vault) => {
@@ -2006,6 +2056,23 @@ impl Core {
         }
     }
 
+    fn set_require(&mut self, require: Option<Duration>) {
+        self.require = require;
+        let tenants: Vec<String> = self.spaces.keys().cloned().collect();
+        for tenant in tenants {
+            let binding = self.binding(&tenant);
+            let Some(space) = self.spaces.get_mut(&tenant) else { continue };
+            space.vaults.device.require = require;
+            if let (Some(session), Some(binding), true) = (space.session.as_mut(), binding.as_deref(), space.quick)
+                && !session.locked()
+            {
+                let _ = profile(space.backend.as_ref())
+                    .and_then(|profile| space.vaults.device.enable_quick_unlock(&space.scope, session, &profile, binding).map_err(crypto_message));
+            }
+            space.refresh_unlock(self.clock.as_ref());
+        }
+    }
+
     fn set_idle(&mut self, idle: Duration) {
         if let Err(e) = Session::check_idle(idle) {
             self.say(crypto_message(e));
@@ -2246,6 +2313,10 @@ impl Core {
     }
 
     fn wake(&mut self) {
+        let clock = Arc::clone(&self.clock);
+        for space in self.spaces.values_mut().filter(|space| space.session.is_none()) {
+            space.refresh_unlock(clock.as_ref());
+        }
         self.desktop.reload();
         match (self.phase, self.desktop.signed_in()) {
             (Phase::Ready, false) => self.forget_all(),
@@ -2319,6 +2390,7 @@ impl Core {
         for space in self.spaces.values_mut() {
             if space.session.as_mut().is_some_and(Session::locked) {
                 space.lock();
+                space.refresh_unlock(self.clock.as_ref());
                 locked = true;
             }
         }

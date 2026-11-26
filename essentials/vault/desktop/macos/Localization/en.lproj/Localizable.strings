@@ -363,9 +363,11 @@
 "largeType.fieldLabel" = "{label} in Large Type. Press Escape to close.";
 "linkNotFound" = "Vault can't find the linked item. It may have been deleted, or you may not have access to its vault.";
 "lock" = "Lock";
+"lock.dueExpired" = "It's time to enter your master password. Touch ID and Apple Watch work again after that.";
+"lock.dueRestarted" = "Your Mac restarted. Enter your master password once, then Touch ID and Apple Watch work again.";
 "lock.masterPassword" = "Master password";
 "lock.prompt" = "Enter your master password to unlock your vaults.";
-"lock.touchId" = "Unlock with Touch ID";
+"lock.touchId" = "Unlock with Touch ID or Apple Watch";
 "loginGone" = "This login is no longer here";
 "manage.access" = "Access";
 "manage.addSomeone" = "Add someone";
@@ -562,7 +564,7 @@
 "quick.password" = "Password";
 "quick.recent" = "Recent";
 "quick.search" = "Search Vault";
-"quick.unlockTouchId" = "Unlock with Touch ID";
+"quick.unlockTouchId" = "Unlock with Touch ID or Apple Watch";
 "quick.unlockWorkspace" = "Unlock {workspace}";
 "quick.username" = "Username";
 "randomUnavailable" = "Secure random generation is unavailable";
@@ -663,6 +665,8 @@
 "settings.clear" = "Clear";
 "settings.clearClipboard" = "Clear the clipboard after copying";
 "settings.clearIconCache" = "Clear Icon Cache";
+"settings.every2Weeks" = "Every 2 weeks";
+"settings.every30Days" = "Every 30 days";
 "settings.fillPasswords" = "Fill passwords in Safari and apps";
 "settings.fillPasswordsDetail" = "macOS learns the websites and usernames of your logins, never their passwords or codes.";
 "settings.general" = "General";
@@ -675,6 +679,8 @@
 "settings.loginAddFailed" = "macOS did not let Vault open at login: {reason}";
 "settings.loginNeedsApproval" = "Allow Vault in System Settings › General › Login Items to finish.";
 "settings.loginRemoveFailed" = "macOS did not remove Vault from login items: {reason}";
+"settings.macPassword" = "Also unlock with your Mac password";
+"settings.macPasswordDetail" = "When Touch ID or Apple Watch isn't available, your Mac login password unlocks this workspace.";
 "settings.markdownNotes" = "Format secure notes using Markdown";
 "settings.minutes.one" = "{n} minute";
 "settings.minutes.other" = "{n} minutes";
@@ -685,6 +691,8 @@
 "settings.openLoginItems" = "Open Login Items Settings";
 "settings.quickAccessShortcut" = "Quick Access shortcut";
 "settings.recordShortcut" = "Click to record a new shortcut";
+"settings.requirePassword" = "Require the master password";
+"settings.requirePasswordDetail" = "Until you enter it, Touch ID, Apple Watch and the Mac password don't unlock Vault. After a restart Vault always asks for it.";
 "settings.reset" = "Reset";
 "settings.seconds.one" = "{n} second";
 "settings.seconds.other" = "{n} seconds";
@@ -693,7 +701,7 @@
 "settings.showVaultShortcut" = "Show Vault shortcut";
 "settings.showWebsiteIcons" = "Show website icons";
 "settings.touchIdUnlockFirst" = "Unlock this workspace first to turn on Touch ID.";
-"settings.touchIdWorkspace" = "Unlock {workspace} with Touch ID";
+"settings.touchIdWorkspace" = "Unlock {workspace} with Touch ID or Apple Watch";
 "settings.typeShortcut" = "Type a shortcut…";
 "settings.websiteIcons" = "Website Icons";
 "settings.websiteIconsDetail" = "Vault downloads each login's icon directly from its website.";

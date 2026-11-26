@@ -12,7 +12,7 @@ use super::*;
 pub(crate) struct MemoryStore(Mutex<BTreeMap<(String, String, Slot), Vec<u8>>>);
 
 impl MemoryStore {
-    fn has(&self, scope: &Scope, slot: Slot) -> bool {
+    pub(crate) fn has(&self, scope: &Scope, slot: Slot) -> bool {
         self.read(scope, slot).unwrap().is_some()
     }
 
@@ -48,12 +48,22 @@ impl DeviceStore for &MemoryStore {
     }
 }
 
+pub(crate) const EPOCH: u64 = 1_800_000_000;
+
 #[derive(Default)]
-pub(crate) struct ManualClock(AtomicU64);
+pub(crate) struct ManualClock(AtomicU64, AtomicU64);
 
 impl ManualClock {
     pub(crate) fn advance(&self, by: Duration) {
         self.0.fetch_add(u64::try_from(by.as_millis()).unwrap(), Ordering::SeqCst);
+    }
+
+    pub(crate) fn rewind(&self, by: Duration) {
+        self.0.fetch_sub(u64::try_from(by.as_millis()).unwrap(), Ordering::SeqCst);
+    }
+
+    pub(crate) fn restart(&self) {
+        self.1.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -61,10 +71,18 @@ impl Clock for ManualClock {
     fn now(&self) -> Duration {
         Duration::from_millis(self.0.load(Ordering::SeqCst))
     }
+
+    fn epoch(&self) -> u64 {
+        EPOCH + self.now().as_secs()
+    }
+
+    fn boot(&self) -> String {
+        format!("boot-{}", self.1.load(Ordering::SeqCst))
+    }
 }
 
 pub(crate) const PASSWORD: &[u8] = b"correct horse battery staple";
-const BINDING: &str = "sign-in-1";
+pub(crate) const BINDING: &str = "sign-in-1";
 const VAULT: &str = "vault-1";
 
 pub(crate) struct Person {
@@ -77,11 +95,11 @@ pub(crate) fn person(id: &str) -> Person {
     Person { profile, identity }
 }
 
-fn scope(workspace: &str) -> Scope {
+pub(crate) fn scope(workspace: &str) -> Scope {
     Scope { workspace: workspace.into(), person: "me".into() }
 }
 
-fn session(person: &Person, clock: &Arc<ManualClock>) -> Session {
+pub(crate) fn session(person: &Person, clock: &Arc<ManualClock>) -> Session {
     let identity = Identity::unlock(&person.profile, &person.profile.person_id, PASSWORD).unwrap();
     Session::new(identity, DEFAULT_IDLE, clock.clone()).unwrap()
 }

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -24,7 +26,7 @@ use crate::local::Local;
 use crate::manage::{Role, Rotation};
 use crate::outbox::Outbox;
 use crate::passkeys::{self, Create};
-use crate::session::Session;
+use crate::session::{Clock, MonotonicClock, Session};
 use crate::store::Store;
 use crate::vaults::{VaultError, Vaults};
 use crate::watchtower::Ranges;
@@ -39,6 +41,34 @@ const BREACHED: &str = "password123";
 const REUSED: &str = "Correct-Horse-7-Battery";
 const PASSKEY_SITE: &str = "passkeys.example.com";
 const FORMER: &str = "former";
+
+static AGE: AtomicU64 = AtomicU64::new(0);
+static RESTARTS: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn age(days: u64) {
+    AGE.fetch_add(days.saturating_mul(24 * 60 * 60), Ordering::SeqCst);
+}
+
+pub(crate) fn restart() {
+    RESTARTS.fetch_add(1, Ordering::SeqCst);
+}
+
+#[derive(Default)]
+struct Walk(MonotonicClock);
+
+impl Clock for Walk {
+    fn now(&self) -> Duration {
+        self.0.now()
+    }
+
+    fn epoch(&self) -> u64 {
+        self.0.epoch().saturating_add(AGE.load(Ordering::SeqCst))
+    }
+
+    fn boot(&self) -> String {
+        format!("{}-{}", self.0.boot(), RESTARTS.load(Ordering::SeqCst))
+    }
+}
 
 struct Breaches;
 
@@ -64,6 +94,7 @@ fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
     let desktop = Desktop::offline(ORIGIN, person, vec![workspace]);
     let config = Config { data_dir, access_group: None, origin: Some(ORIGIN.into()) };
     let mut core = Core::with(config, desktop, Arc::new(Breaches), inbox, shared);
+    core.clock = Arc::new(Walk::default());
     core.phase = Phase::Ready;
     core.current = Some(TENANT.into());
     match space(&core) {
@@ -104,6 +135,8 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
         session: None,
         state: LockState::Locked,
         quick: false,
+        mac_password: false,
+        due: None,
         problem: None,
         syncing: false,
         outcomes: BTreeMap::new(),

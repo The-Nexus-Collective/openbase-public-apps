@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, Ciphertext, Error, GrantContext, Identity, ItemContext, KEY_BYTES, KeyGrant, LockedProfile, VaultKey, random};
@@ -9,9 +10,82 @@ use crate::crypto::{self, Ciphertext, Error, GrantContext, Identity, ItemContext
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(5 * 60);
 const MIN_IDLE: Duration = Duration::from_secs(60);
 const MAX_IDLE: Duration = Duration::from_secs(4 * 60 * 60);
+const DAY: u64 = 24 * 60 * 60;
+pub const REQUIRE_OPTIONS: [Option<Duration>; 3] = [Some(Duration::from_secs(14 * DAY)), Some(Duration::from_secs(30 * DAY)), None];
+pub const DEFAULT_REQUIRE: Option<Duration> = REQUIRE_OPTIONS[0];
+
+pub fn require(seconds: u64) -> Option<Duration> {
+    let chosen = (seconds > 0).then(|| Duration::from_secs(seconds));
+    if REQUIRE_OPTIONS.contains(&chosen) { chosen } else { DEFAULT_REQUIRE }
+}
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> Duration;
+    fn epoch(&self) -> u64;
+    fn boot(&self) -> String;
+}
+
+#[cfg(target_os = "macos")]
+pub fn boot_session() -> String {
+    unsafe extern "C" {
+        fn sysctlbyname(
+            name: *const std::ffi::c_char,
+            old: *mut std::ffi::c_void,
+            length: *mut usize,
+            new: *mut std::ffi::c_void,
+            new_length: usize,
+        ) -> i32;
+    }
+    let mut buffer = [0u8; 128];
+    let mut length = buffer.len();
+    let status = unsafe { sysctlbyname(c"kern.bootsessionuuid".as_ptr(), buffer.as_mut_ptr().cast(), &mut length, std::ptr::null_mut(), 0) };
+    if status != 0 {
+        return String::new();
+    }
+    String::from_utf8_lossy(buffer.get(..length).unwrap_or_default()).trim_end_matches('\0').to_owned()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn boot_session() -> String {
+    String::new()
+}
+
+pub fn epoch() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stamp {
+    pub at: u64,
+    pub boot: String,
+    pub until: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Due {
+    Restarted,
+    Expired,
+}
+
+fn ends(at: u64, require: Option<Duration>) -> Option<u64> {
+    require.map(|require| at.saturating_add(require.as_secs()))
+}
+
+impl Stamp {
+    pub fn due(&self, clock: &dyn Clock, require: Option<Duration>) -> Option<Due> {
+        let boot = clock.boot();
+        if boot.is_empty() || boot != self.boot {
+            return Some(Due::Restarted);
+        }
+        let now = clock.epoch();
+        let end = [self.until, ends(self.at, require)].into_iter().flatten().min();
+        (now < self.at || end.is_some_and(|end| now >= end)).then_some(Due::Expired)
+    }
+}
+
+enum Origin {
+    Password { at: u64, boot: String },
+    Stamped(Stamp),
 }
 
 pub struct MonotonicClock(Instant);
@@ -26,6 +100,14 @@ impl Clock for MonotonicClock {
     fn now(&self) -> Duration {
         self.0.elapsed()
     }
+
+    fn epoch(&self) -> u64 {
+        epoch()
+    }
+
+    fn boot(&self) -> String {
+        boot_session()
+    }
 }
 
 pub struct Session {
@@ -35,6 +117,7 @@ pub struct Session {
     idle: Duration,
     deadline: Duration,
     clock: Arc<dyn Clock>,
+    origin: Origin,
 }
 
 impl Session {
@@ -45,7 +128,8 @@ impl Session {
     pub fn new(identity: Identity, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Error> {
         Session::check_idle(idle)?;
         let deadline = clock.now() + idle;
-        Ok(Session { identity: Some(identity), keys: HashMap::new(), highest: HashMap::new(), idle, deadline, clock })
+        let origin = Origin::Password { at: clock.epoch(), boot: clock.boot() };
+        Ok(Session { identity: Some(identity), keys: HashMap::new(), highest: HashMap::new(), idle, deadline, clock, origin })
     }
 
     pub(crate) fn unseal(
@@ -53,6 +137,7 @@ impl Session {
         unlock_key: &[u8],
         sealed: &Ciphertext,
         context: &str,
+        stamp: Stamp,
         idle: Duration,
         clock: Arc<dyn Clock>,
     ) -> Result<Session, Error> {
@@ -63,7 +148,16 @@ impl Session {
         if identity.public_key() != profile.public_key {
             return Err(Error::Crypto);
         }
-        Session::new(identity, idle, clock)
+        let mut session = Session::new(identity, idle, clock)?;
+        session.origin = Origin::Stamped(stamp);
+        Ok(session)
+    }
+
+    pub(crate) fn stamp(&self, require: Option<Duration>) -> Stamp {
+        match &self.origin {
+            Origin::Password { at, boot } => Stamp { at: *at, boot: boot.clone(), until: ends(*at, require) },
+            Origin::Stamped(stamp) => Stamp { until: [stamp.until, ends(stamp.at, require)].into_iter().flatten().min(), ..stamp.clone() },
+        }
     }
 
     pub(crate) fn seal_identity(&mut self, context: &str) -> Result<(Zeroizing<[u8; KEY_BYTES]>, Ciphertext), Error> {

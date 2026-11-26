@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use zeroize::Zeroizing;
 
@@ -11,7 +12,7 @@ use crate::local::Local;
 use crate::matching::{self, ServiceKind};
 use crate::outbox::Outbox;
 use crate::passkeys::Create;
-use crate::session::{Clock, MonotonicClock};
+use crate::session::{self, Clock, MonotonicClock};
 use crate::store::{CachedProfile, Store};
 use crate::text::{msg, render};
 use crate::vaults::Vaults;
@@ -202,6 +203,7 @@ pub struct AutoFill {
     data_dir: PathBuf,
     access_group: Option<String>,
     clock: Arc<dyn Clock>,
+    require: Option<Duration>,
 }
 
 impl AutoFill {
@@ -223,10 +225,16 @@ impl AutoFill {
         Local::new(self.access_group.as_deref(), &render("touchIdFillReason", "fill from your vaults in {workspace}", &[("workspace", &cached.name)]))
     }
 
+    fn device(&self, cached: &CachedProfile) -> Device<Local> {
+        let mut device = Device::read_only(self.local(cached));
+        device.require = self.require;
+        device
+    }
+
     fn open(&self, workspace: &str, how: FillUnlock) -> Result<(Vaults<Local>, crate::session::Session, Outbox), FillError> {
         let (path, cached) = self.find(workspace)?;
         let store = Store::open_read_only(&path).map_err(|_| refused("storeUnreadable"))?;
-        let vaults = Vaults::new(cached.scope.clone(), Arc::new(Server::with(Offline)), store, Device::read_only(self.local(&cached)));
+        let vaults = Vaults::new(cached.scope.clone(), Arc::new(Server::with(Offline)), store, self.device(&cached));
         let session = fill::unlock(&vaults.device, &cached, &unlock(how), Arc::clone(&self.clock))?;
         Ok((vaults, session, Outbox::beside(&path)))
     }
@@ -248,17 +256,26 @@ impl AutoFill {
 #[uniffi::export]
 impl AutoFill {
     #[uniffi::constructor]
-    pub fn new(data_dir: String, access_group: Option<String>) -> Arc<AutoFill> {
-        Arc::new(AutoFill { data_dir: PathBuf::from(data_dir), access_group, clock: Arc::new(MonotonicClock::default()) })
+    pub fn new(data_dir: String, access_group: Option<String>, require_password_seconds: u64) -> Arc<AutoFill> {
+        Arc::new(AutoFill {
+            data_dir: PathBuf::from(data_dir),
+            access_group,
+            clock: Arc::new(MonotonicClock::default()),
+            require: session::require(require_password_seconds),
+        })
     }
 
     pub fn accounts(&self) -> Vec<FillAccount> {
         self.cached()
             .into_iter()
-            .map(|(_, cached)| FillAccount {
-                touch_id: Device::read_only(self.local(&cached)).quick_unlock_enabled(&cached.scope).unwrap_or(false),
-                workspace: cached.scope.workspace,
-                name: cached.name,
+            .map(|(_, cached)| {
+                let device = self.device(&cached);
+                let ready = device.due(&cached.scope, self.clock.as_ref()).is_ok_and(|due| due.is_none());
+                FillAccount {
+                    touch_id: ready && device.quick_unlock_enabled(&cached.scope).unwrap_or(false),
+                    workspace: cached.scope.workspace,
+                    name: cached.name,
+                }
             })
             .collect()
     }

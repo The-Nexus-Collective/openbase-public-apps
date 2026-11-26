@@ -221,7 +221,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
 
     var unlockBusy: Bool { unlockReady && model.screen.state == .unlocking }
 
-    var canTouchId: Bool { unlockReady && model.screen.touchId && model.screen.quickUnlock }
+    var canTouchId: Bool { unlockReady && model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil }
 
     func promptTouchId() {
         guard !prompted, unlockReady, model.biometrics, canTouchId, model.screen.state == .locked else { return }

@@ -38,7 +38,14 @@ struct LockPane: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty || busy)
             }
-            if model.screen.touchId && model.screen.quickUnlock {
+            if model.screen.touchId && model.screen.quickUnlock, let due = model.screen.passwordDue {
+                Text(due == .restarted ? tr("lock.dueRestarted") : tr("lock.dueExpired"))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+            }
+            if model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil {
                 Button { model.engine.quickUnlock() } label: {
                     Label(tr("lock.touchId"), systemImage: "touchid")
                 }
@@ -59,7 +66,7 @@ struct LockPane: View {
     }
 
     private func promptTouchId() {
-        guard !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.state == .locked else { return }
+        guard !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.passwordDue == nil, model.screen.state == .locked else { return }
         prompted = true
         model.engine.quickUnlock()
     }

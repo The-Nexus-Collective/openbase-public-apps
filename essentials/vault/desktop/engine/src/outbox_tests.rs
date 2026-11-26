@@ -18,7 +18,7 @@ fn how() -> FillUnlock {
 }
 
 fn autofill(mac: &Mac) -> std::sync::Arc<AutoFill> {
-    AutoFill::new(mac.dir.path().to_string_lossy().into(), None)
+    AutoFill::new(mac.dir.path().to_string_lossy().into(), None, 0)
 }
 
 fn outbox(mac: &Mac) -> Outbox {

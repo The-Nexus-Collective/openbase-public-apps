@@ -55,6 +55,15 @@ impl DeviceStore for Local {
         }
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    fn write_key(&self, scope: &Scope, bytes: &[u8], mac_password: bool) -> Result<(), Error> {
+        match self {
+            #[cfg(target_os = "macos")]
+            Local::Keychain(keychain) => keychain.write_key(scope, bytes, mac_password),
+            Local::Memory(_) => self.write(scope, Slot::UnlockKey, bytes),
+        }
+    }
+
     fn delete(&self, scope: &Scope, slot: Slot) -> Result<(), Error> {
         match self {
             #[cfg(target_os = "macos")]

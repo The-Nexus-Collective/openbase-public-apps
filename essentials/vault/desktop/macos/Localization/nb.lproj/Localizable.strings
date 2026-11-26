@@ -363,9 +363,11 @@
 "largeType.fieldLabel" = "{label} i stor tekst. Trykk på Esc for å lukke.";
 "linkNotFound" = "Vault finner ikke det lenkede elementet. Det kan være slettet, eller du har kanskje ikke tilgang til hvelvet.";
 "lock" = "Lås";
+"lock.dueExpired" = "Det er tid for å skrive inn hovedpassordet. Etterpå virker Touch ID og Apple Watch igjen.";
+"lock.dueRestarted" = "Macen ble startet på nytt. Skriv inn hovedpassordet én gang, så virker Touch ID og Apple Watch igjen.";
 "lock.masterPassword" = "Hovedpassord";
 "lock.prompt" = "Skriv inn hovedpassordet ditt for å låse opp hvelvene dine.";
-"lock.touchId" = "Lås opp med Touch ID";
+"lock.touchId" = "Lås opp med Touch ID eller Apple Watch";
 "loginGone" = "Denne påloggingen finnes ikke lenger her";
 "manage.access" = "Tilgang";
 "manage.addSomeone" = "Legg til noen";
@@ -562,7 +564,7 @@
 "quick.password" = "Passord";
 "quick.recent" = "Nylige";
 "quick.search" = "Søk i Vault";
-"quick.unlockTouchId" = "Lås opp med Touch ID";
+"quick.unlockTouchId" = "Lås opp med Touch ID eller Apple Watch";
 "quick.unlockWorkspace" = "Lås opp {workspace}";
 "quick.username" = "Brukernavn";
 "randomUnavailable" = "Sikker tilfeldig generering er ikke tilgjengelig";
@@ -663,6 +665,8 @@
 "settings.clear" = "Fjern";
 "settings.clearClipboard" = "Tøm utklippstavlen etter kopiering";
 "settings.clearIconCache" = "Tøm symbolbuffer";
+"settings.every2Weeks" = "Hver 2. uke";
+"settings.every30Days" = "Hver 30. dag";
 "settings.fillPasswords" = "Fyll ut passord i Safari og apper";
 "settings.fillPasswordsDetail" = "macOS får vite nettstedene og brukernavnene til påloggingene dine, aldri passordene eller kodene.";
 "settings.general" = "Generelt";
@@ -675,6 +679,8 @@
 "settings.loginAddFailed" = "macOS lot ikke Vault åpnes ved pålogging: {reason}";
 "settings.loginNeedsApproval" = "Tillat Vault i Systeminnstillinger › Generelt › Påloggingsobjekter for å fullføre.";
 "settings.loginRemoveFailed" = "macOS fjernet ikke Vault fra påloggingsobjekter: {reason}";
+"settings.macPassword" = "Lås også opp med Mac-passordet";
+"settings.macPasswordDetail" = "Når Touch ID eller Apple Watch ikke er tilgjengelig, låser påloggingspassordet til Macen opp dette arbeidsområdet.";
 "settings.markdownNotes" = "Formater notater med Markdown";
 "settings.minutes.one" = "{n} minutt";
 "settings.minutes.other" = "{n} minutter";
@@ -685,6 +691,8 @@
 "settings.openLoginItems" = "Åpne innstillinger for påloggingsobjekter";
 "settings.quickAccessShortcut" = "Snarvei for Hurtigtilgang";
 "settings.recordShortcut" = "Klikk for å ta opp en ny snarvei";
+"settings.requirePassword" = "Krev hovedpassordet";
+"settings.requirePasswordDetail" = "Til du skriver det inn, låser ikke Touch ID, Apple Watch og Mac-passordet opp Vault. Etter en omstart ber Vault alltid om det.";
 "settings.reset" = "Tilbakestill";
 "settings.seconds.one" = "{n} sekund";
 "settings.seconds.other" = "{n} sekunder";
@@ -693,7 +701,7 @@
 "settings.showVaultShortcut" = "Snarvei for å vise Vault";
 "settings.showWebsiteIcons" = "Vis nettstedsymboler";
 "settings.touchIdUnlockFirst" = "Lås opp dette arbeidsområdet først for å slå på Touch ID.";
-"settings.touchIdWorkspace" = "Lås opp {workspace} med Touch ID";
+"settings.touchIdWorkspace" = "Lås opp {workspace} med Touch ID eller Apple Watch";
 "settings.typeShortcut" = "Skriv inn en snarvei…";
 "settings.websiteIcons" = "Nettstedsymboler";
 "settings.websiteIconsDetail" = "Vault laster ned symbolet for hver pålogging direkte fra nettstedet.";

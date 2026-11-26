@@ -56,6 +56,12 @@ pub enum LockState {
     Unlocked,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PasswordDue {
+    Restarted,
+    Expired,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum VaultStatus {
     Open,
@@ -353,6 +359,8 @@ pub struct ScreenView {
     pub state: LockState,
     pub touch_id: bool,
     pub quick_unlock: bool,
+    pub mac_password: bool,
+    pub password_due: Option<PasswordDue>,
     pub problem: Option<String>,
     pub syncing: bool,
     pub vaults: Vec<VaultRow>,
@@ -695,6 +703,14 @@ impl Engine {
         self.send(Command::SetQuickUnlock(enabled));
     }
 
+    pub fn set_mac_password(&self, enabled: bool) {
+        self.send(Command::SetMacPassword(enabled));
+    }
+
+    pub fn set_require_password(&self, seconds: u64) {
+        self.send(Command::RequirePassword(seconds));
+    }
+
     pub fn lock(&self) {
         self.send(Command::Lock);
     }
@@ -993,6 +1009,14 @@ impl Engine {
 
     pub fn walkthrough_passkey(&self) {
         self.send(Command::WalkthroughPasskey);
+    }
+
+    pub fn walkthrough_age(&self, days: u64) {
+        core::walkthrough::age(days);
+    }
+
+    pub fn walkthrough_restart(&self) {
+        core::walkthrough::restart();
     }
 }
 

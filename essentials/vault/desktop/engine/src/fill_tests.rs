@@ -197,7 +197,7 @@ fn the_picker_lists_matching_logins_first_and_drops_everything_after_a_fill() {
 #[test]
 fn the_autofill_object_finds_accounts_and_fills_by_record() {
     let mac = mac();
-    let autofill = AutoFill::new(mac.dir.path().to_string_lossy().into(), None);
+    let autofill = AutoFill::new(mac.dir.path().to_string_lossy().into(), None, 0);
     let accounts = autofill.accounts();
     assert_eq!(accounts.len(), 1);
     assert_eq!((accounts[0].workspace.as_str(), accounts[0].name.as_str(), accounts[0].touch_id), ("w", "Acme", false));

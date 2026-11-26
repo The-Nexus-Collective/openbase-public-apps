@@ -363,9 +363,11 @@
 "largeType.fieldLabel" = "{label} in großer Schrift. Drücke Esc zum Schließen.";
 "linkNotFound" = "Vault findet den verlinkten Eintrag nicht. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff auf seinen Tresor.";
 "lock" = "Sperren";
+"lock.dueExpired" = "Es ist Zeit, dein Master-Passwort einzugeben. Danach funktionieren Touch ID und Apple Watch wieder.";
+"lock.dueRestarted" = "Dein Mac wurde neu gestartet. Gib einmal dein Master-Passwort ein, dann funktionieren Touch ID und Apple Watch wieder.";
 "lock.masterPassword" = "Master-Passwort";
 "lock.prompt" = "Gib dein Master-Passwort ein, um deine Tresore zu entsperren.";
-"lock.touchId" = "Mit Touch ID entsperren";
+"lock.touchId" = "Mit Touch ID oder Apple Watch entsperren";
 "loginGone" = "Dieser Login ist nicht mehr vorhanden";
 "manage.access" = "Zugriff";
 "manage.addSomeone" = "Jemanden hinzufügen";
@@ -562,7 +564,7 @@
 "quick.password" = "Passwort";
 "quick.recent" = "Zuletzt verwendet";
 "quick.search" = "Vault durchsuchen";
-"quick.unlockTouchId" = "Mit Touch ID entsperren";
+"quick.unlockTouchId" = "Mit Touch ID oder Apple Watch entsperren";
 "quick.unlockWorkspace" = "{workspace} entsperren";
 "quick.username" = "Benutzername";
 "randomUnavailable" = "Sichere Zufallszahlen sind nicht verfügbar";
@@ -663,6 +665,8 @@
 "settings.clear" = "Entfernen";
 "settings.clearClipboard" = "Zwischenablage nach dem Kopieren leeren";
 "settings.clearIconCache" = "Symbol-Cache leeren";
+"settings.every2Weeks" = "Alle 2 Wochen";
+"settings.every30Days" = "Alle 30 Tage";
 "settings.fillPasswords" = "Passwörter in Safari und Apps ausfüllen";
 "settings.fillPasswordsDetail" = "macOS erfährt die Websites und Benutzernamen deiner Logins, nie ihre Passwörter oder Codes.";
 "settings.general" = "Allgemein";
@@ -675,6 +679,8 @@
 "settings.loginAddFailed" = "macOS hat nicht erlaubt, Vault beim Anmelden zu öffnen: {reason}";
 "settings.loginNeedsApproval" = "Erlaube Vault unter Systemeinstellungen › Allgemein › Anmeldeobjekte, um den Vorgang abzuschließen.";
 "settings.loginRemoveFailed" = "macOS hat Vault nicht aus den Anmeldeobjekten entfernt: {reason}";
+"settings.macPassword" = "Auch mit dem Mac-Passwort entsperren";
+"settings.macPasswordDetail" = "Wenn Touch ID oder die Apple Watch nicht verfügbar sind, entsperrt dein Mac-Anmeldepasswort diesen Workspace.";
 "settings.markdownNotes" = "Notizen mit Markdown formatieren";
 "settings.minutes.one" = "{n} Minute";
 "settings.minutes.other" = "{n} Minuten";
@@ -685,6 +691,8 @@
 "settings.openLoginItems" = "Einstellungen für Anmeldeobjekte öffnen";
 "settings.quickAccessShortcut" = "Kurzbefehl für Schnellzugriff";
 "settings.recordShortcut" = "Klicken, um einen neuen Kurzbefehl aufzunehmen";
+"settings.requirePassword" = "Master-Passwort verlangen";
+"settings.requirePasswordDetail" = "Bis du es eingibst, entsperren Touch ID, Apple Watch und das Mac-Passwort Vault nicht. Nach einem Neustart fragt Vault immer danach.";
 "settings.reset" = "Zurücksetzen";
 "settings.seconds.one" = "{n} Sekunde";
 "settings.seconds.other" = "{n} Sekunden";
@@ -693,7 +701,7 @@
 "settings.showVaultShortcut" = "Kurzbefehl zum Anzeigen von Vault";
 "settings.showWebsiteIcons" = "Website-Symbole anzeigen";
 "settings.touchIdUnlockFirst" = "Entsperre zuerst diesen Workspace, um Touch ID einzuschalten.";
-"settings.touchIdWorkspace" = "{workspace} mit Touch ID entsperren";
+"settings.touchIdWorkspace" = "{workspace} mit Touch ID oder Apple Watch entsperren";
 "settings.typeShortcut" = "Kurzbefehl eingeben …";
 "settings.websiteIcons" = "Website-Symbole";
 "settings.websiteIconsDetail" = "Vault lädt das Symbol jedes Logins direkt von dessen Website.";

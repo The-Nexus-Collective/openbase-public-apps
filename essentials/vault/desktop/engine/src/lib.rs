@@ -90,6 +90,8 @@ mod totp;
 mod totp_tests;
 #[cfg(test)]
 mod transfer_tests;
+#[cfg(test)]
+mod unlock_tests;
 mod vaults;
 #[cfg(test)]
 mod vaults_tests;
