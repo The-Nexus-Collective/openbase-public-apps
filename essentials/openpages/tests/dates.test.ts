@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dateMention } from '../shared/blocks/dates'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block } from '../shared/blocks/types'
-import { addDays, dateLabel, datesFor, dateShown, rangeShown, timeShown } from '../src/canvas/dates'
+import { addDays, dateLabel, datesFor, dateShown, rangeShown, timeShown, typedDates } from '../src/canvas/dates'
 import { dueAt } from '../server/reminders'
 
 const words = { today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday' }
@@ -60,6 +60,53 @@ describe('dates mentioned on a page', () => {
     const text = toMarkdown(blocks).trim()
     expect(text).toBe('Fair @2026-12-24 10:00 → 2026-12-27')
     expect(fromMarkdown(text).blocks[0]!.content).toEqual([{ type: 'text', text: 'Fair ', styles: {} }, { type: 'dateMention', props: { date: '2026-12-24', time: '10:00', end: '2026-12-27' } }])
+  })
+
+  it('reads typed dates in the order the language writes them, with Notion’s words and a time', () => {
+    const at = (q: string, locale = 'en') => typedDates(q, today, locale).map((t) => (t.time ? `${t.date} ${t.time}` : t.date))
+    expect(at('1/12')).toEqual(['2027-01-12', '2026-12-01'])
+    expect(at('1/12', 'de')).toEqual(['2026-12-01', '2027-01-12'])
+    expect(at('12/31/2027')).toEqual(['2027-12-31'])
+    expect(at('tomorrow 3pm')).toEqual(['2026-11-25 15:00'])
+    expect(at('tmrw at 9:30 am')).toEqual(['2026-11-25 09:30'])
+    expect(at('next friday')).toEqual(['2026-12-04'])
+    expect(at('last monday')).toEqual(['2026-11-16'])
+    expect(at('friday 15:00')).toEqual(['2026-11-27 15:00'])
+    expect(at('in 3 days')).toEqual(['2026-11-27'])
+    expect(at('2 weeks ago')).toEqual(['2026-11-10'])
+    expect(at('next month')).toEqual(['2026-12-24'])
+    expect(at('dec 12')).toEqual(['2026-12-12'])
+    expect(at('march 3rd, 2027')).toEqual(['2027-03-03'])
+    expect(at('5pm')).toEqual([`${today} 17:00`])
+    expect(at('13pm')).toEqual([])
+    expect(at('12')).toEqual([])
+  })
+
+  it('reads typed dates in German, Polish and Norwegian', () => {
+    const at = (q: string, locale: string) => typedDates(q, today, locale).map((t) => (t.time ? `${t.date} ${t.time}` : t.date))
+    expect(at('morgen um 15 uhr', 'de')).toEqual(['2026-11-25 15:00'])
+    expect(at('nächsten freitag', 'de')).toEqual(['2026-12-04'])
+    expect(at('in 3 tagen', 'de')).toEqual(['2026-11-27'])
+    expect(at('vor 2 wochen', 'de')).toEqual(['2026-11-10'])
+    expect(at('12. dezember', 'de')).toEqual(['2026-12-12'])
+    expect(at('jutro o 15:30', 'pl')).toEqual(['2026-11-25 15:30'])
+    expect(at('w przyszły piątek', 'pl')).toEqual(['2026-12-04'])
+    expect(at('w środę', 'pl')).toEqual(['2026-11-25'])
+    expect(at('za 3 dni', 'pl')).toEqual(['2026-11-27'])
+    expect(at('12 grudnia', 'pl')).toEqual(['2026-12-12'])
+    expect(at('i morgen kl 15', 'nb')).toEqual(['2026-11-25 15:00'])
+    expect(at('neste fredag', 'nb')).toEqual(['2026-12-04'])
+    expect(at('om 2 uker', 'nb')).toEqual(['2026-12-08'])
+    expect(at('3 dager siden', 'nb')).toEqual(['2026-11-21'])
+    expect(at('12. desember', 'nb')).toEqual(['2026-12-12'])
+  })
+
+  it('writes a time in 12 or 24 hours as chosen for the date, with the zone picked for it', () => {
+    expect(timeShown('15:05', 'en', '24')).toBe('15:05')
+    expect(timeShown('15:05', 'de', '12')).toMatch(/^3:05 /)
+    expect(dateShown('2026-12-24', '15:00', 'short', today, 'en', words, { hours: '24', zone: 'Asia/Tokyo' })).toBe('Dec 24, 2026 15:00 GMT+9')
+    expect(dateMention({ date: '2026-12-24', time: '15:00', hours: '24', zone: 'Asia/Tokyo' })?.props).toEqual({ date: '2026-12-24', time: '15:00', hours: '24', zone: 'Asia/Tokyo' })
+    expect(dateMention({ date: '2026-12-24', hours: '7', zone: 'Asia/Tokyo' })?.props).toEqual({ date: '2026-12-24' })
   })
 
   it('reminds one, two or seven days before, at the same time', () => {

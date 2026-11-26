@@ -56,13 +56,14 @@ import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
 import { setCodeWords, setDiagramWords } from './code-block'
 import { AltTextButton, FullScreenButton, ImageLinkButton, ImageViewer, imageKeys } from './image'
+import { CropButton, CropDialog } from './image-crop'
 import { SyncedOriginals, type SyncedOriginal } from './synced-original'
 import { turnMore, type TurnBlock } from './turn-more'
 import { blockSelect } from './block-select'
 import { moreKeys, type MoreKeyHooks } from './more-keys'
 import { FindBar, findInPage, useFindKey } from './find'
 import { afterSpace, bracketItems, emojiItems, groupItems, plusItems, type MenuGroup } from './inline-menus'
-import { EditorWordsContext, editorWordsFor } from './words-editor'
+import { EditorWordsContext, editorWordsFor, type EditorWords } from './words-editor'
 import { ACTIONS, actionItems, openActions } from './actions'
 import { clearFormat, duplicateBlocks, pageKeys, type KeyHooks } from './keys'
 import { PasteMenu, pasteLink, type PastedLink } from './paste-link'
@@ -78,6 +79,11 @@ import { insertTabs, revealTabs } from './tabs'
 import { moreWordsFor, type MoreWords } from './words-more'
 import { LeavePresenting, useFrameKeys, usePresenting } from './present'
 import { cursorOf, suggestionAnchor } from './room'
+import { ButtonContext, useActionButtons, type ButtonMessage, type ButtonProps } from './action-button'
+import { editedMap, editedOf, editOf, lastEditText, loadEdited, useEditedBlocks } from './edited'
+import { fileIdOf, PdfContext } from './pdf-block'
+import { usePageIn, type PageInMessage, type PageInProps } from './page-in'
+import { useDatabaseMoves, type DatabaseMoveMessage, type DatabaseMoveProps } from './database-moves'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -116,13 +122,19 @@ export type EditorProps = {
   groups?: MenuGroup[]
   skills?: SavedSkill[]
   filled?: { block: string; page: string; title: string } | { block: string; failed: true } | null
-} & SuggestProps
+} & SuggestProps &
+  ButtonProps &
+  DatabaseMoveProps &
+  PageInProps
 export type MentionAnswer = { key: string; mentions: ({ type: 'pageMention'; slug: string; label: string } | { type: 'personMention'; id: string; label: string })[] }
 export type AiSkill = 'improve' | 'proofread' | 'explain' | 'reformat' | 'edit'
 export type WordReactionPlace = { id: string; block: string; quote: QuoteMark; reactions: { emoji: string; count: number; mine: boolean }[] }
 export type EditorMessage =
   | HeadMessage
   | SuggestMessage
+  | ButtonMessage
+  | DatabaseMoveMessage
+  | PageInMessage
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
@@ -205,6 +217,7 @@ function open(document: CanvasDocument, refused: () => void): Session | null {
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc(BlockNoteEditor.create({ schema }), envelope.blocks as never, FRAGMENT)))
       doc.transact(() => {
         for (const [id, ids] of Object.entries(envelope.provenance)) sources.set(id, ids)
+        loadEdited(editedMap(doc), envelope.edited)
       })
     }
   } catch {
@@ -311,7 +324,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       const blocks = editor.document as unknown as Block[]
       const kept = idsOf(blocks)
       const provenance = Object.fromEntries([...session.sources.entries()].filter(([id]) => kept.has(id)))
-      const text = serializeEnvelope({ v: 1, blocks, provenance })
+      const edited = editedOf(editedMap(session.doc), kept)
+      const text = serializeEnvelope({ v: 1, blocks, provenance, ...(Object.keys(edited).length ? { edited } : {}) })
       return { digest: digestOf(text), bytes: new TextEncoder().encode(text) }
     }
     const store = guardStore({
@@ -462,6 +476,20 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
     [props?.synced, props?.templates],
   )
+  const pdfReader = useMemo(
+    () => ({
+      read: async (url: string) => {
+        const id = fileIdOf(url)
+        const file = id ? host.current.files.find((f) => f.id === id) : undefined
+        return file ? host.current.readFile(file) : null
+      },
+    }),
+    [],
+  )
+  const buttons = useActionButtons(editor as never, props, (message) => host.current.emit(message))
+  useDatabaseMoves(editor as never, props)
+  usePageIn(editor as never, props)
+  useEditedBlocks(editor as never, editedMap(session.doc), props?.me, document.writable && !newer)
   const frame = useRef<HTMLDivElement>(null)
   const presenting = usePresenting(frame, props?.present ?? 0)
   const locked = layout?.locked ?? false
@@ -556,6 +584,14 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         onLink: (block) => host.current.emit({ type: 'blockLink', block }),
         suggest: { label: more.suggestEdits, run: () => suggest.toggle() },
         onMove: (block) => host.current.emit({ type: 'moveBlock', block: block.id, blocks: [block as Block] }),
+        lastEdit: (block) => lastEditText(editOf(editedMap(session.doc).get(block)), host.current.props?.people ?? [], context.locale, editorWords.lastEditedBy, new Date()),
+        pageIn: { label: editorWords.turnIntoPageIn, run: (block, title, body) => host.current.emit({ type: 'blockToPageIn', block, title, body }) },
+        databaseMoves: {
+          duplicateLabel: words.duplicate,
+          tableLabel: editorWords.turnIntoSimpleTable,
+          duplicate: (block) => host.current.emit({ type: 'duplicateDatabase', block: block.id, page: String(block.props.page ?? ''), title: String(block.props.title ?? '') }),
+          toTable: (block) => host.current.emit({ type: 'databaseToTable', block: block.id, page: String(block.props.page ?? '') }),
+        },
         onSearch: (block) =>
           requestAnimationFrame(() => {
             editor.setTextCursorPosition(block, 'end')
@@ -563,7 +599,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             keyHooks.current.actions()
           }),
       }),
-    [words, more, more2],
+    [words, more, more2, editorWords, session, context.locale],
   )
   const actionHooks = {
     comment: (block: string) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
@@ -623,15 +659,18 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       <CloudFilesContext.Provider value={cloud}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
+      <ButtonContext.Provider value={buttons}>
+      <PdfContext.Provider value={pdfReader}>
         <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}${presenting.on ? ' presenting' : ''}`} onClick={follow}>
           {presenting.on ? <LeavePresenting label={more.leavePresenting} onLeave={presenting.stop} /> : null}
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           <WordReactions frame={frame} editor={editor} places={props?.wordReactions ?? []} threads={props?.threads ?? []} inline={layout?.inlineComments !== false} label={words.addReaction} onToggle={(comment, emoji) => host.current.emit({ type: 'react', comment, emoji })} />
           <SyncedOriginals frame={frame} editor={editor as PageEditor} originals={props?.originals ?? []} words={editorWords} onUnsyncAll={editable ? (block) => host.current.emit({ type: 'unsyncAll', block }) : null} />
           <ImageViewer frame={frame} />
+          {editable ? <CropDialog frame={frame} editor={editor as PageEditor} upload={(file) => held.upload(file)} /> : null}
           {finding ? <FindBar editor={editor as PageEditor} words={editorWords} editable={editable} asked={finding} onClose={() => setFinding(0)} /> : null}
           {layout?.floatingToc ? <FloatingOutline editor={editor as PageEditor} frame={frame} label={words.contents} /> : null}
-          {editable || presenting.on ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
+          {presenting.on || touch ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
           {editable || presenting.on ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
           <SuggestBar
             editor={editor}
@@ -691,6 +730,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                 filterSuggestionItems(
                   slashItems(editor, words, {
                     more,
+                    editorWords,
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
                     linkView: (block) => host.current.emit({ type: 'linkView', block }),
                     createSubpage: (block) => host.current.emit({ type: 'createSubpage', block }),
@@ -758,6 +798,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
           {drag.dragging && drag.dragging.line !== null ? <div className="drop-line" style={{ top: drag.dragging.line }} /> : null}
           {pasted && editable ? <PasteMenu key={`${pasted.block}:${pasted.url}`} pasted={pasted} editor={editor as PageEditor} words={words} frame={frame} onClose={() => setPasted(null)} /> : null}
         </div>
+      </PdfContext.Provider>
+      </ButtonContext.Provider>
       </ReuseContext.Provider>
       </InlineContext.Provider>
       </CloudFilesContext.Provider>
@@ -804,6 +846,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
         <AltTextButton />
         <ImageLinkButton />
         <FullScreenButton />
+        <CropButton />
         <TextAlignButton textAlignment="left" />
         <TextAlignButton textAlignment="center" />
         <TextAlignButton textAlignment="right" />
@@ -990,7 +1033,7 @@ function replaceRange(editor: PageEditor, blockId: string, range: AiRange, text:
   return true
 }
 
-function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivElement | null>; label: string; onComment: (block: string, quote: string) => void }) {
+export function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivElement | null>; label: string; onComment: (block: string, quote: string) => void }) {
   const [hovered, setHovered] = useState<{ block: string; top: number; quote: string } | null>(null)
   useEffect(() => {
     const root = frame.current
@@ -1172,7 +1215,7 @@ export function WordReactions({ frame, editor, places, threads, inline, label, o
   )
 }
 
-type SlashHooks = { more?: MoreWords; createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void }
+type SlashHooks = { more?: MoreWords; createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void; editorWords?: EditorWords }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -1303,10 +1346,26 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
     {
       title: words.embed,
       subtext: words.embedHint,
-      aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen'],
+      aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen', 'tweet', 'twitter', 'x', 'typeform', 'tally', 'form'],
       group,
       icon: <span aria-hidden>▣</span>,
       onItemClick: () => focusEmbed(insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' }).id),
+    },
+    {
+      title: (hooks.editorWords ?? editorWordsFor('en')).pdfBlock,
+      subtext: (hooks.editorWords ?? editorWordsFor('en')).pdfBlockHint,
+      aliases: ['pdf', 'document', 'file', 'viewer'],
+      group: editor.dictionary.slash_menu.file.group,
+      icon: <span aria-hidden>PDF</span>,
+      onItemClick: () => void insertOrUpdateBlockForSlashMenu(editor, { type: 'pdf' }),
+    },
+    {
+      title: (hooks.editorWords ?? editorWordsFor('en')).htmlEmbed,
+      subtext: (hooks.editorWords ?? editorWordsFor('en')).htmlEmbedHint,
+      aliases: ['html', 'embed', 'code', 'snippet'],
+      group,
+      icon: <span aria-hidden>{'</>'}</span>,
+      onItemClick: () => void insertOrUpdateBlockForSlashMenu(editor, { type: 'htmlEmbed' }),
     },
     {
       title: words.database,
@@ -1348,7 +1407,7 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       aliases: ['button', 'template button', 'repeat'],
       group,
       icon: <span aria-hidden>＋</span>,
-      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'button', props: { label: words.button } }),
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'actionButton', props: { label: words.button } }),
     },
     {
       title: words.duplicate,

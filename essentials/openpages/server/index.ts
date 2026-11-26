@@ -50,7 +50,7 @@ import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, 
 import { setPropertyAccess } from './property-access'
 import { remindCell, setPropertySettings } from './property-settings'
 import { moveRows } from './move-rows'
-import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
+import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, spanBefore, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages, SEARCH_SORTS } from './search'
 import { pressButton } from './buttons'
 import { cloudLink, readCloudFile } from './cloud'
@@ -71,10 +71,15 @@ import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
 import { accessActions } from './access'
 import { publishOptionActions } from './publish-options'
-import { starterActions } from './starters'
+import { addWelcome, starterActions } from './starters'
+import { dashboardActions } from './dashboard'
+import { dataSourceActions } from './data-sources'
+import { rowAccessActions, syncRowAccess, syncRowsAccess, type RowAccessWork } from './row-access'
+import { turnIntoWikiDatabase } from './wiki-database'
 import { requireSpaceAllows } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
+import { editorActions } from './editor-actions'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -392,18 +397,22 @@ const enterAction = defineAction(
   app,
   {
     description:
-      'Prepares the pages for the person opening them: makes their private space on first use and names the space of the workspace. A guest from outside the workspace gets neither.',
+      'Prepares the pages for the person opening them: makes their private space on first use and names the space of the workspace. A guest from outside the workspace gets neither. With `language` (the person\'s language), the first entry of a new workspace also puts its starter pages (a team home, meeting notes and a project brief) in the space of the workspace, written in that language, with @today as `today` (YYYY-MM-DD).',
     effect: 'write',
-    input: {},
+    input: { language: f.string({ maxLength: 20 }), today: f.string({ maxLength: 10 }) },
   },
-  async (_input, ctx) => enter(ctx),
+  async (input, ctx) => {
+    const { own, company, fresh } = await enter(ctx)
+    if (fresh && company && input.language) await quietly(() => addWelcome(ctx, company, input.language, input.today))
+    return { own, company }
+  },
 )
 
 const treeAction = defineAction(
   app,
   {
     description:
-      'The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list. `web` lists the pages on the web with the pages inside them: a page made or moved into one of them goes on the web too.',
+      'The pages the person may read as a tree: every space and page with the page it sits in, and the views of each database in order (`views`). Pages shared from a place the person may not read have a parent that is not in the list. `web` lists the pages on the web with the pages inside them: a page made or moved into one of them goes on the web too.',
     effect: 'read',
     input: {},
   },
@@ -948,11 +957,11 @@ const translatePageAction = defineAction(
 const turnIntoWikiAction = defineAction(
   app,
   {
-    description: 'Turns a page into a wiki (`on`), as Notion\'s Turn into wiki, or back: the pages inside a wiki have an owner and can be verified for a time. Only someone who may change the page does.',
+    description: 'Turns a page into a wiki (`on`), as Notion\'s Turn into wiki, or back: the pages inside a wiki have an owner and can be verified for a time. With `database` it makes the wiki a database inside the page, as Notion does: Owner, Verification and Last edited time properties, views All pages, My pages and Verified, and the pages inside without pages of their own become its rows with their owner and verification; the others stay wiki pages. Only someone who may change the page does.',
     effect: 'write',
-    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }), database: f.boolean(), names: f.json({ description: 'With `database`: the names in the person\'s language, { owner, verification, edited, all, mine, verified }.' }) },
   },
-  async (input, ctx) => turnIntoWiki(ctx, await requirePage(ctx, input.page), input.on),
+  async (input, ctx) => (input.on && input.database ? turnIntoWikiDatabase(ctx, await requirePage(ctx, input.page), input.names) : turnIntoWiki(ctx, await requirePage(ctx, input.page), input.on)),
 )
 
 const setPageOwnerAction = defineAction(
@@ -1044,14 +1053,18 @@ const duplicatePageAction = defineAction(
   app,
   {
     description:
-      'Copies a page next to it under `title`: what it says, its pictures and files, icon and cover; with `children` also every page inside it. The copy starts its own history and is shared like the place it sits in. The person needs to be allowed to change that place.',
+      'Copies a page next to it under `title`: what it says, its pictures and files, icon and cover; with `children` also every page inside it, and the databases inside with their views, automations and rows (many rows are copied in steps after the answer). The copy starts its own history and is shared like the place it sits in. The person needs to be allowed to change that place.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), children: f.boolean() },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The copy needs a title', ['title'])
-    const copy = await duplicatePage(ctx, await requirePage(ctx, input.id), { title, children: input.children === true })
+    const copy = await duplicatePage(ctx, await requirePage(ctx, input.id), {
+      title,
+      children: input.children === true,
+      database: (database, into) => duplicateDatabase(ctx, { id: database.id, title: database.title, rows: true, views: true, automations: true, templates: true, into }),
+    })
     await quietly(() => autoFollow(ctx, copy.id, ctx.user.id))
     return { id: copy.id, title: copy.title }
   },
@@ -1725,8 +1738,9 @@ const setCellsAction = defineAction(
     const values = input.values
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
     const watched = await watchRow(ctx, input.row)
+    const before = input.view ? await spanBefore(ctx, { row: input.row, view: input.view }) : null
     const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
-    if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view })
+    if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view, before })
     await noticeEdit(ctx, watched)
     await republishRow(ctx, input.row)
     return written
@@ -1841,12 +1855,12 @@ const setSubItemsAction = defineAction(
 const setDependenciesAction = defineAction(
   app,
   {
-    description: 'Turns dependencies of a database on or off, as in Notion. On, a row names the rows that block it through a relation of the database to itself (`name`, "Blocked by" when left out, made the first time and kept afterwards) that never goes round in a circle; the rows naming a row are the rows it is blocking, and a timeline draws them as arrows. `shift` overlap moves blocked rows later when a row they wait for is moved on a timeline past their start (setCells with `view`), none leaves them. Off keeps the relation property and its values. Only someone who may change the database does.',
+    description: 'Turns dependencies of a database on or off, as in Notion. On, a row names the rows that block it through a relation of the database to itself (`name`, "Blocked by" when left out, made the first time and kept afterwards) that never goes round in a circle; the rows naming a row are the rows it is blocking, and a timeline draws them as arrows. `shift` overlap moves blocked rows later when a row they wait for is moved on a timeline past their start (setCells with `view`), keep moves them by as many days as it moved, none leaves them. Off keeps the relation property and its values. Only someone who may change the database does.',
     effect: 'write',
-    input: { database: f.ref('pages', { required: true }), on: f.boolean({ required: true }), shift: f.enum(DEPENDENCY_SHIFTS), name: f.string({ maxLength: 100 }) },
+    input: { database: f.ref('pages', { required: true }), on: f.boolean({ required: true }), shift: f.enum(DEPENDENCY_SHIFTS), name: f.string({ maxLength: 100 }), weekends: f.boolean({ description: 'Avoid weekends: a shifted row never starts or ends on a Saturday or Sunday.' }) },
   },
   async (input, ctx) => {
-    const set = await setDependencies(ctx, { database: input.database, on: input.on, shift: input.shift ?? null, name: str(input.name, 100) })
+    const set = await setDependencies(ctx, { database: input.database, on: input.on, shift: input.shift ?? null, name: str(input.name, 100), weekends: input.weekends ?? null })
     await republishSoon(ctx, input.database)
     return { dependencies: set }
   },
@@ -1889,7 +1903,7 @@ const saveAutomationAction = defineAction(
   app,
   {
     description:
-      'Makes an automation of a database, or changes one by `id`: `trigger` says when ({ kind: "pressed" }: when a button naming it is pressed on a row), `conditions` which rows (a view\'s filters), `steps` what it does in order: { kind: "edit", values }; { kind: "addRow", database?, title, values? }; { kind: "notify", people?, property?: a people property, message? }; { kind: "editRelated", relation, values } (row triggers only); { kind: "webhook", url } posts the rows as signed JSON (x-openpages-signature); { kind: "slack", url: a Slack webhook, message? }; { kind: "mail", to, property?, subject, message? }. A new webhook or Slack origin waits for an admin\'s approval (`approvals`); failed calls are tried twice more. Addresses come back as their origin and `/…`; send that back to keep one. `values`: [{ property, mode: "set" with `value`, "clear", "now" or "me" }]. A row trigger runs as the person who made the change; a timed one as the app. Only someone who may change the database does.',
+      'Makes an automation of a database, or changes one by `id`: `trigger` says when ({ kind: "pressed" }: a button naming it is pressed); `also` and `match` combine more triggers, `conditions` which rows, `steps` what it does in order: { kind: "variables", variables: [{ name, formula }] }; { kind: "edit", values }; { kind: "addRow", database?, title, values? }; { kind: "notify", people?, property?, message? }; { kind: "editRelated", relation, values }; { kind: "webhook", url }; { kind: "slack", url, message? }; { kind: "mail", to, property?, subject, message? }. New webhook origins wait for an admin (`approvals`). `values`: [{ property, mode: set (value), clear, now, me, add, remove, formula (value: a formula of the page) or copy (value: a property of the page) }]. Titles and messages fill in {{a variable or property}}. A row trigger runs as the person who made the change, a timed one as the app; a locked database runs none. Only who may change the database does.',
     effect: 'write',
     input: {
       id: f.ref('automations'),
@@ -1897,12 +1911,14 @@ const saveAutomationAction = defineAction(
       name: f.string({ required: true, maxLength: 100 }),
       trigger: f.json({ required: true, description: 'When it runs: { kind: "added" }, { kind: "edited", property?, value? }, { kind: "daily", at: "09:00" }, "weekly" (weekday 0-6), "monthly" (day 1-31) or "yearly" (month, day); a timed one takes every (N), from and until (YYYY-MM-DD).' }),
       conditions: f.json({ description: 'Filters as a view takes them: [{ property, op, value }].' }),
+      also: f.json({ description: 'More triggers, up to 4, as `trigger` takes them; only "added" and "edited" combine.' }),
+      match: f.enum(['any', 'all'], { description: 'Whether any of the triggers or all of them together set it off; any when not set.' }),
       steps: f.json({ required: true, description: 'What it does, e.g. [{ kind: "edit", values: [{ property: "p1", mode: "now" }] }, { kind: "notify", people: ["<member id>"], message: "Done" }]; addRow takes template, a template row of its database.' }),
       zone: f.string({ maxLength: 64, description: 'The time zone of its time of day and of today, e.g. Europe/Oslo.' }),
       on: f.boolean(),
     },
   },
-  async (input, ctx) => saveAutomation(ctx, { id: input.id ?? null, database: input.database ?? null, name: input.name, trigger: input.trigger, conditions: input.conditions ?? null, steps: input.steps, zone: input.zone ?? null, on: input.on ?? null }),
+  async (input, ctx) => saveAutomation(ctx, { id: input.id ?? null, database: input.database ?? null, name: input.name, trigger: input.trigger, conditions: input.conditions ?? null, steps: input.steps, zone: input.zone ?? null, on: input.on ?? null, also: input.also ?? null, match: input.match ?? null }),
 )
 
 const setAutomationAction = defineAction(
@@ -1960,7 +1976,7 @@ const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed; `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind (column, bar, line, donut, or number: one figure), groupBy, step, measure, of, order, labels, legend, hideEmpty }; `display` (see the field). Calculations cover every row of the view. A form view gets a form (setForm). `holder` makes it a view of a linked view block (`<page>:<block>`). Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form, feed or dashboard (charts and numbers of its other views, see setDashboard); `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind (column, bar, line, donut, or number: one figure), groupBy, stackBy, step, measure, of, order, labels, legend, hideEmpty, palette, byValue }; `display` (see the field). Calculations cover every row of the view. A form view gets a form (setForm). `holder` makes it a view of a linked view block (`<page>:<block>`). Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }), holder: f.string({ maxLength: 200 }) },
   },
@@ -2229,7 +2245,7 @@ const mergeCsvAction = defineAction(
 const writeWithAiAction = defineAction(
   app,
   {
-    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `proofread` fixes spelling and grammar only, `explain` explains in plain words, `reformat` gives the text headings, lists or a table, `edit` changes it as `instruction` says, `shorter`, `longer` and `simplify` rewrite it so, `tone` in the `tone` named, `actionItems`, `takeaways` and `themes` list those, `table` makes a table of it, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
+    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `proofread` fixes spelling and grammar only, `explain` explains in plain words, `reformat` gives the text headings, lists or a table, `edit` changes it as `instruction` says, `shorter`, `longer` and `simplify` rewrite it so, `tone` in the `tone` named, `actionItems`, `takeaways` and `themes` list those, `table` makes a table of it, `translate` translates into `language`, `ask` answers `question` from the page and the selection, such as a comment thread. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
@@ -2550,20 +2566,24 @@ const automationDue = defineTrigger(
 
 const cellsAdded = defineTrigger(
   app,
-  { on: { collection: 'cells', event: 'created' }, as: 'app', description: 'Has the AI fill a new row in a minute or two, when its database has properties the AI fills by itself' },
+  { on: { collection: 'cells', event: 'created' }, as: 'app', description: 'Has the AI fill a new row in a minute or two, when its database has properties the AI fills by itself; shares the row with the people its database\'s access rules name' },
   async (event, ctx) => {
-    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    if (event.kind !== 'record') return
     const cell = await ctx.db.collection('cells').get(event.recordId)
+    if (cell) await syncRowAccess(ctx, cell.page)
+    if (!(await isPerson(ctx, event.by))) return
     if (cell) await fillLater(ctx, cell.page, event.by!)
   },
 )
 
 const cellsChanged = defineTrigger(
   app,
-  { on: { collection: 'cells', event: 'updated' }, as: 'app', description: 'Has the AI fill a row again in a minute or two after someone changed it, when its database has properties the AI fills by itself' },
+  { on: { collection: 'cells', event: 'updated' }, as: 'app', description: 'Has the AI fill a row again in a minute or two after someone changed it, when its database has properties the AI fills by itself; follows the row\'s people with its database\'s access rules' },
   async (event, ctx) => {
-    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    if (event.kind !== 'record') return
     const cell = await ctx.db.collection('cells').get(event.recordId)
+    if (cell) await syncRowAccess(ctx, cell.page)
+    if (!(await isPerson(ctx, event.by))) return
     if (cell) await fillLater(ctx, cell.page, event.by!)
   },
 )
@@ -2590,16 +2610,17 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, emptying a deleted property or option, moving values into a new type, deleting the files of a deleted property, copying a duplicated database or property' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring what is below a page, emptying a deleted property or option, moving values into a new type, deleting a deleted property\'s files, copying a database or property, sharing rows by access rules' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
     else if (data?.dropping) await continueDropping(ctx, data.dropping)
     else if (data?.duplicating) await continueDuplicating(ctx, data.duplicating)
     else if (data?.copying) await continueCopying(ctx, data.copying)
+    else if (data?.rowAccess) await syncRowsAccess(ctx, data.rowAccess)
   },
 )
 
@@ -2621,6 +2642,7 @@ export type SidebarViewsResult = Awaited<ReturnType<typeof sidebarViewsAction>>
 
 export default createWorker(app, {
   actions: {
+    ...editorActions,
     sidebarViews: sidebarViewsAction,
     readPage,
     search,
@@ -2669,6 +2691,9 @@ export default createWorker(app, {
     ...accessActions,
     ...publishOptionActions,
     ...starterActions,
+    ...dashboardActions,
+    ...dataSourceActions,
+    ...rowAccessActions,
     spaces: spacesAction,
     describeSpace: describeSpaceAction,
     publicPages: publicPagesAction,

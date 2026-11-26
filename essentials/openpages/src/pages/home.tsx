@@ -7,6 +7,7 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { byTitle, ofType, PAGE_SORTS, PAGE_TYPES, privatePages, sharedPages, sortPages, type PageSort, type PageType } from '../library'
 import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
+import { localDay } from './page-header'
 import { moveTargets } from './page-view'
 import { SpaceSettings } from './space-settings'
 
@@ -108,7 +109,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const { dialog, confirm } = useConfirm(t)
 
   useEffect(() => {
-    void enter.run({}).catch(() => {})
+    void enter.run({ language: locale, today: localDay(new Date()) }).catch(() => {})
   }, [])
 
   const data = tree.data

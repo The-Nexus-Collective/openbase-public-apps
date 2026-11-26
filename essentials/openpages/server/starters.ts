@@ -43,12 +43,14 @@ const addStartersAction = defineAction(
     effect: 'write',
     input: { parent: f.ref('pages', { required: true }), language: f.string({ maxLength: 20 }), today: f.string({ maxLength: 10 }) },
   },
-  async (input, ctx) => {
-    const made: { id: string; title: string }[] = []
-    for (const starter of STARTERS.filter((s) => s.welcome)) made.push(await makeStarter(ctx, starter, input.parent, input.language, input.today))
-    return { pages: made }
-  },
+  async (input, ctx) => ({ pages: await addWelcome(ctx, input.parent, input.language, input.today) }),
 )
+
+export async function addWelcome(ctx: Ctx, parent: string, language: string | null | undefined, today: string | null | undefined): Promise<{ id: string; title: string }[]> {
+  const made: { id: string; title: string }[] = []
+  for (const starter of STARTERS.filter((s) => s.welcome)) made.push(await makeStarter(ctx, starter, parent, language, today))
+  return made
+}
 
 export const starterActions = {
   fromStarter: fromStarterAction,

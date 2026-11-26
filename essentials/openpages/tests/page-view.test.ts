@@ -154,6 +154,8 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Section: box('section'),
     SegmentedControl: () => null,
     Select: ({ label, value, options, onChange }: any) => e('select', { 'data-field': label, value, onChange: (ev: any) => onChange(ev.target.value) }, ...options.map((o: any) => e('option', { key: o.value, value: o.value }, o.label))),
+    Sortable: box('sortable'),
+    SortableItem: box('sortable-item'),
     Stack: box('stack'),
     TeamField: () => null,
     Text: box('text'),

@@ -257,7 +257,7 @@ describe('copies and order, at the edges', () => {
     }
     const ctx = { db: { collection: () => pages } } as unknown as Ctx
     const page = { id: 'recipes', title: 'Recipes', status: 'active', kind: null, parent: 'bakery' } as unknown as PageState
-    await expect(duplicatePage(ctx, page, { title: 'Recipes (copy)', children: true })).rejects.toMatchObject({ status: 409 })
+    await expect(duplicatePage(ctx, page, { title: 'Recipes (copy)', children: true, database: async () => null })).rejects.toMatchObject({ status: 409 })
     expect(written).toEqual([])
   })
 

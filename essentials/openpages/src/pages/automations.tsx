@@ -13,15 +13,19 @@ type Mode = AutomationValue['mode']
 type StepKind = AutomationStep['kind']
 type When = AutomationTrigger['kind']
 type ValueDraft = { property: string; mode: Mode; value: unknown }
-type StepDraft = { kind: StepKind; values: ValueDraft[]; filters: ViewFilter[]; database: string; title: string; people: string[]; property: string; message: string; relation: string; url: string; to: string; subject: string; template: string }
-type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; day: string; month: string; every: string; from: string; until: string; conditions: ViewFilter[]; steps: StepDraft[]; approvals: Record<string, string>; secret: string | null }
+type VariableDraft = { name: string; formula: string }
+type StepDraft = { kind: StepKind; values: ValueDraft[]; filters: ViewFilter[]; database: string; title: string; people: string[]; property: string; message: string; relation: string; url: string; to: string; subject: string; template: string; variables: VariableDraft[] }
+type AlsoDraft = { when: 'added' | 'edited'; property: string; to: string }
+type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; day: string; month: string; every: string; from: string; until: string; conditions: ViewFilter[]; steps: StepDraft[]; approvals: Record<string, string>; secret: string | null; also: AlsoDraft[]; match: 'any' | 'all' }
 type Automation = AutomationsResult['automations'][number]
 type Fields = { properties: DatabaseProperty[] }
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const WORKED = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const stored = (p: DatabaseProperty) => !WORKED.includes(p.type)
-const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'editRows', 'notify', 'editRelated', 'webhook', 'slack', 'mail']
+const STEP_KINDS: StepKind[] = ['variables', 'edit', 'addRow', 'editRows', 'notify', 'editRelated', 'webhook', 'slack', 'mail']
+const SOURCED: Mode[] = ['formula', 'copy']
+const ALSO_MAX = 4
 const LISTED = ['multi', 'person', 'relation']
 const WHENS: When[] = ['added', 'edited', 'pressed', 'daily', 'weekly', 'monthly', 'yearly']
 const sends = (kind: StepKind) => kind === 'webhook' || kind === 'slack' || kind === 'mail'
@@ -34,10 +38,11 @@ const originOf = (url: string) => {
 }
 const atTime = (when: When) => when === 'daily' || when === 'weekly' || when === 'monthly' || when === 'yearly'
 
-const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], filters: [], database, title: '', people: [], property: '', message: '', relation: '', url: '', to: '', subject: '', template: '' })
+const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], filters: [], database, title: '', people: [], property: '', message: '', relation: '', url: '', to: '', subject: '', template: '', variables: kind === 'variables' ? [{ name: '', formula: '' }] : [] })
+const alsoOf = (tr: AutomationTrigger): AlsoDraft => ({ when: tr.kind === 'edited' ? 'edited' : 'added', property: tr.kind === 'edited' ? (tr.property ?? '') : '', to: tr.kind === 'edited' && tr.value !== undefined && tr.value !== null ? String(tr.value) : '' })
 
 function draftOf(a: Automation | null, database: string): Draft {
-  if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', day: '1', month: '1', every: '1', from: '', until: '', conditions: [], steps: [blankStep('edit', database)], approvals: {}, secret: null }
+  if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', day: '1', month: '1', every: '1', from: '', until: '', conditions: [], steps: [blankStep('edit', database)], approvals: {}, secret: null, also: [], match: 'any' }
   const tr = a.trigger
   return {
     id: a.id,
@@ -53,6 +58,8 @@ function draftOf(a: Automation | null, database: string): Draft {
     from: 'at' in tr ? (tr.from ?? '') : '',
     until: 'at' in tr ? (tr.until ?? '') : '',
     conditions: a.conditions,
+    also: (a.also ?? []).map(alsoOf),
+    match: a.match ?? 'any',
     approvals: a.approvals,
     secret: a.secret,
     steps: a.steps.map((s) => ({
@@ -64,6 +71,7 @@ function draftOf(a: Automation | null, database: string): Draft {
       ...(s.kind === 'webhook' ? { url: s.url } : {}),
       ...(s.kind === 'slack' ? { url: s.url, message: s.message } : {}),
       ...(s.kind === 'mail' ? { to: s.to.join(', '), property: s.property ?? '', subject: s.subject, message: s.message } : {}),
+      ...(s.kind === 'variables' ? { variables: s.variables.map((v) => ({ name: v.name, formula: v.formula })) } : {}),
       values: 'values' in s ? s.values.map((v) => ({ property: v.property, mode: v.mode, value: v.value ?? null })) : [],
     })),
   }
@@ -77,12 +85,18 @@ function triggerOf(d: Draft, properties: DatabaseProperty[]): AutomationTrigger 
   if (d.when === 'yearly') return { kind: 'yearly', at: d.at, month: Number(d.month), day: Number(d.day), ...repeat }
   if (d.when === 'added') return { kind: 'added' }
   if (d.when === 'pressed') return { kind: 'pressed' }
-  const p = properties.find((x) => x.id === d.property)
-  if (!p || d.to === '') return { kind: 'edited', property: p?.id ?? null }
-  return { kind: 'edited', property: p.id, value: p.type === 'checkbox' ? d.to === 'true' : p.type === 'number' ? Number(d.to) : d.to }
+  return editedTrigger(d.property, d.to, properties)
 }
 
-const valuesOut = (values: ValueDraft[]) => values.filter((v) => v.property).map((v) => (v.mode === 'set' || v.mode === 'add' || v.mode === 'remove' ? { property: v.property, mode: v.mode, value: v.value } : { property: v.property, mode: v.mode }))
+function editedTrigger(property: string, to: string, properties: DatabaseProperty[]): AutomationTrigger {
+  const p = properties.find((x) => x.id === property)
+  if (!p || to === '') return { kind: 'edited', property: p?.id ?? null }
+  return { kind: 'edited', property: p.id, value: p.type === 'checkbox' ? to === 'true' : p.type === 'number' ? Number(to) : to }
+}
+
+const alsoOut = (d: Draft, properties: DatabaseProperty[]) => (d.when === 'added' || d.when === 'edited' ? d.also.map((x) => (x.when === 'added' ? { kind: 'added' as const } : editedTrigger(x.property, x.to, properties))) : [])
+
+const valuesOut = (values: ValueDraft[]) => values.filter((v) => v.property).map((v) => (v.mode === 'set' || v.mode === 'add' || v.mode === 'remove' || SOURCED.includes(v.mode) ? { property: v.property, mode: v.mode, value: v.value } : { property: v.property, mode: v.mode }))
 
 function stepsOf(d: Draft) {
   return d.steps.map((s) => {
@@ -93,13 +107,14 @@ function stepsOf(d: Draft) {
     if (s.kind === 'webhook') return { kind: s.kind, url: s.url.trim() }
     if (s.kind === 'slack') return { kind: s.kind, url: s.url.trim(), message: s.message.trim() }
     if (s.kind === 'mail') return { kind: s.kind, to: addressList(s.to), property: s.property || null, subject: s.subject.trim(), message: s.message.trim() }
+    if (s.kind === 'variables') return { kind: s.kind, variables: s.variables.filter((v) => v.name.trim()).map((v) => ({ name: v.name.trim(), formula: v.formula.trim() })) }
     return { kind: s.kind, values: valuesOut(s.values) }
   })
 }
 
 const whenLabel = (t: Strings, when: When) => ({ added: t.whenAdded, edited: t.whenEdited, pressed: t.whenPressed, daily: t.whenDaily, weekly: t.whenWeekly, monthly: t.whenMonthly, yearly: t.whenYearly })[when]
-const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, editRows: t.stepEditRows, notify: t.stepNotify, editRelated: t.stepEditRelated, webhook: t.stepWebhook, slack: t.stepSlack, mail: t.stepMail })[kind]
-const modeLabel = (t: Strings, mode: Mode) => ({ set: t.modeSet, clear: t.modeClear, now: t.modeNow, me: t.modeMe, add: t.modeAdd, remove: t.modeRemove })[mode]
+const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ variables: t.stepVariables, edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, editRows: t.stepEditRows, notify: t.stepNotify, editRelated: t.stepEditRelated, webhook: t.stepWebhook, slack: t.stepSlack, mail: t.stepMail })[kind]
+const modeLabel = (t: Strings, mode: Mode) => ({ set: t.modeSet, clear: t.modeClear, now: t.modeNow, me: t.modeMe, add: t.modeAdd, remove: t.modeRemove, formula: t.modeFormula, copy: t.modeCopy })[mode]
 
 function ValueField({ p, value, onChange }: { p: DatabaseProperty; value: unknown; onChange: (v: unknown) => void }) {
   if (p.type === 'select' || p.type === 'status') return <Property label={p.name} type="select" options={optionsOf(p)} value={(value as string | null) ?? undefined} onChange={(x) => onChange(x || null)} />
@@ -112,10 +127,10 @@ function ValueField({ p, value, onChange }: { p: DatabaseProperty; value: unknow
   return <Property label={p.name} type={p.type === 'url' ? 'url' : 'text'} value={typeof value === 'string' ? value : undefined} onChange={(x) => onChange(x || null)} />
 }
 
-function Values({ properties, values, scheduled, onChange }: { properties: DatabaseProperty[]; values: ValueDraft[]; scheduled: boolean; onChange: (values: ValueDraft[]) => void }) {
+function Values({ properties, values, scheduled, source, onChange }: { properties: DatabaseProperty[]; values: ValueDraft[]; scheduled: boolean; source: DatabaseProperty[]; onChange: (values: ValueDraft[]) => void }) {
   const t = useStrings()
   const writable = properties.filter(stored)
-  const modes = (p: DatabaseProperty | undefined): Mode[] => ['set', 'clear', ...(p?.type === 'date' ? (['now'] as const) : []), ...(p?.type === 'person' && !scheduled ? (['me'] as const) : []), ...(p && LISTED.includes(p.type) ? (['add', 'remove'] as const) : [])]
+  const modes = (p: DatabaseProperty | undefined): Mode[] => ['set', 'clear', ...(p?.type === 'date' ? (['now'] as const) : []), ...(p?.type === 'person' && !scheduled ? (['me'] as const) : []), ...(p && LISTED.includes(p.type) ? (['add', 'remove'] as const) : []), ...(p && p.type !== 'person' && p.type !== 'relation' ? (['formula'] as const) : []), ...(source.length ? (['copy'] as const) : [])]
   const put = (i: number, patch: Partial<ValueDraft>) => onChange(values.map((v, j) => (j === i ? { ...v, ...patch } : v)))
   return (
     <Stack gap="xs">
@@ -135,11 +150,59 @@ function Values({ properties, values, scheduled, onChange }: { properties: Datab
                 <ValueField p={p} value={v.value} onChange={(value) => put(i, { value })} />
               </Properties>
             ) : null}
+            {p && v.mode === 'formula' ? <TextField label={t.automationFormula} description={t.automationFormulaHint} value={typeof v.value === 'string' ? v.value : ''} onChange={(value) => put(i, { value })} /> : null}
+            {p && v.mode === 'copy' ? <Select label={t.automationCopyFrom} value={typeof v.value === 'string' && v.value ? v.value : undefined} options={source.filter((x) => x.type !== 'button' && x.type !== 'files').map((x) => ({ value: x.id, label: x.name }))} onChange={(value) => put(i, { value })} /> : null}
           </Stack>
         )
       })}
       <Button variant="ghost" icon="add" onPress={() => onChange([...values, { property: '', mode: 'set', value: null }])}>
         {t.automationAddValue}
+      </Button>
+    </Stack>
+  )
+}
+
+function Variables({ variables, onChange }: { variables: VariableDraft[]; onChange: (variables: VariableDraft[]) => void }) {
+  const t = useStrings()
+  const put = (i: number, patch: Partial<VariableDraft>) => onChange(variables.map((v, j) => (j === i ? { ...v, ...patch } : v)))
+  return (
+    <Stack gap="xs">
+      <Text tone="muted">{t.automationVariablesHint}</Text>
+      {variables.map((v, i) => (
+        <Stack key={i} direction="horizontal" gap="xs" align="end">
+          <TextField label={t.automationVariableName} value={v.name} onChange={(name) => put(i, { name })} />
+          <Stack grow>
+            <TextField label={t.automationFormula} value={v.formula} onChange={(formula) => put(i, { formula })} />
+          </Stack>
+          <Button variant="ghost" icon="trash" label={t.automationRemove} onPress={() => onChange(variables.filter((_, j) => j !== i))} />
+        </Stack>
+      ))}
+      <Button variant="ghost" icon="add" disabled={variables.length >= 10} onPress={() => onChange([...variables, { name: '', formula: '' }])}>
+        {t.automationAddVariable}
+      </Button>
+    </Stack>
+  )
+}
+
+function MoreTriggers({ draft, properties, onChange }: { draft: Draft; properties: DatabaseProperty[]; onChange: (patch: Partial<Draft>) => void }) {
+  const t = useStrings()
+  const put = (i: number, patch: Partial<AlsoDraft>) => onChange({ also: draft.also.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+  return (
+    <Stack gap="xs">
+      {draft.also.length ? <Select label={t.automationMatch} value={draft.match} options={[{ value: 'any', label: t.automationMatchAny }, { value: 'all', label: t.automationMatchAll }]} onChange={(match) => onChange({ match: match === 'all' ? 'all' : 'any' })} /> : null}
+      {draft.also.map((x, i) => {
+        const p = properties.find((q) => q.id === x.property)
+        return (
+          <Stack key={i} direction="horizontal" gap="xs" align="end" wrap>
+            <Select label={t.automationAlso} value={x.when} options={(['added', 'edited'] as const).map((w) => ({ value: w, label: whenLabel(t, w) }))} onChange={(w) => put(i, { when: w === 'edited' ? 'edited' : 'added', property: '', to: '' })} />
+            {x.when === 'edited' ? <Select label={t.automationProperty} value={x.property} options={[{ value: '', label: t.automationAnyProperty }, ...properties.filter(stored).map((q) => ({ value: q.id, label: q.name }))]} onChange={(property) => put(i, { property, to: '' })} /> : null}
+            {x.when === 'edited' && p ? <TriggerValue p={p} value={x.to} onChange={(to) => put(i, { to })} /> : null}
+            <Button variant="ghost" icon="trash" label={t.automationRemove} onPress={() => onChange({ also: draft.also.filter((_, j) => j !== i) })} />
+          </Stack>
+        )
+      })}
+      <Button variant="ghost" icon="add" disabled={draft.also.length >= ALSO_MAX} onPress={() => onChange({ also: [...draft.also, { when: 'edited', property: '', to: '' }] })}>
+        {t.automationAddTrigger}
       </Button>
     </Stack>
   )
@@ -178,6 +241,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
     <Card padding="sm" menu={[{ id: 'remove', label: t.automationRemove, icon: 'trash', tone: 'danger' }]} onMenuSelect={onRemove}>
       <Stack gap="sm">
         <Text weight="medium">{stepLabel(t, step.kind, scheduled)}</Text>
+        {step.kind === 'variables' ? <Variables variables={step.variables} onChange={(variables) => onChange({ ...step, variables })} /> : null}
         {step.kind === 'addRow' ? (
           <>
             {!scheduled ? (
@@ -189,7 +253,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
                 onChange={(db) => onChange({ ...step, database: db, values: [] })}
               />
             ) : null}
-            <TextField label={t.title} value={step.title} onChange={(title) => onChange({ ...step, title })} />
+            <TextField label={t.title} description={t.automationFillHint} value={step.title} onChange={(title) => onChange({ ...step, title })} />
             {templates.data?.templates.length ? <Select label={t.automationTemplate} value={step.template} options={[{ value: '', label: t.automationNoTemplate }, ...templates.data.templates.map((tpl) => ({ value: tpl.id, label: `${tpl.icon ? `${tpl.icon} ` : ''}${tpl.title || t.untitled}` }))]} onChange={(template) => onChange({ ...step, template })} /> : null}
           </>
         ) : null}
@@ -218,7 +282,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
         {step.kind === 'slack' ? (
           <>
             <TextField label={t.slackUrl} description={t.slackUrlHint} type="url" value={step.url} onChange={(url) => onChange({ ...step, url })} />
-            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+            <TextField label={t.automationMessage} description={t.automationFillHint} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
             <Approval url={step.url} approvals={approvals} />
           </>
         ) : null}
@@ -227,7 +291,7 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
             <TextField label={t.mailTo} description={t.mailToHint} value={step.to} onChange={(to) => onChange({ ...step, to })} />
             <Select label={t.mailToProperty} value={step.property} options={[{ value: '', label: t.automationNoProperty }, ...properties.filter((p) => p.type === 'email').map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => onChange({ ...step, property })} />
             <TextField label={t.mailSubject} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} />
-            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+            <TextField label={t.automationMessage} description={t.automationFillHint} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
             <Text tone="muted">{scheduled ? t.mailFromShared : t.mailFromPerson}</Text>
           </>
         ) : null}
@@ -235,10 +299,10 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
           <>
             <PeopleField label={t.automationPeople} value={step.people} onChange={(people) => onChange({ ...step, people })} />
             <Select label={t.automationPeopleIn} value={step.property} options={[{ value: '', label: t.automationNoProperty }, ...properties.filter((p) => p.type === 'person').map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => onChange({ ...step, property })} />
-            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+            <TextField label={t.automationMessage} description={t.automationFillHint} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
           </>
-        ) : step.kind !== 'editRelated' || relation ? (
-          <Values properties={fields as DatabaseProperty[]} values={step.values} scheduled={scheduled} onChange={(values) => onChange({ ...step, values })} />
+        ) : step.kind === 'variables' ? null : step.kind !== 'editRelated' || relation ? (
+          <Values properties={fields as DatabaseProperty[]} values={step.values} scheduled={scheduled} source={!scheduled || step.kind === 'edit' ? properties : []} onChange={(values) => onChange({ ...step, values })} />
         ) : null}
       </Stack>
     </Card>
@@ -278,7 +342,8 @@ export function AutomationsPanel({ database, properties, open, onClose, run }: {
   const addMenu: MenuEntry[] = STEP_KINDS.filter((k) => !(scheduled && k === 'editRelated')).map((k) => ({ id: k, label: stepLabel(t, k, scheduled) }))
   const submit = async () => {
     if (!draft || !draft.name.trim() || save.loading) return
-    await act(() => save.run({ ...(draft.id ? { id: draft.id } : { database }), name: draft.name.trim(), trigger: triggerOf(draft, properties), conditions: draft.conditions, steps: stepsOf(draft), zone: ZONE }), t.automationSaved)
+    const also = alsoOut(draft, properties)
+    await act(() => save.run({ ...(draft.id ? { id: draft.id } : { database }), name: draft.name.trim(), trigger: triggerOf(draft, properties), conditions: draft.conditions, steps: stepsOf(draft), zone: ZONE, also, ...(also.length ? { match: draft.match } : {}) }), t.automationSaved)
     setDraft(null)
   }
   return (
@@ -345,6 +410,7 @@ export function AutomationsPanel({ database, properties, open, onClose, run }: {
                 {edited ? <TriggerValue p={edited} value={draft.to} onChange={(to) => setDraft({ ...draft, to })} /> : null}
               </Stack>
             ) : null}
+            {draft.when === 'added' || draft.when === 'edited' ? <MoreTriggers draft={draft} properties={properties} onChange={(patch) => setDraft({ ...draft, ...patch })} /> : null}
             {scheduled ? (
               <>
                 <Stack direction="horizontal" gap="xs" align="end" wrap>

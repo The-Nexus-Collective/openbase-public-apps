@@ -7,6 +7,8 @@ const WRITTEN = /(?<![\p{L}\p{N}_@/.:-])@(\d{4}-\d{2}-\d{2})(?: ((?:[01]\d|2[0-3
 export const REMINDS = ['on', 'm5', 'm10', 'm15', 'm30', 'h1', 'h2', 'before', 'before2', 'before7'] as const
 export const MINUTES_BEFORE: Record<string, number> = { m5: 5, m10: 10, m15: 15, m30: 30, h1: 60, h2: 120 }
 export const DATE_FORMATS = ['full', 'short', 'mdy', 'dmy', 'ymd', 'relative'] as const
+export const HOURS = ['12', '24'] as const
+const ZONE = /^[A-Za-z0-9_+/-]{1,64}$/
 
 export function isDay(date: string): boolean {
   const m = DAY.exec(date)
@@ -23,9 +25,11 @@ export function dateMention(props: Record<string, unknown>): DateMention | null 
   const id = said('id')
   const end = said('end')
   const format = said('format')
+  const hours = said('hours')
+  const zone = said('zone')
   return {
     type: 'dateMention',
-    props: { date, ...(isTime(time) ? { time } : {}), ...(KEY.test(id) ? { id } : {}), ...(isDay(end) && end > date ? { end } : {}), ...((DATE_FORMATS as readonly string[]).includes(format) ? { format } : {}) },
+    props: { date, ...(isTime(time) ? { time } : {}), ...(KEY.test(id) ? { id } : {}), ...(isDay(end) && end > date ? { end } : {}), ...((DATE_FORMATS as readonly string[]).includes(format) ? { format } : {}), ...((HOURS as readonly string[]).includes(hours) ? { hours } : {}), ...(ZONE.test(zone) && isTime(time) ? { zone } : {}) },
   }
 }
 

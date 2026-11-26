@@ -18,6 +18,11 @@ const MIRO = /^[\w-]{6,40}=$/
 const SPOTIFY = /^(?:track|album|playlist|episode|show|artist)$/
 const SPOTIFY_ID = /^[0-9A-Za-z]{22}$/
 const SPOTIFY_LOCALE = /^intl-[a-z]{2}(?:-[a-z]{2})?$/i
+const TWEET = /^\d{5,25}$/
+const TWEET_USER = /^\w{1,15}$/
+const TYPEFORM = /^[A-Za-z0-9]{4,16}$/
+const TYPEFORM_HOST = /^(?:[a-z0-9-]{1,63}\.)?typeform\.com$/
+const TALLY = /^[A-Za-z0-9]{4,16}$/
 const TIME = /^(?:(\d{1,2})h)?(?:(\d{1,3})m)?(?:(\d{1,5})s?)?$/
 const PLACE = /^@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?),(\d{1,2}(?:\.\d+)?)z$/
 
@@ -135,7 +140,26 @@ function spotify(url: URL): Embed | null {
   return { provider: 'Spotify', src: `https://open.spotify.com/embed/${rest[0]}/${rest[1]}`, height: rest[0] === 'track' || rest[0] === 'episode' ? 152 : AUDIO }
 }
 
-const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify]
+function tweet(url: URL): Embed | null {
+  const path = parts(url)
+  const at = host(url)
+  if ((at !== 'twitter.com' && at !== 'x.com') || !path[0] || !TWEET_USER.test(path[0]) || path[1] !== 'status' || !path[2] || !TWEET.test(path[2])) return null
+  return { provider: 'X', src: `https://platform.twitter.com/embed/Tweet.html?id=${path[2]}&dnt=true`, height: DOCUMENT }
+}
+
+function typeform(url: URL): Embed | null {
+  const path = parts(url)
+  if (!TYPEFORM_HOST.test(host(url)) || path[0] !== 'to' || !path[1] || !TYPEFORM.test(path[1])) return null
+  return { provider: 'Typeform', src: `https://form.typeform.com/to/${path[1]}`, height: DOCUMENT }
+}
+
+function tally(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'tally.so' || (path[0] !== 'r' && path[0] !== 'embed') || !path[1] || !TALLY.test(path[1])) return null
+  return { provider: 'Tally', src: `https://tally.so/embed/${path[1]}?transparentBackground=1`, height: DOCUMENT }
+}
+
+const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify, tweet, typeform, tally]
 
 export function embedOf(raw: string): Embed | null {
   const url = parsed(raw)
@@ -158,8 +182,11 @@ export const EMBED_FRAMES = [
   'https://codepen.io',
   'https://miro.com',
   'https://open.spotify.com',
+  'https://platform.twitter.com',
+  'https://form.typeform.com',
+  'https://tally.so',
 ]
-export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify']
+export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify', 'X', 'Typeform', 'Tally']
 
 const EMBED_LINK = /\[([^\]\n]*)\]\(<?(https?:\/\/[^\s<>]+?)>? "embed"\)/g
 

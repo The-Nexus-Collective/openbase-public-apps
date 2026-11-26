@@ -204,9 +204,10 @@ describe('databases', () => {
     const [row] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
     await expect(employee.action('movePage', { id: row!.id, parent: ids.company })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('duplicatePage', { id: ids.db, title: 'Copy' })).rejects.toMatchObject({ status: 409 })
-    const tree = await employee.action<{ nodes: { id: string; kind: string }[] }>('tree', {})
+    const tree = await employee.action<{ nodes: { id: string; kind: string }[]; views: { database: string; name: string }[] }>('tree', {})
     expect(tree.nodes.find((n) => n.id === ids.db)?.kind).toBe('database')
     expect(tree.nodes.some((n) => n.id === row!.id)).toBe(false)
+    expect(tree.views.filter((v) => v.database === ids.db).length).toBeGreaterThan(0)
   })
   it('[S109] shows each row with its own values, follows renames and leaves deleted rows out until they come back', async () => {
     const { company } = await employee.action<Entered>('enter', {})

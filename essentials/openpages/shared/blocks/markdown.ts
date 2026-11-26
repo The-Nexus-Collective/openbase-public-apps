@@ -753,7 +753,7 @@ function codeText(b: Block): string {
   return `${fence}${language}\n${code}\n${fence}`
 }
 
-const FILES = new Set(['image', 'file', 'video', 'audio'])
+const FILES = new Set(['image', 'file', 'video', 'audio', 'pdf'])
 const DATABASE_LINK = /^\/pages\/([0-9A-Za-z-]{1,64})$/
 const SYNCED_LINK = /^\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})$/
 const PLAYED = new Set(['video', 'audio'])
@@ -848,7 +848,7 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
     own = after(found ? `[${label(found.provider)}](${target(url)} "embed")` : '')
   }
   else if (b.type === 'tableOfContents' || b.type === 'breadcrumb') own = after('')
-  else if (b.type === 'button') own = ''
+  else if (b.type === 'button' || b.type === 'actionButton' || b.type === 'htmlEmbed') own = ''
   else if (b.type === 'synced') {
     const ref = `/pages/${String(b.props.page ?? '')}#${String(b.props.block ?? '')}`
     own = after(SYNCED_LINK.test(ref) ? `[${label(b.props.title) || 'synced'}](${ref} "synced")` : '')

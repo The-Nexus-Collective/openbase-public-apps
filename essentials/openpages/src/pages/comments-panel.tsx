@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import type { CommentsResult, RowResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
 import { useCommentMentions } from './comment-mentions'
+import { ThreadAi, threadText } from './comment-ai'
 
 type Comment = CommentsResult['comments'][number]
 export type Anchor = { block: string; quote: string; at: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null }
@@ -168,6 +169,18 @@ export function CommentsPanel(props: {
           draftKey={`reply:${head.id}`}
           onSend={({ value, attachments }) => void done(() => add.run({ page: props.page, text: value, thread: head.id, ...(attachments.length ? { files: attachments } : {}) }))}
         />
+        {props.active && props.commenting ? (
+          <ThreadAi
+            t={t}
+            page={props.page}
+            thread={threadText(quoted(head), [head, ...(replies.get(head.id) ?? [])].map((c) => ({ name: c.author ? people.name(c.author) : t.someone, text: c.text })))}
+            run={run}
+            onReply={async (text) => {
+              await add.run({ page: props.page, text, thread: head.id })
+              await refresh()
+            }}
+          />
+        ) : null}
       </Stack>
     )
   }

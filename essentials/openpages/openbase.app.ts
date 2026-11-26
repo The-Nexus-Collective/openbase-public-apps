@@ -19,12 +19,13 @@ export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edi
 export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
-export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed'] as const
+export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed', 'dashboard'] as const
 export const CHART_KINDS = ['column', 'bar', 'line', 'donut', 'number'] as const
 export const CHART_MEASURES = ['count', 'sum', 'average', 'median', 'min', 'max', 'range'] as const
 export const CHART_HEIGHTS = ['small', 'medium', 'large'] as const
 export const CHART_STEPS = ['day', 'week', 'month', 'year'] as const
 export const CHART_ORDERS = ['property', 'asc', 'desc'] as const
+export const CHART_PALETTES = ['auto', 'colorful', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
 export const FORM_AUDIENCES = ['database', 'workspace', 'anyone'] as const
 export const OPEN_IN = ['side', 'center', 'page'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
@@ -68,13 +69,17 @@ export type AiFill = { instruction: string; auto: boolean }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
 export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
-export const DEPENDENCY_SHIFTS = ['overlap', 'none'] as const
+export const DEPENDENCY_SHIFTS = ['overlap', 'none', 'keep'] as const
+export const SUB_ITEM_FILTERS = ['parents', 'both', 'subs'] as const
 export type SubItems = { on: boolean; property: string; display: (typeof SUB_ITEM_DISPLAYS)[number] }
-export type Dependencies = { on: boolean; property: string; shift: (typeof DEPENDENCY_SHIFTS)[number] }
+export type Dependencies = { on: boolean; property: string; shift: (typeof DEPENDENCY_SHIFTS)[number]; weekends?: boolean }
 export const PAGE_STRUCTURES = ['simple', 'tabbed'] as const
 export type PageSection = { id: string; name: string; properties: string[] }
 export type PageLayout = { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean; whenEmpty: string[]; icons: boolean; sections?: PageSection[]; details?: string[]; structure?: (typeof PAGE_STRUCTURES)[number]; tabs?: string[] }
-export type DatabaseSchema = { properties: DatabaseProperty[]; description?: string; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
+export const ROW_ACCESS_LEVELS = ['view', 'comment', 'edit', 'full'] as const
+export type RowAccessRule = { property: string; level: (typeof ROW_ACCESS_LEVELS)[number] }
+export type RuleGrants = Partial<Record<'viewers' | 'commenters' | 'contributors' | 'editors', string[]>>
+export type DatabaseSchema = { properties: DatabaseProperty[]; sources?: string[]; rowAccess?: RowAccessRule[]; description?: string; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
 export const FILTER_OPS = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group', 'notContains', 'startsWith', 'endsWith', 'hasNot', 'between', 'within'] as const
 export type FilterOp = (typeof FILTER_OPS)[number]
 export const FILTER_MATCHES = ['and', 'or'] as const
@@ -117,10 +122,11 @@ export type ViewDisplay = {
   groupOrder?: string[]
   defaultTemplate?: string | null
   icon?: string
+  subItemFilter?: (typeof SUB_ITEM_FILTERS)[number]
 }
 export const GROUP_DATES = ['relative', 'day', 'week', 'month', 'year'] as const
 export const GROUP_SORTS = ['manual', 'asc', 'desc'] as const
-export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me', 'add', 'remove'] as const
+export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me', 'add', 'remove', 'formula', 'copy'] as const
 export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
 export type Repeat = { every?: number; from?: string; until?: string }
 export type AutomationTrigger =
@@ -140,8 +146,11 @@ export type AutomationStep =
   | { kind: 'webhook'; url: string }
   | { kind: 'slack'; url: string; message: string }
   | MailStep
+  | { kind: 'variables'; variables: AutomationVariable[] }
+export type AutomationVariable = { name: string; formula: string }
 export type MailStep = { kind: 'mail'; to: string[]; property: string | null; subject: string; message: string }
-export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[] }
+export const TRIGGER_MATCHES = ['any', 'all'] as const
+export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[]; also?: AutomationTrigger[]; match?: (typeof TRIGGER_MATCHES)[number] }
 export const BUTTON_VARIABLE_KINDS = ['ask', 'today', 'me', 'title', 'property'] as const
 export type ButtonVariable = { name: string; kind: (typeof BUTTON_VARIABLE_KINDS)[number]; property?: string }
 export type ButtonStep =
@@ -156,7 +165,9 @@ export type ChartKind = (typeof CHART_KINDS)[number]
 export type ChartMeasure = (typeof CHART_MEASURES)[number]
 export type ChartStep = (typeof CHART_STEPS)[number]
 export type ChartOrder = (typeof CHART_ORDERS)[number]
-export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean; omitZero?: boolean; cumulative?: boolean; height?: (typeof CHART_HEIGHTS)[number]; grid?: boolean; smooth?: boolean; gradient?: boolean; xName?: string; yName?: string }
+export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean; omitZero?: boolean; cumulative?: boolean; height?: (typeof CHART_HEIGHTS)[number]; grid?: boolean; smooth?: boolean; gradient?: boolean; xName?: string; yName?: string; stackBy?: string | null; palette?: (typeof CHART_PALETTES)[number]; byValue?: boolean }
+export type DashboardTile = { id: string; view: string; name?: string; chart: ChartSpec; width: number; height: number }
+export type DashboardTiles = { list: DashboardTile[] }
 export type FormAudience = (typeof FORM_AUDIENCES)[number]
 export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string; display?: 'list' | 'dropdown'; long?: boolean; max?: number; when?: { property: string; value: string }; relation?: string | null }
 export type FormQuestions = { list: FormQuestion[] }
@@ -239,6 +250,7 @@ export const pages = defineCollection({
     noPublicLinks: f.boolean({ label: 'No public pages', description: 'On a shared space: its pages are not published to the web and get no share links.' }),
     noGuests: f.boolean({ label: 'No guests', description: 'On a shared space: its pages are not shared with guests.' }),
     noExport: f.boolean({ label: 'No export', description: 'On a shared space: its pages are not exported.' }),
+    ruleGrants: f.json<RuleGrants>({ label: 'Shared by database rules', description: 'On a row: the people its database\'s access rules added to who may view, comment on, edit or fully reach it, taken off again when they leave the property.' }),
   },
 })
 
@@ -690,6 +702,7 @@ export const views = defineCollection({
     limit: f.number({ integer: true, min: 10, max: 100, label: 'Load limit', description: 'How many rows a table, list or gallery shows before "Load more": 10, 25, 50 or 100; every row when not set.' }),
     openIn: f.enum(OPEN_IN, { label: 'Open pages in', description: 'How a row opens from the view: beside it (side, when not set), in the middle (center) or as a full page.' }),
     description: f.string({ maxLength: 500, label: 'Description', description: 'A line about the view, shown under the view tabs.' }),
+    tiles: f.json<DashboardTiles>({ label: 'Dashboard tiles', description: 'On a dashboard view: its charts and numbers in order, each drawn from another view of the database, with its width in columns of four and its height in rows.' }),
     holder: f.string({ maxLength: 200, label: 'Linked view in', description: 'On a view of a linked view block: the page and block it belongs to, as <page>:<block>; empty on the views of the database itself.' }),
   },
 })

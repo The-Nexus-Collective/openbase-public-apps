@@ -51,6 +51,6 @@ describe('copying a page with the pages inside it', () => {
     const tree: Record<string, unknown[]> = { big: children('big', 30), 'big-0': children('big-0', 20) }
     const ctx = { db: { collection: () => ({ list: async ({ where }: { where: { parent: string } }) => tree[where.parent] ?? [] }) } }
     const big = { id: 'big', kind: 'page', status: 'active', parent: 'place' }
-    await expect(duplicatePage(ctx as never, big as never, { title: 'Recipes (copy)', children: true })).rejects.toMatchObject({ status: 409, issues: ['too_many_pages'] })
+    await expect(duplicatePage(ctx as never, big as never, { title: 'Recipes (copy)', children: true, database: async () => null })).rejects.toMatchObject({ status: 409, issues: ['too_many_pages'] })
   })
 })

@@ -1,6 +1,6 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
-import { confluenceTitle, csvOf, docxMarkdown, enexNotes, htmlToMarkdown, NOTES_FILE, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
+import { confluenceParent, confluenceTitle, csvOf, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, NOTES_FILE, odsSheets, opmlMarkdown, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
@@ -39,7 +39,7 @@ function headingOf(md: string): string | null {
   return first?.startsWith('# ') ? titleText(first.slice(2)) : null
 }
 
-export async function planArchive(texts: Map<string, string>, limits: Limits = ARCHIVE_LIMITS): Promise<Plan> {
+export async function planArchive(texts: Map<string, string>, limits: Limits = ARCHIVE_LIMITS, parents: Map<string, string> = new Map()): Promise<Plan> {
   const items: Planned[] = []
   const byKey = new Map<string, Planned>()
   const used = new Set<string>()
@@ -97,6 +97,18 @@ export async function planArchive(texts: Map<string, string>, limits: Limits = A
     const own = owners.get(item.dir)
     if (own && own.key !== item.key && own.kind !== 'database') item.parent = own.key
   }
+  for (const item of items) {
+    const above = item.kind === 'page' && item.md ? parents.get(item.md) : undefined
+    const own = above ? owners.get(stem(above)) : undefined
+    if (!own || own.kind !== 'page' || own.key === item.key) continue
+    let up: Planned | undefined = byKey.get(own.key)
+    const seen = new Set<string>()
+    while (up && up.key !== item.key && !seen.has(up.key)) {
+      seen.add(up.key)
+      up = up.parent ? byKey.get(up.parent) : undefined
+    }
+    if (!up) item.parent = own.key
+  }
   const depths = new Map<string, number>()
   const depth = (item: Planned, seen = new Set<string>()): number => {
     const known = depths.get(item.key)
@@ -144,6 +156,14 @@ export function markdownOfFile(path: string, bytes: Uint8Array, budget: Budget, 
     const { title, markdown } = htmlToMarkdown(textOf(bytes))
     return headed(title ? confluenceTitle(title) : null, markdown)
   }
+  if (/\.opml$/i.test(path)) {
+    const { title, markdown } = opmlMarkdown(textOf(bytes))
+    return headed(title ? titleText(title) : null, markdown)
+  }
+  if (/\.epub$/i.test(path)) {
+    const { title, markdown } = epubMarkdown(bytes, budget)
+    return headed(title ? titleText(title) : null, markdown)
+  }
   if (/\.docx$/i.test(path)) return docxMarkdown(bytes, budget)
   if (NOTES_FILE.test(path)) {
     const found = enexNotes(textOf(bytes), (note ?? 0) + 1)[note ?? 0]
@@ -155,8 +175,8 @@ export function markdownOfFile(path: string, bytes: Uint8Array, budget: Budget, 
 export function textsOfFile(path: string, bytes: Uint8Array, budget: Budget): [string, string][] {
   if (/\.csv$/i.test(path)) return [[path, textOf(bytes)]]
   if (/\.tsv$/i.test(path)) return [[path.replace(/\.tsv$/i, '.csv'), tsvToCsv(textOf(bytes))]]
-  if (/\.xlsx$/i.test(path)) {
-    const sheets = xlsxSheets(bytes, budget)
+  if (/\.(xlsx|ods)$/i.test(path)) {
+    const sheets = /\.ods$/i.test(path) ? odsSheets(bytes, budget) : xlsxSheets(bytes, budget)
     return sheets.map((sheet) => [sheets.length === 1 ? `${stem(path)}.csv` : `${stem(path)}/${sheet.name.replace(/[\/\\:]/g, ' ')}.csv`, csvOf(sheet.rows)])
   }
   if (NOTES_FILE.test(path)) {
@@ -192,12 +212,17 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
     }
   }
   const texts = new Map<string, string>()
+  const parents = new Map<string, string>()
   for (const entry of open.entries.values()) {
     const keep = isText(entry.path)
     const bytes = inflate(open.bytes, entry, budget, ARCHIVE_LIMITS, keep)
-    if (keep) for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
+    if (!keep) continue
+    for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
+    const above = /\.html?$/i.test(entry.path) ? confluenceParent(textOf(bytes)) : null
+    const target = above ? resolve(entry.path, above) : null
+    if (target && target !== entry.path) parents.set(entry.path, target)
   }
-  const plan = await planArchive(texts)
+  const plan = await planArchive(texts, ARCHIVE_LIMITS, parents)
   const json = JSON.stringify(plan)
   if (json.length > PLAN_BYTES) throw new BadArchive('archive_too_large', 'The archive holds more than can be brought in at once')
   const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, json)

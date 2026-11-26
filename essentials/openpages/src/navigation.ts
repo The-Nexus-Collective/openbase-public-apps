@@ -7,6 +7,7 @@ import { errorText } from './shared'
 
 type Node = TreeResult['nodes'][number]
 type SidebarView = SidebarViewsResult['views'][number]
+type TreeView = TreeResult['views'][number]
 type Run = (input: Record<string, unknown>) => Promise<unknown>
 type Request = 'move' | 'rename'
 
@@ -14,6 +15,7 @@ const SHOWN = 450
 const CHILDREN = 200
 const PATH = /^\/pages\/([^/]+)$/
 const VIEW = 'view:'
+const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox' }
 
 const nav: {
   t: Strings | null
@@ -22,7 +24,7 @@ const nav: {
   own: string | null
   favorites: Set<string>
   web: Set<string>
-  calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase' | 'turnIntoSpace', Run> | null
+  calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'duplicateDatabase' | 'createDatabase' | 'turnIntoSpace', Run> | null
   request: { id: string; kind: Request; listener: ((id: string) => void) | null }
   layout: NavigationLayout | null
   views: Map<string, SidebarView>
@@ -68,7 +70,7 @@ function menuFor(n: Node, t: Strings): MenuEntry[] {
     nav.favorites.has(n.id) ? { id: 'unfavorite', label: t.unfavorite, icon: 'star' } : { id: 'favorite', label: t.favorite, icon: 'star' },
     ...(n.kind !== 'space'
       ? [
-          ...(n.kind === 'page' ? [{ id: 'duplicate', label: t.duplicate, icon: 'copy' }] : []),
+          { id: 'duplicate', label: t.duplicate, icon: 'copy' },
           { id: 'rename', label: t.rename, icon: 'edit' },
           { id: 'move', label: t.moveTo, icon: 'arrow-right' },
           { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${n.id}`, title: n.title } },
@@ -87,7 +89,7 @@ export function useNavigation(): AppNavigation | null {
   const member = me !== null && me.role !== 'visitor'
   const layout = useNavigationLayout()
   const viewIds = layout.added.filter((a) => a.id.startsWith(VIEW)).map((a) => a.id.slice(VIEW.length))
-  const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages'] }).data
+  const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages', 'views'] }).data
   const favorites = useReadAction<PagesResult>(app, 'favorites', member ? {} : null, { collections: ['favorites', 'pages'] }).data?.pages ?? []
   const views = useReadAction<SidebarViewsResult>(app, 'sidebarViews', member && viewIds.length ? { views: viewIds } : null, { collections: ['pages', 'cells', 'views'] }).data?.views ?? []
   const createPage = useAction(app, 'createPage')
@@ -96,13 +98,14 @@ export function useNavigation(): AppNavigation | null {
   const favorite = useAction(app, 'favorite')
   const archivePage = useAction(app, 'archivePage')
   const duplicatePage = useAction(app, 'duplicatePage')
+  const duplicateDatabase = useAction(app, 'duplicateDatabase')
   const createDatabase = useAction(app, 'createDatabase')
   const turnIntoSpace = useAction(app, 'turnIntoSpace')
   nav.t = t
   nav.layout = layout
   nav.views = new Map(views.map((v) => [VIEW + v.id, v]))
   nav.navigate = useNavigate()
-  nav.calls = { createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run, turnIntoSpace: turnIntoSpace.run }
+  nav.calls = { createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, duplicateDatabase: duplicateDatabase.run, createDatabase: createDatabase.run, turnIntoSpace: turnIntoSpace.run }
   if (!member || !tree) return null
 
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
@@ -110,6 +113,8 @@ export function useNavigation(): AppNavigation | null {
   nav.favorites = new Set(favorites.map((p) => p.id))
   nav.web = new Set(tree.web ?? [])
   const inside = new Map<string, Node[]>()
+  const viewsIn = new Map<string, TreeView[]>()
+  for (const v of tree.views ?? []) viewsIn.set(v.database, [...(viewsIn.get(v.database) ?? []), v])
   const top: Node[] = []
   for (const n of tree.nodes) {
     if (n.parent && nav.nodes.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
@@ -118,7 +123,10 @@ export function useNavigation(): AppNavigation | null {
   let left = SHOWN
   const item = (n: Node, open = false): NavItem | null => {
     if (left-- <= 0) return null
-    const children = (inside.get(n.id) ?? []).slice(0, CHILDREN).map((c) => item(c)).filter((c): c is NavItem => c !== null)
+    const children = [
+      ...(viewsIn.get(n.id) ?? []).map((v) => ({ title: v.name, path: `/pages/${n.id}/${v.id}`, icon: VIEW_ICONS[v.type] ?? 'sheet' })),
+      ...(inside.get(n.id) ?? []).slice(0, CHILDREN).map((c) => item(c)).filter((c): c is NavItem => c !== null),
+    ]
     return {
       title: n.id === tree.own ? t.privateSpace : label(n),
       path: `/pages/${n.id}`,
@@ -226,7 +234,10 @@ export function onNavigation(e: NavigationEvent): void {
     })
     if (e.entry === 'favorite' || e.entry === 'unfavorite') void attempt(() => calls.favorite({ page: id, on: e.entry === 'favorite' }))
     if (e.entry === 'delete') void attempt(() => calls.archivePage({ id }), t.deleted)
-    if (e.entry === 'duplicate' && n) void attempt(() => calls.duplicatePage({ id, title: fill(t.copyOf, { title: n.title }).slice(0, 300) }), t.duplicated)
+    if (e.entry === 'duplicate' && n) {
+      const title = fill(t.copyOf, { title: n.title }).slice(0, 300)
+      void attempt(() => (n.kind === 'database' ? calls.duplicateDatabase({ id, title }) : calls.duplicatePage({ id, title, children: true })), t.duplicated)
+    }
     if (e.entry === 'move' || e.entry === 'rename') ask(id, e.entry)
     if (e.entry === 'turnIntoSpace' && n)
       void notify({ message: fill(t.turnIntoSpaceConfirm, { title: n.title }), action: t.turnIntoSpace }).then((answer) =>

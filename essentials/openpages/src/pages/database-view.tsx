@@ -25,6 +25,8 @@ import {
   Properties,
   Property,
   Select,
+  Sortable,
+  SortableItem,
   Stack,
   Switch,
   Tabs,
@@ -59,6 +61,9 @@ import { CLOUD_LABELS, cloudIcon, type CloudConnector } from '../../shared/cloud
 import { toggleViewInSidebar, viewInSidebar } from '../navigation'
 import { AutomationsPanel, mailFailureText } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
+import { DashboardLayout } from './dashboard'
+import { DataSourcesDialog } from './data-sources'
+import { RowAccessDialog } from './row-access'
 import { calculationOf, displayChoice, displayMenu, formatCalc, GROUPABLE, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
@@ -151,8 +156,8 @@ function stampText(v: unknown): string | null {
   return new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
-const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox' }
-type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart' | 'form' | 'feed'
+export const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox', dashboard: 'chart' }
+type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart' | 'form' | 'feed' | 'dashboard'
 const ROW_DRAG = 'openpages-row'
 const OPEN_LABEL = (t: Strings, mode: 'side' | 'center' | 'page') => (mode === 'side' ? t.openInSide : mode === 'center' ? t.openInCenter : t.openInPage)
 const VIEW_LABEL = (t: Strings, type: ViewKind) => t[`view${type[0]!.toUpperCase()}${type.slice(1)}` as keyof Strings] as string
@@ -755,7 +760,7 @@ function localDay(): string {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 }
 
-export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }: { database: string; holder?: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
+export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, sourcesOf }: { database: string; holder?: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void; sourcesOf?: string }) {
   const t = useStrings()
   const { locale } = useShellContext()
   const navigate = useNavigate()
@@ -815,6 +820,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const saveAutomation = useAction(app, 'saveAutomation')
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
   const [automating, setAutomating] = useState(false)
+  const [sourcing, setSourcing] = useState(false)
+  const [ruling, setRuling] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [sorting, setSorting] = useState(false)
   const [coloring, setColoring] = useState(false)
@@ -928,18 +935,26 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const linksMenu: MenuEntry[] = [
     { id: 'sub-items', label: t.subItems, icon: 'layers', checked: !!data.subItems },
     ...(data.subItems
-      ? [{ type: 'group' as const, label: t.subItemsShow, items: [{ id: 'display:nested', label: t.subItemsNested, checked: data.subItems.display === 'nested' }, { id: 'display:flat', label: t.subItemsFlat, checked: data.subItems.display === 'flat' }] }]
+      ? [
+          { type: 'group' as const, label: t.subItemsShow, items: [{ id: 'display:nested', label: t.subItemsNested, checked: data.subItems.display === 'nested' }, { id: 'display:flat', label: t.subItemsFlat, checked: data.subItems.display === 'flat' }] },
+          ...(view.id && writable ? [{ type: 'group' as const, label: t.subItemsInclude, items: (['parents', 'both', 'subs'] as const).map((f) => ({ id: `include:${f}`, label: { parents: t.subItemsParents, both: t.subItemsBoth, subs: t.subItemsSubs }[f], checked: (view.display?.subItemFilter ?? 'both') === f })) }] : []),
+        ]
       : []),
     { type: 'separator' as const },
     { id: 'dependencies', label: t.dependencies, icon: 'link', checked: !!data.dependencies },
     ...(data.dependencies
-      ? [{ type: 'group' as const, label: t.dependencyShift, items: [{ id: 'shift:overlap', label: t.shiftOverlap, checked: data.dependencies.shift === 'overlap' }, { id: 'shift:none', label: t.shiftNone, checked: data.dependencies.shift === 'none' }] }]
+      ? [
+          { type: 'group' as const, label: t.dependencyShift, items: [{ id: 'shift:overlap', label: t.shiftOverlap, checked: data.dependencies.shift === 'overlap' }, { id: 'shift:keep', label: t.shiftKeep, checked: data.dependencies.shift === 'keep' }, { id: 'shift:none', label: t.shiftNone, checked: data.dependencies.shift === 'none' }] },
+          { id: 'weekends', label: t.avoidWeekends, checked: data.dependencies.weekends === true },
+        ]
       : []),
     { type: 'separator' as const },
     { id: 'page-layout', label: t.customizePageLayout, icon: 'layout' },
     { id: 'describe-database', label: data.database.description ? t.editDatabaseDescription : t.addDatabaseDescription, icon: 'edit' },
     { id: 'duplicate-database', label: t.duplicateDatabase, icon: 'copy' },
     { id: 'merge-csv', label: t.mergeCsv, icon: 'upload' },
+    ...(sourcesOf ? [{ id: 'data-sources', label: t.dataSources, icon: 'layers' }] : []),
+    { id: 'row-access', label: t.rowAccess, icon: 'lock' },
   ]
   const mergeFromCsv = async () => {
     const [file] = (await openFileDialog({ title: t.importCsvPick, accept: ['.csv'] })) ?? []
@@ -953,12 +968,16 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const onLinksMenu = (id: string) => {
     if (id === 'duplicate-database') setCopyingDatabase(true)
     if (id === 'merge-csv') void mergeFromCsv()
+    if (id === 'data-sources') setSourcing(true)
+    if (id === 'row-access') setRuling(true)
     if (id === 'page-layout') setLaying(true)
     if (id === 'describe-database') setWording({ kind: 'database', value: data.database.description ?? '' })
     if (id === 'sub-items') void act(() => setSubItems.run({ database, on: !data.subItems, name: t.parentItem }))
     if (id.startsWith('display:')) void act(() => setSubItems.run({ database, on: true, display: id.slice('display:'.length) }))
     if (id === 'dependencies') void act(() => setDependencies.run({ database, on: !data.dependencies, name: t.blockedBy }))
     if (id.startsWith('shift:')) void act(() => setDependencies.run({ database, on: true, shift: id.slice('shift:'.length) }))
+    if (id === 'weekends') void act(() => setDependencies.run({ database, on: true, weekends: data.dependencies?.weekends !== true }))
+    if (id.startsWith('include:')) setDisplay({ subItemFilter: id.slice('include:'.length) as 'parents' | 'both' | 'subs' })
   }
   const blockedBy = data.dependencies?.property ?? null
   const links = blockedBy ? rows.flatMap((r) => linkIds((r.values as Values)[blockedBy]).map((from) => ({ from, to: r.id }))) : undefined
@@ -1119,6 +1138,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     { id: 'new-chart', label: t.newChartView, icon: 'chart' },
     { id: 'new-form', label: t.newFormView, icon: 'edit' },
     { id: 'new-feed', label: t.newFeedView, icon: 'inbox' },
+    { id: 'new-dashboard', label: t.newDashboardView, icon: 'chart' },
     ...(view.id
       ? [
           { type: 'separator' as const },
@@ -1184,6 +1204,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     if (id === 'new-chart') setNaming({ type: 'chart', name: t.viewChart })
     if (id === 'new-form') setNaming({ type: 'form', name: t.viewForm })
     if (id === 'new-feed') setNaming({ type: 'feed', name: t.viewFeed })
+    if (id === 'new-dashboard') setNaming({ type: 'dashboard', name: t.viewDashboard })
     if (id === 'delete-view') void act(() => deleteView.run({ view: view.id }).then(() => setViewId(null)))
     if (id.startsWith('open-in:')) changeView({ openIn: id.slice('open-in:'.length) })
     if (id.startsWith('limit:')) changeView({ limit: Number(id.slice('limit:'.length)) })
@@ -1468,6 +1489,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         </Button>
       </Stack>
       <AutomationsPanel database={database} properties={properties} open={automating} onClose={() => setAutomating(false)} run={run} />
+      {sourcesOf ? <DataSourcesDialog database={sourcesOf} open={sourcing} onClose={() => setSourcing(false)} run={act} /> : null}
+      {ruling ? <RowAccessDialog database={database} properties={properties} rules={data.rowAccess ?? []} onClose={() => setRuling(false)} run={act} /> : null}
 
       {view.type === 'form' ? null : (
         <>
@@ -1546,8 +1569,10 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
 
       {view.type === 'chart' ? (
         <ChartLayout data={data} t={t} hex={COLOR_HEX} writable={writable} change={changeView} onOpenRow={openRow} />
+      ) : view.type === 'dashboard' ? (
+        <DashboardLayout data={data} t={t} hex={COLOR_HEX} writable={writable} act={act} onOpenRow={openRow} />
       ) : view.type === 'feed' ? (
-        <FeedLayout data={data} t={t} size={posts} onMore={() => setPosts((n) => Math.min(300, n + 30))} onOpen={setPeek} tags={(r) => cardProps.filter((p) => p.type !== 'person' && p.type !== 'createdBy' && p.type !== 'editedBy').flatMap((p) => {
+        <FeedLayout data={data} t={t} size={posts} act={act} onMore={() => setPosts((n) => Math.min(300, n + 30))} onOpen={setPeek} tags={(r) => cardProps.filter((p) => p.type !== 'person' && p.type !== 'createdBy' && p.type !== 'editedBy').flatMap((p) => {
           const text = shownText(p, (r.values as Values)[p.id], t, linked, locale)
           return Array.isArray(text) ? text : text ? [text] : []
         })} />
@@ -1952,16 +1977,20 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
       >
         <Form onSubmit={() => void saveOptions()}>
           <Stack gap="sm">
-            {(editing?.options ?? []).map((o, i) => (
-              <Stack key={o.id} direction="horizontal" gap="xs" align="end">
-                <Stack grow>
-                  <TextField label={i === 0 ? t.optionName : undefined} value={o.label} onChange={(label) => setOption(i, { label })} />
-                </Stack>
-                <Select label={i === 0 ? t.optionColor : undefined} value={o.color ?? 'gray'} options={colorOptions} onChange={(color) => setOption(i, { color })} />
-                {o.group ? <Select label={i === 0 ? t.optionGroup : undefined} value={o.group} options={groupOptions} onChange={(group) => setOption(i, { group: group as StatusGroup })} /> : null}
-                <Button variant="ghost" icon="trash" label={fill(t.removeOption, { name: o.label })} onPress={() => editing && setEditing({ ...editing, options: editing.options.filter((_, j) => j !== i) })} />
-              </Stack>
-            ))}
+            <Sortable label={t.reorderOptions} onReorder={({ order }) => editing && setEditing({ ...editing, options: order.map((id) => editing.options.find((o) => o.id === id)).filter((o): o is SelectChoice => !!o) })}>
+              {(editing?.options ?? []).map((o, i) => (
+                <SortableItem key={o.id} id={o.id}>
+                  <Stack direction="horizontal" gap="xs" align="end">
+                    <Stack grow>
+                      <TextField label={i === 0 ? t.optionName : undefined} value={o.label} onChange={(label) => setOption(i, { label })} />
+                    </Stack>
+                    <Select label={i === 0 ? t.optionColor : undefined} value={o.color ?? 'gray'} options={colorOptions} onChange={(color) => setOption(i, { color })} />
+                    {o.group ? <Select label={i === 0 ? t.optionGroup : undefined} value={o.group} options={groupOptions} onChange={(group) => setOption(i, { group: group as StatusGroup })} /> : null}
+                    <Button variant="ghost" icon="trash" label={fill(t.removeOption, { name: o.label })} onPress={() => editing && setEditing({ ...editing, options: editing.options.filter((_, j) => j !== i) })} />
+                  </Stack>
+                </SortableItem>
+              ))}
+            </Sortable>
             <Stack direction="horizontal" gap="xs" align="end">
               <Stack grow>
                 <TextField label={t.addOption} value={editing?.added ?? ''} onChange={(added) => editing && setEditing({ ...editing, added })} />

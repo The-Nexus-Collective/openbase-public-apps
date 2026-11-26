@@ -1,6 +1,6 @@
 import { dateMention } from './dates'
 import { cleanLabel, fromMarkdown, toMarkdown } from './markdown'
-import type { Block, Envelope, Inline, Props, Provenance, StyledText, Styles, TableCell, TableContent } from './types'
+import type { Block, Edited, Envelope, Inline, Props, Provenance, StyledText, Styles, TableCell, TableContent } from './types'
 
 const MAX_BLOCKS = 20_000
 const MAX_DEPTH = 40
@@ -136,7 +136,12 @@ function read(text: string): Envelope | null {
     const kept = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string' && UUID.test(x)) : []
     if (seen.has(id) && kept.length) provenance[id] = [...new Set(kept.map((x) => x.toLowerCase()))]
   }
-  return { v: 1, blocks, provenance }
+  const edited: Edited = {}
+  for (const [id, edit] of Object.entries(isRecord(raw.edited) ? raw.edited : {})) {
+    if (!seen.has(id) || !isRecord(edit) || typeof edit.by !== 'string' || !PERSON.test(edit.by) || typeof edit.at !== 'string' || edit.at.length > 30 || !Number.isFinite(Date.parse(edit.at))) continue
+    edited[id] = { by: edit.by.toLowerCase(), at: edit.at }
+  }
+  return { v: 1, blocks, provenance, ...(Object.keys(edited).length ? { edited } : {}) }
 }
 
 function written(blocks: Block[], depth: number): number {
@@ -345,5 +350,7 @@ export function carryOver(old: Envelope | null, next: Envelope): Envelope {
     const columns = block.children.filter((column) => column.children.length)
     return columns.length > 1 ? [{ ...block, children: columns }] : columns.flatMap((column) => column.children)
   })
-  return { v: 1, blocks: settled, provenance }
+  const kept = new Set(settled.flatMap((b) => [b.id, ...below(b)]))
+  const edited = Object.fromEntries(Object.entries(old.edited ?? {}).filter(([id]) => kept.has(id)))
+  return { v: 1, blocks: settled, provenance, ...(Object.keys(edited).length ? { edited } : {}) }
 }

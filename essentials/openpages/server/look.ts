@@ -126,7 +126,7 @@ async function subtree(ctx: Ctx, root: string): Promise<Below[]> {
       count += children.length
       if (count > DUPLICATE_MAX) throw refused('too_many_pages', `More than ${DUPLICATE_MAX} pages would be copied; copy parts of it`)
       out.push({ from, children })
-      next.push(...children.map((c) => c.page.id))
+      next.push(...children.filter((c) => c.page.kind !== 'database').map((c) => c.page.id))
     }
     level = next
   }
@@ -148,25 +148,31 @@ async function placeOf(ctx: Ctx, page: PageState): Promise<string> {
   throw refused('no_place', 'This page sits in no space; move it into one first')
 }
 
-export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: string; children: boolean }): Promise<PageState> {
+export type CopyDatabase = (database: PageState, into: { parent: string; position: number | null }) => Promise<unknown>
+
+export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: string; children: boolean; database: CopyDatabase }): Promise<PageState> {
   if (page.kind === 'space') throw refused('space_stays', 'A space is not copied; copy the pages inside it')
-  if (page.kind === 'database' || page.kind === 'row') throw refused('database_not_copied', 'Databases and their rows are not copied yet')
+  if (page.kind === 'database' || page.kind === 'row') throw refused('database_not_copied', 'A database is copied with Duplicate database, a row with Duplicate rows')
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not copied')
   const under = await placeOf(ctx, page)
   const below = input.children ? await subtree(ctx, page.id) : []
-  if (below.some((b) => b.children.some((c) => c.page.kind === 'database' || c.page.kind === 'row'))) throw refused('database_not_copied', 'Databases and their rows are not copied yet; copy the page without the pages inside it')
   const siblings = await siblingsIn(ctx, under)
   const next = siblings[siblings.findIndex((r) => r.id === page.id) + 1]
   const position = await placeBefore(ctx, siblings, next?.id ?? null)
-  return copyTree(ctx, page, below, { under, position, title: input.title })
+  return copyTree(ctx, page, below, { under, position, title: input.title, database: input.database })
 }
 
-async function copyTree(ctx: Ctx, page: PageState, below: Below[], at: { under: string; position: number | null; title: string; filled?: Filled; titled?: (title: string) => string }): Promise<PageState> {
+async function copyTree(ctx: Ctx, page: PageState, below: Below[], at: { under: string; position: number | null; title: string; filled?: Filled; titled?: (title: string) => string; database?: CopyDatabase }): Promise<PageState> {
   const copy = await copyOne(ctx, { from: page, under: at.under, position: at.position }, at.title, at.filled)
   const copies = new Map([[page.id, copy.id]])
   try {
     for (const { from, children } of below) {
-      for (const { page: child, position } of children) copies.set(child.id, (await copyOne(ctx, { from: child, under: copies.get(from)!, position }, at.titled ? at.titled(child.title) : child.title, at.filled)).id)
+      const under = copies.get(from)
+      if (!under) continue
+      for (const { page: child, position } of children) {
+        if (child.kind === 'database' && at.database) await at.database(child, { parent: under, position })
+        else if (child.kind !== 'database' && child.kind !== 'row') copies.set(child.id, (await copyOne(ctx, { from: child, under, position }, at.titled ? at.titled(child.title) : child.title, at.filled)).id)
+      }
     }
   } catch (err) {
     const left = await pageById(ctx, copy.id)

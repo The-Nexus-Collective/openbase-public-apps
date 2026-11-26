@@ -249,7 +249,7 @@ export async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revisi
   return { page: updated, revision: page.version }
 }
 
-export async function companySpace(ctx: Ctx): Promise<PageState | null> {
+export async function companySpace(ctx: Ctx, made: () => void = () => {}): Promise<PageState | null> {
   const col = ctx.db.collection('pages')
   const find = async () => {
     const [r] = await col.list({ where: { defaultSpace: true }, limit: 1 })
@@ -261,6 +261,7 @@ export async function companySpace(ctx: Ctx): Promise<PageState | null> {
     try {
       const created = pageState(await col.insert({ ...blankPage('Company', slug), kind: 'space', position: 0, defaultSpace: true, membersEdit: true, adminManaged: true }))
       await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'system', actor: null, changeSummary: 'Created the space of the workspace' })
+      made()
       return created
     } catch (err) {
       if (!isConflict(err)) throw err

@@ -10,8 +10,8 @@ const BLOCKS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'm
 const SKIPPED = new Set(['script', 'style', 'head', 'noscript', 'template', 'iframe', 'object', 'svg', 'math', 'select', 'textarea', 'button'])
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', euro: '€', middot: '·', bull: '•' }
 
-export const PAGE_FILE = /\.(md|txt|html?|docx)$/i
-export const TABLE_FILE = /\.(csv|tsv|xlsx)$/i
+export const PAGE_FILE = /\.(md|txt|html?|docx|opml|epub)$/i
+export const TABLE_FILE = /\.(csv|tsv|xlsx|ods)$/i
 export const NOTES_FILE = /\.enex$/i
 
 export function decodeEntities(text: string): string {
@@ -321,4 +321,117 @@ export function docxMarkdown(bytes: Uint8Array, budget: Budget, limits: Limits =
     lines.push(level ? `${'#'.repeat(Number(level))} ${text}` : listed ? `- ${text}` : text, '')
   }
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+const BOOK_CHARS = 2_000_000
+const OUTLINE_LINES = 5_000
+
+const repeated = (attrs: string, name: string, max: number) => Math.max(1, Math.min(max, Number(attrOf(attrs, name) ?? '1') || 1))
+
+export function odsSheets(bytes: Uint8Array, budget: Budget, limits: Limits = ARCHIVE_LIMITS): Sheet[] {
+  const xml = zipText(bytes, 'content.xml', budget, limits)
+  if (!xml) throw new BadArchive('unreadable_workbook', 'The workbook cannot be read')
+  const sheets: Sheet[] = []
+  for (const t of [...xml.matchAll(/<table:table(\s[^>]*)?>([\s\S]*?)<\/table:table>/g)].slice(0, SHEETS_MAX)) {
+    const name = (attrOf(t[1] ?? '', 'table:name') ?? '').trim() || `Sheet ${sheets.length + 1}`
+    const rows: string[][] = []
+    let gap = 0
+    for (const r of t[2]!.matchAll(/<table:table-row(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/table:table-row>)/g)) {
+      const row: string[] = []
+      for (const c of (r[2] ?? '').matchAll(/<table:(?:covered-)?table-cell(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/table:(?:covered-)?table-cell>)/g)) {
+        const attrs = c[1] ?? ''
+        const text = decodeEntities(
+          [...(c[2] ?? '').matchAll(/<text:p\b[^>]*>([\s\S]*?)<\/text:p>/g)]
+            .map((p) => p[1]!.replace(/<text:(?:s|tab|line-break)\b[^>]*\/>/g, ' ').replace(/<[^>]*>/g, ''))
+            .join(' '),
+        )
+        const value = attrOf(attrs, 'office:value-type') === 'boolean' ? (attrOf(attrs, 'office:boolean-value') === 'true' ? 'Yes' : 'No') : text
+        const times = repeated(attrs, 'table:number-columns-repeated', limits.columns)
+        for (let i = 0; i < times && row.length < limits.columns; i++) row.push(value.slice(0, limits.cellChars))
+      }
+      while (row.length && !row.at(-1)!.trim()) row.pop()
+      const times = repeated(r[1] ?? '', 'table:number-rows-repeated', limits.pages + 2)
+      if (!row.length) {
+        gap = Math.min(gap + times, limits.pages + 2)
+        continue
+      }
+      if (rows.length + (rows.length ? gap : 0) + times > limits.pages + 1) throw new BadArchive('too_many_pages', `A sheet in the workbook has more than ${limits.pages} rows`)
+      gap = 0
+      for (let i = 0; i < times; i++) rows.push([...row])
+    }
+    if (rows.length) sheets.push({ name, rows })
+  }
+  return sheets
+}
+
+const inlineHtml = (text: string) => (/<[a-z/]/i.test(text) ? htmlToMarkdown(text).markdown.replace(/\s*\n+\s*/g, ' ') : text).replace(/\s+/g, ' ').trim()
+
+export function opmlMarkdown(xml: string): { title: string | null; markdown: string } {
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(xml)?.[1] ?? ''
+  const title = decodeEntities(/<title>([\s\S]*?)<\/title>/i.exec(head)?.[1] ?? '').replace(/\s+/g, ' ').trim() || null
+  const body = xml.slice(Math.max(0, xml.search(/<body\b/i)))
+  const lines: string[] = []
+  let depth = 0
+  for (const m of body.matchAll(/<(\/?)outline\b([^>]*?)(\/?)>/gi)) {
+    if (m[1]) {
+      depth = Math.max(0, depth - 1)
+      continue
+    }
+    if (!m[3]) depth++
+    if (lines.length >= OUTLINE_LINES) continue
+    const attrs = m[2] ?? ''
+    const text = inlineHtml(attrOf(attrs, 'text') ?? attrOf(attrs, 'title') ?? '')
+    const note = inlineHtml(attrOf(attrs, '_note') ?? '')
+    const indent = '  '.repeat(Math.min(depth - (m[3] ? 0 : 1), LIST_DEPTH))
+    const done = attrOf(attrs, '_complete') === 'true' ? '[x] ' : ''
+    if (text || note) lines.push(`${indent}- ${done}${text || note}`)
+    if (text && note) lines.push(`${indent}  - *${note}*`)
+  }
+  return { title, markdown: lines.join('\n') }
+}
+
+export function epubMarkdown(bytes: Uint8Array, budget: Budget, limits: Limits = ARCHIVE_LIMITS): { title: string | null; markdown: string } {
+  const listed = new Map(entriesOf(bytes, limits).entries.map((e) => [e.path, e]))
+  const read = (path: string) => {
+    const entry = listed.get(path)
+    return entry ? textOf(inflate(bytes, entry, budget, limits)) : null
+  }
+  const root = /<rootfile\b([^>]*)>/i.exec(read('META-INF/container.xml') ?? '')
+  const opfPath = root ? (attrOf(root[1]!, 'full-path') ?? '') : ''
+  const opf = opfPath ? read(opfPath) : null
+  if (!opf) throw new BadArchive('unreadable_book', 'The book cannot be read')
+  const title = decodeEntities(/<dc:title\b[^>]*>([\s\S]*?)<\/dc:title>/i.exec(opf)?.[1] ?? '').replace(/\s+/g, ' ').trim() || null
+  const base = opfPath.split('/').slice(0, -1)
+  const manifest = new Map([...opf.matchAll(/<item\b([^>]*)\/?>/gi)].map((m) => [attrOf(m[1]!, 'id') ?? '', attrOf(m[1]!, 'href') ?? '']))
+  const chapters: string[] = []
+  let size = 0
+  for (const m of [...opf.matchAll(/<itemref\b([^>]*)\/?>/gi)].slice(0, limits.pages)) {
+    const href = manifest.get(attrOf(m[1]!, 'idref') ?? '')
+    if (!href) continue
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(href.split('#')[0]!)
+    } catch {
+      continue
+    }
+    const parts = [...base]
+    for (const seg of decoded.split('/')) {
+      if (seg === '..') parts.pop()
+      else if (seg && seg !== '.') parts.push(seg)
+    }
+    const html = read(parts.join('/'))
+    const markdown = html === null ? '' : htmlToMarkdown(html).markdown
+    if (!markdown) continue
+    size += markdown.length
+    if (size > BOOK_CHARS) break
+    chapters.push(markdown)
+  }
+  return { title, markdown: chapters.join('\n\n') }
+}
+
+export function confluenceParent(html: string): string | null {
+  const crumbs = /<(ol|div)\b[^>]*\bid\s*=\s*["']breadcrumbs["'][^>]*>([\s\S]*?)<\/\1>/i.exec(html)?.[2]
+  if (!crumbs) return null
+  const hrefs = [...crumbs.matchAll(/<a\b([^>]*)>/gi)].map((m) => attrOf(m[1]!, 'href') ?? '').filter((h) => /\.html?$/i.test(h.split('#')[0]!))
+  return hrefs.at(-1) ?? null
 }

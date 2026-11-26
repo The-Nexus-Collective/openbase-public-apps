@@ -13,6 +13,9 @@ import { DateMention } from './date-mention'
 import { LinkMentionView } from './link-mention'
 import { suggestStyles } from './suggest'
 import { tabsBlocks } from './tabs'
+import { ActionButton } from './action-button'
+import { HtmlEmbedBlock } from './html-embed'
+import { pdfBlock } from './pdf-block'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -125,6 +128,20 @@ const button = createReactBlockSpec(
   { render: (props) => <TemplateButton {...(props as unknown as Parameters<typeof TemplateButton>[0])} /> },
 )
 
+const actionButton = createReactBlockSpec(
+  {
+    type: 'actionButton',
+    propSchema: { label: { default: '' }, emoji: { default: '' }, color: { default: 'default' }, place: { default: 'below' }, template: { default: '' }, page: { default: '' }, url: { default: '' }, actions: { default: '' }, open: { default: 'true' } },
+    content: 'none',
+  },
+  { render: (props) => <ActionButton {...(props as unknown as Parameters<typeof ActionButton>[0])} /> },
+)
+
+const htmlEmbed = createReactBlockSpec(
+  { type: 'htmlEmbed', propSchema: { html: { default: '' }, height: { default: 240 } }, content: 'none' },
+  { render: (props) => <HtmlEmbedBlock {...(props as unknown as Parameters<typeof HtmlEmbedBlock>[0])} /> },
+)
+
 const columnList = createReactBlockSpec(
   { type: 'columnList', propSchema: {}, content: 'none', layoutOnly: true, children: { allow: ['column'], min: 2 } },
   { renderFrame: ({ slotRef }) => <div className="column-list" ref={slotRef} /> },
@@ -168,6 +185,9 @@ export const schema = BlockNoteSchema.create({
     pageLink: pageLink(),
     synced: synced(),
     button: button(),
+    actionButton: actionButton(),
+    htmlEmbed: htmlEmbed(),
+    pdf: pdfBlock(),
     columnList: columnList(),
     column: column(),
     equation: equation(),

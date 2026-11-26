@@ -172,6 +172,25 @@ describe('talking about a suggestion', () => {
   })
 })
 
+describe('suggestions on hover', () => {
+  it('offers Accept and Reject when the pointer is over a suggestion, and accepts it', async () => {
+    const content: Inline[] = [
+      { type: 'text', text: 'Bring two', styles: {} },
+      { type: 'text', text: ' red', styles: { suggestAdd: suggestedValue({ by: BEN }) } },
+      { type: 'text', text: ' chairs', styles: {} },
+    ]
+    const { doc } = fakeDocument(bytesOf([{ ...para('b1', ''), content }]), true)
+    const shown = await show(doc, { me: ANN })
+    expect(shown.el.querySelector('ins.suggest')).not.toBeNull()
+    act(() => shown.el.querySelector('ins.suggest')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    expect(shown.el.querySelector('.suggest-pop [aria-label="Accept"]')).not.toBeNull()
+    expect(shown.el.querySelector('.suggest-pop [aria-label="Reject"]')).not.toBeNull()
+    act(() => shown.el.querySelector<HTMLButtonElement>('.suggest-pop [aria-label="Accept"]')!.click())
+    expect(shown.el.querySelector('ins.suggest')).toBeNull()
+    expect(shown.el.querySelector('.ProseMirror')!.textContent).toContain('Bring two red chairs')
+  })
+})
+
 describe('page keys and presenting', () => {
   it('presents the page full screen and read only with Mod+Alt+P, leaves with Esc, and asks for quick find with Mod+K', async () => {
     const { doc } = fakeDocument(bytesOf([para('b1', 'Doors at nine')]), true)

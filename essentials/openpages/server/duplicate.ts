@@ -83,17 +83,18 @@ export async function duplicateRows(ctx: Ctx, input: { rows: string[] }): Promis
   return { ids: made }
 }
 
-export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: string; rows: boolean; views: boolean; automations: boolean; templates: boolean }): Promise<{ id: string; copying: boolean }> {
+export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: string; rows: boolean; views: boolean; automations: boolean; templates: boolean; into?: { parent: string; position: number | null } }): Promise<{ id: string; copying: boolean }> {
   const { page, schema, policies } = await databaseById(ctx, input.id)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted database is not copied')
-  if (!page.parent) throw refused('no_place', 'This database sits in no page; move it into one first')
-  await writableParent(ctx, page.parent)
-  const siblings = await siblingsIn(ctx, page.parent)
+  const parent = input.into?.parent ?? page.parent
+  if (!parent) throw refused('no_place', 'This database sits in no page; move it into one first')
+  await writableParent(ctx, parent)
+  const siblings = input.into ? [] : await siblingsIn(ctx, parent)
   const next = siblings[siblings.findIndex((r) => r.id === page.id) + 1]
-  const position = await placeBefore(ctx, siblings, next?.id ?? null)
-  const made = await insertNew(ctx, input.title, { parent: page.parent, kind: 'database', schema: { properties: [] } })
+  const position = input.into ? input.into.position : await placeBefore(ctx, siblings, next?.id ?? null)
+  const made = await insertNew(ctx, input.title, { parent, kind: 'database', schema: { properties: [] } })
   const own = schema.properties.map((p) => (p.type === 'relation' && p.relation === page.id ? { ...p, relation: made.id } : p))
-  await ctx.db.collection('pages').update(made.id, { position, ...(Object.keys(policies).length ? { fieldAccess: policies } : {}), schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}), ...(schema.pageLayout ? { pageLayout: schema.pageLayout } : {}) } })
+  await ctx.db.collection('pages').update(made.id, { ...(position === null ? {} : { position }), ...(Object.keys(policies).length ? { fieldAccess: policies } : {}), schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}), ...(schema.pageLayout ? { pageLayout: schema.pageLayout } : {}) } })
   await copyInto(ctx, page, (await pageById(ctx, made.id)) ?? made)
   const shown = input.views ? await ctx.db.collection('views').list({ where: { database: page.id, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 }) : []
   for (const v of shown) {
@@ -106,7 +107,7 @@ export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: st
     for (const a of await ctx.db.collection('automations').list({ where: { database: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 50 })) {
       if (!a.rule) continue
       const steps = a.rule.steps.map((s) => (s.kind === 'addRow' && s.database === page.id ? { ...s, database: made.id } : s))
-      await saveAutomation(ctx, { database: made.id, name: a.name, trigger: a.rule.trigger, conditions: a.rule.conditions, steps, zone: a.zone ?? null, on: a.on ?? false }).catch(() => null)
+      await saveAutomation(ctx, { database: made.id, name: a.name, trigger: a.rule.trigger, conditions: a.rule.conditions, steps, zone: a.zone ?? null, on: a.on ?? false, also: a.rule.also ?? null, match: a.rule.match ?? null }).catch(() => null)
     }
   }
   if (!input.rows && !input.templates) return { id: made.id, copying: false }

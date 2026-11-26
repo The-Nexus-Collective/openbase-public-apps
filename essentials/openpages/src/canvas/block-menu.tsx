@@ -22,7 +22,8 @@ import type { Words } from './words'
 import { InlineContext } from './blocks'
 import { useDatabaseBlockWords } from './words-databases'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void }; more?: TurnMore[]; skills?: SkillHooks }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void }; more?: TurnMore[]; skills?: SkillHooks; databaseMoves?: DatabaseMoves; lastEdit?: (block: string) => string | null; pageIn?: { label: string; run: (block: string, title: string, body: string) => void } }
+type DatabaseMoves = { duplicate: (block: AnyBlock) => void; toTable: (block: AnyBlock) => void; duplicateLabel: string; tableLabel: string }
 export type SavedSkill = { id: string; name: string; prompt: string }
 type SkillHooks = { label: string; edit: string; none: string; list: () => SavedSkill[]; run: (block: AnyBlock, skill: SavedSkill) => void; manage: () => void }
 export type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
@@ -54,6 +55,7 @@ export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock)
     cloudFile: words.cloudFile,
     synced: words.synced,
     button: words.button,
+    actionButton: words.button,
     equation: words.equation,
     embed: words.embed,
     breadcrumb: words.breadcrumb,
@@ -85,14 +87,16 @@ function Head({ words, onSearch }: { words: Words; onSearch: (block: string) => 
   )
 }
 
-function Foot({ words }: { words: Words }) {
+function Foot({ words, lastEdit }: { words: Words; lastEdit?: (block: string) => string | null }) {
   const Components = useComponentsContext()!
   const block = useBlock()
-  if (!block || !Array.isArray(block.content)) return null
+  const edited = block && lastEdit ? lastEdit(block.id) : null
+  if (!block || (!Array.isArray(block.content) && !edited)) return null
   return (
     <>
       <Components.Generic.Menu.Divider />
-      <Components.Generic.Menu.Label className="block-menu-count">{blockCount(block, words)}</Components.Generic.Menu.Label>
+      {Array.isArray(block.content) ? <Components.Generic.Menu.Label className="block-menu-count">{blockCount(block, words)}</Components.Generic.Menu.Label> : null}
+      {edited ? <Components.Generic.Menu.Label className="block-menu-edited">{edited}</Components.Generic.Menu.Label> : null}
     </>
   )
 }
@@ -185,7 +189,7 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function DatabaseTurns() {
+function DatabaseTurns({ moves }: { moves?: DatabaseMoves }) {
   const editor = useBlockNoteEditor()
   const { databases } = useContext(InlineContext)
   const words = useDatabaseBlockWords()
@@ -198,11 +202,21 @@ function DatabaseTurns() {
       <Action hidden={(block) => block.type !== 'subpage' || !isDatabase(block)} run={(block) => editor.updateBlock(block.id, { type: 'database' } as never)}>
         {words.turnIntoInlineDatabase}
       </Action>
+      {moves && editor.isEditable ? (
+        <>
+          <Action hidden={(block) => block.type !== 'database' || !block.props.page} run={moves.duplicate}>
+            {moves.duplicateLabel}
+          </Action>
+          <Action hidden={(block) => block.type !== 'database' || !block.props.page} run={moves.toTable}>
+            {moves.tableLabel}
+          </Action>
+        </>
+      ) : null}
     </>
   )
 }
 
-function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest, more, skills }: Hooks) {
+function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest, more, skills, databaseMoves, lastEdit, pageIn }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
@@ -218,7 +232,15 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, s
       >
         {words.turnIntoPage}
       </Action>
-      <DatabaseTurns />
+      {pageIn && editor.isEditable ? (
+        <Action
+          hidden={(block) => !Array.isArray(block.content) || block.type === 'table' || holdsPage(block)}
+          run={(block) => pageIn.run(block.id, textOf(block.content).replace(/\s+/g, ' ').trim().slice(0, 300), block.children.length ? editor.blocksToMarkdownLossy(block.children as never) : '')}
+        >
+          {pageIn.label}
+        </Action>
+      ) : null}
+      <DatabaseTurns moves={databaseMoves} />
       <Action run={(block) => onLink(block.id)}>{words.copyBlockLink}</Action>
       <Action hidden={holdsPage} run={onMove}>
         {words.moveTo}
@@ -231,7 +253,7 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, s
       <TableRowHeaderItem>{dictionary.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dictionary.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
       <RemoveBlockItem>{dictionary.drag_handle.delete_menuitem}</RemoveBlockItem>
-      <Foot words={words} />
+      <Foot words={words} lastEdit={lastEdit} />
     </DragHandleMenu>
   )
 }

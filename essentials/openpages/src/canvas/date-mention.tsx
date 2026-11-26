@@ -2,11 +2,11 @@ import { createReactInlineContentSpec } from '@blocknote/react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { EditorView } from 'prosemirror-view'
-import { DATE_FORMATS } from '../../shared/blocks/dates'
-import { addDays, dateLabel, datesFor, localDay, rangeShown } from './dates'
+import { DATE_FORMATS, HOURS } from '../../shared/blocks/dates'
+import { addDays, dateLabel, localDay, rangeShown, typedDates } from './dates'
 import { useWords, type Words } from './words'
 
-type DateProps = { date: string; time: string; id: string; end: string; format: string }
+type DateProps = { date: string; time: string; id: string; end: string; format: string; hours: string; zone: string }
 const REMIND_CHOICES = ['on', 'm5', 'm10', 'm15', 'm30', 'h1', 'h2', 'before', 'before2', 'before7'] as const
 const TIMED_ONLY = new Set(['m5', 'm10', 'm15', 'm30', 'h1', 'h2'])
 const DAY_TIME = '09:00'
@@ -46,6 +46,14 @@ const zone = () => {
   }
 }
 
+const zones = (): string[] => {
+  try {
+    return Intl.supportedValuesOf('timeZone')
+  } catch {
+    return []
+  }
+}
+
 export function dateItems(insert: (props: DateProps) => void, open: (id: string) => void, words: Words, query: string, today: string, locale: string) {
   const fixed = [
     { title: words.today, date: today },
@@ -55,12 +63,12 @@ export function dateItems(insert: (props: DateProps) => void, open: (id: string)
   ]
   const q = query.trim().toLowerCase()
   const named = fixed.filter((f) => f.title.toLowerCase().includes(q))
-  const found = datesFor(query, today, locale).filter((d) => !named.some((n) => n.date === d))
-  const fresh = (date: string, id: string): DateProps => ({ date, time: '', id, end: '', format: '' })
-  const add = (date: string) => () => insert(fresh(date, crypto.randomUUID()))
+  const found = typedDates(query, today, locale, words).filter((d) => d.time || !named.some((n) => n.date === d.date))
+  const fresh = (date: string, id: string, time = ''): DateProps => ({ date, time, id, end: '', format: '', hours: '', zone: '' })
+  const add = (date: string, time = '') => () => insert(fresh(date, crypto.randomUUID(), time))
   return [
     ...named.map((f) => ({ title: f.title, subtext: f.date, group: words.dates, onItemClick: add(f.date) })),
-    ...found.map((date) => ({ title: dateLabel(date, '', today, locale, words), subtext: date, group: words.dates, onItemClick: add(date) })),
+    ...found.map((d) => ({ title: dateLabel(d.date, d.time, today, locale, words), subtext: d.time ? `${d.date} ${d.time}` : d.date, group: words.dates, onItemClick: add(d.date, d.time) })),
     ...(words.pickDate.toLowerCase().includes(q)
       ? [
           {
@@ -134,7 +142,7 @@ export function DateEditor({ props, anchor, change, clear, close }: { props: Dat
   const remind = (value: string, at: { date: string; time: string } = props) => {
     const mention = props.id || crypto.randomUUID()
     if (!props.id) change({ id: mention })
-    setReminder({ mention, date: at.date, time: at.time, remind: value, zone: zone() })
+    setReminder({ mention, date: at.date, time: at.time, remind: value, zone: props.zone || zone() })
   }
   const setDate = (date: string) => {
     if (!date) return
@@ -168,6 +176,32 @@ export function DateEditor({ props, anchor, change, clear, close }: { props: Dat
         <label>
           <span>{words.time}</span>
           <input type="time" value={props.time} onChange={(e) => e.target.value && setTime(e.target.value)} />
+        </label>
+      ) : null}
+      {props.time ? (
+        <label>
+          <span>{words.hours}</span>
+          <select value={props.hours} onChange={(e) => change({ hours: e.target.value })}>
+            <option value="">{words.format_default}</option>
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                {words[`hours_${h}`]}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {props.time ? (
+        <label>
+          <span>{words.timeZone}</span>
+          <select value={props.zone} onChange={(e) => change({ zone: e.target.value })}>
+            <option value="">{words.zoneLocal.replace('{zone}', zone())}</option>
+            {zones().map((z) => (
+              <option key={z} value={z}>
+                {z.replace(/_/g, ' ')}
+              </option>
+            ))}
+          </select>
         </label>
       ) : null}
       <label>
@@ -210,7 +244,7 @@ export function DateEditor({ props, anchor, change, clear, close }: { props: Dat
 export const DateMention = createReactInlineContentSpec(
   {
     type: 'dateMention',
-    propSchema: { date: { default: '' }, time: { default: '' }, id: { default: '' }, end: { default: '' }, format: { default: '' } },
+    propSchema: { date: { default: '' }, time: { default: '' }, id: { default: '' }, end: { default: '' }, format: { default: '' }, hours: { default: '' }, zone: { default: '' } },
     content: 'none',
   },
   {

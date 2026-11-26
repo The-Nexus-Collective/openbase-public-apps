@@ -70,7 +70,8 @@ import { STARTERS, starterLanguage } from '../../shared/starter-templates'
 import { VersionHistory } from './version-history'
 import type { WikiState } from '../../server/wikis'
 import type { CustomEmoji } from '../../server/emoji'
-import { DatabaseView, InlineDatabase as LiveDatabase, PAGE_TAB, RowProperties, type DatabaseTabs } from './database-view'
+import { InlineDatabase as LiveDatabase, PAGE_TAB, RowProperties, type DatabaseTabs } from './database-view'
+import { SourcedDatabase } from './data-sources'
 import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
 import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
@@ -901,7 +902,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'versions') setVersionsOpen({ start: null })
     if (choice === 'undo') setUndo((n) => n + 1)
     if (choice === 'translate') setTranslating({ language: '', mode: 'copy' })
-    if (choice === 'wiki') void run(() => turnIntoWiki.run({ page: page.id, on: !page.wiki }), page.wiki ? t.wikiOff : t.wikiOn)
+    if (choice === 'wiki') void run(() => turnIntoWiki.run({ page: page.id, on: !page.wiki, ...(page.wiki ? {} : { database: true, names: { owner: t.wikiOwner, verification: t.wikiVerification, edited: t.wikiEdited, all: t.wikiAllPages, mine: t.wikiMyPages, verified: t.wikiVerified } }) }), page.wiki ? t.wikiOff : t.wikiOn)
     if (choice === 'duplicate') setCopying({ title: fill(t.copyOf, { title: page.title }).slice(0, 300), children: false })
     if (choice === 'move') setMoving(null)
     if (choice.startsWith('notify:')) {
@@ -1289,7 +1290,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {data.wiki && active ? <WikiBar wiki={data.wiki} mayChange={mayChange} onOwner={(owner) => void run(() => setOwner.run({ page: page.id, ...(owner ? { owner } : {}) }))} onVerify={(days) => void run(() => (days === null ? unverifyPage.run({ page: page.id }) : verifyPage.run({ page: page.id, ...(days ? { until: new Date(Date.now() + days * DAY_MS).toISOString() } : {}) })))} /> : null}
       {top}
       {page.kind === 'database' && active ? (
-        <DatabaseView database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
+        <SourcedDatabase database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
       ) : otherTab ? null : editing ? (
         <Canvas<EditorProps, EditorMessage>
           entry="editor"

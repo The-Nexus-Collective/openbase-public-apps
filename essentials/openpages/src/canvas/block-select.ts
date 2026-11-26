@@ -5,7 +5,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import type { PageEditor } from './schema'
 
-type Picked = { anchor: number; head: number } | null
+type Picked = { anchor: number; head: number; apart?: number[] } | null
 type Row = { id: string; pos: number; node: Node }
 
 export const blockPick = new PluginKey<Picked>('blockPick')
@@ -44,13 +44,33 @@ function pick(state: EditorState, anchor: number, head: number): Transaction {
   return tr.setMeta(blockPick, { anchor, head }).setMeta('addToHistory', false)
 }
 
+function pickApart(state: EditorState, apart: number[], head: number): Transaction {
+  const rows = rowsOf(state.doc)
+  const at = rows[head]!
+  const tr = state.tr.setSelection(TextSelection.create(state.doc, edges(at, true)))
+  return tr.setMeta(blockPick, apart.length ? { anchor: head, head, apart } : null).setMeta('addToHistory', false)
+}
+
+function pickedRows(rows: Row[], picked: NonNullable<Picked>): Row[] {
+  if (picked.apart) return picked.apart.map((i) => rows[i]).filter((r): r is Row => r !== undefined)
+  return rows.slice(Math.min(picked.anchor, picked.head), Math.max(picked.anchor, picked.head) + 1)
+}
+
+export function toggleApart(state: EditorState, picked: Picked, head: number): Transaction | null {
+  const rows = rowsOf(state.doc)
+  if (head < 0 || head >= rows.length) return null
+  const from = rowAt(rows, state.selection.from)
+  const base = picked ? (picked.apart ?? pickedRows(rows, picked).map((r) => rows.indexOf(r))) : from >= 0 ? [from] : []
+  const apart = base.includes(head) ? base.filter((i) => i !== head) : [...base, head].sort((a, b) => a - b)
+  return pickApart(state, apart, head)
+}
+
 const menuOpen = (editor: unknown) => (editor as PageEditor).getExtension(SuggestionMenu)?.shown() === true
 
 export function pickedIds(state: EditorState): string[] {
   const picked = blockPick.getState(state)
   if (!picked) return []
-  const rows = rowsOf(state.doc)
-  return rows.slice(Math.min(picked.anchor, picked.head), Math.max(picked.anchor, picked.head) + 1).map((r) => r.id)
+  return pickedRows(rowsOf(state.doc), picked).map((r) => r.id)
 }
 
 export function blockSelection(editor: unknown) {
@@ -122,13 +142,18 @@ export const blockSelect = createExtension(({ editor }) => {
           decorations: (state) => {
             const picked = blockPick.getState(state)
             if (!picked) return null
-            const rows = rowsOf(state.doc).slice(Math.min(picked.anchor, picked.head), Math.max(picked.anchor, picked.head) + 1)
+            const rows = pickedRows(rowsOf(state.doc), picked)
             return DecorationSet.create(state.doc, rows.map((r) => Decoration.node(r.pos, r.pos + r.node.nodeSize, { class: 'block-picked' })))
           },
           handleClick: (view, pos, event) => {
             if (!event.shiftKey) return false
             const rows = rowsOf(view.state.doc)
             const head = rowAt(rows, pos)
+            if (event.metaKey || event.ctrlKey) {
+              const tr = toggleApart(view.state, blockPick.getState(view.state) ?? null, head)
+              if (tr) view.dispatch(tr)
+              return tr !== null
+            }
             if (head < 0) return false
             const picked = blockPick.getState(view.state)
             const anchor = picked ? picked.anchor : rowAt(rows, view.state.selection.from)

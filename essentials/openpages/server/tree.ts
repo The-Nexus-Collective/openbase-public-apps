@@ -451,8 +451,21 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, ev
 }
 
 export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null; changed: string; edited: string }
+export type TreeView = { id: string; database: string; name: string; type: string }
 
-export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
+const VIEWS_IN = 50
+const VIEWS_MAX = 500
+
+async function viewsOf(ctx: Ctx, databases: string[]): Promise<TreeView[]> {
+  const out: TreeView[] = []
+  for (let i = 0; i < databases.length && out.length < VIEWS_MAX; i += VIEWS_IN) {
+    const rows = await ctx.db.collection('views').list({ where: { database: { in: databases.slice(i, i + VIEWS_IN) }, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: VIEWS_MAX - out.length })
+    out.push(...rows.map((v) => ({ id: v.id, database: v.database, name: v.name, type: v.type })))
+  }
+  return out
+}
+
+export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeView[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
   const col = ctx.db.collection('pages')
   const rows: PageRecord[] = []
   for (let offset = 0; offset < TREE_MAX; offset += TREE_PAGE) {
@@ -464,6 +477,7 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: bo
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
   const shown = await withoutDeletedPlaces(ctx, rows)
   return {
+    views: await viewsOf(ctx, shown.filter((r) => r.kind === 'database').map((r) => r.id)),
     nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, changed: r.updatedAt, edited: r.updatedAt })),
     truncated: rows.length >= TREE_MAX,
     company,
@@ -495,9 +509,12 @@ async function withoutDeletedPlaces(ctx: Ctx, rows: PageRecord[]): Promise<PageR
   return rows.filter((r) => !hidden.has(r.id))
 }
 
-export async function enter(ctx: Ctx): Promise<{ own: string | null; company: string | null }> {
-  if ((await ctx.access.me()).isGuest) return { own: null, company: null }
+export async function enter(ctx: Ctx): Promise<{ own: string | null; company: string | null; fresh: boolean }> {
+  if ((await ctx.access.me()).isGuest) return { own: null, company: null, fresh: false }
   const own = await privateSpace(ctx)
-  const company = await companySpace(ctx)
-  return { own: own.id, company: company?.id ?? null }
+  let fresh = false
+  const company = await companySpace(ctx, () => {
+    fresh = true
+  })
+  return { own: own.id, company: company?.id ?? null, fresh }
 }

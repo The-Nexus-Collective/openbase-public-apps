@@ -1,29 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Banner, Button, Canvas, Card, Checkbox, Dialog, EmptyState, Form, List, ListItem, PeopleField, Properties, Property, RichText, Select, Stack, Stat, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
-import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormQuestion } from '../../openbase.app'
+import { Avatar, Banner, Button, Canvas, Card, Checkbox, Dialog, EmptyState, Form, List, ListItem, notify, PeopleField, Properties, Property, RichText, Select, Stack, Stat, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_PALETTES, CHART_STEPS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormQuestion } from '../../openbase.app'
 import type { FormResult, QueryViewResult } from '../../server/index'
 import type { ChartCanvasProps, ChartMessage } from '../canvas/chart'
 import { fill, useDate, type Strings } from '../i18n'
 import { errorText, readableMarkdown } from '../shared'
-import { numberText } from '../../shared/property-look'
 import { shownQuestions } from '../../shared/forms'
+import { chartPeople, chartView, useSaveChart } from './chart-props'
 import { RelationProperty } from './database-view'
 
 type Data = QueryViewResult
-const NONE = '__none'
 const GROUPABLE = ['select', 'status', 'multi', 'person', 'createdBy', 'editedBy', 'date', 'created', 'edited', 'checkbox', 'text', 'email', 'phone', 'place', 'url']
 const MEASURABLE = ['number', 'formula', 'rollup']
 const DATED = ['date', 'created', 'edited']
-const PEOPLE = ['person', 'createdBy', 'editedBy']
 const ASKABLE = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person', 'relation']
 const CHOOSING = ['select', 'multi', 'status']
-
-function bucketLabel(key: string, step: ChartSpec['step'], locale: string): string {
-  if (step === 'year') return key
-  if (step === 'month') return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  return new Date(`${key}T00:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-}
 
 const HEIGHTS = { small: 260, medium: 380, large: 560 } as const
 
@@ -33,37 +25,11 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
   const [naming, setNaming] = useState<{ xName: string; yName: string } | null>(null)
   const chart = data.chart
   const spec = data.view.chart
-  const by = chart?.by ?? null
   const prop = spec?.groupBy ? data.properties.find((p) => p.id === spec.groupBy) : undefined
-  const of = spec?.of ? data.properties.find((p) => p.id === spec.of) : undefined
-  const people = usePeople(app, { ids: by && PEOPLE.includes(by) ? (chart?.groups ?? []).map((g) => g.id).filter((id) => id !== NONE) : [] })
-  const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
-  const textOf = (v: number) => (of && spec?.measure !== 'count' && (of.format || of.settings) ? numberText(v, { format: of.format, settings: { ...of.settings, show: undefined } }, locale) : numbers.format(v))
-  const label = (g: { id: string; label: string }) => {
-    if (!by) return t.chartAll
-    if (g.id === NONE) return fill(t.noValue, { name: prop?.name ?? '' })
-    if (by === 'checkbox') return g.id === 'true' ? t.yes : t.no
-    if (PEOPLE.includes(by)) return people.name(g.id)
-    if (DATED.includes(by) && spec) return bucketLabel(g.id, spec.step, locale)
-    return g.label
-  }
-  const measure = spec ? (spec.measure === 'count' ? t.chartMeasure_count : `${t[`chartMeasure_${spec.measure}`]} · ${of?.name ?? ''}`) : ''
+  const people = usePeople(app, { ids: chartPeople(chart) })
+  const saveChart = useSaveChart(t)
+  const { props, label, textOf, measure } = chartView(chart, spec, data.properties, hex, { t, locale, personName: people.name })
   const number = spec?.kind === 'number'
-  const props: ChartCanvasProps = {
-    kind: spec?.kind === 'number' || !spec ? 'column' : spec.kind,
-    groups: (chart?.groups ?? []).map((g) => ({ label: label(g), value: g.value, text: textOf(g.value), color: g.color ? (hex[g.color] ?? null) : null })),
-    labels: spec?.labels ?? false,
-    legend: spec?.legend ?? true,
-    series: measure,
-    total: textOf(chart?.total ?? 0),
-    totalLabel: t.chartTotal,
-    empty: t.chartEmpty,
-    grid: spec?.grid !== false,
-    smooth: spec?.smooth === true,
-    gradient: spec?.gradient === true,
-    ...(spec?.xName ? { xName: spec.xName } : {}),
-    ...(spec?.yName ? { yName: spec.yName } : {}),
-  }
   const open = shown === null ? null : (chart?.groups ?? [])[shown]
   const titleOf = (id: string) => {
     const row = data.rows.find((r) => r.id === id)
@@ -79,6 +45,7 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
           <Select label={t.chartKind} value={spec.kind} options={CHART_KINDS.map((k) => ({ value: k, label: t[`chartKind_${k}`] }))} onChange={(kind) => set({ kind: kind as ChartSpec['kind'] })} />
           {number ? null : <Select label={t.groupBy} value={spec.groupBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.map((p) => ({ value: p.id, label: p.name }))]} onChange={(groupBy) => set({ groupBy: groupBy || null })} />}
           {prop && DATED.includes(prop.type) && !number ? <Select label={t.chartStep} value={spec.step} options={CHART_STEPS.map((s) => ({ value: s, label: t[`chartStep_${s}`] }))} onChange={(step) => set({ step: step as ChartSpec['step'] })} /> : null}
+          {!number && spec.kind !== 'donut' && spec.groupBy ? <Select label={t.chartStackBy} value={spec.stackBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.filter((p) => p.id !== spec.groupBy).map((p) => ({ value: p.id, label: p.name }))]} onChange={(stackBy) => set({ stackBy: stackBy || null })} /> : null}
           <Select
             label={t.chartMeasure}
             value={spec.measure}
@@ -89,6 +56,8 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
           {number ? null : (
             <>
               <Select label={t.chartOrder} value={spec.order} options={CHART_ORDERS.map((o) => ({ value: o, label: t[`chartOrder_${o}`] }))} onChange={(order) => set({ order: order as ChartSpec['order'] })} />
+              <Select label={t.chartPalette} value={spec.palette ?? 'auto'} options={CHART_PALETTES.map((c) => ({ value: c, label: c === 'auto' || c === 'colorful' ? t[`chartPalette_${c}`] : t[`color_${c}`] }))} onChange={(palette) => set({ palette: palette as ChartSpec['palette'] })} />
+              <Checkbox label={t.chartByValue} checked={spec.byValue === true} onChange={(byValue) => set({ byValue })} />
               <Checkbox label={t.chartLabels} checked={spec.labels} onChange={(labels) => set({ labels })} />
               <Checkbox label={t.chartLegend} checked={spec.legend} onChange={(legend) => set({ legend })} />
               <Checkbox label={t.chartHideEmpty} checked={spec.hideEmpty} onChange={(hideEmpty) => set({ hideEmpty })} />
@@ -113,7 +82,16 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
           <Stat label={measure} value={props.total} hint={`${t.chartNumberOf}: ${data.total}`} />
         </Stack>
       ) : (
-        <Canvas<ChartCanvasProps, ChartMessage> entry="chart" height={HEIGHTS[spec?.height ?? 'medium']} label={`${data.view.name}: ${measure}`} props={props} onMessage={(m) => setShown(typeof m?.open === 'number' ? m.open : null)} />
+        <Canvas<ChartCanvasProps, ChartMessage>
+          entry="chart"
+          height={HEIGHTS[spec?.height ?? 'medium']}
+          label={`${data.view.name}: ${measure}`}
+          props={props}
+          onMessage={(m) => {
+            if (m?.save) void saveChart(m.save, data.view.name).catch((err: unknown) => void notify(errorText(err, t)))
+            else setShown(typeof m?.open === 'number' ? m.open : null)
+          }}
+        />
       )}
       <Dialog open={open !== null && open !== undefined} title={open ? `${label(open)} · ${textOf(open.value)}` : ''} onClose={() => setShown(null)} actions={<Button onPress={() => setShown(null)}>{t.close}</Button>}>
         {open ? (
@@ -152,10 +130,18 @@ export function ChartLayout({ data, t, hex, writable, change, onOpenRow }: { dat
   )
 }
 
-export function FeedLayout({ data, t, size, onMore, onOpen, tags }: { data: Data; t: Strings; size: number; onMore: () => void; onOpen: (id: string) => void; tags: (row: Data['rows'][number]) => string[] }) {
+export function FeedLayout({ data, t, size, onMore, onOpen, tags, act }: { data: Data; t: Strings; size: number; onMore: () => void; onOpen: (id: string) => void; tags: (row: Data['rows'][number]) => string[]; act?: (call: () => Promise<unknown>, done?: string) => Promise<unknown> }) {
   const date = useDate()
   const rows = data.rows.slice(0, size)
-  const people = usePeople(app, { ids: [...new Set(rows.map((r) => data.posts[r.id]?.by).filter((b): b is string => !!b))] })
+  const addComment = useAction(app, 'addComment')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const people = usePeople(app, { ids: [...new Set(rows.flatMap((r) => [data.posts[r.id]?.by, ...(data.posts[r.id]?.comments ?? []).map((c) => c.by)]).filter((b): b is string => !!b))] })
+  const send = (row: string) => {
+    const text = drafts[row]?.trim()
+    if (!text || !act) return
+    setDrafts({ ...drafts, [row]: '' })
+    void act(() => addComment.run({ page: row, text }))
+  }
   if (!data.rows.length) return <EmptyState icon="inbox" title={t.noRows} />
   return (
     <Stack>
@@ -188,6 +174,38 @@ export function FeedLayout({ data, t, size, onMore, onOpen, tags }: { data: Data
                   {t.feedReadMore}
                 </Button>
               </Stack>
+              {post?.comments?.length ? (
+                <Stack gap="xs">
+                  {(post.commentCount ?? 0) > post.comments.length ? (
+                    <Button variant="ghost" size="sm" onPress={() => onOpen(r.id)}>
+                      {fill(t.feedAllComments, { n: post.commentCount ?? 0 })}
+                    </Button>
+                  ) : null}
+                  {post.comments.map((c) => (
+                    <Stack key={c.id} direction="horizontal" gap="sm" align="start">
+                      {c.by ? <Avatar person={c.by} size="sm" /> : null}
+                      <Stack gap="none">
+                        <Text size="sm" weight="medium">
+                          {c.by ? people.name(c.by) : t.someone}
+                        </Text>
+                        <RichText value={readableMarkdown(c.text)} size="sm" />
+                      </Stack>
+                    </Stack>
+                  ))}
+                </Stack>
+              ) : null}
+              {act ? (
+                <Form onSubmit={() => send(r.id)}>
+                  <Stack direction="horizontal" gap="xs" align="end">
+                    <Stack grow>
+                      <TextField label={t.feedComment} value={drafts[r.id] ?? ''} placeholder={t.feedCommentPlaceholder} onChange={(text) => setDrafts({ ...drafts, [r.id]: text })} />
+                    </Stack>
+                    <Button variant="primary" size="sm" disabled={!drafts[r.id]?.trim()} onPress={() => send(r.id)}>
+                      {t.feedSend}
+                    </Button>
+                  </Stack>
+                </Form>
+              ) : null}
             </Stack>
           </Card>
         )

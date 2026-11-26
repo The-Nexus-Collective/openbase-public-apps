@@ -15,7 +15,7 @@ type Unsubscribe = () => void
 type AnyBlock = { id: string; type: string; content?: unknown; children: AnyBlock[] }
 type Loose = {
   prosemirrorState: EditorState
-  prosemirrorView: { coordsAtPos: (pos: number) => { top: number; left: number; bottom: number } } | undefined
+  prosemirrorView: { coordsAtPos: (pos: number) => { top: number; left: number; bottom: number }; posAtDOM: (node: Node, offset: number) => number } | undefined
   document: AnyBlock[]
   isEditable: boolean
   getBlock: (id: string) => AnyBlock | undefined
@@ -27,6 +27,19 @@ type Loose = {
 }
 
 const SEND_AFTER_MS = 1_500
+
+export function suggestionAtDom(editor: unknown, target: EventTarget | null): Suggestion | undefined {
+  const e = editor as Loose
+  const mark = target instanceof Element ? target.closest('.suggest') : null
+  if (!mark || !e.prosemirrorView) return undefined
+  let at: number
+  try {
+    at = e.prosemirrorView.posAtDOM(mark, 0)
+  } catch {
+    return undefined
+  }
+  return suggestionsIn(e.prosemirrorState.doc).find((n) => n.from <= at && at < n.to)
+}
 
 function walk(blocks: AnyBlock[], visit: (b: AnyBlock) => void): void {
   for (const b of blocks) {
@@ -210,6 +223,7 @@ export function SuggestBar({
   const [list, setList] = useState<Suggestion[]>(() => suggestionsIn(e.prosemirrorState.doc))
   const [here, setHere] = useState<{ s: Suggestion; top: number; left: number } | null>(null)
   const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState<{ s: Suggestion; top: number; left: number } | null>(null)
   useEffect(() => {
     const read = () => setList(suggestionsIn(e.prosemirrorState.doc))
     read()
@@ -239,11 +253,31 @@ export function SuggestBar({
     }
     return e.onSelectionChange(look)
   }, [editor, frame])
+  useEffect(() => {
+    const root = frame.current
+    if (!root) return
+    const over = (event: Event) => {
+      const target = event.target as Element | null
+      if (target?.closest?.('.suggest-pop')) return
+      const s = suggestionAtDom(editor, target)
+      if (!s) {
+        setHovered(null)
+        return
+      }
+      const mark = target!.closest('.suggest')!.getBoundingClientRect()
+      const base = root.getBoundingClientRect()
+      setHovered((now) => (now && now.s.from === s.from && now.s.kind === s.kind ? now : { s, top: mark.bottom - base.top + 4, left: Math.max(0, mark.left - base.left) }))
+    }
+    root.addEventListener('mouseover', over)
+    return () => root.removeEventListener('mouseover', over)
+  }, [editor, frame])
   const mayAct = (s: Suggestion) => ({ accept: mayResolve, reject: mayResolve || s.by === me })
   const resolve = (s: Suggestion, accept: boolean) => {
     resolveSuggestions(editor, [s], accept)
     setHere(null)
+    setHovered(null)
   }
+  const pop = here ?? hovered
   const out = pending.filter((p) => stale.has(p.id))
   const count = list.length + out.length
   return (
@@ -311,21 +345,21 @@ export function SuggestBar({
           ) : null}
         </div>
       ) : null}
-      {here && (mayAct(here.s).accept || mayAct(here.s).reject || talk) ? (
-        <div className="suggest-pop" role="toolbar" style={{ top: here.top, left: here.left, ['--suggest' as string]: colourOf(here.s.by) }}>
-          <span className="suggest-who">{nameOf(people, here.s.by, words)}</span>
-          <span className="suggest-kind">{kindWord(here.s, words)}</span>
-          {mayAct(here.s).accept ? (
-            <button type="button" aria-label={words.accept} title={words.accept} onMouseDown={(event) => event.preventDefault()} onClick={() => resolve(here.s, true)}>
+      {pop && (mayAct(pop.s).accept || mayAct(pop.s).reject || talk) ? (
+        <div className="suggest-pop" role="toolbar" style={{ top: pop.top, left: pop.left, ['--suggest' as string]: colourOf(pop.s.by) }}>
+          <span className="suggest-who">{nameOf(people, pop.s.by, words)}</span>
+          <span className="suggest-kind">{kindWord(pop.s, words)}</span>
+          {mayAct(pop.s).accept ? (
+            <button type="button" aria-label={words.accept} title={words.accept} onMouseDown={(event) => event.preventDefault()} onClick={() => resolve(pop.s, true)}>
               ✓
             </button>
           ) : null}
-          {mayAct(here.s).reject ? (
-            <button type="button" aria-label={words.reject} title={words.reject} onMouseDown={(event) => event.preventDefault()} onClick={() => resolve(here.s, false)}>
+          {mayAct(pop.s).reject ? (
+            <button type="button" aria-label={words.reject} title={words.reject} onMouseDown={(event) => event.preventDefault()} onClick={() => resolve(pop.s, false)}>
               ✕
             </button>
           ) : null}
-          {talk ? <SuggestTalk talk={talk} s={here.s} /> : null}
+          {talk ? <SuggestTalk talk={talk} s={pop.s} /> : null}
         </div>
       ) : null}
     </>

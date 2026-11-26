@@ -90,6 +90,28 @@ describe('selecting blocks with the keyboard', () => {
     expect(pickedIds(editor.prosemirrorState)).toEqual([])
   })
 
+  it('picks blocks apart with Cmd+Shift+click and deletes only those', async () => {
+    const { editor } = await shown(THREE)
+    editor.setTextCursorPosition('a', 'end')
+    const view = editor.prosemirrorView!
+    const posOf = (id: string) => {
+      let at = 0
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'blockContainer' && node.attrs.id === id) at = pos + 2
+        return at === 0
+      })
+      return at
+    }
+    const click = (id: string) => act(async () => void view.someProp('handleClick', (f) => f(view, posOf(id), new MouseEvent('click', { shiftKey: true, metaKey: true }))))
+    await click('c')
+    expect(pickedIds(editor.prosemirrorState)).toEqual(['a', 'c'])
+    await click('a')
+    await click('b')
+    expect(pickedIds(editor.prosemirrorState)).toEqual(['b', 'c'])
+    await act(async () => void press(editor, 'Backspace'))
+    expect(editor.document.map((b) => b.id)).toEqual(['a'])
+  })
+
   it('copies a block dragged with Option held instead of moving it', async () => {
     const { editor } = await shown(THREE)
     const view = editor.prosemirrorView!

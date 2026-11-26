@@ -40,7 +40,7 @@ vi.mock('@openbase/app-sdk/ui', () => ({
 
 vi.mock('../openbase.app', () => ({ default: {} }))
 
-const node = (id: string, parent: string | null, kind: 'page' | 'space' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, changed: '2026-11-20T10:00:00.000Z', ...extra })
+const node = (id: string, parent: string | null, kind: 'page' | 'space' | 'database' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, changed: '2026-11-20T10:00:00.000Z', ...extra })
 
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
@@ -145,11 +145,31 @@ describe('the sidebar', () => {
       { name: 'createPage', input: { parent: 'a', title: 'Untitled', inBody: true } },
       { name: 'favorite', input: { page: 'c', on: true } },
       { name: 'favorite', input: { page: 'b', on: false } },
-      { name: 'duplicatePage', input: { id: 'c', title: 'C (copy)' } },
+      { name: 'duplicatePage', input: { id: 'c', title: 'C (copy)', children: true } },
       { name: 'archivePage', input: { id: 'c' } },
       { name: 'openPage', input: { id: 'made' } },
     ])
     expect(h.navigations).toEqual(['/pages/c', '/pages/made'])
+  })
+
+  it('lists the views of a database inside its entry, before the pages inside it', async () => {
+    h.tree = { ...(h.tree as object), nodes: [node('co', null, 'space'), node('d', 'co', 'database')], views: [{ id: 'v1', database: 'd', name: 'All shifts', type: 'table' }, { id: 'v2', database: 'd', name: 'By day', type: 'calendar' }] }
+    const { useNavigation } = await import('../src/navigation')
+    const entry = useNavigation()!.sections!.find((s) => s.id === 'spaces')!.items[0]!.children!.find((i) => i.path === '/pages/d')!
+    expect(entry.children).toEqual([
+      { title: 'All shifts', path: '/pages/d/v1', icon: 'grid' },
+      { title: 'By day', path: '/pages/d/v2', icon: 'calendar' },
+    ])
+  })
+
+  it('copies a database from its entry menu with its views and rows', async () => {
+    h.tree = { ...(h.tree as object), nodes: [node('co', null, 'space'), node('d', 'co', 'database')] }
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    const entry = useNavigation()!.sections!.find((s) => s.id === 'spaces')!.items[0]!.children!.find((i) => i.path === '/pages/d')!
+    expect(entry.menu!.some((m) => 'id' in m && m.id === 'duplicate')).toBe(true)
+    onNavigation({ type: 'menu', path: '/pages/d', entry: 'duplicate' })
+    await settle()
+    expect(h.calls).toEqual([{ name: 'duplicateDatabase', input: { id: 'd', title: 'D (copy)' } }])
   })
 
   it('renames from the entry menu on the page itself, and opens a page in a new tab', async () => {

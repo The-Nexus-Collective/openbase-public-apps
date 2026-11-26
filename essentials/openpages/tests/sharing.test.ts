@@ -87,4 +87,13 @@ describe('sharing a page', () => {
     await employee.action('sharePage', { id: ids.plan, editors: [] })
     await employee.action('sharePage', { id: ids.budget, viewers: [] })
   })
+
+  it('labels the page header with who reaches the page: only me, the people it is shared with, or everyone in the workspace', async () => {
+    const { own, company } = await employee.action<Entered>('enter', {})
+    const reach = async (id: string) => (await employee.action<{ sharing: { reach: string } }>('pageView', { id })).sharing.reach
+    const [note, rules] = await Promise.all([employee.action<Made>('createPage', { parent: own, title: 'Desk Note' }), employee.action<Made>('createPage', { parent: company, title: 'Desk Rules' })])
+    expect(await Promise.all([reach(note.id), reach(rules.id)])).toEqual(['private', 'workspace'])
+    await employee.action('sharePage', { id: note.id, viewers: [people.colleague.id] })
+    expect(await reach(note.id)).toBe('shared')
+  })
 })

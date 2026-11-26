@@ -25,6 +25,10 @@ describe('embeds from share links', () => {
     expect(src('https://miro.com/app/board/uXjVOabc123=/')).toBe('https://miro.com/app/live-embed/uXjVOabc123=/')
     expect(src('https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x')).toBe('https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC')
     expect(embedOf('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')?.provider).toBe('Spotify')
+    expect(src('https://x.com/openbase/status/1857000000000000000?s=20')).toBe('https://platform.twitter.com/embed/Tweet.html?id=1857000000000000000&dnt=true')
+    expect(src('https://twitter.com/openbase/status/1857000000000000000')).toBe('https://platform.twitter.com/embed/Tweet.html?id=1857000000000000000&dnt=true')
+    expect(src('https://acme.typeform.com/to/AbC123xy')).toBe('https://form.typeform.com/to/AbC123xy')
+    expect(src('https://tally.so/r/w4Ab9z')).toBe('https://tally.so/embed/w4Ab9z?transparentBackground=1')
   })
 
   it('only ever frames an origin the app declares for its canvas', () => {
@@ -39,6 +43,9 @@ describe('embeds from share links', () => {
       'https://codepen.io/ada/pen/xYzAbC',
       'https://miro.com/app/board/uXjVOabc123=/',
       'https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC',
+      'https://x.com/openbase/status/1857000000000000000',
+      'https://acme.typeform.com/to/AbC123xy',
+      'https://tally.so/r/w4Ab9z',
     ]
     const used = new Set(links.map((l) => new URL(embedOf(l)!.src).origin))
     expect([...used].sort()).toEqual([...EMBED_FRAMES].sort())
@@ -67,6 +74,10 @@ describe('embeds from share links', () => {
       'https://open.spotify.com/user/someone',
       'https://www.google.com/search?q=maps',
       'https://www.google.com/maps/embed',
+      'https://x.com/openbase/likes',
+      'https://x.com.evil.example/openbase/status/1857000000000000000',
+      'https://typeform.com.evil.example/to/AbC123xy',
+      'https://tally.so/forms/w4Ab9z',
       ' https://youtu.be/dQw4w9WgXcQ x',
       '',
       `https://youtu.be/${'a'.repeat(3000)}`,

@@ -39,7 +39,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), a line about the view shown under its tabs (`description`), and on the views of a linked view block the page and block they belong to (`holder`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), a line about the view shown under its tabs (`description`), on the views of a linked view block the page and block they belong to (`holder`), and a dashboard's tiles (`tiles`) | whoever reads the database |
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 | `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
@@ -177,6 +177,21 @@ platform allows whoever may change the page.
   (copies it to paste elsewhere), 2 to 5 columns and, for a simple table,
   Database (`tableToDatabase`: the first column titles the rows, the others
   become text properties).
+- `/button` places a button block (`actionButton`; older `button` blocks
+  keep working): label, emoji, one of ten colours, the blocks under it
+  inserted below or above it or at the top or bottom of the page, a page from
+  a template, a page or link to open, and the button property's steps
+  (add a page to a database, edit pages, the page's icon, notify, mail, a
+  confirmation, variables), run by `pressBlockButton` as the person who
+  presses. An inline database's block menu has Duplicate (a copy next to it)
+  and Turn into simple table (`databaseToTable`, the database goes to the
+  trash). Turn into page in… picks where the new page goes and leaves a link.
+  The block menu ends with who edited the block last and when, kept with the
+  page in its file (`edited`). `/PDF` shows an uploaded PDF in the page
+  (pdf.js); a picture can be cropped and given a circle, rounded or square
+  shape (saved as a new picture); `/HTML embed` shows HTML and CSS in a frame
+  that runs no scripts. A thread in the comments can ask the AI about itself
+  and reply with the answer. Cmd+Shift+click picks blocks apart.
 - Typing `:` and a name inserts an emoji, `+` a new subpage or a Link to
   page block (`pageLink`: the page's icon and title as they are now), `[[` a
   page mention. The @ menu lists teams as group mentions (`groupMention`,
@@ -209,10 +224,15 @@ platform allows whoever may change the page.
   in the workspace settings, as the SDK has no member invite.
 - A date mention keeps its date, an end date for a range (`end`), whether it
   has a time, and a format (`format`: full, short, month/day/year,
-  day/month/year, year/month/day or relative; default otherwise). Markdown
+  day/month/year, year/month/day or relative; default otherwise); a timed
+  one also 12 or 24 hours (`hours`) and a time zone (`zone`, shown after the
+  time; its reminders go off in that zone). Markdown
   writes a range as `@2026-12-24 → 2026-12-27`. Its picker also sets the
   person's reminder (none, on the day at 9:00 or at the time, one, two or
-  seven days before) and Clear takes the mention away with it.
+  seven days before) and Clear takes the mention away with it. Typed after
+  @, dates are read as Notion reads them, with the words of the person's
+  language (`typedDates`): `1/12` in the order the language writes dates,
+  `dec 12`, `next friday`, `in 3 days`, `2 weeks ago`, `tomorrow 3pm`, `5pm`.
 - The History panel lists the versions
   of the content file; restoring one replaces the content for everyone
   editing.
@@ -589,9 +609,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   such changes. Values and views change only through actions. A relation
   always names the database whose rows it links.
 - Rows stay in their database and hold no pages: they are not moved out,
-  pages are not moved or created in a database or a row, and databases and
-  their rows are not copied yet. Deleting or restoring a database takes its
-  rows along in batches. Rows are not listed in the sidebar; the database is.
+  pages are not moved or created in a database or a row. A page copied with
+  the pages inside it copies the databases inside too, as `duplicateDatabase`
+  does. Deleting or restoring a database takes its
+  rows along in batches. Rows are not listed in the sidebar; the database is,
+  and opens to its views.
 - Share links of a page reach the databases inside it: their active rows,
   without the people properties, the relations (`relationCells`) or the
   views, whose filters may name people. A link reader's page lists the rows in
@@ -627,6 +649,20 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   chart (`kind: 'number'`) is one figure of every row the view keeps (the
   count, or the sum, average, minimum or maximum of a number), drawn as a
   `Stat`.
+- A chart stacks its bars by a second property (`stackBy`; a line per value
+  on a line chart, none on a donut, at most 12 values), takes a palette
+  (`palette`: automatic option colours, colourful or one colour) and shades
+  by value (`byValue`). Copy, PNG and SVG show on the chart on hover: the
+  canvas copies a PNG itself and hands PNG or SVG bytes to the page, which
+  saves them into Drive (`saveFileDialog`).
+- A dashboard view (`dashboard`) keeps up to 12 tiles in `views.tiles`
+  (`setDashboard`), each a chart or number of the rows another view of the
+  database keeps (not a form or another dashboard), with its own chart, a
+  width of 1 to 4 columns and a height of 1 to 4 rows. `queryView` answers
+  each tile's groups (`tiles`); the dashboard's own filters filter every
+  tile. A new dashboard starts with a number and a chart of the first view.
+  The grid is one canvas (`src/canvas/dashboard.tsx`): a tile is resized by
+  dragging its corner and moved by dragging its title onto another.
 - A feed view (`feed`) shows rows as cards one under another: who made the
   row and when, its title, up to three of its shown properties and the start
   of what its page says (about 600 characters, cut at a paragraph);
@@ -717,6 +753,26 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   day after, keeping its length, and so on down the chain, at most 100 rows;
   rows the person may not change, or that are locked, stay. "Do not shift"
   (`none`) leaves them. Changing dates elsewhere shifts nothing.
+- "Shift and keep the time between items" (`keep`) moves every row a moved
+  bar blocks by as many days as it moved, earlier or later, down the chain.
+  "Avoid weekends" (`weekends`) moves a shifted start or end that lands on a
+  Saturday or Sunday on to the next weekday in the direction of the shift.
+- A view includes parents only, parents and sub-items, or sub-items only
+  (`display.subItemFilter`): rows without a parent, every row, or rows with
+  one, after the filters.
+- Several data sources: a database lists other databases as its sources
+  (`schema.sources`, up to five; `addDataSource` with an existing database the
+  person may read, or a new one made beside it; `removeDataSource` leaves the
+  database). The database page shows the views of its sources as tabs named
+  after them (`dataSources`), and a source's tab shows that database.
+- Page access rules (`setRowAccess`, `schema.rowAccess`, up to three): the
+  people in a person or Created by property get view, comment, edit or full
+  access to the row's page, written into its sharing fields, also when they
+  may not open the database. The `cells` triggers follow every row as its
+  people change; `pages.ruleGrants` keeps whom a rule added, so only they are
+  taken off again.
+- A feed card shows the latest three comments on its row and takes a comment
+  (`addComment`).
 - Formulas, rollups and editing relations in a table cell come later.
 
 ### Automations
@@ -737,6 +793,14 @@ Slack notifications people set up, to origins a workspace admin allowed
   at a time in the time zone of the person who saved it. Title edits,
   imports, type changes and template rows set nothing off.
 - Only rows that pass filters of the same model a view takes.
+- Up to four more triggers (`also`, only page added and property edited)
+  combine as any of them or all of them (`match`); all of them means in the
+  same change.
+- A `variables` step names formulas of the page that set it off; later values
+  take a `formula` (the page's properties and the variables) or `copy` a
+  property of the page, converted to the property they set (options by
+  label), and titles and messages fill in `{{name}}` of a variable or
+  property. A locked database runs no row or timed automation.
 - Does, in order: edit the row (set a value, clear it, set a date to today
   or people to the person who set it off), add a row to a database the
   person may change, notify people chosen and the people of a people
@@ -975,7 +1039,11 @@ Slack notifications people set up, to origins a workspace admin allowed
   the page for search engines shows their code, as the server has no
   browser to draw in.
 - "Import a Notion export" takes the `.zip` Notion's "Markdown & CSV" export
-  makes, up to 25 MB; an archive holding one part `.zip` is read as that
+  makes, or a zip or single file of Markdown, text, HTML, Word, CSV, TSV,
+  Excel, ODS, Evernote, EPUB or OPML, up to 25 MB. An Excel or ODS sheet becomes a
+  database, an EPUB book one page with its chapters in reading order, an
+  OPML outline (such as WorkFlowy's) one page with a nested list, and the
+  pages of a Confluence export sit under the page their breadcrumbs name; an archive holding one part `.zip` is read as that
   part, one holding several is refused (bring in each part). The client
   uploads it into `imports.archive`; `startImport` records the import as
   `planning`. The first `runImport` step reads the archive's own index,
@@ -1025,9 +1093,12 @@ Slack notifications people set up, to origins a workspace admin allowed
   read, and Deleted pages. The + on an entry adds an untitled page inside it.
   Dragging an entry before, after or into another moves it with `movePage`
   (`before` sets the order); on a phone, where there is no dragging, the
-  entry's menu has Move to. The menu also keeps it as a favourite, copies it,
-  copies its link, opens it in a new tab, renames it (on the page, in its
-  rename dialog) and deletes it.
+  entry's menu has Move to. The menu also keeps it as a favourite, copies it
+  (a page with the pages and databases inside it, a database with its views,
+  automations and rows), copies its link, opens it in a new tab, renames it
+  (on the page, in its rename dialog) and deletes it. A database entry opens
+  to its views. The first entry of a new workspace (`enter` with the
+  person's language) puts the starter pages in its space.
 - A page has a compact header: Share, Comments, History and Favourite, and a
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
@@ -1252,7 +1323,11 @@ Every action is a described contract, so the assistant can do what the screens d
 | `duplicateRows` | write | Copies rows, each right after itself, with values, relations, files and page. |
 | `duplicateDatabase` | write | Copies a database right after it, with or without its views, automations, rows and templates; rows in steps. |
 | `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
-| `setDependencies` | write | Turns dependencies of a database on or off, shifting or not. |
+| `setDependencies` | write | Turns dependencies of a database on or off, shifting or not, keeping the time between rows, avoiding weekends. |
+| `setDashboard` | write | The tiles of a dashboard view: charts and numbers of other views, with their size. |
+| `dataSources` | read | A database's data sources with their views, for its tabs. |
+| `addDataSource`, `removeDataSource` | write | Adds an existing or a new database as a data source, or takes one away. |
+| `setRowAccess` | write | Page access rules: the people of a person property reach their rows' pages. |
 | `setPageLayout` | write | How the page of every row of a database shows its properties: at the top, in the panel, hidden, empty ones hidden. |
 | `row` | read | A row's properties and values, its database, its sub-items and the rows it blocks when those are on, and whether its page is empty, a template or a favourite of the person. |
 | `queryView` | read | The rows of a database through a view, filtered, sorted and grouped, with the person's own filters and sorts when they set some (`personal`). |
@@ -1275,7 +1350,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `myViewHistory`, `setMyViewHistory` | read, write | The person's own "Show your view history": when off, editors no longer see that they viewed pages. |
 | `setThreadState` | write | Mark as unread and Mute replies on a thread, for the person only. |
 | `translatePage` | write | AI translation of a page into a language, as a new page next to it or in place; each part of the page is one request within the hourly AI limit. |
-| `turnIntoWiki` | write | Turns a page into a wiki: the pages inside it get an owner and a verification. |
+| `turnIntoWiki` | write | Turns a page into a wiki: the pages inside it get an owner and a verification; with `database`, a wiki database with Owner, Verification and views holding them. |
 | `setPageOwner`, `verifyPage`, `unverifyPage` | write | The owner and verification (until a time, or until taken back) of a page inside a wiki; verification runs out through the `expireVerification` timer of rows. |
 | `customEmoji`, `addEmoji`, `removeEmoji`, `setEmojiSettings` | read, write | The workspace's custom emoji for page icons; admins choose whether only they add them. |
 

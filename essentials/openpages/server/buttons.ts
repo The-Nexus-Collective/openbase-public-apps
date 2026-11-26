@@ -20,7 +20,7 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slic
 
 export type Extras = Pick<ButtonSpec, 'steps' | 'confirm' | 'variables'>
 
-function cleanVariables(schema: DatabaseSchema, raw: unknown): ButtonVariable[] {
+export function cleanVariables(schema: DatabaseSchema, raw: unknown): ButtonVariable[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw) || raw.length > VARIABLES_MAX) throw invalid(`A button defines up to ${VARIABLES_MAX} variables`, ['variables'])
   const out: ButtonVariable[] = []
@@ -38,7 +38,7 @@ function cleanVariables(schema: DatabaseSchema, raw: unknown): ButtonVariable[] 
   return out
 }
 
-async function cleanStep(ctx: Ctx, schema: DatabaseSchema, s: unknown): Promise<ButtonStep> {
+export async function cleanStep(ctx: Ctx, schema: DatabaseSchema, s: unknown): Promise<ButtonStep> {
   if (!isObject(s)) throw invalid('Each thing a button does names its kind', ['steps'])
   if (s.kind === 'addRow' || s.kind === 'editRows') {
     if (typeof s.database !== 'string' || !s.database) throw invalid('Name the database', ['database'])
@@ -86,9 +86,9 @@ export async function cleanExtras(ctx: Ctx, schema: DatabaseSchema, given: Recor
   return out
 }
 
-type Vars = Record<string, string>
+export type Vars = Record<string, string>
 
-const fillIn = (s: string, vars: Vars) => s.replace(/\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g, (all, name: string) => vars[name] ?? all)
+export const fillIn = (s: string, vars: Vars) => s.replace(/\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g, (all, name: string) => vars[name] ?? all)
 
 async function variablesOf(ctx: Ctx, spec: ButtonSpec, schema: DatabaseSchema, row: PageState, values: RowValues, today: string, answers: Record<string, unknown>): Promise<Vars> {
   const out: Vars = {}
@@ -125,6 +125,49 @@ function valuesFor(ctx: Ctx, schema: DatabaseSchema, values: AutomationValue[], 
 
 const people = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : [])
 
+export type Done = { added: string[]; edited: number; notified: number; mailed: number; mailFailed: MailFailure | null; touched: string[] }
+
+export type StepsRun = { vars: Vars; today: string; record: string; title: string; label: string; key: (i: number) => string; values: () => Promise<RowValues> }
+
+export async function runSteps(ctx: Ctx, steps: ButtonStep[], run: StepsRun): Promise<Done> {
+  const { vars, today } = run
+  const done: Done = { added: [], edited: 0, notified: 0, mailed: 0, mailFailed: null, touched: [] }
+  for (const [i, step] of steps.entries()) {
+    const key = run.key(i)
+    if (step.kind === 'addRow') {
+      const { schema: into } = await databaseById(ctx, step.database)
+      const made = await addRow(ctx, { database: step.database, title: fillIn(step.title, vars).slice(0, 300), values: valuesFor(ctx, into, step.values, today, vars) })
+      await noticeAdded(ctx, step.database, made.id)
+      done.added.push(made.id)
+      done.touched.push(step.database)
+    } else if (step.kind === 'editRows') {
+      const { schema: into } = await databaseById(ctx, step.database)
+      for (const target of await matchingRows(ctx, step.database, step.filters, null, EDIT_MAX)) {
+        const page = await pageById(ctx, target.id)
+        if (!page || page.locked || !(await canWrite(ctx, page.id))) continue
+        await editRow(ctx, page.id, valuesFor(ctx, into, step.values, today, vars, target.values), [])
+        done.edited++
+        if (!done.touched.includes(step.database)) done.touched.push(step.database)
+      }
+    } else if (step.kind === 'icon') {
+      await setLook(ctx, (await pageById(ctx, run.record))!, { icon: step.icon })
+    } else if (step.kind === 'notify') {
+      const now = await run.values()
+      const to = [...new Set([...step.people, ...(step.property ? people(now[step.property]) : [])])]
+      if (to.length) {
+        await ctx.notify({ to, record: { collection: 'pages', id: run.record }, title: `${run.label}: ${run.title}`.slice(0, 200), ...(step.message ? { body: fillIn(step.message, vars) } : {}), path: `/pages/${run.record}`, key, group: `page:${run.record}` })
+        done.notified += to.length
+      }
+    } else if (step.kind === 'mail') {
+      const to = addressesOf(step, await run.values())
+      const failed = await sendMail(ctx, { to, subject: fillIn(step.subject, vars), text: mailText(fillIn(step.message, vars), run.title), key })
+      if (failed) done.mailFailed = failed
+      else done.mailed += to.length
+    }
+  }
+  return done
+}
+
 export type Pressed = { values: RowValues; url: string | null; page: string | null; automation: string | null; added: string[]; edited: number; notified: number; mailed: number; mailFailed: MailFailure | null; touched: string[] }
 
 export async function pressButton(ctx: Ctx, input: { row: string; property: string; today?: string | null; confirmed?: boolean; answers?: Record<string, unknown> | null; press?: string | null }): Promise<Pressed> {
@@ -149,40 +192,7 @@ export async function pressButton(ctx: Ctx, input: { row: string; property: stri
     })
   }
   const press = typeof input.press === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(input.press) ? input.press : crypto.randomUUID()
-  const done = { added: [] as string[], edited: 0, notified: 0, mailed: 0, mailFailed: null as MailFailure | null, touched: [] as string[] }
-  for (const [i, step] of (spec.steps ?? []).entries()) {
-    const key = `button:${row.id}:${prop.id}:${press}:${i}`
-    if (step.kind === 'addRow') {
-      const { schema: into } = await databaseById(ctx, step.database)
-      const made = await addRow(ctx, { database: step.database, title: fillIn(step.title, vars).slice(0, 300), values: valuesFor(ctx, into, step.values, today, vars) })
-      await noticeAdded(ctx, step.database, made.id)
-      done.added.push(made.id)
-      done.touched.push(step.database)
-    } else if (step.kind === 'editRows') {
-      const { schema: into } = await databaseById(ctx, step.database)
-      for (const target of await matchingRows(ctx, step.database, step.filters, null, EDIT_MAX)) {
-        const page = await pageById(ctx, target.id)
-        if (!page || page.locked || !(await canWrite(ctx, page.id))) continue
-        await editRow(ctx, page.id, valuesFor(ctx, into, step.values, today, vars, target.values), [])
-        done.edited++
-        if (!done.touched.includes(step.database)) done.touched.push(step.database)
-      }
-    } else if (step.kind === 'icon') {
-      await setLook(ctx, (await pageById(ctx, row.id))!, { icon: step.icon })
-    } else if (step.kind === 'notify') {
-      const now = await rowValues(ctx, schema, row)
-      const to = [...new Set([...step.people, ...(step.property ? people(now[step.property]) : [])])]
-      if (to.length) {
-        await ctx.notify({ to, record: { collection: 'pages', id: row.id }, title: `${prop.name}: ${row.title}`.slice(0, 200), ...(step.message ? { body: fillIn(step.message, vars) } : {}), path: `/pages/${row.id}`, key, group: `page:${row.id}` })
-        done.notified += to.length
-      }
-    } else if (step.kind === 'mail') {
-      const to = addressesOf(step, await rowValues(ctx, schema, row))
-      const failed = await sendMail(ctx, { to, subject: fillIn(step.subject, vars), text: mailText(fillIn(step.message, vars), row.title), key })
-      if (failed) done.mailFailed = failed
-      else done.mailed += to.length
-    }
-  }
+  const done = await runSteps(ctx, spec.steps ?? [], { vars, today, record: row.id, title: row.title, label: prop.name, key: (i) => `button:${row.id}:${prop.id}:${press}:${i}`, values: () => rowValues(ctx, schema, row) })
   const page = spec.page && (await pageById(ctx, spec.page))?.status === 'active' ? spec.page : null
   const fresh = (await pageById(ctx, row.id)) ?? row
   return { values: await rowValues(ctx, schema, fresh), url: spec.url ?? null, page, automation: spec.automation ?? null, ...done }

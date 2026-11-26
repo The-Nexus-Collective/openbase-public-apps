@@ -9,7 +9,7 @@ type ImportState = ImportProgress & { id: string }
 
 const ARCHIVE_BYTES = 25 * 1024 * 1024
 const STEPS_MAX = 400
-const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.enex']
+const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.ods', '.enex', '.epub', '.opml']
 
 export function asArchive(name: string, bytes: Uint8Array): Uint8Array {
   return /\.zip$/i.test(name) ? bytes : zipSync({ [name.replace(/[\\/]/g, '_')]: bytes })

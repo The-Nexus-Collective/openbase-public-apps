@@ -8,6 +8,9 @@ import type { SyncedOriginal } from '../canvas/synced-original'
 import { SkillsDialog } from './skills-dialog'
 import { wordsFor } from '../canvas/words'
 import { editorWordsFor } from '../canvas/words-editor'
+import { useButtonBlock } from './button-block'
+import { useDatabaseBlocks } from './database-blocks'
+import { usePageIn } from './page-in'
 
 type ExtrasPage = { id: string; status: string }
 
@@ -26,10 +29,16 @@ export function useEditorExtras(page: ExtrasPage | null) {
   const deleteSkill = useAction(app, 'deleteAiSkill')
   const [managing, setManaging] = useState(false)
   const [filled, setFilled] = useState<EditorProps['filled']>(null)
+  const buttons = useButtonBlock(id)
+  const databaseBlocks = useDatabaseBlocks()
+  const pageIn = usePageIn()
   const fail = (err: unknown) => void notify(err instanceof Error && err.message ? err.message : words.failed)
   const groups = useMemo(() => teams.teams.map((t) => ({ id: t.id, name: t.name })), [teams.teams])
-  const props = useMemo<Partial<EditorProps>>(() => ({ originals: copies.data?.copies ?? [], filled, groups, skills: skills.data?.skills ?? [] }), [copies.data, filled, groups, skills.data])
+  const props = useMemo<Partial<EditorProps>>(() => ({ originals: copies.data?.copies ?? [], filled, groups, skills: skills.data?.skills ?? [], ...buttons.props, ...databaseBlocks.props, ...pageIn.props }), [copies.data, filled, groups, skills.data, buttons.props, databaseBlocks.props, pageIn.props])
   const message = (m: EditorMessage): boolean => {
+    if (buttons.message(m)) return true
+    if (databaseBlocks.message(m)) return true
+    if (pageIn.message(m)) return true
     if (m.type === 'unsyncAll') {
       void unsync.run({ page: id, block: m.block }).then((done) => {
         void notify([done.unsynced === 1 ? words.unsyncedOne : words.unsyncedMany.replace('{n}', String(done.unsynced)), done.skipped ? words.unsyncSkipped.replace('{n}', String(done.skipped)) : ''].filter(Boolean).join('. '))
@@ -74,24 +83,28 @@ export function useEditorExtras(page: ExtrasPage | null) {
     return false
   }
   const dialog = (
-    <SkillsDialog
-      open={managing}
-      words={words}
-      skills={skills.data?.skills ?? []}
-      busy={saveSkill.loading}
-      onClose={() => setManaging(false)}
-      onSave={async (draft) => {
-        try {
-          await saveSkill.run({ ...(draft.id ? { id: draft.id } : {}), name: draft.name, prompt: draft.prompt })
-          void skills.refresh()
-          return true
-        } catch (err) {
-          fail(err)
-          return false
-        }
-      }}
-      onDelete={(skill) => void deleteSkill.run({ id: skill }).then(() => skills.refresh(), fail)}
-    />
+    <>
+      {buttons.dialog}
+      {pageIn.dialog}
+      <SkillsDialog
+        open={managing}
+        words={words}
+        skills={skills.data?.skills ?? []}
+        busy={saveSkill.loading}
+        onClose={() => setManaging(false)}
+        onSave={async (draft) => {
+          try {
+            await saveSkill.run({ ...(draft.id ? { id: draft.id } : {}), name: draft.name, prompt: draft.prompt })
+            void skills.refresh()
+            return true
+          } catch (err) {
+            fail(err)
+            return false
+          }
+        }}
+        onDelete={(skill) => void deleteSkill.run({ id: skill }).then(() => skills.refresh(), fail)}
+      />
+    </>
   )
   return { props, message, dialog }
 }

@@ -15,7 +15,7 @@ const DAYS_BEFORE: Record<string, number> = { on: 0, before: 1, before2: 2, befo
 const OTHERS_MAX = 10
 
 type Row = RecordOf<typeof reminders>
-type Mentioned = { date: string; time: string; block: string; people: string[] }
+type Mentioned = { date: string; time: string; zone: string; block: string; people: string[] }
 export type Reminder = { mention: string; remind: string; at: string; due: boolean; by: string | null }
 
 function instant(day: string, time: string, zone: string): number | null {
@@ -59,7 +59,7 @@ function mentionsIn(blocks: Block[]): Map<string, Mentioned> {
       const people = [...new Set(nodes.flatMap((n) => (n.type === 'personMention' && typeof n.props.id === 'string' ? [n.props.id] : [])))].slice(0, OTHERS_MAX)
       for (const node of nodes) {
         const props = node.type === 'dateMention' ? dateMention(node.props)?.props : null
-        if (props?.id && !out.has(props.id)) out.set(props.id, { date: props.date, time: props.time ?? '', block: b.id, people })
+        if (props?.id && !out.has(props.id)) out.set(props.id, { date: props.date, time: props.time ?? '', zone: props.zone ?? '', block: b.id, people })
       }
       walk(b.children)
     }
@@ -170,7 +170,7 @@ export async function syncReminders(ctx: Ctx, page: PageState, now = Date.now())
       await drop(ctx, row)
       continue
     }
-    const at = dueAt({ date: found.date, time: found.time, remind: row.remind, zone: row.zone })
+    const at = dueAt({ date: found.date, time: found.time, remind: row.remind, zone: found.zone || row.zone })
     const fields = { date: found.date, time: found.time, block: found.block, seen: true }
     const moved = at === null || iso(at) !== row.at
     if (row.done && !moved) continue
@@ -189,7 +189,7 @@ async function remindOthers(ctx: Ctx, page: PageState, own: Row[], rows: Row[], 
   for (const setter of own) {
     const found = mentioned.get(setter.mention)
     if (!found) continue
-    const at = dueAt({ date: found.date, time: found.time, remind: setter.remind, zone: setter.zone })
+    const at = dueAt({ date: found.date, time: found.time, remind: setter.remind, zone: found.zone || setter.zone })
     if (at === null || at <= now) continue
     for (const person of found.people) {
       if (person === setter.person || rows.some((r) => r.mention === setter.mention && r.person === person)) continue

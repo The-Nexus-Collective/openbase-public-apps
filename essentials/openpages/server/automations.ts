@@ -1,11 +1,12 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
-import { AUTOMATION_MODES, type automations, type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseSchema, type ViewFilter } from '../openbase.app'
+import { AUTOMATION_MODES, TRIGGER_MATCHES, type automations, type AutomationRule, type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseSchema, type ViewFilter } from '../openbase.app'
 import { canWrite, editorOf, forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 import { addRow, rowById, rowValues, changeableDatabase, checkValues, cleanFilters, databaseById, matchingRows, rowMatches, schemaOf, setCells, valuesOf, withComputed, zoneOf, type RowValues, type ViewRow } from './database'
 import { isComputed } from './computed'
 import { dueAt } from './reminders'
 import { addressesOf, cleanMail, mailText, sendMail } from './mail'
+import { checkSourced, cleanVariables, filledText, sourcedValues, variablesOf, type Source } from './automation-values'
 
 type AutomationRecord = RecordOf<typeof automations>
 type Database = { page: PageState; schema: DatabaseSchema }
@@ -34,6 +35,8 @@ export type AutomationState = {
   name: string
   on: boolean
   trigger: AutomationTrigger
+  also: AutomationTrigger[]
+  match: 'any' | 'all'
   conditions: ViewFilter[]
   steps: AutomationStep[]
   approvals: Record<string, Approval>
@@ -77,6 +80,8 @@ const stateOf = (a: AutomationRecord, approvals: Record<string, Approval> = {}, 
   name: a.name,
   on: a.on === true,
   trigger: a.rule?.trigger ?? { kind: 'added' },
+  also: a.rule?.also ?? [],
+  match: a.rule?.match ?? 'any',
   conditions: a.rule?.conditions ?? [],
   steps: (a.rule?.steps ?? []).map(shownStep),
   approvals: Object.fromEntries((a.rule?.steps ?? []).filter(isHook).map((s) => [originOf(s.url), approvals[originOf(s.url)] ?? 'pending'])),
@@ -184,13 +189,27 @@ function cleanTrigger(schema: DatabaseSchema, raw: unknown): AutomationTrigger {
   throw invalid('An automation runs when a row is added, when a property is edited, when a button is pressed, or every day, week, month or year', ['trigger'])
 }
 
+const ALSO_MAX = 4
+const COMBINED: AutomationTrigger['kind'][] = ['added', 'edited']
+
+function cleanAlso(schema: DatabaseSchema, main: AutomationTrigger, raw: unknown): AutomationTrigger[] {
+  if (raw === undefined || raw === null) return []
+  if (!Array.isArray(raw) || raw.length > ALSO_MAX) throw invalid(`An automation combines up to ${ALSO_MAX + 1} triggers`, ['also'])
+  if (raw.length && !COMBINED.includes(main.kind)) throw invalid('Only a page added and a property edited combine with other triggers', ['also'])
+  const out = raw.map((t) => cleanTrigger(schema, t))
+  if (out.some((t) => !COMBINED.includes(t.kind))) throw invalid('Only a page added and a property edited combine with other triggers', ['also'])
+  return out
+}
+
+export type ValueSource = { schema: DatabaseSchema | null; same: boolean; vars: string[] }
+
 const LISTED = ['multi', 'person', 'relation']
 const EDIT_MAX = 100
 
 const valueMap = (values: AutomationValue[]) =>
   Object.fromEntries(values.filter((v) => v.mode === 'set' || v.mode === 'add' || v.mode === 'remove').flatMap((v) => [[v.property, v.value], ...(v.end ? [[`${v.property}:end`, v.end]] : [])]))
 
-export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts: { atTime: boolean; empty: boolean }): Promise<AutomationValue[]> {
+export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts: { atTime: boolean; empty: boolean; source?: ValueSource }): Promise<AutomationValue[]> {
   const list = raw === undefined || raw === null ? [] : raw
   if (!Array.isArray(list) || list.length > VALUES_MAX || (!list.length && !opts.empty)) throw invalid(`Set 1 to ${VALUES_MAX} properties`, ['values'])
   const out: AutomationValue[] = []
@@ -206,6 +225,11 @@ export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown
     if ((mode === 'add' || mode === 'remove') && !LISTED.includes(prop.type)) throw invalid(`${prop.name} does not hold several values`, [prop.id])
     if ((mode === 'add' || mode === 'remove') && (!Array.isArray(v.value) || !v.value.length)) throw invalid(`Say what is added to or taken from ${prop.name}`, [prop.id])
     if (mode === 'set' && (v.value === undefined || v.value === null || v.value === '')) throw invalid(`Give ${prop.name} a value, or clear it`, [prop.id])
+    if (mode === 'formula' || mode === 'copy') {
+      if (!opts.source) throw invalid('Formulas and copied values are for automations', [prop.id])
+      out.push({ property: prop.id, mode, value: checkSourced(opts.source.schema, opts.source.same, prop, mode, v.value, opts.source.vars) })
+      continue
+    }
     out.push(mode === 'set' || mode === 'add' || mode === 'remove' ? { property: prop.id, mode, value: v.value as AutomationValue['value'], ...(typeof v.end === 'string' && v.end ? { end: v.end } : {}) } : { property: prop.id, mode })
   }
   const set = valueMap(out)
@@ -235,10 +259,17 @@ function hookUrl(raw: unknown, slack: boolean, before: AutomationStep | undefine
 async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean, before: AutomationStep[] = []): Promise<AutomationStep[]> {
   if (!Array.isArray(raw) || !raw.length || raw.length > STEPS_MAX) throw invalid(`An automation does 1 to ${STEPS_MAX} things`, ['steps'])
   const out: AutomationStep[] = []
+  const vars: string[] = []
+  const page = atTime ? null : db.schema
+  const from = (into: string): ValueSource => ({ schema: page, same: into === db.page.id, vars: [...vars] })
   for (const [i, s] of raw.entries()) {
     if (!isObject(s)) throw invalid('Each thing an automation does names its kind', ['steps'])
-    if (s.kind === 'edit') {
-      out.push({ kind: 'edit', values: await cleanValues(ctx, db.schema, s.values, { atTime, empty: false }) })
+    if (s.kind === 'variables') {
+      const defined = cleanVariables(page, s.variables, vars)
+      vars.push(...defined.map((v) => v.name))
+      out.push({ kind: 'variables', variables: defined })
+    } else if (s.kind === 'edit') {
+      out.push({ kind: 'edit', values: await cleanValues(ctx, db.schema, s.values, { atTime, empty: false, source: { schema: db.schema, same: true, vars: [...vars] } }) })
     } else if (s.kind === 'addRow') {
       const target = typeof s.database === 'string' && s.database ? s.database : db.page.id
       if (atTime && target !== db.page.id) throw invalid('An automation that runs at a time adds rows to its own database only', ['database'])
@@ -249,7 +280,7 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       const template = typeof s.template === 'string' && s.template ? await pageById(ctx, s.template) : null
       if (s.template && (!template || template.kind !== 'row' || template.parent !== into.page.id || !template.template || template.status !== 'active')) throw invalid('A new row comes from a template of the database it goes into', ['template'])
       if (!title && !template) throw invalid('A new row needs a title', ['title'])
-      out.push({ kind: 'addRow', database: into.page.id, title, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: true }), ...(template ? { template: template.id } : {}) })
+      out.push({ kind: 'addRow', database: into.page.id, title, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: true, source: from(into.page.id) }), ...(template ? { template: template.id } : {}) })
     } else if (s.kind === 'notify') {
       const people = Array.isArray(s.people) ? [...new Set(s.people.filter((p): p is string => typeof p === 'string' && !!p))] : []
       if (people.length > PEOPLE_MAX) throw invalid(`Notify up to ${PEOPLE_MAX} people`, ['people'])
@@ -265,14 +296,14 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       if (!relation?.relation) throw invalid('Name a relation property of this database', ['relation'])
       const into = await databaseById(ctx, relation.relation)
       if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not change the related database')
-      out.push({ kind: 'editRelated', relation: relation.id, values: await cleanValues(ctx, into.schema, s.values, { atTime: false, empty: false }) })
+      out.push({ kind: 'editRelated', relation: relation.id, values: await cleanValues(ctx, into.schema, s.values, { atTime: false, empty: false, source: from(into.page.id) }) })
     } else if (s.kind === 'editRows') {
       if (typeof s.database !== 'string' || !s.database) throw invalid('Name the database whose pages are edited', ['database'])
       const into = s.database === db.page.id ? db : await databaseById(ctx, s.database)
       if (into.page.status !== 'active') throw invalid('That database is deleted', ['database'])
       if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not change that database')
       const filters = s.filters === undefined || s.filters === null ? [] : cleanFilters(into.schema, s.filters)
-      out.push({ kind: 'editRows', database: into.page.id, filters, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: false }) })
+      out.push({ kind: 'editRows', database: into.page.id, filters, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: false, source: from(into.page.id) }) })
     } else if (s.kind === 'webhook') {
       out.push({ kind: 'webhook', url: hookUrl(s.url, false, before[i]) })
     } else if (s.kind === 'slack') {
@@ -280,7 +311,7 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       out.push({ kind: 'slack', url: hookUrl(s.url, true, before[i]), message })
     } else if (s.kind === 'mail') {
       out.push(cleanMail(db.schema, s))
-    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows or the pages of a database, sends a webhook, a Slack notification or mail', ['steps'])
+    } else throw invalid('An automation defines variables, edits the row, adds a row, notifies people, edits the related rows or the pages of a database, sends a webhook, a Slack notification or mail', ['steps'])
   }
   return out
 }
@@ -320,7 +351,7 @@ export async function automationsOf(ctx: Ctx, database: string): Promise<{ autom
   return { automations: list.map((a) => stateOf(a, approvals, writable)), writable }
 }
 
-export async function saveAutomation(ctx: Ctx, input: { id?: string | null; database?: string | null; name: string; trigger: unknown; conditions?: unknown; steps: unknown; zone?: string | null; on?: boolean | null }): Promise<AutomationState> {
+export async function saveAutomation(ctx: Ctx, input: { id?: string | null; database?: string | null; name: string; trigger: unknown; conditions?: unknown; steps: unknown; zone?: string | null; on?: boolean | null; also?: unknown; match?: string | null }): Promise<AutomationState> {
   const existing = input.id ? await automationById(ctx, input.id) : null
   const database = existing?.database ?? input.database
   if (!database) throw invalid('Name the database', ['database'])
@@ -330,12 +361,15 @@ export async function saveAutomation(ctx: Ctx, input: { id?: string | null; data
   const name = input.name.trim().slice(0, 100)
   if (!name) throw invalid('The automation needs a name', ['name'])
   const trigger = cleanTrigger(db.schema, input.trigger)
+  const also = cleanAlso(db.schema, trigger, input.also)
+  if (input.match && !(TRIGGER_MATCHES as readonly string[]).includes(input.match)) throw invalid('Triggers combine as any of them or all of them', ['match'])
+  const match: AutomationRule['match'] = input.match === 'all' ? 'all' : 'any'
   const conditions = input.conditions === undefined || input.conditions === null ? [] : cleanFilters(db.schema, input.conditions)
   const steps = await cleanSteps(ctx, db, input.steps, scheduled(trigger), existing?.rule?.steps ?? [])
   const zone = zoneOf(input.zone) ?? existing?.zone ?? 'UTC'
   await askForOrigins(ctx, steps)
   const secret = existing?.secret ?? (steps.some((s) => s.kind === 'webhook') ? newSecret() : null)
-  const fields = { name, rule: { trigger, conditions, steps }, zone, on: input.on ?? existing?.on ?? true, ...(secret ? { secret } : {}) }
+  const fields = { name, rule: { trigger, conditions, steps, ...(also.length ? { also, match } : {}) }, zone, on: input.on ?? existing?.on ?? true, ...(secret ? { secret } : {}) }
   const saved = existing ? await col.update(existing.id, fields) : await col.insert({ database: db.page.id, ...fields })
   const armed = await arm(ctx, saved)
   return stateOf(armed, await approvalsOf(ctx, [armed]), true)
@@ -402,6 +436,16 @@ export async function noticePressed(ctx: Ctx, row: string, automation: string): 
   await ctx.timers.set({ trigger: 'automate', key: `pressed:${row}:${a.id}:${crypto.randomUUID()}`, at: new Date(), data })
 }
 
+function triggered(a: AutomationRecord, rule: AutomationRule, event: RowEvent, schema: DatabaseSchema, row: ViewRow, zone: string): boolean {
+  const all = [rule.trigger, ...(rule.also ?? [])]
+  const one = (t: AutomationTrigger) => fires(a, t, event) && reachedValue(t, schema, row, zone)
+  return rule.match === 'all' && all.length > 1 ? all.every(one) : all.some(one)
+}
+
+function firesAny(a: AutomationRecord, rule: AutomationRule, event: RowEvent): boolean {
+  return [rule.trigger, ...(rule.also ?? [])].some((t) => fires(a, t, event))
+}
+
 function fires(a: AutomationRecord, trigger: AutomationTrigger, event: RowEvent): boolean {
   if (event.event === 'pressed') return trigger.kind === 'pressed' && event.automation === a.id
   if (trigger.kind === 'added') return event.event === 'added'
@@ -420,6 +464,7 @@ export function resolved(ctx: Ctx, values: AutomationValue[], zone: string, curr
   for (const v of values) {
     const now = Array.isArray(current[v.property]) ? (current[v.property] as string[]) : []
     const given = Array.isArray(v.value) ? (v.value as string[]) : []
+    if (v.mode === 'formula' || v.mode === 'copy') continue
     if (v.mode === 'add') out[v.property] = [...new Set([...now, ...given])]
     else if (v.mode === 'remove') out[v.property] = now.filter((x) => !given.includes(x))
     else if (v.mode === 'clear') out[v.property] = null
@@ -542,30 +587,45 @@ const failedWith = (failures: string[]) => {
   if (failures.length) throw new Error(failures.join('; '))
 }
 
+const sourcing = (values: AutomationValue[]) => values.some((v) => v.mode === 'formula' || v.mode === 'copy')
+
+async function schemaFor(ctx: Ctx, values: AutomationValue[], database: string, own: Database['schema'], ownId: string): Promise<DatabaseSchema> {
+  if (!sourcing(values) || database === ownId) return own
+  return (await databaseById(ctx, database)).schema
+}
+
 async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: string[], key: string, target: Omit<HookTarget, 'rows'>): Promise<void> {
   const zone = a.zone ?? 'UTC'
   const failures: string[] = []
+  const source: Source = { schema: target.schema, row, vars: {} }
+  const fillText = (text: string) => filledText(text, source)
   for (const [i, step] of (a.rule?.steps ?? []).entries()) {
-    if (step.kind === 'edit') await editRow(ctx, row.id, resolved(ctx, step.values, zone, row.values), chain)
+    if (step.kind === 'variables') source.vars = variablesOf(source, step.variables)
+    else if (step.kind === 'edit') await editRow(ctx, row.id, { ...resolved(ctx, step.values, zone, row.values), ...sourcedValues(step.values, target.schema, source) }, chain)
     else if (step.kind === 'addRow') {
-      const made = await addRow(ctx, { database: step.database, title: step.title, values: resolved(ctx, step.values, zone), ...(step.template ? { template: step.template } : {}) })
+      const into = await schemaFor(ctx, step.values, step.database, target.schema, target.db.id)
+      const made = await addRow(ctx, { database: step.database, title: fillText(step.title), values: { ...resolved(ctx, step.values, zone), ...sourcedValues(step.values, into, source) }, ...(step.template ? { template: step.template } : {}) })
       await noticeAdded(ctx, step.database, made.id, chain)
     } else if (step.kind === 'notify') {
-      await tell(ctx, a, step, row, [...step.people, ...(step.property ? people(row.values[step.property]) : [])], `automation:${a.id}:${key}:${i}`)
+      await tell(ctx, a, { ...step, message: fillText(step.message) }, row, [...step.people, ...(step.property ? people(row.values[step.property]) : [])], `automation:${a.id}:${key}:${i}`)
     } else if (step.kind === 'editRelated') {
-      for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, (before) => resolved(ctx, step.values, zone, before), chain)
+      const related = target.schema.properties.find((p) => p.id === step.relation)?.relation ?? ''
+      const into = sourcing(step.values) ? (await databaseById(ctx, related)).schema : target.schema
+      const extra = sourcedValues(step.values, into, source)
+      for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, (before) => ({ ...resolved(ctx, step.values, zone, before), ...extra }), chain)
     } else if (step.kind === 'editRows') {
+      const extra = sourcedValues(step.values, await schemaFor(ctx, step.values, step.database, target.schema, target.db.id), source)
       for (const target of await matchingRows(ctx, step.database, step.filters, zone, EDIT_MAX)) {
         const page = await pageById(ctx, target.id)
         if (!page || page.locked || !(await canWrite(ctx, page.id))) continue
-        await editRow(ctx, page.id, resolved(ctx, step.values, zone, target.values), chain)
+        await editRow(ctx, page.id, { ...resolved(ctx, step.values, zone, target.values), ...extra }, chain)
       }
     } else if (step.kind === 'mail') {
-      const failed = await sendMail(ctx, { to: addressesOf(step, row.values), subject: step.subject, text: mailText(step.message, row.title), key: `automation:${a.id}:${key}:${i}` })
+      const failed = await sendMail(ctx, { to: addressesOf(step, row.values), subject: fillText(step.subject), text: mailText(fillText(step.message), row.title), key: `automation:${a.id}:${key}:${i}` })
       if (failed) failures.push(failed)
     } else if (isHook(step)) {
       const page = await pageById(ctx, row.id)
-      const failed = page ? await deliver(ctx, a, i, step, { ...target, rows: [await readRow(ctx, target.schema, page)] }, key, 1, row.id) : null
+      const failed = page ? await deliver(ctx, a, i, step.kind === 'slack' ? { ...step, message: fillText(step.message) } : step, { ...target, rows: [await readRow(ctx, target.schema, page)] }, key, 1, row.id) : null
       if (failed) failures.push(failed)
     }
   }
@@ -581,15 +641,15 @@ async function mark(ctx: Ctx, a: AutomationRecord, err: unknown): Promise<void> 
 export async function automate(ctx: Ctx, event: RowEvent, key: string): Promise<string[]> {
   const page = await pageById(ctx, event.row)
   if (!page || page.status !== 'active' || page.kind !== 'row' || page.parent !== event.database) return []
-  const list = (await ctx.db.collection('automations').list({ where: { database: event.database, on: true }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: AUTOMATIONS_MAX })).filter((a) => a.rule?.trigger && !event.chain.includes(a.id) && fires(a, a.rule.trigger, event))
+  const list = (await ctx.db.collection('automations').list({ where: { database: event.database, on: true }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: AUTOMATIONS_MAX })).filter((a) => a.rule?.trigger && !event.chain.includes(a.id) && firesAny(a, a.rule, event))
   if (!list.length) return []
   const { page: db, schema } = await databaseById(ctx, event.database)
-  if (db.status !== 'active') return []
+  if (db.status !== 'active' || (db.locked && event.event !== 'pressed')) return []
   const row = await readRow(ctx, schema, page)
   const ran: string[] = []
   for (const a of list) {
     const zone = a.zone ?? 'UTC'
-    if (!a.rule || !reachedValue(a.rule.trigger, schema, row, zone) || !rowMatches(schema, a.rule.conditions ?? [], row, zone, ctx.user.id)) continue
+    if (!a.rule || !triggered(a, a.rule, event, schema, row, zone) || !rowMatches(schema, a.rule.conditions ?? [], row, zone, ctx.user.id)) continue
     try {
       await runOnRow(ctx, a, row, [...event.chain, a.id], key, { db: { id: db.id, title: db.title }, schema })
       await mark(ctx, a, null)
@@ -608,8 +668,12 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
   await arm(ctx, a, Math.max(Date.now(), Number.isNaN(slot) ? 0 : slot) + 1_000)
   const db = await ctx.db.collection('pages').get(a.database)
   if (!db || db.kind !== 'database' || db.status !== 'active') return false
+  if (db.locked) return true
   const zone = a.zone ?? 'UTC'
   const steps = a.rule.steps ?? []
+  const schema = schemaOf(db)
+  const source: Source = { schema, row: null, vars: {} }
+  const fillText = (text: string, row: ViewRow | null = null) => filledText(text, { ...source, row })
   const conditions = a.rule.conditions ?? []
   try {
     const needsRows = conditions.length > 0 || steps.some((s) => s.kind === 'edit' || ((s.kind === 'notify' || s.kind === 'mail') && s.property) || isHook(s))
@@ -620,21 +684,24 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
     }
     const failures: string[] = []
     for (const [i, step] of steps.entries()) {
-      if (step.kind === 'edit') {
-        for (const row of rows) await setCells(ctx, { row: row.id, values: resolved(ctx, step.values, zone, row.values) })
+      if (step.kind === 'variables') {
+        source.vars = variablesOf(source, step.variables)
+      } else if (step.kind === 'edit') {
+        for (const row of rows) await setCells(ctx, { row: row.id, values: { ...resolved(ctx, step.values, zone, row.values), ...sourcedValues(step.values, schema, { ...source, row }) } })
       } else if (step.kind === 'editRows') {
-        for (const target of await matchingRows(ctx, step.database, step.filters, zone, EDIT_MAX)) await setCells(ctx, { row: target.id, values: resolved(ctx, step.values, zone, target.values) })
+        const extra = sourcedValues(step.values, await schemaFor(ctx, step.values, step.database, schema, db.id), source)
+        for (const target of await matchingRows(ctx, step.database, step.filters, zone, EDIT_MAX)) await setCells(ctx, { row: target.id, values: { ...resolved(ctx, step.values, zone, target.values), ...extra } })
       } else if (step.kind === 'addRow') {
-        await addRow(ctx, { database: db.id, title: step.title, values: resolved(ctx, step.values, zone), ...(step.template ? { template: step.template } : {}) })
+        await addRow(ctx, { database: db.id, title: fillText(step.title), values: { ...resolved(ctx, step.values, zone), ...sourcedValues(step.values, schema, source) }, ...(step.template ? { template: step.template } : {}) })
       } else if (step.kind === 'notify') {
-        if (step.people.length) await tell(ctx, a, step, { id: db.id, title: db.title }, step.people, `automation:${key}:${i}`)
-        if (step.property) for (const row of rows) await tell(ctx, a, step, row, people(row.values[step.property]), `automation:${key}:${i}:${row.id}`)
+        if (step.people.length) await tell(ctx, a, { ...step, message: fillText(step.message) }, { id: db.id, title: db.title }, step.people, `automation:${key}:${i}`)
+        if (step.property) for (const row of rows) await tell(ctx, a, { ...step, message: fillText(step.message, row) }, row, people(row.values[step.property]), `automation:${key}:${i}:${row.id}`)
       } else if (step.kind === 'mail') {
-        const sent = [await sendMail(ctx, { to: step.to, subject: step.subject, text: mailText(step.message, db.title), key: `automation:${key}:${i}` })]
-        if (step.property) for (const row of rows) sent.push(await sendMail(ctx, { to: addressesOf({ ...step, to: [] }, row.values), subject: step.subject, text: mailText(step.message, row.title), key: `automation:${key}:${i}:${row.id}` }))
+        const sent = [await sendMail(ctx, { to: step.to, subject: fillText(step.subject), text: mailText(fillText(step.message), db.title), key: `automation:${key}:${i}` })]
+        if (step.property) for (const row of rows) sent.push(await sendMail(ctx, { to: addressesOf({ ...step, to: [] }, row.values), subject: fillText(step.subject, row), text: mailText(fillText(step.message, row), row.title), key: `automation:${key}:${i}:${row.id}` }))
         failures.push(...new Set(sent.filter((f): f is NonNullable<typeof f> => f !== null)))
       } else if (isHook(step)) {
-        const failed = await deliver(ctx, a, i, step, { db: { id: db.id, title: db.title }, schema: schemaOf(db), rows: await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) }, key, 1, null)
+        const failed = await deliver(ctx, a, i, step.kind === 'slack' ? { ...step, message: fillText(step.message) } : step, { db: { id: db.id, title: db.title }, schema, rows: await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) }, key, 1, null)
         if (failed) failures.push(failed)
       }
     }

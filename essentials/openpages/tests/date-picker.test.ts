@@ -70,7 +70,7 @@ describe('a date mention with an end, a format and a time', () => {
     const root = createRoot(document.createElement('div'))
     mounted.push(root)
     const dates = { locale: 'en', today: '2026-11-25', opening: null, setOpening: () => {}, reminders: { m1: 'on' }, setReminder: (ask: ReminderAsk) => asked.push(ask) }
-    const props = { date: '2026-12-24', time: '', id: 'm1', end: '', format: '' }
+    const props = { date: '2026-12-24', time: '', id: 'm1', end: '', format: '', hours: '', zone: '' }
     await act(async () =>
       root.render(createElement(DatesContext.Provider, { value: dates }, createElement(DateEditor, { props, anchor, change: (next) => changes.push(next as Record<string, string>), clear: () => cleared++, close: () => {} }))),
     )
@@ -101,5 +101,28 @@ describe('a date mention with an end, a format and a time', () => {
     expect(removeDate(editor.prosemirrorView!, anchor, 'm1')).toBe(true)
     expect(editor.document[0]!.content).toEqual([{ type: 'text', text: 'Fair ', styles: {} }])
     expect(removeDate(editor.prosemirrorView!, anchor, 'm1')).toBe(false)
+  })
+
+  it('offers 12 or 24 hour time and a time zone for a timed date, and a reminder follows the zone picked', async () => {
+    const asked: ReminderAsk[] = []
+    const changes: Record<string, string>[] = []
+    const root = createRoot(document.createElement('div'))
+    mounted.push(root)
+    const dates = { locale: 'en', today: '2026-11-25', opening: null, setOpening: () => {}, reminders: {}, setReminder: (ask: ReminderAsk) => asked.push(ask) }
+    const props = { date: '2026-12-24', time: '15:00', id: 'm2', end: '', format: '', hours: '', zone: 'Asia/Tokyo' }
+    await act(async () => root.render(createElement(DatesContext.Provider, { value: dates }, createElement(DateEditor, { props, anchor: document.body, change: (next) => changes.push(next as Record<string, string>), clear: () => {}, close: () => {} }))))
+    const [hours, zone, , remind] = [...document.body.querySelectorAll<HTMLSelectElement>('.date-editor select')]
+    expect([...hours!.options].map((o) => o.textContent)).toEqual(['Default', '12-hour', '24-hour'])
+    expect(zone!.options[0]!.textContent).toMatch(/^Your time zone \(/)
+    act(() => {
+      hours!.value = '24'
+      hours!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    act(() => {
+      remind!.value = 'on'
+      remind!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(changes).toEqual([{ hours: '24' }])
+    expect(asked.map((a) => [a.time, a.remind, a.zone])).toEqual([['15:00', 'on', 'Asia/Tokyo']])
   })
 })

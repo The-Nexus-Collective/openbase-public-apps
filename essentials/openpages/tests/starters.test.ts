@@ -33,4 +33,11 @@ describe('starter templates', () => {
     await employee.action('addStarters', { parent: place, language: 'en', today: '2027-01-02' })
     expect((await employee.action<Read>('readPage', { page: place })).children.map((c) => c.title).sort()).toEqual(['Meeting notes 2027-01-02', 'Project brief', 'Team home'].sort())
   })
+
+  it('adds no starter pages when someone enters a workspace whose space is already there', async () => {
+    const { company } = await employee.action<{ company: string }>('enter', {})
+    const before = (await employee.action<Read>('readPage', { page: company })).children.length
+    await employee.action('enter', { language: 'pl', today: '2027-01-02' })
+    expect((await employee.action<Read>('readPage', { page: company })).children).toHaveLength(before)
+  })
 })

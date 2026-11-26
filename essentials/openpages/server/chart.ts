@@ -1,15 +1,17 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { CHART_HEIGHTS, CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, type ChartSpec, type DatabaseProperty, type DatabaseSchema, type PropertyType } from '../openbase.app'
+import { CHART_HEIGHTS, CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_PALETTES, CHART_STEPS, type ChartSpec, type DatabaseProperty, type DatabaseSchema, type PropertyType } from '../openbase.app'
 import { isCellError } from './computed'
 
-export type ChartGroup = { id: string; label: string; color: string | null; value: number; rows: number; ids: string[] }
-export type ChartData = { by: PropertyType | null; groups: ChartGroup[]; total: number; more: boolean }
+export type ChartGroup = { id: string; label: string; color: string | null; value: number; rows: number; ids: string[]; parts?: number[] }
+export type ChartStack = { id: string; label: string; color: string | null }
+export type ChartData = { by: PropertyType | null; groups: ChartGroup[]; total: number; more: boolean; stackedBy?: PropertyType; stacks?: ChartStack[] }
 type Row = { id?: string; values: Record<string, unknown> }
 const IDS_MAX = 50
 const NAME_MAX = 60
 
 export const CHART_NONE = '__none'
 const GROUPS_MAX = 200
+const STACKS_MAX = 12
 const CHOICES: PropertyType[] = ['select', 'status', 'multi']
 const PEOPLE: PropertyType[] = ['person', 'createdBy', 'editedBy']
 const DATES: PropertyType[] = ['date', 'created', 'edited']
@@ -30,9 +32,11 @@ export function fitChart(schema: DatabaseSchema, spec: ChartSpec | null | undefi
   const base = { ...defaultChart(schema), ...(spec ?? {}) }
   const by = base.groupBy ? schema.properties.find((p) => p.id === base.groupBy) : null
   const of = base.of ? schema.properties.find((p) => p.id === base.of) : null
+  const stack = base.stackBy ? schema.properties.find((p) => p.id === base.stackBy) : null
   return {
     ...base,
     groupBy: by && CHART_GROUPABLE.includes(by.type) ? by.id : null,
+    stackBy: stack && CHART_GROUPABLE.includes(stack.type) && stack.id !== by?.id ? stack.id : null,
     ...(base.measure !== 'count' && !(of && CHART_MEASURABLE.includes(of.type)) ? { measure: 'count' as const, of: null } : {}),
   }
 }
@@ -52,6 +56,19 @@ export function cleanChart(schema: DatabaseSchema, raw: unknown, before: ChartSp
       if (!p || !CHART_GROUPABLE.includes(p.type)) throw invalid('A chart groups rows by a select, status, people, date, checkbox or text property', ['groupBy'])
       next.groupBy = p.id
     }
+  }
+  if (given.stackBy !== undefined) {
+    if (given.stackBy === null || given.stackBy === '') next.stackBy = null
+    else {
+      const p = schema.properties.find((x) => x.id === given.stackBy)
+      if (!p || !CHART_GROUPABLE.includes(p.type)) throw invalid('A chart stacks its bars by a select, status, people, date, checkbox or text property', ['stackBy'])
+      next.stackBy = p.id
+    }
+  }
+  if (next.stackBy && next.stackBy === next.groupBy) throw invalid('A chart stacks by another property than it groups by', ['stackBy'])
+  if (given.palette !== undefined) {
+    if (!oneOf(CHART_PALETTES, given.palette)) throw invalid('A chart is coloured automatically, colourfully or in one colour', ['palette'])
+    next.palette = given.palette
   }
   if (given.step !== undefined) {
     if (!oneOf(CHART_STEPS, given.step)) throw invalid('Dates are grouped by day, week, month or year', ['step'])
@@ -86,7 +103,7 @@ export function cleanChart(schema: DatabaseSchema, raw: unknown, before: ChartSp
     if (text) next[name] = text
     else delete next[name]
   }
-  for (const flag of ['labels', 'legend', 'hideEmpty', 'omitZero', 'cumulative', 'grid', 'smooth', 'gradient'] as const) {
+  for (const flag of ['labels', 'legend', 'hideEmpty', 'omitZero', 'cumulative', 'grid', 'smooth', 'gradient', 'byValue'] as const) {
     if (given[flag] === undefined) continue
     if (typeof given[flag] !== 'boolean') throw invalid(`${flag} is true or false`, [flag])
     next[flag] = given[flag]
@@ -143,13 +160,10 @@ function measureOf(spec: ChartSpec, rows: Row[]): number {
 
 const idsOf = (rows: Row[]) => rows.flatMap((r) => (r.id ? [r.id] : [])).slice(0, IDS_MAX)
 
-export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], dayOf: (iso: string) => string): ChartData {
-  const prop = spec.groupBy && spec.kind !== 'number' ? schema.properties.find((p) => p.id === spec.groupBy) : null
-  const total = measureOf(spec, rows)
-  if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length, ids: idsOf(rows) }], total, more: false }
-  const members = new Map<string, Row[]>()
-  for (const r of rows) for (const key of new Set(keysOf(prop, r.values[prop.id], spec.step, dayOf))) members.set(key, [...(members.get(key) ?? []), r])
-  const keys: { id: string; label: string; color: string | null }[] = []
+type Key = { id: string; label: string; color: string | null }
+
+function keysFor(prop: DatabaseProperty, members: Map<string, Row[]>, spec: ChartSpec): Key[] {
+  const keys: Key[] = []
   if (CHOICES.includes(prop.type)) keys.push(...(prop.options ?? []).map((o) => ({ id: o.id, label: o.label, color: o.color })))
   else if (prop.type === 'checkbox') keys.push({ id: 'false', label: '', color: null }, { id: 'true', label: '', color: null })
   else if (DATES.includes(prop.type)) {
@@ -159,16 +173,42 @@ export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], da
     } else keys.push(...found.map((k) => ({ id: k, label: k, color: null })))
   } else keys.push(...[...members.keys()].filter((k) => k !== CHART_NONE).sort((a, b) => a.localeCompare(b)).map((k) => ({ id: k, label: k, color: null })))
   if (members.has(CHART_NONE) && prop.type !== 'checkbox') keys.push({ id: CHART_NONE, label: '', color: null })
-  let groups = keys.map((k) => {
+  return keys
+}
+
+function membersOf(prop: DatabaseProperty, rows: Row[], spec: ChartSpec, dayOf: (iso: string) => string): Map<string, Row[]> {
+  const members = new Map<string, Row[]>()
+  for (const r of rows) for (const key of new Set(keysOf(prop, r.values[prop.id], spec.step, dayOf))) members.set(key, [...(members.get(key) ?? []), r])
+  return members
+}
+
+export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], dayOf: (iso: string) => string): ChartData {
+  const prop = spec.groupBy && spec.kind !== 'number' ? schema.properties.find((p) => p.id === spec.groupBy) : null
+  const total = measureOf(spec, rows)
+  if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length, ids: idsOf(rows) }], total, more: false }
+  const members = membersOf(prop, rows, spec, dayOf)
+  const keys = keysFor(prop, members, spec)
+  const stackProp = spec.stackBy && spec.kind !== 'donut' ? schema.properties.find((p) => p.id === spec.stackBy && p.id !== prop.id) : null
+  const stackMembers = stackProp ? membersOf(stackProp, rows, { ...spec, hideEmpty: true }, dayOf) : null
+  const stacks = stackProp && stackMembers ? keysFor(stackProp, stackMembers, { ...spec, hideEmpty: true }).filter((k) => stackMembers.has(k.id)).slice(0, STACKS_MAX) : null
+  let groups: ChartGroup[] = keys.map((k) => {
     const mine = members.get(k.id) ?? []
-    return { ...k, value: mine.length ? measureOf(spec, mine) : 0, rows: mine.length, ids: idsOf(mine) }
+    const value = mine.length ? measureOf(spec, mine) : 0
+    if (!stackProp || !stacks) return { ...k, value, rows: mine.length, ids: idsOf(mine) }
+    const by = membersOf(stackProp, mine, spec, dayOf)
+    const parts = stacks.map((s) => {
+      const part = by.get(s.id) ?? []
+      return part.length ? measureOf(spec, part) : 0
+    })
+    return { ...k, value, rows: mine.length, ids: idsOf(mine), parts }
   })
   if (spec.hideEmpty) groups = groups.filter((g) => g.rows > 0)
   if (spec.omitZero) groups = groups.filter((g) => g.value !== 0)
   if (spec.order !== 'property') groups = [...groups].sort((a, b) => (spec.order === 'asc' ? a.value - b.value : b.value - a.value))
   if (spec.cumulative) {
     let run = 0
-    groups = groups.map((g) => ({ ...g, value: (run += g.value) }))
+    const runs = (stacks ?? []).map(() => 0)
+    groups = groups.map((g) => ({ ...g, value: (run += g.value), ...(g.parts ? { parts: g.parts.map((v, i) => (runs[i] = runs[i]! + v)) } : {}) }))
   }
-  return { by: prop.type, groups: groups.slice(0, GROUPS_MAX), total, more: groups.length > GROUPS_MAX }
+  return { by: prop.type, groups: groups.slice(0, GROUPS_MAX), total, more: groups.length > GROUPS_MAX, ...(stackProp && stacks ? { stackedBy: stackProp.type, stacks } : {}) }
 }

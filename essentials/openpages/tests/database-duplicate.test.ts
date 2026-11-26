@@ -111,6 +111,17 @@ describe('editing and deleting selected rows', () => {
 })
 
 describe('duplicating a database', () => {
+  it('copies the databases inside a page copied with the pages inside it, with their rows', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Depot' })).id
+    const db = (await employee.action<Made>('createDatabase', { parent: page, title: 'Shifts' })).id
+    await employee.action('addRow', { database: db, title: 'Night' })
+    const copy = await employee.action<Made>('duplicatePage', { id: page, title: 'Depot 2', children: true })
+    const [inside] = await employee.collection('pages').list({ where: { parent: copy.id, status: 'active' } })
+    expect(inside).toMatchObject({ title: 'Shifts', kind: 'database' })
+    expect((await read(inside!.id)).rows.map((r) => r.title)).toEqual(['Night'])
+    expect((await read(db)).rows.map((r) => r.title)).toEqual(['Night'])
+  })
 
   it('copies only its properties and one table when asked to leave the rest, and nothing for someone who may not add pages there', async () => {
     const { db, own } = await setup()

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { as, client, settle } from './helpers'
+
+type Made = { id: string }
+type Property = { id: string; options?: { id: string; label: string }[] }
+type Automation = { id: string; lastRun: string | null; lastStatus: string | null; lastError: string | null; also: unknown[]; match: string }
+
+const employee = as('employee')
+
+const database = async (title: string) => {
+  const { own } = await employee.action<{ own: string }>('enter', {})
+  return (await employee.action<Made>('createDatabase', { parent: own, title })).id
+}
+const property = (db: string, name: string, type: string, extra: Record<string, unknown> = {}) => employee.action<Property>('addProperty', { database: db, name, type, ...extra })
+const valuesOf = async (row: string) => (await employee.action<{ row: { values: Record<string, unknown> } }>('row', { page: row })).row.values
+const automation = async (id: string) => (await employee.action<{ automations: Automation[] }>('automations', { database: (await employee.collection('automations').get(id))!.database })).automations.find((a) => a.id === id)!
+
+describe('automations: combined triggers, variables, formulas and locked databases', () => {
+  const combined = async (title: string, match: 'any' | 'all') => {
+    const db = await database(title)
+    const [stage, points, flag] = await Promise.all([property(db, 'Stage', 'text'), property(db, 'Points', 'number'), property(db, 'Flag', 'checkbox')])
+    const saved = await employee.action<Automation>('saveAutomation', { database: db, name: match, trigger: { kind: 'edited', property: stage.id }, also: [{ kind: 'edited', property: points.id }], match, steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'set', value: true }] }] })
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'One' })).id
+    await employee.action('setCell', { row, property: points.id, value: 3 })
+    await settle()
+    return { db, stage, points, flag, row, saved }
+  }
+
+  it('runs on any of its triggers, and combines only row triggers', async () => {
+    const { db, points, flag, row, saved } = await combined('Any', 'any')
+    expect(saved).toMatchObject({ match: 'any', also: [{ kind: 'edited', property: points.id }] })
+    expect((await valuesOf(row))[flag.id]).toBe(true)
+    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'daily', at: '08:00' }, also: [{ kind: 'added' }], steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'clear' }] }] })).rejects.toThrow(/combine/)
+  })
+
+  it('runs on all of its triggers only when they happen in one change', async () => {
+    const { stage, points, flag, row } = await combined('All', 'all')
+    expect((await valuesOf(row))[flag.id]).toBe(false)
+    await employee.action('setCells', { row, values: { [stage.id]: 'go', [points.id]: 4 } })
+    await settle()
+    expect((await valuesOf(row))[flag.id]).toBe(true)
+  })
+
+  it('defines variables and fills values with formulas, copies and {{names}} of the page that set it off', async () => {
+    const [db, log] = await Promise.all([database('Scores'), database('Log')])
+    const [points, score, copy, level] = await Promise.all([property(db, 'Points', 'number'), property(db, 'Score', 'number'), property(db, 'Copy', 'text'), property(db, 'Level', 'select', { options: [{ label: 'High' }, { label: 'Low' }] })])
+    const when = await property(log, 'When', 'date')
+    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Nope") + 1' }] }] })).rejects.toThrow(/Nope/)
+    await expect(employee.action('saveAutomation', { database: db, name: 'Bad', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: points.id, mode: 'copy', value: copy.id }] }] })).rejects.toThrow(/cannot be copied/)
+    const saved = await employee.action<Automation>('saveAutomation', {
+      database: db,
+      name: 'Score',
+      trigger: { kind: 'added' },
+      steps: [
+        { kind: 'variables', variables: [{ name: 'Double', formula: 'prop("Points") * 2' }] },
+        { kind: 'edit', values: [{ property: score.id, mode: 'formula', value: 'prop("Double") + 1' }, { property: copy.id, mode: 'copy', value: points.id }, { property: level.id, mode: 'formula', value: 'if(prop("Points") > 5, "High", "Low")' }] },
+        { kind: 'addRow', database: log, title: '{{title}} scored {{Double}}', values: [{ property: when.id, mode: 'formula', value: '"2026-12-24"' }] },
+      ],
+    })
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Ada', values: { [points.id]: 7 } })).id
+    await settle()
+    expect(await valuesOf(row)).toMatchObject({ [score.id]: 15, [copy.id]: '7', [level.id]: level.options![0]!.id })
+    const [logged] = await employee.collection('cells').list({ where: { database: log } })
+    expect(logged?.title).toBe('Ada scored 14')
+    expect(await automation(saved.id)).toMatchObject({ lastStatus: 'done' })
+  })
+
+  it('does not fire while its database is locked, for a row trigger or a timed one', async () => {
+    const db = await database('Frozen')
+    const note = await property(db, 'Note', 'text')
+    const added = await employee.action<Automation>('saveAutomation', { database: db, name: 'Added', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: note.id, mode: 'set', value: 'ran' }] }] })
+    const daily = await employee.action<Automation>('saveAutomation', { database: db, name: 'Daily', trigger: { kind: 'daily', at: '08:00' }, steps: [{ kind: 'addRow', title: 'Daily row' }], zone: 'UTC' })
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Before the lock' })).id
+    await employee.action('setPageOptions', { id: db, locked: true })
+    await settle()
+    await client.triggers.fire('automationDue', (await employee.collection('automations').get(daily.id))!.timer!)
+    await settle()
+    expect((await valuesOf(row))[note.id]).toBeNull()
+    expect(await employee.collection('cells').list({ where: { database: db, title: 'Daily row' } })).toEqual([])
+    expect([(await automation(added.id)).lastRun, (await automation(daily.id)).lastRun]).toEqual([null, null])
+  })
+})

@@ -72,6 +72,7 @@ export async function writeWithAi(
     `Page title: ${page.title}`,
     input.mode === 'continue' && selection ? `Continue after this passage:\n${selection}` : '',
     input.mode === 'translate' ? `Language: ${language}` : '',
+    input.mode === 'ask' && selection ? `About this passage or discussion:\n${selection}` : '',
     input.mode === 'ask' ? `Question: ${question}` : '',
     input.mode === 'edit' ? `Instruction: ${instruction}` : '',
     input.mode === 'tone' ? `Tone: ${input.tone}` : '',
