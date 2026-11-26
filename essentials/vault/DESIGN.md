@@ -44,6 +44,7 @@ Two steps in one card.
 - **Vault row:** name, then who can see it ("Only you", "Shared with 4 people", "From Marta · verify to open"). "Rotate key" with a marker when rotation is required.
 - **Item row:** title, then username, "Login" or "Secure note". On hover, "Copy username" (`quickActions`). Passwords are not offered on the row: a row action would hand every password in the list to the shell, and today only the open item's password leaves the app.
 - **Search** sits above the items and searches the open vault. A "Favorites only" checkbox sits beside it.
+- **Archive:** an "Archive" checkbox beside search shows the vault's archived items instead of the others, and search then searches the Archive. An open item offers "Archive" or "Restore item" beside "History"; an archived item says so in a banner. Archived items stay out of the item list and its search, categories and filters.
 - **Damaged item:** stays in the list as "Damaged item · Could not be decrypted", and pressing it asks whether to delete it.
 
 ### One item

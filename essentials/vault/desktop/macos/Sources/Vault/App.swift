@@ -57,6 +57,11 @@ struct VaultApp: App {
                 if let item {
                     ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
                 }
+                Divider()
+                Button(item?.archived == true ? tr("scopes.restoreItem") : tr("scopes.archiveItem")) {
+                    if let item { model.setArchived(vault: item.vault, item: item.id, !item.archived) }
+                }
+                .disabled(item?.editable != true)
             }
             CommandGroup(replacing: .pasteboard) {
                 Button(tr("menu.cut")) { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }

@@ -68,6 +68,8 @@ pub struct Contents {
     pub sections: Vec<Section>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passkey: Option<Passkey>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -185,6 +187,7 @@ pub fn parse_contents(value: Value) -> Option<Contents> {
         tags: optional(&mut data, "tags", |v| list(v, string))?,
         sections: optional(&mut data, "sections", |v| list(v, section))?,
         passkey,
+        archived: data.shift_remove("archived") == Some(Value::Bool(true)),
         extra: data,
     })
 }

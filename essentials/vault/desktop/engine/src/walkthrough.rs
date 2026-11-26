@@ -249,6 +249,16 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         Contents { favorite: true, tags: vec!["family".into()], ..login("Streaming", "family@example.com", "1234", "https://stream.example.com") },
     )?;
     vaults.create(session, &family, note("Recipes", "Grandma's pierogi: flour, water, potatoes, cheese."))?;
+    vaults.create(
+        session,
+        &family,
+        Contents {
+            favorite: true,
+            tags: vec!["family".into()],
+            archived: true,
+            ..login("Old Forum", "walker", "letmein", "https://forum.example.com")
+        },
+    )?;
     vaults.edit(session, &personal, &bank, |c| c.favorite = true)?;
     Ok(())
 }
@@ -310,6 +320,66 @@ mod tests {
         assert_eq!(titles(&views.watchtower.shared_after_removal), ["GitHub"]);
         assert_eq!(titles(&views.watchtower.weak_beside_passkey), ["GitHub"]);
         assert_eq!(views.trash.as_ref().map(|t| t.rows.iter().map(|r| r.title.clone()).collect::<Vec<_>>()), Some(vec!["Old Build Server".into()]));
+    }
+
+    #[test]
+    fn walkthrough_archives_and_restores_an_item_and_leaves_archived_ones_out_of_search_filling_and_watchtower() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.handle(Input::Cmd(Command::BreachCheck(true)));
+        while core.watchtower.checking > 0 {
+            core.handle(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+        }
+        core.handle(Input::Cmd(Command::Quick(Some("forum".into()))));
+        core.publish();
+        {
+            let views = shared.views();
+            let watch = &views.watchtower;
+            let watched = [&watch.breached, &watch.reused, &watch.weak, &watch.unsecured, &watch.passkey_available];
+            assert!(watched.iter().all(|rows| rows.iter().all(|r| r.title != "Old Forum")));
+            assert!(views.quick.items.is_empty());
+            assert!(views.identities.iter().flat_map(|set| &set.identities).all(|i| i.host != "forum.example.com"));
+        }
+        core.handle(Input::Cmd(Command::Quick(None)));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+
+        let all = send(Command::SelectScope(ItemScope::All));
+        assert!(!titles(&all).contains(&"Old Forum".to_string()));
+        assert_eq!((all.all_count, all.favorite_count, all.archive_count), (12, 3, 1));
+        assert!(titles(&send(Command::Search("forum".into()))).is_empty());
+        send(Command::Search(String::new()));
+
+        let archive = send(Command::SelectScope(ItemScope::Archive));
+        assert_eq!(titles(&archive), ["Old Forum"]);
+        assert_eq!(titles(&send(Command::Search("forum".into()))), ["Old Forum"]);
+        send(Command::Search(String::new()));
+        let forum = archive.items[0].clone();
+        assert!(send(Command::OpenItem(forum.vault.clone(), forum.id.clone())).item.unwrap().archived);
+
+        let restored = send(Command::Archive(forum.vault.clone(), forum.id.clone(), false));
+        assert_eq!((restored.item.is_none(), restored.items.len(), restored.archive_count, restored.all_count), (true, 0, 0, 13));
+        let all = send(Command::SelectScope(ItemScope::All));
+        assert!(titles(&all).contains(&"Old Forum".to_string()));
+        assert!(!send(Command::OpenItem(forum.vault.clone(), forum.id.clone())).item.unwrap().archived);
+
+        let offered = || {
+            let views = shared.views();
+            let weak = views.watchtower.weak.iter().any(|r| r.title == "Old Forum");
+            let filled = views.identities.iter().flat_map(|set| &set.identities).any(|i| i.host == "forum.example.com");
+            (weak, filled)
+        };
+        assert_eq!(offered(), (true, true));
+        let archived = send(Command::Archive(forum.vault.clone(), forum.id.clone(), true));
+        assert_eq!(offered(), (false, false));
+        assert_eq!((archived.item.is_none(), archived.archive_count, archived.all_count), (true, 1, 12));
+        assert!(!titles(&archived).contains(&"Old Forum".to_string()));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { EMPTY, MAX_ITEM_TEXT, parseContents, readContents, withoutPasskey } from '../../src/item'
+import { EMPTY, MAX_ITEM_TEXT, parseContents, readContents, withArchived, withoutPasskey } from '../../src/item'
 
 const old = { title: 'Email', kind: 'login', username: 'me', password: 'pw', url: 'https://mail', notes: '', favorite: true }
 
@@ -92,4 +92,19 @@ it('fits the largest passkey many times over in one item', () => {
   expect(bytes).toBeLessThan(900)
   expect(bytes * 7).toBeLessThan(MAX_ITEM_TEXT)
   expect(parseContents({ ...old, passkey: largest }).passkey).toEqual(largest)
+})
+
+it('reads an archived item, keeps the flag through an edit that does not know it, and drops anything but true', () => {
+  const archived = parseContents({ ...old, archived: true, later: 1 })
+  expect(archived.archived).toBe(true)
+  expect(parseContents(JSON.parse(JSON.stringify({ ...archived, title: 'Renamed' })))).toMatchObject({ title: 'Renamed', archived: true, later: 1 })
+  for (const flag of [false, 'yes', 1, null]) expect('archived' in parseContents({ ...old, archived: flag })).toBe(false)
+})
+
+it('archives and restores without touching the rest of the item', () => {
+  const item = parseContents({ ...old, tags: ['work'] })
+  const archived = withArchived(item, true)
+  expect(archived).toEqual({ ...item, archived: true })
+  expect(withArchived(archived, false)).toEqual(item)
+  expect('archived' in withArchived(archived, false)).toBe(false)
 })

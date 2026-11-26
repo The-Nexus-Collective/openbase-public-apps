@@ -15,6 +15,7 @@ export type Contents = {
   tags: string[]
   sections: ItemSection[]
   passkey?: Passkey
+  archived?: true
 }
 export const EMPTY: Contents = { title: '', kind: 'login', username: '', password: '', url: '', notes: '', favorite: false, type: '', urls: [], totp: '', tags: [], sections: [] }
 export const MAX_ITEM_TEXT = 7168
@@ -43,7 +44,13 @@ export function parseContents(data: unknown): Contents {
     && (data.sections === undefined || isList(data.sections, isSection))
     && (data.passkey === undefined || (data.kind === 'login' && isPasskey(data.passkey)))
   if (!valid) throw new Error('An encrypted item has an unsupported format')
-  return { ...EMPTY, ...(data as Partial<Contents>), favorite: data.favorite === true }
+  const { archived, ...rest } = data as Partial<Contents>
+  return { ...EMPTY, ...rest, favorite: data.favorite === true, ...(archived === true ? { archived } : {}) }
+}
+
+export function withArchived(contents: Contents, archived: boolean): Contents {
+  const { archived: _, ...rest } = contents
+  return archived ? { ...rest, archived: true } : rest
 }
 
 export function withoutPasskey(contents: Contents): Contents {

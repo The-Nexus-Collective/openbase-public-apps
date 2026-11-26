@@ -9,7 +9,7 @@ import { currentSession, lockSession, sessionGeneration, rememberVaultName, reme
 import { PERSONAL_NAME, shownName, vaultTitle } from '../navigation'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
-import { EMPTY, MAX_ITEM_TEXT, readContents, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
+import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
 import { addField, addSection, changeField, moveField, moveSection, removeField, removeSection, renameSection, tidySections } from '../fields'
 import { PasswordGenerator } from '../password-generator'
 import { ItemHistory } from '../item-history'
@@ -72,7 +72,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const [verified, setVerified] = useState(false)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const trusted = useRef(trustedKeys()), serial = useRef(0), recipientRequest = useRef(0)
-  const [query, setQuery] = useState(''), [favorites, setFavorites] = useState(false), [passkeys, setPasskeys] = useState(false), [deletingPasskey, setDeletingPasskey] = useState(false), [category, setCategory] = useState(''), [choosing, setChoosing] = useState(false)
+  const [query, setQuery] = useState(''), [favorites, setFavorites] = useState(false), [passkeys, setPasskeys] = useState(false), [archive, setArchive] = useState(false), [deletingPasskey, setDeletingPasskey] = useState(false), [category, setCategory] = useState(''), [choosing, setChoosing] = useState(false)
   const [newVault, setNewVault] = useState(false), [vaultName, setVaultName] = useState(''), [picture, setPicture] = useState<VaultAvatar>(() => defaultAvatar(crypto.randomUUID()))
   const [repicturing, setRepicturing] = useState(false), personalRequested = useRef(false)
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
@@ -234,9 +234,9 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const canEdit = !!(session && v && !v.rotationRequired && (v.owner === session.identity().personId || v.editors?.includes(session.identity().personId)))
   const isOwner = !!(session && v && v.owner === session.identity().personId)
   const canDelete = canEdit || isOwner
-  const present = categories([...rows.values()].filter((row) => !row.damaged).map((row) => row.content))
+  const present = categories([...rows.values()].filter((row) => !row.damaged && !!row.content.archived === archive).map((row) => row.content))
   const shownCategory = present.some((c) => c.name === category) ? category : ''
-  const filtered = [...rows.values()].filter(({ content, damaged }) => (!favorites || content.favorite) && (!passkeys || !!content.passkey) && (!shownCategory || (!damaged && categoryOf(content) === shownCategory))
+  const filtered = [...rows.values()].filter(({ content, damaged }) => !!content.archived === archive && (!favorites || content.favorite) && (!passkeys || !!content.passkey) && (!shownCategory || (!damaged && categoryOf(content) === shownCategory))
     && `${damaged ? t('damagedItem') : content.title} ${content.username} ${content.url} ${content.urls.map((u) => u.url).join(' ')} ${content.tags.join(' ')} ${content.type} ${content.type ? typeName(content.type, t) : ''}`.toLowerCase().includes(query.toLowerCase()))
   async function persist(old: Item | null, content: Contents): Promise<Item | null> {
     if (!session || !v || !canEdit) return null
@@ -262,6 +262,12 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
     if (!record) return
     setDeletingPasskey(false)
     if (shownItem.current === editing) { setEditing(record); setDraft(content) }
+  }
+  async function archiveItem(archived: boolean) {
+    const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined
+    if (!row || row.damaged) return
+    const record = await persist(row.record, withArchived(row.content, archived))
+    if (record && shownItem.current === editing) closeItem()
   }
   function restoredVersion(vault: Vault, record: Item) {
     if (!session || !alive()) return
@@ -404,7 +410,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
           {isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await api.action('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await openVault(v) })} disabled={busy}>{t('cancelRotation')}</Button>}
         </Stack>
       </Stack></Banner>}
-      <Stack direction="horizontal" wrap align="end"><Stack grow><TextField label={t('search')} placeholder={t('searchVault')} value={query} onChange={(value) => { touch(); setQuery(value) }} /></Stack><Select label={t('category')} value={shownCategory} onChange={(value) => { touch(); setCategory(value) }} options={[{ value: '', label: t('allCategories'), icon: 'grid' }, ...present.map((c) => ({ value: c.name, label: `${typeName(c.name, t)} (${c.count})`, icon: typeIcon(c.name) }))]} /><Checkbox label={t('favoritesOnly')} checked={favorites} onChange={(value) => { touch(); setFavorites(value) }} /><Checkbox label={t('passkeysOnly')} checked={passkeys} onChange={(value) => { touch(); setPasskeys(value) }} /></Stack>
+      <Stack direction="horizontal" wrap align="end"><Stack grow><TextField label={t('search')} placeholder={t('searchVault')} value={query} onChange={(value) => { touch(); setQuery(value) }} /></Stack><Select label={t('category')} value={shownCategory} onChange={(value) => { touch(); setCategory(value) }} options={[{ value: '', label: t('allCategories'), icon: 'grid' }, ...present.map((c) => ({ value: c.name, label: `${typeName(c.name, t)} (${c.count})`, icon: typeIcon(c.name) }))]} /><Checkbox label={t('favoritesOnly')} checked={favorites} onChange={(value) => { touch(); setFavorites(value) }} /><Checkbox label={t('passkeysOnly')} checked={passkeys} onChange={(value) => { touch(); setPasskeys(value) }} /><Checkbox label={t('archiveView')} checked={archive} onChange={(value) => { touch(); setArchive(value) }} /></Stack>
       <List>{filtered.slice(0, shown).map(({ record, content, damaged }) => damaged
         ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={canDelete ? t('undecryptableDelete') : t('undecryptable')} onPress={() => { touch(); if (canDelete) setDeleteTarget(record) }} />
         : <ListItem key={record.id} icon={typeIcon(categoryOf(content))} marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined} title={content.title} subtitle={itemSubtitle(content, t)} selected={editing !== null && editing !== 'new' && editing.id === record.id}
@@ -414,7 +420,9 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
       {filtered.length > shown && <Button onPress={() => { touch(); setShown(shown + PAGE) }}>{t('showMore', { n: filtered.length - shown })}</Button>}
       {!filtered.length && (!rows.size
         ? <EmptyState icon="document" title={t('noItems')} description={t('noItemsText')} />
-        : query || shownCategory || passkeys
+        : archive && !query && !shownCategory && !passkeys && !favorites
+          ? <EmptyState icon="archive" title={t('archiveEmpty')} description={t('archiveEmptyText')} />
+          : query || shownCategory || passkeys
           ? <EmptyState icon="search" title={t('noMatches')} description={favorites ? t('noMatchesFavorites') : t('noMatchesText')} />
           : <EmptyState icon="star" title={t('noFavorites')} description={t('noFavoritesText')} />)}
     </Section>}
@@ -422,8 +430,9 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
     <Dialog open={repicturing && !!v} title={t('changePicture')} onClose={() => setRepicturing(false)} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture)}>{t('savePicture')}</Button>}><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
     <Dialog open={editing !== null} title={editing === 'new' ? t('newItem') : draft.title} side="right" size="lg" modal={editMode} dismissible={!editMode} onClose={closeItem} actions={editMode
       ? <>{editing !== 'new' && editing && canDelete && <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button>}<Button onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(save)}>{t('save')}</Button></>
-      : <>{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button> : undefined}</>}>
+      : <>{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived)) }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button> : undefined}</>}>
       {!editMode ? <Stack gap="lg">
+        {draft.archived && <Banner tone="info">{t('archivedBanner')}</Banner>}
         <Stack direction="horizontal" align="center" gap="xs"><Icon name={typeIcon(categoryOf(draft))} tone="muted" size="sm" /><Text tone="muted">{typeName(categoryOf(draft), t)}</Text></Stack>
         {draft.username && <Line label={t('username')} value={draft.username}><Button icon="copy" copy={draft.username} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.password && secret('password', t('password'), draft.password)}

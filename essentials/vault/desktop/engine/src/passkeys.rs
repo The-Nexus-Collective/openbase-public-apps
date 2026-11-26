@@ -305,7 +305,10 @@ pub fn identities<'a>(workspace: &str, logins: impl IntoIterator<Item = (&'a str
 }
 
 fn stored<S: DeviceStore>(vaults: &mut Vaults<S>, session: &mut Session, vault: &str, credential_id: &str) -> bool {
-    vaults.logins(session).iter().any(|(listed, c)| listed.vault == vault && c.passkey.as_ref().is_some_and(|p| p.credential_id == credential_id))
+    vaults
+        .entries(session)
+        .iter()
+        .any(|(listed, c)| listed.vault == vault && c.and_then(|c| c.passkey.as_ref()).is_some_and(|p| p.credential_id == credential_id))
 }
 
 fn save<S: DeviceStore>(vaults: &mut Vaults<S>, session: &mut Session, entry: &Entry, contents: &Contents) -> Result<(), VaultError> {

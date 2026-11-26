@@ -12,6 +12,7 @@ extension ItemScope {
         case .all: return Self.prefix + "all"
         case .favorites: return Self.prefix + "favorites"
         case .passkeys: return Self.prefix + "passkeys"
+        case .archive: return Self.prefix + "archive"
         case .tag(let name): return Self.tagPrefix + name
         case .category(let name): return Self.categoryPrefix + name
         }
@@ -28,6 +29,8 @@ extension ItemScope {
             self = .favorites
         } else if sidebarTag == Self.passkeys.sidebarTag {
             self = .passkeys
+        } else if sidebarTag == Self.archive.sidebarTag {
+            self = .archive
         } else {
             return nil
         }
@@ -38,6 +41,7 @@ extension ItemScope {
         case .all: return "all"
         case .favorites: return "favorites"
         case .passkeys: return "passkeys"
+        case .archive: return "archive"
         case .tag: return "tag"
         case .category: return "category"
         }
@@ -48,6 +52,7 @@ extension ItemScope {
         case .all: return (tr("scopes.noItems"), "square.grid.2x2", tr("scopes.noItemsHint"))
         case .favorites: return (tr("scopes.noFavorites"), "star", tr("scopes.noFavoritesHint"))
         case .passkeys: return (tr("scopes.noPasskeys"), "person.badge.key", tr("scopes.noPasskeysHint"))
+        case .archive: return (tr("scopes.noArchived"), "archivebox", tr("scopes.noArchivedHint"))
         case .tag: return (tr("scopes.noTagItems"), "tag", tr("scopes.noTagItemsHint"))
         case .category: return (tr("scopes.noKindItems"), "square.grid.2x2", tr("scopes.noKindItemsHint"))
         }
@@ -99,6 +104,15 @@ extension AppModel {
     func toggleFavorite(_ row: ItemRow) {
         engine.setFavorite(vault: row.vault, item: row.id, favorite: !row.favorite)
     }
+
+    func setArchived(vault: String, item: String, _ archived: Bool) {
+        Log.info(archived ? "item archive" : "item restore")
+        engine.setArchived(vault: vault, item: item, archived: archived)
+    }
+
+    func toggleArchived(_ row: ItemRow) {
+        setArchived(vault: row.vault, item: row.id, screen.scope != .archive)
+    }
 }
 
 extension ItemRow {
@@ -120,6 +134,14 @@ struct ScopeSidebar: View {
                 Label(tr("scopes.passkeys"), systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
             }
         }
+    }
+}
+
+struct ArchiveSidebar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Label(tr("scopes.archive"), systemImage: "archivebox").badge(Int(model.screen.archiveCount)).tag(ItemScope.archive.sidebarTag)
     }
 }
 
@@ -220,6 +242,7 @@ struct ItemMenu: View {
             Button(tr("edit")) { model.engine.editItem(vault: row.vault, item: row.id) }
             Button(row.favorite ? tr("scopes.removeFavorite") : tr("scopes.addFavorite")) { model.toggleFavorite(row) }
             Divider()
+            Button(model.screen.scope == .archive ? tr("scopes.restoreItem") : tr("scopes.archiveItem")) { model.toggleArchived(row) }
             Button(tr("scopes.deleteEllipsis"), role: .destructive, action: delete)
         }
     }

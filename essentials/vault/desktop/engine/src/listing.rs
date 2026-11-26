@@ -7,16 +7,23 @@ use crate::item_types;
 use crate::vaults::{Listed, found, titled};
 
 pub(crate) enum Showing<'a> {
-    Search(String),
+    Search(String, bool),
     Scope(&'a ItemScope),
     Vault(Option<&'a str>),
 }
 
 impl Showing<'_> {
+    fn archive(&self) -> bool {
+        matches!(self, Showing::Search(_, true) | Showing::Scope(ItemScope::Archive))
+    }
+
     fn shows(&self, listed: &Listed, contents: Option<&Contents>) -> bool {
+        if contents.is_some_and(|c| c.archived) != self.archive() {
+            return false;
+        }
         match self {
-            Showing::Search(query) => contents.is_some_and(|c| found(c, query)),
-            Showing::Scope(ItemScope::All) => true,
+            Showing::Search(query, _) => contents.is_some_and(|c| found(c, query)),
+            Showing::Scope(ItemScope::All | ItemScope::Archive) => true,
             Showing::Scope(ItemScope::Favorites) => contents.is_some_and(|c| c.favorite),
             Showing::Scope(ItemScope::Passkeys) => contents.is_some_and(|c| c.passkey.is_some()),
             Showing::Scope(ItemScope::Tag { name }) => contents.is_some_and(|c| {
@@ -55,6 +62,10 @@ pub(crate) fn favorites<'a>(contents: impl IntoIterator<Item = &'a Contents>) ->
     contents.into_iter().filter(|c| c.favorite).count().try_into().unwrap_or(u32::MAX)
 }
 
+pub(crate) fn archived<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> u32 {
+    contents.into_iter().filter(|c| c.archived).count().try_into().unwrap_or(u32::MAX)
+}
+
 pub(crate) fn passkeys<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> u32 {
     contents.into_iter().filter(|c| c.passkey.is_some()).count().try_into().unwrap_or(u32::MAX)
 }
@@ -86,7 +97,7 @@ pub(crate) fn website(contents: &Contents) -> String {
 
 pub(crate) fn list(entries: Vec<(Listed, Option<&Contents>)>, names: &BTreeMap<String, String>, showing: &Showing, sort: ItemSort) -> Vec<ItemRow> {
     let mut shown: Vec<(Listed, Option<&Contents>)> = entries.into_iter().filter(|(listed, contents)| showing.shows(listed, *contents)).collect();
-    let elsewhere = |listed: &Listed| matches!(showing, Showing::Search(query) if !titled(&listed.title, query));
+    let elsewhere = |listed: &Listed| matches!(showing, Showing::Search(query, _) if !titled(&listed.title, query));
     shown.sort_by(|(a, _), (b, _)| elsewhere(a).cmp(&elsewhere(b)).then_with(|| order(a, b, sort)));
     shown
         .into_iter()

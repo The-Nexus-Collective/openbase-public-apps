@@ -58,6 +58,7 @@ pub enum Command {
     SelectScope(ItemScope),
     Sort(ItemSort),
     Favorite(String, String, bool),
+    Archive(String, String, bool),
     DeletePasskey(String, String),
     UploadOutbox,
     #[cfg(feature = "walkthrough")]
@@ -160,6 +161,7 @@ fn screen(state: LockState) -> ScreenView {
         all_count: 0,
         favorite_count: 0,
         passkey_count: 0,
+        archive_count: 0,
         tags: Vec::new(),
         categories: Vec::new(),
         adds_to: None,
@@ -198,6 +200,7 @@ pub(crate) fn blank() -> Contents {
         tags: Vec::new(),
         sections: Vec::new(),
         passkey: None,
+        archived: false,
         extra: Map::new(),
     }
 }
@@ -326,6 +329,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         notes: String::new(),
         tags: Vec::new(),
         favorite: false,
+        archived: false,
         editable: listed.editable && read_only.is_none(),
         read_only,
         created: listed.created,
@@ -374,6 +378,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
     view.notes = c.notes.clone();
     view.tags = c.tags.clone();
     view.favorite = c.favorite;
+    view.archived = c.archived;
     view
 }
 
@@ -910,6 +915,17 @@ impl Space {
         saved.map(|_| ())
     }
 
+    fn archive(&mut self, vault: &str, item: &str, archived: bool) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let saved = self.vaults.edit(session, vault, item, |contents| contents.archived = archived).map_err(|e| message(&e));
+        if saved.is_ok() && self.item.as_ref().is_some_and(|open| open.vault == vault && open.id == item) {
+            self.item = None;
+            self.totp.clear();
+        }
+        self.reopen();
+        saved.map(|_| ())
+    }
+
     fn delete_passkey(&mut self, vault: &str, item: &str) -> Result<(), String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let saved = self.vaults.edit(session, vault, item, |contents| contents.passkey = None).map_err(|e| message(&e));
@@ -988,7 +1004,7 @@ impl Space {
     fn quick_recent(&mut self, vault: &str, item: &str, workspace: &WorkspaceView) -> Option<QuickRow> {
         let session = self.session.as_mut()?;
         let (listed, contents) = self.vaults.item(session, vault, item)?;
-        contents.as_ref()?;
+        contents.as_ref().filter(|c| !c.archived)?;
         let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
         Some(quick_row(listed, workspace, &names))
     }
@@ -1186,17 +1202,19 @@ impl Space {
         let names: BTreeMap<String, String> = rows.iter().map(|row| (row.id.clone(), row.name.clone())).collect();
         let query = self.query.trim().to_lowercase();
         let showing = match &self.collection {
-            _ if !query.is_empty() => Showing::Search(query),
+            _ if !query.is_empty() => Showing::Search(query, self.collection == Some(ItemScope::Archive)),
             Some(scope) => Showing::Scope(scope),
             None => Showing::Vault(self.selected.as_deref()),
         };
         if let Some(session) = self.session.as_mut() {
             let entries = self.vaults.entries(session);
-            view.tags = listing::tags(entries.iter().filter_map(|(_, contents)| *contents));
-            view.categories = item_types::categories(entries.iter().filter_map(|(_, contents)| *contents));
-            view.all_count = entries.len().try_into().unwrap_or(u32::MAX);
-            view.favorite_count = listing::favorites(entries.iter().filter_map(|(_, contents)| *contents));
-            view.passkey_count = listing::passkeys(entries.iter().filter_map(|(_, contents)| *contents));
+            let live = || entries.iter().filter_map(|(_, contents)| *contents).filter(|c| !c.archived);
+            view.tags = listing::tags(live());
+            view.categories = item_types::categories(live());
+            view.all_count = entries.iter().filter(|(_, contents)| !contents.is_some_and(|c| c.archived)).count().try_into().unwrap_or(u32::MAX);
+            view.favorite_count = listing::favorites(live());
+            view.passkey_count = listing::passkeys(live());
+            view.archive_count = listing::archived(entries.iter().filter_map(|(_, contents)| *contents));
             view.items = listing::list(entries, &names, &showing, sort);
         }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
@@ -1457,6 +1475,7 @@ impl Core {
                     Command::Lock
                         | Command::Save(_)
                         | Command::Delete(..)
+                        | Command::Archive(..)
                         | Command::Duplicate(..)
                         | Command::Transfer(..)
                         | Command::Recover(Recover::RestoreDeleted(..) | Recover::RestoreVersion(_))
@@ -1551,6 +1570,11 @@ impl Core {
             Command::WalkthroughPasskey => self.walkthrough_passkey(),
             Command::SaveUnsynced(id, vault) => self.save_unsynced(&id, &vault),
             Command::DiscardUnsynced(id) => self.discard_unsynced(&id),
+            Command::Archive(vault, item, archived) => match self.space().map(|space| space.archive(&vault, &item, archived)) {
+                Some(Err(e)) => self.say(e),
+                Some(Ok(())) => self.offer_current(),
+                None => {}
+            },
             Command::DeletePasskey(vault, item) => {
                 if let Some(Err(e)) = self.space().map(|space| space.delete_passkey(&vault, &item)) {
                     self.say(e);

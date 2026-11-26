@@ -300,6 +300,7 @@
 "invalidSession" = "Ugyldig økt";
 "invalidTimeValue" = "Ugyldig tidsverdi";
 "invalidVersion" = "Ugyldig versjon";
+"item.archivedBanner" = "Dette elementet er arkivert. Det holdes utenfor søk, Hurtigtilgang, autoutfyll og Watchtower.";
 "item.callLabel" = "Ring {label}";
 "item.copied" = "Kopiert";
 "item.copiesLabel" = "Kopierer {label}";
@@ -576,6 +577,8 @@
 "scan.notOneTimeCode" = "QR-koden på skjermen er ikke en kode for engangspassord.";
 "scopes.addFavorite" = "Legg til i favoritter";
 "scopes.allItems" = "Alle elementer";
+"scopes.archive" = "Arkiv";
+"scopes.archiveItem" = "Arkiver";
 "scopes.ascending" = "Stigende";
 "scopes.categories" = "Kategorier";
 "scopes.copyOneTimeCode" = "Kopier engangskode";
@@ -584,6 +587,8 @@
 "scopes.deleteEllipsis" = "Slett …";
 "scopes.descending" = "Synkende";
 "scopes.favorites" = "Favoritter";
+"scopes.noArchived" = "Ingen arkiverte elementer";
+"scopes.noArchivedHint" = "Elementer du arkiverer, vises her. De holdes utenfor søk, Hurtigtilgang, autoutfyll og Watchtower.";
 "scopes.noFavorites" = "Ingen favoritter";
 "scopes.noFavoritesHint" = "Merk et element som favoritt for å finne det her.";
 "scopes.noItems" = "Ingen elementer";
@@ -598,6 +603,7 @@
 "scopes.order" = "Rekkefølge";
 "scopes.passkeys" = "Tilgangsnøkler";
 "scopes.removeFavorite" = "Fjern fra favoritter";
+"scopes.restoreItem" = "Gjenopprett element";
 "scopes.sort" = "Sorter";
 "scopes.sortBy" = "Sorter etter";
 "scopes.sortCreated" = "Opprettelsesdato";
@@ -658,6 +664,7 @@
 "sharedBy" = "Delt av {owner}";
 "shortcut.space" = "Mellomrom";
 "shortcuts.allItems" = "Alle elementer";
+"shortcuts.archive" = "Arkiver elementet";
 "shortcuts.back" = "Gå tilbake eller lukk";
 "shortcuts.cancelEdit" = "Avbryt en redigering";
 "shortcuts.choose" = "Velg et element eller et felt";

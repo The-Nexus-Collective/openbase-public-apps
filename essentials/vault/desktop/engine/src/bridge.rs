@@ -129,6 +129,7 @@ pub enum ItemScope {
     All,
     Favorites,
     Passkeys,
+    Archive,
     Tag { name: String },
     Category { name: String },
 }
@@ -247,6 +248,7 @@ pub struct ItemView {
     pub notes: String,
     pub tags: Vec<String>,
     pub favorite: bool,
+    pub archived: bool,
     pub editable: bool,
     pub read_only: Option<String>,
     pub created: Option<String>,
@@ -337,6 +339,7 @@ pub struct ScreenView {
     pub all_count: u32,
     pub favorite_count: u32,
     pub passkey_count: u32,
+    pub archive_count: u32,
     pub tags: Vec<TagRow>,
     pub categories: Vec<CategoryRow>,
     pub adds_to: Option<String>,
@@ -667,6 +670,10 @@ impl Engine {
 
     pub fn set_favorite(&self, vault: String, item: String, favorite: bool) {
         self.send(Command::Favorite(vault, item, favorite));
+    }
+
+    pub fn set_archived(&self, vault: String, item: String, archived: bool) {
+        self.send(Command::Archive(vault, item, archived));
     }
 
     pub fn delete_passkey(&self, vault: String, item: String) {

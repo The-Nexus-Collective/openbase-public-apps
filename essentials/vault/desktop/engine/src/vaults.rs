@@ -416,7 +416,7 @@ impl<S: DeviceStore> Vaults<S> {
             .flat_map(|(vault, opened)| {
                 let can = editable(&opened.held.vault, me);
                 opened.entries.iter().filter_map(move |(id, entry)| match entry {
-                    Entry::Item(_, contents) => Some((listed(vault, id, entry, can), contents.as_ref())),
+                    Entry::Item(_, contents) if !contents.archived => Some((listed(vault, id, entry, can), contents.as_ref())),
                     _ => None,
                 })
             })
@@ -457,7 +457,7 @@ impl<S: DeviceStore> Vaults<S> {
                 opened
                     .entries
                     .iter()
-                    .filter(|(_, entry)| matches!(entry, Entry::Item(_, c) if found(c, &query)))
+                    .filter(|(_, entry)| matches!(entry, Entry::Item(_, c) if !c.archived && found(c, &query)))
                     .map(move |(id, entry)| listed(vault, id, entry, can))
             })
             .collect();

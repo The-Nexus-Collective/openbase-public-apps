@@ -28,6 +28,7 @@ struct VaultsPane: View {
                 TagSidebar()
                 CategorySidebar()
                 Section {
+                    ArchiveSidebar()
                     RecentlyDeletedSidebar()
                 }
             }
@@ -228,6 +229,11 @@ struct ItemList: View {
                     BulkMenu(rows: rows) { model.tagging = rows.filter(\.editable) }
                 }
             }
+            .onDeleteCommand {
+                guard model.screen.scope != .archive else { return }
+                let refs = selection.wrappedValue
+                model.screen.items.filter { refs.contains($0.ref) && $0.editable }.forEach(model.toggleArchived)
+            }
             .deleteConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 if let row = deleting { model.engine.deleteItem(vault: row.vault, item: row.id) }
             }
@@ -241,6 +247,17 @@ struct ItemDetail: View {
 
     var body: some View {
         Form {
+            if item.archived {
+                Section {
+                    HStack {
+                        Label(tr("item.archivedBanner"), systemImage: "archivebox").foregroundStyle(.secondary)
+                        Spacer()
+                        if item.editable {
+                            Button(tr("scopes.restoreItem")) { model.setArchived(vault: item.vault, item: item.id, false) }
+                        }
+                    }
+                }
+            }
             Section {
                 if let username = item.username {
                     DetailRow(label: tr("item.username"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
@@ -369,6 +386,9 @@ struct ItemDetail: View {
                     Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
                         .help(tr("item.editHelp"))
                         .keyboardShortcut("e", modifiers: .command)
+                    Button { model.setArchived(vault: item.vault, item: item.id, !item.archived) } label: {
+                        Label(item.archived ? tr("scopes.restoreItem") : tr("scopes.archiveItem"), systemImage: item.archived ? "arrow.uturn.backward" : "archivebox")
+                    }
                     Button(role: .destructive) { model.deletingItem = true } label: { Label(tr("delete"), systemImage: "trash") }
                         .help(tr("delete"))
                 }

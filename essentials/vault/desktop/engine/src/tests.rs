@@ -403,6 +403,8 @@ fn payloads() -> Vec<(String, Value)> {
         ("passkey-on-note".into(), with(&login, json!({ "kind": "note", "passkey": passkey() }))),
         ("passkey-malformed".into(), with(&login, json!({ "passkey": with(&passkey(), json!({ "privateKey": "" })) }))),
         ("max-size-with-passkey".into(), sized_with(MAX_ITEM_TEXT, json!({ "passkey": passkey() }))),
+        ("archived-login".into(), with(&full, json!({ "archived": true, "color": "teal" }))),
+        ("archived-not-true".into(), with(&login, json!({ "archived": "yes" }))),
     ]);
     list
 }
@@ -499,7 +501,9 @@ fn generate() -> Vectors {
         .collect();
     let rotations = payloads()
         .into_iter()
-        .filter(|(name, _)| ["login-every-field", "unknown-extra-field", "unknown-kind", "max-size", "login-with-passkey"].contains(&name.as_str()))
+        .filter(|(name, _)| {
+            ["login-every-field", "unknown-extra-field", "unknown-kind", "max-size", "login-with-passkey", "archived-login"].contains(&name.as_str())
+        })
         .enumerate()
         .map(|(i, (name, payload))| {
             let from = ItemContext { vault_id: vault_id.clone(), item_id: uuid(), key_version: 1, revision: 1 + i as u64 };

@@ -115,6 +115,7 @@ export function parseOnePux(bytes: Uint8Array, options: { includeArchived: boole
         if (state !== 'active' && !(state === 'archived' && options.includeArchived)) { parsed.skipped.push({ title, reason: state }); continue }
         if (raw.categoryUuid === '006') { parsed.skipped.push({ title, reason: 'document' }); continue }
         const content = mapItem(raw, (reason) => parsed.skipped.push({ title, reason }))
+        if (state === 'archived') content.archived = true
         if (new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT) { parsed.skipped.push({ title, reason: 'too large (over 7 KiB)' }); continue }
         parsed.items.push({ source: text(raw.uuid), content })
       }

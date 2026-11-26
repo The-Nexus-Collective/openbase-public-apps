@@ -332,6 +332,7 @@
 "invalidSession" = "Nieprawidłowa sesja";
 "invalidTimeValue" = "Nieprawidłowa wartość czasu";
 "invalidVersion" = "Nieprawidłowa wersja";
+"item.archivedBanner" = "Ten element jest zarchiwizowany. Nie pojawia się w wyszukiwaniu, szybkim dostępie, autouzupełnianiu ani w Watchtower.";
 "item.callLabel" = "Zadzwoń: {label}";
 "item.copied" = "Skopiowano";
 "item.copiesLabel" = "Kopiuje: {label}";
@@ -614,6 +615,8 @@
 "scan.notOneTimeCode" = "Kod QR na ekranie nie jest kodem hasła jednorazowego.";
 "scopes.addFavorite" = "Dodaj do ulubionych";
 "scopes.allItems" = "Wszystkie elementy";
+"scopes.archive" = "Archiwum";
+"scopes.archiveItem" = "Archiwizuj";
 "scopes.ascending" = "Rosnąco";
 "scopes.categories" = "Kategorie";
 "scopes.copyOneTimeCode" = "Kopiuj kod jednorazowy";
@@ -622,6 +625,8 @@
 "scopes.deleteEllipsis" = "Usuń …";
 "scopes.descending" = "Malejąco";
 "scopes.favorites" = "Ulubione";
+"scopes.noArchived" = "Brak zarchiwizowanych elementów";
+"scopes.noArchivedHint" = "Tu pojawiają się zarchiwizowane elementy. Nie ma ich w wyszukiwaniu, szybkim dostępie, autouzupełnianiu ani w Watchtower.";
 "scopes.noFavorites" = "Brak ulubionych";
 "scopes.noFavoritesHint" = "Oznacz element jako ulubiony, aby znaleźć go tutaj.";
 "scopes.noItems" = "Brak elementów";
@@ -636,6 +641,7 @@
 "scopes.order" = "Kolejność";
 "scopes.passkeys" = "Klucze dostępu";
 "scopes.removeFavorite" = "Usuń z ulubionych";
+"scopes.restoreItem" = "Przywróć element";
 "scopes.sort" = "Sortuj";
 "scopes.sortBy" = "Sortuj według";
 "scopes.sortCreated" = "Data utworzenia";
@@ -702,6 +708,7 @@
 "sharedBy" = "Udostępnione przez: {owner}";
 "shortcut.space" = "Spacja";
 "shortcuts.allItems" = "Wszystkie elementy";
+"shortcuts.archive" = "Archiwizuj element";
 "shortcuts.back" = "Wróć lub zamknij";
 "shortcuts.cancelEdit" = "Anuluj edycję";
 "shortcuts.choose" = "Wybierz element lub pole";

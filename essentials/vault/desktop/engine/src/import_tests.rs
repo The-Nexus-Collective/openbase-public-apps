@@ -38,7 +38,7 @@ fn vectors() -> Vectors {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn archive() -> Vec<u8> {
+pub(crate) fn archive() -> Vec<u8> {
     URL_SAFE_NO_PAD.decode(vectors().archive).unwrap()
 }
 

@@ -120,7 +120,7 @@ fn a_merged_tag_shows_its_most_common_spelling_and_lowercases_unicode() {
 #[test]
 fn search_spans_every_vault() {
     let seeded = seeded();
-    assert_eq!(shown(&seeded, &Showing::Search("a".into()), ItemSort::default()), pairs(&[("Archive", "Work"), ("Bank", "Personal")]));
+    assert_eq!(shown(&seeded, &Showing::Search("a".into(), false), ItemSort::default()), pairs(&[("Archive", "Work"), ("Bank", "Personal")]));
 }
 
 #[test]

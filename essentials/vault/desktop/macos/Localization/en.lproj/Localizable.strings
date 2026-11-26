@@ -300,6 +300,7 @@
 "invalidSession" = "Invalid session";
 "invalidTimeValue" = "Invalid time value";
 "invalidVersion" = "Invalid version";
+"item.archivedBanner" = "This item is archived. It stays out of search, Quick Access, AutoFill and Watchtower.";
 "item.callLabel" = "Call {label}";
 "item.copied" = "Copied";
 "item.copiesLabel" = "Copies {label}";
@@ -576,6 +577,8 @@
 "scan.notOneTimeCode" = "The QR code on screen is not a one-time password code.";
 "scopes.addFavorite" = "Add to Favorites";
 "scopes.allItems" = "All Items";
+"scopes.archive" = "Archive";
+"scopes.archiveItem" = "Archive";
 "scopes.ascending" = "Ascending";
 "scopes.categories" = "Categories";
 "scopes.copyOneTimeCode" = "Copy One-Time Code";
@@ -584,6 +587,8 @@
 "scopes.deleteEllipsis" = "Delete …";
 "scopes.descending" = "Descending";
 "scopes.favorites" = "Favorites";
+"scopes.noArchived" = "No archived items";
+"scopes.noArchivedHint" = "Items you archive show here. They stay out of search, Quick Access, AutoFill and Watchtower.";
 "scopes.noFavorites" = "No favorites";
 "scopes.noFavoritesHint" = "Mark an item as a favorite to find it here.";
 "scopes.noItems" = "No items";
@@ -598,6 +603,7 @@
 "scopes.order" = "Order";
 "scopes.passkeys" = "Passkeys";
 "scopes.removeFavorite" = "Remove from Favorites";
+"scopes.restoreItem" = "Restore Item";
 "scopes.sort" = "Sort";
 "scopes.sortBy" = "Sort By";
 "scopes.sortCreated" = "Date Created";
@@ -658,6 +664,7 @@
 "sharedBy" = "Shared by {owner}";
 "shortcut.space" = "Space";
 "shortcuts.allItems" = "All items";
+"shortcuts.archive" = "Archive the item";
 "shortcuts.back" = "Go back or close";
 "shortcuts.cancelEdit" = "Cancel an edit";
 "shortcuts.choose" = "Choose an item or a field";

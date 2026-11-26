@@ -103,6 +103,8 @@ function payloads(): Array<{ name: string; payload: unknown }> {
     { name: 'passkey-on-note', payload: { ...login, kind: 'note', passkey } },
     { name: 'passkey-malformed', payload: { ...login, passkey: { ...passkey, privateKey: '' } } },
     { name: 'max-size-with-passkey', payload: sized(MAX_ITEM_TEXT, { passkey }) },
+    { name: 'archived-login', payload: { ...full, archived: true, color: 'teal' } },
+    { name: 'archived-not-true', payload: { ...login, archived: 'yes' } },
   ]
 }
 
@@ -143,7 +145,7 @@ async function generate(): Promise<Vectors> {
   }))
   const derivedIds = keys.flatMap((k) => ['1password:abc123', 'żółw\u0000label', ''].map((label) => ({ vaultKey: k.bytes, vaultId, keyVersion: k.keyVersion, label, id: vaultKey(k.bytes, k).deriveId(label) })))
   const fingerprints = await Promise.all(identities.map(async (p) => ({ publicKey: p.publicKey, fingerprint: await publicKeyFingerprint(p.publicKey) })))
-  const rotations = payloads().filter(({ name }) => ['login-every-field', 'unknown-extra-field', 'max-size', 'login-with-passkey'].includes(name)).map(({ name, payload }, i) => {
+  const rotations = payloads().filter(({ name }) => ['login-every-field', 'unknown-extra-field', 'max-size', 'login-with-passkey', 'archived-login'].includes(name)).map(({ name, payload }, i) => {
     const from = { vaultId, itemId: crypto.randomUUID(), keyVersion: 1, revision: 1 + i }
     const to = { ...from, keyVersion: 2, revision: from.revision + 1 }
     const before = JSON.parse(encrypt(vaultKey(keys[0]!.bytes, keys[0]!), payload, from)) as Ciphertext

@@ -375,7 +375,8 @@ pub fn parse_onepux(bytes: &[u8], include_archived: bool) -> Result<Vec<ParsedVa
                     continue;
                 }
                 let mut reasons = Vec::new();
-                let contents = map_item(raw, &mut reasons)?;
+                let mut contents = map_item(raw, &mut reasons)?;
+                contents.archived = state == "archived";
                 parsed.skipped.extend(reasons.iter().map(|r| skipped(r)));
                 if serde_json::to_vec(&contents).map_or(usize::MAX, |json| Zeroizing::new(json).len()) > MAX_ITEM_TEXT {
                     parsed.skipped.push(skipped(&msg("skipTooLarge")));

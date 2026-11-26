@@ -105,6 +105,7 @@ struct ShortcutsSheet: View {
                 ("⌘S", tr("shortcuts.save")),
                 ("esc", tr("shortcuts.cancelEdit")),
                 ("⌘D", tr("shortcuts.duplicate")),
+                ("⌫", tr("shortcuts.archive")),
                 ("⌘C", tr("shortcuts.copyUsername")),
                 ("⇧⌘C", tr("shortcuts.copyPassword")),
                 ("⌥⌘C", tr("shortcuts.copyCode")),

@@ -421,6 +421,7 @@ enum Walkthrough {
         }
         await step(model, "cancel the edit", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
         await passkeys(model)
+        await archive(model)
         await categories(model)
         await unsynced(model)
     }
@@ -495,6 +496,29 @@ enum Walkthrough {
             model.engine.openHistory(vault: github.vault, item: github.id)
         }
         await step(model, "close item history", until: { model.history == nil }) { model.engine.closeHistory() }
+    }
+
+    private static func archive(_ model: AppModel) async {
+        let titles = { model.screen.items.map(\.title) }
+        await step(model, "Archive", until: { model.screen.scope == .archive && titles() == ["Old Forum"] && model.screen.archiveCount == 1 }) {
+            model.selectSidebar(ItemScope.archive.sidebarTag)
+        }
+        await step(model, "search the Archive", until: { model.screen.query == "forum" && titles() == ["Old Forum"] }) { model.engine.search(query: "forum") }
+        await step(model, "clear the Archive search", until: { model.screen.query.isEmpty && titles() == ["Old Forum"] }) { model.engine.search(query: "") }
+        guard let forum = model.screen.items.first else { fail(model, "the Archive lists nothing") }
+        await step(model, "archived item Old Forum", until: { model.screen.item?.id == forum.id && model.screen.item?.archived == true }) {
+            model.engine.openItem(vault: forum.vault, item: forum.id)
+        }
+        await step(model, "Restore Item", until: { model.screen.item == nil && titles().isEmpty && model.screen.archiveCount == 0 }) {
+            model.setArchived(vault: forum.vault, item: forum.id, false)
+        }
+        await step(model, "All Items with the restored item", until: { model.screen.scope == .all && titles().contains("Old Forum") }) {
+            model.selectSidebar(ItemScope.all.sidebarTag)
+        }
+        guard let restored = model.screen.items.first(where: { $0.id == forum.id }) else { fail(model, "All Items lacks Old Forum") }
+        await step(model, "context menu: Archive", until: { !titles().contains("Old Forum") && model.screen.archiveCount == 1 }) { model.toggleArchived(restored) }
+        await step(model, "search leaves out the archived item", until: { model.screen.query == "forum" && titles().isEmpty }) { model.engine.search(query: "forum") }
+        await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
     }
 
     private static func categories(_ model: AppModel) async {
