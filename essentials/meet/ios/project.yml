@@ -1,6 +1,6 @@
 # OpenMeet for iPhone and iPad: SwiftUI on a Rust engine (engine/, with LiveKit's WebRTC for the
 # calls) on the OpenBase.one desktop SDK. `build.sh ios` and `build.sh ios-simulator` build the
-# engine, generate its Swift bindings into Engine/, set the variables below and generate the Xcode
+# engine, generate its Swift bindings into Built/, set the variables below and generate the Xcode
 # project with XcodeGen.
 #
 #   OPENBASE_IOS_BUNDLE          bundle identifier
@@ -39,12 +39,12 @@ targets:
     platform: iOS
     sources:
       - path: OpenMeet
-      - path: Engine/openmeet_engine.swift
-      - path: Engine/Licenses
+      - path: Built/openmeet_engine.swift
+      - path: Built/Licenses
         type: folder
         buildPhase: resources
     dependencies:
-      - framework: Engine/OpenMeetEngine.xcframework
+      - framework: Built/OpenMeetEngine.xcframework
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework

@@ -1,6 +1,6 @@
 # OpenCal for iPhone and iPad: SwiftUI on a Rust engine (engine/) on the OpenBase.one desktop
 # SDK. `build.sh ios` and `build.sh ios-simulator` build the engine, generate its Swift bindings
-# into Engine/, set the variables below and generate the Xcode project with XcodeGen.
+# into Built/, set the variables below and generate the Xcode project with XcodeGen.
 #
 #   OPENBASE_IOS_BUNDLE          bundle identifier
 #   OPENBASE_IOS_TEAM            Apple developer team
@@ -38,12 +38,12 @@ targets:
     platform: iOS
     sources:
       - path: OpenCal
-      - path: Engine/opencal_engine.swift
-      - path: Engine/Licenses
+      - path: Built/opencal_engine.swift
+      - path: Built/Licenses
         type: folder
         buildPhase: resources
     dependencies:
-      - framework: Engine/OpenCalEngine.xcframework
+      - framework: Built/OpenCalEngine.xcframework
         embed: false
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
