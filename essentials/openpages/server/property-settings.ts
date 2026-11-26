@@ -24,7 +24,10 @@ const KEYS: Record<string, readonly (keyof PropertySettings)[]> = {
   status: ['checkbox', 'defaultOption'],
   date: ['includeTime', 'dateFormat', 'hour12', 'timeZone', 'remind', 'remindAt'],
   person: ['limitOne', 'notify'],
+  url: ['fullUrl'],
+  relation: ['limitOne', 'shows'],
 }
+const SHOWS_MAX = 5
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown, key: string): T => {
   if (typeof v !== 'string' || !(list as readonly string[]).includes(v)) throw invalid(`${key} is one of ${list.join(', ')}`, [key])
@@ -83,6 +86,10 @@ export function cleanSettings(prop: DatabaseProperty, raw: unknown): PropertySet
       case 'timeZone':
         if (!zoneOf(v)) throw invalid('timeZone is a time zone such as Europe/Berlin', [key])
         next[key] = v
+        break
+      case 'shows':
+        if (!Array.isArray(v) || v.length > SHOWS_MAX || v.some((id) => typeof id !== 'string' || !id || id.length > 20)) throw invalid(`shows is a list of up to ${SHOWS_MAX} properties of the linked database`, [key])
+        next[key] = [...new Set(v as string[])]
         break
       case 'defaultOption':
         if (typeof v !== 'string' || !(prop.options ?? []).some((o) => o.id === v)) throw invalid('defaultOption is an option of the property', [key])
@@ -153,7 +160,7 @@ export function defaultValues(schema: DatabaseSchema, given: Record<string, unkn
 }
 
 export function limitedPeople(prop: DatabaseProperty, ids: unknown[]): void {
-  if (prop.settings?.limitOne && ids.length > 1) throw invalid(`${prop.name} takes one person`, [prop.id])
+  if (prop.settings?.limitOne && ids.length > 1) throw invalid(`${prop.name} takes one ${prop.type === 'relation' ? 'page' : 'person'}`, [prop.id])
 }
 
 type Dated = { start: string; time?: string } | null

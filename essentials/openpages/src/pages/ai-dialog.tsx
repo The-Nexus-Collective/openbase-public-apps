@@ -8,7 +8,7 @@ import type { Strings } from '../i18n'
 export type AiRange = { from: number; to: number; text: string }
 type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask' | 'proofread' | 'explain' | 'reformat' | 'edit' | 'shorter' | 'longer' | 'simplify' | 'tone' | 'actionItems' | 'takeaways' | 'table' | 'themes'
 type Tone = 'professional' | 'casual' | 'straightforward' | 'confident' | 'friendly'
-export type AiAsk = { block: string; selection: string; anchor: AiRange | null; mode?: Mode; instruction?: string }
+export type AiAsk = { block: string; selection: string; anchor: AiRange | null; mode?: Mode; instruction?: string; question?: string }
 const AT_ONCE: readonly Mode[] = ['improve', 'proofread', 'explain', 'reformat', 'shorter', 'longer', 'simplify', 'actionItems', 'takeaways', 'table', 'themes']
 const TONES: readonly Tone[] = ['professional', 'casual', 'straightforward', 'confident', 'friendly']
 
@@ -27,7 +27,7 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
     if (!asked) return
     setError(null)
     try {
-      const res = await write.run({ page, mode: chosen, selection: asked.selection || null, language: chosen === 'translate' ? language : null, question: chosen === 'ask' ? question : null, instruction: chosen === 'edit' ? said : null, tone: chosen === 'tone' ? tone : null })
+      const res = await write.run({ page, mode: chosen, selection: asked.selection || null, language: chosen === 'translate' ? language : null, question: chosen === 'ask' ? (asked.question ?? question) : null, instruction: chosen === 'edit' ? said : null, tone: chosen === 'tone' ? tone : null })
       setSuggestion(res.text)
     } catch (err) {
       setError(err instanceof Error ? err.message : t.actionFailed)
@@ -39,7 +39,11 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
     setError(null)
     const chosen = ask?.mode ?? (ask?.selection ? 'improve' : 'continue')
     setMode(chosen)
-    if (ask?.instruction) {
+    if (ask?.question) {
+      setMode('ask')
+      setQuestion(ask.question)
+      void go(ask, 'ask')
+    } else if (ask?.instruction) {
       setInstruction(ask.instruction)
       void go(ask, 'edit', ask.instruction)
     } else if (ask?.mode && AT_ONCE.includes(ask.mode)) void go(ask, ask.mode)

@@ -67,6 +67,8 @@ function evaluated(source: Source, src: string): Output {
   return (out ?? null) as Output
 }
 
+export const formulaValue = (source: Source, src: string): Output => evaluated(source, src)
+
 export function variablesOf(source: Source, list: AutomationVariable[]): Record<string, Output> {
   const vars = { ...source.vars }
   for (const v of list) vars[v.name] = evaluated({ ...source, vars }, v.formula)

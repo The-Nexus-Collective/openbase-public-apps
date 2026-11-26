@@ -98,7 +98,7 @@ describe('suggested edits in the editor', () => {
     expect(text(inline(editor))).toBe('TentStage rental')
   })
 
-  it('records a formatting change with what it was, and refuses block changes while suggesting', () => {
+  it('records a formatting change with what it was, and refuses turning a block into another while suggesting', () => {
     const { editor } = editorWith('Load the van')
     caret(editor, 5, 8)
     editor.addStyles({ bold: true })
@@ -106,7 +106,6 @@ describe('suggested edits in the editor', () => {
     expect(format).toMatchObject({ kind: 'format', by: ANN, text: 'the', was: { bold: false } })
     const before = JSON.stringify(editor.document)
     editor.updateBlock(editor.document[0]!.id, { type: 'heading' })
-    editor.insertBlocks([{ type: 'paragraph', content: 'Sneaked in' }], editor.document[0]!.id, 'after')
     expect(JSON.stringify(editor.document)).toBe(before)
   })
 

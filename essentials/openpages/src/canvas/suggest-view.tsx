@@ -6,9 +6,10 @@ import type { Block, Inline } from '../../shared/blocks/types'
 import { colourOf, RAW, resolveAll, resolveSuggestions, suggestionsIn, suggestMode, type Suggestion } from './suggest'
 import { moreWordsFor, type MoreWords } from './words-more'
 
-export type Pending = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine?: boolean }
+export type Pending = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine?: boolean; after?: string | null }
 export type SuggestProps = { me?: string; mayComment?: boolean; suggest?: { on: boolean; at: number } | null; pending?: Pending[] }
-export type SuggestMessage = { type: 'suggesting'; on: boolean } | { type: 'suggested'; blocks: { id: string; content: Inline[] }[] } | { type: 'merged'; ids: string[] }
+export type SuggestedBlock = { id: string; content: Inline[]; after?: string }
+export type SuggestMessage = { type: 'suggesting'; on: boolean } | { type: 'suggested'; blocks: SuggestedBlock[] } | { type: 'merged'; ids: string[] }
 
 export type Talk = { comment: string; react: string; reactions: readonly string[]; onComment: (s: Suggestion) => void; onReact: (s: Suggestion, emoji: string) => void }
 type Unsubscribe = () => void
@@ -20,6 +21,7 @@ type Loose = {
   isEditable: boolean
   getBlock: (id: string) => AnyBlock | undefined
   updateBlock: (id: string, update: object) => unknown
+  insertBlocks: (blocks: object[], at: string, placement: 'after') => unknown
   transact: <T>(run: (tr: Transaction) => T) => T
   onChange: (run: () => void) => Unsubscribe
   onSelectionChange: (run: () => void) => Unsubscribe
@@ -56,11 +58,21 @@ export function contentOf(blocks: Block[]): Map<string, Inline[]> {
   return out
 }
 
-export function changedBlocks(editor: unknown, original: Map<string, Inline[]>): { id: string; content: Inline[] }[] {
-  const out: { id: string; content: Inline[] }[] = []
-  walk((editor as Loose).document, (b) => {
+function siblings(blocks: AnyBlock[], visit: (b: AnyBlock, prev: AnyBlock | null) => void): void {
+  blocks.forEach((b, i) => {
+    visit(b, blocks[i - 1] ?? null)
+    siblings(b.children, visit)
+  })
+}
+
+export function changedBlocks(editor: unknown, original: Map<string, Inline[]>): SuggestedBlock[] {
+  const out: SuggestedBlock[] = []
+  siblings((editor as Loose).document, (b, prev) => {
     const was = original.get(b.id)
-    if (was && Array.isArray(b.content) && !sameInline(was, b.content as Inline[])) out.push({ id: b.id, content: b.content as Inline[] })
+    if (!Array.isArray(b.content)) return
+    const content = b.content as Inline[]
+    if (was && !sameInline(was, content)) out.push({ id: b.id, content })
+    else if (!was && content.length && prev && original.has(prev.id) && b.type === 'paragraph') out.push({ id: b.id, content, after: prev.id })
   })
   return out
 }
@@ -68,6 +80,14 @@ export function changedBlocks(editor: unknown, original: Map<string, Inline[]>):
 export function placeSuggestion(editor: unknown, pending: Pending): 'placed' | 'there' | 'stale' {
   const e = editor as Loose
   const block = e.getBlock(pending.block)
+  if (!block && pending.after) {
+    if (!e.getBlock(pending.after) || !onlySuggests([], pending.content, pending.by)) return 'stale'
+    e.transact((tr) => {
+      tr.setMeta(RAW, true)
+      e.insertBlocks([{ id: pending.block, type: 'paragraph', content: pending.content }], pending.after!, 'after')
+    })
+    return 'placed'
+  }
   const now = Array.isArray(block?.content) ? (block.content as Inline[]) : null
   if (!now) return 'stale'
   if (sameInline(now, pending.content)) return 'there'

@@ -79,7 +79,7 @@ export function pageState(r: PageRecord): PageState {
     template: r.template === true,
     showBacklinks: r.showBacklinks ?? 'popover',
     showDiscussions: r.showDiscussions ?? 'expanded',
-    floatingToc: r.floatingToc === true,
+    floatingToc: r.floatingToc !== false,
     inlineComments: r.inlineComments !== false,
     coverY: typeof r.coverY === 'number' ? r.coverY : null,
     wiki: r.wiki === true,

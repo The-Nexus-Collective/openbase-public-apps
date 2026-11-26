@@ -96,11 +96,16 @@ describe('a page that stops taking access from its place', () => {
     expect((await colleague.collection('pages').get(ids.inside))?.title).toBe('Band Review')
   })
 
-  it('sets what everyone may do only on a page that stops taking access', async () => {
-    const { ids } = await handbook()
-    await Promise.all([
-      expect(employee.action('sharePage', { id: ids.hr, everyone: 'view' })).rejects.toMatchObject({ status: 409 }),
-      expect(employee.action('setInherit', { id: ids.own, inherit: false })).rejects.toMatchObject({ status: 409 }),
-    ])
+  it('lets everyone at the workspace read a page that still takes access from its place', async () => {
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Parking Rules' })).id
+    const [shared] = await Promise.all([employee.action<Sharing>('sharePage', { id: page, everyone: 'view' }), expect(employee.action('setInherit', { id: own, inherit: false })).rejects.toMatchObject({ status: 409 })])
+    expect(shared).toMatchObject({ everyone: 'view', restricted: false })
+    expect((await colleague.collection('pages').get(page))?.title).toBe('Parking Rules')
+    await employee.action('sharePage', { id: page, everyone: 'none' })
+    expect(await colleague.collection('pages').get(page)).toBeNull()
+  })
+
+  it('leaves what everyone may do in a space to the space access', async () => {
+    await expect(employee.action('sharePage', { id: own, everyone: 'view' })).rejects.toMatchObject({ status: 409 })
   })
 })

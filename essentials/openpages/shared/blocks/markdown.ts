@@ -848,7 +848,7 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
     own = after(found ? `[${label(found.provider)}](${target(url)} "embed")` : '')
   }
   else if (b.type === 'tableOfContents' || b.type === 'breadcrumb') own = after('')
-  else if (b.type === 'button' || b.type === 'actionButton' || b.type === 'htmlEmbed') own = ''
+  else if (b.type === 'button' || b.type === 'actionButton' || b.type === 'htmlEmbed' || b.type === 'aiBlock') own = ''
   else if (b.type === 'synced') {
     const ref = `/pages/${String(b.props.page ?? '')}#${String(b.props.block ?? '')}`
     own = after(SYNCED_LINK.test(ref) ? `[${label(b.props.title) || 'synced'}](${ref} "synced")` : '')

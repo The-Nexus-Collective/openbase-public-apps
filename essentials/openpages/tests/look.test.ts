@@ -141,18 +141,18 @@ describe('how a page looks and is kept', () => {
   it('[S162] keeps per page the floating contents and inline comments, as Customize page does', async () => {
     type Appearance = { page: { floatingToc: boolean; inlineComments: boolean } }
     const page = await create(ids.company, 'Visitor Parking')
-    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: false, inlineComments: true })
-    expect(await employee.action('setPageOptions', { id: page, floatingToc: true, inlineComments: false })).toMatchObject({ floatingToc: true, inlineComments: false })
+    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: true, inlineComments: true })
+    expect(await employee.action('setPageOptions', { id: page, floatingToc: false, inlineComments: false })).toMatchObject({ floatingToc: false, inlineComments: false })
     await employee.action('setPageOptions', { id: page, fullWidth: true })
-    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: true, inlineComments: false })
+    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: false, inlineComments: false })
   })
 
   it('[S162] turns inline comments back on and keeps the floating contents', async () => {
     type Appearance = { page: { floatingToc: boolean; inlineComments: boolean } }
     const page = await create(ids.company, 'Visitor Parking')
-    await employee.action('setPageOptions', { id: page, floatingToc: true, inlineComments: false })
+    await employee.action('setPageOptions', { id: page, floatingToc: false, inlineComments: false })
     await employee.action('setPageOptions', { id: page, inlineComments: true })
-    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: true, inlineComments: true })
+    expect((await colleague.action<Appearance>('pageView', { id: page })).page).toMatchObject({ floatingToc: false, inlineComments: true })
   })
 
   it('[S90] copies a page next to it with what it says, its pictures and its look', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useReadAction } from '@openbase/app-sdk/react'
+import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Properties, Property, Select, Stack, Switch, Text, TextField, type SelectOption } from '@openbase/app-sdk/ui'
 import app, { BUTTON_VARIABLE_KINDS, type AutomationValue, type ButtonSpec, type ButtonStep, type ButtonVariable, type DatabaseProperty, type PropertyType, type ViewFilter } from '../../openbase.app'
 import { useStrings, type Strings } from '../i18n'
@@ -21,15 +21,19 @@ function pickOf(v: AutomationValue): Choice {
   if (v.mode === 'clear') return { property: v.property, value: '' }
   if (v.mode === 'now') return { property: v.property, value: TODAY }
   if (v.mode === 'me') return { property: v.property, value: ME }
+  if (v.mode === 'formula') return { property: v.property, value: `${FORMULA}${String(v.value ?? '')}` }
   const raw = v.value
   return { property: v.property, value: raw === true ? 'yes' : raw === false ? 'no' : Array.isArray(raw) ? String(raw[0] ?? '') : raw === null || raw === undefined ? '' : String(raw) }
 }
+
+const FORMULA = '='
 
 function valueOf(p: TargetProperty | undefined, pick: Choice): AutomationValue | null {
   if (!p) return null
   if (pick.value === '') return { property: p.id, mode: 'clear' }
   if (pick.value === TODAY && p.type === 'date') return { property: p.id, mode: 'now' }
   if (pick.value === ME && p.type === 'person') return { property: p.id, mode: 'me' }
+  if (pick.value.startsWith(FORMULA) && p.type !== 'person') return pick.value.length > 1 ? { property: p.id, mode: 'formula', value: pick.value.slice(1) } : null
   if (p.type === 'checkbox') return { property: p.id, mode: 'set', value: pick.value === 'yes' }
   if (p.type === 'number') return Number.isFinite(Number(pick.value)) ? { property: p.id, mode: 'set', value: Number(pick.value) } : null
   if (p.type === 'multi') return { property: p.id, mode: 'set', value: [pick.value] }
@@ -67,14 +71,15 @@ export function extrasSpec(draft: ExtrasDraft): { steps?: ButtonStep[]; confirm?
     if (s.kind === 'editRows') return s.database && values.length ? [{ kind: 'editRows', database: s.database, filters: filterOf(props.find((p) => p.id === s.filter.property), s.filter), values }] : []
     if (s.kind === 'icon') return s.icon.trim() ? [{ kind: 'icon', icon: s.icon.trim() }] : []
     if (s.kind === 'mail') return (addressList(s.to).length || s.property) && s.subject.trim() ? [{ kind: 'mail', to: addressList(s.to), property: s.property || null, subject: s.subject.trim(), message: s.message.trim() }] : []
-    return s.people.length || s.property ? [{ kind: 'notify', people: s.people, property: s.property || null, message: s.message.trim() }] : []
+    return s.people.length || s.property || MENTION.test(s.message) ? [{ kind: 'notify', people: s.people, property: s.property || null, message: s.message.trim() }] : []
   })
   const variables = draft.variables.filter((v) => v.name.trim())
   return { ...(steps.length ? { steps } : {}), ...(draft.confirm && draft.confirmText.trim() ? { confirm: draft.confirmText.trim() } : {}), ...(variables.length ? { variables } : {}) }
 }
 
 const STEP_LABEL = (t: Strings, kind: StepKind) => ({ addRow: t.btnAddRow, editRows: t.btnEditRows, icon: t.btnIcon, notify: t.btnNotify, mail: t.btnMail })[kind]
-const KIND_LABEL = (t: Strings, kind: ButtonVariable['kind']) => ({ ask: t.variableAsk, today: t.variableToday, me: t.variableMe, title: t.variableTitle, property: t.variableProperty })[kind]
+const KIND_LABEL = (t: Strings, kind: ButtonVariable['kind']) => ({ ask: t.variableAsk, today: t.variableToday, me: t.variableMe, title: t.variableTitle, property: t.variableProperty, formula: t.variableFormula })[kind]
+const MENTION = /@\[[^\]]+\]\(person:[^)]+\)/
 
 function choicesFor(t: Strings, p: TargetProperty | undefined): SelectOption[] | null {
   if (!p) return null
@@ -100,6 +105,11 @@ function PickRow({ label, pick, props, onChange, onRemove }: { label?: string; p
 
 function StepFields({ step, onChange, onRemove, databases, properties }: { step: StepDraft; onChange: (next: StepDraft) => void; onRemove: () => void; databases: SelectOption[]; properties: DatabaseProperty[] }) {
   const t = useStrings()
+  const directory = usePeople(app)
+  const mention = (id: string | string[]) => {
+    const who = Array.isArray(id) ? id[0] : id
+    if (who) onChange({ ...step, message: `${step.message}${step.message && !step.message.endsWith(' ') ? ' ' : ''}@[${directory.name(who)}](person:${who}) ` })
+  }
   const target = useReadAction<{ properties: TargetProperty[] }>(app, 'databaseProperties', (step.kind === 'addRow' || step.kind === 'editRows') && step.database ? { database: step.database } : null, { collections: ['pages'] })
   const props = (target.data?.properties ?? []).filter((p) => SETTABLE.includes(p.type))
   const knownKey = props.map((p) => p.id).join(',')
@@ -145,7 +155,10 @@ function StepFields({ step, onChange, onRemove, databases, properties }: { step:
           <Property label={t.stepPeople} type="people" value={step.people} onChange={(people) => onChange({ ...step, people: Array.isArray(people) ? people : [] })} />
         </Properties>
         <Select label={t.stepPeopleProperty} value={step.property} options={own(['person'])} onChange={(property) => onChange({ ...step, property })} />
-        <TextField label={t.stepMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+        <TextField label={t.stepMessage} description={t.stepMessageMentions} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+        <Properties>
+          <Property label={t.stepMention} type="person" onChange={mention} />
+        </Properties>
       </>
     )
   }
@@ -187,11 +200,17 @@ export function ButtonExtras({ value, onChange, databases, properties }: { value
       <Text tone="muted" size="sm">
         {t.buttonVariablesHint}
       </Text>
+      {properties.length ? (
+        <Text tone="muted" size="sm">
+          {t.buttonFormulaHint}
+        </Text>
+      ) : null}
       {value.variables.map((v, i) => (
         <Stack key={i} direction="horizontal" gap="xs" align="end">
           <TextField label={t.variableName} value={v.name} onChange={(name) => setVariable(i, { ...v, name: name.replace(/[^A-Za-z0-9_]/g, '').slice(0, 30) })} />
           <Select label={t.variableKind} value={v.kind} options={BUTTON_VARIABLE_KINDS.map((k) => ({ value: k, label: KIND_LABEL(t, k) }))} onChange={(kind) => setVariable(i, { name: v.name, kind: kind as ButtonVariable['kind'], ...(kind === 'property' && properties[0] ? { property: properties[0].id } : {}) })} />
           {v.kind === 'property' ? <Select label={t.variableProperty} value={v.property} options={properties.filter((p) => p.type !== 'button').map((p) => ({ value: p.id, label: p.name }))} onChange={(property) => setVariable(i, { ...v, property })} /> : null}
+          {v.kind === 'formula' ? <TextField label={t.variableFormula} description={t.variableFormulaHint} value={v.formula ?? ''} onChange={(formula) => setVariable(i, { ...v, formula })} /> : null}
           <Button variant="ghost" icon="trash" label={t.removeVariable} onPress={() => onChange({ ...value, variables: value.variables.filter((_, j) => j !== i) })} />
         </Stack>
       ))}

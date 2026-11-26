@@ -56,4 +56,17 @@ describe('the floating table of contents', () => {
     expect(scrolled).toEqual([headings[2]!.id])
     expect(entries()[2]!.getAttribute('aria-current')).toBe('location')
   })
+
+  it('stays away until the page has two headings, as in Notion', async () => {
+    const editor = BlockNoteEditor.create({ schema, initialContent: fromMarkdown('# Depot\n\nOpens at five.').blocks as never }) as unknown as PageEditor
+    const frame = createRef<HTMLDivElement>()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    await act(async () => root.render(createElement('div', { ref: frame }, createElement(FloatingOutline, { editor, frame, label: 'Contents' }))))
+    expect(host.querySelector('.floating-outline')).toBeNull()
+    await act(async () => void editor.insertBlocks([{ type: 'heading', props: { level: 2 }, content: 'Gates' }] as never, editor.document.at(-1)!.id, 'after'))
+    expect([...host.querySelectorAll('.floating-outline-entry')].map((e) => e.textContent)).toEqual(['Depot', 'Gates'])
+  })
 })

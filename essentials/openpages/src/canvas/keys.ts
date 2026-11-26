@@ -1,6 +1,7 @@
 import { createExtension } from '@blocknote/core'
 import { Plugin } from 'prosemirror-state'
 import { copyOf, textOf } from './block-menu'
+import { lastColours, rememberColour } from './block-controls'
 import { openInlineEquation } from './equations'
 import type { PageEditor } from './schema'
 
@@ -135,7 +136,6 @@ export function typedStrike(editor: PageEditor): boolean {
 }
 
 export function pageKeys(hooks: () => KeyHooks) {
-  let last: Colour = { style: 'backgroundColor', value: 'yellow' }
   const turn = (n: number) => ({ editor }: { editor: unknown }) => {
     const page = pageOf(editor)
     return turnBlocksInto(page, TURN_INTO[n]!, selectedBlocks(page), hooks().toPage)
@@ -159,7 +159,7 @@ export function pageKeys(hooks: () => KeyHooks) {
       },
       'Mod-Enter': ({ editor }) => actOnBlock(pageOf(editor)),
       'Mod-Alt-t': ({ editor }) => toggleAll(pageOf(editor)),
-      'Mod-Shift-h': ({ editor }) => applyColour(pageOf(editor), last),
+      'Mod-Shift-h': ({ editor }) => applyColour(pageOf(editor), lastColours()[0] ?? { style: 'backgroundColor', value: 'yellow' }),
       'Mod-Shift-e': ({ editor }) => equationFromSelection(pageOf(editor)),
       '~': ({ editor }) => typedStrike(pageOf(editor)),
       ...Object.fromEntries(TURN_INTO.map((_, n) => [`Mod-Alt-${n}`, turn(n)])),
@@ -176,7 +176,7 @@ export function pageKeys(hooks: () => KeyHooks) {
               const json = step.toJSON() as { stepType?: string; mark?: { type?: string; attrs?: { stringValue?: unknown } } }
               const style = json.mark?.type
               const value = json.mark?.attrs?.stringValue
-              if (json.stepType === 'addMark' && (style === 'textColor' || style === 'backgroundColor') && typeof value === 'string' && value !== 'default') last = { style, value }
+              if (json.stepType === 'addMark' && (style === 'textColor' || style === 'backgroundColor') && typeof value === 'string' && value !== 'default') rememberColour({ style, value })
             }
           }
           return null

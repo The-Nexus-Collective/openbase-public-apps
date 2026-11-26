@@ -58,6 +58,9 @@ import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/block
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { addInside, madeNow, onPageRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
+import { useQuickDatabase } from './quick-database'
+import { SharePeople, SharingHelp } from './share-people'
+import { withLevel, type ShareLevel } from './share-levels'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
 import { SpaceSettings } from './space-settings'
@@ -176,7 +179,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [spaceSettings, setSpaceSettings] = useState<string | null>(null)
   const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
   const invite = useAction<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>(app, 'inviteToPage')
-  const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'content' | 'comment' | 'view' }>({ email: '', level: 'view' })
+  const [sharingHelp, setSharingHelp] = useState(false)
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
@@ -223,6 +226,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [linking, setLinking] = useState<string | null>(null)
   const [newDb, setNewDb] = useState<{ block: string | null } | null>(null)
   const linkView = useAction(app, 'createView')
+  const quickDatabase = useQuickDatabase(t, id, async (made) => {
+    await previews.refresh().catch(() => null)
+    setMade(made)
+  }, (block) => setFailed((now) => [...now, block]))
   const followPage = useAction(app, 'follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const [thread, setThread] = useState<string | null>(null)
@@ -394,7 +401,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
       font: page?.font ?? 'default',
-      floatingToc: page?.floatingToc ?? false,
+      floatingToc: page?.floatingToc ?? true,
       inlineComments: page?.inlineComments ?? true,
       locked: (page?.locked ?? false) && unlockedFor !== id,
       databases: previews.data?.databases ?? [],
@@ -464,7 +471,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const ownEveryone = space && !data.sharing.private && data.admin
   const inherited = !space && page.kind !== 'row' ? data.sharing.inherited : null
   const narrowed = inherited !== null && data.sharing.restricted
-  const everyoneHere = ownEveryone || (narrowed && data.sharing.mayShare)
+  const everyoneHere = ownEveryone || (!space && data.sharing.mayShare)
   if (reads) pinned.current = null
   else if (content && (pinned.current?.page !== page.id || pinned.current.fresh !== fresh)) pinned.current = { page: page.id, file: content, fresh }
   const editing = !reads && pinned.current?.page === page.id ? pinned.current.file : null
@@ -563,7 +570,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         await reminders.refresh()
       })
     }
-    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}), ...(message.instruction ? { instruction: message.instruction } : {}) })
+    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}), ...(message.instruction ? { instruction: message.instruction } : {}), ...(message.question ? { question: message.question } : {}) })
     else if (message.type === 'import') void (message.kind === 'notion' ? importNotion() : bringIn())
     else if (message.type === 'aiDropped') void notify(t.aiNotInserted)
     else if (message.type === 'aiPlaced') {
@@ -594,7 +601,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'createDatabase') {
       const block = message.block
       setFailed((now) => now.filter((b) => b !== block))
-      setNewDb({ block })
+      if (message.view || message.full) void quickDatabase(block, message.view ?? null)
+      else setNewDb({ block })
     }
     else if (message.type === 'linkView') setLinking(message.block)
     else if (message.type === 'blockToPage') {
@@ -683,7 +691,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const saveSharing = async () => {
     if (!sharing) return
     const { everyone, hideInSearch: hidden, rowEditors, rowEditorTeams, ...lists } = sharing
-    await run(() => share.run({ id: page.id, ...lists, ...(page.kind === 'database' ? { rowEditors, rowEditorTeams } : {}), ...(narrowed && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
+    await run(() => share.run({ id: page.id, ...lists, ...(page.kind === 'database' ? { rowEditors, rowEditorTeams } : {}), ...(!space && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
     if (hidden !== data.sharing.hideInSearch) await run(() => hideInSearch.run({ id: page.id, hidden }))
     if (ownEveryone && everyone !== data.sharing.everyone) await run(() => setAccess.run({ id: page.id, access: everyone }))
     setSharing(null)
@@ -846,18 +854,17 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       },
     })
 
-  const sendInvite = async () => {
-    const email = inviting.email.trim()
-    if (!email) return
-    try {
-      const done = await invite.run({ page: page.id, email, level: inviting.level })
-      setSharing(draftOf(done))
-      setInviting({ email: '', level: inviting.level })
-      void notify(fill(done.invited.guest ? t.guestInvited : t.memberAdded, { name: done.invited.name }))
-      await view.refresh()
-    } catch (err) {
-      void notify(errorText(err, t))
+  const sendInvites = async (emails: string[], level: ShareLevel) => {
+    for (const email of emails) {
+      try {
+        const done = await invite.run({ page: page.id, email, level })
+        setSharing((now) => (now ? withLevel(now, done.invited.id, false, level) : draftOf(done)))
+        void notify(fill(done.invited.guest ? t.guestInvited : t.memberAdded, { name: done.invited.name }))
+      } catch (err) {
+        void notify(`${email}: ${errorText(err, t)}`)
+      }
     }
+    await view.refresh()
   }
 
   const openSharing = () => setSharing(draftOf(data.sharing))
@@ -1464,6 +1471,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         onClose={() => setSharing(null)}
         actions={
           <>
+            <Button variant="ghost" onPress={() => setSharingHelp(true)}>
+              {t.learnSharing}
+            </Button>
             <Button variant="ghost" icon="link" share={{ path: `/pages/${page.id}`, title: page.title }}>
               {t.copyLink}
             </Button>
@@ -1508,7 +1518,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             ) : null}
             {everyoneHere ? (
               <Select
-                label={t.everyone}
+                label={`${t.generalAccess}: ${t.everyone}`}
                 value={sharing.everyone}
                 options={[
                   { value: 'full', label: t.everyone_full, description: t.level_full_hint },
@@ -1523,37 +1533,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             {sharing.everyone !== 'none' || (inherited && inherited.everyone !== 'none') ? (
               <Switch label={t.hideInSearch} description={t.hideInSearchHint} checked={sharing.hideInSearch} onChange={(on) => setSharing({ ...sharing, hideInSearch: on })} />
             ) : null}
-            <PeopleField label={t.editors} value={sharing.editors} onChange={(editors) => setSharing({ ...sharing, editors })} />
-            <TeamField label={t.editorTeams} value={sharing.editorTeams} onChange={(editorTeams) => setSharing({ ...sharing, editorTeams })} />
-            <PeopleField label={t.contributors} value={sharing.contributors} onChange={(contributors) => setSharing({ ...sharing, contributors })} />
-            <TeamField label={t.contributorTeams} value={sharing.contributorTeams} onChange={(contributorTeams) => setSharing({ ...sharing, contributorTeams })} />
-            {page.kind === 'database' ? <PeopleField label={t.rowEditors} description={t.level_content_hint} value={sharing.rowEditors} onChange={(rowEditors) => setSharing({ ...sharing, rowEditors })} /> : null}
-            {page.kind === 'database' ? <TeamField label={t.rowEditorTeams} value={sharing.rowEditorTeams} onChange={(rowEditorTeams) => setSharing({ ...sharing, rowEditorTeams })} /> : null}
-            <PeopleField label={t.commenters} value={sharing.commenters} onChange={(commenters) => setSharing({ ...sharing, commenters })} />
-            <TeamField label={t.commenterTeams} value={sharing.commenterTeams} onChange={(commenterTeams) => setSharing({ ...sharing, commenterTeams })} />
-            <PeopleField label={t.viewers} value={sharing.viewers} onChange={(viewers) => setSharing({ ...sharing, viewers })} />
-            <TeamField label={t.viewerTeams} value={sharing.viewerTeams} onChange={(viewerTeams) => setSharing({ ...sharing, viewerTeams })} />
-            {active ? (
-              <Section title={t.inviteByEmail}>
-                <TextField label={t.inviteEmail} value={inviting.email} onChange={(email) => setInviting({ ...inviting, email })} />
-                <Select
-                  label={t.inviteLevel}
-                  value={inviting.level}
-                  options={[
-                    { value: 'full', label: t.everyone_full, description: t.level_full_hint },
-                    { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
-                    ...(page.kind === 'database' ? [{ value: 'content', label: t.level_content, description: t.level_content_hint }] : []),
-                    { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
-                    { value: 'view', label: t.everyone_view, description: t.level_view_hint },
-                  ]}
-                  onChange={(level) => setInviting({ ...inviting, level: level === 'full' || level === 'edit' || level === 'content' || level === 'comment' ? level : 'view' })}
-                />
-                <Button icon="add" loading={invite.loading} onPress={() => void sendInvite()}>
-                  {t.invite}
-                </Button>
-                <Text tone="muted">{t.inviteHint}</Text>
-              </Section>
-            ) : null}
+            <SharePeople t={t} draft={sharing} onChange={setSharing} database={page.kind === 'database'} me={myId} inviting={invite.loading} onInvite={(emails, level) => void sendInvites(emails, level)} />
+            {active ? <Text tone="muted">{t.inviteHint}</Text> : null}
           </Form>
         ) : null}
         {sharing && linksAllowed ? (
@@ -1667,6 +1648,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ) : null}
       </Dialog>
 
+      <SharingHelp t={t} open={sharingHelp} onClose={() => setSharingHelp(false)} database={page.kind === 'database'} />
       <NewDatabaseDialog
         open={newDb !== null}
         parent={page.id}

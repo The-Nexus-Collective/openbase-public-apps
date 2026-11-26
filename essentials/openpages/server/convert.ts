@@ -2,6 +2,7 @@ import { placeText } from '../shared/place'
 import type { DatabaseProperty, PropertyType, SelectChoice } from '../openbase.app'
 
 export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status'])
+export const CONVERTIBLE_FROM: ReadonlySet<PropertyType> = new Set<PropertyType>([...CONVERTIBLE, 'person', 'relation'])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/

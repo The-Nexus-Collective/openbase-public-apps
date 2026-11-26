@@ -1,7 +1,6 @@
 import { useContext } from 'react'
 import { SideMenuExtension } from '@blocknote/core/extensions'
 import {
-  BlockColorsItem,
   DragHandleMenu,
   RemoveBlockItem,
   SideMenu,
@@ -20,6 +19,8 @@ import type { PageEditor } from './schema'
 import type { TurnMore } from './turn-more'
 import type { Words } from './words'
 import { InlineContext } from './blocks'
+import { BlockColours, fitTable, tableRoom } from './block-controls'
+import { editorWordsFor, useEditorWords } from './words-editor'
 import { useDatabaseBlockWords } from './words-databases'
 
 type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void }; more?: TurnMore[]; skills?: SkillHooks; databaseMoves?: DatabaseMoves; lastEdit?: (block: string) => string | null; pageIn?: { label: string; run: (block: string, title: string, body: string) => void } }
@@ -44,7 +45,7 @@ function useBlock() {
 
 const SLASH_KEYS: Record<string, string> = { codeBlock: 'code_block', table: 'table', image: 'image', video: 'video', audio: 'audio', file: 'file', divider: 'divider' }
 
-export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock): string {
+export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock, extra: { aiBlock: string } = editorWordsFor('en')): string {
   const shape = turnShapes(editor, words).find((s) => s.type === block.type && Object.entries(s.props).every(([k, v]) => block.props[k] === v))
   if (shape) return shape.name
   const own: Record<string, string> = {
@@ -58,6 +59,7 @@ export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock)
     actionButton: words.button,
     equation: words.equation,
     embed: words.embed,
+    aiBlock: extra.aiBlock,
     breadcrumb: words.breadcrumb,
     columnList: words.columns[0]!,
   }
@@ -74,6 +76,7 @@ function Head({ words, onSearch }: { words: Words; onSearch: (block: string) => 
   const Components = useComponentsContext()!
   const editor = useBlockNoteEditor()
   const block = useBlock()
+  const extra = useEditorWords()
   if (!block) return null
   return (
     <>
@@ -82,7 +85,7 @@ function Head({ words, onSearch }: { words: Words; onSearch: (block: string) => 
           {words.searchActions}
         </Components.Generic.Menu.Item>
       ) : null}
-      <Components.Generic.Menu.Label className="block-menu-type">{blockTypeName(editor as unknown as PageEditor, words, block)}</Components.Generic.Menu.Label>
+      <Components.Generic.Menu.Label className="block-menu-type">{blockTypeName(editor as unknown as PageEditor, words, block, extra)}</Components.Generic.Menu.Label>
     </>
   )
 }
@@ -219,6 +222,7 @@ function DatabaseTurns({ moves }: { moves?: DatabaseMoves }) {
 function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest, more, skills, databaseMoves, lastEdit, pageIn }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
+  const own = useEditorWords()
   return (
     <DragHandleMenu>
       <Head words={words} onSearch={onSearch} />
@@ -249,7 +253,12 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, s
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>
       {skills ? <Skills hooks={skills} /> : null}
       {suggest ? <Action run={() => suggest.run()}>{suggest.label}</Action> : null}
-      <BlockColorsItem>{dictionary.drag_handle.colors_menuitem}</BlockColorsItem>
+      <BlockColours label={dictionary.drag_handle.colors_menuitem} words={own} />
+      {editor.isEditable ? (
+        <Action hidden={(block) => block.type !== 'table'} run={(block) => fitTable(editor as unknown as PageEditor, block.id, tableRoom(editor as unknown as PageEditor, block.id))}>
+          {own.fitToWidth}
+        </Action>
+      ) : null}
       <TableRowHeaderItem>{dictionary.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dictionary.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
       <RemoveBlockItem>{dictionary.drag_handle.delete_menuitem}</RemoveBlockItem>

@@ -124,6 +124,7 @@ export function useNavigation(): AppNavigation | null {
   const item = (n: Node, open = false): NavItem | null => {
     if (left-- <= 0) return null
     const children = [
+      ...(n.kind === 'database' ? favorites.filter((p) => p.template === n.id).map((p) => ({ title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' })) : []),
       ...(viewsIn.get(n.id) ?? []).map((v) => ({ title: v.name, path: `/pages/${n.id}/${v.id}`, icon: VIEW_ICONS[v.type] ?? 'sheet' })),
       ...(inside.get(n.id) ?? []).slice(0, CHILDREN).map((c) => item(c)).filter((c): c is NavItem => c !== null),
     ]
@@ -139,15 +140,16 @@ export function useNavigation(): AppNavigation | null {
   }
   const items = (list: Node[], open = false) => list.map((n) => item(n, open)).filter((i): i is NavItem => i !== null)
 
+  const kept = (p: (typeof favorites)[number]) => !p.template || !nav.nodes.has(p.template)
   const spaces = top.filter((n) => n.kind === 'space' && n.id !== tree.own)
   const own = tree.own ? (inside.get(tree.own) ?? []) : []
   const shared = top.filter((n) => n.kind !== 'space')
   const sections: NavSection[] = [
-    ...(favorites.length
-      ? [{ id: 'favorites', title: t.favorites, collapsible: true, arrange: true, items: favorites.map((p) => (p.template ? { title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' } : { title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
+    ...(favorites.some(kept)
+      ? [{ id: 'favorites', title: t.favorites, collapsible: true, arrange: true, items: favorites.filter(kept).map((p) => (p.template ? { title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' } : { title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
       : []),
     { id: 'spaces', title: t.spaces, collapsible: true, movable: true, arrange: true, items: items(spaces, true) },
-    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, arrange: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` } }] : []),
+    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, arrange: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` }, menu: newMenu(t) }] : []),
     ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, arrange: true, items: items(shared) }] : []),
     ...views.map((v) => ({
       id: VIEW + v.id,
@@ -160,6 +162,12 @@ export function useNavigation(): AppNavigation | null {
   ]
   return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.templateGallery, path: '/templates', icon: 'layers' }, { title: t.deletedPages, path: '/deleted', icon: 'trash', dropTarget: true }], page: '/' }
 }
+
+const newMenu = (t: Strings): MenuEntry[] => [
+  { id: 'new:page', label: t.newPage, icon: 'add' },
+  { id: 'new:database', label: t.newDatabase, icon: 'sheet' },
+  { id: 'new:template', label: t.newFromTemplate, icon: 'layers' },
+]
 
 async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {
   try {
@@ -218,6 +226,15 @@ export function onNavigation(e: NavigationEvent): void {
   else if (e.type === 'drop' && e.target === '/deleted') {
     const id = pageOf(e.path)
     if (id && nav.nodes.get(id)?.kind !== 'space') void attempt(() => calls.archivePage({ id }), t.deleted)
+  }
+  else if (e.type === 'section-menu' && e.section === 'private' && nav.own) {
+    const own = nav.own
+    if (e.entry === 'new:page') void addInside(own)
+    if (e.entry === 'new:database') void attempt(async () => {
+      const made = (await calls.createDatabase({ parent: own, title: t.untitledDatabase, tags: t.tagsProperty })) as { id: string }
+      nav.navigate?.(`/pages/${made.id}`)
+    })
+    if (e.entry === 'new:template') nav.navigate?.('/templates')
   }
   else if (e.type === 'section-menu' && e.entry === 'open') {
     const view = nav.views.get(e.section)

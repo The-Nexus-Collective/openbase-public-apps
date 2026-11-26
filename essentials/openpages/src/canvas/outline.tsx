@@ -4,6 +4,7 @@ import { headingsOf, type Heading } from './blocks'
 import type { PageEditor } from './schema'
 
 const READING_LINE = 120
+const SHOWN_FROM = 2
 
 export function currentHeading(tops: { id: string; top: number }[], line = READING_LINE): string | null {
   let current = tops[0]?.id ?? null
@@ -33,7 +34,7 @@ export function FloatingOutline({ editor, frame, label }: { editor: PageEditor; 
       doc.defaultView?.removeEventListener('resize', find)
     }
   }, [frame, headings])
-  if (!headings.length) return null
+  if (headings.length < SHOWN_FROM) return null
   const go = (id: string) => {
     const root = frame.current
     if (root) blockOf(root, id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })

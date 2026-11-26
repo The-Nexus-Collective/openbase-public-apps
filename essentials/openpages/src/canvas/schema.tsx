@@ -16,6 +16,7 @@ import { tabsBlocks } from './tabs'
 import { ActionButton } from './action-button'
 import { HtmlEmbedBlock } from './html-embed'
 import { pdfBlock } from './pdf-block'
+import { AiBlock } from './ai-block'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -73,7 +74,7 @@ export const InlineEquation = createReactInlineContentSpec(
 export const CALLOUT_EMOJI = '💡'
 
 const callout = createReactBlockSpec(
-  { type: 'callout', propSchema: { emoji: { default: CALLOUT_EMOJI } }, content: 'inline' },
+  { type: 'callout', propSchema: { emoji: { default: CALLOUT_EMOJI }, iconImage: { default: '' } }, content: 'inline' },
   { render: (props) => <Callout {...(props as unknown as Parameters<typeof Callout>[0])} /> },
 )
 
@@ -164,6 +165,11 @@ const equation = createReactBlockSpec(
   { meta: { code: true, hasPreview: true }, render: (props) => <EquationBlock {...(props as unknown as Parameters<typeof EquationBlock>[0])} /> },
 )
 
+const aiBlock = createReactBlockSpec(
+  { type: 'aiBlock', propSchema: { prompt: { default: '' } }, content: 'none' },
+  { render: (props) => <AiBlock {...(props as unknown as Parameters<typeof AiBlock>[0])} /> },
+)
+
 const embed = createReactBlockSpec(
   { type: 'embed', propSchema: { url: { default: '' }, height: { default: 0 } }, content: 'none' },
   { render: (props) => <EmbedBlock {...(props as unknown as Parameters<typeof EmbedBlock>[0])} /> },
@@ -192,6 +198,7 @@ export const schema = BlockNoteSchema.create({
     column: column(),
     equation: equation(),
     embed: embed(),
+    aiBlock: aiBlock(),
     ...tabsBlocks,
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, groupMention: GroupMention, inlineEquation: InlineEquation, dateMention: DateMention, linkMention: LinkMention },

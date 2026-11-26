@@ -150,7 +150,7 @@ type IconPickerProps = {
   onIcon: (picture: Blob, name: string) => void
   onUpload: () => void
   onRemove: () => void
-  onManageEmoji: () => void
+  onManageEmoji?: () => void
 }
 
 function Tabs<T extends string>({ tabs, value, onChange, end }: { tabs: { id: T; label: string }[]; value: T; onChange: (to: T) => void; end?: ReactNode }) {
@@ -232,9 +232,11 @@ function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji 
           <>
             <div className="picker-section" data-category="custom">
               <span>{words.cat_custom}</span>
-              <button type="button" className="head-button" onClick={onManageEmoji}>
-                {words.addEmoji}
-              </button>
+              {onManageEmoji ? (
+                <button type="button" className="head-button" onClick={onManageEmoji}>
+                  {words.addEmoji}
+                </button>
+              ) : null}
             </div>
             {customs}
             {ENTRIES.map((c) => (

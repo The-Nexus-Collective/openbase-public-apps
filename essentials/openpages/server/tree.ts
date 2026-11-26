@@ -445,7 +445,7 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, ev
   if (before) keepContentEditors(before, patch)
   await requireMembers(ctx, page, SHARE_FIELDS.filter((f) => !f.endsWith('Teams')).flatMap((f) => patch[f] ?? []))
   if (everyone !== undefined) {
-    if (page.kind === 'space' || (await ctx.db.collection('pages').get(page.id))?.restricted !== true) throw refused('everyone_from_place', 'Everyone in the workspace reaches a page through its place, unless it stops taking access from there')
+    if (page.kind === 'space') throw refused('everyone_from_place', 'Everyone in the workspace reaches a space through its space access')
     Object.assign(patch, memberFlags(everyone))
   }
   await ctx.db.collection('pages').update(page.id, patch)

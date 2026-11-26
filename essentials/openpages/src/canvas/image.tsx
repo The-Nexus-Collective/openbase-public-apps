@@ -42,10 +42,10 @@ function hostOf(url: string): string {
   }
 }
 
-export function showImage(editor: PageEditor, block: string): boolean {
+export function showImage(editor: PageEditor, block: string, original = false): boolean {
   const target = editor.getBlock(block)
   if (!target || target.type !== 'image' || !target.props.url) return false
-  editor.prosemirrorView?.dom.ownerDocument.dispatchEvent(new CustomEvent(SHOW, { detail: block }))
+  editor.prosemirrorView?.dom.ownerDocument.dispatchEvent(new CustomEvent(SHOW, { detail: { block, original } }))
   return true
 }
 
@@ -62,14 +62,14 @@ export const imageKeys = createExtension({
 
 export function ImageViewer({ frame }: { frame: RefObject<HTMLElement | null> }) {
   const words = useEditorWords()
-  const [shown, setShown] = useState<{ src: string; alt: string } | null>(null)
+  const [shown, setShown] = useState<{ src: string; alt: string; original: boolean } | null>(null)
   useEffect(() => {
     const doc = frame.current?.ownerDocument
     if (!doc) return
     const open = (event: Event) => {
-      const id = (event as CustomEvent<string>).detail
-      const img = frame.current?.querySelector<HTMLImageElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"] img`)
-      if (img?.src) setShown({ src: img.src, alt: img.alt })
+      const { block, original } = (event as CustomEvent<{ block: string; original: boolean }>).detail
+      const img = frame.current?.querySelector<HTMLImageElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(block)}"] img`)
+      if (img?.src) setShown({ src: img.src, alt: img.alt, original })
     }
     doc.addEventListener(SHOW, open)
     return () => doc.removeEventListener(SHOW, open)
@@ -88,7 +88,7 @@ export function ImageViewer({ frame }: { frame: RefObject<HTMLElement | null> })
   }, [frame, shown])
   if (!shown) return null
   return (
-    <div className="image-viewer" role="dialog" aria-modal="true" aria-label={words.fullScreen} onClick={() => setShown(null)}>
+    <div className={`image-viewer${shown.original ? ' image-viewer-original' : ''}`} role="dialog" aria-modal="true" aria-label={shown.original ? words.originalImage : words.fullScreen} onClick={() => setShown(null)}>
       <img src={shown.src} alt={shown.alt} />
       <button type="button" className="image-viewer-close" aria-label={words.closeFullScreen} title={words.closeFullScreen} onClick={() => setShown(null)}>
         ✕
@@ -182,4 +182,13 @@ export function FullScreenButton() {
   const block = useSelectedImage()
   if (!Components || !block) return null
   return <Components.FormattingToolbar.Button className="bn-button" label={words.fullScreen} mainTooltip={words.fullScreen} icon={<span aria-hidden>⛶</span>} onClick={() => showImage(editor as unknown as PageEditor, block.id)} />
+}
+
+export function OriginalButton() {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  const words = useEditorWords()
+  const block = useSelectedImage()
+  if (!Components || !block) return null
+  return <Components.FormattingToolbar.Button className="bn-button" label={words.originalImage} mainTooltip={words.originalImageHint} icon={<span aria-hidden>1:1</span>} onClick={() => showImage(editor as unknown as PageEditor, block.id, true)} />
 }

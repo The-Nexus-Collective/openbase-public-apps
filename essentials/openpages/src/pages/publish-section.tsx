@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Disclosure, RichText, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, type Strings } from '../i18n'
 
@@ -17,7 +17,8 @@ const publicAddress = (slug: string): string | null => {
 
 export function PublishSection({ t, page, canPublish }: { t: Strings; page: string; canPublish: boolean }) {
   const navigate = useNavigate()
-  const read = useAction<{ publication: Publication | null }>(app, 'publication')
+  const read = useAction<{ publication: Publication | null; preview?: string }>(app, 'publication')
+  const [preview, setPreview] = useState<string | null>(null)
   const rules = useAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings')
   const [allowed, setAllowed] = useState<{ membersPublish: boolean; admin: boolean } | null>(null)
   const publish = useAction<Publication>(app, 'publishPage')
@@ -37,6 +38,7 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
       (res) => {
         if (!live) return
         setPublication(res.publication)
+        setPreview(res.preview ?? '')
         if (res.publication) {
           setChildren(res.publication.pages > 1)
           setIndexed(res.publication.indexed)
@@ -153,6 +155,12 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
           ) : null}
         </Stack>
       ) : null}
+      {preview !== null ? (
+        <Disclosure title={t.publishPreview}>
+          {preview ? <RichText value={preview} size="sm" clamp={12} /> : <Text tone="muted">{t.publishPreviewEmpty}</Text>}
+        </Disclosure>
+      ) : null}
+      <Text tone="muted">{t.publishNames}</Text>
       {allowed && !allowed.membersPublish && !allowed.admin ? <Text tone="muted">{t.publishAdminsOnly}</Text> : null}
       {canPublish && !elsewhere && (!allowed || allowed.membersPublish || allowed.admin) ? (
         <Stack>

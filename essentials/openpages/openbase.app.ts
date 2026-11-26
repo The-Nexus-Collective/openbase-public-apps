@@ -2,7 +2,7 @@ import { defineApp, defineCollection, f, type FieldPolicies } from '@openbase/ap
 import { EMBED_FRAMES } from './shared/blocks/embeds'
 import type { Inline } from './shared/blocks/types'
 
-export type BlockText = { inline: Inline[] }
+export type BlockText = { inline: Inline[]; after?: string | null }
 
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
@@ -63,6 +63,8 @@ export type PropertySettings = {
   remindAt?: string
   limitOne?: boolean
   notify?: boolean
+  fullUrl?: boolean
+  shows?: string[]
 }
 export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings }
 export type AiFill = { instruction: string; auto: boolean }
@@ -123,6 +125,7 @@ export type ViewDisplay = {
   defaultTemplate?: string | null
   icon?: string
   subItemFilter?: (typeof SUB_ITEM_FILTERS)[number]
+  cardFiles?: string
 }
 export const GROUP_DATES = ['relative', 'day', 'week', 'month', 'year'] as const
 export const GROUP_SORTS = ['manual', 'asc', 'desc'] as const
@@ -151,8 +154,8 @@ export type AutomationVariable = { name: string; formula: string }
 export type MailStep = { kind: 'mail'; to: string[]; property: string | null; subject: string; message: string }
 export const TRIGGER_MATCHES = ['any', 'all'] as const
 export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[]; also?: AutomationTrigger[]; match?: (typeof TRIGGER_MATCHES)[number] }
-export const BUTTON_VARIABLE_KINDS = ['ask', 'today', 'me', 'title', 'property'] as const
-export type ButtonVariable = { name: string; kind: (typeof BUTTON_VARIABLE_KINDS)[number]; property?: string }
+export const BUTTON_VARIABLE_KINDS = ['ask', 'today', 'me', 'title', 'property', 'formula'] as const
+export type ButtonVariable = { name: string; kind: (typeof BUTTON_VARIABLE_KINDS)[number]; property?: string; formula?: string }
 export type ButtonStep =
   | { kind: 'addRow'; database: string; title: string; values: AutomationValue[] }
   | { kind: 'editRows'; database: string; filters: ViewFilter[]; values: AutomationValue[] }
@@ -169,6 +172,8 @@ export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartSt
 export type DashboardTile = { id: string; view: string; name?: string; chart: ChartSpec; width: number; height: number }
 export type DashboardTiles = { list: DashboardTile[] }
 export type FormAudience = (typeof FORM_AUDIENCES)[number]
+export const FORM_ACCESS = ['none', 'view', 'edit'] as const
+export type FormLook = { icon?: string; submitLabel?: string; doneText?: string; anonymous?: boolean; access?: (typeof FORM_ACCESS)[number] }
 export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string; display?: 'list' | 'dropdown'; long?: boolean; max?: number; when?: { property: string; value: string }; relation?: string | null }
 export type FormQuestions = { list: FormQuestion[] }
 
@@ -235,7 +240,7 @@ export const pages = defineCollection({
     viewHistory: f.boolean({ label: 'Show view history', description: 'False when people who may change the page chose not to keep who viewed it; kept when not set.' }),
     showBacklinks: f.enum(PAGE_SHOWS, { label: 'Backlinks', description: 'How the pages linking here show above what the page says: listed, behind a button, or not at all; behind a button when not set.' }),
     showDiscussions: f.enum(PAGE_SHOWS, { label: 'Page discussions', description: 'How the comments on the whole page show above what it says: listed, behind a button, or not at all; listed when not set.' }),
-    floatingToc: f.boolean({ label: 'Floating table of contents', description: 'True when the page shows its headings as an outline at its side, marking the one being read.' }),
+    floatingToc: f.boolean({ label: 'Floating table of contents', description: 'False when the page hides the outline of its headings at its side; unset or true shows it, as Notion does, once the page has two headings.' }),
     inlineComments: f.boolean({ label: 'Inline comments', description: 'False when the words comments are about are not highlighted in the text; highlighted when not set.' }),
     description: f.string({ maxLength: 500, label: 'Description', description: 'On a shared space: a line about what it holds, shown in the Library.' }),
     coverY: f.number({ integer: true, min: 0, max: 100, label: 'Cover position', description: 'How far down the cover picture is shown, from its top (0) to its bottom (100); the middle when not set.' }),
@@ -645,6 +650,7 @@ export const cellFiles = defineCollection({
     property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The Files & media property of the database the file is a value of.' }),
     file: f.file({ maxSizeMb: 20, label: 'File', description: 'An uploaded file; empty for a link to a file in a cloud storage.' }),
     link: f.json<CellLink>({ label: 'Cloud file', description: 'A link to a file in Google Drive or OneDrive, with the name and kind last read through the person who added it.' }),
+    position: f.number({ label: 'Position', description: 'Order among the files of the same row and property, lowest first; the order they were added in when not set.' }),
   },
 })
 
@@ -724,6 +730,8 @@ export const forms = defineCollection({
     audience: f.enum(FORM_AUDIENCES, { required: true, label: 'Who may answer', description: 'People who may read the database, every member of the workspace, or anyone with the link.' }),
     members: f.boolean({ label: 'Open to the workspace', description: 'True while every member may open and answer the form.' }),
     open: f.boolean({ label: 'Taking answers', description: 'False once the form takes no more answers.' }),
+    look: f.json<FormLook>({ label: 'Look and answers', description: 'The icon of the form, the text of its submit button and of the screen after sending, whether answers by members are kept without their name (`anonymous`), and what members get on the page their answer made (`access`: none, view or edit).' }),
+    cover: f.file({ accept: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], maxSizeMb: 5, label: 'Cover', description: 'A picture across the top of the form.' }),
   },
 })
 

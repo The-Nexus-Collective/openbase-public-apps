@@ -23,6 +23,9 @@ const TWEET_USER = /^\w{1,15}$/
 const TYPEFORM = /^[A-Za-z0-9]{4,16}$/
 const TYPEFORM_HOST = /^(?:[a-z0-9-]{1,63}\.)?typeform\.com$/
 const TALLY = /^[A-Za-z0-9]{4,16}$/
+const GIST_USER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
+const GIST = /^[0-9a-f]{20,40}$/i
+const EXCALIDRAW = /^json=([A-Za-z0-9_-]{10,64}),([A-Za-z0-9_-]{10,64})$/
 const TIME = /^(?:(\d{1,2})h)?(?:(\d{1,3})m)?(?:(\d{1,5})s?)?$/
 const PLACE = /^@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?),(\d{1,2}(?:\.\d+)?)z$/
 
@@ -159,7 +162,19 @@ function tally(url: URL): Embed | null {
   return { provider: 'Tally', src: `https://tally.so/embed/${path[1]}?transparentBackground=1`, height: DOCUMENT }
 }
 
-const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify, tweet, typeform, tally]
+function gist(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'gist.github.com' || path.length !== 2 || !GIST_USER.test(path[0]!) || !GIST.test(path[1]!)) return null
+  return { provider: 'GitHub Gist', src: `https://gist.github.com/${path[0]}/${path[1]}.pibb`, height: DOCUMENT }
+}
+
+function excalidraw(url: URL): Embed | null {
+  const scene = EXCALIDRAW.exec(url.hash.slice(1))
+  if (host(url) !== 'excalidraw.com' || parts(url).length || !scene) return null
+  return { provider: 'Excalidraw', src: `https://excalidraw.com/#json=${scene[1]},${scene[2]}`, height: DOCUMENT }
+}
+
+const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify, tweet, typeform, tally, gist, excalidraw]
 
 export function embedOf(raw: string): Embed | null {
   const url = parsed(raw)
@@ -185,8 +200,10 @@ export const EMBED_FRAMES = [
   'https://platform.twitter.com',
   'https://form.typeform.com',
   'https://tally.so',
+  'https://gist.github.com',
+  'https://excalidraw.com',
 ]
-export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify', 'X', 'Typeform', 'Tally']
+export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify', 'X', 'Typeform', 'Tally', 'GitHub Gist', 'Excalidraw']
 
 const EMBED_LINK = /\[([^\]\n]*)\]\(<?(https?:\/\/[^\s<>]+?)>? "embed"\)/g
 

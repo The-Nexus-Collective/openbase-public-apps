@@ -2,6 +2,7 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { ButtonStep, DatabaseSchema } from '../openbase.app'
 import { canWrite, forbidden, notFound, pageById, refused, type Ctx } from './engine'
 import { cleanStep, cleanVariables, runSteps, type Done, type Vars } from './buttons'
+import { formulaValue } from './automation-values'
 
 const STEPS_MAX = 10
 const ANSWER_MAX = 500
@@ -32,7 +33,14 @@ export async function pressBlockButton(ctx: Ctx, input: BlockPress): Promise<Don
       vars[v.name] = String(given).trim().slice(0, ANSWER_MAX)
     } else if (v.kind === 'today') vars[v.name] = today
     else if (v.kind === 'me') vars[v.name] = (await ctx.people.get(ctx.user.id).catch(() => null))?.name ?? ''
-    else vars[v.name] = page.title
+    else if (v.kind === 'formula') {
+      try {
+        const got = formulaValue({ schema: NO_PROPERTIES, row: null, vars }, v.formula ?? '')
+        vars[v.name] = got === null ? '' : String(got)
+      } catch (err) {
+        throw invalid(`${v.name}: ${err instanceof Error ? err.message : 'the formula failed'}`, [v.name])
+      }
+    } else vars[v.name] = page.title
   }
   const press = typeof input.press === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(input.press) ? input.press : crypto.randomUUID()
   const label = (typeof input.label === 'string' ? input.label.trim().slice(0, 100) : '') || 'Button'

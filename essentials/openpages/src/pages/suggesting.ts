@@ -28,7 +28,7 @@ export function useSuggesting(page: SuggestingPage | null, access: { write: bool
       ...(me ? { me } : {}),
       mayComment: access?.comment === true,
       suggest: state.at ? { on: state.on, at: state.at } : null,
-      pending: (list ?? []).map((p) => ({ id: p.id, block: p.block, by: p.by, base: p.base, content: p.content, mine: p.mine })),
+      pending: (list ?? []).map((p) => ({ id: p.id, block: p.block, by: p.by, base: p.base, content: p.content, mine: p.mine, ...(p.after ? { after: p.after } : {}) })),
     }),
     [me, access?.comment, state.on, state.at, list],
   )
@@ -46,7 +46,7 @@ export function useSuggesting(page: SuggestingPage | null, access: { write: bool
     }
     if (said.type === 'suggested') {
       if (!id) return true
-      void send.run({ page: id, blocks: said.blocks satisfies { id: string; content: Inline[] }[] }).then(
+      void send.run({ page: id, blocks: said.blocks satisfies { id: string; content: Inline[]; after?: string }[] }).then(
         (res) => {
           if (res.stale.length) void notify(words.notKept)
           void pending.refresh()

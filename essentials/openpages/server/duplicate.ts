@@ -25,7 +25,7 @@ export async function copyForm(ctx: Ctx, from: string, to: { id: string; databas
   const [form] = await ctx.db.collection('forms').list({ where: { view: from }, limit: 1 })
   if (!form) return
   const audience = form.audience === 'anyone' ? 'database' : form.audience
-  await ctx.db.collection('forms').insert({ view: to.id, database: to.database, title: form.title, description: form.description ?? '', questions: form.questions, audience, members: audience === 'workspace', open: form.open ?? true } as never)
+  await ctx.db.collection('forms').insert({ view: to.id, database: to.database, title: form.title, description: form.description ?? '', questions: form.questions, audience, members: audience === 'workspace', open: form.open ?? true, ...(form.look ? { look: form.look } : {}) } as never)
 }
 
 async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: string, position: number, later: string[], levels: Levels): Promise<PageState> {
@@ -43,12 +43,12 @@ async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: s
   for (const f of await ctx.db.collection('cellFiles').list({ where: { page: cell.page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100 })) {
     if (!kept.has(f.property)) continue
     if (!f.file) {
-      if (f.link) await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, link: f.link })
+      if (f.link) await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, link: f.link, ...(typeof f.position === 'number' ? { position: f.position } : {}) })
       continue
     }
     const { bytes } = await ctx.files.read(f.file.id)
     const file = await ctx.files.upload({ collection: 'cellFiles', field: 'file', name: f.file.name, contentType: f.file.contentType }, bytes)
-    await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, file })
+    await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, file, ...(typeof f.position === 'number' ? { position: f.position } : {}) })
   }
   for (const a of await ctx.db.collection('aiFills').list({ where: { page: cell.page }, limit: 50 })) {
     if (kept.has(a.property)) await ctx.db.collection('aiFills').insert({ page: row.id, database: to, property: a.property, input: a.input })

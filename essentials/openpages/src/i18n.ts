@@ -1,8 +1,10 @@
 import { useShellContext } from '@openbase/app-sdk/ui'
 import { databaseWords } from './i18n-databases'
+import { sharingWords } from './i18n-sharing'
 
 const en = {
   ...databaseWords.en,
+  ...sharingWords.en,
   home: 'Pages',
   homeSubtitle: 'The spaces and pages of your workspace',
   searchPages: 'Search pages',
@@ -1239,6 +1241,7 @@ export type Strings = typeof en
 
 const de: Strings = {
   ...databaseWords.de,
+  ...sharingWords.de,
   home: 'Seiten',
   homeSubtitle: 'Die Bereiche und Seiten deines Workspace',
   searchPages: 'Seiten durchsuchen',
@@ -2473,6 +2476,7 @@ const de: Strings = {
 
 const nb: Strings = {
   ...databaseWords.nb,
+  ...sharingWords.nb,
   home: 'Sider',
   homeSubtitle: 'Områdene og sidene i arbeidsområdet ditt',
   searchPages: 'Søk i sider',
@@ -3707,6 +3711,7 @@ const nb: Strings = {
 
 const pl: Strings = {
   ...databaseWords.pl,
+  ...sharingWords.pl,
   home: 'Strony',
   homeSubtitle: 'Przestrzenie i strony twojego obszaru roboczego',
   searchPages: 'Szukaj stron',

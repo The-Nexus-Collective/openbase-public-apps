@@ -3,6 +3,7 @@ import { SuggestionMenu } from '@blocknote/core/extensions'
 import { blockTypeSelectItems, type DefaultReactSuggestionItem } from '@blocknote/react'
 import type { ReactElement } from 'react'
 import { TextSelection } from 'prosemirror-state'
+import { colourName, lastColours, rememberColour, Swatch, type Colour } from './block-controls'
 import { duplicateBlocks, selectedBlocks, turnBlocksInto, type KeyHooks } from './keys'
 import { CALLOUT_EMOJI, type PageEditor } from './schema'
 import type { TurnMore } from './turn-more'
@@ -31,7 +32,7 @@ export function turnShapes(editor: PageEditor, words: Words): TurnShape[] {
   const lastToggle = items.map((item) => item.type === 'heading' && item.props.isToggleable === true).lastIndexOf(true)
   const heading4 = items.find((item) => item.type === 'heading' && item.props.level === MOST_LEVEL)
   if (lastToggle >= 0 && heading4) items.splice(lastToggle + 1, 0, { name: words.toggleHeading4, type: 'heading', props: { level: MOST_LEVEL, isToggleable: true }, icon: heading4.icon })
-  return [...items, { name: words.callout, type: 'callout', props: {}, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> }]
+  return [...items, { name: editor.dictionary.slash_menu.code_block.title, type: 'codeBlock', props: {}, icon: <span aria-hidden>{'</>'}</span> }, { name: words.callout, type: 'callout', props: {}, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> }]
 }
 
 export function openActions(editor: PageEditor): string[] {
@@ -42,7 +43,7 @@ export function openActions(editor: PageEditor): string[] {
   return ids
 }
 
-export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks, ids: string[], more: TurnMore[] = []): DefaultReactSuggestionItem[] {
+export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks, ids: string[], more: TurnMore[] = [], colours?: { lastUsed: string; textColourOf: string; backgroundColourOf: string }): DefaultReactSuggestionItem[] {
   const blocks = () => ids.flatMap((id) => (editor.getBlock(id) as AnyBlock | undefined) ?? [])
   const first = ids[0]
   if (!first) return []
@@ -53,7 +54,17 @@ export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks
     editor.transact(() => {
       for (const b of blocks()) if (style in ((editor.schema.blockSchema as Record<string, { propSchema: object }>)[b.type]?.propSchema ?? {})) editor.updateBlock(b.id, { props: { [style]: colour } } as never)
     })
+    rememberColour({ style, value: colour })
   }
+  const recent = colours
+    ? lastColours().map((colour: Colour) => ({
+        title: colourName(editor, colours, colour),
+        group: `${dictionary.drag_handle.colors_menuitem}: ${colours.lastUsed}`,
+        aliases: ['color', 'colour', 'last', colour.value],
+        icon: <Swatch colour={colour} />,
+        onItemClick: () => coloured(colour.style, colour.value),
+      }))
+    : []
   return [
     ...shapes.map(({ title, shape, icon }) => ({
       title,
@@ -72,6 +83,7 @@ export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks
     { title: words.comment, group: words.actions, aliases: ['comment'], icon: <span aria-hidden>💬</span>, onItemClick: () => hooks.comment(first) },
     { title: words.ai, group: words.actions, aliases: ['ai', 'ask ai'], icon: <span aria-hidden>✨</span>, onItemClick: () => hooks.ai(first) },
     { title: dictionary.drag_handle.delete_menuitem, group: words.actions, aliases: ['delete', 'remove'], icon: <span aria-hidden>🗑</span>, onItemClick: () => editor.removeBlocks(blocks().map((b) => b.id)) },
+    ...recent,
     ...(['textColor', 'backgroundColor'] as const).flatMap((style) =>
       COLOURS.map((colour) => ({
         title: dictionary.color_picker.colors[colour],

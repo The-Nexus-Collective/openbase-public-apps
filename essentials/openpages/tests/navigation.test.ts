@@ -92,6 +92,17 @@ describe('the sidebar', () => {
     expect(h.navigations).toEqual(['/pages/db/v1'])
   })
 
+  it('opens a New menu on the private pages: a page, a database or a page from a template', async () => {
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.sections!.find((s) => s.id === 'private')!.menu!.map((m) => ('id' in m ? m.id : ''))).toEqual(['new:page', 'new:database', 'new:template'])
+    onNavigation({ type: 'section-menu', section: 'private', entry: 'new:database' })
+    onNavigation({ type: 'section-menu', section: 'private', entry: 'new:template' })
+    await settle()
+    expect(h.calls).toEqual([{ name: 'createDatabase', input: { parent: 'own', title: 'Untitled database', tags: 'Tags' } }])
+    expect(h.navigations).toEqual(['/templates', '/pages/made'])
+  })
+
   it('deletes a page dropped on Deleted pages, as its menu does, and moves one dropped into another section', async () => {
     const { onNavigation, useNavigation } = await import('../src/navigation')
     const nav = useNavigation()!

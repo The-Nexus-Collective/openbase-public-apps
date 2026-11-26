@@ -14,18 +14,21 @@ const BLOCK = /^[A-Za-z0-9_-]{1,64}$/
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
-export type PendingSuggestion = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine: boolean }
+export type PendingSuggestion = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine: boolean; after?: string }
 
-function askedBlocks(raw: unknown): { id: string; content: Inline[] }[] {
+function askedBlocks(raw: unknown): { id: string; content: Inline[]; after: string | null }[] {
   if (!Array.isArray(raw) || raw.length > MOST_BLOCKS) throw invalid(`Send up to ${MOST_BLOCKS} blocks`, ['blocks'])
+  const after = new Map<string, string>()
   const blocks = raw.map((b: unknown) => {
-    const item = typeof b === 'object' && b !== null ? (b as { id?: unknown; content?: unknown }) : {}
+    const item = typeof b === 'object' && b !== null ? (b as { id?: unknown; content?: unknown; after?: unknown }) : {}
     if (typeof item.id !== 'string' || !BLOCK.test(item.id) || !Array.isArray(item.content)) throw invalid('Each block needs its id and its content', ['blocks'])
+    if (item.after !== undefined && (typeof item.after !== 'string' || !BLOCK.test(item.after))) throw invalid('A new block names the block it follows', ['blocks'])
+    if (typeof item.after === 'string') after.set(item.id, item.after)
     return { id: item.id, type: 'paragraph', props: {}, content: item.content, children: [] }
   })
   const read = parseEnvelope(JSON.stringify({ v: 1, blocks, provenance: {} }))
   if (!read) throw invalid('The blocks could not be read', ['blocks'])
-  return read.blocks.map((b) => ({ id: b.id, content: Array.isArray(b.content) ? b.content : [] }))
+  return read.blocks.map((b) => ({ id: b.id, content: Array.isArray(b.content) ? b.content : [], after: after.get(b.id) ?? null }))
 }
 
 function index(blocks: Block[], out = new Map<string, Block>()): Map<string, Block> {
@@ -55,6 +58,21 @@ export async function suggestEdits(ctx: Ctx, input: { page: string; blocks: unkn
   const stale: string[] = []
   let fresh = 0
   for (const block of asked) {
+    if (block.after && !stored.has(block.id)) {
+      if (!stored.has(block.after) || !block.content.length || !onlySuggests([], block.content, ctx.user.id)) {
+        stale.push(block.id)
+        continue
+      }
+      const row = have.find((r) => r.block === block.id)
+      const content = { inline: block.content, after: block.after }
+      if (row) await col.update(row.id, { base: { inline: [] }, content })
+      else {
+        await col.insert({ page: page.id, author: ctx.user.id, block: block.id, base: { inline: [] }, content })
+        fresh += 1
+      }
+      kept.push(block.id)
+      continue
+    }
     const now = stored.get(block.id)?.content
     if (!Array.isArray(now) || !onlySuggests(now, block.content, ctx.user.id)) {
       stale.push(block.id)
@@ -78,7 +96,7 @@ export async function pendingSuggestions(ctx: Ctx, pageId: string): Promise<{ su
   const page = await openPage(ctx, pageId)
   const rows = await ctx.db.collection('suggestions').list({ where: { page: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: MOST_ROWS })
   return {
-    suggestions: rows.map((r) => ({ id: r.id, block: r.block, by: r.author ?? '', base: r.base?.inline ?? [], content: r.content?.inline ?? [], mine: r.author === ctx.user.id })),
+    suggestions: rows.map((r) => ({ id: r.id, block: r.block, by: r.author ?? '', base: r.base?.inline ?? [], content: r.content?.inline ?? [], mine: r.author === ctx.user.id, ...(r.content?.after ? { after: r.content.after } : {}) })),
   }
 }
 
@@ -101,7 +119,7 @@ export const suggestEditsAction = defineAction(
   app,
   {
     description:
-      'Keeps what the person suggests for blocks of a page they may comment on: each block with its text as it would read, where added words carry `suggestAdd`, removed words `suggestDel` and changed formatting `suggestFormat` styles naming the person. The page itself does not change; someone who may edit takes the suggestions in. Blocks whose text changed since, or that change more than suggestions, come back as `stale`. The list is the person\'s whole set for the page: their earlier suggestions on blocks not listed are withdrawn.',
+      'Keeps what the person suggests for blocks of a page they may comment on: each block with its text as it would read, where added words carry `suggestAdd`, removed words `suggestDel` and changed formatting `suggestFormat` styles naming the person; a whole block suggested for removal has all its words removed. A new paragraph they suggest adding has a new id, `after` the block it follows and only added words. The page itself does not change; someone who may edit takes the suggestions in. Blocks whose text changed since, or that change more than suggestions, come back as `stale`. The list is the person\'s whole set for the page: their earlier suggestions on blocks not listed are withdrawn.',
     effect: 'write',
     input: { page: f.ref('pages', { required: true }), blocks: f.json<unknown[]>({ required: true }) },
   },

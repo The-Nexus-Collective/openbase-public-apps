@@ -51,7 +51,7 @@ import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, 
 import { setPropertyAccess } from './property-access'
 import { remindCell, remindRows, setPropertySettings, type Reminding } from './property-settings'
 import { moveRows } from './move-rows'
-import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, spanBefore, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
+import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, spanBefore, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, moveCellFile, moveProperty, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages, SEARCH_SORTS } from './search'
 import { pressButton } from './buttons'
 import { cloudLink, readCloudFile } from './cloud'
@@ -62,7 +62,7 @@ import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm,
 import { stripComments } from './wiki'
 import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
-import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
+import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, AI_TONES, writeWithAi } from './ai'
 import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
@@ -822,7 +822,7 @@ const sharePageAction = defineAction(
   app,
   {
     description:
-      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`); on a database `rowEditors` edit content: its rows, not its properties, views or automations. Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`); then `everyone` also sets what everyone in the workspace may do with it: `none`, `view`, `comment`, `edit` or `full`. Only someone with full access shares.',
+      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`); on a database `rowEditors` edit content: its rows, not its properties, views or automations. Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`). `everyone` sets what everyone in the workspace may do with the page itself, as Notion\'s general access "Everyone at the workspace": `none`, `view`, `comment`, `edit` or `full`; on a page that takes access from its place it adds to what the place gives. Only someone with full access shares.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), rowEditors: f.people(), rowEditorTeams: f.teams(), everyone: f.enum(SPACE_ACCESS) },
   },
@@ -1129,7 +1129,7 @@ const addPropertyAction = defineAction(
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, the `prefix` of a unique ID (empty takes it away), or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, the `prefix` of a unique ID (empty takes it away), or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status (a person or relation property also turns into one of them, from the names or titles it holds): text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1173,7 +1173,7 @@ const setPropertySettingsAction = defineAction(
   app,
   {
     description:
-      'Changes how a property of a database shows and behaves; `settings` names only the settings to change, null takes one away. Number, formula and rollup: decimals (0 to 8), commas (thousands separators), currency (EUR, USD, GBP, CHF, JPY, PLN, NOK and more), show (number, bar or ring), divideBy (the 100 % of a bar or ring), color. Select and multi: optionSort (manual, alphabetical, reverse), which keeps the options in that order. Status: checkbox (shown as a checkbox: done or not), defaultOption (the option of every new row). Date: includeTime (values take a time, YYYY-MM-DDTHH:MM), dateFormat (full, short, mdy, dmy, ymd, relative), hour12, timeZone, remind (on, before, before2, before7: a reminder to the people of the row, or to who set the date) and remindAt (HH:MM for dates without time). Person: limitOne, notify (tells people when they are added). Only someone who may change the database does.',
+      'Changes how a property of a database shows and behaves; `settings` names only the settings to change, null takes one away. Number, formula and rollup: decimals (0 to 8), commas (thousands separators), currency (EUR, USD, PLN, NOK and more), show (number, bar or ring), divideBy (the 100 % of a bar or ring), color. Select and multi: optionSort (manual, alphabetical, reverse). Status: checkbox (shown as a checkbox: done or not), defaultOption (the option of every new row). Date: includeTime (values take a time, YYYY-MM-DDTHH:MM), dateFormat (full, short, mdy, dmy, ymd, relative), hour12, timeZone, remind (on, before, before2, before7: tells the people of the row, or who set the date) and remindAt (HH:MM for dates without time). Person: limitOne, notify (tells people when they are added). URL: fullUrl (wraps long addresses). Relation: limitOne, shows (up to 5 property ids of the linked database shown with linked pages). Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1208,7 +1208,7 @@ const setPropertyAccessAction = defineAction(
 const duplicatePropertyAction = defineAction(
   app,
   {
-    description: 'Copies a property of a database under its name with " (1)" (or the next free number): its type, options, format, relation, formula, rollup, button and AI setting, and its value in every row; a large database gets its values in steps after the answer (`copying`). Unique ID, verification and Files & media are not copied. Only someone who may change the database does.',
+    description: 'Copies a property of a database under its name with " (1)" (or the next free number): its type, options, format, relation, formula, rollup, button and AI setting, and its value in every row; a large database gets its values in steps after the answer (`copying`). Files & media copies each file. A database keeps one unique ID and one verification, so they are not copied. Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }) },
   },
@@ -1618,10 +1618,30 @@ const removeCellFileAction = defineAction(
   async (input, ctx) => removeCellFile(ctx, { id: input.id }),
 )
 
+const movePropertyAction = defineAction(
+  app,
+  {
+    description: 'Moves a property of a database before another one (`before`), or to the end: the order every row\'s page shows its properties in, and new views their columns. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), before: f.string({ maxLength: 20 }) },
+  },
+  async (input, ctx) => moveProperty(ctx, { database: input.database, property: input.property, before: input.before ?? null }),
+)
+
+const moveCellFileAction = defineAction(
+  app,
+  {
+    description: 'Moves a file of a Files & media property of a row, by the id the row\'s values give it, before another file of the same property (`before`), or to the end. Only someone who may change the row does.',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 64 }), before: f.string({ maxLength: 64 }) },
+  },
+  async (input, ctx) => moveCellFile(ctx, { id: input.id, before: input.before ?? null }),
+)
+
 const pressButtonAction = defineAction(
   app,
   {
-    description: 'Presses a button property on a row as the person: sets its values on the row, runs its steps in order, runs its automation (a "button is pressed" one) on the row and says what to open (`url`, `page`). Steps: { kind: "addRow", database, title, values } | { kind: "editRows", database, filters, values } (values as in saveAutomation; rows the person may not change are left out) | { kind: "icon", icon } | { kind: "notify", people, property, message } | { kind: "mail", to, property: an email property, subject, message } (`mailed`, `mailFailed`). Variables { name, kind: ask, today, me, title or property } are written {{name}}; asked ones come in `answers`. A button with `confirm` runs only with `confirmed`. `today` is the person\'s date; `press` names the press so a retry notifies once.',
+    description: 'Presses a button property on a row as the person: sets its values on the row, runs its steps in order, runs its automation (a "button is pressed" one) on the row and says what to open (`url`, `page`). Steps: { kind: "addRow", database, title, values } | { kind: "editRows", database, filters, values } (values as in saveAutomation; rows the person may not change are left out) | { kind: "icon", icon } | { kind: "notify", people, property, message } | { kind: "mail", to, property: an email property, subject, message } (`mailed`, `mailFailed`). Variables { name, kind: ask, today, me, title, property or formula } are written {{name}}; asked ones come in `answers`. Step values may be formulas of the row (mode formula); @[Name](person:id) in a notify message notifies that person too. A button with `confirm` runs only with `confirmed`. `today` is the person\'s date; `press` names the press so a retry notifies once.',
     effect: 'write',
     input: {
       row: f.ref('pages', { required: true }),
@@ -1734,11 +1754,11 @@ const saveViewForEveryoneAction = defineAction(
 const relationChoicesAction = defineAction(
   app,
   {
-    description: 'Rows of a database to pick from, e.g. when filtering by a relation to it: with `browse` the first 50 in order whose title contains `search` (`more` when there are others), and always the rows `ids` names, all as the person may read them, never through a view\'s filters.',
+    description: 'Rows of a database to pick from, e.g. when filtering by a relation to it: with `browse` the first 50 in order whose title contains `search` (`more` when there are others), and always the rows `ids` names, all as the person may read them, never through a view\'s filters. With `properties` (up to 5 property ids of that database, as a relation\'s `shows` setting names them) each row `ids` names also gives `cells`, the text of those values in that order.',
     effect: 'read',
-    input: { database: f.ref('pages', { required: true }), search: f.string({ maxLength: 200 }), ids: f.json<string[]>(), browse: f.boolean() },
+    input: { database: f.ref('pages', { required: true }), search: f.string({ maxLength: 200 }), ids: f.json<string[]>(), browse: f.boolean(), properties: f.json<string[]>() },
   },
-  async (input, ctx) => relationChoices(ctx, { database: input.database, search: input.search ?? null, ids: input.ids, browse: input.browse === true }),
+  async (input, ctx) => relationChoices(ctx, { database: input.database, search: input.search ?? null, ids: input.ids, browse: input.browse === true, properties: input.properties }),
 )
 
 const setCellsAction = defineAction(
@@ -2056,7 +2076,7 @@ const setFormAction = defineAction(
   app,
   {
     description:
-      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link) and `open` whether it takes answers. Only someone who may change the database does.',
+      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link), `open` whether it takes answers, `look` { icon, submitLabel, doneText, anonymous, access: none, view or edit } and `cover` (upload for forms.cover; `clearCover` takes it away). Only someone who may change the database does.',
     effect: 'write',
     input: {
       form: f.ref('forms', { required: true }),
@@ -2065,6 +2085,9 @@ const setFormAction = defineAction(
       questions: f.json(),
       audience: f.enum(['database', 'workspace', 'anyone']),
       open: f.boolean(),
+      look: f.json({ description: 'The whole look, replacing the earlier one.' }),
+      cover: f.file({ maxSizeMb: 5, description: 'A picture uploaded for forms.cover' }),
+      clearCover: f.boolean(),
     },
   },
   async (input, ctx) => setForm(ctx, input),
@@ -2085,7 +2108,7 @@ const submitFormAction = defineAction(
   app,
   {
     description:
-      'Answers a form: `answers` maps the property ids it asks for (and "title") to values as in addRow. The answer becomes a row of the database: made by the person when they may add rows, else by the app for them, shown as the last editor; for people outside the workspace by the app. Answers `id` of the new row when the person made it.',
+      'Answers a form: `answers` maps the property ids it asks for (and "title") to values as in addRow. The answer becomes a row of the database: made by the person when they may add rows, else by the app for them, shown as the last editor (no one on an anonymous form, which keeps every answer nameless) and shared with them as the form\'s `access` says; for people outside the workspace by the app. Answers `id` of the new row when the person made it.',
     effect: 'write',
     public: true,
     input: { form: f.string({ required: true, maxLength: 64 }), answers: f.json({ required: true }) },
@@ -2186,11 +2209,15 @@ const setSiteAction = defineAction(
 const publicationAction = defineAction(
   app,
   {
-    description: 'Whether a page is on the web: its address slug, whether search engines may list it and how many pages were published with it; null when it is not published.',
+    description: 'Whether a page is on the web: its address slug, whether search engines may list it and how many pages were published with it; null when it is not published. `preview` is the start of what visitors read, as markdown, without people and pictures.',
     effect: 'read',
     input: { page: f.ref('pages', { required: true }) },
   },
-  async (input, ctx) => ({ publication: await publicationOf(ctx, await requirePage(ctx, input.page)) }),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    const [publication, preview] = await Promise.all([publicationOf(ctx, page), previewOf(ctx, page)])
+    return { publication, preview }
+  },
 )
 
 const publishedPageAction = defineAction(
@@ -2735,6 +2762,8 @@ export default createWorker(app, {
     deleteProperty: deletePropertyAction,
     setPropertyAccess: setPropertyAccessAction,
     duplicateProperty: duplicatePropertyAction,
+    moveCellFile: moveCellFileAction,
+    moveProperty: movePropertyAction,
     databaseProperties: databasePropertiesAction,
     addRow: addRowAction,
     setCell: setCellAction,

@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Select, Stack, Switch, TextField, useShellContext } from '@openbase/app-sdk/ui'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Button, Checkbox, Dialog, Select, Stack, Switch, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CURRENCIES, DATE_FORMATS, DATE_REMINDS, NUMBER_SHOWS, OPTION_SORTS, ROW_COLORS, type DatabaseProperty, type PropertySettings } from '../../openbase.app'
 import { useStrings, type Strings } from '../i18n'
 import { currencyOf, dateText, numberText } from '../../shared/property-look'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
-const SETTABLE = ['number', 'formula', 'rollup', 'select', 'multi', 'status', 'date', 'person']
+const SETTABLE = ['number', 'formula', 'rollup', 'select', 'multi', 'status', 'date', 'person', 'url', 'relation']
+const SHOWS_MAX = 5
 export const hasSettings = (p: DatabaseProperty) => SETTABLE.includes(p.type)
 
 const DEFAULT = ''
@@ -36,6 +37,7 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
   const [format, setFormat] = useState(formatOf(p))
   const [divide, setDivide] = useState(String(p.settings?.divideBy ?? ''))
   const put = (patch: PropertySettings) => setDraft((d) => ({ ...d, ...patch }))
+  const target = useReadAction<{ properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'relation' && p.relation ? { database: p.relation } : null, { collections: ['pages'] })
   const numeric = p.type === 'number' || p.type === 'formula' || p.type === 'rollup'
   const sample: DatabaseProperty = { ...p, ...(p.type === 'number' ? { format: format === 'percent' ? 'percent' : undefined } : {}), settings: { ...draft, ...(CURRENCIES.includes(format as (typeof CURRENCIES)[number]) ? { currency: format as (typeof CURRENCIES)[number] } : { currency: undefined }), commas: format === 'commas' || undefined } }
 
@@ -73,6 +75,11 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
         settings.limitOne = draft.limitOne ? true : null
         settings.notify = draft.notify ? true : null
       }
+      if (p.type === 'relation') {
+        settings.limitOne = draft.limitOne ? true : null
+        settings.shows = draft.shows?.length ? draft.shows.slice(0, SHOWS_MAX) : null
+      }
+      if (p.type === 'url') settings.fullUrl = draft.fullUrl ? true : null
       await save.run({ database, property: p.id, settings })
       onClose()
     }, t.propertySettingsSaved)
@@ -137,6 +144,24 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
             <Switch label={t.personNotify} description={t.personNotifyHint} checked={draft.notify === true} onChange={(notify) => put({ notify })} />
           </>
         ) : null}
+        {p.type === 'relation' ? (
+          <>
+            <Switch label={t.relationLimitOne} checked={draft.limitOne === true} onChange={(limitOne) => put({ limitOne })} />
+            <Text weight="medium" size="sm">
+              {t.relationShows}
+            </Text>
+            <Text tone="muted" size="sm">
+              {t.relationShowsHint}
+            </Text>
+            {(target.data?.properties ?? [])
+              .filter((x) => x.type !== 'button')
+              .map((x) => {
+                const on = (draft.shows ?? []).includes(x.id)
+                return <Checkbox key={x.id} label={x.name} checked={on} disabled={!on && (draft.shows ?? []).length >= SHOWS_MAX} onChange={(checked) => put({ shows: checked ? [...(draft.shows ?? []), x.id] : (draft.shows ?? []).filter((id) => id !== x.id) })} />
+              })}
+          </>
+        ) : null}
+        {p.type === 'url' ? <Switch label={t.urlFull} description={t.urlFullHint} checked={draft.fullUrl === true} onChange={(fullUrl) => put({ fullUrl })} /> : null}
       </Stack>
     </Dialog>
   )

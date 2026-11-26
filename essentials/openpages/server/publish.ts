@@ -145,6 +145,12 @@ async function laidOut(ctx: Ctx, page: PageState): Promise<string> {
   return envelope?.blocks.some((b) => b.type === 'columnList') ? toMarkdown(envelope.blocks, envelope.provenance, { columns: true }) : page.body
 }
 
+const PREVIEW_MAX = 4_000
+
+export async function previewOf(ctx: Ctx, page: PageState): Promise<string> {
+  return visitorMarkdown(await laidOut(ctx, page), new Map()).slice(0, PREVIEW_MAX)
+}
+
 async function bodyFor(ctx: Ctx, page: PageState, known: Map<string, string>, pictures: Map<string, string> = new Map(), computed: string[] = []): Promise<string> {
   const text = visitorMarkdown(await laidOut(ctx, page), known, pictures).slice(0, BODY_MAX)
   if (page.kind !== 'database') return text

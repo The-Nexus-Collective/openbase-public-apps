@@ -1,6 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { RecordOf } from '@openbase/app-sdk'
-import { FORM_AUDIENCES, type DatabaseSchema, type FormAudience, type FormQuestion, type forms, type PropertyType } from '../openbase.app'
+import type { FileRef } from '@openbase/app-sdk'
+import { FORM_ACCESS, FORM_AUDIENCES, type DatabaseSchema, type FormAudience, type FormLook, type FormQuestion, type forms, type PropertyType } from '../openbase.app'
 import { canWrite, notFound, refused, type Ctx } from './engine'
 import { requireDesign } from './access'
 import { addRow, databaseById } from './database'
@@ -8,7 +9,7 @@ import { republishSoon } from './publish'
 import { shownQuestions } from '../shared/forms'
 
 type FormRecord = RecordOf<typeof forms>
-export type FormState = { id: string; title: string; description: string; questions: FormQuestion[]; audience: FormAudience; open: boolean }
+export type FormState = { id: string; title: string; description: string; questions: FormQuestion[]; audience: FormAudience; open: boolean; look: FormLook; cover: FileRef | null }
 export type FilledForm = FormState & { writable: boolean }
 
 export const FORM_TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person', 'relation']
@@ -27,7 +28,33 @@ export const formState = (r: FormRecord): FormState => ({
   questions: Array.isArray(r.questions?.list) ? r.questions.list : [],
   audience: r.audience,
   open: r.open !== false,
+  look: r.look ?? {},
+  cover: r.cover ?? null,
 })
+
+const LABEL_MAX = 60
+const DONE_MAX = 500
+
+function cleanLook(raw: unknown): FormLook {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('look is an object', ['look'])
+  const given = raw as Record<string, unknown>
+  const out: FormLook = {}
+  const text = (key: 'icon' | 'submitLabel' | 'doneText', max: number) => {
+    const v = given[key]
+    if (v === undefined || v === null || v === '') return
+    if (typeof v !== 'string' || v.trim().length > max) throw invalid(`${key} is text of up to ${max} characters`, [key])
+    if (v.trim()) out[key] = v.trim()
+  }
+  text('icon', 16)
+  text('submitLabel', LABEL_MAX)
+  text('doneText', DONE_MAX)
+  if (given.anonymous === true) out.anonymous = true
+  if (given.access !== undefined && given.access !== null) {
+    if (!(FORM_ACCESS as readonly unknown[]).includes(given.access)) throw invalid(`access is one of ${FORM_ACCESS.join(', ')}`, ['access'])
+    if (given.access !== 'none') out.access = given.access as FormLook['access']
+  }
+  return out
+}
 
 export async function formOfView(ctx: Ctx, view: string): Promise<FormState | null> {
   const [r] = await ctx.db.collection('forms').list({ where: { view }, limit: 1 })
@@ -90,7 +117,7 @@ function conditionOf(before: FormQuestion[], raw: unknown): FormQuestion['when']
   return { property: asked.property, value: w.value }
 }
 
-type FormInput = { form: string; title?: string | null; description?: string | null; questions?: unknown; audience?: string | null; open?: boolean | null }
+type FormInput = { form: string; title?: string | null; description?: string | null; questions?: unknown; audience?: string | null; open?: boolean | null; look?: unknown; cover?: FileRef | null; clearCover?: boolean | null }
 
 export async function setForm(ctx: Ctx, input: FormInput): Promise<FormState> {
   const r = await ctx.db.collection('forms').get(input.form)
@@ -113,6 +140,9 @@ export async function setForm(ctx: Ctx, input: FormInput): Promise<FormState> {
     patch.members = input.audience !== 'database'
   }
   if (typeof input.open === 'boolean') patch.open = input.open
+  if (input.look !== undefined && input.look !== null) patch.look = cleanLook(input.look)
+  if (input.cover) patch.cover = input.cover
+  if (input.clearCover) (patch as Record<string, unknown>).cover = null
   return formState(await ctx.db.collection('forms').update(r.id, patch as never))
 }
 
@@ -174,10 +204,35 @@ export async function submitForm(
     await formRow(ctx, { database: r.database, title: name, values, by: null })
     return { id: null, sent: true }
   }
-  if (filled.writable) return { id: (await formRow(ctx, { database: r.database, title: name, values, by: ctx.user.id })).id, sent: true }
+  if (filled.writable && !filled.look.anonymous) return { id: (await formRow(ctx, { database: r.database, title: name, values, by: ctx.user.id })).id, sent: true }
   const answer = await ctx.db.collection('responses').insert({ form: r.id, person: ctx.user.id, title: name, answers: values })
   await ctx.timers.set({ trigger: 'automationDue', key: `formAnswer:${answer.id}`, at: new Date(), data: { response: answer.id } })
   return { id: null, sent: true }
+}
+
+const ANSWER_NOTICE: Record<string, (form: string) => string> = {
+  en: (form) => `Your answer to ${form} is ready`,
+  de: (form) => `Ihre Antwort auf ${form} ist bereit`,
+  nb: (form) => `Svaret ditt på ${form} er klart`,
+  pl: (form) => `Twoja odpowiedź na ${form} jest gotowa`,
+}
+
+async function grantAnswer(ctx: Ctx, row: string, person: string, access: NonNullable<FormLook['access']>, form: string): Promise<void> {
+  const page = await ctx.db.collection('pages').get(row)
+  if (!page) return
+  const field = access === 'edit' ? 'contributors' : 'viewers'
+  const now = page[field] ?? []
+  if (!now.includes(person)) await ctx.db.collection('pages').update(row, { [field]: [...now, person] } as never)
+  const title = (form || '…').slice(0, 150)
+  await ctx.notify({
+    to: [person],
+    record: { collection: 'pages', id: row },
+    title: ANSWER_NOTICE.en!(title),
+    path: `/pages/${row}`,
+    key: `formAnswer:${row}`,
+    group: `page:${row}`,
+    translations: Object.fromEntries(['de', 'nb', 'pl'].map((l) => [l, { title: ANSWER_NOTICE[l]!(title) }])),
+  })
 }
 
 export async function rowFromResponse(ctx: Ctx, id: string): Promise<void> {
@@ -186,7 +241,9 @@ export async function rowFromResponse(ctx: Ctx, id: string): Promise<void> {
   const r = answer.form ? await ctx.db.collection('forms').get(answer.form) : null
   if (r && r.open !== false) {
     try {
-      await formRow(ctx, { database: r.database, title: answer.title || r.title, values: answer.answers ?? {}, by: answer.person })
+      const look = r.look ?? {}
+      const made = await formRow(ctx, { database: r.database, title: answer.title || r.title, values: answer.answers ?? {}, by: look.anonymous ? null : answer.person })
+      if (!look.anonymous && look.access) await grantAnswer(ctx, made.id, answer.person, look.access, r.title)
     } catch (err) {
       if (!(err instanceof OpenBaseError) || err.status >= 500) throw err
     }

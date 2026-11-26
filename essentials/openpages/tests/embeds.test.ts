@@ -29,6 +29,8 @@ describe('embeds from share links', () => {
     expect(src('https://twitter.com/openbase/status/1857000000000000000')).toBe('https://platform.twitter.com/embed/Tweet.html?id=1857000000000000000&dnt=true')
     expect(src('https://acme.typeform.com/to/AbC123xy')).toBe('https://form.typeform.com/to/AbC123xy')
     expect(src('https://tally.so/r/w4Ab9z')).toBe('https://tally.so/embed/w4Ab9z?transparentBackground=1')
+    expect(src('https://gist.github.com/octocat/6cad326836d38bd3a7ae')).toBe('https://gist.github.com/octocat/6cad326836d38bd3a7ae.pibb')
+    expect(src('https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12')).toBe('https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12')
   })
 
   it('only ever frames an origin the app declares for its canvas', () => {
@@ -46,6 +48,8 @@ describe('embeds from share links', () => {
       'https://x.com/openbase/status/1857000000000000000',
       'https://acme.typeform.com/to/AbC123xy',
       'https://tally.so/r/w4Ab9z',
+      'https://gist.github.com/octocat/6cad326836d38bd3a7ae',
+      'https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12',
     ]
     const used = new Set(links.map((l) => new URL(embedOf(l)!.src).origin))
     expect([...used].sort()).toEqual([...EMBED_FRAMES].sort())
@@ -78,6 +82,11 @@ describe('embeds from share links', () => {
       'https://x.com.evil.example/openbase/status/1857000000000000000',
       'https://typeform.com.evil.example/to/AbC123xy',
       'https://tally.so/forms/w4Ab9z',
+      'https://gist.github.com/octocat',
+      'https://gist.github.com/octocat/6cad326836d38bd3a7ae/raw',
+      'https://gist.github.com.evil.example/octocat/6cad326836d38bd3a7ae',
+      'https://excalidraw.com/#room=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12',
+      'https://excalidraw.com/evil#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12',
       ' https://youtu.be/dQw4w9WgXcQ x',
       '',
       `https://youtu.be/${'a'.repeat(3000)}`,

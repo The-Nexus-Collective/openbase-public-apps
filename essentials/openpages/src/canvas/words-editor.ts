@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
+import { blockWords } from './words-blocks'
 
 const en = {
+  ...blockWords.en,
   altText: 'Alt text',
   altTextHint: 'Describe the picture for people who cannot see it',
   imageLink: 'Add link',
@@ -125,6 +127,7 @@ const en = {
 export type EditorWords = typeof en
 
 const de: EditorWords = {
+  ...blockWords.de,
   altText: 'Alternativtext',
   altTextHint: 'Beschreibe das Bild für Menschen, die es nicht sehen können',
   imageLink: 'Link hinzufügen',
@@ -247,6 +250,7 @@ const de: EditorWords = {
 }
 
 const nb: EditorWords = {
+  ...blockWords.nb,
   altText: 'Alternativ tekst',
   altTextHint: 'Beskriv bildet for dem som ikke kan se det',
   imageLink: 'Legg til lenke',
@@ -369,6 +373,7 @@ const nb: EditorWords = {
 }
 
 const pl: EditorWords = {
+  ...blockWords.pl,
   altText: 'Tekst alternatywny',
   altTextHint: 'Opisz obraz dla osób, które go nie widzą',
   imageLink: 'Dodaj link',

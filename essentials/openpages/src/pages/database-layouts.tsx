@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Banner, Button, Canvas, Card, Checkbox, Dialog, EmptyState, Form, List, ListItem, notify, PeopleField, Properties, Property, RichText, Select, Stack, Stat, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
-import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_PALETTES, CHART_STEPS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormQuestion } from '../../openbase.app'
+import { Avatar, Banner, Button, Canvas, Card, Checkbox, Dialog, EmptyState, Form, Image, List, ListItem, notify, PeopleField, Properties, Property, RichText, Select, Stack, Stat, Text, TextField, UploadButton, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
+import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_PALETTES, CHART_STEPS, FORM_ACCESS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormLook, type FormQuestion } from '../../openbase.app'
 import type { FormResult, QueryViewResult } from '../../server/index'
 import type { ChartCanvasProps, ChartMessage } from '../canvas/chart'
 import { fill, useDate, type Strings } from '../i18n'
@@ -222,14 +223,14 @@ const formAddress = (id: string): string | null => {
   return base ? new URL(`f/${id}`, base).href : null
 }
 
-type Draft = { title: string; description: string; questions: FormQuestion[]; audience: (typeof FORM_AUDIENCES)[number]; open: boolean }
+type Draft = { title: string; description: string; questions: FormQuestion[]; audience: (typeof FORM_AUDIENCES)[number]; open: boolean; look: FormLook; cover: FileRef | null; clearCover?: boolean }
 
 export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (call: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const navigate = useNavigate()
   const form = data.form
   const setForm = useAction(app, 'setForm')
   const [draft, setDraft] = useState<Draft | null>(null)
-  useEffect(() => setDraft(form ? { title: form.title, description: form.description, questions: form.questions, audience: form.audience, open: form.open } : null), [form?.id, JSON.stringify(form)])
+  useEffect(() => setDraft(form ? { title: form.title, description: form.description, questions: form.questions, audience: form.audience, open: form.open, look: form.look ?? {}, cover: form.cover ?? null } : null), [form?.id, JSON.stringify(form)])
   if (!form || !draft) return null
   const nameOf = (q: FormQuestion) => (q.property === 'title' ? t.title : (data.properties.find((p) => p.id === q.property)?.name ?? q.name))
   const asked = new Set(draft.questions.map((q) => q.property))
@@ -254,10 +255,11 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
   }
   const save = () =>
     run(
-      () => setForm.run({ form: form.id, title: draft.title, description: draft.description, questions: draft.questions.map((q) => ({ property: q.property, required: q.required, description: q.description, ...(q.display ? { display: q.display } : {}), ...(q.long ? { long: true } : {}), ...(q.max ? { max: q.max } : {}), ...(q.when ? { when: q.when } : {}) })), audience: draft.audience, open: draft.open }),
+      () => setForm.run({ form: form.id, title: draft.title, description: draft.description, questions: draft.questions.map((q) => ({ property: q.property, required: q.required, description: q.description, ...(q.display ? { display: q.display } : {}), ...(q.long ? { long: true } : {}), ...(q.max ? { max: q.max } : {}), ...(q.when ? { when: q.when } : {}) })), audience: draft.audience, open: draft.open, look: draft.look, ...(draft.cover && draft.cover.id !== form.cover?.id ? { cover: draft.cover } : {}), ...(draft.clearCover && !draft.cover ? { clearCover: true } : {}) }),
       t.formSaved,
     )
   const address = formAddress(form.id)
+  const look = (patch: FormLook) => setDraft({ ...draft, look: { ...draft.look, ...patch } })
   return (
     <Stack>
       <Text tone="muted">{fill(t.formHint, { title: data.database.title })}</Text>
@@ -288,6 +290,17 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
       {addable.length ? <Select label={t.addQuestion} placeholder={t.formChoose} value="" options={addable} onChange={add} /> : null}
       <Select label={t.formAudience} value={draft.audience} options={FORM_AUDIENCES.map((a) => ({ value: a, label: t[`audience_${a}`] }))} onChange={(audience) => setDraft({ ...draft, audience: audience as Draft['audience'] })} />
       <Checkbox label={t.formOpen} checked={draft.open} onChange={(open) => setDraft({ ...draft, open })} />
+      <Text weight="medium">{t.formLook}</Text>
+      <TextField label={t.formIcon} value={draft.look.icon ?? ''} onChange={(icon) => look({ icon })} />
+      {draft.cover ? <Image file={draft.cover} alt={t.formCover} fit="cover" aspect="video" rounded /> : null}
+      <Stack direction="horizontal" gap="xs">
+        <UploadButton collection="forms" field="cover" accept={['image/png', 'image/jpeg', 'image/webp', 'image/gif']} icon="image" label={draft.cover ? t.formCoverChange : t.formCoverAdd} onUpload={(files) => files[0] && setDraft({ ...draft, cover: files[0], clearCover: false })} />
+        {draft.cover ? <Button variant="ghost" icon="trash" onPress={() => setDraft({ ...draft, cover: null, clearCover: true })}>{t.formCoverRemove}</Button> : null}
+      </Stack>
+      <TextField label={t.formSubmitLabel} placeholder={t.formSubmit} value={draft.look.submitLabel ?? ''} onChange={(submitLabel) => look({ submitLabel })} />
+      <TextField label={t.formDoneText} placeholder={t.formSent} multiline value={draft.look.doneText ?? ''} onChange={(doneText) => look({ doneText })} />
+      <Checkbox label={t.formAnonymous} checked={draft.look.anonymous === true} onChange={(anonymous) => look({ anonymous })} />
+      <Select label={t.formAccess} value={draft.look.access ?? 'none'} options={FORM_ACCESS.map((a) => ({ value: a, label: t[`formAccess_${a}`] }))} onChange={(access) => look({ access: access as FormLook['access'] })} />
       <Stack direction="horizontal" wrap>
         <Button variant="primary" loading={setForm.loading} onPress={() => void save()}>
           {t.save}
@@ -320,7 +333,7 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
   if (sent) {
     return (
       <Stack>
-        <Banner tone="success">{sent === 'now' ? t.formSent : t.formSentLater}</Banner>
+        <Banner tone="success">{data.look?.doneText ?? (sent === 'now' ? t.formSent : t.formSentLater)}</Banner>
         {data.open ? (
           <Stack direction="horizontal">
             <Button onPress={() => setSent(null)}>{t.formAnswerAgain}</Button>
@@ -429,6 +442,9 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
   return (
     <Stack>
       {data.description ? <Text>{data.description}</Text> : null}
+      {data.cover ? <Image file={data.cover} alt={data.title} fit="cover" aspect="video" rounded /> : null}
+      {data.look?.icon ? <Text size="lg">{data.look.icon}</Text> : null}
+      {data.look?.anonymous ? <Text tone="muted" size="sm">{t.formAnonymousNote}</Text> : null}
       {data.open ? null : <Banner tone="warning">{t.formClosed}</Banner>}
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <Form onSubmit={() => void send()}>
@@ -436,7 +452,7 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
           {shownQuestions(data.questions, answers).map(field)}
           <Stack direction="horizontal">
             <Button variant="primary" loading={submit.loading} disabled={!data.open} onPress={() => void send()}>
-              {t.formSubmit}
+              {data.look?.submitLabel ?? t.formSubmit}
             </Button>
           </Stack>
         </Stack>

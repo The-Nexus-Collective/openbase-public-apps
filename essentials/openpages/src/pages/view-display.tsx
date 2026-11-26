@@ -154,7 +154,7 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
     out.push(
       { type: 'separator' },
       { id: 'size', label: t.cardSize, items: (['small', 'medium', 'large'] as const).map((s) => ({ id: `size:${s}`, label: t[`card${s[0]!.toUpperCase()}${s.slice(1)}` as 'cardSmall'], checked: (d.cardSize ?? 'medium') === s })) },
-      { id: 'preview', label: t.cardPreview, items: (['cover', 'content', 'none'] as const).map((s) => ({ id: `preview:${s}`, label: t[`cardPreview${s[0]!.toUpperCase()}${s.slice(1)}` as 'cardPreviewCover'], checked: preview === s })) },
+      { id: 'preview', label: t.cardPreview, items: [...(['cover', 'content', 'none'] as const).map((s) => ({ id: `preview:${s}`, label: t[`cardPreview${s[0]!.toUpperCase()}${s.slice(1)}` as 'cardPreviewCover'], checked: preview === s && !(s === 'cover' && d.cardFiles) })), ...properties.filter((p) => p.type === 'files').map((p) => ({ id: `preview:files:${p.id}`, label: p.name, checked: preview === 'cover' && d.cardFiles === p.id }))] },
       { id: 'fit', label: t.fitImage, checked: d.fitImage === true },
     )
   }
@@ -177,7 +177,8 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id === 'showIcons') return { display: { showIcons: d.showIcons === false } }
   if (id.startsWith('freeze:')) return { display: { frozen: Number(id.slice(7)) } }
   if (id.startsWith('size:')) return { display: { cardSize: id.slice(5) } }
-  if (id.startsWith('preview:')) return { display: { cardPreview: id.slice(8) } }
+  if (id.startsWith('preview:files:')) return { display: { cardPreview: 'cover', cardFiles: id.slice(14) } }
+  if (id.startsWith('preview:')) return { display: { cardPreview: id.slice(8), cardFiles: null } }
   if (id === 'fit') return { display: { fitImage: !d.fitImage } }
   if (id === 'table') return { display: { showTable: d.showTable === false } }
   return null

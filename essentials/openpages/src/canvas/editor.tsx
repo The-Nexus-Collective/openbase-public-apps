@@ -55,7 +55,7 @@ import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
 import { setCodeWords, setDiagramWords } from './code-block'
-import { AltTextButton, FullScreenButton, ImageLinkButton, ImageViewer, imageKeys } from './image'
+import { AltTextButton, FullScreenButton, ImageLinkButton, ImageViewer, imageKeys, OriginalButton } from './image'
 import { CropButton, CropDialog } from './image-crop'
 import { SyncedOriginals, type SyncedOriginal } from './synced-original'
 import { turnMore, type TurnBlock } from './turn-more'
@@ -63,9 +63,10 @@ import { blockSelect } from './block-select'
 import { moreKeys, type MoreKeyHooks } from './more-keys'
 import { FindBar, findInPage, useFindKey } from './find'
 import { afterSpace, bracketItems, emojiItems, groupItems, plusItems, type MenuGroup } from './inline-menus'
-import { EditorWordsContext, editorWordsFor, type EditorWords } from './words-editor'
+import { EditorWordsContext, editorWordsFor, useEditorWords, type EditorWords } from './words-editor'
 import { ACTIONS, actionItems, openActions } from './actions'
-import { clearFormat, duplicateBlocks, pageKeys, type KeyHooks } from './keys'
+import { applyColour, clearFormat, duplicateBlocks, pageKeys, type KeyHooks } from './keys'
+import { LastColourButton } from './block-controls'
 import { PasteMenu, pasteLink, type PastedLink } from './paste-link'
 import { useBlockFocus } from './focus'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
@@ -84,6 +85,8 @@ import { editedMap, editedOf, editOf, lastEditText, loadEdited, useEditedBlocks 
 import { fileIdOf, PdfContext } from './pdf-block'
 import { usePageIn, type PageInMessage, type PageInProps } from './page-in'
 import { useDatabaseMoves, type DatabaseMoveMessage, type DatabaseMoveProps } from './database-moves'
+import { databaseItems, withSuggested, type NewView } from './slash-more'
+import { AiBlockContext } from './ai-block'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -127,6 +130,7 @@ export type EditorProps = {
   ButtonProps &
   DatabaseMoveProps &
   PageInProps
+export type { NewView } from './slash-more'
 export type MentionAnswer = { key: string; mentions: ({ type: 'pageMention'; slug: string; label: string } | { type: 'personMention'; id: string; label: string })[] }
 export type AiSkill = 'improve' | 'proofread' | 'explain' | 'reformat' | 'edit'
 export type WordReactionPlace = { id: string; block: string; quote: QuoteMark; reactions: { emoji: string; count: number; mine: boolean }[] }
@@ -138,7 +142,7 @@ export type EditorMessage =
   | PageInMessage
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; page: string; block: string }
-  | { type: 'createDatabase'; block: string }
+  | { type: 'createDatabase'; block: string; view?: NewView; full?: boolean }
   | { type: 'linkView'; block: string }
   | { type: 'createSubpage'; block: string }
   | { type: 'blockToPage'; block: string; title: string; body: string }
@@ -154,7 +158,7 @@ export type EditorMessage =
   | { type: 'react'; comment: string; emoji: string }
   | { type: 'mentionPage'; key: string; title: string; pick: boolean }
   | { type: 'inviteMention'; key: string }
-  | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null; mode?: AiSkill; instruction?: string }
+  | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null; mode?: AiSkill; instruction?: string; question?: string }
   | { type: 'manageSkills' }
   | { type: 'import'; kind: 'file' | 'notion' }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
@@ -188,6 +192,7 @@ const UNREADABLE = {
   pl: 'Tej strony nie da się odczytać. Przywróć wcześniejszą wersję z historii.',
 }
 let restoredAt = 0
+const TABLES = { splitCells: true, cellBackgroundColor: true, cellTextColor: true, headers: true }
 const HIDDEN_ITEMS = new Set(['heading_5', 'heading_6'])
 const AI_SKILLS = ['improve', 'proofread', 'explain', 'reformat'] as const
 export const REACTIONS = ['👍', '❤️', '😄', '🎉', '👀', '🙏', '✅', '🔥'] as const
@@ -294,6 +299,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       dictionary: language(context.locale, DICTIONARIES),
       extensions: [syntaxHighlighter, drop.extension, columnsOnTop, extraKeys, keys, suggest.extension, revealTabs, imageKeys, blockSelect(), findInPage],
       dropCursor: drop.dropCursor,
+      tables: TABLES,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
       pasteHandler: ({ event, editor, defaultPasteHandler }) => {
@@ -391,6 +397,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       }
     }
   }, [editor, cardsKey])
+  const aiBlocks = useMemo(() => ({ generate: (block: string, question: string) => host.current.emit({ type: 'ai', block, selection: '', anchor: null, question }) }), [])
   const askCard = useMemo(() => ({ ask: (url: string) => host.current.emit({ type: 'preview', url }) }), [])
   const cloudFiles = props?.cloudFiles
   const cloud = useMemo(() => ({ files: cloudFiles ?? [], locale: context.locale, live: true, ask: (url: string) => host.current.emit({ type: 'cloudFile', url }) }), [cloudFiles, context.locale])
@@ -666,6 +673,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       <CloudFilesContext.Provider value={cloud}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
+      <AiBlockContext.Provider value={aiBlocks}>
       <ButtonContext.Provider value={buttons}>
       <PdfContext.Provider value={pdfReader}>
         <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}${presenting.on ? ' presenting' : ''}`} onClick={follow}>
@@ -734,11 +742,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             <SuggestionMenuController
               triggerCharacter="/"
               getItems={async (query) =>
-                filterSuggestionItems(
+                withSuggested(
                   slashItems(editor, words, {
                     more,
                     editorWords,
-                    createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
+                    createDatabase: (block, view) => host.current.emit({ type: 'createDatabase', block, ...(view ? { view } : {}) }),
+                    fullDatabase: (block) => host.current.emit({ type: 'createDatabase', block, full: true }),
                     linkView: (block) => host.current.emit({ type: 'linkView', block }),
                     createSubpage: (block) => host.current.emit({ type: 'createSubpage', block }),
                     ai: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
@@ -749,10 +758,11 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     move: () => actionHooks.move(editor.getTextCursorPosition().block.id),
                   }),
                   query,
+                  editorWords,
                 )
               }
             />
-            <SuggestionMenuController triggerCharacter={ACTIONS} getItems={async (query) => filterSuggestionItems(actionItems(editor as PageEditor, words, actionHooks, actionTargets.current, more2), query)} />
+            <SuggestionMenuController triggerCharacter={ACTIONS} getItems={async (query) => filterSuggestionItems(actionItems(editor as PageEditor, words, actionHooks, actionTargets.current, more2, editorWords), query)} />
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
@@ -807,6 +817,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         </div>
       </PdfContext.Provider>
       </ButtonContext.Provider>
+      </AiBlockContext.Provider>
       </ReuseContext.Provider>
       </InlineContext.Provider>
       </CloudFilesContext.Provider>
@@ -832,6 +843,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
   const [reacting, setReacting] = useState(false)
+  const own = useEditorWords()
   if (!Components) return null
   const Button = Components.FormattingToolbar.Button
   const here = (): TextAnchor => (frame.current ? selectionAnchor(frame.current) : null) ?? { block: editor.getTextCursorPosition().block.id, quote: editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300), at: null }
@@ -853,6 +865,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
         <AltTextButton />
         <ImageLinkButton />
         <FullScreenButton />
+        <OriginalButton />
         <CropButton />
         <TextAlignButton textAlignment="left" />
         <TextAlignButton textAlignment="center" />
@@ -862,6 +875,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
       </div>
       <div className="selection-row" role="group">
         <ColorStyleButton />
+        <LastColourButton words={own} apply={(colour) => applyColour(editor as PageEditor, colour)} />
         <BasicTextStyleButton basicTextStyle="bold" />
         <BasicTextStyleButton basicTextStyle="italic" />
         <BasicTextStyleButton basicTextStyle="underline" />
@@ -1222,7 +1236,7 @@ export function WordReactions({ frame, editor, places, threads, inline, label, o
   )
 }
 
-type SlashHooks = { more?: MoreWords; createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void; editorWords?: EditorWords }
+type SlashHooks = { more?: MoreWords; createDatabase: (block: string, view?: NewView) => void; fullDatabase?: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void; editorWords?: EditorWords }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -1300,6 +1314,14 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       onItemClick: () => hooks.ai(editor.getTextCursorPosition().block.id),
     },
     {
+      title: (hooks.editorWords ?? editorWordsFor('en')).aiBlock,
+      subtext: (hooks.editorWords ?? editorWordsFor('en')).aiBlockHint,
+      aliases: ['ai block', 'ai', 'prompt', 'generate'],
+      group,
+      icon: <span aria-hidden>✨</span>,
+      onItemClick: () => void insertOrUpdateBlockForSlashMenu(editor, { type: 'aiBlock' }),
+    },
+    {
       title: words.callout,
       subtext: words.calloutHint,
       aliases: ['callout', 'note', 'hint'],
@@ -1353,7 +1375,7 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
     {
       title: words.embed,
       subtext: words.embedHint,
-      aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen', 'tweet', 'twitter', 'x', 'typeform', 'tally', 'form'],
+      aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen', 'tweet', 'twitter', 'x', 'typeform', 'tally', 'form', 'gist', 'github', 'excalidraw', 'whiteboard'],
       group,
       icon: <span aria-hidden>▣</span>,
       onItemClick: () => focusEmbed(insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' }).id),
@@ -1385,6 +1407,7 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
         createDatabase(placed.id)
       },
     },
+    ...databaseItems(editor, hooks),
     ...(hooks.linkView
       ? [
           {

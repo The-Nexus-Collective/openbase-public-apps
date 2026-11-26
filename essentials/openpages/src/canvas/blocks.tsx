@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import { EMOJI, useWords } from './words'
 import { useEditorWords } from './words-editor'
 import { hostOf, useAskedCard, useFileSource, WEB } from './link-cards'
+import { IconPicker } from './pickers'
 
 type Editor = {
   isEditable: boolean
@@ -10,6 +11,7 @@ type Editor = {
   updateBlock(block: { id: string }, update: { props: Record<string, string> }): void
   setTextCursorPosition(block: string, placement?: 'start' | 'end'): void
   focus(): void
+  uploadFile?: (file: File, block?: string) => Promise<string | Record<string, unknown>>
 }
 
 type RenderProps = {
@@ -55,20 +57,62 @@ export function useDismiss(open: boolean, close: () => void) {
 
 export function Callout({ block, editor, contentRef }: RenderProps) {
   const [picking, setPicking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const words = useEditorWords()
   const ref = useDismiss(picking, () => setPicking(false))
+  const input = useRef<HTMLInputElement>(null)
+  const picture = useFileSource(block.props.iconImage ?? '')
+  const set = (props: Record<string, string>) => {
+    editor.updateBlock(block, { props })
+    setPicking(false)
+  }
+  const keep = async (file: File) => {
+    if (!editor.uploadFile) return
+    setBusy(true)
+    try {
+      const made = await editor.uploadFile(file, block.id)
+      if (typeof made === 'string') set({ iconImage: made, emoji: '' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const empty = !block.props.emoji && !block.props.iconImage
   return (
     <div className="callout" data-callout="">
       <div className="callout-icon" contentEditable={false} ref={ref}>
-        <button type="button" className="callout-emoji" disabled={!editor.isEditable} onClick={() => setPicking((open) => !open)}>
-          {block.props.emoji}
+        <button
+          type="button"
+          className={`callout-emoji${empty ? ' callout-empty' : ''}`}
+          disabled={!editor.isEditable}
+          title={empty ? words.calloutNoIcon : words.calloutIcon}
+          aria-label={empty ? words.calloutNoIcon : words.calloutIcon}
+          onClick={() => setPicking((open) => !open)}
+        >
+          {block.props.iconImage ? picture ? <img className="callout-picture" src={picture} alt="" /> : null : empty ? (editor.isEditable ? '＋' : null) : block.props.emoji}
         </button>
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void keep(file)
+          }}
+        />
         {picking ? (
           <div className="popover">
-            <EmojiGrid
-              onPick={(emoji) => {
-                editor.updateBlock(block, { props: { emoji } })
-                setPicking(false)
-              }}
+            <IconPicker
+              hasIcon={!empty}
+              busy={busy}
+              custom={[]}
+              customUrls={{}}
+              onEmoji={(emoji) => set({ emoji, iconImage: '' })}
+              onCustom={() => {}}
+              onIcon={(picture, name) => void keep(new File([picture], name, { type: picture.type || 'image/png' }))}
+              onUpload={() => input.current?.click()}
+              onRemove={() => set({ emoji: '', iconImage: '' })}
             />
           </div>
         ) : null}

@@ -36,11 +36,11 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots; a date property that includes the time keeps its times of day in the `time` slot of its date | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
 | `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
-| `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
+| `cellFiles` | The files of a row's Files & media properties, one record a file, in the order people dragged them into (`position`) | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), a line about the view shown under its tabs (`description`), on the views of a linked view block the page and block they belong to (`holder`), and a dashboard's tiles (`tiles`) | whoever reads the database |
-| `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
+| `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`), whether it takes answers (`open`), its icon, submit button text, text after sending, whether answers are anonymous and what members get on the page their answer made (`look`), and its cover picture (`cover`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 | `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
 | `linkShares` | The share links people made (page, link id, end, when it was ended), so admins see every page with an open link | workspace admins |
@@ -339,10 +339,11 @@ platform allows whoever may change the page.
   access": the share dialog shows what the page takes from its place next
   to its own sharing, and "Remove inherited access" keeps everyone who
   reaches the page now, at their level, as its own access, to take people
-  off one by one. The pages inside it follow it, it keeps its own access
-  when it moves, and someone with full access can then also set what
-  everyone in the workspace may do with it. "Inherit access again" undoes
-  it.
+  off one by one. The pages inside it follow it and it keeps its own access
+  when it moves. "Inherit access again" undoes it. Someone with full access
+  sets what everyone in the workspace may do with any page that is not a
+  space (`sharePage` `everyone`, Notion's general access); on a page that
+  takes access from its place it adds to what the place gives.
   Commenting is a level of the platform (`access.comment`): only people who
   may comment on a page, or change it, add comments to it (`comments` is
   written by `commenters:page`). Sharing only adds access.
@@ -781,7 +782,29 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   taken off again.
 - A feed card shows the latest three comments on its row and takes a comment
   (`addComment`).
-- Formulas, rollups and editing relations in a table cell come later.
+- A relation cell of a table edits in place, picking from the first 50 rows
+  of the linked database and the rows it links; Edit formula and Edit rollup
+  in the column menu change a formula or rollup (`changeProperty`).
+- Relation settings: Limit to one page (`limitOne`) and up to five
+  properties of the linked database shown with each linked page on a row's
+  page (`shows`, read through `relationChoices` with `properties`). A URL
+  property with Show full URL (`fullUrl`) wraps in the table.
+- People and relation properties change type into text, number, date,
+  select and the other plain types, from the names or titles they hold; not
+  while they hold sub-items, dependencies or page access rules.
+- A row's page has Edit properties: drag the properties into the order every
+  page of the database shows them in (`moveProperty`), rename, duplicate and
+  delete them. Files on a row's page are dragged into order
+  (`moveCellFile`) and pictures open full screen.
+- A gallery or board card can show the first picture of a chosen Files &
+  media property (`display.cardFiles`).
+- Forms have an icon, a cover, the text of the submit button and of the
+  screen after sending; anonymous answers go through the app, which makes
+  the row with no person on it; Access to the page an answer makes (view or
+  edit) adds a member who may not add rows to that row and tells them.
+- Buttons take formula variables (`{ kind: 'formula', formula }`), step
+  values written as formulas of the pressed row, and @ mentions in a notify
+  message, which notify the people mentioned.
 
 ### Automations
 
@@ -990,8 +1013,11 @@ Slack notifications people set up, to origins a workspace admin allowed
   words carry `suggestAdd`, deleted words stay with `suggestDel` and a
   formatting change carries `suggestFormat` with the styles it replaced,
   each naming the person and drawn in their colour
-  (`src/canvas/suggest.ts`). While suggesting only text and its formatting
-  change; blocks are not added, removed, moved or turned into others.
+  (`src/canvas/suggest.ts`). While suggesting, text blocks can also be
+  added (all their words added) and removed (they stay, all their words
+  deleted); accepting or rejecting such a whole block takes the block away
+  once it is empty. Blocks are not moved or turned into others, and blocks
+  without text (pictures, embeds) are not added or removed.
   Deleting one's own suggested words takes them back. The marks live in the
   page like any style, so they survive editing together and saving; an
   older editor sees them as newer and turns read only. "N suggestions"
@@ -1007,7 +1033,9 @@ Slack notifications people set up, to origins a workspace admin allowed
   `suggestEdits`, which keeps them only if they differ from the stored page
   by that person's suggestions alone (the text with every suggestion
   rejected is unchanged, and no one else's suggestions changed), and the
-  page itself does not change. The editor of someone who may edit (the
+  page itself does not change. A paragraph they add goes with the block it
+  follows (`after`, kept in the record's `content`) and is placed there.
+  The editor of someone who may edit (the
   one leading the room) takes a waiting suggestion into the page while its
   block still reads as it did, and settles it (`settleSuggestions`); one
   whose block changed meanwhile is listed as out of date to dismiss.

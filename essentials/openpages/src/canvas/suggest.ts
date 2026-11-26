@@ -71,7 +71,53 @@ function textOnly(fragment: Fragment): boolean {
   return ok
 }
 
+type Held = { id: string; node: Node; content: Node | null; parent: string | null; prev: string | null; next: string | null }
+
+const isBlock = (node: Node) => typeof node.attrs.id === 'string' && node.attrs.id !== '' && node.type.isInGroup('bnBlock')
+
+function blocksOf(doc: Node): Map<string, Held> {
+  const out = new Map<string, Held>()
+  const visit = (node: Node, parent: string | null) => {
+    let prev: Held | null = null
+    node.forEach((child) => {
+      if (isBlock(child)) {
+        const first = child.firstChild
+        const held: Held = { id: child.attrs.id as string, node: child, content: first && first.type.isInGroup('blockContent') ? first : null, parent, prev: prev?.id ?? null, next: null }
+        if (prev) prev.next = held.id
+        prev = held
+        out.set(held.id, held)
+        visit(child, held.id)
+      } else if (!child.isTextblock && !child.isText) visit(child, parent)
+    })
+  }
+  visit(doc, null)
+  return out
+}
+
+const markable = (content: Node | null, types: Types) => content !== null && content.isTextblock && !content.type.spec.code && content.type.allowsMarkType(types.add)
+const sameAttrs = (a: Node, b: Node) => JSON.stringify(a.attrs) === JSON.stringify(b.attrs)
+
+export function blocksWhileSuggesting(before: Node, after: Node, types: Types): boolean {
+  const was = blocksOf(before)
+  const now = blocksOf(after)
+  const kept = [...was.keys()].filter((id) => now.has(id))
+  if (kept.join() !== [...now.keys()].filter((id) => was.has(id)).join()) return false
+  for (const id of kept) {
+    const a = was.get(id)!
+    const b = now.get(id)!
+    if (a.parent !== b.parent || !sameAttrs(a.node, b.node)) return false
+    if (a.content === null ? b.content !== null : b.content === null || !a.content.eq(b.content)) return false
+  }
+  for (const [id, held] of now) if (!was.has(id) && !markable(held.content, types)) return false
+  for (const [id, held] of was) if (!now.has(id) && held.content?.content.size && !markable(held.content, types)) return false
+  return true
+}
+
 export function allowedWhileSuggesting(tr: Transaction, types: Types): boolean {
+  return textWhileSuggesting(tr, types) || (tr.steps.every((step) => step instanceof ReplaceStep || ((step instanceof AddMarkStep || step instanceof RemoveMarkStep) && FORMATS.has(step.mark.type.name))) && blocksWhileSuggesting(tr.before, tr.doc, types))
+}
+
+function textWhileSuggesting(tr: Transaction, types: Types): boolean {
   return tr.steps.every((step, i) => {
     const doc = tr.docs[i]!
     if (step instanceof ReplaceStep) {
@@ -104,6 +150,12 @@ function collect(trs: readonly Transaction[], before: EditorState) {
       const rest = new Mapping(maps.slice(at + 1))
       const doc = tr.docs[i]!
       if (step instanceof ReplaceStep) {
+        if (!textOnly(step.slice.content) || !textOnly(doc.slice(step.from, step.to).content)) {
+          const from = rest.map(step.from, 1)
+          const to = rest.map(step.from + step.slice.size, -1)
+          if (to > from) inserted.push({ from, to })
+          return
+        }
         if (step.slice.size) {
           const from = rest.map(step.from, 1)
           const to = rest.map(step.from + step.slice.size, -1)
@@ -167,7 +219,66 @@ export function suggestFix(trs: readonly Transaction[], before: EditorState, sta
     if (cut.back) cursor = { step: fix.steps.length, pos: cut.at }
   }
   if (cursor) fix.setSelection(TextSelection.create(fix.doc, fix.mapping.slice(cursor.step).map(cursor.pos, -1)))
+  restoreRemoved(fix, before.doc, types, me, gone)
   return fix.docChanged || fix.selectionSet ? fix : null
+}
+
+function mineOnly(node: Node, types: Types, me: string): boolean {
+  let only = true
+  node.descendants((child) => {
+    if (child.isText && valueOf(types.add.isInSet(child.marks))?.by !== me) only = false
+    return only
+  })
+  return only
+}
+
+function positionOf(doc: Node, id: string): { pos: number; node: Node } | null {
+  let found: { pos: number; node: Node } | null = null
+  doc.descendants((node, pos) => {
+    if (found) return false
+    if (isBlock(node) && node.attrs.id === id) {
+      found = { pos, node }
+      return false
+    }
+    return true
+  })
+  return found
+}
+
+function placeFor(doc: Node, held: Held, was: Map<string, Held>): number | null {
+  for (let prev = held.prev; prev; prev = was.get(prev)?.prev ?? null) {
+    const at = positionOf(doc, prev)
+    if (at) return at.pos + at.node.nodeSize
+  }
+  for (let next = held.next; next; next = was.get(next)?.next ?? null) {
+    const at = positionOf(doc, next)
+    if (at) return at.pos
+  }
+  if (!held.parent) return null
+  const parent = positionOf(doc, held.parent)
+  if (!parent) return null
+  let inside: number | null = null
+  parent.node.forEach((child, offset) => {
+    if (inside === null && !child.type.isInGroup('blockContent')) inside = parent.pos + 1 + offset + 1
+  })
+  return inside
+}
+
+function restoreRemoved(fix: Transaction, before: Node, types: Types, me: string, gone: Mark): void {
+  const was = blocksOf(before)
+  const now = blocksOf(fix.doc)
+  for (const held of was.values()) {
+    if (now.has(held.id) || (held.parent && !now.has(held.parent) && was.has(held.parent))) continue
+    if (mineOnly(held.node, types, me)) continue
+    const at = placeFor(fix.doc, held, was)
+    if (at === null) continue
+    fix.insert(at, held.node)
+    fix.doc.nodesBetween(at, at + held.node.nodeSize, (node, pos) => {
+      if (!node.isText || types.add.isInSet(node.marks) || types.del.isInSet(node.marks)) return true
+      fix.addMark(pos, pos + node.nodeSize, gone)
+      return false
+    })
+  }
 }
 
 export function suggestMode(options: SuggestOptions) {
@@ -236,6 +347,21 @@ function resolveIn(tr: Transaction, types: Types, s: Suggestion, accept: boolean
   tr.removeMark(from, to, type)
 }
 
+function wholeBlock(doc: Node, s: Suggestion): boolean {
+  const $from = doc.resolve(s.from)
+  return $from.parent.isTextblock && s.from === $from.start() && s.to === $from.end()
+}
+
+function dropEmptied(tr: Transaction, ids: string[]): void {
+  for (const id of new Set(ids)) {
+    const at = positionOf(tr.doc, id)
+    if (!at || at.node.childCount !== 1 || at.node.firstChild?.content.size) continue
+    const blocks = blocksOf(tr.doc)
+    if (blocks.size <= 1) continue
+    tr.delete(at.pos, at.pos + at.node.nodeSize)
+  }
+}
+
 const sameSuggestion = (a: Suggestion, b: Suggestion) => a.kind === b.kind && a.by === b.by && a.block === b.block && a.text === b.text
 
 export function resolveSuggestions(editor: unknown, chosen: Suggestion[], accept: boolean): number {
@@ -250,8 +376,10 @@ export function resolveSuggestions(editor: unknown, chosen: Suggestion[], accept
       return near ? [near] : []
     })
     const unique = [...new Map(found.map((s) => [`${s.kind}:${s.from}`, s])).values()].sort((a, b) => b.from - a.from)
+    const emptied = unique.filter((s) => (s.kind === 'add' && !accept) || (s.kind === 'del' && accept)).filter((s) => wholeBlock(tr.doc, s)).map((s) => s.block)
     const start = tr.steps.length
     for (const s of unique) resolveIn(tr, types, s, accept, start)
+    dropEmptied(tr, emptied)
     return unique.length
   })
 }
