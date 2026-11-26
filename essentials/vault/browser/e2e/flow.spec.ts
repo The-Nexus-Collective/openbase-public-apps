@@ -5,7 +5,7 @@ import { expect, test } from './fixtures'
 import { ORIGIN } from './server'
 
 test('connect, unlock, search, fill a local page, copy and lock', async ({ context, worker, openPopup, platform }) => {
-  expect(new URL(worker.url()).host).toBe('fffllimhbnalbgckleoocbpbcemjmjdo')
+  expect(new URL(worker.url()).host).toBe('ckphgbcdlfdeknoepoemikedjbnffpfn')
   const site = await context.newPage()
   await site.goto(`${ORIGIN}/login`)
 
@@ -14,7 +14,7 @@ test('connect, unlock, search, fill a local page, copy and lock', async ({ conte
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
 
   await expect(popup.getByRole('heading', { name: 'Unlock Vault' })).toBeVisible()
-  expect(platform.calls.find((c) => c.path.startsWith('/connect/app'))?.path).toContain('redirect_uri=https%3A%2F%2Ffffllimhbnalbgckleoocbpbcemjmjdo.chromiumapp.org%2F')
+  expect(platform.calls.find((c) => c.path.startsWith('/connect/app'))?.path).toContain('redirect_uri=https%3A%2F%2Fckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org%2F')
   await popup.getByLabel('Master password').fill('not my password')
   await popup.getByRole('button', { name: 'Unlock' }).click()
   await expect(popup.getByText('That password is not right. Try again.')).toBeVisible()

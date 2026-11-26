@@ -5,7 +5,7 @@ import type { Alarms } from '../src/locks'
 import { Store, type Area } from '../src/store'
 import { fakePlatform, type PlatformOptions } from '../fixtures/platform'
 
-export const REDIRECT = 'https://fffllimhbnalbgckleoocbpbcemjmjdo.chromiumapp.org/'
+export const REDIRECT = 'https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'
 
 export function memoryArea(): Area & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>()

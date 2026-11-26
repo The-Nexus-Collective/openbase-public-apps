@@ -7,7 +7,7 @@ export const RUNTIME_HOSTS = ['https://*.apps.openbase.one/*']
 export const CLIENT_ID = 'app_vault_chrome'
 
 export const MANIFEST_KEY =
-  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArb26ilzwmuWZdPC5yjaJsr6CxYDFaV104M4ltH4DtSzcrrcm4KNhKV1CCmHOadqf/ycEMladltJhMbtCVfzqlWgjq0EySUYXCeukN2jYdaPtNJcNBWQrNYjEcO7ZIX9vXSAI7eyqo5lvNN1922lptOUfJ+n2W0iusrhwWY+Icqr8Bhy9EJSkwxhRQLe9FhmWDxvINC97GP4uzpLj5IZIlKk0csfqY+7qE29bqJLmAs505UgVrRFd4CPby1Tll2p5L8AY83Q8sAox5PPwz7LNtpq4JnlXxiT/JOJbitjPIDfLiAY3TdwEuyD9RLC/GJ+J9JdYIsNDrpe/dwsTDauWTQIDAQAB'
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApWE6FalyDvPmiPpAbJ2BYiBH7ytRyelja+lfTunThQuNyY9mX9qz+LwCYs70eTD94/CvqKuDtxeamD3qJIYZ4mNkxEUzH2ESlM4mtSl8WfjFHhtuHZ9p3q0NJYgt9e+gHliNcK69YqFG2Kxn/i3f5rEiRf+mEmX6+4aPPzlO/15xinOvJyCRPfOR5n8P5seXgFvgL+RGRSM3QzMuqjmKt9awypqobdLU29aNPSqk/uzAIiYmB+X/ql1Dc/pkMzh61JyBUYP8ts5TeUaGXoFceaYdvkLA7f56vtHeSgGHy9TGGP8A4flYYr7eY0emD6IB5P0zVtumRXlRCOrCS6meswIDAQAB'
 
 export const IDLE_CHOICES = [1, 5, 10, 30, 60, 240] as const
 export const CLIPBOARD_CHOICES = [30, 90, 180, 0] as const
