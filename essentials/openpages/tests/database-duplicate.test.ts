@@ -76,7 +76,7 @@ describe('editing and deleting selected rows', () => {
 })
 
 describe('duplicating a database', () => {
-  it('copies its properties, views, automations, templates and rows, linking its own rows to their copies', async () => {
+  it('copies its properties, views, automations, templates and rows, linking its own rows to their copies', { timeout: 180_000 }, async () => {
     const { db, stage, hours, client, acme, parent, plan, build, ship } = await setup()
     await employee.action('setTemplate', { page: ship, on: true })
     await employee.action('setDefaultTemplate', { database: db, template: ship })

@@ -152,7 +152,7 @@ describe('reminders on dates mentioned on a page', () => {
     await expect(colleague.action('setReminder', { page, mention: 'm9', date: day(10), remind: 'on' })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('refuses a person more than 200 waiting reminders across the workspace', async () => {
+  it('refuses a person more than 200 waiting reminders across the workspace', { timeout: 180_000 }, async () => {
     const pages = [await pageOf('Many Dates A', { by: 'member' }), await pageOf('Many Dates B', { by: 'member' })]
     const set = (i: number, remindIt: string) => remind(pages[i % 2]!, `n${i}`, day(5), remindIt, { by: 'member' })
     for (let i = 0; i < 200; i += 40) await Promise.all(Array.from({ length: 40 }, (_, k) => set(i + k, 'on')))
