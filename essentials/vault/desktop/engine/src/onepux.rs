@@ -41,6 +41,9 @@ pub enum ImportError {
     NotAnExport,
     TooLarge,
     InvalidDate,
+    UnknownFile,
+    UnknownCsv,
+    Encrypted,
 }
 
 impl fmt::Display for ImportError {
@@ -49,6 +52,9 @@ impl fmt::Display for ImportError {
             ImportError::NotAnExport => msg("notOnePux"),
             ImportError::TooLarge => msg("exportTooLarge"),
             ImportError::InvalidDate => msg("invalidTimeValue"),
+            ImportError::UnknownFile => msg("importUnknownFile"),
+            ImportError::UnknownCsv => msg("importUnknownCsv"),
+            ImportError::Encrypted => msg("importEncrypted"),
         })
     }
 }
@@ -157,7 +163,7 @@ fn list(value: Option<&Value>) -> &[Value] {
     value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn field(label: &str, value: String, concealed: bool) -> Field {
+pub(crate) fn field(label: &str, value: String, concealed: bool) -> Field {
     Field { label: label.into(), value, concealed, extra: Map::new() }
 }
 
@@ -339,6 +345,10 @@ fn map_item(raw: &Value, skip: &mut Vec<String>) -> Result<Contents, ImportError
     Ok(contents)
 }
 
+pub(crate) fn fits(contents: &Contents) -> bool {
+    serde_json::to_vec(contents).map_or(usize::MAX, |json| Zeroizing::new(json).len()) <= MAX_ITEM_TEXT
+}
+
 pub fn parse_onepux(bytes: &[u8], include_archived: bool) -> Result<Vec<ParsedVault>, ImportError> {
     let data = export_data(bytes)?;
     let data: Value = serde_json::from_str(&String::from_utf8_lossy(&data)).map_err(|_| ImportError::NotAnExport)?;
@@ -378,7 +388,7 @@ pub fn parse_onepux(bytes: &[u8], include_archived: bool) -> Result<Vec<ParsedVa
                 let mut contents = map_item(raw, &mut reasons)?;
                 contents.archived = state == "archived";
                 parsed.skipped.extend(reasons.iter().map(|r| skipped(r)));
-                if serde_json::to_vec(&contents).map_or(usize::MAX, |json| Zeroizing::new(json).len()) > MAX_ITEM_TEXT {
+                if !fits(&contents) {
                     parsed.skipped.push(skipped(&msg("skipTooLarge")));
                     continue;
                 }

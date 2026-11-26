@@ -7,6 +7,7 @@ import app from '../../openbase.app'
 import { VaultKey, type Ciphertext, type KeyGrant } from '../crypto/vault'
 import { currentSession, rememberVaultName, sessionGeneration, subscribeSession } from '../session-state'
 import { parseOnePux, type ParsedVault, type Skipped } from '../import/onepux'
+import { parseCsv, UnknownCsvError } from '../import/csv'
 import { defaultTargets, importVaultItems } from '../import/run'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel } from '../sealing'
 import { useT } from '../i18n'
@@ -74,9 +75,13 @@ function ImportScreen({ generation }: { generation: number }) {
   }, [session, vaults.loading, vaults.items.length])
 
   async function choose() {
-    const file = await readLocalFile({ accept: ['.1pux'], maxBytes: MAX_EXPORT_BYTES })
+    const file = await readLocalFile({ accept: ['.1pux', '.csv'], maxBytes: MAX_EXPORT_BYTES })
     if (!file || !alive()) return
-    const { vaults: found } = parseOnePux(file.bytes, { includeArchived })
+    const zip = file.bytes[0] === 0x50 && file.bytes[1] === 0x4b
+    let found: ParsedVault[]
+    try {
+      found = zip ? parseOnePux(file.bytes, { includeArchived }).vaults : parseCsv(file.bytes, { includeArchived, reasons: { archived: t('skipArchived'), tooLarge: t('skipTooLarge') } }).vaults
+    } catch (e) { throw e instanceof UnknownCsvError ? new Error(t('csvUnknown')) : e }
     setOutcomes([])
     setParsed(found)
     setPicked(false)

@@ -1,0 +1,477 @@
+{
+  "format": "vault-csv-vectors-v1",
+  "cases": [
+    {
+      "name": "apple passwords with a BOM, CRLF and notes over two lines",
+      "includeArchived": false,
+      "input": "﻿Title,URL,Username,Password,Notes,OTPAuth\r\nExample Mail,https://mail.example.com/,ana@example.com,Fake-Pass-1,\"first line\nsecond line\",otpauth://totp/Mail:ana?secret=JBSWY3DPEHPK3PXP\r\nNo Title Shop,,,,,\r\n,https://shop.example.com/login,bob,Fake-Pass-2,,\r\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "Apple Passwords",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:c81fe52bf72d8bed04f69d233f126bd0ce394876193dccf94751a4c636aef5a4:0",
+                "content": {
+                  "title": "Example Mail",
+                  "kind": "login",
+                  "username": "ana@example.com",
+                  "password": "Fake-Pass-1",
+                  "url": "https://mail.example.com/",
+                  "notes": "first line\nsecond line",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "otpauth://totp/Mail:ana?secret=JBSWY3DPEHPK3PXP",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:f4b5339cfc8142decd564b9b024545ae4460acaa0e1631bac7c481fe44a12d7c:0",
+                "content": {
+                  "title": "No Title Shop",
+                  "kind": "note",
+                  "username": "",
+                  "password": "",
+                  "url": "",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Secure Note",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:0158e84c2705163eea03653ce7ab021dd161a6f90c6c2bd935e1714bb047f40d:0",
+                "content": {
+                  "title": "shop.example.com",
+                  "kind": "login",
+                  "username": "bob",
+                  "password": "Fake-Pass-2",
+                  "url": "https://shop.example.com/login",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "bitwarden csv with folders, favorites, custom fields and two websites",
+      "includeArchived": false,
+      "input": "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nWork/Code,1,login,Forge,,\"pin: 1234\nrecovery: r-code\",0,\"https://forge.example.com,https://git.example.com\",dev,Fake-Pass-3,JBSWY3DPEHPK3PXP\n,,note,Wifi notes,router in the hall,,0,,,,\nWork\\Old,,login,Żółw 🐢,,odd line,0,,,Fake-Pass-4,\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "Bitwarden",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:b020bf928792e7c6d9872394e19e347cbc45d3576fc3ad3021e1ab63f8de37d8:0",
+                "content": {
+                  "title": "Forge",
+                  "kind": "login",
+                  "username": "dev",
+                  "password": "Fake-Pass-3",
+                  "url": "https://forge.example.com",
+                  "notes": "",
+                  "favorite": true,
+                  "type": "Login",
+                  "urls": [
+                    {
+                      "label": "",
+                      "url": "https://git.example.com"
+                    }
+                  ],
+                  "totp": "JBSWY3DPEHPK3PXP",
+                  "tags": [
+                    "Work/Code"
+                  ],
+                  "sections": [
+                    {
+                      "title": "Custom fields",
+                      "fields": [
+                        {
+                          "label": "pin",
+                          "value": "1234",
+                          "concealed": false
+                        },
+                        {
+                          "label": "recovery",
+                          "value": "r-code",
+                          "concealed": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "source": "csv:979cd80cb0d36b20c19ff647b77a06ad9333ba868d7d2f928da196dda104aaab:0",
+                "content": {
+                  "title": "Wifi notes",
+                  "kind": "note",
+                  "username": "",
+                  "password": "",
+                  "url": "",
+                  "notes": "router in the hall",
+                  "favorite": false,
+                  "type": "Secure Note",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:6a1a79d85a002e67ab20c7e59231dd4350741d7e252a7f858f6048bc7fc25ac3:0",
+                "content": {
+                  "title": "Żółw 🐢",
+                  "kind": "login",
+                  "username": "",
+                  "password": "Fake-Pass-4",
+                  "url": "",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [
+                    "Work/Old"
+                  ],
+                  "sections": [
+                    {
+                      "title": "Custom fields",
+                      "fields": [
+                        {
+                          "label": "Field",
+                          "value": "odd line",
+                          "concealed": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "1password csv with tags, archived items left out",
+      "includeArchived": false,
+      "input": "\"Title\",\"Url\",\"Username\",\"Password\",\"OTPAuth\",\"Favorite\",\"Archived\",\"Tags\",\"Notes\"\r\n\"Mail\",\"https://mail.example.com\",\"ana\",\"Fake-Pass-5\",\"\",\"true\",\"false\",\"Work/Mail,home\",\"say \"\"hi\"\"\"\r\n\"Old Forum\",\"https://forum.example.com\",\"ana\",\"Fake-Pass-6\",\"\",\"false\",\"true\",\"\",\"\"\r\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:1e8607433d3c86fe3a1f98e124fd258d3f36d39240ac9d3cf630ad137ef43078:0",
+                "content": {
+                  "title": "Mail",
+                  "kind": "login",
+                  "username": "ana",
+                  "password": "Fake-Pass-5",
+                  "url": "https://mail.example.com",
+                  "notes": "say \"hi\"",
+                  "favorite": true,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [
+                    "Work/Mail",
+                    "home"
+                  ],
+                  "sections": []
+                }
+              }
+            ],
+            "skipped": [
+              {
+                "title": "Old Forum",
+                "reason": "skipArchived"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "1password csv with archived items kept",
+      "includeArchived": true,
+      "input": "\"Title\",\"Url\",\"Username\",\"Password\",\"OTPAuth\",\"Favorite\",\"Archived\",\"Tags\",\"Notes\"\r\n\"Old Forum\",\"https://forum.example.com\",\"ana\",\"Fake-Pass-6\",\"\",\"false\",\"true\",\"old; forum\",\"\"\r\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:74de96b4df9606cf987515458790db7985d01bf4e8e4c92803cc161c88e01476:0",
+                "content": {
+                  "title": "Old Forum",
+                  "kind": "login",
+                  "username": "ana",
+                  "password": "Fake-Pass-6",
+                  "url": "https://forum.example.com",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [
+                    "old",
+                    "forum"
+                  ],
+                  "sections": [],
+                  "archived": true
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "generic columns in any order, email as username, unknown columns kept",
+      "includeArchived": false,
+      "input": "Notes,Password,Web Site,E-mail,Title,Security Question,Group\nn,Fake-Pass-7,example.com,ana@example.com,,first pet,Home\n,,,,Empty,,\n\n,Fake-Pass-8,,,Twice,,\n,Fake-Pass-8,,,Twice,,\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:642d4e418286fa435bb433ba7b37c59e7597d56e72729308d3b0cbe367152498:0",
+                "content": {
+                  "title": "example.com",
+                  "kind": "login",
+                  "username": "ana@example.com",
+                  "password": "Fake-Pass-7",
+                  "url": "example.com",
+                  "notes": "n",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [
+                    "Home"
+                  ],
+                  "sections": [
+                    {
+                      "title": "Other fields",
+                      "fields": [
+                        {
+                          "label": "Security Question",
+                          "value": "first pet",
+                          "concealed": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "source": "csv:edfbdbcbc753b01e7a8d9b1c7022ee2a31238e6fba2f62b435df94f0d6f4ed4e:0",
+                "content": {
+                  "title": "Empty",
+                  "kind": "note",
+                  "username": "",
+                  "password": "",
+                  "url": "",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Secure Note",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:cc1c2569280cdd69f8bf060a7000fe5f63ce56ed8d84447548ef6ea0619bc292:0",
+                "content": {
+                  "title": "Twice",
+                  "kind": "login",
+                  "username": "",
+                  "password": "Fake-Pass-8",
+                  "url": "",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:cc1c2569280cdd69f8bf060a7000fe5f63ce56ed8d84447548ef6ea0619bc292:1",
+                "content": {
+                  "title": "Twice",
+                  "kind": "login",
+                  "username": "",
+                  "password": "Fake-Pass-8",
+                  "url": "",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "firefox",
+      "includeArchived": false,
+      "input": "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\n\"https://news.example.com\",\"ana\",\"Fake-Pass-9\",,\"https://news.example.com\",\"{abc}\",\"1700000000000\",\"1700000000000\",\"1700000000000\"\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:8f96057db82110733eadb97a1156acd32f96626625aa9b586b4da77e50ae3754:0",
+                "content": {
+                  "title": "news.example.com",
+                  "kind": "login",
+                  "username": "ana",
+                  "password": "Fake-Pass-9",
+                  "url": "https://news.example.com",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "chrome with a short row",
+      "includeArchived": false,
+      "input": "name,url,username,password,note\nShop,https://shop.example.com,ana,Fake-Pass-10,\nShort,https://short.example.com\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [
+              {
+                "source": "csv:72b548f3f0b529bbfa381f6329ac07f2dc2e100104a78d1f4269474697236e07:0",
+                "content": {
+                  "title": "Shop",
+                  "kind": "login",
+                  "username": "ana",
+                  "password": "Fake-Pass-10",
+                  "url": "https://shop.example.com",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              },
+              {
+                "source": "csv:a14102b6fcac36c4e5d4753cc876f658a5832a23b68214353cbf5e2e78f07d90:0",
+                "content": {
+                  "title": "Short",
+                  "kind": "login",
+                  "username": "",
+                  "password": "",
+                  "url": "https://short.example.com",
+                  "notes": "",
+                  "favorite": false,
+                  "type": "Login",
+                  "urls": [],
+                  "totp": "",
+                  "tags": [],
+                  "sections": []
+                }
+              }
+            ],
+            "skipped": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "too large",
+      "includeArchived": false,
+      "input": "Title,Password,Notes\nHuge,Fake-Pass-11,żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżż\n",
+      "expected": {
+        "vaults": [
+          {
+            "name": "CSV",
+            "shared": false,
+            "personal": true,
+            "items": [],
+            "skipped": [
+              {
+                "title": "Huge",
+                "reason": "skipTooLarge"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown columns",
+      "includeArchived": false,
+      "input": "Name,Colour\nA,blue\n",
+      "expected": {
+        "error": "unknownCsv"
+      }
+    },
+    {
+      "name": "empty",
+      "includeArchived": false,
+      "input": "\n\n",
+      "expected": {
+        "error": "unknownCsv"
+      }
+    }
+  ]
+}

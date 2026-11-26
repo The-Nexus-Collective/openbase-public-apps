@@ -9,6 +9,7 @@ mod alerts_tests;
 mod archive_tests;
 mod autofill;
 mod backend;
+mod bitwarden;
 mod bridge;
 mod browser;
 #[cfg(test)]
@@ -18,7 +19,12 @@ mod bulk;
 mod bulk_tests;
 mod core;
 mod crypto;
+mod csv;
+mod csv_import;
 mod device;
+mod export;
+#[cfg(test)]
+mod export_tests;
 mod exposure;
 #[cfg(test)]
 mod exposure_tests;
@@ -45,6 +51,8 @@ mod import;
 #[cfg(test)]
 mod import_tests;
 mod importer;
+#[cfg(test)]
+mod importer_tests;
 mod item;
 mod item_types;
 #[cfg(test)]
@@ -114,10 +122,12 @@ pub use crate::crypto::{
     VaultKey, public_key_fingerprint,
 };
 pub use crate::device::{Access, Device, DeviceStore, Grant, Scope, Slot, VaultAccess};
+pub use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
 pub use crate::history::{Peek, Removed, Version};
 #[cfg(feature = "e2e")]
 pub use crate::http::Http;
 pub use crate::import::{Import, Target, default_targets};
+pub use crate::importer::parse_file;
 pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse_contents, read_contents};
 #[cfg(target_os = "macos")]
 pub use crate::keychain::Keychain;

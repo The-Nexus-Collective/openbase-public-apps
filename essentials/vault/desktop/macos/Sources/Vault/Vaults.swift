@@ -67,6 +67,7 @@ struct VaultsPane: View {
         }
         .vaultManagement()
         .vaultImport()
+        .vaultExport(model)
         .moveConfirmation(model)
         .bulkActions(model)
         .tagActions(model)

@@ -26,6 +26,8 @@ struct VaultApp: App {
                     .disabled(model.screen.state != .unlocked)
                 Button(tr("menu.import")) { model.importShown = true }
                     .disabled(model.screen.state != .unlocked)
+                Button(tr("menu.export")) { model.exportShown = true }
+                    .disabled(model.screen.state != .unlocked)
                 Button(tr("lock")) { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(model.screen.state != .unlocked)

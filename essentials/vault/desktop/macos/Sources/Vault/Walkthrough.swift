@@ -445,6 +445,7 @@ enum Walkthrough {
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
         await lockedQuickAccess(model)
         await unlockOptions(model)
+        await exportAndImport(model)
     }
 
     private static func unlockOptions(_ model: AppModel) async {
@@ -480,6 +481,70 @@ enum Walkthrough {
             model.engine.setQuickUnlock(enabled: false)
             model.engine.setRequirePassword(seconds: UInt64(Preferences.requirePasswordSeconds))
         }
+    }
+
+    private static var exported: Result<ExportFile, ExportError>?
+
+    private static func exportFile(_ model: AppModel, _ password: String, _ format: ExportFormat) {
+        exported = nil
+        Task { @MainActor in exported = await exportVaults(model.engine, password: password, format: format) }
+    }
+
+    private static var exportedFile: ExportFile? {
+        if case .success(let file)? = exported { return file }
+        return nil
+    }
+
+    private static func importFile(_ model: AppModel, _ label: String, _ bytes: Data, name: String, into target: String?, imported: UInt32, already: UInt32 = 0) async {
+        await step(model, "import \(label): read", until: { model.importing?.sources.first?.name == name && model.importing?.running == false }) {
+            model.engine.importFile(bytes: bytes, includeArchived: true)
+        }
+        await step(model, "import \(label)", until: {
+            model.importing?.running == false && model.importing?.reports.first.map { $0.imported == imported && $0.already == already } == true
+        }) {
+            model.engine.setImportTarget(index: 0, target: target)
+            model.engine.startImport()
+        }
+        await step(model, "close the \(label) import", until: { model.importing == nil }) { model.engine.closeImport() }
+    }
+
+    private static func exportAndImport(_ model: AppModel) async {
+        await step(model, "export sheet", until: { model.exportShown }) { model.exportShown = true }
+        await step(model, "close export sheet", until: { !model.exportShown }) { model.exportShown = false }
+        await step(model, "export refuses a wrong master password", until: { if case .failure? = exported { return true } else { return false } }) {
+            exportFile(model, "not-the-master-password", .onePux)
+        }
+        await step(model, "export 1PUX after the master password", until: { exportedFile.map { $0.bytes.starts(with: Data("PK".utf8)) && $0.items > 0 } == true }) {
+            exportFile(model, password, .onePux)
+        }
+        guard let pux = exportedFile else { fail(model, "the 1PUX export is missing") }
+        await step(model, "export CSV", until: { exportedFile.map { $0.bytes.starts(with: Data("\"Title\",\"Url\"".utf8)) && $0.items > 0 } == true }) {
+            exportFile(model, password, .csv)
+        }
+        guard let csv = exportedFile else { fail(model, "the CSV export is missing") }
+        exported = nil
+        await step(model, "the 1PUX export reads back with every vault and item", until: {
+            model.importing?.sources.count == model.screen.vaults.count && model.importing?.sources.reduce(0, { $0 + $1.items }) == pux.items
+        }) {
+            model.engine.importFile(bytes: pux.bytes, includeArchived: true)
+        }
+        await step(model, "close the 1PUX import", until: { model.importing == nil }) { model.engine.closeImport() }
+
+        let bitwarden = Data(#"{"encrypted":false,"folders":[{"id":"f1","name":"Walkthrough Folder"}],"items":[{"id":"b1","type":1,"name":"Bitwarden Forge","folderId":"f1","favorite":false,"login":{"username":"walker","password":"Bw-Fake-Pass-1","uris":[{"uri":"https://forge.example.com"}]}},{"id":"b2","type":2,"name":"Bitwarden Note","notes":"fake note"}]}"#.utf8)
+        await importFile(model, "Bitwarden JSON", bitwarden, name: "Bitwarden", into: nil, imported: 2)
+        await step(model, "the Bitwarden folder is a tag", until: { model.screen.tags.contains { $0.name == "Walkthrough Folder" } }) {}
+        guard let target = model.screen.vaults.first(where: { $0.name == "Bitwarden" })?.id else { fail(model, "no Bitwarden vault") }
+        let bitwardenCsv = Data("folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nWalkthrough Folder,1,login,Bitwarden Mail,,,0,https://mail.example.com,walker,Bw-Fake-Pass-2,\n,,note,Bitwarden Recipe,flour,,0,,,,\n".utf8)
+        await importFile(model, "Bitwarden CSV", bitwardenCsv, name: "Bitwarden", into: target, imported: 2)
+        let apple = Data("Title,URL,Username,Password,Notes,OTPAuth\r\nApple Shop,https://shop.example.com,walker,Ap-Fake-Pass-1,\"two\nlines\",\r\n".utf8)
+        await importFile(model, "Apple Passwords", apple, name: "Apple Passwords", into: nil, imported: 1)
+        guard let applePasswords = model.screen.vaults.first(where: { $0.name == "Apple Passwords" })?.id else { fail(model, "no Apple Passwords vault") }
+        await importFile(model, "Apple Passwords again", apple, name: "Apple Passwords", into: applePasswords, imported: 0, already: 1)
+        await importFile(model, "the CSV export", csv.bytes, name: "CSV", into: nil, imported: csv.items)
+        await step(model, "a CSV without known columns fails clearly", until: { model.importing?.problem != nil && model.importing?.sources.isEmpty == true }) {
+            model.engine.importFile(bytes: Data("Name,Colour\nA,blue\n".utf8), includeArchived: false)
+        }
+        await step(model, "close the failed import", until: { model.importing == nil }) { model.engine.closeImport() }
     }
 
     private static func menuItems(_ menu: NSMenu?) -> [NSMenuItem] {

@@ -1,9 +1,11 @@
 use zeroize::Zeroizing;
 
+use crate::bitwarden::parse_bitwarden;
 use crate::bridge::{ImportReportRow, ImportSourceRow, ImportTargetRow, ImportView, SkippedRow};
+use crate::csv_import::parse_csv;
 use crate::device::DeviceStore;
 use crate::import::{Import, default_targets};
-use crate::onepux::{MAX_EXPORT_BYTES, ParsedVault, parse_onepux};
+use crate::onepux::{ImportError, MAX_EXPORT_BYTES, ParsedVault, parse_onepux};
 use crate::session::Session;
 use crate::text::{msg, msg_with};
 use crate::vaults::Vaults;
@@ -42,6 +44,20 @@ fn report(source: &ParsedVault, imported: usize, already: usize) -> ImportReport
     }
 }
 
+pub fn parse_file(bytes: &[u8], include_archived: bool) -> Result<Vec<ParsedVault>, ImportError> {
+    if bytes.starts_with(b"PK") {
+        return parse_onepux(bytes, include_archived);
+    }
+    if bytes.contains(&0) {
+        return Err(ImportError::UnknownFile);
+    }
+    match bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).iter().find(|b| !b.is_ascii_whitespace()) {
+        Some(b'{') => parse_bitwarden(bytes, include_archived),
+        Some(_) => parse_csv(bytes, include_archived),
+        None => Err(ImportError::UnknownFile),
+    }
+}
+
 impl Importer {
     pub fn running(&self) -> bool {
         self.running
@@ -61,7 +77,7 @@ impl Importer {
                     self.problem = Some(msg("importFileTooLarge"));
                     return false;
                 }
-                match parse_onepux(&bytes, include_archived) {
+                match parse_file(&bytes, include_archived) {
                     Ok(sources) => {
                         self.targets = default_targets(&sources, &vaults.import_targets(session));
                         self.sources = sources;

@@ -6,10 +6,10 @@ import VaultText
 private let maxExportBytes = 50 * 1024 * 1024
 
 @MainActor
-func chooseOnePasswordExport(model: AppModel, includeArchived: Bool) {
+func chooseExportFile(model: AppModel, includeArchived: Bool) {
     let panel = NSOpenPanel()
     panel.title = tr("import.chooseExport")
-    panel.allowedContentTypes = [UTType(filenameExtension: "1pux") ?? .data]
+    panel.allowedContentTypes = [UTType(filenameExtension: "1pux") ?? .data, .commaSeparatedText, .json]
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
     guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -59,7 +59,7 @@ struct ImportSheet: View {
                             .toggleStyle(.checkbox)
                         HStack {
                             Spacer()
-                            Button(tr("import.chooseFile")) { chooseOnePasswordExport(model: model, includeArchived: includeArchived) }
+                            Button(tr("import.chooseFile")) { chooseExportFile(model: model, includeArchived: includeArchived) }
                         }
                     }
                 }

@@ -522,6 +522,34 @@ pub struct ImportView {
     pub problem: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ExportFormat {
+    OnePux,
+    Csv,
+}
+
+#[derive(uniffi::Record)]
+pub struct ExportFile {
+    pub bytes: Vec<u8>,
+    pub items: u32,
+    pub left_out: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum ExportError {
+    Refused { message: String },
+}
+
+impl std::fmt::Display for ExportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ExportError::Refused { message } => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for ExportError {}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DeletedRow {
     pub vault: String,
@@ -993,6 +1021,14 @@ impl Engine {
 
     pub fn close_import(&self) {
         self.send(Command::Import(ImportAct::Close));
+    }
+
+    pub fn export_vaults(&self, password: String, format: ExportFormat) -> Result<ExportFile, ExportError> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Export(Zeroizing::new(password), format, reply));
+        let refused = |message: String| ExportError::Refused { message };
+        let mut exported = answer.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Err(text::msg("exportFailed"))).map_err(refused)?;
+        Ok(ExportFile { bytes: std::mem::take(&mut *exported.bytes), items: exported.items, left_out: exported.left_out })
     }
 }
 

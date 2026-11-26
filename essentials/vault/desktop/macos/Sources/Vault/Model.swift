@@ -26,6 +26,7 @@ final class AppModel {
     var creatingVault = false
     var importing: ImportView?
     var importShown = false
+    var exportShown = false
     var trash: TrashView?
     var history: HistoryView?
     var windows: [QuickItem] = []

@@ -13,15 +13,16 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::alerts;
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet,
-    ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword, OneTimeCode,
-    PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView,
-    UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView, HistoryView,
+    IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword,
+    OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView,
+    TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
+use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
 use crate::field_kinds;
 use crate::history::{self, Removed, Slot, Version};
 use crate::importer::{ImportAct, Importer};
@@ -37,7 +38,7 @@ use crate::session::{self, Clock, DEFAULT_IDLE, DEFAULT_REQUIRE, Due, MonotonicC
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
-use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
+use crate::vaults::{Entry, Listed, Report, Secret, VaultError, VaultView, Vaults};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
 
 #[cfg(feature = "walkthrough")]
@@ -132,6 +133,7 @@ pub enum Input {
     Locale(String, Option<String>),
     Range(String, Option<String>),
     Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
+    Export(Zeroizing<String>, ExportFormat, Sender<Result<Exported, String>>),
     Quit,
 }
 
@@ -205,6 +207,12 @@ fn screen(state: LockState) -> ScreenView {
         unsynced: Vec::new(),
         bulk: None,
     }
+}
+
+pub struct Exported {
+    pub bytes: Zeroizing<Vec<u8>>,
+    pub items: u32,
+    pub left_out: u32,
 }
 
 pub(crate) fn now() -> u64 {
@@ -637,6 +645,56 @@ struct Space {
 }
 
 impl Space {
+    fn export(&mut self, password: &str, format: ExportFormat) -> Result<Exported, String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        if session.locked() {
+            return Err(crypto_message(Error::Locked));
+        }
+        let kept = self.vaults.store.profiles().ok().and_then(|all| all.into_iter().find(|p| p.scope == self.scope)).map(|p| p.profile);
+        let profile = match kept {
+            Some(profile) => profile,
+            None => profile(self.backend.as_ref())?,
+        };
+        let wrong = || msg("wrongMasterPassword");
+        let identity = Identity::unlock(&profile, &self.scope.person, password.as_bytes()).map_err(|_| wrong())?;
+        if identity.public_key() != session.identity().map_err(crypto_message)?.public_key() {
+            return Err(wrong());
+        }
+        drop(identity);
+        session.touch().map_err(crypto_message)?;
+        let mut left_out = 0u32;
+        let mut vaults: Vec<ExportVault> = self
+            .vaults
+            .open
+            .iter()
+            .map(|(id, opened)| ExportVault {
+                id,
+                name: &opened.name,
+                personal: opened.held.vault.kind == "personal",
+                items: opened
+                    .entries
+                    .iter()
+                    .filter_map(|(item, entry)| match entry {
+                        Entry::Item(record, contents) => {
+                            Some(ExportItem { id: item, contents, created: record.created_at.as_deref(), updated: record.updated_at.as_deref() })
+                        }
+                        Entry::Unsupported(..) | Entry::Damaged(_) => {
+                            left_out += 1;
+                            None
+                        }
+                    })
+                    .collect(),
+            })
+            .collect();
+        vaults.sort_by(|a, b| b.personal.cmp(&a.personal).then_with(|| a.name.cmp(b.name)));
+        let all = vaults.iter().flat_map(|v| &v.items);
+        let (bytes, items) = match format {
+            ExportFormat::OnePux => (export_onepux(&self.name, &vaults, now()), all.count()),
+            ExportFormat::Csv => (export_csv(&vaults), all.filter(|i| csv_exportable(i.contents)).count()),
+        };
+        Ok(Exported { bytes, items: u32::try_from(items).unwrap_or(u32::MAX), left_out })
+    }
+
     fn owner(&self, id: &str) -> String {
         self.owners.get(id).cloned().unwrap_or_else(|| id.to_string())
     }
@@ -1733,6 +1791,10 @@ impl Core {
             }
             Input::Browser(people, reply) => {
                 let _ = reply.send(crate::browser::identities(self.spaces.values_mut().filter_map(|s| s.session.as_mut()), &people));
+            }
+            Input::Export(password, format, reply) => {
+                let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));
+                let _ = reply.send(space.ok_or_else(|| crypto_message(Error::Locked)).and_then(|space| space.export(&password, format)));
             }
             Input::Quit => {}
         }

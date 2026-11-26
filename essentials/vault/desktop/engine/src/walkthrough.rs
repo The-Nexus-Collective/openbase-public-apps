@@ -808,4 +808,63 @@ mod tests {
         let screen = send(Command::Search(String::new()));
         assert_eq!(screen.tags.iter().find(|t| t.name == "work").map(|t| t.count), Some(6));
     }
+
+    #[test]
+    fn walkthrough_exports_behind_the_master_password_and_imports_bitwarden_and_csv_into_new_vaults() {
+        use std::sync::mpsc::Sender;
+
+        use zeroize::Zeroizing;
+
+        use crate::bridge::ExportFormat;
+        use crate::core::Exported;
+        use crate::importer::ImportAct;
+        use crate::onepux::parse_onepux;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let export = |core: &mut super::Core, password: &str, format| {
+            let (reply, answer): (Sender<Result<Exported, String>>, _) = channel();
+            core.handle(Input::Export(Zeroizing::new(password.into()), format, reply));
+            answer.try_recv().unwrap()
+        };
+        assert_eq!(export(&mut core, "wrong-password", ExportFormat::OnePux).err(), Some(crate::text::msg("wrongMasterPassword")));
+        let pux = export(&mut core, super::PASSWORD, ExportFormat::OnePux).unwrap();
+        let vaults = parse_onepux(&pux.bytes, true).unwrap();
+        assert_eq!(vaults.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["Family", "Personal", "Work"]);
+        assert_eq!(vaults.iter().map(|v| v.items.len()).sum::<usize>(), pux.items as usize);
+        assert!(vaults.iter().flat_map(|v| &v.items).any(|i| i.contents.title == "Old Forum" && i.contents.archived));
+        let csv = export(&mut core, super::PASSWORD, ExportFormat::Csv).unwrap();
+        assert!(csv.bytes.starts_with(b"\"Title\",\"Url\""));
+        assert!(csv.items > 0 && csv.items < pux.items);
+
+        let import = |core: &mut super::Core, bytes: &[u8], target: Option<String>| {
+            core.handle(Input::Cmd(Command::Import(ImportAct::File(Zeroizing::new(bytes.to_vec()), false))));
+            core.handle(Input::Cmd(Command::Import(ImportAct::Target(0, target))));
+            core.handle(Input::Cmd(Command::Import(ImportAct::Start)));
+            while let Ok(input) = rx.try_recv() {
+                core.handle(input);
+            }
+            core.publish();
+            let report = shared.views().importing.clone().unwrap();
+            core.handle(Input::Cmd(Command::Import(ImportAct::Close)));
+            core.publish();
+            report
+        };
+        let bitwarden = br#"{"encrypted":false,"folders":[{"id":"f","name":"Imported"}],"items":[{"id":"1","type":1,"name":"Forge","folderId":"f","login":{"username":"dev","password":"Fake-Pass-1"}},{"id":"2","type":2,"name":"Recipe","notes":"flour"}]}"#;
+        let report = import(&mut core, bitwarden, None);
+        assert_eq!((report.reports[0].name.as_str(), report.reports[0].imported, report.problem.clone()), ("Bitwarden", 2, None));
+        let screen = shared.views().screen.clone();
+        assert_eq!(screen.vaults.len(), 4);
+        let apple = b"Title,URL,Username,Password,Notes,OTPAuth\nShop,https://shop.example.com,ana,Fake-Pass-2,,\n";
+        let report = import(&mut core, apple, None);
+        assert_eq!((report.reports[0].name.as_str(), report.reports[0].imported), ("Apple Passwords", 1));
+        let apple_vault = shared.views().screen.vaults.iter().find(|v| v.name == "Apple Passwords").unwrap().id.clone();
+        let again = import(&mut core, apple, Some(apple_vault));
+        assert_eq!((again.reports[0].imported, again.reports[0].already), (0, 1));
+        core.handle(Input::Cmd(Command::Import(ImportAct::File(Zeroizing::new(b"Name,Colour\nA,blue\n".to_vec()), false))));
+        core.publish();
+        assert_eq!(shared.views().importing.clone().unwrap().problem, Some(crate::text::msg("importUnknownCsv")));
+    }
 }
