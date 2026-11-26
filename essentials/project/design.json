@@ -1086,6 +1086,255 @@
           "source"
         ]
       ]
+    },
+    "drafts": {
+      "label": "Task drafts",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who is writing it"
+        },
+        "space": {
+          "type": "ref",
+          "collection": "spaces",
+          "onDelete": "nullify",
+          "label": "The space the task will be in; empty: the space was deleted"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "search": true,
+          "label": "Title so far"
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 50000,
+          "label": "Description so far, Markdown"
+        },
+        "stage": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of the stage it will start in"
+        },
+        "priority": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 4,
+          "label": "0 none, 1 low, 2 medium, 3 high, 4 urgent"
+        },
+        "due": {
+          "type": "string",
+          "maxLength": 10,
+          "label": "Due date, YYYY-MM-DD"
+        },
+        "start": {
+          "type": "string",
+          "maxLength": 10,
+          "label": "Start date, YYYY-MM-DD"
+        },
+        "assignees": {
+          "type": "people",
+          "label": "Who will do it"
+        },
+        "labels": {
+          "type": "json",
+          "label": "Label ids"
+        },
+        "cycle": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of its cycle"
+        },
+        "modules": {
+          "type": "json",
+          "label": "Module ids"
+        },
+        "estimate": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of its estimate value"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of the task it is a subtask of"
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of its work item type"
+        },
+        "values": {
+          "type": "json",
+          "label": "Custom property values by property id"
+        }
+      }
+    },
+    "quickLinks": {
+      "label": "Quick links",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Whose link it is"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Name shown, e.g. Team handbook"
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "maxLength": 2000,
+          "label": "Web address, http or https"
+        }
+      }
+    },
+    "stickies": {
+      "label": "Stickies",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Whose note it is"
+        },
+        "text": {
+          "type": "text",
+          "maxLength": 5000,
+          "search": true,
+          "label": "The note, Markdown"
+        }
+      }
+    },
+    "favoritePlaces": {
+      "label": "Order and folders of favourites",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Whose favourites they are"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "The favourite it places, by its page, e.g. /spaces/<id>; empty: a folder"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Name of the folder"
+        },
+        "folder": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of the folder it sits in; empty: the top level"
+        },
+        "rank": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Order among the favourites, lowest first"
+        }
+      }
+    },
+    "recents": {
+      "label": "Recently opened",
+      "classification": "internal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person",
+          "kind",
+          "target"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who opened it"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "task",
+            "space"
+          ],
+          "required": true,
+          "label": "What was opened"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Id of the task or space"
+        },
+        "at": {
+          "type": "string",
+          "required": true,
+          "maxLength": 30,
+          "label": "When it was last opened, ISO time"
+        }
+      }
     }
   },
   "actions": {
@@ -1380,6 +1629,106 @@
     "findPeople": {
       "effect": "read",
       "description": "Members of the workspace whose name holds the text, with the ids that lead, assignees, members and person take; without text the first by name. Up to 50"
+    },
+    "favoriteSpace": {
+      "effect": "write",
+      "description": "Keeps a space among the person's favourites at the top of the navigation, or takes it out"
+    },
+    "joinSpace": {
+      "effect": "write",
+      "description": "Joins an open space as a member, so it shows among the person's spaces in the navigation"
+    },
+    "moveSpace": {
+      "effect": "write",
+      "description": "Moves a space the person is a member of to another place among their spaces in the navigation: before another of their spaces, or to the end"
+    },
+    "deleteSpace": {
+      "effect": "write",
+      "description": "Deletes a space for good with all its tasks and their comments, files, links and relations, and its stages, cycles, modules, work item types, templates, estimates, saved views, drafts and members; for admins of the space"
+    },
+    "arrangeFavorites": {
+      "effect": "write",
+      "description": "Puts the person's favourites in a new order, at the top level or inside one of their folders: each favourite named by its page, e.g. /spaces/<id>, each folder as /favorites/<id>; up to 100"
+    },
+    "removeFavoriteFolder": {
+      "effect": "write",
+      "description": "Takes a folder out of the person's favourites together with every favourite in it"
+    },
+    "addTaskType": {
+      "effect": "write",
+      "description": "Adds a work item type such as Bug or Feature to a space, up to 20; its tasks get the custom properties of the type. For admins of the space"
+    },
+    "updateTaskType": {
+      "effect": "write",
+      "description": "Renames a work item type or changes its icon or description; for admins of the space"
+    },
+    "removeTaskType": {
+      "effect": "write",
+      "description": "Removes a work item type and its custom properties once no task has the type any more; for admins of the space"
+    },
+    "addTaskField": {
+      "effect": "write",
+      "description": "Adds a custom property to a work item type, up to 30: text, number, select or multi-select (with options, a list of labels), date, person, checkbox or url. For admins of the space"
+    },
+    "updateTaskField": {
+      "effect": "write",
+      "description": "Renames a custom property or changes the options of a select or multi-select (keep an option's id to keep the values that chose it); for admins of the space"
+    },
+    "removeTaskField": {
+      "effect": "write",
+      "description": "Removes a custom property from its work item type; the values tasks had for it are no longer shown. For admins of the space"
+    },
+    "saveTemplate": {
+      "effect": "write",
+      "description": "Adds a task template to a space or changes one (with id): a name and what a new task starts with (title, description, type, priority, labels, assignees, custom property values). Up to 50 per space; for admins of the space"
+    },
+    "removeTemplate": {
+      "effect": "write",
+      "description": "Removes a task template; tasks made from it stay as they are. For admins of the space"
+    },
+    "deleteTask": {
+      "effect": "write",
+      "description": "Deletes a task for good with its comments, files, links, reactions and relations; its subtasks stay without a parent. For who created it and admins of the space"
+    },
+    "favoriteCycle": {
+      "effect": "write",
+      "description": "Keeps a cycle among the person's favourites, or takes it out"
+    },
+    "workspaceCycles": {
+      "effect": "read",
+      "description": "The cycles of every space the person reads that plans in cycles, with their space, status and progress, newest start first, up to 200. Archived cycles and archived spaces are left out"
+    },
+    "favoriteModule": {
+      "effect": "write",
+      "description": "Keeps a module among the person's favourites, or takes it out"
+    },
+    "addModuleLink": {
+      "effect": "write",
+      "description": "Adds a web link to a module, e.g. a specification or a design, with an optional title; up to 100 per module"
+    },
+    "editModuleLink": {
+      "effect": "write",
+      "description": "Changes the address or the title of a link of a module"
+    },
+    "removeModuleLink": {
+      "effect": "write",
+      "description": "Removes a link from a module"
+    },
+    "workspaceAnalytics": {
+      "effect": "read",
+      "description": "Counts of tasks, or sums of their estimate points, across every space the person reads, the spaces named, or one cycle or module: along space, stage, state group, priority, label, assignee, estimate, cycle, module, or the day it was closed, is due, starts or was created, optionally split by another of these. Archived tasks and spaces and intake requests are left out"
+    },
+    "analyticsOverview": {
+      "effect": "read",
+      "description": "Totals across every space the person reads that is not archived, or only the spaces named: spaces, people in them (admins and members), tasks, cycles, modules, requests that went through intake and saved views; and every space the person reads with its tasks and how many of them are closed"
+    },
+    "analyticsTrend": {
+      "effect": "read",
+      "description": "Tasks created and resolved over time, for the spaces named (empty: every space the person reads) or one cycle or module: per month for spaces, per day from the start to the end of a cycle or module. Resolved counts the tasks created then that are done now"
+    },
+    "deleteRequest": {
+      "effect": "write",
+      "description": "Deletes a request that is still in intake, with its comments, reactions, links, files and relations; who sent it and the admins of its space may"
     }
   },
   "rules": [
@@ -1766,6 +2115,77 @@
       "text": "Anyone who uses the app finds members of the workspace by a part of their name, with the ids a lead, an assignee or a member takes.",
       "enforcedBy": [
         "findPeople"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "Task drafts, quick links, stickies, the order and folders of favourites and what a person opened last are that person's alone: nobody else sees or changes them. What a person opened last keeps one entry per task or space.",
+      "enforcedBy": [
+        "drafts.access",
+        "quickLinks.access",
+        "stickies.access",
+        "favoritePlaces.access",
+        "recents.access",
+        "recents.unique(person,kind,target)"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "Each person keeps their own favourite spaces, cycles and modules, puts their favourites in their own order and in folders of their own, and orders the spaces they are a member of for themselves. Taking a folder out takes the favourites in it out too.",
+      "enforcedBy": [
+        "favoriteSpace",
+        "favoriteCycle",
+        "favoriteModule",
+        "arrangeFavorites",
+        "removeFavoriteFolder",
+        "moveSpace"
+      ]
+    },
+    {
+      "id": "R44",
+      "text": "Analytics count only tasks of spaces the person reads, across the workspace, the spaces named, or one cycle or module: along a property such as space, stage, priority, assignee, module or a day, split by a second one, counting tasks or summing their estimate points. The overview totals spaces, people, tasks, cycles, modules, requests and saved views; the trend shows tasks created and resolved per month, or per day over a cycle or module.",
+      "enforcedBy": [
+        "workspaceAnalytics",
+        "analyticsOverview",
+        "analyticsTrend"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "Admins of a space keep its work item types, up to 20, each with up to 30 custom properties of a kind such as text, number, select, date, person, checkbox or web address. A task holds values only for the properties of its own type, each checked against its kind; a task that changes type loses its values, and a type is removed with its properties only once no task has it. Admins also keep task templates with a type and its values, checked the same way.",
+      "enforcedBy": [
+        "addTaskType",
+        "updateTaskType",
+        "removeTaskType",
+        "addTaskField",
+        "updateTaskField",
+        "removeTaskField",
+        "saveTemplate",
+        "removeTemplate",
+        "createTask",
+        "updateTask"
+      ]
+    },
+    {
+      "id": "R46",
+      "text": "Only a done or cancelled task, and only a completed or cancelled module, is archived. A task is deleted for good with its comments and relations by who created it or an admin of the space, and its subtasks stay without a parent; a request still in intake is deleted by who sent it or an admin of the space. An admin of a space deletes the space with everything in it.",
+      "enforcedBy": [
+        "archiveTask",
+        "archiveModule",
+        "deleteTask",
+        "deleteRequest",
+        "deleteSpace"
+      ]
+    },
+    {
+      "id": "R47",
+      "text": "Admins of a space name its lead, a default assignee among its members who gets new tasks that name nobody, a default stage where new tasks start unless they name one and which is not removed, and a cancelled stage that untouched tasks are cancelled into. The lead of a new space becomes an admin of it.",
+      "enforcedBy": [
+        "createSpace",
+        "updateSpace",
+        "createTask",
+        "removeStage",
+        "runAutomation"
       ]
     }
   ],
@@ -2437,6 +2857,488 @@
       "given": "members of the workspace",
       "when": "a person looks for a part of a colleague's name, in any case, and then for nobody in particular with a limit of two",
       "then": "the colleague is among the people found, every name found holds the text, and the second answer has two people"
+    },
+    {
+      "id": "S54",
+      "rule": "R3",
+      "covers": [
+        "workspaceCycles"
+      ],
+      "expect": "allowed",
+      "given": "two open spaces that plan in cycles and a private space of the same person, each with a cycle",
+      "when": "the person and a colleague who is not a member of the private space list the cycles of the workspace",
+      "then": "the person sees all three cycles with their space and status; the colleague sees the two open ones and not the private one"
+    },
+    {
+      "id": "S55",
+      "rule": "R42",
+      "covers": [],
+      "expect": "refused",
+      "given": "a task draft a person started in a space",
+      "when": "a colleague reads, changes or writes a draft for them, and the person deletes it",
+      "then": "the colleague finds nothing and is refused; the person reads their draft and it is gone after they delete it"
+    },
+    {
+      "id": "S56",
+      "rule": "R42",
+      "covers": [],
+      "expect": "refused",
+      "given": "a quick link and a sticky a person keeps on Home",
+      "when": "a colleague reads them or changes the sticky, and the person deletes both",
+      "then": "the colleague finds nothing and the sticky stays as it was; after the person deletes them they are gone"
+    },
+    {
+      "id": "S57",
+      "rule": "R4",
+      "covers": [
+        "favoriteSpace",
+        "updateSpace"
+      ],
+      "expect": "refused",
+      "given": "an open space",
+      "when": "two people make it a favourite and one takes it back, its admin gives it an icon and a colour, someone gives it an icon that does not exist, a member who is not an admin changes its colour, and the admin clears both",
+      "then": "only the person who kept it is among its favourites; the icon and colour hold; the unknown icon and the member's change are refused; cleared, the space has neither"
+    },
+    {
+      "id": "S58",
+      "rule": "R44",
+      "covers": [
+        "workspaceAnalytics"
+      ],
+      "expect": "allowed",
+      "given": "an open space with two urgent tasks and one low one, and a private space with an urgent task",
+      "when": "the person who owns both and a colleague read the workspace analytics by space, the person split by priority",
+      "then": "the person sees two urgent, one low and no tasks without priority in the open space, and the private space too; the colleague sees three tasks in the open space and nothing of the private one"
+    },
+    {
+      "id": "S59",
+      "rule": "R36",
+      "covers": [
+        "findTasks"
+      ],
+      "expect": "allowed",
+      "given": "a task assigned to a colleague in an open space and one in a private space",
+      "when": "a member opens the colleague's profile with the tasks assigned to them",
+      "then": "the member sees the task of the open space and not the one of the private space"
+    },
+    {
+      "id": "S60",
+      "rule": "R42",
+      "covers": [],
+      "expect": "refused",
+      "given": "a space a person opened",
+      "when": "the same opening is recorded twice, and a colleague looks for it",
+      "then": "the second record is refused as a conflict; the person has one entry and the colleague none"
+    },
+    {
+      "id": "S61",
+      "rule": "R45",
+      "covers": [
+        "addTaskType",
+        "updateTaskType",
+        "removeTaskType",
+        "addTaskField",
+        "updateTaskField",
+        "removeTaskField",
+        "createTask",
+        "updateTask",
+        "copyTask",
+        "listTasks"
+      ],
+      "expect": "refused",
+      "given": "a space and a member who is not its admin",
+      "when": "the member adds a work item type; the admin adds Bug and Idea with properties such as a select Severity, renames and extends one, gives a number property options and removes one; tasks of type Bug are created and changed with right and wrong values, copied, listed by type, given another type, and Bug is removed while a task still has it and after",
+      "then": "the member is refused; a renamed option keeps its id; options on a number are refused; wrong values, values of another type and values without a type are refused; cleared values go; the copy keeps type and values; the list by type finds both; a new type drops the values; Bug is removed only when no task has it, with its properties"
+    },
+    {
+      "id": "S62",
+      "rule": "R45",
+      "covers": [
+        "saveTemplate",
+        "removeTemplate",
+        "addTaskType",
+        "addTaskField"
+      ],
+      "expect": "refused",
+      "given": "a space with a work item type Bug and its Severity property",
+      "when": "a member who is not an admin saves a template; the admin saves one with values but no type, one with a wrong value, one with a type, priority, assignee and value, changes it, and removes it",
+      "then": "the member, the values without a type and the wrong value are refused; the template keeps what was given, loses what a change leaves out, is seen by the member and is gone once removed"
+    },
+    {
+      "id": "S63",
+      "rule": "R46",
+      "covers": [
+        "archiveTask",
+        "deleteTask",
+        "addComment",
+        "relate"
+      ],
+      "expect": "refused",
+      "given": "an open task, and a parent task with a subtask, a comment and a relation to the open task",
+      "when": "the open task is archived; a colleague and then its creator delete the parent",
+      "then": "archiving the open task is refused as a conflict; the colleague is refused; after the creator deletes it the parent, its comment and its relation are gone and the subtask has no parent"
+    },
+    {
+      "id": "S64",
+      "rule": "R35",
+      "covers": [
+        "listTasks",
+        "board",
+        "addLink"
+      ],
+      "expect": "refused",
+      "given": "tasks with different priorities, creators, stages and start dates, one with a subtask and a link",
+      "when": "the list is filtered by several priorities, by who created them, by several states and stages and by a range of start dates, ordered by priority the other way round, filtered by a priority that does not exist, and the board is read without empty stages",
+      "then": "each filter finds exactly its tasks and the order flips; the unknown priority is refused; the task counts one subtask, no files and one link; the board shows only the stages that have tasks"
+    },
+    {
+      "id": "S70",
+      "rule": "R43",
+      "covers": [
+        "favoriteCycle"
+      ],
+      "expect": "allowed",
+      "given": "a cycle",
+      "when": "two people make it a favourite and one takes it back",
+      "then": "only the other person is among its favourites"
+    },
+    {
+      "id": "S71",
+      "rule": "R46",
+      "covers": [
+        "archiveModule",
+        "updateModule",
+        "favoriteModule"
+      ],
+      "expect": "refused",
+      "given": "a module in progress",
+      "when": "it is archived, then completed, archived and brought back, and two people make it a favourite and one takes it back",
+      "then": "archiving it in progress is refused as a conflict; completed it is archived and brought back; only the other person is among its favourites"
+    },
+    {
+      "id": "S72",
+      "rule": "R37",
+      "covers": [
+        "addModuleLink",
+        "editModuleLink",
+        "removeModuleLink",
+        "archiveModule"
+      ],
+      "expect": "refused",
+      "given": "a completed module",
+      "when": "a link that is not a web address is added, then a web link with a title, a colleague clears its title, the module is archived, another link is added, and the first is removed",
+      "then": "the address that is not http or https is refused; the link keeps its address and trimmed title until the colleague clears it; the archived module takes no new link; after removing it the module has none"
+    },
+    {
+      "id": "S80",
+      "rule": "R36",
+      "covers": [
+        "saveView",
+        "findTasks"
+      ],
+      "expect": "refused",
+      "given": "a space and another space with tasks of the same name",
+      "when": "a view is saved with a description and an icon, saved again with an icon that does not exist and without an icon, and the workspace tasks are searched within one space",
+      "then": "the view keeps its description and icon; the unknown icon is refused; without one the view has none; the search finds only the task of that space"
+    },
+    {
+      "id": "S81",
+      "rule": "R38",
+      "covers": [
+        "submitRequest",
+        "listRequests",
+        "triageRequest"
+      ],
+      "expect": "refused",
+      "given": "a space that takes requests and a label",
+      "when": "requests are sent, one with a priority, an assignee, the label and a due date, one with an assignee who does not exist, and the intake is filtered, ordered, paged and counted before and after one is declined",
+      "then": "the request keeps what was given and is pending; the unknown assignee is refused; the intake filters by priority, assignee, label, who sent it and creation and change dates, shows the newest first unless asked otherwise, pages with the total and counts the requests per status"
+    },
+    {
+      "id": "S82",
+      "rule": "R38",
+      "covers": [
+        "triageRequest",
+        "listRequests"
+      ],
+      "expect": "refused",
+      "given": "a pending request",
+      "when": "it is brought back from snoozing, then snoozed and brought back",
+      "then": "bringing back a request that is not snoozed is refused as a conflict; the snoozed one is pending again at once without a date and back in the intake"
+    },
+    {
+      "id": "S83",
+      "rule": "R46",
+      "covers": [
+        "deleteRequest",
+        "triageRequest",
+        "addComment"
+      ],
+      "expect": "refused",
+      "given": "a request with a comment, a second request marked as repeating it, and a task that has left intake",
+      "when": "a member who neither sent it nor is an admin deletes the request, then who sent it does; an admin deletes the second request and the task",
+      "then": "the member is refused; the request and its comment are gone; the admin deletes the second request; deleting a task that is not in intake is refused as a conflict"
+    },
+    {
+      "id": "S90",
+      "rule": "R1",
+      "covers": [
+        "updateSpace",
+        "findTask"
+      ],
+      "expect": "refused",
+      "given": "a space with a task and another space",
+      "when": "a member who is not an admin changes the key, the admin gives a malformed key, the key of the other space, and a new key in small letters",
+      "then": "the member is refused, the malformed key is invalid, the taken key is a conflict; the new key is in capitals, the task is found by it and no longer by its old key"
+    },
+    {
+      "id": "S91",
+      "rule": "R47",
+      "covers": [
+        "updateSpace",
+        "addMembers",
+        "createTask"
+      ],
+      "expect": "refused",
+      "given": "a space and a colleague who is not a member of it",
+      "when": "the admin makes the colleague the default assignee, adds them as an admin, makes themselves the lead and the colleague the default assignee, creates tasks naming nobody, themselves or explicitly nobody, and clears the default assignee",
+      "then": "the colleague is refused as default assignee until they are a member; a task that names nobody goes to the colleague, one that names someone or explicitly nobody keeps that; without a default assignee a new task has nobody"
+    },
+    {
+      "id": "S92",
+      "rule": "R47",
+      "covers": [
+        "updateSpace",
+        "createTask",
+        "removeStage",
+        "addStage",
+        "runAutomation"
+      ],
+      "expect": "refused",
+      "given": "a space with the usual stages",
+      "when": "the admin names a stage that does not exist as the default stage, then In review; tasks are created with and without a stage; In review is removed; Done and then a new cancelled stage are named for untouched tasks",
+      "then": "the unknown stage is refused; new tasks start in In review unless they name a stage; the default stage is not removed; Done is refused as the stage for untouched tasks and the cancelled stage holds"
+    },
+    {
+      "id": "S93",
+      "rule": "R8",
+      "covers": [
+        "addStage",
+        "renameStage"
+      ],
+      "expect": "refused",
+      "given": "a space with the usual stages",
+      "when": "the admin adds a stage with a colour name, then with a colour code and a description, renames a stage with a colour name, then with a colour code and a description, and clears both",
+      "then": "colours that are not codes are refused; the stage keeps the colour and the trimmed description until cleared"
+    },
+    {
+      "id": "S94",
+      "rule": "R36",
+      "covers": [
+        "updateSpace",
+        "saveView"
+      ],
+      "expect": "refused",
+      "given": "a space",
+      "when": "its admin turns views off, saves a view of the space and one of the workspace, and turns views on again",
+      "then": "the view of the space is refused as a conflict while views are off; the workspace view is saved; with views on the view of the space is saved"
+    },
+    {
+      "id": "S95",
+      "rule": "R44",
+      "covers": [
+        "findTasks",
+        "workspaceAnalytics",
+        "analyticsOverview",
+        "analyticsTrend"
+      ],
+      "expect": "refused",
+      "given": "tasks assigned to a person in two spaces",
+      "when": "the person reads their work for one space, the analytics for one of the spaces, the overview and trend for both, and the overview for a space that does not exist",
+      "then": "their work and the analytics hold only the space named; the overview counts the spaces, people, tasks and each space with its open and closed tasks; the trend shows this month; the unknown space is refused"
+    },
+    {
+      "id": "S100",
+      "rule": "R12",
+      "covers": [
+        "updateTask",
+        "taskDetail",
+        "taskActivity"
+      ],
+      "expect": "refused",
+      "given": "three tasks in a space and a task in another space",
+      "when": "a task is made a subtask of one, moved under another, made its own parent, put under the task of the other space, a task is put under the subtask, a task with a subtask is put under another, and the subtask loses its parent",
+      "then": "the subtask shows under its parent and follows the change; itself and the other space are refused as invalid, a subtask of a subtask and a parent with subtasks as conflicts; the activity tells each change of parent"
+    },
+    {
+      "id": "S110",
+      "rule": "R47",
+      "covers": [
+        "createSpace"
+      ],
+      "expect": "refused",
+      "given": "a member of the workspace",
+      "when": "they create a space with a colleague as lead and an icon and colour, then spaces with an icon that does not exist and a lead who is nobody",
+      "then": "the space has its lead, icon and colour and plans in cycles and modules, and the lead is its admin; the unknown icon and lead are refused"
+    },
+    {
+      "id": "S111",
+      "rule": "R46",
+      "covers": [
+        "deleteSpace",
+        "setMember",
+        "relate",
+        "createModule",
+        "saveView",
+        "addComment"
+      ],
+      "expect": "refused",
+      "given": "a space with a member, a task and its subtask, a comment, a relation to a task of another space, a module, saved views and a draft",
+      "when": "the member deletes the space, then its admin does",
+      "then": "the member is refused; after the admin deletes it the space, its tasks, comment, relation, module, members and drafts are gone, and the task of the other space stays"
+    },
+    {
+      "id": "S112",
+      "rule": "R3",
+      "covers": [
+        "joinSpace",
+        "removeMember",
+        "archiveSpace"
+      ],
+      "expect": "refused",
+      "given": "an open space and a private space",
+      "when": "a colleague joins the open space twice and the private one, leaves the open one, and joins it again after it is archived",
+      "then": "they are a member once; the private space is refused; the archived space is refused as a conflict"
+    },
+    {
+      "id": "S113",
+      "rule": "R43",
+      "covers": [
+        "moveSpace",
+        "setMember"
+      ],
+      "expect": "refused",
+      "given": "three spaces of a person, one shared with a colleague",
+      "when": "the person moves one before another and one to the end, and the colleague moves a space they are not a member of",
+      "then": "the person's spaces follow their order and the colleague's order is untouched; moving a space one is not a member of is refused as a conflict"
+    },
+    {
+      "id": "S115",
+      "rule": "R43",
+      "covers": [
+        "favoriteSpace",
+        "arrangeFavorites",
+        "removeFavoriteFolder"
+      ],
+      "expect": "refused",
+      "given": "two favourite spaces of a person and a folder of their favourites",
+      "when": "a colleague reads or changes the folder or puts a favourite in it; the person orders their favourites, puts one in the folder, puts the folder inside itself, and takes the folder out",
+      "then": "the colleague finds nothing and is refused; the order and the folder hold; the folder inside itself is refused; taking it out takes out the favourite in it and keeps the other"
+    },
+    {
+      "id": "S120",
+      "rule": "R35",
+      "covers": [
+        "board",
+        "archiveTask"
+      ],
+      "expect": "allowed",
+      "given": "a task of each of two people in a space",
+      "when": "the board is grouped by who created them, by priority in lanes by who created them, and archived tasks are grouped by who created them",
+      "then": "each person has a group with their task, each lane holds the priority of their task, and the archive groups the archived task under who created it"
+    },
+    {
+      "id": "S121",
+      "rule": "R35",
+      "covers": [
+        "listTasks",
+        "createTask",
+        "updateTask",
+        "addComment"
+      ],
+      "expect": "allowed",
+      "given": "tasks that mention people in the description when created, in a later description, in a comment, and one that mentions nobody",
+      "when": "the list is filtered by one person mentioned and by two",
+      "then": "each filter finds the tasks that mention one of them, wherever the mention is, and not the quiet one"
+    },
+    {
+      "id": "S122",
+      "rule": "R34",
+      "covers": [
+        "taskActivity",
+        "submitRequest",
+        "triageRequest",
+        "relate",
+        "addLink"
+      ],
+      "expect": "allowed",
+      "given": "a request accepted from intake",
+      "when": "the admin relates it to another task and adds a link to it, and its activity is read",
+      "then": "the activity tells who accepted it, who related it and to which task, and who added which link"
+    },
+    {
+      "id": "S123",
+      "rule": "R30",
+      "covers": [
+        "updateSpace",
+        "createCycle",
+        "listCycles"
+      ],
+      "expect": "refused",
+      "given": "a space that plans in cycles",
+      "when": "its admin gives it a time zone, one that does not exist, and clears it; tasks of a cycle are assigned to two colleagues",
+      "then": "the time zone holds, the unknown one is refused, cleared it has none; the cycle lists the two colleagues who work on its tasks"
+    },
+    {
+      "id": "S124",
+      "rule": "R44",
+      "covers": [
+        "workspaceAnalytics",
+        "setEstimates"
+      ],
+      "expect": "allowed",
+      "given": "a space sized by points with two urgent tasks of 8 and 2 points and a low task without an estimate",
+      "when": "the analytics are read by priority counting tasks, summing points, and by space split by priority summing points",
+      "then": "counted there are two urgent and one low; summed there are 10 urgent points, none low, 10 in all, and 10 urgent points in the space"
+    },
+    {
+      "id": "S150",
+      "rule": "R44",
+      "covers": [
+        "analyticsOverview",
+        "addMembers",
+        "submitRequest",
+        "triageRequest",
+        "saveView"
+      ],
+      "expect": "allowed",
+      "given": "a space with an admin and a member, an open, a done and a cancelled task, two requests of which one is declined, a saved view, and another space",
+      "when": "the overview is read for the first space",
+      "then": "it counts one space, two people of whom one admin and one member, three tasks, both requests and one view; the space shows three tasks of which two closed, and the other space is listed too"
+    },
+    {
+      "id": "S151",
+      "rule": "R44",
+      "covers": [
+        "analyticsTrend",
+        "createCycle"
+      ],
+      "expect": "allowed",
+      "given": "a space with a cycle around today, a draft cycle, two tasks in the cycle of which one is done, and one outside",
+      "when": "the trend is read for the space, for the cycle and for the draft",
+      "then": "the space shows this month with three created and one resolved; the cycle shows each of its days with two created today and one resolved; the draft shows nothing"
+    },
+    {
+      "id": "S152",
+      "rule": "R44",
+      "covers": [
+        "workspaceAnalytics",
+        "createModule"
+      ],
+      "expect": "refused",
+      "given": "a space with a module and tasks with priorities, due dates and stages",
+      "when": "the analytics are read by stage split by priority, by due day, by module split by state, by the day created, over the module, and over a module that does not exist",
+      "then": "stages come with their colours and counts; due days and modules each have a group for tasks without one; the day created holds all three; over the module only its task counts; the unknown module is not found"
     }
   ],
   "answers": {},

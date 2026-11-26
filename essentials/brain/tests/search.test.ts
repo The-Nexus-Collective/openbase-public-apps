@@ -9,8 +9,9 @@ const employee = as('employee')
 const colleague = as('colleague')
 
 async function write(by: typeof employee, title: string, markdown: string, own = false): Promise<string> {
-  await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])])
-  await contribute({ title, content: fact(`${title}: ${markdown}`), private: own }, by)
+  const content = fact(`${title}: ${markdown}`)
+  await script([ingestAnswer(content, [{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])])
+  await contribute({ title, content, private: own }, by)
   await settle()
   const [page] = await by.collection('topics').list({ where: { title }, limit: 1 })
   if (!page) throw new Error(`no page ${title}`)

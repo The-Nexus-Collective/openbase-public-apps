@@ -186,6 +186,53 @@
       "given": "a PDF in a member's own files and one nobody shared with a colleague",
       "when": "the member renames theirs to 'Vertrag 2027' and the colleague tries to rename the other",
       "then": "the list shows 'Vertrag 2027.pdf' in the member's own files (no folder) with who created it, and the colleague's rename is refused as not found"
+    },
+    {
+      "id": "S10",
+      "rule": "R2",
+      "given": "an invoice in the standard font with the amount 900,00 € twice, right-aligned in its column",
+      "when": "the assistant in the open PDF changes both amounts to 1.200,00 €",
+      "then": "both read 1.200,00 € in the same font and still end where the column ends, saved once as a new version"
+    },
+    {
+      "id": "S11",
+      "given": "a PDF whose text is in an embedded font that holds only the letters it uses",
+      "when": "the assistant in the open PDF changes 900 to 600",
+      "then": "the new digits are drawn with the PDF's own font and colour, and the rest of the line stays where it was"
+    },
+    {
+      "id": "S12",
+      "given": "a PDF whose embedded font lacks some letters of the new text",
+      "when": "the assistant in the open PDF changes 900,00 to 750,00",
+      "then": "the missing letters are written in the closest standard font, in the same place, size and colour"
+    },
+    {
+      "id": "S13",
+      "given": "a PDF with a date, a total and a word whose letters are placed one by one",
+      "when": "the assistant in the open PDF deletes the date, and changes the total and the word in one go",
+      "then": "the date is gone and the total and the word read as the new text"
+    },
+    {
+      "id": "S14",
+      "rule": "R2",
+      "expect": "refused",
+      "given": "a PDF open in the editor",
+      "when": "the assistant changes text it found in an earlier version, changes text while the editor has unsaved work, or the person may only read the PDF",
+      "then": "the change on the earlier version and the change during unsaved work are refused and nothing is saved, and a person who may only read gets only reading, finding and previews"
+    },
+    {
+      "id": "S15",
+      "rule": "R2",
+      "given": "a PDF with two pages open in the editor",
+      "when": "the assistant adds a red heading on page 1, turns page 2 and puts the pages in a new order, then adds text to page 3",
+      "then": "each change is a new version with the heading, the turn and the new order, adding to a page the PDF lacks is refused, and in the open PDF these take the place of turning, removing and reordering pages and filling forms through the actions"
+    },
+    {
+      "id": "S16",
+      "expect": "refused",
+      "given": "a scanned page whose text lies invisibly under the image",
+      "when": "the assistant in the open PDF tries to change that text",
+      "then": "it is refused as a scanned page and the page stays as it was"
     }
   ],
   "confirmed": true

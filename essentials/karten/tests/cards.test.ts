@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, briefAnswer, client, createCard, describeCard, illustrated, messageAnswer, people, script, settle, upload } from './helpers'
+import { as, client, createCard, describeCard, illustrated, messageAnswer, people, script, settle, upload } from './helpers'
 
 const AREA = { left: 0.2, top: 0.3, right: 0.5, bottom: 0.6 }
 
@@ -103,8 +103,9 @@ describe('making a card', () => {
   })
 
   it('[S9] drafts the message for the back without saving it', async () => {
-    const card = await createCard({ description: 'A sailing boat at sunset', language: 'en' })
-    await script([messageAnswer('  Dear Tom, fair winds for your new year!  ')])
+    const description = `A sailing boat at sunset, ${crypto.randomUUID()}`
+    const card = await createCard({ description, language: 'en' })
+    await script([messageAnswer('  Dear Tom, fair winds for your new year!  ', description)])
     const { message } = await client.action<{ message: string }>('suggestMessage', { card: card.id, wish: 'short and cheerful' })
     expect(message).toBe('Dear Tom, fair winds for your new year!')
     expect((await client.collection('cards').get(card.id))!.backMessage ?? null).toBeNull()
@@ -126,7 +127,6 @@ describe('making a card', () => {
   })
 
   it('[S17] keeps cards, versions and the address book private to the person who made them', async () => {
-    await script([briefAnswer('A lighthouse')])
     const card = await illustrated()
     const person = await client.collection('recipients').insert({ name: 'Grandpa Joe', address: 'Hauptstraße 1, Berlin' })
     const colleague = as('colleague')

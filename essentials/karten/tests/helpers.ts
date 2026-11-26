@@ -1,7 +1,6 @@
 import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
 import type { FileRef, ScriptedAiAnswer } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { BRIEF_SYSTEM, MESSAGE_SYSTEM } from '../server/prompts'
 
 export const client = createTestClient(app)
 export const visitor = createTestClient(app, { as: 'visitor' })
@@ -11,11 +10,11 @@ export const BASE = 'https://karten.test'
 
 export type Client = ReturnType<typeof as>
 
-export const briefAnswer = (concept: string): ScriptedAiAnswer => ({ match: BRIEF_SYSTEM.slice(0, 60), json: { concept, composition: 'centred', personalDetails: [], mustAvoid: [] } })
-export const messageAnswer = (text: string): ScriptedAiAnswer => ({ match: MESSAGE_SYSTEM.slice(0, 60), text })
+export const briefAnswer = (concept: string, story: string): ScriptedAiAnswer => ({ match: `"story":${JSON.stringify(story)}`, json: { concept, composition: 'centred', personalDetails: [], mustAvoid: [] } })
+export const messageAnswer = (text: string, cardIdea: string): ScriptedAiAnswer => ({ match: `"cardIdea":${JSON.stringify(cardIdea)}`, text })
 
 export async function script(answers: ScriptedAiAnswer[]): Promise<void> {
-  await client.ai.script(answers, { reset: true })
+  await client.ai.script(answers)
 }
 
 export async function settle(): Promise<void> {
@@ -65,8 +64,9 @@ export function describeCard(card: string, by: Client = client): Promise<CardSta
 
 /** An illustrated card with an idea and a finished first version. */
 export async function illustrated(by: Client = client): Promise<CardState> {
-  await script([briefAnswer('A fox reading under a lamp')])
-  const card = await createCard({ description: 'A fox reading a book under a lamp, cosy autumn evening' }, by)
+  const description = `A fox reading a book under a lamp, cosy autumn evening, ${crypto.randomUUID()}`
+  await script([briefAnswer('A fox reading under a lamp', description)])
+  const card = await createCard({ description }, by)
   await by.action('generateArtwork', { card: card.id })
   await settle()
   return describeCard(card.id, by)

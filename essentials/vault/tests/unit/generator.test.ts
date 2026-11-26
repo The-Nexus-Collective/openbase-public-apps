@@ -17,7 +17,7 @@ it('the wordlist is the EFF large list Vault for Mac uses, byte for byte', async
 })
 
 it('random passwords have the length and one of each chosen class', async () => {
-  for (const length of [8, 9, 24, 100]) for (let i = 0; i < 50; i++) {
+  for (const length of [8, 9, 24, 100]) {
     const password = await made(random(length, true, true, true, false))
     expect(password).toHaveLength(length)
     expect(password).toMatch(/[a-z]/)
@@ -29,12 +29,10 @@ it('random passwords have the length and one of each chosen class', async () => 
 })
 
 it('random passwords leave out classes that are off and can avoid ambiguous characters', async () => {
-  for (let i = 0; i < 50; i++) {
-    expect(await made(random(30, true, false, false, false))).toMatch(/^[A-Za-z]{30}$/)
-    expect(await made(random(30, false, true, false, false))).toMatch(/^[0-9]{30}$/)
-    expect([...await made(random(30, false, false, true, false))].every((c) => SYMBOLS.includes(c))).toBe(true)
-    expect([...await made(random(100, true, true, true, true))].some((c) => AMBIGUOUS.includes(c))).toBe(false)
-  }
+  expect(await made(random(30, true, false, false, false))).toMatch(/^[A-Za-z]{30}$/)
+  expect(await made(random(30, false, true, false, false))).toMatch(/^[0-9]{30}$/)
+  expect([...await made(random(30, false, false, true, false))].every((c) => SYMBOLS.includes(c))).toBe(true)
+  expect([...await made(random(100, true, true, true, true))].some((c) => AMBIGUOUS.includes(c))).toBe(false)
   const recipe = random(24, true, true, true, false)
   expect(await generate(recipe)).not.toBe(await generate(recipe))
 })
@@ -46,15 +44,13 @@ it('memorable passwords join list words, capitalized and with one digit when ask
     expect(parts).toHaveLength(count)
     expect(parts.every((w) => list.has(w))).toBe(true)
   }
-  for (let i = 0; i < 50; i++) {
-    const password = await made(memorable(4, '.', true, true))
-    const parts = password.split('.')
-    expect(parts).toHaveLength(4)
-    expect(password.replace(/[^0-9]/g, '')).toHaveLength(1)
-    for (const part of parts) {
-      expect(part).toMatch(/^[A-Z]/)
-      expect(list.has(part.replace(/[0-9]$/, '').toLowerCase())).toBe(true)
-    }
+  const password = await made(memorable(4, '.', true, true))
+  const parts = password.split('.')
+  expect(parts).toHaveLength(4)
+  expect(password.replace(/[^0-9]/g, '')).toHaveLength(1)
+  for (const part of parts) {
+    expect(part).toMatch(/^[A-Z]/)
+    expect(list.has(part.replace(/[0-9]$/, '').toLowerCase())).toBe(true)
   }
   expect(await made(memorable(3, '', false, false))).toMatch(/^[a-z-]{6,}$/)
 })

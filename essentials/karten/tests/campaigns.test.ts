@@ -44,28 +44,52 @@ describe('campaigns', () => {
     const file = await client.files.upload(new Blob([csv], { type: 'text/csv' }), { collection: 'imports', field: 'file', name: 'kontakte.csv' })
     const result = await client.action<Import>('importContacts', { file, group: `Alle ${group}` })
     expect(result).toEqual({ created: 2, skipped: 1, invalidRows: [4] })
-    expect(await client.action<Import>('importContacts', { csv: `email\n${a}` })).toMatchObject({ created: 0, skipped: 1 })
-    await expect(client.action('importContacts', { csv: 'name\nAnna' })).rejects.toMatchObject({ code: 'no_email_column' })
-    await expect(client.action('importContacts', { csv: 'email\n' })).rejects.toMatchObject({ code: 'empty' })
     const [imported] = await client.collection('imports').list({ orderBy: { field: 'createdAt', direction: 'desc' }, limit: 1 })
     expect(imported).toMatchObject({ created: 2, skipped: 1, invalid: 1 })
 
     const [anna] = await client.collection('contacts').list({ where: { emailAddress: a } })
     expect(anna).toMatchObject({ firstName: 'Anna', lastName: 'Weber', company: 'Weber GmbH', language: 'de', values: { KUNDE_SEIT: '2019' } })
-    const groups = await client.collection('groups').list({ limit: 500 })
-    const kunden = groups.find((g) => g.name === group)!
-    const vip = groups.find((g) => g.name === `VIP ${group}`)!
     expect(await client.collection('memberships').list({ where: { contact: anna!.id } })).toHaveLength(3)
+  })
 
-    const [ben] = await client.collection('contacts').list({ where: { emailAddress: b } })
-    expect(await client.action('setGroupMembers', { group: vip.id, add: [ben!.id], remove: [anna!.id] })).toEqual({ added: 1, removed: 1 })
-    expect((await client.collection('memberships').list({ where: { group: vip.id } })).map((m) => m.contact)).toEqual([ben!.id])
-    await client.action('deleteGroup', { group: vip.id })
-    expect(await client.collection('groups').get(vip.id)).toBeNull()
-    expect(await client.collection('contacts').get(ben!.id)).toBeTruthy()
+  it('[S23] skips an address that is already a contact', async () => {
+    const a = email('known')
+    await client.collection('contacts').insert({ emailAddress: a, firstName: 'Kai' })
+    expect(await client.action<Import>('importContacts', { csv: `email\n${a}` })).toMatchObject({ created: 0, skipped: 1 })
+  })
 
-    expect(await client.action('deleteContacts', { contacts: [anna!.id] })).toEqual({ deleted: 1 })
-    expect(await client.collection('memberships').list({ where: { group: kunden.id } })).toHaveLength(0)
+  it('[S23] refuses a file without an email column', async () => {
+    await expect(client.action('importContacts', { csv: 'name\nAnna' })).rejects.toMatchObject({ code: 'no_email_column' })
+  })
+
+  it('[S23] refuses an empty file', async () => {
+    await expect(client.action('importContacts', { csv: 'email\n' })).rejects.toMatchObject({ code: 'empty' })
+  })
+
+  it('[S23] moves contacts in and out of a group', async () => {
+    const group = await client.collection('groups').insert({ name: `VIP ${Date.now()}` })
+    const anna = await client.collection('contacts').insert({ emailAddress: email('anna'), firstName: 'Anna' })
+    const ben = await client.collection('contacts').insert({ emailAddress: email('ben'), firstName: 'Ben' })
+    await client.action('setGroupMembers', { group: group.id, add: [anna.id], remove: [] })
+    expect(await client.action('setGroupMembers', { group: group.id, add: [ben.id], remove: [anna.id] })).toEqual({ added: 1, removed: 1 })
+    expect((await client.collection('memberships').list({ where: { group: group.id } })).map((m) => m.contact)).toEqual([ben.id])
+  })
+
+  it('[S23] deletes a group and keeps its contacts', async () => {
+    const group = await client.collection('groups').insert({ name: `VIP ${Date.now()}` })
+    const ben = await client.collection('contacts').insert({ emailAddress: email('ben'), firstName: 'Ben' })
+    await client.action('setGroupMembers', { group: group.id, add: [ben.id], remove: [] })
+    await client.action('deleteGroup', { group: group.id })
+    expect(await client.collection('groups').get(group.id)).toBeNull()
+    expect(await client.collection('contacts').get(ben.id)).toBeTruthy()
+  })
+
+  it('[S23] deletes contacts with their group memberships', async () => {
+    const group = await client.collection('groups').insert({ name: `Kunden ${Date.now()}` })
+    const anna = await client.collection('contacts').insert({ emailAddress: email('anna'), firstName: 'Anna' })
+    await client.action('setGroupMembers', { group: group.id, add: [anna.id], remove: [] })
+    expect(await client.action('deleteContacts', { contacts: [anna.id] })).toEqual({ deleted: 1 })
+    expect(await client.collection('memberships').list({ where: { group: group.id } })).toHaveLength(0)
   })
 
   it('[S24] sets the audience from contacts and groups once each, with their values as they are now', async () => {

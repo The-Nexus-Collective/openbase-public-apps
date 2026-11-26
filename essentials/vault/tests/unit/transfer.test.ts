@@ -1,18 +1,14 @@
-import { afterAll, beforeAll, expect, it } from 'vitest'
-import { Identity, VaultKey, type Ciphertext } from '../../src/crypto/vault'
+import { afterAll, expect, it } from 'vitest'
+import { VaultKey, type Ciphertext, type Identity } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
 import { EMPTY, readContents, type Contents } from '../../src/item'
 import { blocked, duplicated, transfer, transferMenu, type NewItem, type TargetPage, type TransferDeps } from '../../src/transfer'
 import { textFor } from '../../src/i18n'
+import { testIdentity } from '../identity'
 
 const t = textFor('en')
-const password = new TextEncoder().encode('transfer test master password')
-let alice: Identity, bob: Identity, session: VaultSession
-beforeAll(async () => {
-  alice = (await Identity.create('alice', password)).identity
-  bob = (await Identity.create('bob', password)).identity
-  session = new VaultSession(alice)
-}, 60_000)
+const alice = testIdentity('alice'), bob = testIdentity('bob')
+const session = new VaultSession(alice)
 afterAll(() => { session.lock(); bob.lock() })
 
 const vault = (id: string, change: Partial<TargetPage['vault']> = {}) => ({ id, owner: 'alice', editors: [] as string[], rotationRequired: false, ...change })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { suggestedValue } from '../shared/blocks/suggestions'
 import type { Inline } from '../shared/blocks/types'
@@ -13,6 +13,7 @@ const para = (id: string, value: string) => ({ id, type: 'paragraph', props: {},
 const bytesOf = (blocks: unknown[]) => new TextEncoder().encode(JSON.stringify({ v: 1, provenance: {}, blocks }))
 
 beforeAll(async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -78,21 +79,17 @@ async function show(document: unknown, props: Record<string, unknown>) {
         document,
       } as never),
     )
-  render({})
-  await vi.waitFor(() => expect(el.textContent).not.toBe(''), { timeout: 30_000, interval: 5 })
+  await act(async () => render({}))
+  expect(el.textContent).not.toBe('')
   return { el, emitted, render }
 }
 
 const viewOf = (el: HTMLElement) => (el.querySelector('.ProseMirror') as unknown as { editor: { view: EditorView } }).editor.view
 
-const settled = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((done) => setTimeout(done, 0))
-}
-
-const waitFor = (check: () => void) => vi.waitFor(check, { timeout: 5_000, interval: 5 })
-
 afterEach(() => {
-  for (const r of roots.splice(0)) r.unmount()
+  act(() => {
+    for (const r of roots.splice(0)) r.unmount()
+  })
   window.document.body.innerHTML = ''
 })
 
@@ -108,16 +105,16 @@ describe('suggesting in the canvas', () => {
     const { doc } = fakeDocument(bytesOf([para('b1', 'Bring two chairs')]), false)
     const pending = [{ id: 's1', block: 'b1', by: ANN, base, content: suggested(ANN), mine: true }]
     const shown = await show(doc, { me: ANN, mayComment: true, pending, suggest: { on: true, at: 1 } })
-    await waitFor(() => expect(shown.el.querySelector('ins.suggest-add')?.textContent).toBe(' red'))
+    expect(shown.el.querySelector('ins.suggest-add')?.textContent).toBe(' red')
     expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('true')
     expect(shown.el.querySelector('.suggest-banner')?.textContent).toContain('Suggesting edits')
     const view = viewOf(shown.el)
     const end = view.state.doc.content.size - 3
-    view.dispatch(view.state.tr.insertText(' soon', end, end))
+    act(() => view.dispatch(view.state.tr.insertText(' soon', end, end)))
     expect(shown.el.querySelectorAll('ins.suggest-add')).toHaveLength(2)
-    shown.render({ suggest: { on: false, at: 2 } })
-    await waitFor(() => expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('false'))
-    await waitFor(() => expect(shown.emitted.filter((m) => m.type === 'suggested').at(-1)).toEqual({ type: 'suggested', blocks: [{ id: 'b1', content: [...suggested(ANN), { type: 'text', text: ' soon', styles: { suggestAdd: suggestedValue({ by: ANN }) } }] }] }))
+    await act(async () => shown.render({ suggest: { on: false, at: 2 } }))
+    expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('false')
+    expect(shown.emitted.filter((m) => m.type === 'suggested').at(-1)).toEqual({ type: 'suggested', blocks: [{ id: 'b1', content: [...suggested(ANN), { type: 'text', text: ' soon', styles: { suggestAdd: suggestedValue({ by: ANN }) } }] }] })
   })
 
   it('takes waiting suggestions into the page of someone who may edit, and lists what does not fit any more', async () => {
@@ -127,30 +124,29 @@ describe('suggesting in the canvas', () => {
       { id: 's2', block: 'b2', by: BEN, base: [{ type: 'text', text: 'Lights at five', styles: {} }], content: [{ type: 'text', text: 'Lights at five', styles: { suggestDel: suggestedValue({ by: BEN }) } }] },
     ]
     const shown = await show(doc, { me: ANN, pending })
-    await waitFor(() => expect(shown.emitted).toContainEqual({ type: 'merged', ids: ['s1'] }))
+    expect(shown.emitted).toContainEqual({ type: 'merged', ids: ['s1'] })
     expect(shown.el.querySelector('ins.suggest-add')?.textContent).toBe(' red')
     const count = shown.el.querySelector<HTMLButtonElement>('.suggest-count')!
     expect(count.textContent).toBe('2 suggestions')
-    count.click()
-    await waitFor(() => expect(shown.el.querySelector('.suggest-list')?.textContent).toContain('The text changed since'))
+    act(() => count.click())
+    expect(shown.el.querySelector('.suggest-list')?.textContent).toContain('The text changed since')
     const accept = shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Accept all"], .suggest-list-all button')!
-    accept.click()
-    await waitFor(() => expect(shown.el.querySelector('ins.suggest-add')).toBeNull())
+    act(() => accept.click())
+    expect(shown.el.querySelector('ins.suggest-add')).toBeNull()
     expect(shown.el.textContent).toContain('Bring two red chairs')
     const dismiss = [...shown.el.querySelectorAll<HTMLButtonElement>('.suggest-list button')].find((b) => b.textContent === 'Dismiss')!
-    dismiss.click()
+    act(() => dismiss.click())
     expect(shown.emitted).toContainEqual({ type: 'merged', ids: ['s2'] })
   })
 
   it('turns suggesting on and off with Cmd+Shift+Option+X', async () => {
     const { doc } = fakeDocument(bytesOf([para('b1', 'Doors at nine')]), true)
     const shown = await show(doc, { me: ANN })
-    await settled()
-    window.document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX', key: '˛', metaKey: true, shiftKey: true, altKey: true, bubbles: true }))
-    await waitFor(() => expect(shown.el.querySelector('.suggest-banner')).not.toBeNull())
+    act(() => window.document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX', key: '˛', metaKey: true, shiftKey: true, altKey: true, bubbles: true })))
+    expect(shown.el.querySelector('.suggest-banner')).not.toBeNull()
     expect(shown.emitted).toContainEqual({ type: 'suggesting', on: true })
-    shown.el.querySelector<HTMLButtonElement>('.suggest-banner button')!.click()
-    await waitFor(() => expect(shown.el.querySelector('.suggest-banner')).toBeNull())
+    act(() => shown.el.querySelector<HTMLButtonElement>('.suggest-banner button')!.click())
+    expect(shown.el.querySelector('.suggest-banner')).toBeNull()
     expect(shown.emitted).toContainEqual({ type: 'suggesting', on: false })
   })
 })
@@ -164,14 +160,14 @@ describe('talking about a suggestion', () => {
     ]
     const { doc } = fakeDocument(bytesOf([{ ...para('b1', ''), content }]), false)
     const shown = await show(doc, { me: ANN, mayComment: true })
-    await waitFor(() => expect(shown.el.querySelector('.suggest-count')).not.toBeNull())
-    shown.el.querySelector<HTMLButtonElement>('.suggest-count')!.click()
-    await waitFor(() => expect(shown.el.querySelector('.suggest-list [aria-label="Comment"]')).not.toBeNull())
-    shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Comment"]')!.click()
+    expect(shown.el.querySelector('.suggest-count')).not.toBeNull()
+    act(() => shown.el.querySelector<HTMLButtonElement>('.suggest-count')!.click())
+    expect(shown.el.querySelector('.suggest-list [aria-label="Comment"]')).not.toBeNull()
+    act(() => shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Comment"]')!.click())
     expect(shown.emitted.at(-1)).toMatchObject({ type: 'comment', block: 'b1', quote: 'red', at: 10 })
-    shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Add reaction"]')!.click()
-    await waitFor(() => expect(shown.el.querySelector('.suggest-reactions')).not.toBeNull())
-    ;[...shown.el.querySelectorAll<HTMLButtonElement>('.suggest-reactions button')].find((b) => b.textContent === '🎉')!.click()
+    act(() => shown.el.querySelector<HTMLButtonElement>('.suggest-list [aria-label="Add reaction"]')!.click())
+    expect(shown.el.querySelector('.suggest-reactions')).not.toBeNull()
+    act(() => [...shown.el.querySelectorAll<HTMLButtonElement>('.suggest-reactions button')].find((b) => b.textContent === '🎉')!.click())
     expect(shown.emitted.at(-1)).toMatchObject({ type: 'reactWords', emoji: '🎉', block: 'b1', quote: 'red' })
   })
 })
@@ -180,14 +176,13 @@ describe('page keys and presenting', () => {
   it('presents the page full screen and read only with Mod+Alt+P, leaves with Esc, and asks for quick find with Mod+K', async () => {
     const { doc } = fakeDocument(bytesOf([para('b1', 'Doors at nine')]), true)
     const shown = await show(doc, { me: ANN })
-    await settled()
-    const press = (init: KeyboardEventInit) => window.document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+    const press = (init: KeyboardEventInit) => act(() => window.document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
     press({ code: 'KeyP', key: 'π', metaKey: true, altKey: true })
-    await waitFor(() => expect(shown.el.querySelector('.page.presenting')).not.toBeNull())
+    expect(shown.el.querySelector('.page.presenting')).not.toBeNull()
     expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('false')
     expect(shown.el.querySelector('.present-leave')?.textContent).toBe('Leave presentation (Esc)')
     press({ key: 'Escape' })
-    await waitFor(() => expect(shown.el.querySelector('.page.presenting')).toBeNull())
+    expect(shown.el.querySelector('.page.presenting')).toBeNull()
     expect(shown.el.querySelector('.bn-editor')?.getAttribute('contenteditable')).toBe('true')
     press({ key: 'k', code: 'KeyK', metaKey: true })
     expect(shown.emitted).toContainEqual({ type: 'find' })
@@ -208,16 +203,16 @@ describe('tabs in the canvas', () => {
   it('shows one tab at a time and moves between tabs with the arrow keys', async () => {
     const { doc } = fakeDocument(bytesOf([tabs]), true)
     const shown = await show(doc, { me: ANN })
-    await waitFor(() => expect(shown.el.querySelectorAll('[role="tab"]')).toHaveLength(2))
+    expect(shown.el.querySelectorAll('[role="tab"]')).toHaveLength(2)
     const panel = (id: string) => shown.el.querySelector<HTMLElement>(`.tab-panel[data-tab="${id}"]`)!
     expect([panel('t1').hidden, panel('t2').hidden]).toEqual([false, true])
     const [venue, music] = [...shown.el.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(venue!.getAttribute('aria-selected')).toBe('true')
-    music!.click()
-    await waitFor(() => expect(panel('t1').hidden).toBe(true))
+    act(() => music!.click())
+    expect(panel('t1').hidden).toBe(true)
     expect(panel('t2').hidden).toBe(false)
-    music!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
-    await waitFor(() => expect(panel('t1').hidden).toBe(false))
+    act(() => music!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
+    expect(panel('t1').hidden).toBe(false)
     expect(shown.el.querySelector('.tabs-add')).not.toBeNull()
 
     const view = viewOf(shown.el)
@@ -226,15 +221,15 @@ describe('tabs in the canvas', () => {
       if (node.isTextblock && node.textContent === 'Book the band') inside = pos + 1
       return !inside
     })
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inside)))
-    await waitFor(() => expect(panel('t2').hidden).toBe(false))
+    act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, inside))))
+    expect(panel('t2').hidden).toBe(false)
     expect(panel('t1').hidden).toBe(true)
   })
 
   it('shows tabs without editing controls to someone who may only read', async () => {
     const { doc } = fakeDocument(bytesOf([tabs]), false)
     const shown = await show(doc, {})
-    await waitFor(() => expect(shown.el.querySelectorAll('[role="tab"]')).toHaveLength(2))
+    expect(shown.el.querySelectorAll('[role="tab"]')).toHaveLength(2)
     expect(shown.el.querySelector('.tabs-add')).toBeNull()
     expect(shown.el.textContent).toContain('Rent the hall')
   })

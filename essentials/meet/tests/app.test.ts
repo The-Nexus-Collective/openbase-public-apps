@@ -14,21 +14,29 @@ async function failure(call: Promise<unknown>): Promise<Failure> {
   throw new Error('expected the call to be refused')
 }
 
-/** The app lets people in from a timer trigger; outside live it runs on `settle`. */
-async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 5): Promise<T> {
-  let v = await fn()
-  for (let i = 0; i < tries && !done(v); i++) {
-    await admin().triggers.settle()
-    v = await fn()
-  }
-  return v
-}
-
 const admin = () => createTestClient(app, { as: 'admin' })
+
+async function letEnter(target: string, person: string) {
+  await admin().triggers.fire('enter', `enter:${target}:${person}`)
+  await admin().triggers.settle()
+}
 const colleague = () => createTestClient(app, { as: 'colleague' })
 
 async function newRoom(title = 'Weekly') {
   return admin().action<{ id: string; code: string }>('create', { title })
+}
+
+async function askToJoinInvited(title: string) {
+  const r = await newRoom(title)
+  const a = admin()
+  await a.action('update', { id: r.id, access: 'invited' })
+  const c = colleague()
+  await c.action('enter', { code: r.code, ask: true })
+  await letEnter(r.code, TEST_PEOPLE.colleague.id)
+  expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'waiting' })
+  const request = (await a.action<RoomDetail>('room', { id: r.id })).requests[0]!
+  expect(request).toMatchObject({ status: 'pending', person: { id: TEST_PEOPLE.colleague.id } })
+  return { r, request }
 }
 
 describe('meet', () => {
@@ -54,8 +62,8 @@ describe('meet', () => {
     expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
     const first = await c.action<Enter>('enter', { code: r.code, ask: true })
     expect(['asking', 'ready']).toContain(first.state)
-    const next = await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'ready')
-    expect(next).toEqual({ state: 'ready', id: r.id })
+    await letEnter(r.code, TEST_PEOPLE.colleague.id)
+    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'ready', id: r.id })
     const seen = await c.action<RoomDetail>('room', { id: r.id })
     expect(seen).toMatchObject({ role: 'member', canEdit: false })
   })
@@ -69,21 +77,22 @@ describe('meet', () => {
     expect(await c.collection('rooms').list({ where: { code: r.code } })).toEqual([])
   })
 
-  it('[S4] the host declines and then admits a colleague who asks to join', async () => {
-    const r = await newRoom('Nur Eingeladene')
+  it('[S4] a colleague the host declines is told so', async () => {
+    const { r, request } = await askToJoinInvited('Nur Eingeladene')
+    await admin().action('answer', { request: request.id, admit: false })
+    expect(await colleague().action<Enter>('enter', { code: r.code })).toEqual({ state: 'declined' })
+  })
+
+  it('[S4] a declined colleague who asks again waits and is admitted', async () => {
+    const { r, request } = await askToJoinInvited('Nur Eingeladene')
     const a = admin()
-    await a.action('update', { id: r.id, access: 'invited' })
     const c = colleague()
-    await c.action('enter', { code: r.code, ask: true })
-    await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
-    const asked = await until(() => a.action<RoomDetail>('room', { id: r.id }), (d) => d.requests.length > 0)
-    const request = asked.requests[0]!
-    expect(request).toMatchObject({ status: 'pending', person: { id: TEST_PEOPLE.colleague.id } })
     await a.action('answer', { request: request.id, admit: false })
-    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'declined' })
     await c.action('enter', { code: r.code, ask: true })
-    await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
-    const again = await until(() => a.action<RoomDetail>('room', { id: r.id }), (d) => d.requests[0]?.status === 'pending')
+    await letEnter(r.code, TEST_PEOPLE.colleague.id)
+    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'waiting' })
+    const again = await a.action<RoomDetail>('room', { id: r.id })
+    expect(again.requests[0]).toMatchObject({ status: 'pending' })
     await a.action('answer', { request: again.requests[0]!.id, admit: true })
     expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'ready', id: r.id })
     expect((await a.action<RoomDetail>('room', { id: r.id })).members.map((m) => m.id)).toContain(TEST_PEOPLE.colleague.id)
@@ -212,8 +221,8 @@ describe('meet', () => {
     await admin().action('update', { id: r.id, access: 'invited' })
     const c = createTestClient(app, { as: 'employee' })
     await c.action('enter', { code: r.code, ask: true })
-    const state = await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
-    expect(state).toEqual({ state: 'waiting' })
+    await letEnter(r.code, TEST_PEOPLE.employee.id)
+    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'waiting' })
     expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
     expect((await failure(c.action('enter', { code: 'nonsense' }))).status).toBe(400)
   })
@@ -258,22 +267,29 @@ describe('meet', () => {
     }
   })
 
-  it('[S19] a program joining a meeting another app keeps is let in like with its link, and the host decides a closed one', async () => {
+  it('[S19] a program joining an open meeting another app keeps is let in like with its link', async () => {
     const made = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Kanal #design' })
     expect(await admin().action<Joined>('joinMeeting', { meeting: made.id })).toEqual({ id: made.id, state: 'ready', collection: 'rooms', record: made.id })
     const c = colleague()
     const first = await c.action<Joined>('joinMeeting', { meeting: made.id, ask: true })
     expect(['asking', 'ready']).toContain(first.state)
-    expect(await until(() => c.action<Joined>('joinMeeting', { meeting: made.id }), (v) => v.state === 'ready')).toEqual({ id: made.id, state: 'ready', collection: 'rooms', record: made.id })
+    await letEnter(made.id, TEST_PEOPLE.colleague.id)
+    expect(await c.action<Joined>('joinMeeting', { meeting: made.id })).toEqual({ id: made.id, state: 'ready', collection: 'rooms', record: made.id })
+  })
 
+  it('[S19] a program joining a closed meeting another app keeps waits for the host, who decides', async () => {
     const closed = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Vorstand' })
     await admin().action('update', { id: closed.id, access: 'invited' })
-    const d = createTestClient(app, { as: 'colleague' })
+    const d = colleague()
     await d.action('joinMeeting', { meeting: closed.id, ask: true })
-    expect((await until(() => d.action<Joined>('joinMeeting', { meeting: closed.id }), (v) => v.state === 'waiting')).state).toBe('waiting')
-    const asked = await until(() => admin().action<RoomDetail>('room', { id: closed.id }), (r) => r.requests.length > 0)
+    await letEnter(closed.id, TEST_PEOPLE.colleague.id)
+    expect((await d.action<Joined>('joinMeeting', { meeting: closed.id })).state).toBe('waiting')
+    const asked = await admin().action<RoomDetail>('room', { id: closed.id })
     await admin().action('answer', { request: asked.requests[0]!.id, admit: false })
     expect(await d.action<Joined>('joinMeeting', { meeting: closed.id })).toEqual({ id: closed.id, state: 'declined' })
-    expect((await d.action<Joined>('joinMeeting', { meeting: crypto.randomUUID() })).state).toBe('asking')
+  })
+
+  it('a program joining a meeting nobody keeps yet is asked to wait', async () => {
+    expect((await colleague().action<Joined>('joinMeeting', { meeting: crypto.randomUUID() })).state).toBe('asking')
   })
 })

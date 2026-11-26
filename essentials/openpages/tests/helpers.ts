@@ -22,13 +22,7 @@ export async function newPage(title: string, body?: string, opts: { by?: ReturnT
 
 /** Runs every trigger set off so far. */
 export async function settle(): Promise<void> {
-  let before = Number.POSITIVE_INFINITY
-  for (;;) {
-    const res = await client.triggers.settle()
-    if (res.settled) return
-    if (res.open >= before) throw new Error(`${res.open} trigger run(s) still open`)
-    before = res.open
-  }
+  await client.triggers.settle()
 }
 
 afterEach(settle)

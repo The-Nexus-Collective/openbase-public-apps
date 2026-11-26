@@ -31,18 +31,21 @@ describe('full pages', () => {
   it('[S38] continues a full page on a linked page instead of growing it past one record', async () => {
     const entries = section('', 3_990).replace(/^## \n\n/, '')
     const stops = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ action: 'insert' as const, targetPageSlug: 'ferry-timetable', sectionHeading: `Stop ${from + i}`, markdown: entries }))
-    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: entries }])])
-    await contribute({ title: 'Ferry Timetable', content: fact('Ferries to the island leave hourly.') })
+    const hourly = fact('Ferries to the island leave hourly.')
+    await script([ingestAnswer(hourly, [{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: entries }])])
+    await contribute({ title: 'Ferry Timetable', content: hourly })
     await settle()
     for (const [from, count] of [[2, 4], [6, 4], [10, 3]] as const) {
-      await script([ingestAnswer(stops(from, count))])
-      await contribute({ title: 'Ferry Timetable', content: fact(`Ferries stop at stops ${from} to ${from + count - 1}.`) })
+      const content = fact(`Ferries stop at stops ${from} to ${from + count - 1}.`)
+      await script([ingestAnswer(content, stops(from, count))])
+      await contribute({ title: 'Ferry Timetable', content })
       await settle()
     }
     expect((await pageBySlug('ferry-timetable')).body?.length).toBeGreaterThan(48_000)
 
-    await script([ingestAnswer([{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
-    const c = await contribute({ title: 'Ferry Timetable', content: fact('Night ferries to the island leave at midnight.') })
+    const night = fact('Night ferries to the island leave at midnight.')
+    await script([ingestAnswer(night, [{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
+    const c = await contribute({ title: 'Ferry Timetable', content: night })
     await settle()
 
     const full = await pageBySlug('ferry-timetable')

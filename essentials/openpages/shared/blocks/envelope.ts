@@ -149,10 +149,10 @@ function written(blocks: Block[], depth: number): number {
   return size
 }
 
-export function parseEnvelope(text: string): Envelope | null {
+export function parseEnvelope(text: string, maxMarkdown = MAX_MARKDOWN): Envelope | null {
   try {
     const envelope = read(text)
-    if (!envelope || written(envelope.blocks, 0) > MAX_MARKDOWN) return null
+    if (!envelope || written(envelope.blocks, 0) > maxMarkdown) return null
     toMarkdown(envelope.blocks, envelope.provenance)
     return envelope
   } catch {

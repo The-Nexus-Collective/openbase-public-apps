@@ -102,7 +102,7 @@ describe('mail', () => {
     const first = await failure(admin.action('send', input, { key: 's8-once' }))
     const second = await failure(admin.action('send', input, { key: 's8-once' }))
     refused(first)
-    expect(second.status).toBe(first.status)
+    expect(second).toMatchObject({ status: first.status, code: first.code })
   })
 
   it('[S9] bookings of mail that is not the person’s are refused', async () => {

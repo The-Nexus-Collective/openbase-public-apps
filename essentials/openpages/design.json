@@ -2162,6 +2162,82 @@
     "setMyView": {
       "effect": "write",
       "description": "Keeps the person's own filters, sorts and groups of a view, seen only by them."
+    },
+    "saveAutomation": {
+      "effect": "write",
+      "description": "Saves an automation of a database: when it runs, which rows it keeps and what it does. Only someone who may change the database."
+    },
+    "deleteAutomation": {
+      "effect": "write",
+      "description": "Deletes an automation of a database. Only someone who may change the database."
+    },
+    "automations": {
+      "effect": "read",
+      "description": "The automations of a database: when each runs, what it does, whether it is on, when it last ran and whether that failed."
+    },
+    "pressButton": {
+      "effect": "write",
+      "description": "Presses a button on a row as the person: sets its values, runs its steps and the automation it is tied to."
+    },
+    "previewLink": {
+      "effect": "write",
+      "description": "Loads the title, description, site, icon and picture of a web address on a page, and keeps the icon and picture with the page."
+    },
+    "reactToComment": {
+      "effect": "write",
+      "description": "Puts the person's emoji reaction on a comment, or takes it off when they already gave it."
+    },
+    "deletedPages": {
+      "effect": "read",
+      "description": "The trash: the deleted pages the person may read, with who deleted them and where they sat, found by title, person and space."
+    },
+    "setTrashDays": {
+      "effect": "write",
+      "description": "Sets how many days deleted pages stay in the trash. Workspace admins only."
+    },
+    "setForm": {
+      "effect": "write",
+      "description": "Changes the form of a form view: its title, description, questions, who may answer and whether it takes answers. Only someone who may change the database."
+    },
+    "form": {
+      "effect": "read",
+      "description": "A form as the person answering it sees it."
+    },
+    "submitForm": {
+      "effect": "write",
+      "description": "Answers a form; the answer becomes a row of its database."
+    },
+    "site": {
+      "effect": "read",
+      "description": "The published site as a whole: its banner, its home page and, for admins, the domain it is served under."
+    },
+    "setSite": {
+      "effect": "write",
+      "description": "Sets the banner and home page of the published site. Workspace admins only."
+    },
+    "setSiteDomain": {
+      "effect": "write",
+      "description": "Adds a domain of the workspace for the published pages with the records to set for it, or lets it go. Workspace admins only."
+    },
+    "checkSiteDomain": {
+      "effect": "write",
+      "description": "Looks whether the records of the site's domain are set. Workspace admins only."
+    },
+    "remoteFile": {
+      "effect": "read",
+      "description": "Reads what is behind a link to a file in cloud storage, through the person's connected account."
+    },
+    "attachCellLink": {
+      "effect": "write",
+      "description": "Adds a link to a file in cloud storage to a Files & media property of a row. Only someone who may change the row."
+    },
+    "removeCellFile": {
+      "effect": "write",
+      "description": "Takes a file off a Files & media property of a row. Only someone who may change the row."
+    },
+    "duplicateRows": {
+      "effect": "write",
+      "description": "Copies rows of a database with their title, values, files and what their pages say. Only someone who may add rows."
     }
   },
   "rules": [
@@ -2785,6 +2861,96 @@
         "deleteProperty",
         "changeProperty",
         "cells.access"
+      ]
+    },
+    {
+      "id": "R77",
+      "text": "A database's automations are saved, switched on or off and deleted only by people who may change the database. One runs when a row is added, when a property is set to a value, when a button of its own database is pressed on a row, or every day at a set time, on the rows its conditions keep. A run for a row acts as the person who set it off and fails where that person may not change a row; a daily run acts as the app, once a day, and then moves on to the next day. An automation never sets itself off again, and a chain of automations stops three deep. Each keeps when it last ran, how that went and why it failed.",
+      "enforcedBy": [
+        "saveAutomation",
+        "deleteAutomation",
+        "automations",
+        "pressButton"
+      ]
+    },
+    {
+      "id": "R78",
+      "text": "A preview of a web address on a page is loaded only by someone who may change the page, never from an address in a private network; its icon and picture are kept with the page like any picture placed on it.",
+      "enforcedBy": [
+        "previewLink",
+        "assets.page"
+      ]
+    },
+    {
+      "id": "R79",
+      "text": "Whoever may comment on a page reacts to its comments with emoji, one of each per person, and takes a reaction off by giving it again; whoever reads the comments sees how many reacted and who. Reactions change only through the app's actions, go with their comment, and a deleted page takes no new ones.",
+      "enforcedBy": [
+        "reactToComment",
+        "comments"
+      ]
+    },
+    {
+      "id": "R80",
+      "text": "How a page shows its backlinks and its discussions, a floating table of contents and comments next to the text is kept for each page, as Customize page does: whoever may change the page sets it, everyone who reads the page sees it so.",
+      "enforcedBy": [
+        "setPageOptions",
+        "pageView"
+      ]
+    },
+    {
+      "id": "R81",
+      "text": "The trash lists the deleted pages a person may read, with who deleted them and the place they sat in, found by title, by who deleted them and by space. A deleted page can be restored into another place the person may change, with the pages deleted along with it; a page deleted with the page above it comes back only with that page, and a page goes into a private place only from inside it. Only workspace admins choose how many days pages stay in the trash.",
+      "enforcedBy": [
+        "deletedPages",
+        "restorePage",
+        "setTrashDays"
+      ]
+    },
+    {
+      "id": "R82",
+      "text": "A chart view counts, sums or averages the rows its filters keep, grouped by a property of the database: a select in the colours of its options, each option of a multi-select, a date by a step of time such as the month, or a checkbox, with rows without a value last. Only numbers are summed or averaged, and once its property is deleted the chart groups by nothing. A feed view shows each row with the start of what its page says, who made it and when. Whoever may change the database changes them.",
+      "enforcedBy": [
+        "createView",
+        "updateView",
+        "queryView"
+      ]
+    },
+    {
+      "id": "R83",
+      "text": "A form view asks for the properties chosen by whoever may change the database, and an answer becomes a row only when it fits them. A form for the database takes answers from people who may add rows; one open to the workspace from every member, the row made in their name without them reading the database or other answers; one open to anyone also from people outside. A closed form takes no answers, and a form is gone once its view is no longer a form.",
+      "enforcedBy": [
+        "setForm",
+        "form",
+        "submitForm"
+      ]
+    },
+    {
+      "id": "R84",
+      "text": "Only workspace admins set up the published site: a banner, with a link only to a secure address, and a home page that is on the web, which visitors read with every published page, and a domain of the workspace with the records to set for it, which they check and let go.",
+      "enforcedBy": [
+        "setSite",
+        "site",
+        "setSiteDomain",
+        "checkSiteDomain"
+      ]
+    },
+    {
+      "id": "R85",
+      "text": "An automation or button sends a web request only to a secure address that holds no name or password, and a Slack message only to a Slack address; an address that answers with a server error is tried again, three times in all, before the run fails. A mail step goes to at most 20 valid addresses and an email property of its database, with a subject; it is sent as the person who set it off, or as the app on daily runs, and a button's mail fills in what the person answered when pressing it.",
+      "enforcedBy": [
+        "saveAutomation",
+        "pressButton",
+        "addProperty"
+      ]
+    },
+    {
+      "id": "R86",
+      "text": "A link to a file in cloud storage is read through the person's own connected account: it shows the file's name, kind, owner and when it changed, or says that the person has no access to it, has not connected that account, or that the storage is not one the app knows. A Files & media property keeps such files next to uploaded ones, a copied row keeps them too, and on a page a cloud file stays a link the page's text keeps.",
+      "enforcedBy": [
+        "remoteFile",
+        "attachCellLink",
+        "removeCellFile",
+        "duplicateRows"
       ]
     }
   ],
@@ -4334,6 +4500,348 @@
       "given": "the same database",
       "when": "someone who may only edit rows sets the access, a member who may not edit the amount deletes it, and the person with full access takes the access away",
       "then": "the first two are refused; then everyone reads the amount again"
+    },
+    {
+      "id": "S153",
+      "rule": "R77",
+      "covers": [
+        "saveAutomation",
+        "deleteAutomation",
+        "automations",
+        "setCell"
+      ],
+      "expect": "refused",
+      "given": "a shared tasks database whose automation fills in the health of the related project when a task is done, the project sitting in the employee's private space",
+      "when": "the employee marks a task done, a colleague marks one done, and the colleague saves an automation on the private database and deletes one on the shared database",
+      "then": "the employee's run changes the project; the colleague's run changes nothing and is kept as failed with why; the colleague may not save on the database they cannot change and deletes the one on the database they may change"
+    },
+    {
+      "id": "S154",
+      "rule": "R77",
+      "covers": [
+        "saveAutomation",
+        "setCell",
+        "automations"
+      ],
+      "expect": "allowed",
+      "given": "a database with two automations that switch a checkbox back and forth and one that sets a count when it changes",
+      "when": "the checkbox is switched on",
+      "then": "no automation sets itself off again, the chain stops three deep, every run ends well and the count is set"
+    },
+    {
+      "id": "S155",
+      "rule": "R77",
+      "covers": [
+        "saveAutomation",
+        "deleteAutomation",
+        "automations"
+      ],
+      "expect": "allowed",
+      "given": "a chores database with one chore long overdue and one due far ahead",
+      "when": "a daily automation that fills in whoever runs it is saved, then one that runs every morning, marks late chores, adds a review row and tells the employee, and its morning comes twice",
+      "then": "the first is refused, since no person runs a daily automation; only the overdue chore is marked late, the review row is added once, and the automation moves on to the next day"
+    },
+    {
+      "id": "S156",
+      "rule": "R78",
+      "covers": [
+        "previewLink",
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "a page shared with a colleague",
+      "when": "the employee loads a preview of a web address on it",
+      "then": "the preview holds the address without its anchor, its title, description, site, icon and picture, and the colleague sees the icon and picture among the page's files"
+    },
+    {
+      "id": "S157",
+      "rule": "R78",
+      "covers": [
+        "previewLink"
+      ],
+      "expect": "refused",
+      "given": "a page shared with a colleague to view",
+      "when": "the colleague, a member it is not shared with, and the employee for an address in a private network load a preview",
+      "then": "each is refused"
+    },
+    {
+      "id": "S160",
+      "rule": "R79",
+      "covers": [
+        "reactToComment",
+        "comments"
+      ],
+      "expect": "allowed",
+      "given": "a private page shared with a colleague to comment and a manager to view, with a comment of its owner",
+      "when": "the colleague and the owner react with a thumbs up, the owner also with a party, and the colleague gives the thumbs up again",
+      "then": "the colleague first reads two thumbs up, theirs among them, and one party; after the second time the manager reads one of each"
+    },
+    {
+      "id": "S161",
+      "rule": "R79",
+      "covers": [
+        "reactToComment",
+        "removeComment",
+        "archivePage"
+      ],
+      "expect": "refused",
+      "given": "a private page shared with a colleague to comment and a manager to view, with a comment of the colleague",
+      "when": "the manager or a member reacts, the colleague reacts with a word or digits or writes a reaction directly, two reactions are given and the comment is removed, and someone reacts once the page is deleted",
+      "then": "each is refused; removing the comment takes its two reactions along"
+    },
+    {
+      "id": "S162",
+      "rule": "R80",
+      "covers": [
+        "setPageOptions",
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "a page in the space of the workspace",
+      "when": "the employee chooses how its backlinks and discussions show, a floating table of contents and comments next to the text, changes other options after that, and picks a choice that does not exist",
+      "then": "a colleague reads each choice as it was set, the other options leave them as they were, and the unknown choice is refused"
+    },
+    {
+      "id": "S163",
+      "rule": "R81",
+      "covers": [
+        "archivePage",
+        "deletedPages"
+      ],
+      "expect": "allowed",
+      "given": "pages deleted by the employee and a colleague from the space of the workspace and from the employee's private space, one with a page inside it",
+      "when": "the employee lists the trash, by a title in other letters, by the colleague and by the private space, and the colleague lists it",
+      "then": "the employee sees each deleted page with who deleted it and where it sat, not the page deleted with it, each search keeps only what matches, and the colleague does not see the private page"
+    },
+    {
+      "id": "S164",
+      "rule": "R81",
+      "covers": [
+        "restorePage",
+        "archivePage",
+        "deletedPages"
+      ],
+      "expect": "refused",
+      "given": "a deleted room with a shelf inside it, a deleted wing with keys inside it, and pages others deleted",
+      "when": "the keys are restored on their own and then into the space of the workspace, the shelf apart from its room, the room into the private space or into the deleted wing, a member restores someone's private page or into a space they may only view, and the room is restored into the keys",
+      "then": "the keys come back only into the new place; the others are refused; the room comes back inside the keys with its shelf and leaves the trash"
+    },
+    {
+      "id": "S171",
+      "rule": "R82",
+      "covers": [
+        "createView",
+        "updateView",
+        "queryView",
+        "deleteProperty"
+      ],
+      "expect": "allowed",
+      "given": "a sprint board with a stage in three colours, points, a due date, tags and a shipped checkbox, and a row with none of them",
+      "when": "a chart view is made, then set to sum points sorted with empty groups hidden, to average points by month of the due date, to count by tags and by shipped under a filter, to sum the stage or draw an unknown chart, changed by a colleague who may not, and the shipped property is deleted",
+      "then": "the chart counts rows by stage in its colours with the row without one last, sums and averages per group, counts a row in each of its tags and only the rows the filter keeps; the sum of the stage, the unknown chart and the colleague's change are refused, and it groups by nothing once the property is gone"
+    },
+    {
+      "id": "S172",
+      "rule": "R82",
+      "covers": [
+        "createView",
+        "editPage",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a sprint board whose first row has a long text",
+      "when": "a feed view is made and its first two posts are read",
+      "then": "each post shows the start of what the row says, that there is more, who made it and when"
+    },
+    {
+      "id": "S173",
+      "rule": "R83",
+      "covers": [
+        "createView",
+        "setForm",
+        "form",
+        "submitForm",
+        "row"
+      ],
+      "expect": "allowed",
+      "given": "a sprint board",
+      "when": "a form view is made, the employee asks for the title, a required stage and points, and a property that is not there, answers without the stage, with a due date it does not ask for, and in full, and a colleague and a visitor open the form",
+      "then": "the form starts with the name of the database and its title, keeps the chosen questions with their names, refuses the unknown property and both wrong answers, makes the full answer a row with its values, and the colleague and the visitor find no form"
+    },
+    {
+      "id": "S174",
+      "rule": "R83",
+      "covers": [
+        "setForm",
+        "form",
+        "submitForm",
+        "updateView",
+        "deleteView"
+      ],
+      "expect": "allowed",
+      "given": "a form on a database a colleague may not add rows to",
+      "when": "it is opened to the workspace, then to anyone, then closed, the colleague changes it, its view is turned into a table and back, and the view is deleted",
+      "then": "the colleague reads and answers it without reading the answers, and the row is made in their name; a visitor is refused until anyone may answer; the closed form takes no answer, the colleague's change is refused, and the form is gone while its view is no form"
+    },
+    {
+      "id": "S178",
+      "rule": "R81",
+      "covers": [
+        "setTrashDays",
+        "deletedPages"
+      ],
+      "expect": "refused",
+      "given": "a workspace that keeps pages in the trash for 30 days",
+      "when": "an employee and an admin set it to 90 days",
+      "then": "the employee is refused; the admin's choice holds, and both read 90 days in the trash, only the admin as one who may change it"
+    },
+    {
+      "id": "S187",
+      "rule": "R77",
+      "covers": [
+        "saveAutomation",
+        "addProperty",
+        "addRow",
+        "pressButton",
+        "automations"
+      ],
+      "expect": "allowed",
+      "given": "a deals database with an automation that runs when pressed and sends a Slack message",
+      "when": "a button of the database is tied to it, a button of another database is tied to it, a row is added and the button is pressed on it",
+      "then": "the other database may not use it, adding the row does not run it, and pressing the button runs it to the end"
+    },
+    {
+      "id": "S188",
+      "rule": "R84",
+      "covers": [
+        "setSite",
+        "site",
+        "publishedPage"
+      ],
+      "expect": "allowed",
+      "given": "a page an admin published to the web",
+      "when": "an employee sets a banner, the admin sets a home page that is not on the web or a banner link that is not secure, then the published page as home with a banner and a link, and later takes the banner away",
+      "then": "the first three are refused; visitors read the banner with every published page, members read the home page, and the banner is gone once taken away"
+    },
+    {
+      "id": "S189",
+      "rule": "R84",
+      "covers": [
+        "setSiteDomain",
+        "checkSiteDomain"
+      ],
+      "expect": "refused",
+      "given": "the published site of the workspace",
+      "when": "an employee adds or checks a domain, the admin adds a full web address, then a domain in capitals, checks it and lets it go",
+      "then": "the employee and the full address are refused; the domain is kept in small letters, waiting, with the records to set, and once it is let go there is nothing to check"
+    },
+    {
+      "id": "S191",
+      "rule": "R85",
+      "covers": [
+        "saveAutomation"
+      ],
+      "expect": "refused",
+      "given": "a database",
+      "when": "an automation is saved that sends a web request to an address that is not secure, to one holding a name and password, or to one that is not complete, or a Slack message to an address that is not Slack's",
+      "then": "each is refused"
+    },
+    {
+      "id": "S192",
+      "rule": "R85",
+      "covers": [
+        "saveAutomation",
+        "addRow",
+        "automations"
+      ],
+      "expect": "allowed",
+      "given": "an automation that sends a web request to an approved address when a row is added",
+      "when": "the address answers with a server error three times",
+      "then": "after the first try the run is kept as failed and trying again, and after the third try it gives up with the last answer"
+    },
+    {
+      "id": "S240",
+      "rule": "R85",
+      "covers": [
+        "saveAutomation"
+      ],
+      "expect": "refused",
+      "given": "a leads database with an email and a phone property",
+      "when": "a mail step is saved with an address that is not one, with no address, to the phone property, with an empty subject, to 21 addresses, and with one address written twice in other letters and the email property",
+      "then": "the first five are refused; the last is kept with the address once, in small letters"
+    },
+    {
+      "id": "S241",
+      "rule": "R85",
+      "covers": [
+        "saveAutomation",
+        "addRow",
+        "automations"
+      ],
+      "expect": "allowed",
+      "given": "a signups database with an email property",
+      "when": "an automation mails the team and the new person when a row is added, and another mails them every day",
+      "then": "both runs are kept as done"
+    },
+    {
+      "id": "S242",
+      "rule": "R85",
+      "covers": [
+        "addProperty",
+        "addRow",
+        "pressButton"
+      ],
+      "expect": "allowed",
+      "given": "an offers database with a button that asks for an amount and mails the boss and the row's email",
+      "when": "it is pressed on a row with an email and on one without, and a button mailing a wrong address is saved",
+      "then": "the first press sends two mails with the amount filled in, the second one, and the wrong button is refused"
+    },
+    {
+      "id": "S243",
+      "rule": "R86",
+      "covers": [
+        "remoteFile"
+      ],
+      "expect": "allowed",
+      "given": "files in Google Drive and SharePoint, and an address of an ordinary web site",
+      "when": "the person opens a Drive file they may read, a SharePoint file they may not, a OneDrive file of an account they have not connected, the web site's file, and a Drive address that is not secure",
+      "then": "the Drive file shows its name, kind, owner and when it changed; the others say no access, not connected and not known; the address that is not secure is refused"
+    },
+    {
+      "id": "S244",
+      "rule": "R86",
+      "covers": [
+        "addProperty",
+        "addRow",
+        "attachCellLink",
+        "removeCellFile"
+      ],
+      "expect": "allowed",
+      "given": "a contracts database with a Files & media property",
+      "when": "a Drive file and a SharePoint file are added to a row, an ftp address is tried, and the Drive file is taken off",
+      "then": "the property holds both with their names and where they are kept, the ftp address is refused, and the SharePoint file stays"
+    },
+    {
+      "id": "S245",
+      "rule": "R86",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a page with a link to a Drive file marked as a cloud file",
+      "when": "the page is read and written as text",
+      "then": "the link is known as a Drive file named from the address, and it reads back as the same link"
+    },
+    {
+      "id": "S246",
+      "rule": "R86",
+      "covers": [
+        "attachCellLink",
+        "duplicateRows",
+        "row"
+      ],
+      "expect": "allowed",
+      "given": "a row holding a Drive file",
+      "when": "the row is duplicated",
+      "then": "the copy holds the same Drive file"
     }
   ],
   "answers": {},

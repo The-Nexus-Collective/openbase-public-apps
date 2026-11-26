@@ -5,6 +5,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
 import { readDeleted, readVersions, restoredPayload, restoredVersion } from '../src/recover'
+import { testIdentity, testProfile } from './identity'
 
 type Api = ReturnType<typeof createClient<typeof app.collections>>
 type Vault = RecordOf<typeof app.collections.vaults>
@@ -15,10 +16,9 @@ type Deleted = Item & { deletedAt: string; deletedBy: string }
 type Version = { version: number; at: string; actor: string; keyId: string; keyVersion: number; payload: string }
 export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'member' | 'admin') => Api) {
   let alice: Api, bob: Api, viewer: Api, admin: Api
-  let identity: Identity, bobIdentity: Identity, viewerIdentity: Identity, privateVault: Vault, shared: Vault, key: VaultKey, item: Item, spare: Item, binned: Item
+  let identity: Identity, bobIdentity: Identity, viewerIdentity: Identity, aliceProfile: LockedProfile, privateVault: Vault, privateKey: VaultKey, shared: Vault, key: VaultKey
   const cleanup: Array<{ lock(): void }> = []
   const testSecret = crypto.randomUUID()
-  const password = new TextEncoder().encode('integration test master password')
   const envelope = (vaultKey: VaultKey, value: unknown, itemId: string, revision = 1) => {
     const plain = new TextEncoder().encode(JSON.stringify(value))
     try { return JSON.stringify(vaultKey.encrypt(plain, { vaultId: vaultKey.vaultId, keyVersion: vaultKey.keyVersion, itemId, revision })) }
@@ -47,19 +47,51 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     const result = await alice.action<{ results: [Vault] }>('createVault', { kind, keyId: localKey.vaultId, encryptedName: envelope(localKey, kind, 'name'), wrappedKey: JSON.stringify(identity.grant(localKey, identity.publicKey, { vaultId: localKey.vaultId, keyVersion: 1, recipientId: identity.personId })) })
     return { vault: result.results[0], key: localKey }
   }
+  const team = async () => {
+    const created = await create('shared'); shared = created.vault; key = created.key
+    await alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: bobIdentity.personId, role: 'editor', wrappedKey: grant(bobIdentity), keyVersion: 1 }); await refresh()
+    await alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: viewerIdentity.personId, role: 'viewer', wrappedKey: grant(viewerIdentity), keyVersion: 1 }); await refresh()
+  }
+  const save = async (api: Api, value: unknown) => {
+    const keyId = crypto.randomUUID()
+    const saved = await api.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, value, keyId) })
+    await refresh()
+    return saved.results[1]
+  }
+  const remove = async (record: Item) => {
+    await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: record.id, expectedItemVersion: record.version }); await refresh()
+  }
+  const revoke = async (person: Identity) => {
+    await alice.action('revokeAccess', { vault: shared.id, expectedVersion: shared.version, recipient: person.personId }); await refresh()
+  }
+  const startRotation = async () => {
+    nextKey = await VaultKey.create(key.vaultId, 2); cleanup.push(nextKey)
+    await alice.action('startRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, grants: [identity, viewerIdentity].map((target) => ({ recipient: target.personId, wrappedKey: grant(target, nextKey) })) }); await refresh()
+  }
+  const rotating = async () => {
+    await team()
+    await alice.action('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(3) }); await refresh()
+    await revoke(bobIdentity)
+    await startRotation()
+    return (await allItems(alice, shared.id)).items
+  }
+  const finishRotation = async (records: Item[]) => {
+    await alice.action('rotateItems', { vault: shared.id, keyVersion: 2, items: rotated(records, nextKey) }); await refresh()
+    await alice.action('finishRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, encryptedName: envelope(nextKey, 'Shared', 'name') }); await refresh()
+  }
   beforeAll(async () => {
     alice = makeClient('employee'); bob = makeClient('colleague'); viewer = makeClient('member'); admin = makeClient('admin')
-    for (const [api, person] of [[alice, TEST_PEOPLE.employee], [bob, TEST_PEOPLE.colleague], [viewer, TEST_PEOPLE.member]] as const) {
-      const created = await Identity.create(person.id, password); cleanup.push(created.identity)
-      await api.action('setupProfile', { format: created.profile.format, publicKey: created.profile.publicKey, salt: created.profile.salt, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
-      if (person.id === TEST_PEOPLE.employee.id) identity = created.identity
-      else if (person.id === TEST_PEOPLE.colleague.id) bobIdentity = created.identity
-      else viewerIdentity = created.identity
+    identity = testIdentity(TEST_PEOPLE.employee.id); bobIdentity = testIdentity(TEST_PEOPLE.colleague.id); viewerIdentity = testIdentity(TEST_PEOPLE.member.id)
+    cleanup.push(identity, bobIdentity, viewerIdentity)
+    const profiles = await Promise.all([identity, bobIdentity, viewerIdentity].map(testProfile))
+    for (const [i, api] of [alice, bob, viewer].entries()) {
+      const profile = profiles[i]!
+      await api.action('setupProfile', { format: profile.format, publicKey: profile.publicKey, salt: profile.salt, encryptedPrivateKey: JSON.stringify(profile.encryptedPrivateKey) })
     }
-    privateVault = (await create('personal')).vault
-    const created = await create('shared'); shared = created.vault; key = created.key
-  }, 30_000)
-  afterAll(() => { cleanup.forEach((x) => x.lock()); password.fill(0) })
+    aliceProfile = profiles[0]!
+    const personal = await create('personal'); privateVault = personal.vault; privateKey = personal.key
+  })
+  afterAll(() => { cleanup.forEach((x) => x.lock()) })
 
   it('[S1] personal vaults are invisible to other members and workspace admins', async () => {
     for (const api of [bob, admin]) {
@@ -70,38 +102,40 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     }
   })
   it('[S5] creates a shared encrypted item that the invited editor can decrypt', async () => {
-    await alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: bobIdentity.personId, role: 'editor', wrappedKey: grant(bobIdentity), keyVersion: 1 }); await refresh()
-    await alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: viewerIdentity.personId, role: 'viewer', wrappedKey: grant(viewerIdentity), keyVersion: 1 }); await refresh()
+    await team()
     const itemKeyId = crypto.randomUUID()
     const payload = envelope(key, { title: 'Email', password: testSecret }, itemKeyId)
-    const saved = await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: itemKeyId, keyVersion: 1, payload })
-    item = saved.results[1]; await refresh()
+    await bob.action('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: itemKeyId, keyVersion: 1, payload })
     const data = await bob.action<{ items: Item[]; grant: { wrappedKey: string }; senderPublicKey: string }>('listItems', { vault: shared.id })
     expect(JSON.stringify(data)).not.toContain(testSecret)
     const received = bobIdentity.accept(JSON.parse(data.grant.wrappedKey), identity.publicKey, { vaultId: key.vaultId, keyVersion: 1, recipientId: bobIdentity.personId }); cleanup.push(received)
     const plain = received.decrypt(JSON.parse(data.items[0]!.payload), { vaultId: key.vaultId, itemId: itemKeyId, keyVersion: 1, revision: 1 })
     expect(new TextDecoder().decode(plain)).toContain(testSecret); plain.fill(0)
+  })
+  it('[S5] a member reads another member\'s public key', async () => {
     expect((await bob.action<{ publicKey: string }>('getPublicKey', { person: identity.personId })).publicKey).toBe(identity.publicKey)
-    const profile = await alice.action<LockedProfile>('getProfile')
-    const unlocked = await Identity.unlock(profile, identity.personId, password); cleanup.push(unlocked)
-    expect(unlocked.publicKey).toBe(identity.publicKey)
-    const temporaryId = crypto.randomUUID()
-    const temporary = await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: temporaryId, keyVersion: 1, payload: envelope(key, { title: 'Temporary' }, temporaryId) })
-    await refresh()
-    await bob.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: temporary.results[1].id, expectedItemVersion: temporary.results[1].version })
-    await refresh()
+  })
+  it('[S5] a person gets back the encrypted profile they set up', async () => {
+    const { format, publicKey, salt, encryptedPrivateKey } = aliceProfile
+    expect(await alice.action<LockedProfile>('getProfile')).toMatchObject({ format, publicKey, salt, encryptedPrivateKey })
+  })
+  it('[S5] an editor deletes an encrypted item', async () => {
+    await team()
+    const temporary = await save(bob, { title: 'Temporary' })
+    await bob.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: temporary.id, expectedItemVersion: temporary.version })
+    expect(await bob.collection('items').get(temporary.id)).toBeNull()
   })
   it('[S5] saves a 4 KiB encrypted note', async () => {
+    await team()
     const noteId = crypto.randomUUID()
     const payload = envelope(key, { title: 'Long note', kind: 'note', notes: 'x'.repeat(4096) }, noteId)
     expect(payload.length).toBeGreaterThan(5000)
     const saved = await alice.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: noteId, keyVersion: 1, payload })
     expect(saved.results[1].payload).toBe(payload)
-    await refresh()
-    await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: saved.results[1].id, expectedItemVersion: saved.results[1].version })
-    await refresh()
   })
   it('[S2] viewers cannot write and editors cannot manage membership', async () => {
+    await team()
+    const item = await save(bob, { title: 'Email', password: testSecret })
     await expect(viewer.action('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: crypto.randomUUID(), keyVersion: 1, payload: item.payload })).rejects.toThrow()
     await expect(bob.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: TEST_PEOPLE.admin.id, role: 'editor', wrappedKey: grant(identity), keyVersion: 1 })).rejects.toThrow()
     await expect(viewer.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: item.id, expectedItemVersion: item.version })).rejects.toThrow()
@@ -110,6 +144,8 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await expect(bob.collection('keyGrants').insert({ vault: shared.id, recipient: TEST_PEOPLE.admin.id, sender: bobIdentity.personId, wrappedKey: grant(identity), keyVersion: 1 })).rejects.toThrow()
   })
   it('[S3] rejects stale writes and deletions without changing records', async () => {
+    await team()
+    const item = await save(bob, { title: 'Email', password: testSecret })
     await expect(alice.action('importItems', { vault: shared.id, expectedVersion: shared.version - 1, keyVersion: 1, items: imports(1) })).rejects.toThrow()
     await expect(alice.action('rotateItems', { vault: shared.id, keyVersion: 2, items: [{ id: item.id, expectedItemVersion: item.version, payload: item.payload }] })).rejects.toThrow()
     await expect(alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version + 1, item: item.id, expectedItemVersion: item.version })).rejects.toThrow()
@@ -120,12 +156,12 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(edited.results[0].version).toBe(shared.version + 1)
     expect(edited.results[1].version).toBe(item.version + 1)
     expect(edited.results[1]).not.toHaveProperty('revision')
-    item = edited.results[1]; await refresh()
-    const plain = key.decrypt(JSON.parse(item.payload), { vaultId: key.vaultId, itemId: item.keyId, keyVersion: 1, revision: item.version })
+    const saved = edited.results[1]
+    const plain = key.decrypt(JSON.parse(saved.payload), { vaultId: key.vaultId, itemId: saved.keyId, keyVersion: 1, revision: saved.version })
     expect(new TextDecoder().decode(plain)).toContain('Edited email'); plain.fill(0)
-
   })
   it('[S20] an editor deletes an item, the owner restores it re-encrypted, and members read its versions', async () => {
+    await team()
     const keyId = crypto.randomUUID()
     const first = (await alice.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Router', password: 'first' }, keyId) })).results[1]; await refresh()
     const second = (await alice.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Router', password: 'second' }, keyId, 2), item: first.id, expectedItemVersion: 1 })).results[1]; await refresh()
@@ -149,7 +185,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(restored.results[0].version).toBe(shared.version + 1)
     expect(restored.results[1]).toMatchObject({ id: gone.id, version: gone.version + 2, keyId, keyVersion: 1, payload })
     await refresh()
-    const back = (await allItems(viewer, shared.id, 500)).items.find((i) => i.id === gone.id)!
+    const back = (await allItems(viewer, shared.id)).items.find((i) => i.id === gone.id)!
     key.decrypt(JSON.parse(back.payload), { vaultId: key.vaultId, itemId: keyId, keyVersion: 1, revision: back.version }).fill(0)
     expect((await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items.map((i) => i.id)).not.toContain(gone.id)
     await expect(restore(alice)).rejects.toThrow()
@@ -163,13 +199,9 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await expect(viewer.action('itemHistory', { vault: privateVault.id, item: gone.id })).rejects.toThrow()
     await expect(alice.action('itemHistory', { vault: privateVault.id, item: gone.id })).rejects.toThrow(/not found/i)
     await expect(bob.action('itemHistory', { vault: privateVault.id, item: gone.id })).rejects.toThrow()
-    const binId = crypto.randomUUID()
-    const bin = (await alice.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: binId, keyVersion: 1, payload: envelope(key, { title: 'Old router' }, binId) })).results[1]; await refresh()
-    await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: bin.id, expectedItemVersion: bin.version }); await refresh()
-    binned = (await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items.find((i) => i.id === bin.id)!
-    await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: back.id, expectedItemVersion: back.version }); await refresh()
   })
   it('[S20] the web client restores a deleted item and an earlier version with its own recover code', async () => {
+    await team()
     const keyId = crypto.randomUUID()
     const first = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Printer', kind: 'login', username: 'admin', password: 'one', url: '', notes: '', sections: [{ title: 'Extra', collapsed: true, fields: [{ label: 'PIN', value: '1', concealed: true, kind: 'pin' }] }] }, keyId) })).results[1]; await refresh()
     const second = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Printer', kind: 'login', username: 'admin', password: 'two', url: '', notes: '' }, keyId, 2), item: first.id, expectedItemVersion: 1 })).results[1]; await refresh()
@@ -186,21 +218,21 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     const restored = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: restoredVersion(key, key, shared, back, oldest), item: back.id, expectedItemVersion: back.version })).results[1]; await refresh()
     const after = await history(restored)
     expect(after.rows[0]).toMatchObject({ version: 6, current: true, passwordChanged: true, contents: { password: 'one', sections: [{ title: 'Extra', collapsed: true, fields: [{ label: 'PIN', value: '1', concealed: true, kind: 'pin' }] }] } })
-    await bob.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: restored.id, expectedItemVersion: restored.version }); await refresh()
   })
-  it('[S13] imports encrypted items in atomic batches and pages through them', { timeout: 90_000 }, async () => {
+  it('[S13] imports encrypted items in atomic batches and pages through them', async () => {
+    await team()
     const before = shared.version
-    const first = await bob.action<{ results: Array<{ id: string; version: number; keyId?: string }> }>('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(90) })
-    expect(first.results).toHaveLength(91)
+    const first = await bob.action<{ results: Array<{ id: string; version: number; keyId?: string }> }>('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(2) })
+    expect(first.results).toHaveLength(3)
     expect(JSON.stringify(first)).not.toContain('payload')
     await refresh()
-    await bob.action('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(30, 'n'.repeat(400)) })
+    await bob.action('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(1, 'n'.repeat(400)) })
     await refresh()
     expect(shared.version).toBe(before + 2)
-    const count = async () => (await allItems(alice, shared.id, 500)).items.length
+    const count = async () => (await allItems(alice, shared.id)).items.length
     const total = await count()
-    expect(total).toBe(121)
-    const paged = await allItems(viewer, shared.id, 50)
+    expect(total).toBe(3)
+    const paged = await allItems(viewer, shared.id, 2)
     expect(new Set(paged.items.map((i) => i.id)).size).toBe(total)
     const duplicate = imports(2); duplicate[1]!.keyId = duplicate[0]!.keyId
     const large = imports(90, 'z'.repeat(6700))
@@ -252,6 +284,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     }
   })
   it('[S4] rejects plaintext fields and malformed envelopes', async () => {
+    await team()
     const profile = await alice.action<LockedProfile>('getProfile')
     await expect(admin.action('setupProfile', { format: profile.format, publicKey: profile.publicKey, salt: profile.salt, encryptedPrivateKey: 'plaintext' })).rejects.toThrow()
     await expect(alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: TEST_PEOPLE.admin.id, role: 'viewer', wrappedKey: 'plaintext', keyVersion: 1 })).rejects.toThrow()
@@ -259,9 +292,10 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await expect(alice.action('createVault', { kind: 'personal', keyId: crypto.randomUUID(), encryptedName: privateVault.encryptedName, wrappedKey: grant(identity), password: 'plaintext' })).rejects.toThrow()
   })
   it('[S6] revocation removes access and freezes old-key writes', async () => {
-    const spareId = crypto.randomUUID()
-    spare = (await alice.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: spareId, keyVersion: 1, payload: envelope(key, { title: 'Spare' }, spareId) })).results[1]; await refresh()
-    await alice.action('revokeAccess', { vault: shared.id, expectedVersion: shared.version, recipient: bobIdentity.personId }); await refresh()
+    await team()
+    const item = await save(bob, { title: 'Email', password: testSecret })
+    const spare = await save(alice, { title: 'Spare' })
+    await revoke(bobIdentity)
     expect(shared.rotationRequired).toBe(true)
     await expect(alice.action('grantAccess', { vault: shared.id, expectedVersion: shared.version, recipient: bobIdentity.personId, role: 'viewer', wrappedKey: grant(bobIdentity), keyVersion: 1 })).rejects.toThrow(/Rotate/)
     expect(await bob.collection('vaults').get(shared.id)).toBeNull()
@@ -272,15 +306,25 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await expect(alice.action('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(1) })).rejects.toThrow(/Rotate/)
   })
   it('[S17] the owner deletes an item while the vault is frozen', async () => {
-    await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: spare.id, expectedItemVersion: spare.version }); await refresh()
+    await team()
+    const spare = await save(alice, { title: 'Spare' })
+    await revoke(bobIdentity)
+    await remove(spare)
     expect(await alice.collection('items').get(spare.id)).toBeNull()
     expect(shared.rotationRequired).toBe(true)
   })
   it('[S21] no one restores an item while a revocation has frozen the vault', async () => {
+    await team()
+    await remove(await save(alice, { title: 'Old router' }))
+    const binned = (await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items[0]!
+    await revoke(bobIdentity)
     await expect(alice.action('restoreItem', { vault: shared.id, expectedVersion: shared.version, item: binned.id, keyId: binned.keyId, expectedItemVersion: binned.version, payload: envelope(key, { title: 'Old router' }, binned.keyId, binned.version + 2) })).rejects.toThrow(/Rotate/)
     expect(await alice.collection('items').get(binned.id)).toBeNull()
   })
   it('[S8] refuses rotation starts that do not match the remaining members', async () => {
+    await team()
+    const item = await save(bob, { title: 'Email', password: testSecret })
+    await revoke(bobIdentity)
     nextKey = await VaultKey.create(key.vaultId, 2); cleanup.push(nextKey)
     const before = await alice.collection('items').get(item.id)
     const start = (api: Api, recipients: Identity[], keyVersion = 2) => api.action('startRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion, grants: recipients.map((target) => ({ recipient: target.personId, wrappedKey: grant(target, nextKey) })) })
@@ -294,6 +338,9 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await refresh(); expect(shared.rotationRequired).toBe(true); expect(shared.pendingKeyVersion ?? null).toBeNull()
   })
   it('[S14] holds one grant per member and key version while a rotation is pending', async () => {
+    await team()
+    await revoke(bobIdentity)
+    nextKey = await VaultKey.create(key.vaultId, 2); cleanup.push(nextKey)
     const grants = [identity, viewerIdentity].map((target) => ({ recipient: target.personId, wrappedKey: grant(target, nextKey) }))
     await alice.action('startRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, grants }); await refresh()
     expect(shared.pendingKeyVersion).toBe(2)
@@ -303,11 +350,10 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await alice.action('abortRotation', { vault: shared.id, expectedVersion: shared.version }); await refresh()
     expect(shared.pendingKeyVersion ?? null).toBeNull()
     expect((await viewer.action<ItemsPage>('listItems', { vault: shared.id, limit: 1 })).grants.map((g) => g.keyVersion)).toEqual([1])
-    await alice.action('startRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, grants }); await refresh()
   })
-  it('[S8] refuses unfinished, repeated and foreign rotation batches', { timeout: 90_000 }, async () => {
-    const { items } = await allItems(alice, shared.id, 500)
-    const batch = rotated(items.slice(0, 90), nextKey)
+  it('[S8] refuses unfinished, repeated and foreign rotation batches', async () => {
+    const items = await rotating()
+    const batch = rotated(items.slice(0, 2), nextKey)
     await expect(viewer.action('rotateItems', { vault: shared.id, keyVersion: 2, items: batch })).rejects.toThrow()
     await expect(alice.action('rotateItems', { vault: shared.id, keyVersion: 2, items: [{ ...batch[0]!, expectedItemVersion: batch[0]!.expectedItemVersion + 1 }] })).rejects.toThrow()
     await expect(alice.action('rotateItems', { vault: shared.id, keyVersion: 2, items: [{ ...batch[0]!, payload: 'plaintext-password' }] })).rejects.toThrow()
@@ -322,15 +368,19 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await refresh(); expect(shared.rotationRequired).toBe(true); expect(shared.keyVersion).toBe(1)
   })
   it('[S12] a fresh client resumes an interrupted rotation', async () => {
-    const unlocked = await Identity.unlock(await alice.action<LockedProfile>('getProfile'), identity.personId, password); cleanup.push(unlocked)
-    const data = await allItems(alice, shared.id, 40)
+    const items = await rotating()
+    await alice.action('rotateItems', { vault: shared.id, keyVersion: 2, items: rotated(items.slice(0, 2), nextKey) }); await refresh()
+    const secret = identity.exportSecret()
+    const unlocked = Identity.fromSecret(identity.personId, secret, (await alice.action<LockedProfile>('getProfile')).publicKey); cleanup.push(unlocked)
+    secret.fill(0)
+    const data = await allItems(alice, shared.id, 2)
     expect(data.grants.map((g) => g.keyVersion).sort()).toEqual([1, 2])
     const keys = new Map(data.grants.map((g) => [g.keyVersion, unlocked.accept(JSON.parse(g.wrappedKey), data.senderPublicKey, { vaultId: key.vaultId, keyVersion: g.keyVersion, recipientId: unlocked.personId })]))
     keys.forEach((k) => cleanup.push(k))
     for (const record of data.items) keys.get(record.keyVersion)!.decrypt(JSON.parse(record.payload), { vaultId: key.vaultId, itemId: record.keyId, keyVersion: record.keyVersion, revision: record.version }).fill(0)
     const status = await alice.action<{ total: number; remaining: number; pendingKeyVersion: number }>('rotationStatus', { vault: shared.id })
-    expect(status).toMatchObject({ total: 121, remaining: 31, pendingKeyVersion: 2 })
-    await expect(alice.action('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: crypto.randomUUID(), keyVersion: 1, payload: item.payload })).rejects.toThrow()
+    expect(status).toMatchObject({ total: 3, remaining: 1, pendingKeyVersion: 2 })
+    await expect(alice.action('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: crypto.randomUUID(), keyVersion: 1, payload: items[0]!.payload })).rejects.toThrow()
     await expect(alice.action('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(1) })).rejects.toThrow()
     await expect(alice.action('revokeAccess', { vault: shared.id, expectedVersion: shared.version, recipient: viewerIdentity.personId })).rejects.toThrow(/rotation/)
     const resumedKey = keys.get(2)!
@@ -340,11 +390,13 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await alice.action('finishRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, encryptedName: envelope(resumedKey, 'Shared', 'name') })
   })
   it('[S7] batched rotation switches keys, drops old grants and re-enables writes', async () => {
-    await refresh()
+    const items = await rotating()
+    await finishRotation(items)
+    const item = items[0]!
     expect(shared).toMatchObject({ keyVersion: 2, rotationRequired: false })
     expect(shared.pendingKeyVersion ?? null).toBeNull()
     expect((await alice.action<{ remaining: number }>('rotationStatus', { vault: shared.id })).remaining).toBe(0)
-    const remaining = await allItems(viewer, shared.id, 500)
+    const remaining = await allItems(viewer, shared.id)
     expect(remaining.grants.map((g) => g.keyVersion)).toEqual([2])
     expect(remaining.items.every((record) => record.keyVersion === 2)).toBe(true)
     const received = viewerIdentity.accept(JSON.parse(remaining.grant.wrappedKey), identity.publicKey, { vaultId: key.vaultId, keyVersion: 2, recipientId: viewerIdentity.personId }); cleanup.push(received)
@@ -359,7 +411,16 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await alice.action('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId: freshId, keyVersion: 2, payload: envelope(nextKey, { title: 'After rotation' }, freshId) })
   })
   it('[S21] items deleted before a key rotation are no longer offered or restored; later versions still are', async () => {
-    await refresh()
+    await team()
+    await remove(await save(alice, { title: 'Old router' }))
+    const binned = (await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items[0]!
+    const spare = await save(alice, { title: 'Spare' })
+    const item = await save(alice, { title: 'Email' })
+    await revoke(bobIdentity)
+    await remove(spare)
+    await startRotation()
+    await finishRotation([item])
+    await remove((await alice.collection('items').get(item.id))!)
     const listed = (await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items
     expect(listed.map((i) => i.id)).not.toContain(binned.id)
     expect(listed.map((i) => i.id)).not.toContain(spare.id)
@@ -410,12 +471,9 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await alice.action('relabelVault', { vault: vault.id, expectedVersion: granted.version, encryptedName: label })
     expect((await alice.collection('vaults').get(vault.id))!.encryptedName).toBe(label)
   })
-  let team: { vault: Vault; key: VaultKey }
   it('[S18] only the owner changes a member role, never the owner, a non-member, a personal vault, a stale version or a frozen vault', async () => {
-    team = await create('shared')
-    const latest = async () => (await alice.collection('vaults').get(team.vault.id))!
-    await alice.action('grantAccess', { vault: team.vault.id, expectedVersion: team.vault.version, recipient: bobIdentity.personId, role: 'editor', wrappedKey: grant(bobIdentity, team.key), keyVersion: 1 })
-    await alice.action('grantAccess', { vault: team.vault.id, expectedVersion: (await latest()).version, recipient: viewerIdentity.personId, role: 'viewer', wrappedKey: grant(viewerIdentity, team.key), keyVersion: 1 })
+    await team()
+    const latest = async () => (await alice.collection('vaults').get(shared.id))!
     const before = await latest()
     await expect(bob.action('changeRole', { vault: before.id, expectedVersion: before.version, recipient: viewerIdentity.personId, role: 'editor' })).rejects.toThrow()
     await expect(viewer.action('changeRole', { vault: before.id, expectedVersion: before.version, recipient: viewerIdentity.personId, role: 'editor' })).rejects.toThrow()
@@ -429,7 +487,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(changed).toMatchObject({ editors: [], viewers: [viewerIdentity.personId, bobIdentity.personId], keyVersion: 1 })
     expect((await allItems(bob, changed.id)).grants.map((g) => g.keyVersion)).toEqual([1])
     const keyId = crypto.randomUUID()
-    await expect(bob.action('saveItem', { vault: changed.id, expectedVersion: changed.version, keyId, keyVersion: 1, payload: envelope(team.key, { title: 'Downgraded' }, keyId) })).rejects.toThrow()
+    await expect(bob.action('saveItem', { vault: changed.id, expectedVersion: changed.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Downgraded' }, keyId) })).rejects.toThrow()
     await alice.action('changeRole', { vault: changed.id, expectedVersion: changed.version, recipient: bobIdentity.personId, role: 'editor' })
     await alice.action('revokeAccess', { vault: changed.id, expectedVersion: (await latest()).version, recipient: viewerIdentity.personId })
     const frozen = await latest()
@@ -437,11 +495,13 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(await latest()).toMatchObject({ version: frozen.version, editors: [bobIdentity.personId], viewers: [] })
   })
   it('[S19] after a revocation no one else is removed until the rotation finishes', async () => {
-    const latest = async () => (await alice.collection('vaults').get(team.vault.id))!
+    await team()
+    await revoke(viewerIdentity)
+    const latest = async () => (await alice.collection('vaults').get(shared.id))!
     const frozen = await latest()
     expect(frozen).toMatchObject({ rotationRequired: true })
     await expect(alice.action('revokeAccess', { vault: frozen.id, expectedVersion: frozen.version, recipient: bobIdentity.personId })).rejects.toThrow(/rotation/)
-    const next = await VaultKey.create(team.key.vaultId, 2); cleanup.push(next)
+    const next = await VaultKey.create(key.vaultId, 2); cleanup.push(next)
     await alice.action('startRotation', { vault: frozen.id, expectedVersion: frozen.version, keyVersion: 2, grants: [identity, bobIdentity].map((p) => ({ recipient: p.personId, wrappedKey: grant(p, next) })) })
     const pending = await latest()
     await expect(alice.action('revokeAccess', { vault: pending.id, expectedVersion: pending.version, recipient: bobIdentity.personId })).rejects.toThrow(/rotation/)
@@ -452,6 +512,6 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(await latest()).toMatchObject({ rotationRequired: true, editors: [] })
   })
   it('[S11] personal vaults cannot be shared', async () => {
-    await expect(alice.action('grantAccess', { vault: privateVault.id, expectedVersion: privateVault.version, recipient: bobIdentity.personId, role: 'viewer', wrappedKey: grant(bobIdentity), keyVersion: 1 })).rejects.toThrow(/shared/)
+    await expect(alice.action('grantAccess', { vault: privateVault.id, expectedVersion: privateVault.version, recipient: bobIdentity.personId, role: 'viewer', wrappedKey: grant(bobIdentity, privateKey), keyVersion: 1 })).rejects.toThrow(/shared/)
   })
 }

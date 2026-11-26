@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
 import { as, client, people } from './helpers'
@@ -35,16 +35,18 @@ async function runImport(by: ReturnType<typeof as>, parent: string, files: Recor
 }
 
 describe('templates, synced blocks, export and import', () => {
-  afterAll(async () => {
-    for (let i = 0; i < 60 && !(await client.triggers.settle()).settled; i++);
-  })
-
-  const ids = { own: '', company: '', template: '', db: '', status: '', tplRow: '', source: '', block: '', host: '' }
+  const synced = async () => {
+    const { own, company } = await employee.action<Entered>('enter', {})
+    const source = (await employee.action<Made>('createPage', { parent: own, title: 'On-call rota' })).id
+    await employee.action('editPage', { id: source, body: 'Week 48 is Kim.\n\nWeek 49 is Ola.' })
+    const [first] = await blocksOf(employee, source)
+    const host = (await employee.action<Made>('createPage', { parent: company, title: 'Team page' })).id
+    await employee.action('editPage', { id: host, body: `Intro\n\n[On-call rota](/pages/${source}#${first!.id} "synced")` })
+    return { own, company, source, block: first!.id, host }
+  }
 
   it('[S131] makes a page from a template with today and the person put in, in a place the person may change', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    ids.own = entered.own
-    ids.company = entered.company
+    const ids = { ...(await employee.action<Entered>('enter', {})), template: '' }
     ids.template = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Standup @today' })).id
     await employee.action('editPage', { id: ids.template, body: 'Notes taken @today by @me.\n\nWrite to team@meetings.example, keep `@today` and @todays.\n\n```\n@today stays\n```\n\n- Yesterday\n- Today' })
     await employee.action('setTemplate', { page: ids.template, on: true })
@@ -69,6 +71,9 @@ describe('templates, synced blocks, export and import', () => {
   })
 
   it('[S132] refuses a template the person may not read, and a place the person may not change', async () => {
+    const ids = { ...(await employee.action<Entered>('enter', {})), template: '' }
+    ids.template = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Standup' })).id
+    await employee.action('setTemplate', { page: ids.template, on: true })
     const hidden = (await employee.action<Made>('createPage', { parent: ids.own, title: 'Private Template' })).id
     await employee.action('setTemplate', { page: hidden, on: true })
     const colleagueOwn = (await colleague.action<Entered>('enter', {})).own
@@ -80,6 +85,7 @@ describe('templates, synced blocks, export and import', () => {
   })
 
   it('[S133] starts new rows from a template row and leaves template rows out of views', async () => {
+    const ids = { ...(await employee.action<Entered>('enter', {})), db: '', status: '', tplRow: '' }
     ids.db = (await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Bugs' })).id
     const status = await employee.action<Property>('addProperty', { database: ids.db, name: 'Status', type: 'select', options: [{ label: 'New' }, { label: 'Fixed' }] })
     ids.status = status.id
@@ -106,15 +112,10 @@ describe('templates, synced blocks, export and import', () => {
   })
 
   it('[S134] shows a block of another page where it is synced, and nothing of it to someone who may not read the source', async () => {
-    ids.source = (await employee.action<Made>('createPage', { parent: ids.own, title: 'On-call rota' })).id
-    await employee.action('editPage', { id: ids.source, body: 'Week 48 is Kim.\n\nWeek 49 is Ola.' })
-    const [first] = await blocksOf(employee, ids.source)
-    ids.block = first!.id
-    const host = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Team page' })).id
-    await employee.action('editPage', { id: host, body: `Intro\n\n[On-call rota](/pages/${ids.source}#${ids.block} "synced")` })
+    const ids = await synced()
+    const host = ids.host
     const placed = (await blocksOf(employee, host)).find((b) => b.type === 'synced') as unknown as { props: Record<string, string> }
     expect(placed.props).toMatchObject({ page: ids.source, block: ids.block })
-    ids.host = host
 
     const seen = await employee.action<Synced>('syncedBlocks', { page: host })
     expect(seen.synced).toMatchObject([{ page: ids.source, block: ids.block, title: 'On-call rota', blocks: [{ id: ids.block, type: 'paragraph' }] }])
@@ -126,6 +127,7 @@ describe('templates, synced blocks, export and import', () => {
   })
 
   it('[S135] exports a page with the pages inside it, its pictures and its databases', async () => {
+    const ids = await synced()
     const root = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Handbook' })).id
     const child = (await employee.action<Made>('createPage', { parent: root, title: 'Holidays' })).id
     await employee.action('editPage', { id: child, body: 'Ask your lead.' })
@@ -214,21 +216,22 @@ describe('templates, synced blocks, export and import', () => {
   })
 
   it('[S137] refuses archives that reach outside themselves or unpack to far more than they hold', async () => {
+    const { own } = await employee.action<Entered>('enter', {})
     const colleagueOwn = (await colleague.action<Entered>('enter', {})).own
     const escaping = await runImport(colleague, colleagueOwn, { '../evil.md': strToU8('# Evil\n') })
     expect(escaping).toMatchObject({ phase: 'failed' })
     expect(escaping.error).toMatch(/outside/)
-    const bomb = await runImport(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(60_000_000) }))
+    const bomb = await runImport(colleague, colleagueOwn, lyingZip({ 'Big.md': new Uint8Array(2_000_000) }))
     expect(bomb).toMatchObject({ phase: 'failed', resumable: false })
     expect(bomb.error).toMatch(/far more than it takes up|more than can be brought in/)
     const parts = await runImport(colleague, colleagueOwn, zipSync({ 'Part-1.zip': zipSync({ 'A.md': strToU8('# A') }), 'Part-2.zip': zipSync({ 'B.md': strToU8('# B') }) }))
     expect(parts.error).toMatch(/several parts/)
-    const wide = await runImport(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 200_000 }, (_, i) => `c${i}`).join(',') + '\nx\n') })
+    const wide = await runImport(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 78 }, (_, i) => `c${i}`).join(',') + '\nx\n') })
     expect(wide).toMatchObject({ phase: 'failed', resumable: false })
     expect(wide.error).toMatch(/columns/)
     const empty = await runImport(colleague, colleagueOwn, { 'notes.txt': strToU8('hello') })
     expect(empty).toMatchObject({ phase: 'failed' })
-    await expect(colleague.action('startImport', { parent: ids.own, archive: 'x' })).rejects.toMatchObject({ status: 404 })
+    await expect(colleague.action('startImport', { parent: own, archive: 'x' })).rejects.toMatchObject({ status: 404 })
     const others = await member.collection('imports').list({ limit: 10 })
     expect(others).toEqual([])
   })

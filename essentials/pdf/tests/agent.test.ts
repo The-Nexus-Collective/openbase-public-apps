@@ -118,7 +118,7 @@ function harness(bytes: Uint8Array, over: Partial<PdfAgentHost> = {}) {
 type Found = { matches: Array<{ match: string; text: string; page: number; x: number; baseline: number; size: number; context: string }>; total: number }
 
 describe('Donna in the open PDF', () => {
-  it('[S9] reads the pages, the text and where it stands', async () => {
+  it('reads the pages, the text and where it stands', async () => {
     const { call } = harness(await invoice())
     const overview = await call('pdf_overview')
     expect(overview.version).toBe(versionOf(await invoice()))

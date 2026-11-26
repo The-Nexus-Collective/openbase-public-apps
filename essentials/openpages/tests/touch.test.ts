@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { BlockNoteEditor } from '@blocknote/core'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown } from '../shared/blocks/markdown'
 import { schema } from '../src/canvas/schema'
@@ -10,7 +10,8 @@ import { dropTarget, moveBlock, rowsOf } from '../src/canvas/touch'
 
 let coarse = true
 
-beforeAll(() => {
+beforeAll(async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.matchMedia = ((query: string) => ({ matches: coarse && query === '(pointer: coarse)', media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -29,6 +30,7 @@ beforeAll(() => {
   Range.prototype.getClientRects ??= () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as never
   Range.prototype.getBoundingClientRect ??= () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON() {} }) as never
   Element.prototype.scrollIntoView ??= () => {}
+  await import('../src/canvas/editor')
 })
 
 const para = (id: string, text: string, children: unknown[] = []) => ({ id, type: 'paragraph' as const, content: text, children })
@@ -85,35 +87,33 @@ async function show() {
   roots.push(root)
   const bytes = new TextEncoder().encode(serializeEnvelope({ v: 1, ...fromMarkdown('First line\n\nSecond line') }))
   const doc = { key: 'k1', name: 'Page.json', contentType: 'application/json', bytes, writable: true, author: 'Ada', changed() {}, save: async () => true, replace: async () => true, provide() {}, ownSave() {}, assist: () => () => {} }
-  root.render(
-    createElement(Editor as never, {
-      props: { pages: [], restore: null },
-      emit: () => {},
-      context: { theme: 'light', locale: 'en', tokens: {} },
-      files: [],
-      readFile: async () => new Blob(['{}']),
-      saveFile: async () => ({ id: 'x', name: 'x', size: 1, contentType: 'x' }),
-      document: doc,
-    } as never),
+  await act(async () =>
+    root.render(
+      createElement(Editor as never, {
+        props: { pages: [], restore: null },
+        emit: () => {},
+        context: { theme: 'light', locale: 'en', tokens: {} },
+        files: [],
+        readFile: async () => new Blob(['{}']),
+        saveFile: async () => ({ id: 'x', name: 'x', size: 1, contentType: 'x' }),
+        document: doc,
+      } as never),
+    ),
   )
-  await vi.waitFor(() => expect(el.textContent).toContain('Second line'), { timeout: 30_000, interval: 5 })
+  expect(el.textContent).toContain('Second line')
   return el
 }
 
-const focus = async (el: HTMLElement) => {
-  const view = el.querySelector<HTMLElement>('.ProseMirror')!
-  await vi.waitFor(
-    () => {
-      view.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-      expect(el.querySelector('[role="toolbar"]')).not.toBeNull()
-    },
-    { timeout: 5_000, interval: 5 },
-  )
+const focus = (el: HTMLElement) => {
+  act(() => el.querySelector<HTMLElement>('.ProseMirror')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+  expect(el.querySelector('[role="toolbar"]')).not.toBeNull()
 }
 
 describe('the editor on a touch screen', () => {
   afterEach(() => {
-    for (const r of roots.splice(0)) r.unmount()
+    act(() => {
+      for (const r of roots.splice(0)) r.unmount()
+    })
     document.body.innerHTML = ''
     coarse = true
   })
@@ -121,12 +121,12 @@ describe('the editor on a touch screen', () => {
   it('shows the block toolbar while editing and turns the block into a heading from it', async () => {
     const el = await show()
     expect(el.querySelector('[role="toolbar"]')).toBeNull()
-    await focus(el)
+    focus(el)
     const button = (label: string) => el.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${label}"]`)
-    button('Turn into')!.click()
-    await vi.waitFor(() => expect(button('Heading 1')).not.toBeNull(), { timeout: 5_000, interval: 5 })
-    button('Heading 1')!.click()
-    await vi.waitFor(() => expect(el.querySelector('[data-content-type="heading"]')?.textContent).toBe('First line'), { timeout: 5_000, interval: 5 })
+    act(() => button('Turn into')!.click())
+    expect(button('Heading 1')).not.toBeNull()
+    act(() => button('Heading 1')!.click())
+    expect(el.querySelector('[data-content-type="heading"]')?.textContent).toBe('First line')
     for (const b of el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')) {
       expect(b.getAttribute('aria-label')).toBeTruthy()
     }
@@ -134,17 +134,19 @@ describe('the editor on a touch screen', () => {
 
   it('puts a formula inside the line from the block toolbar', async () => {
     const el = await show()
-    await focus(el)
-    el.querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Inline equation"]')!.click()
-    await vi.waitFor(() => expect(el.querySelector('[data-inline-content-type="inlineEquation"]')).not.toBeNull(), { timeout: 5_000, interval: 5 })
+    focus(el)
+    act(() => el.querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Inline equation"]')!.click())
+    expect(el.querySelector('[data-inline-content-type="inlineEquation"]')).not.toBeNull()
   })
 
   it('keeps the floating toolbar of a pointer and no block toolbar on a computer', async () => {
     coarse = false
     const el = await show()
     const view = el.querySelector<HTMLElement>('.ProseMirror')!
-    view.focus()
-    view.dispatchEvent(new FocusEvent('focus'))
+    act(() => {
+      view.focus()
+      view.dispatchEvent(new FocusEvent('focus'))
+    })
     expect(el.querySelector('[role="toolbar"]')).toBeNull()
     expect(el.querySelector('.page.touch')).toBeNull()
   })

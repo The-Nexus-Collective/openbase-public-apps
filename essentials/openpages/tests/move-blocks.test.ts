@@ -17,17 +17,18 @@ async function blocksOf(id: string): Promise<Block[]> {
 const textOf = (b: Block) => (Array.isArray(b.content) ? b.content.map((i) => ('text' in i ? i.text : '')).join('') : '')
 
 describe('moving blocks to another page', () => {
-  let from = ''
-  let to = ''
-  let list: Block
-
-  it('adds the blocks with what is inside them to the end of the other page, and their comment threads follow', async () => {
+  async function twoPages() {
     const { own } = await employee.action<Entered>('enter', {})
-    from = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Depot keys' })).id
-    to = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Gate rules' })).id
+    const from = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Depot keys' })).id
+    const to = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Gate rules' })).id
     await employee.action('editPage', { id: from, body: 'Keys at the lodge\n\n- Blue for staff\n  - Red for guests\n\nGate code 4711' })
     await employee.action('editPage', { id: to, body: 'Opening hours' })
-    list = (await blocksOf(from)).find((b) => textOf(b) === 'Blue for staff')!
+    const list = (await blocksOf(from)).find((b) => textOf(b) === 'Blue for staff')!
+    return { from, to, list }
+  }
+
+  it('adds the blocks with what is inside them to the end of the other page, and their comment threads follow', async () => {
+    const { from, to, list } = await twoPages()
     expect(list.children).toHaveLength(1)
 
     const root = (await employee.action<{ id: string }>('addComment', { page: from, text: 'Who hands these out?', block: list.id })).id
@@ -48,6 +49,8 @@ describe('moving blocks to another page', () => {
   })
 
   it('gives a block a new id when the page it goes to already has that id', async () => {
+    const { from, to, list } = await twoPages()
+    await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
     const moved = await employee.action<Moved>('moveBlocks', { from, to, blocks: [list] })
     const fresh = moved.renamed[list.id]
     expect(fresh).toBeTruthy()
@@ -56,6 +59,7 @@ describe('moving blocks to another page', () => {
   })
 
   it('refuses the same page, blocks holding a page, a locked page, and a page the person may only read', async () => {
+    const { from, to, list } = await twoPages()
     await expect(employee.action('moveBlocks', { from, to: from, blocks: [list] })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('moveBlocks', { from, to, blocks: [] })).rejects.toMatchObject({ status: 409 })
     const inner = { id: 'holds-page', type: 'subpage', props: { page: to, title: 'Gate rules' }, content: [], children: [] }

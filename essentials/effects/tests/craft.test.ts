@@ -30,7 +30,7 @@ describe('EffectCraft', () => {
     expect(savesInPlace(null, { name: "Intro.mp4" })).toBe(false)
   })
 
-  it('[S4] starts in the language the person speaks in OpenBase.one, English after it, not the browser\'s', () => {
+  it('starts in the language the person speaks in OpenBase.one, English after it, not the browser\'s', () => {
     const polish = { languages: ['en-US'], language: 'en-US' }
     speak(polish, 'pl')
     expect(polish.languages).toEqual(['pl', 'en'])

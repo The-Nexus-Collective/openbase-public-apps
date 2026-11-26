@@ -19,10 +19,9 @@ const member = as('member')
 const visitor = createTestClient(app, { as: 'visitor' })
 
 describe('chart, feed and form views', () => {
-  const ids = { own: '', db: '', stage: '', points: '', due: '', tags: '', done: '' }
-  const option = { todo: '', doing: '', done: '', red: '', blue: '' }
-
-  beforeAll(async () => {
+  async function sprintBoard() {
+    const ids = { own: '', db: '', stage: '', points: '', due: '', tags: '', done: '' }
+    const option = { todo: '', doing: '', done: '', red: '', blue: '' }
     const entered = await employee.action<{ own: string; company: string }>('enter', {})
     ids.own = entered.own
     ids.db = (await employee.action<Made>('createDatabase', { parent: entered.own, title: 'Sprint Board' })).id
@@ -41,23 +40,32 @@ describe('chart, feed and form views', () => {
       employee.action('addRow', { database: ids.db, title: 'Billing', values: { [ids.stage]: option.done, [ids.points]: 8, [ids.done]: true } }),
       employee.action('addRow', { database: ids.db, title: 'Loose end' }),
     ])
-    await settle()
+    const [first] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
+    await employee.action('editPage', { id: first!.id, body: `Opening words of the row.\n\n${'More words here. '.repeat(80)}` })
+    return { ids, option }
+  }
+
+  let board: Awaited<ReturnType<typeof sprintBoard>>
+  beforeAll(async () => {
+    board = await sprintBoard()
   })
 
-  const chartOf = async (chart?: Record<string, unknown>, filters?: unknown[]) => {
-    const view = await employee.action<View>('createView', { database: ids.db, name: 'Chart', type: 'chart', ...(chart ? { chart } : {}), ...(filters ? { filters } : {}) })
-    return { view, q: await employee.action<Queried>('queryView', { database: ids.db, view: view.id }) }
+  const chartOf = async (db: string, chart?: Record<string, unknown>, filters?: unknown[]) => {
+    const view = await employee.action<View>('createView', { database: db, name: 'Chart', type: 'chart', ...(chart ? { chart } : {}), ...(filters ? { filters } : {}) })
+    return { view, q: await employee.action<Queried>('queryView', { database: db, view: view.id }) }
   }
 
   it('[S171] groups a chart by the first select, counting rows, in the colours of its options and with rows without one last', async () => {
-    const { view, q } = await chartOf()
+    const { ids, option } = board
+    const { view, q } = await chartOf(ids.db)
     expect(view.chart).toMatchObject({ kind: 'column', groupBy: ids.stage, measure: 'count' })
     expect(q.chart!.groups.map((g) => [g.id, g.value, g.color])).toEqual([[option.todo, 2, 'gray'], [option.doing, 0, 'blue'], [option.done, 1, 'green'], ['__none', 1, null]])
     expect(q.chart!.total).toBe(4)
   })
 
   it('[S171] sums a number per group, sorted, with empty groups hidden', async () => {
-    const { view } = await chartOf()
+    const { ids, option } = board
+    const { view } = await chartOf(ids.db)
     await employee.action('updateView', { view: view.id, chart: { measure: 'sum', of: ids.points, order: 'desc', hideEmpty: true, kind: 'bar', labels: true } })
     const q = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(q.view.chart).toMatchObject({ kind: 'bar', measure: 'sum', of: ids.points, order: 'desc', hideEmpty: true, labels: true })
@@ -66,38 +74,43 @@ describe('chart, feed and form views', () => {
   })
 
   it('[S171] groups a date by month, averaging a number', async () => {
-    const { q } = await chartOf({ groupBy: ids.due, step: 'month', measure: 'average', of: ids.points, order: 'property', kind: 'line' })
+    const { ids } = board
+    const { q } = await chartOf(ids.db, { groupBy: ids.due, step: 'month', measure: 'average', of: ids.points, order: 'property', kind: 'line' })
     expect(q.chart!.groups.map((g) => [g.id, g.value])).toEqual([['2026-01', 3], ['2026-02', 0], ['2026-03', 5], ['__none', 8]])
   })
 
   it('[S171] counts a row in each option of a multi-select', async () => {
-    const { q } = await chartOf({ groupBy: ids.tags, measure: 'count', kind: 'donut' })
+    const { ids, option } = board
+    const { q } = await chartOf(ids.db, { groupBy: ids.tags, measure: 'count', kind: 'donut' })
     expect(q.chart!.groups.map((g) => [g.id, g.rows])).toEqual([[option.red, 2], [option.blue, 1], ['__none', 2]])
   })
 
   it('[S171] groups a checkbox, counting only the rows the filters keep', async () => {
-    const { q } = await chartOf({ groupBy: ids.done }, [{ property: ids.stage, op: 'is', value: [option.done, option.todo] }])
+    const { ids, option } = board
+    const { q } = await chartOf(ids.db, { groupBy: ids.done }, [{ property: ids.stage, op: 'is', value: [option.done, option.todo] }])
     expect(q.chart!.groups.map((g) => [g.id, g.rows])).toEqual([['false', 2], ['true', 1]])
   })
 
   it('[S171] refuses a sum of a select, an unknown chart, and changes by people who may not make them', async () => {
-    const { view } = await chartOf()
+    const { ids } = board
+    const { view } = await chartOf(ids.db)
     await expect(employee.action('updateView', { view: view.id, chart: { measure: 'sum', of: ids.stage } })).rejects.toMatchObject({ status: 422 })
     await expect(employee.action('updateView', { view: view.id, chart: { kind: 'pie' } })).rejects.toMatchObject({ status: 422 })
     await expect(colleague.action('updateView', { view: view.id, chart: { kind: 'line' } })).rejects.toMatchObject({ status: 404 })
   })
 
   it('[S171] stops grouping by a property once it is deleted', async () => {
-    const gone = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Gone', type: 'checkbox' })).id
-    const { view } = await chartOf({ groupBy: gone })
-    await employee.action('deleteProperty', { database: ids.db, property: gone })
+    const { ids } = board
+    const blocked = await employee.action<Property>('addProperty', { database: ids.db, name: 'Blocked', type: 'checkbox' })
+    const { view } = await chartOf(ids.db, { groupBy: blocked.id })
+    await employee.action('deleteProperty', { database: ids.db, property: blocked.id })
     const q = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(q.chart!.by).toBeNull()
   })
 
   it('[S172] shows a feed of rows with the start of what each says, who made it and when', async () => {
+    const { ids } = board
     const [first] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
-    await employee.action('editPage', { id: first!.id, body: `Opening words of the row.\n\n${'More words here. '.repeat(80)}` })
     const feed = await employee.action<View>('createView', { database: ids.db, name: 'Feed', type: 'feed' })
     const q = await employee.action<Queried>('queryView', { database: ids.db, view: feed.id, posts: 2 })
     expect(Object.keys(q.posts)).toHaveLength(2)
@@ -111,6 +124,10 @@ describe('chart, feed and form views', () => {
   })
 
   it('[S173] a form view asks for chosen properties, and its answers become rows made by whoever may add rows', async () => {
+    const db = (await employee.action<Made>('createDatabase', { parent: board.ids.own, title: 'Sprint Board' })).id
+    const stage = await employee.action<Property>('addProperty', { database: db, name: 'Stage', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }] })
+    const ids = { db, stage: stage.id, points: (await employee.action<Property>('addProperty', { database: db, name: 'Points', type: 'number' })).id, due: (await employee.action<Property>('addProperty', { database: db, name: 'Due', type: 'date' })).id }
+    const option = { todo: stage.options![0]!.id, doing: stage.options![1]!.id }
     const view = await employee.action<View>('createView', { database: ids.db, name: 'Requests', type: 'form' })
     const { form } = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(form).toMatchObject({ title: 'Sprint Board', audience: 'database', open: true, questions: [{ property: 'title', required: true }] })
@@ -134,6 +151,10 @@ describe('chart, feed and form views', () => {
   })
 
   it('[S174] a form open to the workspace takes answers from members who may not add rows, and one for anyone takes answers from people outside', async () => {
+    const db = (await employee.action<Made>('createDatabase', { parent: board.ids.own, title: 'Ideas Board' })).id
+    const tags = await employee.action<Property>('addProperty', { database: db, name: 'Tags', type: 'multi', options: [{ label: 'Red', color: 'red' }, { label: 'Blue', color: 'blue' }] })
+    const ids = { db, tags: tags.id }
+    const option = { blue: tags.options![1]!.id }
     const view = await employee.action<View>('createView', { database: ids.db, name: 'Open form', type: 'form' })
     const id = (await employee.action<Queried>('queryView', { database: ids.db, view: view.id })).form!.id
     await employee.action('setForm', { form: id, title: 'Ideas', questions: [{ property: 'title', required: true }, { property: ids.tags }], audience: 'workspace' })

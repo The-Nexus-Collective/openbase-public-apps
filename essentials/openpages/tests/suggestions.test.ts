@@ -48,15 +48,22 @@ describe('suggestion notices', () => {
 })
 
 describe('suggested edits', () => {
-  let page = ''
-  let block = ''
-
-  it('keeps what someone who may comment suggests without changing the page, and lists it for the people on the page', async () => {
+  async function standSetup() {
     const { own } = await employee.action<Entered>('enter', {})
-    page = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Stand setup' })).id
+    const page = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Stand setup' })).id
     await employee.action('editPage', { id: page, body: 'Bring two chairs\n\nLights at five' })
     await employee.action('sharePage', { id: page, commenters: [people.colleague.id], viewers: [people.manager.id] })
-    block = (await blocksOf(page))[0]!.id
+    return { page, block: (await blocksOf(page))[0]!.id }
+  }
+
+  async function suggested() {
+    const made = await standSetup()
+    await colleague.action('suggestEdits', { page: made.page, blocks: [{ id: made.block, content: adding(people.colleague.id) }] })
+    return made
+  }
+
+  it('keeps what someone who may comment suggests without changing the page, and lists it for the people on the page', async () => {
+    const { page, block } = await standSetup()
     const before = await blocksOf(page)
 
     expect(await colleague.action('suggestEdits', { page, blocks: [{ id: block, content: adding(people.colleague.id) }] })).toEqual({ kept: [block], stale: [] })
@@ -67,6 +74,7 @@ describe('suggested edits', () => {
   })
 
   it('refuses changes that are more than suggestions, suggestions in someone else\'s name, and people who may only view', async () => {
+    const { page, block } = await suggested()
     const changed = await colleague.action<{ kept: string[]; stale: string[] }>('suggestEdits', { page, blocks: [{ id: block, content: plain('Bring ten chairs') }] })
     expect(changed).toEqual({ kept: [], stale: [block] })
     const forged = await colleague.action<{ kept: string[]; stale: string[] }>('suggestEdits', { page, blocks: [{ id: block, content: adding(people.employee.id) }] })
@@ -78,6 +86,7 @@ describe('suggested edits', () => {
   })
 
   it('settles suggestions once taken in: editors any, others only their own; a whole set without a block withdraws it', async () => {
+    const { page, block } = await suggested()
     const [mine] = (await colleague.action<Pending>('pendingSuggestions', { page })).suggestions
     await expect(manager.action('settleSuggestions', { page, ids: [mine!.id] })).rejects.toMatchObject({ status: 403 })
     expect(await employee.action('settleSuggestions', { page, ids: [mine!.id] })).toEqual({ settled: 1 })

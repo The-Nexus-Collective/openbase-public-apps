@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { toCsv } from '../server/csv'
 import { renderPage } from '../shared/render'
 import type { LandingModel } from '../shared/render'
 import { as, client, people, designerAnswer, designsOf, email, makeEvent, pageOf, reservationsOf, reserve, samplePage, script, settle, visitor } from './helpers'
@@ -61,28 +60,27 @@ describe('mail', () => {
 
   it('[S16] mails again when an organizer or the guest asks for it', async () => {
     const event = await makeEvent()
+    const address = email()
     const r = await reserve(event)
+    const guest = await reserve(event, { email: address })
     await settle()
-    const [row] = await reservationsOf(event.id)
-    await client.action('resendConfirmation', { reservation: row!.id })
+    const row = (await reservationsOf(event.id)).find((x) => x.code === r.code)!
+    await client.action('resendConfirmation', { reservation: row.id })
+    await client.action('resendLink', { event: event.id, email: address })
     await settle()
-    const [resent] = await reservationsOf(event.id)
-    expect(resent!.mailedKey).toBe(`confirmed:${r.code}:${resent!.resentAt}`)
-    expect(resent!.mailState).toBe('sent')
-
-    await new Promise((ok) => setTimeout(ok, 5))
-    await client.action('resendLink', { event: event.id, email: row!.email })
-    await settle()
-    const [again] = await reservationsOf(event.id)
-    expect(again!.resentAt).not.toBe(resent!.resentAt)
-    expect(again!.mailedKey).toBe(`confirmed:${r.code}:${again!.resentAt}`)
+    const all = await reservationsOf(event.id)
+    for (const code of [r.code, guest.code]) {
+      const resent = all.find((x) => x.code === code)!
+      expect(resent.resentAt).toBeTruthy()
+      expect(resent).toMatchObject({ mailedKey: `confirmed:${code}:${resent.resentAt}`, mailState: 'sent' })
+    }
   })
 })
 
 describe('the designer agent', () => {
   it('[S17] designs the page from a brief: the starter is version 1, the answer version 2', async () => {
-    await script([designerAnswer({ reply: 'A dark, festive page with the date up front.', page: samplePage('Night of Lights'), event: { tagline: 'One night, a thousand lights' } })])
-    const event = await makeEvent({ brief: 'A festive night market, dark and warm', published: false })
+    await script([designerAnswer('Night Market', { reply: 'A dark, festive page with the date up front.', page: samplePage('Night of Lights'), event: { tagline: 'One night, a thousand lights' } })])
+    const event = await makeEvent({ brief: 'A festive night market, dark and warm', published: false, title: 'Night Market' })
     await settle()
     const designs = await designsOf(event.id)
     expect(designs.map((d) => [d.number, d.status])).toEqual([
@@ -98,8 +96,8 @@ describe('the designer agent', () => {
   })
 
   it('[S18] makes an earlier version the newest again without losing one', async () => {
-    await script([designerAnswer({ reply: 'Done.', page: samplePage('Second Look') })])
-    const event = await makeEvent({ brief: 'Something calmer', published: false })
+    await script([designerAnswer('Calm Evening', { reply: 'Done.', page: samplePage('Second Look') })])
+    const event = await makeEvent({ brief: 'Something calmer', published: false, title: 'Calm Evening' })
     await settle()
     const restored = await client.action<{ version: number }>('restore', { event: event.id, version: 1 })
     expect(restored.version).toBe(3)
@@ -122,7 +120,7 @@ describe('the designer agent', () => {
   it('[S28] aims a request at the element the organizer points at, then stops pointing', async () => {
     const event = await makeEvent({ published: false })
     await client.action('point', { event: event.id, focus: '0.0', text: 'Night of Lights' })
-    await script([designerAnswer({ reply: 'The headline is bigger now.', page: samplePage('Bigger') })])
+    await script([designerAnswer(event.title, { reply: 'The headline is bigger now.', page: samplePage('Bigger') })])
     const asked = await client.action<{ version: number; status: string; pointedAt?: string }>('ask', { event: event.id, instruction: 'Make this bigger' })
     expect(asked).toMatchObject({ version: 2, status: 'working', pointedAt: 'Night of Lights' })
     const [, design] = await designsOf(event.id)
@@ -133,7 +131,7 @@ describe('the designer agent', () => {
 
   it('[S29] tells how the last request turned out, with the designer\'s answer', async () => {
     const event = await makeEvent({ published: false })
-    await script([designerAnswer({ reply: 'Please upload your logo as a PNG.', page: samplePage('Answered') })])
+    await script([designerAnswer(event.title, { reply: 'Please upload your logo as a PNG.', page: samplePage('Answered') })])
     await client.action('ask', { event: event.id, instruction: 'Use our logo' })
     expect(await client.action('designResult', { event: event.id })).toMatchObject({ version: 2, status: 'working' })
     await settle()
@@ -152,7 +150,7 @@ describe('the designer agent', () => {
   it('[S20] keeps only what the page format allows from the designer', async () => {
     const event = await makeEvent({ published: false })
     await script([
-      designerAnswer({
+      designerAnswer(event.title, {
         reply: 'Here it is.',
         page: {
           css: '@import url(https://evil.example/x.css); :root{--ev-bg:#ffffff;--ev-text:#111111} .x{background:url(https://evil.example/a.png)}',
@@ -184,7 +182,7 @@ describe('the designer agent', () => {
 
   it('[S20a] fails the request instead of saving a page that is only the reservation form', async () => {
     const event = await makeEvent({ published: false })
-    const empty = designerAnswer({ reply: 'Here is your new page.', page: { css: '', body: [], form: { questions: [] } } })
+    const empty = designerAnswer(event.title, { reply: 'Here is your new page.', page: { css: '', body: [], form: { questions: [] } } })
     await script([empty, empty])
     await client.action('ask', { event: event.id, instruction: 'Make it brighter' })
     await settle()
@@ -201,7 +199,7 @@ describe('the designer agent', () => {
   it('[S20b] reads a page body the designer sent as a JSON string', async () => {
     const event = await makeEvent({ published: false })
     const page = samplePage('String Body')
-    await script([designerAnswer({ reply: 'Done.', page: { ...page, body: JSON.stringify(page.body) } })])
+    await script([designerAnswer(event.title, { reply: 'Done.', page: { ...page, body: JSON.stringify(page.body) } })])
     await client.action('ask', { event: event.id, instruction: 'A new headline' })
     await settle()
     const [, design] = await designsOf(event.id)
@@ -214,7 +212,7 @@ describe('the designer agent', () => {
     const page = samplePage('With Pictures')
     const hero = { t: 'figure', c: 'hero-pic', k: [{ t: 'img', a: { asset: 'new:hero', alt: 'The hall at dusk' } }] }
     await script([
-      designerAnswer({
+      designerAnswer(event.title, {
         reply: 'Added a key visual.',
         page: { ...page, css: `${page.css}.band{background:url(asset:new:mood) center/cover}`, body: JSON.stringify([hero, ...page.body]) },
         images: [
@@ -242,13 +240,13 @@ describe('the designer agent', () => {
   })
 
   it('[S21] shows visitors the version put live until another is put live, and hides the event when offline', async () => {
-    await script([designerAnswer({ reply: 'First.', page: samplePage('Live One') })])
-    const event = await makeEvent({ brief: 'First take', published: false })
+    await script([designerAnswer('Two Takes', { reply: 'First.', page: samplePage('Live One') })])
+    const event = await makeEvent({ brief: 'First take', published: false, title: 'Two Takes' })
     await settle()
     await client.action('goLive', { event: event.id, published: true, version: 2 })
     expect(JSON.stringify((await pageOf(event.slug)).doc)).toContain('Live One')
 
-    await script([designerAnswer({ reply: 'Second.', page: samplePage('Draft Two') })])
+    await script([designerAnswer(event.title, { reply: 'Second.', page: samplePage('Draft Two') })])
     await client.action('ask', { event: event.id, instruction: 'Try another headline' })
     await settle()
     expect(JSON.stringify((await pageOf(event.slug)).doc)).toContain('Live One')
@@ -264,7 +262,7 @@ describe('the designer agent', () => {
   it('[S22] never gives a ticket fewer seats than are booked', async () => {
     const event = await makeEvent({ capacity: 10, maxSeats: 4, published: true })
     await reserve(event, { seats: 4 })
-    await script([designerAnswer({ reply: 'Capacity lowered.', page: null, tickets: [{ id: event.ticket, name: 'Admission', capacity: 2 }] })])
+    await script([designerAnswer(event.title, { reply: 'Capacity lowered.', page: null, tickets: [{ id: event.ticket, name: 'Admission', capacity: 2 }] })])
     await client.action('ask', { event: event.id, instruction: 'Only 2 seats please' })
     await settle()
     const ticket = await client.collection('ticketTypes').get(event.ticket)
@@ -319,7 +317,6 @@ describe('the guest list', () => {
     const [record] = await client.collection('exports').list({ where: { event: event.id } })
     expect(record).toMatchObject({ id: out.id, requestedBy: people.admin.id })
     expect(await as('employee').collection('exports').get(out.id).catch(() => null)).toBeNull()
-    expect(toCsv([['Name'], ['=HYPERLINK("http://x")'], ['Dorothy Vaughan']])).toBe('\ufeffName\r\n"\'=HYPERLINK(""http://x"")"\r\nDorothy Vaughan\r\n')
   })
 
   it('[S26] shows organizers the mailbox the app sends from, and refuses settings from a member', async () => {

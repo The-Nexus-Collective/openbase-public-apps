@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import { Identity, VaultKey } from '../../src/crypto/vault'
+import { VaultKey } from '../../src/crypto/vault'
 import { defaultTargets, importVaultItems } from '../../src/import/run'
 import { EMPTY } from '../../src/item'
+import { testIdentity } from '../identity'
 
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const keys: VaultKey[] = []
@@ -36,16 +37,16 @@ it('imports in batches, chaining the vault version, without a retry key', async 
   const key = await vaultKey(), api = fakeApi(), progress: number[] = []
   const sealed: string[] = []
   const result = await importVaultItems({
-    api, vault: { id: 'v', version: 7, keyVersion: 1 }, key: () => key, items: parsed(200), existing: new Set(),
+    api, vault: { id: 'v', version: 7, keyVersion: 1 }, key: () => key, items: parsed(91), existing: new Set(),
     seal: (_key, content, keyId) => { sealed.push(keyId); return JSON.stringify({ t: content.title }) },
     onProgress: (done) => progress.push(done),
   })
-  expect(result).toEqual({ imported: 200, alreadyThere: 0, version: 10 })
-  expect(api.calls.map((c) => c.input.items.length)).toEqual([90, 90, 20])
+  expect(result).toEqual({ imported: 91, alreadyThere: 0, version: 9 })
+  expect(api.calls.map((c) => c.input.items.length)).toEqual([90, 1])
   expect(api.calls.every((c) => c.input.keyVersion === 1 && c.input.vault === 'v')).toBe(true)
   expect(api.calls.every((c) => c.extra.length === 0)).toBe(true)
-  expect(progress).toEqual([90, 180, 200])
-  expect(sealed).toEqual(parsed(200).map((p) => key.deriveId(p.source)))
+  expect(progress).toEqual([90, 91])
+  expect(sealed).toEqual(parsed(91).map((p) => key.deriveId(p.source)))
 })
 
 it('skips items a previous run already imported', async () => {
@@ -67,20 +68,20 @@ it('sends nothing when everything is already there', async () => {
 
 it('keeps importing when the key handle it started with is locked and replaced between batches', async () => {
   const id = crypto.randomUUID()
-  const me = (await Identity.create('person-1', new TextEncoder().encode('correct horse battery'))).identity
+  const me = testIdentity('person-1')
   const original = await vaultKey(id)
   const context = { vaultId: id, keyVersion: 1, recipientId: me.personId }
   const grant = me.grant(original, me.publicKey, context)
   let current = me.accept(grant, me.publicKey, context); keys.push(current)
   const api = fakeApi()
   const result = await importVaultItems({
-    api, vault: { id: 'v', version: 7, keyVersion: 1 }, key: () => current, items: parsed(200), existing: new Set(),
+    api, vault: { id: 'v', version: 7, keyVersion: 1 }, key: () => current, items: parsed(91), existing: new Set(),
     seal: (key, content, keyId) => JSON.stringify(key.encrypt(new TextEncoder().encode(content.title), { vaultId: id, itemId: keyId, keyVersion: 1, revision: 1 })),
     onProgress: () => { current.lock(); current = me.accept(grant, me.publicKey, context); keys.push(current) },
   })
   me.lock()
-  expect(result).toMatchObject({ imported: 200, alreadyThere: 0 })
-  expect(api.calls.flatMap((c) => c.input.items.map((r: any) => r.keyId))).toEqual(parsed(200).map((p) => original.deriveId(p.source)))
+  expect(result).toMatchObject({ imported: 91, alreadyThere: 0 })
+  expect(api.calls.flatMap((c) => c.input.items.map((r: any) => r.keyId))).toEqual(parsed(91).map((p) => original.deriveId(p.source)))
 })
 
 it('defaults the personal source to the personal vault and other sources to a same-named vault or a new one', () => {

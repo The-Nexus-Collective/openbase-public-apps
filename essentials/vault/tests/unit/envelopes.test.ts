@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { encrypted, publicKey, uuid } from '../../server/envelopes'
-import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
+import { VaultKey, type Identity, type LockedProfile } from '../../src/crypto/vault'
 import { MAX_ITEM_TEXT } from '../../src/item'
 import { encrypt, nameContext } from '../../src/sealing'
+import { testIdentity, testProfile } from '../identity'
 
 type Kind = 'profile' | 'item' | 'grant'
 const ITEM = 'xchacha20poly1305-v1'
@@ -11,16 +12,14 @@ const GRANT = 'curve25519-xsalsa20poly1305-v1'
 const nonce = 'A'.repeat(32)
 const shaped = (format: string, data: string, extra: Record<string, unknown> = {}) => JSON.stringify({ format, nonce, data, ...extra })
 const refusal = (run: () => unknown) => { try { run() } catch (error) { return error } return null }
-const password = new TextEncoder().encode('envelope test master password')
 let identity: Identity, profile: LockedProfile, key: VaultKey, item: string, grant: string
 
 beforeAll(async () => {
-  const created = await Identity.create('alice', password)
-  identity = created.identity; profile = created.profile
+  identity = testIdentity('alice'); profile = await testProfile(identity)
   key = await VaultKey.create(crypto.randomUUID())
   item = encrypt(key, { title: 'Mail', password: 'secret' }, { vaultId: key.vaultId, itemId: 'item-a', keyVersion: 1, revision: 1 })
   grant = JSON.stringify(identity.grant(key, identity.publicKey, { vaultId: key.vaultId, keyVersion: 1, recipientId: 'alice' }))
-}, 60_000)
+})
 afterAll(() => { identity.lock(); key.lock() })
 
 it('accepts the envelopes, keys and identifiers the client produces', () => {

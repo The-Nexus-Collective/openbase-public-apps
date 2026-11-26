@@ -1,20 +1,13 @@
-import { afterEach, beforeAll, expect, it } from 'vitest'
-import { Identity, VaultKey, type ItemContext, type LockedProfile } from '../../src/crypto/vault'
+import { afterEach, expect, it } from 'vitest'
+import { VaultKey, type ItemContext } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
 import { EMPTY, parseContents } from '../../src/item'
 import { oldPasswords, readDeleted, readVersions, restorable, restoredPayload, restoredVersion, slotValue, vaultKey, writer, type SavedVersion } from '../../src/recover'
 import type { NamePage } from '../../src/naming'
+import { testIdentity } from '../identity'
 
-const password = new TextEncoder().encode('recover test master password')
-let profile: LockedProfile, bob: Identity
-const locks: Array<{ lock(): void }> = []
-beforeAll(async () => {
-  const created = await Identity.create('alice', password)
-  profile = created.profile
-  created.identity.lock()
-  bob = (await Identity.create('bob', password)).identity
-  locks.push(bob)
-}, 60_000)
+const bob = testIdentity('bob')
+const locks: Array<{ lock(): void }> = [bob]
 afterEach(() => { locks.splice(1).forEach((x) => x.lock()) })
 
 const vault = { id: 'v1', keyId: 'key-1', keyVersion: 1, owner: 'alice', editors: ['ed'], rotationRequired: false }
@@ -82,7 +75,7 @@ it('restores a version as the next revision under the current key', async () => 
 })
 
 it('opens a vault key only from a grant by the verified owner, or one the session already holds', async () => {
-  const alice = await Identity.unlock(profile, 'alice', password)
+  const alice = testIdentity('alice')
   const session = new VaultSession(alice)
   locks.push(session)
   const k = await key()

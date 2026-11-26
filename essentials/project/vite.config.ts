@@ -9,6 +9,5 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
-    testTimeout: 90_000,
   },
 })

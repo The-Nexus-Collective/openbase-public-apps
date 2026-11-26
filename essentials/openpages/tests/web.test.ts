@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
+import { spendAiCall } from '../server/ai'
+import type { Ctx } from '../server/engine'
 import { as, client, people, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
@@ -41,10 +43,11 @@ describe('pages on the web', () => {
     expect(page.body).toBe('Written by. See and the bands.')
     expect(page.inside.map((p) => p.title)).toEqual(['Logos'])
     expect(await member.action<Published>('publishedPage', { slug: made.slug })).toEqual(page)
-    expect(await visitor.collection('published').list()).toEqual([])
+    const kit = async () => (await visitor.collection('published').list()).filter((r) => r.title === 'Press Kit' || r.title === 'Logos')
+    expect(await kit()).toEqual([])
 
     await employee.action('publishPage', { page: root, children: true, indexed: true })
-    const listed = await visitor.collection('published').list()
+    const listed = await kit()
     expect(listed.map((r) => r.title).sort()).toEqual(['Logos', 'Press Kit'])
     expect(JSON.stringify(listed)).not.toContain(root)
     expect(await visitor.collection('publications').list().catch(() => [])).toEqual([])
@@ -56,7 +59,7 @@ describe('pages on the web', () => {
 
     await employee.action('unpublishPage', { page: child })
     await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
-    expect(await visitor.collection('published').list()).toEqual([])
+    expect(await kit()).toEqual([])
     await settle()
     expect(await employee.collection('publications').list({ where: { root } })).toEqual([])
     await employee.action('archivePage', { id: root })
@@ -225,7 +228,7 @@ describe('writing with AI', () => {
   it('[S142] answers from the page the person may read and changes nothing', async () => {
     const page = await ownPage('Launch Notes', 'We launch on Monday.')
     const before = (await employee.collection('pages').get(page))!.version
-    await employee.ai.script([{ match: 'Summarize', text: 'Launch is Monday.' }], { reset: true })
+    await employee.ai.script([{ match: 'Summarize', text: 'Launch is Monday.' }])
     expect(await employee.action('writeWithAi', { page, mode: 'summarize' })).toEqual({ text: 'Launch is Monday.' })
     expect((await employee.collection('pages').get(page))!.version).toBe(before)
     await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
@@ -240,13 +243,24 @@ describe('writing with AI', () => {
     await expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 })
   })
 
-  it('[S142] keeps each person within the hourly limit', async () => {
-    const page = await ownPage('Launch Limits', 'We launch on Monday.')
-    await employee.action('sharePage', { id: page, viewers: [people.member.id] })
-    const used = (await member.collection('aiCalls').list({ where: { at: { gte: new Date(Date.now() - 3_600_000).toISOString() } } as never, limit: 100 })).length
-    await Promise.all(Array.from({ length: 30 - used }, () => member.action('writeWithAi', { page, mode: 'continue' })))
-    await expect(member.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 409 })
-    await expect(employee.action('writeWithAi', { page, mode: 'continue' })).resolves.toMatchObject({ text: expect.any(String) })
+  it('[S142] stops a person at the hourly limit of model calls and leaves others theirs', async () => {
+    type Call = { id: string; person: string; at: string }
+    const now = new Date().toISOString()
+    const rows: Call[] = Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, person: 'member', at: now }))
+    const calls = {
+      insert: async (row: Omit<Call, 'id'>) => {
+        const made = { ...row, id: `c${rows.length}` }
+        rows.push(made)
+        return made
+      },
+      count: async (where: { person: string; at: { gte: string } }) => rows.filter((r) => r.person === where.person && r.at >= where.at.gte).length,
+      list: async ({ where }: { where: { person: string; at: { lt: string } } }) => rows.filter((r) => r.person === where.person && r.at < where.at.lt),
+      delete: async (id: string) => void rows.splice(rows.findIndex((r) => r.id === id), 1),
+    }
+    const ctx = { user: { id: 'member' }, db: { collection: () => calls } } as unknown as Ctx
+    await expect(spendAiCall(ctx)).rejects.toMatchObject({ status: 409 })
+    expect(rows.filter((r) => r.person === 'member')).toHaveLength(30)
+    await expect(spendAiCall(ctx, 'employee')).resolves.toBeUndefined()
   })
 })
 

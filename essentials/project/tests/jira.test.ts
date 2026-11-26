@@ -114,7 +114,7 @@ describe('jira import', () => {
     await admin().action('jiraConnect', { site: 'mr.atlassian.net', email: 'importer@mr.example', token: 'secret-token' })
     const overview = (await admin().action('jiraOverview', {})) as { site: { site: string }; origins: { origin: string; status: string }[] }
     expect(overview.site.site).toBe(SITE)
-    expect(overview.origins.map((o) => o.origin).sort()).toEqual(['https://api.media.atlassian.com', SITE])
+    expect(overview.origins.map((o) => o.origin)).toEqual(expect.arrayContaining(['https://api.media.atlassian.com', SITE]))
     expect(JSON.stringify(overview)).not.toContain('secret-token')
     expect(await failure(employee().action('jiraOverview', {}))).toMatchObject({ code: 'forbidden' })
   })

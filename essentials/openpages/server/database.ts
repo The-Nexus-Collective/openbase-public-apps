@@ -2574,18 +2574,18 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
 const CHOICES = 50
 const PICKED_MAX = RELATIONS_MAX
 
-export async function relationChoices(ctx: Ctx, input: { database: string; search?: string | null; ids?: unknown; browse: boolean }): Promise<{ rows: { id: string; title: string; icon: string | null }[]; more: boolean }> {
+export async function relationChoices(ctx: Ctx, input: { database: string; search?: string | null; ids?: unknown; browse: boolean }, choices = CHOICES): Promise<{ rows: { id: string; title: string; icon: string | null }[]; more: boolean }> {
   const { page } = await databaseById(ctx, input.database)
   const base = { database: page.id, status: 'active', template: null }
   const ids = Array.isArray(input.ids) ? [...new Set(input.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, PICKED_MAX) : []
   const search = input.search?.trim().slice(0, 200) ?? ''
   const [listed, picked] = await Promise.all([
-    input.browse ? ctx.db.collection('cells').list({ where: { ...base, ...(search ? { title: { contains: search } } : {}) } as never, orderBy: { field: 'position', direction: 'asc' }, limit: CHOICES + 1 }) : [],
+    input.browse ? ctx.db.collection('cells').list({ where: { ...base, ...(search ? { title: { contains: search } } : {}) } as never, orderBy: { field: 'position', direction: 'asc' }, limit: choices + 1 }) : [],
     ids.length ? ctx.db.collection('cells').list({ where: { ...base, page: { in: ids } } as never, limit: PICKED_MAX }) : [],
   ])
-  const shown = listed.slice(0, CHOICES)
+  const shown = listed.slice(0, choices)
   const rows = [...shown, ...picked.filter((c) => !shown.some((s) => s.page === c.page))].map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null }))
-  return { rows, more: listed.length > CHOICES }
+  return { rows, more: listed.length > choices }
 }
 
 export type DatabasePreview = { id: string; title: string; icon: string | null; columns: string[]; rows: { id: string; title: string; icon: string | null; cells: string[] }[]; total: number; truncated: boolean }

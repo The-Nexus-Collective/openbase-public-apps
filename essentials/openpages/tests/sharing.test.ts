@@ -11,13 +11,22 @@ const colleague = as('colleague')
 const member = as('member')
 
 describe('sharing a page', () => {
-  const ids = { own: '', plan: '', budget: '' }
+  async function offsite() {
+    const own = (await employee.action<Entered>('enter', {})).own
+    const plan = await employee.action<Made>('createPage', { parent: own, title: 'Offsite Plan' })
+    const budget = (await employee.action<Made>('createPage', { parent: plan.id, title: 'Offsite Budget' })).id
+    await employee.action('editPage', { id: plan.id, body: '## Where\n\nThe offsite is in Lisbon.' })
+    return { own, plan: plan.id, slug: plan.slug, budget }
+  }
+
+  async function sharedOffsite() {
+    const ids = await offsite()
+    await employee.action('sharePage', { id: ids.plan, viewers: [people.colleague.id] })
+    return ids
+  }
 
   it('[S47] opens a shared page and everything inside it to a viewer, and nothing above it', async () => {
-    ids.own = (await employee.action<Entered>('enter', {})).own
-    ids.plan = (await employee.action<Made>('createPage', { parent: ids.own, title: 'Offsite Plan' })).id
-    ids.budget = (await employee.action<Made>('createPage', { parent: ids.plan, title: 'Offsite Budget' })).id
-    await employee.action('editPage', { id: ids.plan, body: '## Where\n\nThe offsite is in Lisbon.' })
+    const ids = await offsite()
     expect(await colleague.collection('pages').get(ids.plan)).toBeNull()
 
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, viewers: [people.colleague.id] })
@@ -34,12 +43,14 @@ describe('sharing a page', () => {
   })
 
   it('[S49] refuses sharing by someone who may only view the page', async () => {
+    const ids = await sharedOffsite()
     await expect(colleague.action('sharePage', { id: ids.plan, editors: [people.colleague.id] })).rejects.toMatchObject({ status: 403 })
     await expect(colleague.action('archivePage', { id: ids.plan })).rejects.toMatchObject({ status: 403 })
     await expect(member.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 404 })
   })
 
   it('[S48] lets a team edit a page shared with it', async () => {
+    const ids = await sharedOffsite()
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, editorTeams: [TEST_TEAMS.team.id] })
     expect(shared).toMatchObject({ viewers: [people.colleague.id], editorTeams: [TEST_TEAMS.team.id] })
     await member.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 12,000 euros.' })
@@ -48,17 +59,21 @@ describe('sharing a page', () => {
   })
 
   it('[S50] closes the page at once to people taken off it', async () => {
+    const ids = await sharedOffsite()
+    await employee.action('sharePage', { id: ids.plan, editorTeams: [TEST_TEAMS.team.id] })
+    expect((await member.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, viewers: [], editorTeams: [] })
     expect(shared).toMatchObject({ viewers: [], editorTeams: [] })
     for (const other of [colleague, member]) {
       expect(await other.collection('pages').get(ids.plan)).toBeNull()
       expect(await other.collection('pages').get(ids.budget)).toBeNull()
-      expect((await other.collection('pages').list({ where: { slug: 'offsite-plan' } })).length).toBe(0)
+      expect((await other.collection('pages').list({ where: { slug: ids.slug } })).length).toBe(0)
     }
     expect((await employee.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
   })
 
   it('lets people who can edit change a page but not share it, as Notion\'s "Can edit" next to "Full access"', async () => {
+    const ids = await offsite()
     const shared = await employee.action<Sharing & { contributors: string[]; mayShare: boolean }>('sharePage', { id: ids.plan, contributors: [people.colleague.id] })
     expect([shared.contributors, shared.mayShare]).toEqual([[people.colleague.id], true])
     await colleague.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 13,000 euros.' })

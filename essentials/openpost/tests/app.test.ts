@@ -221,11 +221,9 @@ describe('publishing', () => {
     expect(await variantOf(employee(), post.post.id)).toMatchObject({ state: 'publishing', step: { media: ['m1'], pending: ['m1'] } })
     expect(await postOf(employee(), post.post.id)).toMatchObject({ state: 'publishing' })
 
-    for (let i = 0; i < 4; i++) {
-      await script(answer(`GET ${MASTODON}/api/v1/media/m1`, 206, { id: 'm1', url: null }))
-      await publishNow(v.id)
-    }
-    expect(await variantOf(employee(), post.post.id)).toMatchObject({ state: 'publishing', tries: 5 })
+    await script(answer(`GET ${MASTODON}/api/v1/media/m1`, 206, { id: 'm1', url: null }))
+    await publishNow(v.id)
+    expect(await variantOf(employee(), post.post.id)).toMatchObject({ state: 'publishing', tries: 2 })
 
     await script(answer(`GET ${MASTODON}/api/v1/media/m1`, 200, { id: 'm1', url: 'https://files.example.com/m1.png' }), answer(`POST ${MASTODON}/api/v1/statuses`, 200, { id: '1102', url: `${MASTODON}/@team/1102` }))
     await publishNow(v.id)

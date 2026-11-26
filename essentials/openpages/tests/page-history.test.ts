@@ -17,16 +17,28 @@ const added = (parts: DiffPart[]) => parts.filter((p) => p.op === 'added').map((
 const removed = (parts: DiffPart[]) => parts.filter((p) => p.op === 'removed').map((p) => p.text.trim())
 
 describe('updates and version history of a page', () => {
-  let page = ''
-
-  it('keeps each change of the text, the title and the icon with who made it, for everyone who reads the page', async () => {
+  async function offsitePlan() {
     const own = (await employee.action<Entered>('enter', {})).own
-    page = (await employee.action<Made>('createPage', { parent: own, title: 'Offsite Plan' })).id
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Offsite Plan' })).id
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
     await employee.action('editPage', { id: page, body: 'We meet on Monday.' })
     await manager.action('editPage', { id: page, body: 'We meet on Tuesday.' })
     await manager.action('renamePage', { id: page, title: 'Offsite Plan 2027' })
     await employee.action('setPageLook', { id: page, icon: '🏕️' })
+    return page
+  }
+
+  async function saveFromEditor(page: string) {
+    const file = await employee.files.upload(json({ v: 1, blocks: [para('p1', 'We meet on Wednesday.')], provenance: {} }), { collection: 'pages', field: 'content', name: 'page.json' })
+    await employee.collection('pages').update(page, { content: file })
+    await settle()
+    await client.triggers.fire('extract', `extract:${page}`)
+    await settle()
+    return file
+  }
+
+  it('keeps each change of the text, the title and the icon with who made it, for everyone who reads the page', async () => {
+    const page = await offsitePlan()
 
     const { updates } = await colleague.action<{ updates: PageUpdate[] }>('pageUpdates', { page })
     expect(updates.map((u) => [u.kind, u.by])).toEqual([
@@ -43,17 +55,16 @@ describe('updates and version history of a page', () => {
   })
 
   it('notes a change saved from the editor once its text is written', async () => {
-    const file = await employee.files.upload(json({ v: 1, blocks: [para('p1', 'We meet on Wednesday.')], provenance: {} }), { collection: 'pages', field: 'content', name: 'page.json' })
-    await employee.collection('pages').update(page, { content: file })
-    await settle()
-    await client.triggers.fire('extract', `extract:${page}`)
-    await settle()
+    const page = await offsitePlan()
+    const file = await saveFromEditor(page)
     const [last] = (await employee.action<{ updates: PageUpdate[] }>('pageUpdates', { page })).updates
     expect(last).toMatchObject({ kind: 'text', by: people.employee.id, file: file.id })
     expect(added(last!.diff)).toEqual(['Wednesday.'])
   })
 
   it('lists the versions, names and unnames one, and shows what a version changed', async () => {
+    const page = await offsitePlan()
+    await saveFromEditor(page)
     const { versions } = await colleague.action<{ versions: PageVersion[] }>('versionHistory', { page })
     expect(versions.length).toBeGreaterThanOrEqual(3)
     expect(versions[0]).toMatchObject({ current: true, by: people.employee.id, name: null })

@@ -19,21 +19,19 @@ async function write(parent: string, title: string, body: string): Promise<Made>
 }
 
 describe('share links', () => {
-  let entered: Entered
-  let plan: Made
-  let budget: Made
-  let other: Made
-  let shared: Shared
-
-  it('[S85] lets anyone holding a link read the page and the pages inside it, and nothing about who the people are, the comments or the history', async () => {
-    entered = await employee.action<Entered>('enter', {})
-    plan = await write(entered.own, 'Garden Party Plan', '## When\n\nThe garden party is on the first Friday of June.')
-    budget = await write(plan.id, 'Garden Party Budget', '## Costs\n\nFood and music cost 900 euros.')
-    other = await write(entered.own, 'Garden Party Guest Gripes', '## Notes\n\nNot for the guests.')
+  async function gardenParty() {
+    const entered = await employee.action<Entered>('enter', {})
+    const plan = await write(entered.own, 'Garden Party Plan', '## When\n\nThe garden party is on the first Friday of June.')
+    const budget = await write(plan.id, 'Garden Party Budget', '## Costs\n\nFood and music cost 900 euros.')
+    const other = await write(entered.own, 'Garden Party Guest Gripes', '## Notes\n\nNot for the guests.')
     await employee.action('sharePage', { id: plan.id, viewers: [people.colleague.id] })
     await employee.action('addComment', { page: plan.id, text: 'Ask about the rain plan.' })
+    const shared = await employee.action<Shared>('createShareLink', { page: plan.id })
+    return { entered, plan, budget, other, shared }
+  }
 
-    shared = await employee.action<Shared>('createShareLink', { page: plan.id })
+  it('[S85] lets anyone holding a link read the page and the pages inside it, and nothing about who the people are, the comments or the history', async () => {
+    const { entered, plan, budget, other, shared } = await gardenParty()
     expect(shared.url).toMatch(/\/l\/obl_[A-Za-z0-9_-]{43}$/)
     expect((await employee.action<Links>('shareLinks', { page: plan.id })).links.map((l) => l.id)).toEqual([shared.link.id])
 
@@ -54,6 +52,7 @@ describe('share links', () => {
   })
 
   it('[S86] lets only someone who may change a page share or end its links, and reads nothing once a link ended or without one', async () => {
+    const { plan, budget, other, shared } = await gardenParty()
     await expect(colleague.action('createShareLink', { page: plan.id })).rejects.toMatchObject({ status: 403 })
     await expect(colleague.action('shareLinks', { page: plan.id })).rejects.toMatchObject({ status: 403 })
     await expect(colleague.action('revokeShareLink', { id: shared.link.id, page: plan.id })).rejects.toMatchObject({ status: 403 })

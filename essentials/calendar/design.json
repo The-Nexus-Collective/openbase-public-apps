@@ -453,6 +453,20 @@
         "save",
         "remove"
       ]
+    },
+    {
+      "id": "S13",
+      "rule": "R3",
+      "covers": [
+        "overview",
+        "save",
+        "join",
+        "source",
+        "remove"
+      ],
+      "given": "a daily meeting with a video meeting in a person's own calendar",
+      "when": "they change the second occurrence and all following ones",
+      "then": "the new series has a video meeting of its own with its own link, which its organizer joins, and the old series keeps its own"
     }
   ],
   "answers": {},

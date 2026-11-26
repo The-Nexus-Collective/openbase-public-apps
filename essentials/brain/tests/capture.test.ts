@@ -3,7 +3,6 @@ import { as, client, contribute, fact, ingestAnswer, people, script, settle } fr
 
 describe('handing in knowledge', () => {
   it('[S10] keeps a contribution once per source and person', async () => {
-    await script([])
     const content = fact('The north depot receives deliveries only before ten.')
     const first = await contribute({ ref: 'note-1', content })
     expect(first.created).toBe(true)
@@ -41,8 +40,9 @@ describe('handing in knowledge', () => {
 
   it('attaches a document only when the person handing it in may read the file', async () => {
     const file = crypto.randomUUID()
-    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Cold Store', sectionHeading: 'Rules', markdown: 'The cold store is kept at four degrees.' }])])
-    const c = await contribute({ kind: 'document', ref: file, title: 'Cold store rules', content: fact('The cold store is kept at four degrees.'), explicit: true }, as('employee'))
+    const content = fact('The cold store is kept at four degrees.')
+    await script([ingestAnswer(content, [{ action: 'insert', targetPageSlug: null, newPageTitle: 'Cold Store', sectionHeading: 'Rules', markdown: 'The cold store is kept at four degrees.' }])])
+    const c = await contribute({ kind: 'document', ref: file, title: 'Cold store rules', content, explicit: true }, as('employee'))
     await settle()
     expect((await client.collection('contributions').get(c.id))?.metadata ?? null).toBeNull()
     expect(await client.collection('sources').list({ where: { file } })).toEqual([])

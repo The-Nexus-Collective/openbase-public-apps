@@ -582,14 +582,15 @@ describe('cycles', () => {
     const open = await task(employee(), { space: s.id, title: 'Open', cycle: now.id })
     const done = await task(employee(), { space: s.id, title: 'Done', cycle: now.id, stage: stageNamed(s, 'Done').id })
     await employee().action('completeCycle', { id: now.id })
-    expect(await employee().collection('cycles').get(now.id)).toMatchObject({ end: day(0) })
+    const completed = (await employee().collection('cycles').get(now.id)) as unknown as Cycle
+    expect(completed.end).toBe(completed.completedAt!.slice(0, 10))
     expect(await statuses(s)).toMatchObject({ Now: 'completed', Next: 'upcoming' })
     expect(await employee().collection('tasks').get(open.id)).toMatchObject({ cycle: now.id, state: 'todo' })
     expect(await employee().action('transferCycle', { from: now.id, to: next.id })).toEqual({ moved: 1, left: 0 })
     expect(await cycleOfTask(open.id)).toBe(next.id)
     expect(await cycleOfTask(done.id)).toBe(now.id)
     await employee().action('startCycle', { id: next.id })
-    expect(await employee().collection('cycles').get(next.id)).toMatchObject({ start: day(0) })
+    expect(await employee().collection('cycles').get(next.id)).toMatchObject({ start: completed.end })
     expect((await statuses(s)).Next).toBe('active')
     await employee().action('archiveCycle', { id: now.id, archived: true })
     expect(await statuses(s)).toEqual({ Next: 'active' })
@@ -762,7 +763,7 @@ describe('cycles', () => {
     expect((await list({ unassigned: true, group: 'active' })).sort()).toEqual(['Nobody', 'Sub'])
   })
 
-  it('[S49] views are saved private or shared, starred into the navigation, changed only by who saved them or an admin, and workspace views find my tasks across spaces', async () => {
+  it('[S49] views are saved private or shared, starred into the navigation, changed only by who saved them or an admin', async () => {
     const s = await space(employee())
     await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
     const state = { display: { layout: 'list', by: 'priority' }, filters: { priority: '4' } }
@@ -774,11 +775,16 @@ describe('cycles', () => {
     expect(await failure(colleague().action('saveView', { id: team.id, name: 'Mine now', state }))).toMatchObject({ code: 'forbidden' })
     expect(await failure(colleague().action('deleteView', { id: mine.id }))).toMatchObject({ status: 404 })
     await colleague().action('favoriteView', { id: team.id, on: true })
-    expect(((await colleague().action('listViews', { favorites: true })) as { views: SavedView[] }).views.map((v) => v.id)).toEqual([team.id])
-    expect(((await employee().action('listViews', { favorites: true })) as { views: SavedView[] }).views).toEqual([])
+    const starred = async (as: Client) => ((await as.action('listViews', { favorites: true })) as { views: SavedView[] }).views.filter((v) => v.space === s.id).map((v) => v.id)
+    expect(await starred(colleague())).toEqual([team.id])
+    expect(await starred(employee())).toEqual([])
     expect(await failure(employee().action('saveView', { space: s.id, name: 'Broken', state: 'nope' }))).toMatchObject({ code: 'invalid' })
     await employee().action('deleteView', { id: team.id })
     expect(await seen(colleague())).toEqual([])
+  })
+
+  it('[S49] workspace views find my tasks across spaces', async () => {
+    const s = await space(employee())
     const other = await space(colleague())
     const tag = newKey()
     const a = await task(employee(), { space: s.id, title: `Assigned ${tag}`, assignees: [COLLEAGUE] })
@@ -910,8 +916,8 @@ describe('cycles', () => {
     expect(await names({ assignee: MEMBER })).toEqual(['First'])
     expect(await names({ label: label.id })).toEqual(['First'])
     expect(await names({ author: MEMBER })).toEqual(['Third'])
-    const day = new Date().toISOString().slice(0, 10)
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+    const day = ((await employee().collection('tasks').get(first.id)) as unknown as Task).createdAt.slice(0, 10)
+    const yesterday = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10)
     expect((await names({ createdFrom: day, createdTo: day })).length).toBe(3)
     expect(await names({ createdTo: yesterday })).toEqual([])
     expect(await names({ updatedFrom: day, author: COLLEAGUE, ascending: true })).toEqual(['First', 'Second'])
@@ -1008,10 +1014,11 @@ describe('cycles', () => {
 
   it('[S59] a person\'s profile lists the tasks assigned to them that the viewer reads', async () => {
     const s = await space(employee())
-    const theirs = await task(employee(), { space: s.id, title: 'For the colleague', assignees: [COLLEAGUE] })
+    const tag = newKey()
+    const theirs = await task(employee(), { space: s.id, title: `For the colleague ${tag}`, assignees: [COLLEAGUE] })
     const hidden = await space(employee(), { private: true })
-    const secret = await task(employee(), { space: hidden.id, title: 'Private for the colleague', assignees: [COLLEAGUE] })
-    const seen = ((await member().action('findTasks', { mine: 'assigned', person: COLLEAGUE, limit: 200 })) as { tasks: KeyedTask[] }).tasks.map((x) => x.task.id)
+    const secret = await task(employee(), { space: hidden.id, title: `Private for the colleague ${tag}`, assignees: [COLLEAGUE] })
+    const seen = ((await member().action('findTasks', { mine: 'assigned', person: COLLEAGUE, title: tag })) as { tasks: KeyedTask[] }).tasks.map((x) => x.task.id)
     expect(seen).toContain(theirs.id)
     expect(seen).not.toContain(secret.id)
   })
@@ -1236,22 +1243,31 @@ describe('space settings and personal pages', () => {
     expect(((await employee().action('saveView', { space: s.id, name: 'Allowed', state })) as unknown as SavedView).name).toBe('Allowed')
   })
 
-  it('[S95] your work narrows to one space, and analytics count only the spaces named, with totals, active spaces and what was created today', async () => {
+  const twoSpaces = async () => {
     const a = await space(employee())
     const b = await space(employee())
-    await task(employee(), { space: a.id, title: 'A one', assignees: [EMPLOYEE] })
+    const first = await task(employee(), { space: a.id, title: 'A one', assignees: [EMPLOYEE] })
     await task(employee(), { space: a.id, title: 'A two', assignees: [EMPLOYEE] })
     await task(employee(), { space: b.id, title: 'B one', assignees: [EMPLOYEE] })
+    return { a, b, first }
+  }
+
+  it('[S95] your work narrows to one space', async () => {
+    const { a } = await twoSpaces()
     const found = (await employee().action('findTasks', { mine: 'assigned', space: a.id, group: 'all' })) as { tasks: KeyedTask[]; total: number }
     expect(found.total).toBe(2)
     expect(found.tasks.every((x) => x.task.space === a.id)).toBe(true)
+  })
+
+  it('[S95] analytics count only the spaces named, with totals, active spaces and what was created today', async () => {
+    const { a, b, first } = await twoSpaces()
     const only = (await employee().action('workspaceAnalytics', { x: 'space', spaces: [a.id] })) as Analytics
     expect([only.x.map((g) => g.id), only.total]).toEqual([[a.id], 2])
     const overview = (await employee().action('analyticsOverview', { spaces: [a.id, b.id] })) as AnalyticsOverview
     expect(overview).toMatchObject({ spaces: 2, people: 1, tasks: 3, cycles: 0, intake: 0 })
     expect(overview.active.filter((x) => [a.id, b.id].includes(x.space.id)).map((x) => [x.space.id, x.total, x.closed]).sort()).toEqual([[a.id, 2, 0], [b.id, 1, 0]].sort())
     const trend = (await employee().action('analyticsTrend', { spaces: [a.id, b.id] })) as AnalyticsTrend
-    expect([trend.by, trend.x.at(-1), trend.created.at(-1), trend.resolved.at(-1)]).toEqual(['month', `${new Date().toISOString().slice(0, 7)}-01`, 3, 0])
+    expect([trend.by, trend.x.at(-1), trend.created.at(-1), trend.resolved.at(-1)]).toEqual(['month', `${first.task.createdAt.slice(0, 7)}-01`, 3, 0])
     expect(await failure(employee().action('analyticsOverview', { spaces: ['nope'] }))).toMatchObject({ code: 'invalid' })
   })
 
@@ -1276,8 +1292,8 @@ describe('space settings and personal pages', () => {
   it('[S151] created and resolved run per month for spaces and per day over a cycle; resolved are the tasks created then that are done now', async () => {
     const s = await space(employee())
     await employee().action('updateSpace', { id: s.id, cycles: true })
-    const today = new Date().toISOString().slice(0, 10)
-    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+    const today = ((await employee().collection('spaces').get(s.id)) as unknown as Space).createdAt!.slice(0, 10)
+    const day = (offset: number) => new Date(Date.parse(today) + offset * 86_400_000).toISOString().slice(0, 10)
     const sprint = (await employee().action('createCycle', { space: s.id, name: 'Sprint', start: day(-2), end: day(3) })) as unknown as Cycle
     const draft = (await employee().action('createCycle', { space: s.id, name: 'Draft' })) as unknown as Cycle
     await task(employee(), { space: s.id, title: 'In sprint', cycle: sprint.id })
@@ -1296,7 +1312,7 @@ describe('space settings and personal pages', () => {
     const s = await space(employee())
     await employee().action('updateSpace', { id: s.id, modules: true })
     const mod = (await employee().action('createModule', { space: s.id, name: 'Checkout' })) as unknown as Module
-    await task(employee(), { space: s.id, title: 'One', priority: 4, due: '2027-01-15', modules: [mod.id] })
+    const one = await task(employee(), { space: s.id, title: 'One', priority: 4, due: '2027-01-15', modules: [mod.id] })
     await task(employee(), { space: s.id, title: 'Two', priority: 1, due: '2027-01-15', stage: stageNamed(s, 'Done').id })
     await task(employee(), { space: s.id, title: 'Three', priority: 4 })
     const read = async (input: Record<string, unknown>) => (await employee().action('workspaceAnalytics', { spaces: [s.id], ...input })) as Analytics
@@ -1311,7 +1327,7 @@ describe('space settings and personal pages', () => {
     expect(byModule.x.map((g) => g.id)).toEqual([mod.id, NONE])
     expect(byModule.values[byModule.split.findIndex((x) => x.id === 'done')]![1]).toBe(1)
     const byCreated = await read({ x: 'created', split: 'priority' })
-    expect([byCreated.x.map((g) => g.id), byCreated.total]).toEqual([[new Date().toISOString().slice(0, 10)], 3])
+    expect([byCreated.x.map((g) => g.id), byCreated.total]).toEqual([[one.task.createdAt.slice(0, 10)], 3])
     expect(byCreated.values[byCreated.split.findIndex((x) => x.id === '4')]![0]).toBe(2)
     const inModule = (await employee().action('workspaceAnalytics', { module: mod.id, x: 'priority' })) as Analytics
     expect(inModule.total).toBe(1)

@@ -17,9 +17,17 @@ export async function settle(): Promise<void> {
 
 /** Links point at a fixed address in tests; the app's own address is not known there. */
 export async function siteSettings(): Promise<void> {
-  const [s] = await client.collection('settings').list({ where: { scope: 'site' }, limit: 1 })
-  if (!s) await client.collection('settings').insert({ scope: 'site', siteUrl: SITE })
-  else if (s.siteUrl !== SITE) await client.collection('settings').update(s.id, { siteUrl: SITE })
+  const site = async () => (await client.collection('settings').list({ where: { scope: 'site' }, limit: 1 }))[0]
+  let s = await site()
+  if (!s) {
+    try {
+      s = await client.collection('settings').insert({ scope: 'site', siteUrl: SITE })
+    } catch (err) {
+      s = await site()
+      if (!s) throw err
+    }
+  }
+  if (s.siteUrl !== SITE) await client.collection('settings').update(s.id, { siteUrl: SITE })
   await settle()
 }
 

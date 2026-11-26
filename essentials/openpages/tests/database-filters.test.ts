@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { relationChoices } from '../server/database'
+import type { Ctx } from '../server/engine'
 import { as, people } from './helpers'
 
 type Made = { id: string }
@@ -125,30 +127,45 @@ describe('filters on every property type', () => {
 })
 
 describe('choices for a relation filter', () => {
-  it('lists the linked rows unfiltered by any view, searches them, says when there are more, and keeps the picked one', async () => {
+  it('lists the linked rows unfiltered by any view, searches them and keeps the picked one', async () => {
     const { own } = await employee.action<{ own: string }>('enter', {})
     const projects = (await employee.action<Made>('createDatabase', { parent: own, title: 'Projects' })).id
     const archived = (await employee.action<Property>('addProperty', { database: projects, name: 'Archived', type: 'checkbox' })).id
     const ids = [(await employee.action<Made>('addRow', { database: projects, title: 'Project 00', values: { [archived]: true } })).id]
-    ids.push(...(await Promise.all(Array.from({ length: 50 }, async (_, i) => (await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i + 1).padStart(2, '0')}` })).id))))
+    ids.push(...(await Promise.all(['Project 01', 'Project 02', 'Project 03'].map(async (title) => (await employee.action<Made>('addRow', { database: projects, title })).id))))
     await filtered(projects, [{ property: archived, op: 'is', value: false }])
 
     type Choices = { rows: { id: string; title: string }[]; more: boolean }
     const first = await employee.action<Choices>('relationChoices', { database: projects, browse: true })
-    expect(first.rows).toHaveLength(50)
+    expect(first.rows.map((r) => r.id).sort()).toEqual([...ids].sort())
     expect(first.rows[0]!.id).toBe(ids[0])
-    expect(first.more).toBe(true)
+    expect(first.more).toBe(false)
 
-    const found = await employee.action<Choices>('relationChoices', { database: projects, browse: true, search: 'Project 5', ids: [ids[0]] })
-    expect(found.rows.map((r) => r.title)).toEqual(['Project 50', 'Project 00'])
+    const found = await employee.action<Choices>('relationChoices', { database: projects, browse: true, search: '03', ids: [ids[0]] })
+    expect(found.rows.map((r) => r.title)).toEqual(['Project 03', 'Project 00'])
     expect(found.more).toBe(false)
 
-    const only = await employee.action<Choices>('relationChoices', { database: projects, ids: [ids[7]] })
-    expect(only.rows.map((r) => r.title)).toEqual(['Project 07'])
+    const only = await employee.action<Choices>('relationChoices', { database: projects, ids: [ids[2]] })
+    expect(only.rows.map((r) => r.title)).toEqual(['Project 02'])
 
-    const linked = ids.slice(1, 51)
+    const linked = ids.slice(1)
     const many = await employee.action<Choices>('relationChoices', { database: projects, ids: linked })
     expect(many.rows.map((r) => r.id).sort()).toEqual([...linked].sort())
+  })
+})
+
+describe('choices for a relation filter, a page at a time', () => {
+  it('shows one page of rows and says when there are more', async () => {
+    const cells = ['Project 00', 'Project 01', 'Project 02', 'Project 03'].map((title, i) => ({ page: `p${i}`, title, icon: null }))
+    const collections: Record<string, unknown> = {
+      pages: { get: async () => ({ id: 'projects', kind: 'database', status: 'active', title: 'Projects' }) },
+      cells: { list: async ({ limit }: { limit: number }) => cells.slice(0, limit) },
+    }
+    const ctx = { db: { collection: (name: string) => collections[name] } } as unknown as Ctx
+    const paged = await relationChoices(ctx, { database: 'projects', browse: true }, 3)
+    expect(paged.rows.map((r) => r.title)).toEqual(['Project 00', 'Project 01', 'Project 02'])
+    expect(paged.more).toBe(true)
+    expect((await relationChoices(ctx, { database: 'projects', browse: true }, 4)).more).toBe(false)
   })
 })
 

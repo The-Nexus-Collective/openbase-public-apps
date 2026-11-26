@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people, settle } from './helpers'
+import { as, people } from './helpers'
 
 type Made = { id: string }
 type Option = { id: string; label: string }
@@ -14,9 +14,8 @@ const employee = as('employee')
 const member = as('member')
 
 describe('grouped views, calculations and display settings', () => {
-  const ids = { db: '', status: '', priority: '', amount: '', due: '', done: '', note: '', table: '', rows: [] as string[], todo: '', doing: '', high: '', low: '' }
-
-  beforeAll(async () => {
+  async function pipeline() {
+    const ids = { db: '', status: '', priority: '', amount: '', due: '', done: '', note: '', table: '', rows: [] as string[], todo: '', doing: '', high: '', low: '' }
     const own = (await employee.action<{ own: string }>('enter', {})).own
     ids.db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Deals Pipeline' })).id
     const status = await employee.action<Property>('addProperty', { database: ids.db, name: 'Stage', type: 'status' })
@@ -37,48 +36,54 @@ describe('grouped views, calculations and display settings', () => {
       { title: 'Initech', values: { [ids.status]: ids.doing, [ids.priority]: ids.high, [ids.amount]: 60, [ids.done]: true, [ids.note]: 'b' } },
       { title: 'Umbrella', values: { [ids.status]: ids.doing, [ids.amount]: 5 } },
     ]
-    for (const r of rows) ids.rows.push((await employee.action<Made>('addRow', { database: ids.db, ...r })).id)
-    ids.table = (await employee.action<View>('createView', { database: ids.db, name: 'By stage', type: 'table', groupBy: ids.status })).id
+    ids.rows = (await Promise.all(rows.map((r) => employee.action<Made>('addRow', { database: ids.db, ...r })))).map((r) => r.id)
+    ids.table = (await employee.action<View>('createView', { database: ids.db, name: 'By stage', type: 'table', groupBy: ids.status, subGroupBy: ids.priority })).id
     await employee.action('sharePage', { id: ids.db, viewers: [people.member.id] })
-    await settle()
+    await employee.action('editPage', { id: ids.rows[0], body: '# Kickoff\n\nWe **agreed** on the [scope](https://example.com) today.' })
+    return ids
+  }
+
+  let ids: Awaited<ReturnType<typeof pipeline>>
+  beforeAll(async () => {
+    ids = await pipeline()
   })
 
-  const grouped = () => employee.action<View>('createView', { database: ids.db, name: 'By stage and priority', type: 'table', groupBy: ids.status, subGroupBy: ids.priority })
+  const byStage = async () => (await employee.action<View>('createView', { database: ids.db, name: 'By stage', type: 'table', groupBy: ids.status, subGroupBy: ids.priority })).id
 
   it('[S175] sub-groups a table only by another property that groups, and only a view with groups', async () => {
-    const table = await grouped()
-    await expect(employee.action('updateView', { view: table.id, subGroupBy: ids.status })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('updateView', { view: table.id, subGroupBy: ids.amount })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.status })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.amount })).rejects.toMatchObject({ status: 422 })
     const plain = await employee.action<View>('createView', { database: ids.db, name: 'Plain', type: 'list' })
     await expect(employee.action('updateView', { view: plain.id, subGroupBy: ids.priority })).rejects.toMatchObject({ status: 422 })
   })
 
   it('[S175] groups a table by status and sub-groups it by priority, and keeps collapsed and hidden groups', async () => {
-    const table = await grouped()
-    const kept = await employee.action<View>('updateView', { view: table.id, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
+    const table = await byStage()
+    const kept = await employee.action<View>('updateView', { view: table, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
     expect(kept).toMatchObject({ groupBy: ids.status, subGroupBy: ids.priority, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
-    const q = await member.action<Queried>('queryView', { database: ids.db, view: table.id })
+    const q = await member.action<Queried>('queryView', { database: ids.db, view: table })
     const todo = q.sections!.find((s) => s.value === ids.todo)!
     expect(todo.count).toBe(2)
     expect(todo.sections!.find((s) => s.value === ids.high)).toMatchObject({ id: `${ids.todo}/${ids.high}`, rows: [ids.rows[0]] })
     expect(q.sections!.find((s) => s.value === ids.doing)!.sections!.find((s) => s.value === '__none')!.rows).toEqual([ids.rows[3]])
     expect(q.view.display).toMatchObject({ collapsed: [ids.todo] })
-    await expect(member.action('updateView', { view: table.id, display: { collapsed: [] } })).rejects.toMatchObject({ status: expect.any(Number) })
+    await expect(member.action('updateView', { view: table, display: { collapsed: [] } })).rejects.toMatchObject({ status: expect.any(Number) })
   })
 
   it('[S175] takes the sub-groups away, and then the groups', async () => {
-    const table = await grouped()
-    expect(await employee.action<View>('updateView', { view: table.id, clearSubGroup: true })).toMatchObject({ groupBy: ids.status, subGroupBy: null })
-    await employee.action('updateView', { view: table.id, subGroupBy: ids.priority })
-    expect(await employee.action<View>('updateView', { view: table.id, clearGroup: true })).toMatchObject({ groupBy: null, subGroupBy: null })
-    expect((await employee.action<Queried>('queryView', { database: ids.db, view: table.id })).sections).toBeNull()
+    const table = await byStage()
+    expect(await employee.action<View>('updateView', { view: table, clearSubGroup: true })).toMatchObject({ groupBy: ids.status, subGroupBy: null })
+    await employee.action('updateView', { view: table, subGroupBy: ids.priority })
+    expect(await employee.action<View>('updateView', { view: table, clearGroup: true })).toMatchObject({ groupBy: null, subGroupBy: null })
+    expect((await employee.action<Queried>('queryView', { database: ids.db, view: table })).sections).toBeNull()
   })
 
   it('[S176] calculates over every row the view keeps, in total and per group', async () => {
+    const table = await byStage()
     const calculations = { [ids.amount]: 'sum', [ids.due]: 'dateRange', [ids.done]: 'percentChecked', [ids.note]: 'countUnique', title: 'countAll' }
-    await employee.action('updateView', { view: ids.table, display: { calculations } })
-    await employee.action('updateView', { view: ids.table, display: { calculations: { [ids.amount]: 'median' } } })
-    const q = await employee.action<Queried>('queryView', { database: ids.db, view: ids.table })
+    await employee.action('updateView', { view: table, display: { calculations } })
+    await employee.action('updateView', { view: table, display: { calculations: { [ids.amount]: 'median' } } })
+    const q = await employee.action<Queried>('queryView', { database: ids.db, view: table })
     expect(q.view.display.calculations).toEqual({ ...calculations, [ids.amount]: 'median' })
     expect(q.calculations[ids.amount]).toEqual({ kind: 'number', value: 15 })
     expect(q.calculations[ids.due]).toMatchObject({ kind: 'dateRange', from: '2026-12-01', to: '2026-12-11', value: 10 })
@@ -87,24 +92,26 @@ describe('grouped views, calculations and display settings', () => {
     expect(q.calculations.title).toEqual({ kind: 'count', value: 4 })
     expect(q.sections!.find((s) => s.value === ids.doing)!.calculations[ids.amount]).toEqual({ kind: 'number', value: 32.5 })
 
-    await employee.action('updateView', { view: ids.table, filters: [{ property: ids.amount, op: 'gte', value: 10 }] })
-    const filtered = await employee.action<Queried>('queryView', { database: ids.db, view: ids.table })
+    await employee.action('updateView', { view: table, filters: [{ property: ids.amount, op: 'gte', value: 10 }] })
+    const filtered = await employee.action<Queried>('queryView', { database: ids.db, view: table })
     expect(filtered.calculations.title).toEqual({ kind: 'count', value: 3 })
     expect(filtered.calculations[ids.amount]).toEqual({ kind: 'number', value: 20 })
-    await employee.action('updateView', { view: ids.table, filters: [] })
+    await employee.action('updateView', { view: table, filters: [] })
 
-    await expect(employee.action('updateView', { view: ids.table, display: { calculations: { [ids.note]: 'sum' } } })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('updateView', { view: ids.table, display: { calculations: { nope: 'countAll' } } })).rejects.toMatchObject({ status: 422 })
-    expect((await employee.action<View>('updateView', { view: ids.table, display: { calculations: { title: 'none' } } })).display.calculations).not.toHaveProperty('title')
-    await employee.action('deleteProperty', { database: ids.db, property: ids.note })
-    expect((await employee.action<Queried>('queryView', { database: ids.db, view: ids.table })).view.display.calculations).not.toHaveProperty(ids.note)
+    await expect(employee.action('updateView', { view: table, display: { calculations: { [ids.note]: 'sum' } } })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('updateView', { view: table, display: { calculations: { nope: 'countAll' } } })).rejects.toMatchObject({ status: 422 })
+    expect((await employee.action<View>('updateView', { view: table, display: { calculations: { title: 'none' } } })).display.calculations).not.toHaveProperty('title')
+    const scratch = await employee.action<Property>('addProperty', { database: ids.db, name: 'Scratch', type: 'text' })
+    await employee.action('updateView', { view: table, display: { calculations: { [scratch.id]: 'countUnique' } } })
+    await employee.action('deleteProperty', { database: ids.db, property: scratch.id })
+    expect((await employee.action<Queried>('queryView', { database: ids.db, view: table })).view.display.calculations).not.toHaveProperty(scratch.id)
   })
 
   it('[S177] keeps wrapping, frozen columns, cards, timeline zoom and table, and calendar weekends', async () => {
-    expect((await employee.action<View>('updateView', { view: ids.table, display: { wrap: true, frozen: 2 } })).display).toMatchObject({ wrap: true, frozen: 2 })
-    await expect(employee.action('updateView', { view: ids.table, display: { frozen: 9 } })).rejects.toMatchObject({ status: 422 })
+    const table = await byStage()
+    expect((await employee.action<View>('updateView', { view: table, display: { wrap: true, frozen: 2 } })).display).toMatchObject({ wrap: true, frozen: 2 })
+    await expect(employee.action('updateView', { view: table, display: { frozen: 9 } })).rejects.toMatchObject({ status: 422 })
 
-    await employee.action('editPage', { id: ids.rows[0], body: '# Kickoff\n\nWe **agreed** on the [scope](https://example.com) today.' })
     const gallery = await employee.action<View>('createView', { database: ids.db, name: 'Cards', type: 'gallery', display: { cardSize: 'large', cardPreview: 'content', fitImage: true }, groupBy: ids.status })
     expect(gallery.display).toMatchObject({ cardSize: 'large', cardPreview: 'content', fitImage: true })
     const cards = await employee.action<Queried>('queryView', { database: ids.db, view: gallery.id })

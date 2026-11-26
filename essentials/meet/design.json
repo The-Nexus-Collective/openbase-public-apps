@@ -270,6 +270,10 @@
       "effect": "write",
       "description": "Ends a meeting another app asked for and stops its links; the appointment stays with whoever keeps it"
     },
+    "joinMeeting": {
+      "effect": "write",
+      "description": "Lets the person into a meeting another app keeps, for a program that runs the call itself: in when they may join, otherwise they ask as with its link"
+    },
     "room": {
       "effect": "read",
       "description": "One meeting: hosts, invited colleagues, requests to join, settings, links, dial-in, who is in it now and the latest recording"
@@ -674,6 +678,20 @@
         "room",
         "invite"
       ]
+    },
+    {
+      "id": "S19",
+      "rule": "R13",
+      "covers": [
+        "scheduleMeeting",
+        "joinMeeting",
+        "update",
+        "answer",
+        "room"
+      ],
+      "given": "a meeting another app asked for, open to the workspace, and one only for invited people",
+      "when": "a colleague's program joins each of them",
+      "then": "in the open one they get in as with its link; in the closed one they wait until the host decides, and once the host declines they are told so"
     }
   ],
   "answers": {},

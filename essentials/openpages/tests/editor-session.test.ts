@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown } from '../shared/blocks/markdown'
 
-const flush = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((done) => setTimeout(done, 0))
-}
+const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
 const text = (markdown: string) => new TextEncoder().encode(serializeEnvelope({ v: 1, ...fromMarkdown(markdown) }))
 const ref = (id: string) => ({ id, name: `${id}.json`, size: 1, contentType: 'application/json' })
 
 beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -106,12 +105,12 @@ async function show(document: unknown, more: Record<string, unknown> = {}) {
     document,
   }
   const render = (over: Record<string, unknown> = {}) => root.render(createElement(Editor as never, { ...base, ...more, ...over } as never))
-  render()
-  await vi.waitFor(() => expect(el.textContent).not.toBe(''), { timeout: 30_000, interval: 5 })
+  await act(async () => render())
+  expect(el.textContent).not.toBe('')
   return { el, emitted, render, root }
 }
 
-const restoredOnce = (shown: { emitted: any[] }) => vi.waitFor(() => expect(shown.emitted).toHaveLength(1), { timeout: 5_000, interval: 5 })
+const restoredOnce = (shown: { emitted: any[] }) => expect(shown.emitted).toHaveLength(1)
 
 const unknownForm = () => {
   const envelope = { v: 1, blocks: [{ id: 'b1', type: 'kanban', props: { url: 'file:x' }, children: [] }, { id: 'b2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'after', styles: {} }], children: [] }], provenance: {} }
@@ -125,7 +124,9 @@ describe('the editor in its canvas', () => {
   })
 
   afterEach(() => {
-    for (const r of roots.splice(0)) r.unmount()
+    act(() => {
+      for (const r of roots.splice(0)) r.unmount()
+    })
     window.document.body.innerHTML = ''
     vi.useRealTimers()
   })
@@ -141,7 +142,7 @@ describe('the editor in its canvas', () => {
     const envelope = { v: 1, provenance: {}, blocks: [{ id: 'l1', type: 'columnList', props: {}, children: [{ id: 'c1', type: 'column', props: {}, children: [para('p1', 'Left')] }, { id: 'c2', type: 'column', props: { width: 2 }, children: [para('p2', 'Right')] }] }] }
     const { doc } = fakeDocument(new TextEncoder().encode(JSON.stringify(envelope)))
     const { el } = await show(doc)
-    await vi.waitFor(() => expect(el.querySelectorAll('.column-list .column')).toHaveLength(2), { timeout: 5_000, interval: 5 })
+    expect(el.querySelectorAll('.column-list .column')).toHaveLength(2)
     const columns = [...el.querySelectorAll<HTMLElement>('.column-list .column')]
     expect(columns.map((c) => [c.textContent, c.style.flexGrow])).toEqual([['Left', '1'], ['Right', '2']])
   })
@@ -153,19 +154,18 @@ describe('the editor in its canvas', () => {
     it('replaces the page with the version once, however often it is asked', async () => {
       const fine = fakeDocument(text('# Depot\n\nNow.'))
       const shown = await show(fine.doc, ask(1_000))
-      await restoredOnce(shown)
+      restoredOnce(shown)
       expect(fine.calls.replaces).toHaveLength(1)
       expect(fine.calls.replaces[0]).toContain('An earlier version.')
       expect(shown.emitted).toEqual([{ type: 'restored', at: 1_000, ok: true }])
-      shown.render(ask(1_000))
-      await flush()
+      await act(async () => shown.render(ask(1_000)))
       expect(fine.calls.replaces).toHaveLength(1)
     })
 
     it('answers a viewer that it could not, and replaces nothing', async () => {
       const viewer = fakeDocument(text('# Depot'), { writable: false })
       const read = await show(viewer.doc, ask(2_000))
-      await restoredOnce(read)
+      restoredOnce(read)
       expect(viewer.calls.replaces).toEqual([])
       expect(read.emitted).toEqual([{ type: 'restored', at: 2_000, ok: false }])
     })
@@ -173,7 +173,7 @@ describe('the editor in its canvas', () => {
     it('mends a page that could not be read', async () => {
       const broken = fakeDocument(new TextEncoder().encode('{"v":1,"blocks":"nope"}'))
       const mended = await show(broken.doc, ask(3_000))
-      await restoredOnce(mended)
+      restoredOnce(mended)
       expect(mended.el.textContent).toContain('could not be read')
       expect(broken.calls.replaces).toHaveLength(1)
       expect(mended.emitted).toEqual([{ type: 'restored', at: 3_000, ok: true }])
@@ -182,7 +182,7 @@ describe('the editor in its canvas', () => {
     it('answers that a version that is gone could not be restored', async () => {
       const missing = fakeDocument(text('# Depot'))
       const none = await show(missing.doc, { props: { pages: [], restore: { file: 'gone', at: 4_000 } }, ...files })
-      await restoredOnce(none)
+      restoredOnce(none)
       expect(missing.calls.replaces).toEqual([])
       expect(none.emitted).toEqual([{ type: 'restored', at: 4_000, ok: false }])
     })
@@ -198,21 +198,21 @@ describe('the editor in its canvas', () => {
     it('replaces the selected words with the answer once accepted', async () => {
       const { doc, id } = page()
       const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', aiInsert: { page: 'p', block: id, text: 'at six', at: 1, replace: { from: 6, to: 13, text: 'at five' } } } })
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('Opens at six.'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Opens at six.')
       expect(shown.emitted).toContainEqual({ type: 'aiPlaced', at: 1, replaced: true })
     })
 
     it('puts nothing into a locked page', async () => {
       const { doc, id } = page()
       const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', locked: true, aiInsert: { page: 'p', block: id, text: 'at six', at: 3, replace: null } } })
-      await vi.waitFor(() => expect(shown.emitted).toContainEqual({ type: 'aiDropped', at: 3 }), { timeout: 5_000, interval: 5 })
+      expect(shown.emitted).toContainEqual({ type: 'aiDropped', at: 3 })
       expect(shown.el.textContent).not.toContain('at six')
     })
 
     it('puts the answer below when the selected words changed meanwhile', async () => {
       const { doc, id } = page()
       const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', aiInsert: { page: 'p', block: id, text: 'At noon instead.', at: 2, replace: { from: 6, to: 13, text: 'at noon' } } } })
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('At noon instead.'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('At noon instead.')
       expect(shown.el.textContent).toContain('Opens at five.')
       expect(shown.emitted).toContainEqual({ type: 'aiPlaced', at: 2, replaced: false })
     })
@@ -221,13 +221,13 @@ describe('the editor in its canvas', () => {
   it('shows a page with a block from a newer version read only, with a note to reload', async () => {
     const { doc } = unknownForm()
     const { el } = await show(doc)
-    await vi.waitFor(() => expect(el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+    expect(el.textContent).toContain('newer version')
     expect(el.textContent).toContain('after')
     expect(el.querySelector('[contenteditable="true"]')).toBeNull()
   })
 
   it('never saves or hands out a page from a newer version, however long it stays open', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    clock()
     let exporter: (() => Promise<Uint8Array | null>) | null = null
     const { doc, calls } = unknownForm()
     Object.assign(doc, {
@@ -236,13 +236,14 @@ describe('the editor in its canvas', () => {
       },
     })
     await show(doc)
-    await vi.advanceTimersByTimeAsync(60_000)
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
     expect(calls.saves).toEqual([])
     expect(await exporter!()).toBeNull()
   })
 
   describe('editing together with a newer version', () => {
     const room = async (seed: Uint8Array, line: ReturnType<typeof lineFor>) => {
+      clock()
       const attached: unknown[] = []
       const { doc, calls } = fakeDocument(text('# Depot'), { collaboration: { clientId: 7, user: { name: 'Ada' }, initialUpdate: seed, transport: line.transport, attach: (r: unknown) => attached.push(r) } })
       const shown = await show(doc)
@@ -272,10 +273,10 @@ describe('the editor in its canvas', () => {
       equation(source)
       const wire = lineFor()
       const shown = await room(Y.encodeStateAsUpdate(source), wire)
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('newer version')
       expect(shown.el.textContent).toContain('Opens at five.')
       expect(shown.el.textContent).toContain('cannot be shown in this version')
-      await flush()
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
       expect(wire.sent).toEqual([])
       expect(shown.calls.saves).toEqual([])
     })
@@ -287,9 +288,9 @@ describe('the editor in its canvas', () => {
       paragraph.setAttribute('width', '4')
       const wire = lineFor()
       const shown = await room(Y.encodeStateAsUpdate(source), wire)
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('newer version')
       expect(shown.el.textContent).toContain('Opens at five.')
-      await flush()
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
       expect(wire.sent).toEqual([])
     })
 
@@ -299,19 +300,19 @@ describe('the editor in its canvas', () => {
       paragraph.setAttribute('textColor', 'red')
       const wire = lineFor()
       const shown = await room(Y.encodeStateAsUpdate(source), wire)
-      await vi.waitFor(() => expect(wire.sent.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 })
+      expect(wire.sent.length).toBeGreaterThan(0)
       const known = Y.encodeStateVector(source)
       paragraph.setAttribute('textColor', 'blue')
-      wire.deliver(frame(Y.encodeStateAsUpdate(source, known)))
+      act(() => wire.deliver(frame(Y.encodeStateAsUpdate(source, known))))
       expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
       const later = Y.encodeStateVector(source)
       paragraph.setAttribute('width', '3')
       const first = Y.encodeStateAsUpdate(source, later)
       const again = Y.encodeStateVector(source)
       paragraph.setAttribute('width', '4')
-      wire.deliver(frame(Y.encodeStateAsUpdate(source, again)))
+      act(() => wire.deliver(frame(Y.encodeStateAsUpdate(source, again))))
       expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
-      wire.deliver(frame(first))
+      act(() => wire.deliver(frame(first)))
       expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
     })
 
@@ -332,7 +333,7 @@ describe('the editor in its canvas', () => {
       holder.insert(0, [new Y.XmlElement('futureToggle'), inside])
       group.insert(1, [holder])
       const shown = await room(Y.encodeStateAsUpdate(source), lineFor())
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('Held by a toggle from the future'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Held by a toggle from the future')
       expect(shown.el.textContent).toContain('Opens at five.')
     })
 
@@ -340,14 +341,14 @@ describe('the editor in its canvas', () => {
       const { source } = await seeded()
       const wire = lineFor()
       const shown = await room(Y.encodeStateAsUpdate(source), wire)
-      await vi.waitFor(() => expect(wire.sent.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 })
+      expect(wire.sent.length).toBeGreaterThan(0)
       expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
-      wire.deliver(frame(equation(source)))
+      act(() => wire.deliver(frame(equation(source))))
       expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
-      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('newer version')
       expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
       const sent = wire.sent.length
-      await flush()
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
       expect(wire.sent.length).toBe(sent)
       expect(shown.calls.saves).toEqual([])
       expect(shown.attached.at(-1)).toBeNull()

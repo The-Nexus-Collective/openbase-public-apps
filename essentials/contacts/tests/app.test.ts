@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { importBatches, MAX_IMPORT, MAX_IMPORT_CHARS } from '../shared/contacts'
+import { importBatches } from '../shared/contacts'
 import { EMPTY_CARD, identityKeys, mergeCards, parseCard, splitCards, writeCard, type Card } from '../shared/vcard'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -13,6 +13,11 @@ async function failure(call: Promise<unknown>): Promise<Failure> {
     return err as Failure
   }
   throw new Error('expected the call to be refused')
+}
+
+async function ownBook(client: ReturnType<typeof createTestClient>): Promise<{ id: string } | undefined> {
+  const { books } = await client.action<{ books: { id: string; directory: boolean }[] }>('overview', {})
+  return books.find((b) => !b.directory)
 }
 
 const card = (patch: Partial<Card>): Card => ({ ...EMPTY_CARD, emails: [], phones: [], addresses: [], urls: [], ...patch })
@@ -91,14 +96,17 @@ describe('contacts', () => {
     expect(f.department).toBe('Einkauf')
     expect(f.phones).toEqual([{ type: 'work', value: '+49-30-1234567' }])
     expect(f.addresses[0]).toMatchObject({ street: 'Hauptstraße 1', city: 'Berlin', postcode: '10115', country: 'Deutschland', type: 'work' })
-    const big = PHONE_CARD.replace('/9j/4AAQSkZJRgABAQAAAQABAAD', 'A'.repeat(150_000))
-    const many = Array.from({ length: 450 }, () => cards[1]!)
-    const { batches, withoutPhoto } = importBatches([big, ...many])
+  })
+
+  it('a large import goes in calls under the limits, and a card too large on its own goes without its photo', () => {
+    const firm = splitCards(OTHER_PROGRAM)[1]!
+    const big = PHONE_CARD.replace('/9j/4AAQSkZJRgABAQAAAQABAAD', 'A'.repeat(500))
+    const { batches, withoutPhoto } = importBatches([big, firm, firm, firm], 2, 400)
     expect(withoutPhoto).toBe(1)
-    expect(batches.flat()).toHaveLength(451)
+    expect(batches.flat()).toHaveLength(4)
     for (const b of batches) {
-      expect(b.length).toBeLessThanOrEqual(MAX_IMPORT)
-      expect(b.join('\r\n').length).toBeLessThanOrEqual(MAX_IMPORT_CHARS)
+      expect(b.length).toBeLessThanOrEqual(2)
+      expect(b.join('\r\n').length).toBeLessThanOrEqual(400)
     }
     expect(batches[0]![0]).toContain('X-CUSTOM-FIELD')
     expect(batches[0]![0]).not.toContain('PHOTO')
@@ -166,31 +174,54 @@ describe('contacts', () => {
     }
   })
 
-  it('[S8] a person creates, changes, undoes, finds duplicates of, exports and deletes a contact', async () => {
+  it('[S8] a created contact shows in the list and is gone once deleted', async () => {
     const admin = createTestClient(app, { as: 'admin' })
-    const { books } = await admin.action<{ books: { id: string; directory: boolean; own: boolean }[] }>('overview', {})
-    expect(Array.isArray(books)).toBe(true)
-    const mine = books.find((b) => !b.directory)
-    expect(Array.isArray((await admin.action<{ items: unknown[] }>('duplicates', {})).items)).toBe(true)
+    const mine = await ownBook(admin)
     if (!mine) return
-    const created = await admin.action<{ book: string; uid: string; etag: string }>('save', { book: mine.id, card: { given: 'Testa', family: 'Person', emails: [{ type: 'work', value: 'testa@example.com' }], birthday: '--07-01' } })
-    const twin = await admin.action<{ uid: string }>('save', { book: mine.id, card: { given: 'Testa', family: 'Person', phones: [{ type: 'mobile', value: '+49 170 7654321' }] } })
-    const listed = await admin.action<{ items: { uid: string; name: string }[] }>('list', { query: 'Testa' })
-    expect(listed.items.find((r) => r.uid === created.uid)?.name).toBe('Testa Person')
+    const created = await admin.action<{ uid: string }>('save', { book: mine.id, card: { given: 'Listed', family: 'Person' } })
+    const listed = await admin.action<{ items: { uid: string; name: string }[] }>('list', { query: 'Listed' })
+    expect(listed.items.find((r) => r.uid === created.uid)?.name).toBe('Listed Person')
+    await admin.action('remove', { items: [{ book: mine.id, uid: created.uid }] })
+    const gone = await admin.action<{ items: { uid: string }[] }>('list', { query: 'Listed' })
+    expect(gone.items.find((r) => r.uid === created.uid)).toBeUndefined()
+  })
+
+  it('[S8] undoing a change brings back the old version of a contact', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const mine = await ownBook(admin)
+    if (!mine) return
+    const created = await admin.action<{ uid: string; etag: string }>('save', { book: mine.id, card: { given: 'Undo', family: 'Person', birthday: '--07-01' } })
     const refs = [{ book: mine.id, uid: created.uid }]
     const before = await admin.action<{ items: { book: string; uid: string; vcard: string }[] }>('source', { items: refs })
-    await admin.action('save', { book: mine.id, uid: created.uid, etag: created.etag, card: { given: 'Testa', family: 'Renamed' } })
+    await admin.action('save', { book: mine.id, uid: created.uid, etag: created.etag, card: { given: 'Undo', family: 'Renamed' } })
     expect((await admin.action<{ card: { family: string; birthday: string } }>('contact', { book: mine.id, uid: created.uid })).card).toMatchObject({ family: 'Renamed', birthday: '' })
     await admin.action('restore', { items: before.items })
     expect((await admin.action<{ card: { family: string; birthday: string } }>('contact', { book: mine.id, uid: created.uid })).card).toMatchObject({ family: 'Person', birthday: '--07-01' })
+    await admin.action('remove', { items: refs })
+  })
+
+  it('[S8] two cards of the same person show as duplicates', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    expect(Array.isArray((await admin.action<{ items: unknown[] }>('duplicates', {})).items)).toBe(true)
+    const mine = await ownBook(admin)
+    if (!mine) return
+    const one = await admin.action<{ uid: string }>('save', { book: mine.id, card: { given: 'Twin', family: 'Person', emails: [{ type: 'work', value: 'twin@example.com' }] } })
+    const two = await admin.action<{ uid: string }>('save', { book: mine.id, card: { given: 'Twin', family: 'Person', phones: [{ type: 'mobile', value: '+49 170 7654321' }] } })
     const dupes = await admin.action<{ items: { rows: { uid: string }[] }[] }>('duplicates', {})
-    expect(dupes.items.some((g) => g.rows.some((r) => r.uid === created.uid) && g.rows.some((r) => r.uid === twin.uid))).toBe(true)
+    expect(dupes.items.some((g) => g.rows.some((r) => r.uid === one.uid) && g.rows.some((r) => r.uid === two.uid))).toBe(true)
+    await admin.action('remove', { items: [{ book: mine.id, uid: one.uid }, { book: mine.id, uid: two.uid }] })
+  })
+
+  it('[S8] an exported contact comes out as its vCard', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const mine = await ownBook(admin)
+    if (!mine) return
+    const created = await admin.action<{ uid: string }>('save', { book: mine.id, card: { given: 'Export', family: 'Person' } })
+    const refs = [{ book: mine.id, uid: created.uid }]
     const exported = await admin.action<{ count: number; vcards: string }>('export', { items: refs })
     expect(exported.count).toBe(1)
     expect(exported.vcards).toContain(`UID:${created.uid}`)
-    await admin.action('remove', { items: [...refs, { book: mine.id, uid: twin.uid }] })
-    const gone = await admin.action<{ items: { uid: string }[] }>('list', { query: 'Testa' })
-    expect(gone.items.find((r) => r.uid === created.uid)).toBeUndefined()
+    await admin.action('remove', { items: refs })
   })
 
   it('[S9] a second label with the same name is refused', async () => {

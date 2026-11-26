@@ -1,17 +1,11 @@
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
+import { afterEach, expect, it, vi } from 'vitest'
+import { VaultKey } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
-const password = new TextEncoder().encode('a sufficiently long test password')
-let profile: LockedProfile
+import { testIdentity } from '../identity'
 const sessions: VaultSession[] = []
-beforeAll(async () => {
-  const created = await Identity.create('alice', password)
-  profile = created.profile
-  created.identity.lock()
-})
 afterEach(() => { sessions.forEach((session) => session.lock()); vi.useRealTimers() })
 async function setup(fakeTimers = false) {
-  const identity = await Identity.unlock(profile, 'alice', password)
+  const identity = testIdentity('alice')
   const key = await VaultKey.create('shared')
   if (fakeTimers) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const session = new VaultSession(identity, 1000)
@@ -58,7 +52,7 @@ it('allows idle limits from one second to four hours, as Vault for Mac offers', 
   expect(longest.locked).toBe(false)
 })
 it('checks the deadline even when timers were suspended', async () => {
-  const identity = await Identity.unlock(profile, 'alice', password)
+  const identity = testIdentity('alice')
   let now = 0
   const session = new VaultSession(identity, 1000, {
     now: () => now, setTimer: () => 0 as never, clearTimer: () => {},

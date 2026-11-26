@@ -15,10 +15,10 @@ async function gone(id: string): Promise<void> {
 }
 
 describe('deleting pages forever', () => {
-  const ids = { company: '', plan: '', budget: '' }
+  const company = async () => (await client.action<Entered>('enter', {})).company ?? ''
 
-  it('[S175] deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
-    ids.company = (await client.action<Entered>('enter', {})).company ?? ''
+  it('deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
+    const ids = { company: await company(), plan: '', budget: '' }
     ids.plan = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Retreat Plan' })).id
     ids.budget = (await employee.action<Made>('createPage', { parent: ids.plan, title: 'Retreat Budget' })).id
     await member.action('addComment', { page: ids.budget, text: 'Too expensive?' })
@@ -38,8 +38,8 @@ describe('deleting pages forever', () => {
     expect((await employee.action<Deleted>('deletedPages', {})).pages.some((p) => p.id === ids.plan)).toBe(false)
   })
 
-  it('[S175] lets the favourites, visits and follows of others go with a page deleted for good', async () => {
-    const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Retreat Menu' })).id
+  it('lets the favourites, visits and follows of others go with a page deleted for good', async () => {
+    const page = (await employee.action<Made>('createPage', { parent: await company(), title: 'Retreat Menu' })).id
     await member.action('favorite', { page, on: true })
     await member.action('visit', { page })
     await colleague.action('follow', { page, on: true })
@@ -51,7 +51,7 @@ describe('deleting pages forever', () => {
     expect(await colleague.collection('follows').list({ where: { page } })).toEqual([])
   })
 
-  it('[S176] deletes forever only pages in the trash, deleted on their own, by people with full access or admins', async () => {
+  it('deletes forever only pages in the trash, deleted on their own, by people with full access or admins', async () => {
     const own = (await employee.action<Entered>('enter', {})).own
     const draft = (await employee.action<Made>('createPage', { parent: own, title: 'Draft Memo' })).id
     const inner = (await employee.action<Made>('createPage', { parent: draft, title: 'Draft Annex' })).id
@@ -63,7 +63,7 @@ describe('deleting pages forever', () => {
     await expect(colleague.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 403 })
     await expect(member.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 404 })
 
-    const shared = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Shared Notes' })).id
+    const shared = (await employee.action<Made>('createPage', { parent: await company(), title: 'Shared Notes' })).id
     await employee.action('archivePage', { id: shared })
     expect(await client.action('deleteForever', { ids: [shared] })).toEqual({ deleted: [shared] })
     expect(await employee.action('deleteForever', { ids: [draft] })).toEqual({ deleted: [draft] })
@@ -71,9 +71,10 @@ describe('deleting pages forever', () => {
     for (const id of [shared, draft, inner]) await gone(id)
   })
 
-  it('[S177] empties the trash after the days the workspace keeps pages, and leaves a restored page alone', async () => {
-    const old = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Old Agenda' })).id
-    const kept = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Kept Agenda' })).id
+  it('empties the trash after the days the workspace keeps pages, and leaves a restored page alone', async () => {
+    const parent = await company()
+    const old = (await employee.action<Made>('createPage', { parent, title: 'Old Agenda' })).id
+    const kept = (await employee.action<Made>('createPage', { parent, title: 'Kept Agenda' })).id
     await employee.action('archivePage', { id: old })
     await employee.action('archivePage', { id: kept })
     await employee.action('restorePage', { id: kept })
@@ -87,9 +88,12 @@ describe('deleting pages forever', () => {
 
   it('[S178] lets workspace admins choose how long pages stay in the trash', async () => {
     await expect(employee.action('setTrashDays', { days: 7 })).rejects.toMatchObject({ status: 403 })
-    expect(await client.action('setTrashDays', { days: 90 })).toEqual({ days: 90 })
-    expect(await employee.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: false })
-    expect(await client.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: true })
-    await client.action('setTrashDays', { days: 30 })
+    try {
+      expect(await client.action('setTrashDays', { days: 90 })).toEqual({ days: 90 })
+      expect(await employee.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: false })
+      expect(await client.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: true })
+    } finally {
+      await client.action('setTrashDays', { days: 30 })
+    }
   })
 })

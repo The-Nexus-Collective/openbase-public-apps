@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
+import { duplicatePage } from '../server/look'
+import type { Ctx, PageState } from '../server/engine'
 import { as, people } from './helpers'
 
 type Entered = { own: string; company: string }
@@ -21,13 +23,13 @@ async function placed(by: ReturnType<typeof as>, page: string, name: string): Pr
 }
 
 describe('how a page looks and is kept', () => {
-  const ids = { own: '', company: '', page: '', other: '' }
+  const handbook = async () => {
+    const places = await employee.action<Entered>('enter', {})
+    return { ...places, page: (await employee.action<Made>('createPage', { parent: places.company, title: 'Shift Handbook' })).id }
+  }
 
   it('[S87] sets an icon, a picture as icon and a cover placed on the page, and takes them away again', async () => {
-    ids.own = (await employee.action<Entered>('enter', {})).own
-    ids.company = (await employee.action<Entered>('enter', {})).company
-    ids.page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Shift Handbook' })).id
-    ids.other = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Gate Codes' })).id
+    const ids = await handbook()
 
     await employee.action('setPageLook', { id: ids.page, icon: '📘' })
     expect((await colleague.action<Viewed>('pageView', { id: ids.page })).look).toMatchObject({ icon: '📘', iconImage: null, cover: null })
@@ -45,17 +47,20 @@ describe('how a page looks and is kept', () => {
   })
 
   it('[S88] takes no look from someone who may not change the page, nor a picture of another page', async () => {
+    const ids = await handbook()
+    const other = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Gate Codes' })).id
     const viewed = await employee.action<Made>('createPage', { parent: ids.own, title: 'Reading List' })
     await employee.action('sharePage', { id: viewed.id, viewers: [people.colleague.id] })
     await expect(colleague.action('setPageLook', { id: viewed.id, icon: '🔥' })).rejects.toMatchObject({ status: 403 })
     await expect(colleague.action('setPageOptions', { id: viewed.id, locked: true })).rejects.toMatchObject({ status: 403 })
     await expect(member.action('setPageLook', { id: viewed.id, icon: '🔥' })).rejects.toMatchObject({ status: 404 })
-    const elsewhere = await placed(employee, ids.other, 'elsewhere.png')
+    const elsewhere = await placed(employee, other, 'elsewhere.png')
     await expect(employee.action('setPageLook', { id: ids.page, cover: elsewhere })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('setPageLook', { id: ids.page, icon: 'abcdefghij' })).rejects.toMatchObject({ status: 409 })
   })
 
   it('[S89] keeps a locked page from being changed until it is unlocked, and keeps its width and text size', async () => {
+    const ids = await handbook()
     await employee.action('setPageOptions', { id: ids.page, fullWidth: true, smallText: true, locked: true })
     expect((await colleague.action<Viewed>('pageView', { id: ids.page })).page).toMatchObject({ fullWidth: true, smallText: true, locked: true })
     await expect(employee.action('editPage', { id: ids.page, body: 'Changed' })).rejects.toMatchObject({ status: 409 })
@@ -78,6 +83,7 @@ describe('how a page looks and is kept', () => {
 
   it('[S162] keeps per page how backlinks and page discussions show, as Customize page does, for whoever may change it', async () => {
     type Shown = { page: { showBacklinks: string; showDiscussions: string } }
+    const ids = await employee.action<Entered>('enter', {})
     const page = await employee.action<Made>('createPage', { parent: ids.company, title: 'Visitor Parking' })
     expect((await colleague.action<Shown>('pageView', { id: page.id })).page).toMatchObject({ showBacklinks: 'popover', showDiscussions: 'expanded' })
 
@@ -103,6 +109,8 @@ describe('how a page looks and is kept', () => {
   })
 
   it('[S90] copies a page next to it with what it says, its pictures and its look', async () => {
+    const ids = await handbook()
+    await employee.action('setPageOptions', { id: ids.page, fullWidth: true })
     const cover = await placed(employee, ids.page, 'front.png')
     await employee.action('setPageLook', { id: ids.page, icon: '📘', cover })
     const front = (await employee.action<Viewed>('pageView', { id: ids.page })).look.cover!
@@ -119,7 +127,8 @@ describe('how a page looks and is kept', () => {
   })
 
   it('[S90] copies the pages inside a page with what they say only when asked, and leaves the originals where they are', async () => {
-    const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Gate Rota' })).id
+    const { company } = await employee.action<Entered>('enter', {})
+    const page = (await employee.action<Made>('createPage', { parent: company, title: 'Gate Rota' })).id
     const inside = await employee.action<Made>('createPage', { parent: page, title: 'Night Shift' })
     await employee.action('editPage', { id: inside.id, body: 'Lock the gate.' })
     const alone = await employee.action<Made>('duplicatePage', { id: page, title: 'Gate Rota (copy)' })
@@ -131,6 +140,7 @@ describe('how a page looks and is kept', () => {
   })
 
   it('[S91] copies nothing for someone who may not add pages to the place, and no space', async () => {
+    const ids = await employee.action<Entered>('enter', {})
     const own = await employee.action<Made>('createPage', { parent: ids.own, title: 'Private Plan' })
     await employee.action('sharePage', { id: own.id, viewers: [people.colleague.id] })
     await expect(colleague.action('duplicatePage', { id: own.id, title: 'Mine now' })).rejects.toMatchObject({ status: 404 })
@@ -140,10 +150,8 @@ describe('how a page looks and is kept', () => {
 })
 
 describe('favourites and recent pages', () => {
-  const ids = { company: '', a: '', b: '', secret: '' }
-
   it('[S92] keeps favourites and recent pages for each person alone, newest first', async () => {
-    ids.company = (await employee.action<Entered>('enter', {})).company
+    const ids = { ...(await employee.action<Entered>('enter', {})), a: '', b: '' }
     ids.a = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Menu Plan' })).id
     ids.b = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Supplier List' })).id
     await employee.action('favorite', { page: ids.b, on: true })
@@ -166,8 +174,8 @@ describe('favourites and recent pages', () => {
   })
 
   it('[S93] lists no page the person may no longer read or that was deleted, and keeps none of a page they cannot read', async () => {
-    const { own } = await employee.action<Entered>('enter', {})
-    ids.secret = (await employee.action<Made>('createPage', { parent: own, title: 'Salary Notes' })).id
+    const { own, company } = await employee.action<Entered>('enter', {})
+    const ids = { secret: (await employee.action<Made>('createPage', { parent: own, title: 'Salary Notes' })).id, a: (await employee.action<Made>('createPage', { parent: company, title: 'Menu Plan' })).id }
     await employee.action('sharePage', { id: ids.secret, viewers: [people.colleague.id] })
     await colleague.action('visit', { page: ids.secret })
     await colleague.action('favorite', { page: ids.secret, on: true })
@@ -178,6 +186,8 @@ describe('favourites and recent pages', () => {
     await expect(member.action('visit', { page: ids.secret })).rejects.toMatchObject({ status: 404 })
     await expect(member.action('favorite', { page: ids.secret, on: true })).rejects.toMatchObject({ status: 404 })
 
+    await employee.action('visit', { page: ids.a })
+    await employee.action('favorite', { page: ids.a, on: true })
     await employee.action('archivePage', { id: ids.a })
     expect((await employee.action<Listed>('recent', {})).pages.map((p) => p.id)).not.toContain(ids.a)
     expect((await employee.action<Listed>('favorites', {})).pages.map((p) => p.id)).not.toContain(ids.a)
@@ -234,7 +244,21 @@ describe('copies and order, at the edges', () => {
     expect(await order(place)).toEqual(['Bread', 'Bread (copy)', 'Cakes'])
     expect(await order(copy.id)).toEqual(['Rye', 'Wheat', 'Spelt'])
     expect(b).toBeTruthy()
+
     await expect(employee.action('duplicatePage', { id: a, title: 'x'.repeat(301) })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('[S96] copies nothing when there are too many pages inside', async () => {
+    const written: string[] = []
+    const pages = {
+      list: async ({ where }: { where: { parent: string } }) => (where.parent === 'recipes' ? Array.from({ length: 50 }, (_, i) => ({ id: `r${i}`, title: `Recipe ${i}`, status: 'active', parent: 'recipes', position: i })) : []),
+      insert: async () => written.push('insert'),
+      update: async () => written.push('update'),
+    }
+    const ctx = { db: { collection: () => pages } } as unknown as Ctx
+    const page = { id: 'recipes', title: 'Recipes', status: 'active', kind: null, parent: 'bakery' } as unknown as PageState
+    await expect(duplicatePage(ctx, page, { title: 'Recipes (copy)', children: true })).rejects.toMatchObject({ status: 409 })
+    expect(written).toEqual([])
   })
 
   it('[S97] keeps the order of pages dragged one before the other between the same two pages', async () => {

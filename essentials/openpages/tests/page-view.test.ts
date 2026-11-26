@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
@@ -192,10 +192,11 @@ const view = (p: Stored) => ({
   revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: p.title, at: '2026-11-18T10:00:00Z' }],
 })
 
-const tick = async (turns = 4) => {
+const tick = async (turns: number) => {
   for (let i = 0; i < turns; i++) await new Promise((done) => setTimeout(done, 0))
 }
 const LAG = 2
+const settle = () => act(() => vi.advanceTimersByTimeAsync(100))
 
 async function mount(id: string, block?: string) {
   const { PageView } = await import('../src/pages/page-view')
@@ -208,27 +209,34 @@ async function mount(id: string, block?: string) {
     go = set
     return createElement(PageView, { params: block ? { id: cur, block } : { id: cur } })
   }
-  root.render(createElement(Host))
-  await tick()
-  return { el, go: (to: string) => go(to), unmount: () => root.unmount() }
+  await act(async () => root.render(createElement(Host)))
+  await settle()
+  return { el, go: (to: string) => act(() => go(to)), unmount: () => act(() => root.unmount()) }
 }
 
 const shown = (el: HTMLElement) => el.querySelector('[data-canvas]')?.getAttribute('data-canvas') ?? null
 const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].filter((b) => b.textContent === text)
-const until = <T>(check: () => T) => vi.waitFor(check, { timeout: 5_000, interval: 10 })
+const until = async <T>(check: () => T) => {
+  await settle()
+  return check()
+}
 const showing = (el: HTMLElement, value: string | null) => until(() => expect(shown(el)).toBe(value))
-const press = async (el: HTMLElement, selector: string) =>
-  (await until(() => {
+const press = async (el: HTMLElement, selector: string) => {
+  const found = await until(() => {
     const found = el.querySelector(selector)
     if (!found) throw new Error(`no ${selector}`)
     return found as HTMLButtonElement
-  })).click()
-const pressText = async (el: HTMLElement, text: string) =>
-  (await until(() => {
+  })
+  await act(async () => found.click())
+}
+const pressText = async (el: HTMLElement, text: string) => {
+  const found = await until(() => {
     const [found] = button(el, text)
     if (!found) throw new Error(`no button ${text}`)
     return found
-  })).click()
+  })
+  await act(async () => found.click())
+}
 const confirmLast = async (el: HTMLElement) => {
   const last = await until(() => {
     const dialogs = el.querySelectorAll('[data-el="dialog"]')
@@ -237,15 +245,22 @@ const confirmLast = async (el: HTMLElement) => {
     return found
   })
   const buttons = last.querySelectorAll('button')
-  ;(buttons[buttons.length - 1] as HTMLButtonElement).click()
+  await act(async () => (buttons[buttons.length - 1] as HTMLButtonElement).click())
 }
-const refreshAll = async () => {
-  await Promise.all([...h.refreshers].map((r) => r()))
-  await tick()
-}
+const refreshAll = () =>
+  act(async () => {
+    const all = Promise.all([...h.refreshers].map((r) => r()))
+    await vi.advanceTimersByTimeAsync(100)
+    await all
+  })
 
 describe('the page screen with the editor', () => {
+  beforeAll(async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    await import('../src/pages/page-view')
+  })
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     h.canvas.length = 0
     h.notes.length = 0
     h.calls.length = 0
@@ -296,6 +311,7 @@ describe('the page screen with the editor', () => {
     }
   })
   afterEach(() => {
+    vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
@@ -375,7 +391,7 @@ describe('the page screen with the editor', () => {
     ])
     expect(h.conversation.composer).toBe(true)
     expect(h.conversation.messages[0].menu.find((i: any) => i.id === 'copyLink').share.path).toBe('/pages/A?thread=c1')
-    h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)', attachments: [], mentions: [] })
+    act(() => h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)', attachments: [], mentions: [] }))
     await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'Looks good @[Ana](person:p2)' }))
     unmount()
 
@@ -397,7 +413,7 @@ describe('the page screen with the editor', () => {
     await showing(el, 'a1')
     await until(() => expect(el.querySelector('[data-item="Linker"]')).not.toBeNull())
     await until(() => expect(h.conversation?.messages.map((m: any) => m.id)).toEqual(['c1', 'c2', 'c3']))
-    h.conversation.onSend({ value: 'On the whole page' })
+    act(() => h.conversation.onSend({ value: 'On the whole page' }))
     await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'On the whole page' }))
     await press(el, '[data-menu="backlinks:off"]')
     await until(() => expect(h.calls.find((c) => c.name === 'setPageOptions')?.input).toEqual({ id: 'A', showBacklinks: 'off' }))
@@ -420,9 +436,9 @@ describe('the page screen with the editor', () => {
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
     await until(() => expect(h.canvas.at(-1).props.wordReactions).toEqual([{ id: 'w1', block: 'b1', quote: { quote: 'quick', at: 4, endBlock: null, endQuote: null, span: null }, reactions: [{ emoji: '👍', count: 2, mine: true }] }]))
-    h.canvas.at(-1).onMessage({ type: 'reactWords', emoji: '🎉', block: 'b1', quote: 'fox', at: 10 })
+    act(() => h.canvas.at(-1).onMessage({ type: 'reactWords', emoji: '🎉', block: 'b1', quote: 'fox', at: 10 }))
     await until(() => expect(h.calls.find((c) => c.name === 'reactToWords')?.input).toEqual({ page: 'A', block: 'b1', emoji: '🎉', quote: 'fox', offset: 10 }))
-    h.canvas.at(-1).onMessage({ type: 'react', comment: 'w1', emoji: '👍' })
+    act(() => h.canvas.at(-1).onMessage({ type: 'react', comment: 'w1', emoji: '👍' }))
     await until(() => expect(h.calls.find((c) => c.name === 'reactToComment')?.input).toEqual({ id: 'w1', emoji: '👍' }))
     unmount()
   })
@@ -432,11 +448,11 @@ describe('the page screen with the editor', () => {
     h.handlers.tree = async () => ({ nodes: [{ id: 'S', slug: 's', title: 'Ops', parent: null, kind: 'space', private: false }, ...Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: 'S', kind: 'page', private: false }))] })
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
-    h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k1', title: 'Gate rota', pick: false })
+    act(() => h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k1', title: 'Gate rota', pick: false }))
     await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k1', mentions: [{ type: 'pageMention', slug: 'gate-rota', label: 'Gate rota' }] }))
     expect(h.calls.find((c) => c.name === 'createPage')?.input).toEqual({ parent: 'A', title: 'Gate rota' })
 
-    h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k2', title: 'Night rota', pick: true })
+    act(() => h.canvas.at(-1).onMessage({ type: 'mentionPage', key: 'k2', title: 'Night rota', pick: true }))
     await press(el, '[data-tree-item="B"]')
     await pressText(el, 'Create')
     await until(() => expect(h.canvas.at(-1).props.mentioned).toEqual({ key: 'k2', mentions: [{ type: 'pageMention', slug: 'night-rota', label: 'Night rota' }] }))
@@ -448,7 +464,7 @@ describe('the page screen with the editor', () => {
     const typed = (field: HTMLInputElement | HTMLSelectElement, value: string) => {
       const proto = field instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
       Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value)
-      field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+      act(() => field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })))
     }
     const field = (label: string) => until(() => {
       const found = el.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${label}"]`)
@@ -459,7 +475,7 @@ describe('the page screen with the editor', () => {
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
     expect(h.canvas.at(-1).props.mayShare).toBe(true)
-    h.canvas.at(-1).onMessage({ type: 'inviteMention', key: 'k3' })
+    act(() => h.canvas.at(-1).onMessage({ type: 'inviteMention', key: 'k3' }))
     const emails = await field('E-mail addresses')
     typed(emails, 'ola@example.org, kari@example.org')
     typed(el.querySelector<HTMLSelectElement>('[data-field="Access"]')!, 'comment')
@@ -547,10 +563,10 @@ describe('the page screen with the editor', () => {
     expect(live().textContent).toContain('Tasks')
     expect([...live().querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['All rows', 'By status', 'New view', 'New row', 'Open as full page']))
 
-    ;[...live().querySelectorAll('button')].find((b) => b.textContent === 'By status')!.click()
+    act(() => [...live().querySelectorAll('button')].find((b) => b.textContent === 'By status')!.click())
     await until(() => expect(live().querySelector('[data-tabs]')?.getAttribute('data-tabs')).toBe('v2'))
     expect(queried.at(-1)).toMatchObject({ database: 'D1', view: 'v2' })
-    ;[...live().querySelectorAll('button')].find((b) => b.textContent === 'Open as full page')!.click()
+    act(() => [...live().querySelectorAll('button')].find((b) => b.textContent === 'Open as full page')!.click())
     expect(h.navigations.at(-1)).toBe('/pages/D1')
 
     writable = false
@@ -568,9 +584,9 @@ describe('the page screen with the editor', () => {
     await showing(el, 'a1')
     const editor = () => h.canvas.filter((c) => c.document).at(-1)
     await until(() => expect(editor().props.focus?.block).toBe('blk-1'))
-    editor().onMessage({ type: 'blockLink', block: 'blk-1' })
-    editor().onMessage({ type: 'pageLink' })
-    editor().onMessage({ type: 'blockLink', block: '../x' })
+    act(() => editor().onMessage({ type: 'blockLink', block: 'blk-1' }))
+    act(() => editor().onMessage({ type: 'pageLink' }))
+    act(() => editor().onMessage({ type: 'blockLink', block: '../x' }))
     await until(() => expect(h.notes).toHaveLength(2))
     expect(h.notes as unknown[]).toEqual([
       { message: 'Link to the block', links: [{ label: 'Copy link', share: { path: '/pages/A/blk-1', title: 'Alpha' } }] },
@@ -600,7 +616,7 @@ describe('the page screen with the editor', () => {
     await showing(el, 'a1')
     const editor = () => h.canvas.filter((c) => c.document).at(-1)
     expect(h.calls.some((c) => c.name === 'recent')).toBe(false)
-    editor().onMessage({ type: 'find' })
+    act(() => editor().onMessage({ type: 'find' }))
     await until(() => expect(h.calls.some((c) => c.name === 'recent')).toBe(true))
     await press(el, '[data-menu="present"]')
     await until(() => expect(editor().props.present).toBeGreaterThan(0))
@@ -614,7 +630,7 @@ describe('the page screen with the editor', () => {
     const editor = () => h.canvas.filter((c) => c.document).at(-1)
     await press(el, '[data-el="tooltip"] button')
     await until(() => expect(editor().props.jump).toMatchObject({ person: 'p2' }))
-    editor().onMessage({ type: 'jumped', at: editor().props.jump.at, found: false })
+    act(() => editor().onMessage({ type: 'jumped', at: editor().props.jump.at, found: false }))
     await until(() => expect(h.notes).toEqual(['This person has no cursor on the page right now']))
     unmount()
   })

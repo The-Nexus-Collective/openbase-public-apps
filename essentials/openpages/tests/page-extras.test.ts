@@ -45,22 +45,30 @@ describe('the cover of a page', () => {
 })
 
 describe('translating a page', () => {
-  it('translates a page into a new page next to it or in place, within the hourly limit', async () => {
+  const answers = [
+    { match: 'Title:\nPacking List', text: 'Pakkeliste' },
+    { match: 'Text:\nBring a passport.', text: 'Ta med pass.' },
+  ]
+
+  it('translates a page into a new page next to it', async () => {
     const page = await ownPage('Packing List', 'Bring a passport.')
-    const answers = [
-      { match: 'Title:\nPacking List', text: 'Pakkeliste' },
-      { match: 'Text:\nBring a passport.', text: 'Ta med pass.' },
-    ]
-    await employee.ai.script([...answers, ...answers], { reset: true })
+    await employee.ai.script(answers)
     const copy = await employee.action<{ id: string; mode: string }>('translatePage', { page, language: 'Norwegian', mode: 'copy' })
     expect(copy.mode).toBe('copy')
     const made = await employee.action<Viewed>('pageView', { id: copy.id })
     expect([made.page.title, made.page.body, made.page.parent]).toEqual(['Pakkeliste', 'Ta med pass.', (await employee.action<Viewed>('pageView', { id: page })).page.parent])
+  })
 
+  it('translates a page in place', async () => {
+    const page = await ownPage('Packing List', 'Bring a passport.')
+    await employee.ai.script(answers)
     const inPlace = await employee.action<{ id: string }>('translatePage', { page, language: 'Norwegian', mode: 'replace' })
     expect(inPlace.id).toBe(page)
     expect((await employee.action<Viewed>('pageView', { id: page })).page).toMatchObject({ title: 'Pakkeliste', body: 'Ta med pass.' })
+  })
 
+  it('refuses a translation without a language, by someone who may only view the page, and of an empty page', async () => {
+    const page = await ownPage('Packing List', 'Bring a passport.')
     await expect(employee.action('translatePage', { page, language: ' ', mode: 'copy' })).rejects.toMatchObject({ status: 422 })
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id] })
     await expect(colleague.action('translatePage', { page, language: 'German', mode: 'replace' })).rejects.toMatchObject({ status: 403 })
@@ -70,21 +78,42 @@ describe('translating a page', () => {
 })
 
 describe('a page turned into a wiki', () => {
-  it('gives the pages inside an owner and a verification that runs out', async () => {
+  async function handbook() {
     const wiki = await ownPage('Handbook')
     await employee.action('sharePage', { id: wiki, editors: [people.manager.id], viewers: [people.colleague.id] })
     const inside = (await employee.action<Made>('createPage', { parent: wiki, title: 'Expenses' })).id
+    return { wiki, inside }
+  }
+
+  async function wikiHandbook() {
+    const made = await handbook()
+    await employee.action('turnIntoWiki', { page: made.wiki, on: true })
+    return made
+  }
+
+  it('gives a page outside a wiki no owner or verification', async () => {
+    const { inside } = await handbook()
     expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toBeNull()
     await expect(employee.action('verifyPage', { page: inside })).rejects.toMatchObject({ status: 409 })
+  })
 
+  it('turns a page into a wiki for someone with full access, never a private space, and the pages inside show it', async () => {
+    const { wiki, inside } = await handbook()
     await expect(colleague.action('turnIntoWiki', { page: wiki, on: true })).rejects.toMatchObject({ status: 403 })
     expect(await employee.action('turnIntoWiki', { page: wiki, on: true })).toEqual({ page: wiki, wiki: true })
     expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toEqual({ root: { id: wiki, title: 'Handbook' }, owner: null, verified: null })
     const own = (await employee.action<Entered>('enter', {})).own
     await expect(employee.action('turnIntoWiki', { page: own, on: true })).rejects.toMatchObject({ status: 409 })
+  })
 
+  it('gives a wiki page an owner, set by someone who may change it', async () => {
+    const { inside } = await wikiHandbook()
     expect((await manager.action<WikiState>('setPageOwner', { page: inside, owner: people.manager.id })).owner).toBe(people.manager.id)
     await expect(colleague.action('setPageOwner', { page: inside, owner: people.colleague.id })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('verifies a wiki page until a date, by someone who may change it, and the verification runs out', async () => {
+    const { inside } = await wikiHandbook()
     const until = new Date(Date.now() + 30 * DAY).toISOString()
     const verified = await manager.action<WikiState>('verifyPage', { page: inside, until })
     expect(verified.verified).toMatchObject({ by: people.manager.id, expired: false })
@@ -94,7 +123,11 @@ describe('a page turned into a wiki', () => {
     await client.triggers.fire('expireVerification', `verify:${inside}:wiki`)
     await settle()
     expect((await colleague.action<Viewed>('pageView', { id: inside })).wiki?.verified).toMatchObject({ expired: true, by: people.manager.id })
+  })
 
+  it('takes a verification away, and the wiki state once the page is no wiki', async () => {
+    const { wiki, inside } = await wikiHandbook()
+    await manager.action('verifyPage', { page: inside, until: new Date(Date.now() + 30 * DAY).toISOString() })
     expect((await manager.action<WikiState>('unverifyPage', { page: inside })).verified).toBeNull()
     await employee.action('turnIntoWiki', { page: wiki, on: false })
     expect((await employee.action<Viewed>('pageView', { id: inside })).wiki).toBeNull()

@@ -60,8 +60,6 @@ describe('the document a PDF is drawn from', () => {
 })
 
 describe('PDF export', () => {
-  const ids: Record<string, string> = {}
-
   async function pdfOf(by: ReturnType<typeof as>, page: string, children: boolean) {
     const exported = await by.action<Exported>('exportPages', { page, children, fileIds: true })
     const doc = printDocument(exported)
@@ -91,16 +89,17 @@ describe('PDF export', () => {
     const bytes = new Uint8Array(await (await employee.files.download(done.file!.id)).arrayBuffer())
     expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe('%PDF-')
     expect(new TextDecoder().decode(bytes)).toContain('/MediaBox [0 0 612 792]')
-    ids.export = started.id
-    ids.page = root
   })
 
   it('[S152] refuses someone else\'s export, a page the person may not read, and files that are not ids', async () => {
-    await expect(colleague.action('pdfExport', { id: ids.export })).rejects.toMatchObject({ status: 404 })
-    await expect(pdfOf(colleague, ids.page!, false)).rejects.toMatchObject({ status: 404 })
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Price list' })).id
+    const { started } = await pdfOf(employee, page, false)
+    await expect(colleague.action('pdfExport', { id: started.id })).rejects.toMatchObject({ status: 404 })
+    await expect(pdfOf(colleague, page, false)).rejects.toMatchObject({ status: 404 })
     const source = await employee.files.upload(new Blob(['<p>x</p>'], { type: 'text/html' }), { collection: 'pdfExports', field: 'source', name: 'page.html' })
-    await expect(employee.action('exportPdf', { page: ids.page, source, files: ['../etc'], size: 'A4', scale: 100 })).rejects.toMatchObject({ status: 400 })
-    await expect(employee.action('exportPdf', { page: ids.page, source, files: [], size: 'A5', scale: 100 })).rejects.toMatchObject({ status: 400 })
-    await expect(employee.action('exportPdf', { page: ids.page, source, files: [], size: 'A4', scale: 5 })).rejects.toMatchObject({ status: 400 })
+    await expect(employee.action('exportPdf', { page, source, files: ['../etc'], size: 'A4', scale: 100 })).rejects.toMatchObject({ status: 400 })
+    await expect(employee.action('exportPdf', { page, source, files: [], size: 'A5', scale: 100 })).rejects.toMatchObject({ status: 400 })
+    await expect(employee.action('exportPdf', { page, source, files: [], size: 'A4', scale: 5 })).rejects.toMatchObject({ status: 400 })
   })
 })

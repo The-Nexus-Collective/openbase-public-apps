@@ -32,10 +32,16 @@ async function extracted(id: string) {
 }
 
 describe('what a page says, as blocks', () => {
-  const ids = { company: '', page: '' }
+  const serverRoom = async () => {
+    const { company } = await employee.action<Entered>('enter', {})
+    const page = (await employee.action<Made>('createPage', { parent: company, title: 'Server Room' })).id
+    await employee.action('editPage', { id: page, body: '## Access\n\nBadge needed.\n\n## Cooling\n\nSet to 19 degrees.' })
+    await employee.action('editPage', { id: page, body: '## Access\n\nBadge needed.\n\n## Cooling\n\nSet to 21 degrees.' })
+    return page
+  }
 
   it('[S68] writes the blocks with every change and leaves the blocks a change did not touch as they were', async () => {
-    ids.company = (await employee.action<Entered>('enter', {})).company
+    const ids = { company: (await employee.action<Entered>('enter', {})).company, page: '' }
     ids.page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Server Room' })).id
     expect((await employee.collection('pages').get(ids.page))?.content ?? null).toBeNull()
 
@@ -57,6 +63,7 @@ describe('what a page says, as blocks', () => {
   })
 
   it('[S69] reads content saved without its text back into the body, the summary and the links', async () => {
+    const ids = { page: await serverRoom() }
     const { envelope } = await contentOf(ids.page)
     const saved = {
       ...envelope,
@@ -80,11 +87,12 @@ describe('what a page says, as blocks', () => {
   })
 
   it('[S70] keeps the last text when the file saved is no content, and the next change through the app puts it right', async () => {
+    const ids = { page: await serverRoom() }
     const before = await employee.collection('pages').get(ids.page)
     const file = await saveFromEditor(ids.page, 'not a page at all')
     const after = await extracted(ids.page)
     expect(after).toMatchObject({ body: before?.body, extractedFrom: file.id })
-    expect((await employee.action<Read>('readPage', { page: ids.page })).markdown).toContain('Spare fans')
+    expect((await employee.action<Read>('readPage', { page: ids.page })).markdown).toContain('Set to 21 degrees.')
 
     await employee.action('editPage', { id: ids.page, body: '## Access\n\nBadge and key needed.' })
     const mended = await contentOf(ids.page)
@@ -93,6 +101,7 @@ describe('what a page says, as blocks', () => {
   })
 
   it('[S71] restores a revision with the very blocks the page held then', async () => {
+    const ids = { page: await serverRoom() }
     const held = await contentOf(ids.page)
     await employee.action('editPage', { id: ids.page, body: '## Access\n\nNo entry during the audit.' })
     const edit = (await revisionsOf(ids.page)).at(-1)
@@ -102,7 +111,7 @@ describe('what a page says, as blocks', () => {
     const restored = await contentOf(ids.page)
     expect(restored.file).not.toBe(held.file)
     expect(restored.envelope).toEqual(held.envelope)
-    expect((await employee.collection('pages').get(ids.page))?.body).toBe('## Access\n\nBadge and key needed.')
+    expect((await employee.collection('pages').get(ids.page))?.body).toBe('## Access\n\nBadge needed.\n\n## Cooling\n\nSet to 21 degrees.')
   })
 
   it('[S72] refuses content from someone who may only view the page', async () => {
@@ -120,17 +129,18 @@ describe('what a page says, as blocks', () => {
   })
 
   it('[S73] keeps the start of a text too long for a body, and reads the whole', async () => {
-    const long = await employee.action<Made>('createPage', { parent: ids.company, title: 'Maintenance Log' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const long = await employee.action<Made>('createPage', { parent: company, title: 'Maintenance Log' })
     const line = 'Насос проверен, показания в норме. '.repeat(30).trim()
-    const blocks = Array.from({ length: 80 }, (_, i) => ({ id: `p${i}`, type: 'paragraph', props: {}, content: [text(`Entry ${i}. ${line}`)], children: [] }))
+    const blocks = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, type: 'paragraph', props: {}, content: [text(`Entry ${i}. ${line}`)], children: [] }))
     await saveFromEditor(long.id, { v: 1, blocks, provenance: {} })
     const page = await extracted(long.id)
     expect(page?.bodyTruncated).toBe(true)
     expect(page?.body?.length).toBeLessThanOrEqual(50_000)
     expect(page?.body).toMatch(/^Entry 0\. /)
     expect(page?.body?.endsWith('норме.')).toBe(true)
-    expect((await employee.action<Read>('readPage', { page: long.id })).markdown).toContain('Entry 79. ')
-    expect(page?.body).not.toContain('Entry 79. ')
+    expect((await employee.action<Read>('readPage', { page: long.id })).markdown).toContain('Entry 29. ')
+    expect(page?.body).not.toContain('Entry 29. ')
 
   })
 

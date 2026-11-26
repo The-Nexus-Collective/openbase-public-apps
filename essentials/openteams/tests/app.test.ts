@@ -15,17 +15,6 @@ async function failure(call: Promise<unknown>): Promise<Failure> {
   throw new Error('expected the call to be refused')
 }
 
-/** Unread counts follow from a trigger; outside live it runs on `settle`. */
-async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 5): Promise<T> {
-  await admin().triggers.settle()
-  let v = await fn()
-  for (let i = 0; i < tries && !done(v); i++) {
-    await admin().triggers.settle()
-    v = await fn()
-  }
-  return v
-}
-
 const admin = () => createTestClient(app, { as: 'admin' })
 const colleague = () => createTestClient(app, { as: 'colleague' })
 const employee = () => createTestClient(app, { as: 'employee' })
@@ -83,8 +72,8 @@ describe('teams', () => {
   it('[S4] new messages count as unread until the person has seen them', async () => {
     const c = await newChannel({ members: [COLLEAGUE] })
     const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Neu' })
-    const unread = await until(() => colleague().action<Sidebar>('sidebar', {}), (s) => (rowOf(s, c.id)?.unread ?? 0) > 0)
-    expect(rowOf(unread, c.id)).toMatchObject({ unread: 1, mentions: 0 })
+    await admin().triggers.settle()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 0 })
     expect(rowOf(await admin().action<Sidebar>('sidebar', {}), c.id)?.unread).toBe(0)
     await colleague().action('read', { channel: c.id, message: sent.id })
     expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 0, mentions: 0 })
@@ -95,26 +84,39 @@ describe('teams', () => {
     const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
     const sent = await admin().action<Posted>('post', { channel: c.id, text: `Kannst du schauen, @[Test Colleague](person:${COLLEAGUE})?` })
     expect((await message(admin(), sent.id)).mentions).toEqual([COLLEAGUE])
-    const s = await until(() => colleague().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.mentions ?? 0) > 0)
-    expect(rowOf(s, c.id)?.mentions).toBe(1)
-    const e = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 0)
-    expect(rowOf(e, c.id)).toMatchObject({ unread: 1, mentions: 0 })
+    await admin().triggers.settle()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.mentions).toBe(1)
+    expect(rowOf(await employee().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 0 })
+  })
+
+  it('[S5] @here while nobody else is online adds only an unread message', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
     // The test people are never online, so @here reaches nobody; @channel reaches everyone.
     const here = await admin().action<Posted>('post', { channel: c.id, text: '@here kurz schauen' })
     expect(await message(admin(), here.id)).toMatchObject({ everyone: true, here: true })
-    const e2 = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 1)
-    expect(rowOf(e2, c.id)).toMatchObject({ unread: 2, mentions: 0 })
-    const s2 = await until(() => colleague().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 1)
-    expect(rowOf(s2, c.id)).toMatchObject({ unread: 2, mentions: 1 })
+    await admin().triggers.settle()
+    expect(rowOf(await employee().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 0 })
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 0 })
+  })
+
+  it('[S5] @channel is a mention for everyone in the channel', async () => {
+    const c = await newChannel({ members: [COLLEAGUE, EMPLOYEE] })
     const all = await admin().action<Posted>('post', { channel: c.id, text: 'Bitte @channel lesen' })
     expect((await message(admin(), all.id)).here).toBeFalsy()
-    const e3 = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.mentions ?? 0) > 0)
-    expect(rowOf(e3, c.id)).toMatchObject({ unread: 3, mentions: 1 })
+    await admin().triggers.settle()
+    expect(rowOf(await employee().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 1 })
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)).toMatchObject({ unread: 1, mentions: 1 })
+  })
+
+  it('@channel, @here and Slack reach markers are read from the text', () => {
     expect(mentionsIn('Bitte @channel lesen')).toEqual({ people: [], everyone: true, here: false })
     expect(mentionsIn('@here kurz, (@HERE)')).toEqual({ people: [], everyone: true, here: true })
     expect(mentionsIn('@here und @everyone')).toEqual({ people: [], everyone: true, here: false })
     expect(mentionsIn('mail@here.example')).toEqual({ people: [], everyone: false, here: false })
     expect(slackReach('<!here> Deploy')).toEqual({ everyone: true, here: true })
+  })
+
+  it('a mention reads as plain text with the person\'s name', () => {
     expect(plainText(`Hi @[Ada](person:${COLLEAGUE}) **jetzt**`)).toBe('Hi @Ada jetzt')
   })
 
@@ -182,7 +184,8 @@ describe('teams', () => {
     const s = await colleague().action<Sidebar>('sidebar', {})
     expect(s.starred.find((r) => r.id === c.id)).toMatchObject({ muted: true, starred: true, notify: 'nothing' })
     await admin().action('post', { channel: c.id, text: `@[Test Colleague](person:${COLLEAGUE}) bitte` })
-    const after = await until(() => colleague().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.mentions ?? 0) > 0)
+    await admin().triggers.settle()
+    const after = await colleague().action<Sidebar>('sidebar', {})
     expect(rowOf(after, c.id)?.mentions).toBe(1)
     const counted = [...after.starred, ...after.channels, ...after.direct].filter((r) => !r.muted).reduce((n, r) => n + r.mentions, 0)
     expect(after.mentions).toBe(counted)
@@ -236,10 +239,13 @@ describe('teams', () => {
     const closed = await newChannel({ public: false })
     await admin().action('post', { channel: open.id, text: `Der ${word} ist da` })
     await admin().action('post', { channel: closed.id, text: `Der ${word} ist geheim` })
-    const theirs = await until(() => colleague().collection('messages').search({ query: word }), (r) => r.items.length > 0)
+    const theirs = await colleague().collection('messages').search({ query: word })
     expect(theirs.items.map((h) => (h.record as unknown as MessageRecord).channel)).toEqual([open.id])
-    const mine = await until(() => admin().collection('messages').search({ query: word }), (r) => r.items.length > 1)
+    const mine = await admin().collection('messages').search({ query: word })
     expect(mine.items.length).toBe(2)
+  })
+
+  it('a channel name is cleaned into lower case with dashes', () => {
     expect(channelName(' #Team Nord ')).toBe('team-nord')
   })
 
@@ -329,26 +335,33 @@ describe('teams', () => {
     const id = (sent.body as { result: { id: string } }).result.id
     expect(await message(colleague(), id)).toMatchObject({ bot: 'CI', author: ADMIN, text: 'Build **grün** [#1](https://ci.example.com/1)', channel: c.id })
     expect((await hook.deliver({ text: '  ' })).status).toBe(400)
-    await until(() => colleague().action<Sidebar>('sidebar', {}), (s) => (rowOf(s, c.id)?.unread ?? 0) > 0)
+    await admin().triggers.settle()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.unread).toBe(1)
     await admin().action('archiveChannel', { id: c.id, archived: true })
     expect((await hook.deliver('Noch eine Meldung')).status).toBe(409)
     await admin().action('archiveChannel', { id: c.id, archived: false })
     await admin().action('revokeHook', { channel: c.id, id: made.hook.id })
     expect((await hook.deliver('Nach dem Trennen')).status).toBe(404)
     expect(await colleague().action<HookRow[]>('hooks', { channel: c.id })).toEqual([])
+  })
+
+  it('an integration message in Slack blocks and mrkdwn reads as Markdown', () => {
     expect(webhookText({ blocks: [{ type: 'header', text: { type: 'plain_text', text: 'Alarm' } }, { type: 'section', text: { type: 'mrkdwn', text: '<!channel> CPU _hoch_' } }] })).toEqual({ text: '**Alarm**\n\n@channel CPU *hoch*', everyone: true, here: false })
     expect(mrkdwn('~alt~ &amp; neu')).toBe('~~alt~~ & neu')
   })
+
   it('[S22] the web addresses of a message are read once in the background for a preview', async () => {
     const c = await newChannel({ members: [COLLEAGUE] })
     const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Siehe https://example.com/seite und nochmal https://example.com/seite' })
-    const checked = await until(() => message(admin(), sent.id), (m) => Array.isArray(m.linkUrls))
+    await admin().triggers.settle()
+    const checked = await message(admin(), sent.id)
     expect(checked.linkUrls).toEqual(['https://example.com/seite'])
     expect(Object.keys(checked.links ?? {})).toEqual(['https://example.com/seite'])
     expect(checked.links?.['https://example.com/seite']).toMatchObject({ site: 'example.com' })
     expect(typeof checked.links?.['https://example.com/seite']?.title).toBe('string')
     await admin().action('editMessage', { id: sent.id, text: 'Ohne Adresse' })
-    const cleared = await until(() => message(admin(), sent.id), (m) => (m.linkUrls ?? []).length === 0)
+    await admin().triggers.settle()
+    const cleared = await message(admin(), sent.id)
     expect(cleared).toMatchObject({ hasLink: false, links: {}, linkUrls: [] })
   })
 
@@ -427,10 +440,9 @@ describe('teams', () => {
   })
 
   describe('Slack import', () => {
-    const tag = Math.random().toString(36).slice(2, 8)
-    const general = `allgemein-${tag}`
     const at = (ts: string) => new Date(Number(ts) * 1000).toISOString()
-    const exportZip = () => {
+    const exportZip = (tag: string) => {
+      const general = `allgemein-${tag}`
       const users = [
         { id: 'U1', name: 'chef', profile: { real_name: 'Chefin Slack', email: 'Admin@test.openbase.one' } },
         { id: 'U2', name: 'colli', profile: { real_name: 'Colli Slack', email: 'colleague@test.openbase.one' } },
@@ -462,17 +474,25 @@ describe('teams', () => {
         [`export/D${tag}/2024-03-03.json`]: day([{ type: 'message', user: 'U2', ts: '1709452800.000100', text: 'Hi Chefin' }]),
       })
     }
-    const upload = async () => admin().files.upload(new Blob([exportZip()]), { collection: 'imports', field: 'file', name: 'slack.zip' })
-    const runAll = async (id: string) => {
-      let view = await admin().action<ImportView>('runSlackImport', { id })
-      for (let i = 0; i < 20 && view.status !== 'done'; i++) view = await admin().action<ImportView>('runSlackImport', { id })
-      return view
+    const upload = async (tag: string) => admin().files.upload(new Blob([exportZip(tag)]), { collection: 'imports', field: 'file', name: 'slack.zip' })
+    const run = async (tag: string) => {
+      const started = await admin().action<ImportView>('startSlackImport', { file: await upload(tag) })
+      await admin().action('decideImportPerson', { id: started.id, key: 'U3', decision: 'keep' })
+      await admin().action('setImportPerson', { id: started.id, key: 'U4', person: EMPLOYEE })
+      return admin().action<ImportView>('runSlackImport', { id: started.id })
     }
-    let first = ''
+    const importedOnce = async () => {
+      const tag = Math.random().toString(36).slice(2, 8)
+      const general = `allgemein-${tag}`
+      const done = await run(tag)
+      const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: general })).items.find((r) => r.name === general)!
+      return { id: done.id, tag, general, channel }
+    }
 
     it('[S28] an admin brings a Slack workspace over with its authors, times, threads and reactions', async () => {
-      const started = await admin().action<ImportView>('startSlackImport', { file: await upload() })
-      first = started.id
+      const tag = Math.random().toString(36).slice(2, 8)
+      const general = `allgemein-${tag}`
+      const started = await admin().action<ImportView>('startSlackImport', { file: await upload(tag) })
       expect(started).toMatchObject({ status: 'ready', conversations: { public: 1, private: 2, direct: 1 }, total: 4 })
       const person = (key: string) => started.people.find((p) => p.key === key)?.person ?? null
       expect([person('U1'), person('U2'), person('U3'), person('U4'), person('B1')]).toEqual([ADMIN, COLLEAGUE, null, null, null])
@@ -487,7 +507,7 @@ describe('teams', () => {
       await admin().action('decideImportPerson', { id: started.id, key: 'U3', decision: 'keep' })
       expect((await admin().action<ImportView>('slackImport', { id: started.id })).undecided).toBe(0)
 
-      const done = await runAll(started.id)
+      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
       expect(done).toMatchObject({ status: 'done', step: 4, report: { channels: 2, direct: 1, messages: 6, files: 1, skipped: 1, dropped: 0 } })
 
       const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
@@ -514,25 +534,24 @@ describe('teams', () => {
       expect(secret.map((m) => m.author)).toEqual([EMPLOYEE])
       const members = await employee().collection('memberships').list({ where: { channel: secret[0]!.channel } })
       expect(members.map((m) => m.person).sort()).toEqual([COLLEAGUE, EMPLOYEE].sort())
+    })
 
-      const again = await admin().action<ImportView>('startSlackImport', { file: await upload() })
-      await admin().action('decideImportPerson', { id: again.id, key: 'U3', decision: 'keep' })
-      await admin().action('setImportPerson', { id: again.id, key: 'U4', person: EMPLOYEE })
-      const second = await runAll(again.id)
-      expect(second.report).toMatchObject({ channels: 0, direct: 0, messages: 0 })
-      expect(await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })).toHaveLength(list.length)
+    it('[S28] running the same export again brings nothing twice', async () => {
+      const first = await importedOnce()
+      const before = await admin().collection('messages').list({ where: { channel: first.channel.id }, limit: 50 })
+      const second = await run(first.tag)
+      expect(second).toMatchObject({ status: 'done', report: { channels: 0, direct: 0, messages: 0 } })
+      expect(await admin().collection('messages').list({ where: { channel: first.channel.id }, limit: 50 })).toHaveLength(before.length)
     })
 
     it('[S31] someone kept under their Slack name is named after the import and takes over their messages, reactions and channels', async () => {
-      expect(first).not.toBe('')
+      const { id: first, channel } = await importedOnce()
       expect((await admin().action<ImportView>('slackImport', { id: first })).people.find((p) => p.key === 'U3')).toMatchObject({ person: null, decision: 'keep' })
       expect((await failure(admin().action('assignImportPerson', { id: first, key: 'U2', person: EMPLOYEE }))).status).toBe(409)
       await admin().action('assignImportPerson', { id: first, key: 'U3', person: EMPLOYEE })
       await admin().triggers.fire('relinked', `relink:${first}:U3:0`)
       await admin().triggers.settle()
 
-      const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
-      const channel = found.items.find((r) => r.name === general)!
       const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
       const byText = (part: string) => list.find((m) => (m.text ?? '').includes(part))!
       const moved = byText('bald weg')
@@ -547,7 +566,7 @@ describe('teams', () => {
     })
 
     it('[S33] files the export names by their address come from Slack once an admin approved it', async () => {
-      expect(first).not.toBe('')
+      const { id: first, channel } = await importedOnce()
       const before = await admin().action<ImportView>('slackImport', { id: first })
       expect(before.files).toMatchObject({ origin: 'https://files.slack.com', links: 1, waiting: 1, done: 0, approval: 'none' })
       expect((await failure(admin().action('fetchSlackFiles', { id: first }))).status).toBe(409)
@@ -560,7 +579,7 @@ describe('teams', () => {
       const after = await admin().action<ImportView>('slackImport', { id: first })
       expect(after.files).toMatchObject({ waiting: 0, done: 1, failed: 0, approval: 'approved' })
 
-      const built = ((await admin().collection('messages').list({ where: { text: 'Build ok' } })) as unknown as MessageRecord[])[0]!
+      const built = ((await admin().collection('messages').list({ where: { channel: channel.id, text: 'Build ok' } })) as unknown as MessageRecord[])[0]!
       expect(built).toMatchObject({ text: 'Build ok', hasFiles: true })
       const attached = (await admin().collection('attachments').list({ where: { message: built.id } })) as unknown as { file: { name: string; contentType: string } }[]
       expect(attached.map((a) => a.file)).toMatchObject([{ name: 'log.txt', contentType: 'text/plain' }])
@@ -590,8 +609,8 @@ describe('teams', () => {
       const rematched = await admin().action<ImportView>('rematchImportPeople', { id: started.id })
       expect(rematched.people.find((p) => p.key === 'U1')?.person).toBe(ADMIN)
       await admin().action('decideImportPerson', { id: started.id, key: 'U9', decision: 'drop' })
-      const done = await runAll(started.id)
-      expect(done.report).toMatchObject({ channels: 1, dropped: 2 })
+      const done = await admin().action<ImportView>('runSlackImport', { id: started.id })
+      expect(done).toMatchObject({ status: 'done', report: { channels: 1, dropped: 2 } })
 
       const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: name })).items.find((r) => r.name === name)!
       const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
@@ -604,7 +623,7 @@ describe('teams', () => {
     })
 
     it('[S29] only a workspace admin imports from Slack', async () => {
-      const file = await upload()
+      const file = await upload(Math.random().toString(36).slice(2, 8))
       expect((await failure(colleague().action('startSlackImport', { file }))).status).toBe(403)
       const started = await admin().action<ImportView>('startSlackImport', { file })
       for (const call of [colleague().action('slackImport', { id: started.id }), employee().action('runSlackImport', { id: started.id })]) {
@@ -615,7 +634,7 @@ describe('teams', () => {
     })
 
     it('[S30] discarding an import keeps what was brought over', async () => {
-      expect(first).not.toBe('')
+      const { id: first, general } = await importedOnce()
       await admin().action('discardImport', { id: first })
       expect((await failure(admin().action('slackImport', { id: first }))).status).toBe(404)
       const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })

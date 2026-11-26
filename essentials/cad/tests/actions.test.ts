@@ -23,6 +23,10 @@ describe('Files of OpenCAD', () => {
     expect(await client.action('renameFile', { file: file.id, name: 'Final 2027' })).toMatchObject({ status: 'saved', name: 'Final 2027.dxf' })
     expect(names(await client.action<Listed>('listFiles', { query: 'final 2027' }))).toContain('Final 2027.dxf')
     expect(await client.action('renameFile', { file: file.id, name: 'Final.txt' })).toMatchObject({ status: 'saved', name: 'Final.txt.dxf' })
+  })
+
+  it('[S5] refuses an empty name', async () => {
+    const file = await newFile("Grundriss.dxf")
     await expect(client.action('renameFile', { file: file.id, name: '  ' })).rejects.toMatchObject({ status: 400 })
   })
 

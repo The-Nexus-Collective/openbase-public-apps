@@ -23,9 +23,8 @@ async function plan() {
 }
 
 describe('database views', () => {
-  const ids = { company: '', own: '', db: '', start: '', finish: '', size: '', row: '', other: '' }
-
-  it('[S118] places a calendar by a date property, and moving an entry sets its dates', async () => {
+  async function releasePlan() {
+    const ids = { company: '', own: '', db: '', start: '', finish: '', size: '', row: '', other: '' }
     const entered = await employee.action<{ own: string; company: string }>('enter', {})
     ids.company = entered.company
     ids.own = entered.own
@@ -34,6 +33,11 @@ describe('database views', () => {
     ids.start = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Starts', type: 'date' })).id
     ids.finish = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Finishes', type: 'date' })).id
     ids.row = (await employee.action<Made>('addRow', { database: ids.db, title: 'Beta', values: { [ids.start]: '2026-12-01', [`${ids.start}:end`]: '2026-12-03', [ids.size]: 2 } })).id
+    return ids
+  }
+
+  it('[S118] places a calendar by a date property, and moving an entry sets its dates', async () => {
+    const ids = await releasePlan()
     const calendar = await employee.action<View>('createView', { database: ids.db, name: 'Calendar', type: 'calendar' })
     expect(calendar.dateBy).toBe(ids.start)
     await expect(employee.action('createView', { database: ids.db, name: 'Wrong', type: 'calendar', dateBy: ids.size })).rejects.toMatchObject({ status: 422 })
@@ -90,6 +94,7 @@ describe('database views', () => {
   })
 
   it('[S120] shows the cover of each row on a gallery card to everyone who may read the row', async () => {
+    const ids = await releasePlan()
     const file = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'beta.png' })
     const asset = await employee.action<Made>('attachAsset', { page: ids.row, file })
     await employee.action('setPageLook', { id: ids.row, cover: asset.id })
@@ -102,6 +107,7 @@ describe('database views', () => {
   })
 
   it('[S121] names linked rows only when the reader may read them', async () => {
+    const ids = await releasePlan()
     const shared = (await employee.action<Made>('createDatabase', { parent: ids.company, title: 'Customers' })).id
     const acme = (await employee.action<Made>('addRow', { database: shared, title: 'Acme' })).id
     const secret = (await employee.action<Made>('createDatabase', { parent: ids.own, title: 'Private Leads' })).id
@@ -119,6 +125,7 @@ describe('database views', () => {
   })
 
   it('[S122] shows the databases inside a page as its editor shows them inline, only those the reader may read', async () => {
+    const ids = await employee.action<{ own: string; company: string }>('enter', {})
     const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Launch Notes' })).id
     const inline = (await employee.action<Made>('createDatabase', { parent: page, title: 'Checklist' })).id
     const owner = await employee.action<Property>('addProperty', { database: inline, name: 'Owner', type: 'person' })

@@ -12,7 +12,9 @@ describe('Files of OpenTexture', () => {
     const text = await newFile('Notizen.txt', member)
     const listed = await member.action<Listed>('listFiles', {})
     const mine = listed.files.filter((f) => [f0.id, f1.id, text.id].includes(f.id))
-    expect(mine.map((f) => f.id)).toEqual([f1.id, f0.id])
+    expect(mine.map((f) => f.id).sort()).toEqual([f0.id, f1.id].sort())
+    const stamps = listed.files.map((f) => f.updatedAt)
+    expect(stamps).toEqual([...stamps].sort().reverse())
     expect(mine[0]).toMatchObject({ folder: null, createdBy: TEST_PEOPLE.member.id, version: 1 })
     expect(names(listed)).not.toContain(text.name)
     const found = await member.action<Listed>('listFiles', { query: f0.name.slice(0, f0.name.lastIndexOf('.')) })
@@ -24,6 +26,10 @@ describe('Files of OpenTexture', () => {
     expect(await client.action('renameFile', { file: file.id, name: 'Final 2027' })).toMatchObject({ status: 'saved', name: 'Final 2027.glb' })
     expect(names(await client.action<Listed>('listFiles', { query: 'final 2027' }))).toContain('Final 2027.glb')
     expect(await client.action('renameFile', { file: file.id, name: 'Final.txt' })).toMatchObject({ status: 'saved', name: 'Final.txt.glb' })
+  })
+
+  it('[S5] refuses an empty name', async () => {
+    const file = await newFile("Helm.glb")
     await expect(client.action('renameFile', { file: file.id, name: '  ' })).rejects.toMatchObject({ status: 400 })
   })
 

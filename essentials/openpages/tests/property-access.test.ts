@@ -10,17 +10,19 @@ describe('property access in a database', () => {
   const employee = as('employee')
   const colleague = as('colleague')
   const member = as('member')
-  const ids = { db: '', row: '', amount: '', owner: '' }
+  async function deals() {
+    const own = (await employee.action<Entered>('enter', {})).own
+    const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Deals' })).id
+    const amount = (await employee.action<Prop>('addProperty', { database: db, name: 'Amount', type: 'number' })).id
+    const owner = (await employee.action<Prop>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
+    const row = (await employee.action<{ id: string }>('addRow', { database: db, title: 'Acme', values: { [amount]: 90000, [owner]: [people.colleague.id] } })).id
+    await employee.action('sharePage', { id: db, editors: [people.employee.id], contributors: [people.colleague.id, people.member.id] })
+    await employee.action('setPropertyAccess', { database: db, property: amount, access: { default: 'none', except: [{ person: people.employee.id, level: 'write' }, { property: owner, level: 'read' }] } })
+    return { db, row, amount, owner }
+  }
 
   it('[S184] hides a property from everyone its access leaves out, on every read, and refuses their edits', async () => {
-    const own = (await employee.action<Entered>('enter', {})).own
-    ids.db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Deals' })).id
-    ids.amount = (await employee.action<Prop>('addProperty', { database: ids.db, name: 'Amount', type: 'number' })).id
-    ids.owner = (await employee.action<Prop>('addProperty', { database: ids.db, name: 'Owner', type: 'person' })).id
-    ids.row = (await employee.action<{ id: string }>('addRow', { database: ids.db, title: 'Acme', values: { [ids.amount]: 90000, [ids.owner]: [people.colleague.id] } })).id
-    await employee.action('sharePage', { id: ids.db, editors: [people.employee.id], contributors: [people.colleague.id, people.member.id] })
-
-    await employee.action('setPropertyAccess', { database: ids.db, property: ids.amount, access: { default: 'none', except: [{ person: people.employee.id, level: 'write' }, { property: ids.owner, level: 'read' }] } })
+    const ids = await deals()
     const seen = await member.action<Queried>('queryView', { database: ids.db })
     expect(seen.rows[0]?.values[ids.amount] ?? null).toBeNull()
     expect(seen.myAccess[ids.amount]).toBe('none')
@@ -32,6 +34,7 @@ describe('property access in a database', () => {
   })
 
   it('[S185] sorts and filters by a hidden property only among what the person reads', async () => {
+    const ids = await deals()
     const view = await member.action<Queried>('queryView', { database: ids.db })
     expect(view.rows).toHaveLength(1)
     await member.action('setMyView', { view: (await member.action<{ view: { id: string } }>('queryView', { database: ids.db })).view.id, filters: [{ property: ids.amount, op: 'gt', value: 1000 }], sorts: [{ property: ids.amount, direction: 'desc' }] })
@@ -39,6 +42,7 @@ describe('property access in a database', () => {
   })
 
   it('[S186] lets only people with full access set it, and opens the property again when it is taken away', async () => {
+    const ids = await deals()
     await expect(colleague.action('setPropertyAccess', { database: ids.db, property: ids.amount, access: null })).rejects.toMatchObject({ status: 403 })
     await expect(member.action('deleteProperty', { database: ids.db, property: ids.amount })).rejects.toMatchObject({ status: 403 })
     await employee.action('setPropertyAccess', { database: ids.db, property: ids.amount, access: null })

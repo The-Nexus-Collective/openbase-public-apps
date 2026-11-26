@@ -1,16 +1,14 @@
-import { afterEach, beforeAll, expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { ShellContext } from '@openbase/app-sdk/ui'
-import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
+import { VaultKey } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
 import { currentSession, installSession, lockReason, lockSession, sessionGeneration, shellChanged, subscribeSession, trustedKeys } from '../../src/session-state'
-const password = new TextEncoder().encode('shell lifecycle test password')
-let profile: LockedProfile
+import { testIdentity } from '../identity'
 const context = { locale: 'en', theme: 'light', user: { id: 'alice', role: 'member' }, env: 'live', secureInput: true, foreground: true } as ShellContext
-beforeAll(async () => { const created = await Identity.create('alice', password); profile = created.profile; created.identity.lock() })
 afterEach(lockSession)
 async function unlocked() {
   shellChanged(context)
-  const identity = await Identity.unlock(profile, 'alice', password)
+  const identity = testIdentity('alice')
   const key = await VaultKey.create('shared')
   const session = new VaultSession(identity, 1000, undefined, lockSession)
   session.attach(key); installSession(session)
@@ -48,7 +46,7 @@ it('remembers why it locked until the next unlock, and a manual lock gives no re
   shellChanged({ ...context, foreground: false })
   lockSession()
   expect(lockReason()).toBe('away')
-  const identity = await Identity.unlock(profile, 'alice', password)
+  const identity = testIdentity('alice')
   const idle = new VaultSession(identity, 1000, undefined, () => lockSession('idle'))
   installSession(idle)
   expect(lockReason()).toBeNull()

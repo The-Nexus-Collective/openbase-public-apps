@@ -13,10 +13,10 @@ const employee = as('employee')
 const visitor = createTestClient(app, { as: 'visitor' })
 
 async function published(title: string) {
-  const entered = await employee.action<Entered>('enter', {})
-  const made = await employee.action<{ id: string }>('createPage', { parent: entered.own, title })
-  await employee.action('editPage', { id: made.id, body: 'On the web.' })
-  return (await employee.action<Publication>('publishPage', { page: made.id, indexed: true })).slug
+  const entered = await admin.action<Entered>('enter', {})
+  const made = await admin.action<{ id: string }>('createPage', { parent: entered.own, title })
+  await admin.action('editPage', { id: made.id, body: 'On the web.' })
+  return (await admin.action<Publication>('publishPage', { page: made.id, indexed: true })).slug
 }
 
 describe('the published site', () => {

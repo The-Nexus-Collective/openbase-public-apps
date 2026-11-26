@@ -6,26 +6,19 @@ export const client = createTestClient(app)
 export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
 export const people = TEST_PEOPLE
 
-/** Opening lines of the system prompts, so a scripted answer reaches the call it is meant for. */
-export const PROMPT = {
-  ingest: 'You maintain a tenant-internal wiki',
-  identity: 'You are writing the identity card',
-  consolidate: 'You consolidate ONE wiki page',
-  digest: 'You distill ONE source document',
-} as const
-
 export type Decision =
   | { action: 'insert'; targetPageSlug: string | null; newPageTitle?: string; sectionHeading: string; markdown: string; aliases?: string[] }
   | { action: 'rewrite_section'; targetPageSlug: string; sectionHeading: string; sectionRewrite: string }
   | { action: 'skip_redundant'; targetPageSlug: string; sectionHeading: string; redundantReason: string }
   | { action: 'merge_pages'; targetPageSlug: string; mergeFromSlugs: string[]; mergedBody: string }
 
-export const ingestAnswer = (decisions: Decision[]): ScriptedAiAnswer => ({ match: PROMPT.ingest, json: { decisions } })
-export const identityAnswer = (text: string): ScriptedAiAnswer => ({ match: PROMPT.identity, text })
+export const ingestAnswer = (content: string, decisions: Decision[]): ScriptedAiAnswer => ({ match: `Contribution content:\n${content}`, json: { decisions } })
+export const identityAnswer = (title: string, text: string): ScriptedAiAnswer => ({ match: `Title: ${title}\n\nBody:`, text })
+export const consolidateAnswer = (title: string, text: string): ScriptedAiAnswer => ({ match: `Page title: ${title}\n`, text })
+export const correction = (title: string, text: string) => `Correction to ${title}\n${text}`
 
-/** Starts a test with only these answers waiting. */
 export async function script(answers: ScriptedAiAnswer[]): Promise<void> {
-  await client.ai.script(answers, { reset: true })
+  await client.ai.script(answers)
 }
 
 export type Contributed = { id: string; created: boolean }

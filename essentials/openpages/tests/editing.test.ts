@@ -15,11 +15,16 @@ const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ
 const picture = () => new Blob([PIXEL], { type: 'image/png' })
 
 describe('a page in the editor', () => {
-  const ids = { note: '', company: '' }
+  async function sharedNote() {
+    const { own, company } = await employee.action<Entered>('enter', {})
+    const note = (await employee.action<Made>('createPage', { parent: own, title: 'Shift Notes' })).id
+    await employee.action('sharePage', { id: note, viewers: [people.colleague.id] })
+    return { own, company, note }
+  }
 
   it('[S75] gets a page ready for the editor and leaves its text as it is', async () => {
-    ids.company = (await employee.action<Entered>('enter', {})).company
-    const fresh = await employee.action<Made>('createPage', { parent: ids.company, title: 'Gate Rota' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const fresh = await employee.action<Made>('createPage', { parent: company, title: 'Gate Rota' })
     expect((await employee.collection('pages').get(fresh.id))?.content ?? null).toBeNull()
     const before = (await revisionsOf(fresh.id)).length
 
@@ -37,14 +42,12 @@ describe('a page in the editor', () => {
   })
 
   it('[S76] does not get a page ready for someone who may only view it, nor a deleted one', async () => {
-    const { own } = await employee.action<Entered>('enter', {})
-    ids.note = (await employee.action<Made>('createPage', { parent: own, title: 'Shift Notes' })).id
-    await employee.action('sharePage', { id: ids.note, viewers: [people.colleague.id] })
+    const ids = await sharedNote()
     await expect(colleague.action('openPage', { id: ids.note })).rejects.toMatchObject({ status: 403 })
     await expect(as('member').action('openPage', { id: ids.note })).rejects.toMatchObject({ status: 404 })
     expect((await employee.collection('pages').get(ids.note))?.content ?? null).toBeNull()
 
-    const gone = await employee.action<Made>('createPage', { parent: own, title: 'Old Shift Notes' })
+    const gone = await employee.action<Made>('createPage', { parent: ids.own, title: 'Old Shift Notes' })
     await employee.action('archivePage', { id: gone.id })
     await expect(employee.action('openPage', { id: gone.id })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('openPage', { id: ids.company })).rejects.toMatchObject({ status: 403 })
@@ -52,6 +55,7 @@ describe('a page in the editor', () => {
   })
 
   it('[S77] keeps a picture placed on a page with the page, for everyone who reads it', async () => {
+    const ids = await sharedNote()
     const file = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'gate.png' })
     await employee.action('attachAsset', { page: ids.note, file })
     expect((await employee.action<Viewed>('pageView', { id: ids.note })).assets.map((a) => a.id)).toEqual([file.id])
@@ -61,16 +65,18 @@ describe('a page in the editor', () => {
   })
 
   it('[S78] takes no picture for a page from someone who may only view it', async () => {
+    const ids = await sharedNote()
     const file = await colleague.files.upload(picture(), { collection: 'assets', field: 'file', name: 'mine.png' })
     await expect(colleague.action('attachAsset', { page: ids.note, file })).rejects.toMatchObject({ status: 403 })
     await expect(as('member').action('attachAsset', { page: ids.note, file })).rejects.toMatchObject({ status: 404 })
-    expect((await employee.action<Viewed>('pageView', { id: ids.note })).assets).toHaveLength(1)
+    expect((await employee.action<Viewed>('pageView', { id: ids.note })).assets).toHaveLength(0)
     await expect(colleague.collection('assets').insert({ page: ids.note, file })).rejects.toMatchObject({ status: 403 })
     const forSpace = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'space.png' })
     await expect(employee.action('attachAsset', { page: ids.company, file: forSpace })).rejects.toMatchObject({ status: 403 })
   })
 
   it('[S156] loads a preview of a web address on a page and keeps its icon and picture with the page', async () => {
+    const ids = await sharedNote()
     const before = (await employee.action<Viewed>('pageView', { id: ids.note })).assets.length
     const card = await employee.action<Card>('previewLink', { page: ids.note, url: 'https://shop.example/item#top' })
     expect(card).toEqual({ url: 'https://shop.example/item', title: 'Test page', description: 'The test preview of https://shop.example/item.', site: 'shop.example', icon: expect.stringMatching(/^file:/), image: expect.stringMatching(/^file:/) })
@@ -80,6 +86,7 @@ describe('a page in the editor', () => {
   })
 
   it('[S157] loads no preview for someone who may only view the page, nor for an address in a private network', async () => {
+    const ids = await sharedNote()
     await expect(colleague.action('previewLink', { page: ids.note, url: 'https://shop.example/item' })).rejects.toMatchObject({ status: 403 })
     await expect(as('member').action('previewLink', { page: ids.note, url: 'https://shop.example/item' })).rejects.toMatchObject({ status: 404 })
     await expect(employee.action('previewLink', { page: ids.note, url: 'http://169.254.169.254/latest/meta-data/' })).rejects.toMatchObject({ status: 400 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
@@ -20,7 +20,8 @@ vi.mock('../src/canvas/mermaid', async (original) => ({
 const FLOW = 'graph TD\n  Depot --> Gate'
 const PAGE = `# Routes\n\n\`\`\`mermaid\n${FLOW}\n\`\`\`\n\n\`\`\`yaml\ngate: east\n\`\`\``
 
-beforeAll(() => {
+beforeAll(async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -39,6 +40,7 @@ beforeAll(() => {
   Range.prototype.getClientRects ??= () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as never
   Range.prototype.getBoundingClientRect ??= () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON() {} }) as never
   Element.prototype.scrollIntoView ??= () => {}
+  await import('../src/canvas/editor')
 })
 
 const roots: Root[] = []
@@ -63,24 +65,28 @@ async function show(markdown: string, writable: boolean) {
     ownSave: () => {},
     assist: () => () => {},
   }
-  root.render(
-    createElement(Editor as never, {
-      props: { pages: [], restore: null },
-      emit: () => {},
-      context: { theme: 'light', locale: 'de', tokens: {} },
-      files: [],
-      readFile: async () => new Blob(['{}']),
-      saveFile: async () => ({ id: 'up', name: 'up', size: 1, contentType: 'image/png' }),
-      document,
-    } as never),
+  await act(async () =>
+    root.render(
+      createElement(Editor as never, {
+        props: { pages: [], restore: null },
+        emit: () => {},
+        context: { theme: 'light', locale: 'de', tokens: {} },
+        files: [],
+        readFile: async () => new Blob(['{}']),
+        saveFile: async () => ({ id: 'up', name: 'up', size: 1, contentType: 'image/png' }),
+        document,
+      } as never),
+    ),
   )
-  await vi.waitFor(() => expect(el.querySelector('.diagram-tabs')).not.toBeNull(), { timeout: 30_000, interval: 5 })
+  expect(el.querySelector('.diagram-tabs')).not.toBeNull()
   return el
 }
 
 describe('Mermaid diagrams in code blocks', () => {
   afterEach(() => {
-    for (const r of roots.splice(0)) r.unmount()
+    act(() => {
+      for (const r of roots.splice(0)) r.unmount()
+    })
     window.document.body.innerHTML = ''
   })
 
@@ -103,17 +109,17 @@ describe('Mermaid diagrams in code blocks', () => {
       ['Vorschau', 'false'],
       ['Geteilt', 'true'],
     ])
-    await vi.waitFor(() => expect(el.querySelector('.diagram-figure svg')?.getAttribute('data-lines')).toBe('2'), { timeout: 5_000, interval: 5 })
-    tabs.querySelector<HTMLButtonElement>('[data-view="preview"]')!.click()
+    expect(el.querySelector('.diagram-figure svg')?.getAttribute('data-lines')).toBe('2')
+    act(() => tabs.querySelector<HTMLButtonElement>('[data-view="preview"]')!.click())
     expect(tabs.dataset.view).toBe('preview')
-    tabs.querySelector<HTMLButtonElement>('[data-view="code"]')!.click()
+    act(() => tabs.querySelector<HTMLButtonElement>('[data-view="code"]')!.click())
     expect(tabs.dataset.view).toBe('code')
   })
 
   it('shows readers the diagram alone, and says so when the code has an error', async () => {
     const el = await show(`\`\`\`mermaid\ngraph TD\n  broken -->\n\`\`\``, false)
     expect(el.querySelector<HTMLElement>('.diagram-tabs')!.dataset.view).toBe('preview')
-    await vi.waitFor(() => expect(el.querySelector('.diagram-note')?.textContent).toBe('Dieses Diagramm enthält einen Fehler'), { timeout: 5_000, interval: 5 })
+    expect(el.querySelector('.diagram-note')?.textContent).toBe('Dieses Diagramm enthält einen Fehler')
     expect(diagramView('a-block-never-shown', false)).toBe('preview')
     expect(diagramView('a-block-never-shown', true)).toBe('split')
   })
@@ -143,7 +149,9 @@ describe('Mermaid diagrams in an HTML export', () => {
 
 describe('code blocks in a language named by another name', () => {
   afterEach(() => {
-    for (const r of roots.splice(0)) r.unmount()
+    act(() => {
+      for (const r of roots.splice(0)) r.unmount()
+    })
     window.document.body.innerHTML = ''
   })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, people } from './helpers'
+import { as, client, people, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string }
@@ -14,9 +14,6 @@ type Listed = { automations: Automation[]; writable: boolean }
 const employee = as('employee')
 const colleague = as('colleague')
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 60 && !(await client.triggers.settle()).settled; i++);
-}
 
 async function places(): Promise<Entered> {
   return employee.action<Entered>('enter', {})
@@ -52,7 +49,7 @@ async function related() {
 }
 
 describe('database automations', () => {
-  it('[S151] fills a new row as the person who added it, and keeps who ran it and how the run went', async () => {
+  it('fills a new row as the person who added it, and keeps who ran it and how the run went', async () => {
     const { own } = await places()
     const db = await database('Requests', own)
     const status = await property(db, 'Status', 'status')
@@ -68,10 +65,13 @@ describe('database automations', () => {
     })
     expect(saved).toMatchObject({ name: 'Triage', on: true, next: null, lastRun: null })
 
+    const day = today()
     const row = await employee.action<Made>('addRow', { database: db, title: 'Laptop', values: { [notes.id]: 'from the form' } })
     await settle()
-    expect(await valuesOf(row.id)).toMatchObject({ [status.id]: status.options![1]!.id, [opened.id]: { start: today(), end: null }, [owner.id]: [people.employee.id], [notes.id]: null })
-    const runs = await client.triggers.runs({ trigger: 'automate', limit: 50 })
+    const filled = await valuesOf(row.id)
+    expect(filled).toMatchObject({ [status.id]: status.options![1]!.id, [opened.id]: { end: null }, [owner.id]: [people.employee.id], [notes.id]: null })
+    expect([day, today()]).toContain((filled[opened.id] as { start: string }).start)
+    const runs = await client.triggers.runs({ trigger: 'automate', limit: 200 })
     expect(runs.filter((r) => r.event.kind === 'timer' && r.event.key === `automate:${row.id}:added`)).toEqual([expect.objectContaining({ status: 'done', actor: people.employee.id })])
     const [after] = (await listed(db)).automations
     expect(after).toMatchObject({ lastStatus: 'done', lastError: null })
@@ -83,7 +83,7 @@ describe('database automations', () => {
     expect((await valuesOf(quiet.id))[status.id]).toBeNull()
   })
 
-  it('[S152] notifies chosen people and the people of a property when a property is edited to a value, and only then', async () => {
+  it('notifies chosen people and the people of a property when a property is edited to a value, and only then', async () => {
     const { company } = await places()
     const db = await database('Approvals', company)
     const state = await property(db, 'State', 'select', { options: [{ label: 'Open' }, { label: 'Approved' }] })
@@ -187,7 +187,7 @@ describe('database automations', () => {
     expect((await valuesOf(fresh.id))[late.id]).toBe(false)
     const rows = await employee.collection('cells').list({ where: { database: db, title: 'Review the late chores' } })
     expect(rows).toHaveLength(1)
-    const runs = (await client.triggers.runs({ trigger: 'automationDue', limit: 50 })).filter((r) => r.event.kind === 'timer' && r.event.key === first)
+    const runs = (await client.triggers.runs({ trigger: 'automationDue', limit: 200 })).filter((r) => r.event.kind === 'timer' && r.event.key === first)
     expect(runs).toEqual([expect.objectContaining({ status: 'done' })])
     const moved = (await employee.collection('automations').get(saved.id))!
     expect(moved.timer).not.toBe(first)

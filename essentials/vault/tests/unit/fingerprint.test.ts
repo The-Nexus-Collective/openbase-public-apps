@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { formatFingerprint } from '../../src/fingerprint'
-import { Identity, publicKeyFingerprint } from '../../src/crypto/vault'
+import { publicKeyFingerprint } from '../../src/crypto/vault'
+import { testIdentity } from '../identity'
 
 it.each([
   [null, ''],
@@ -13,9 +14,9 @@ it.each([
 })
 
 it('shows a real key fingerprint in groups of four without changing a character', async () => {
-  const created = await Identity.create('alice', new TextEncoder().encode('fingerprint test password'))
-  created.identity.lock()
-  const fingerprint = await publicKeyFingerprint(created.profile.publicKey)
+  const identity = testIdentity('alice')
+  identity.lock()
+  const fingerprint = await publicKeyFingerprint(identity.publicKey)
   const shown = formatFingerprint(fingerprint)
   expect(shown.split(' ').join('')).toBe(fingerprint)
   expect(shown.split(' ').slice(0, -1).every((group) => group.length === 4)).toBe(true)

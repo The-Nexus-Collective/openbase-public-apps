@@ -32,7 +32,7 @@ describe('PDFs for the assistant', () => {
     const read = await member.action<Read>('readPdf', { file: made.file })
     expect(read).toMatchObject({ name: 'Angebot.pdf', version: 1, title: 'Angebot', fields: [] })
     expect(read.pages).toEqual([{ number: 1, width: 595, height: 842, rotation: 0 }])
-    expect(['ready', 'pending', 'unavailable', 'failed', 'unsupported']).toContain(read.text.status)
+    expect(read.text.status).toBe('ready')
   })
 
   it('[S4] keeps a PDF nobody shared out of sight and unchanged for a colleague', async () => {

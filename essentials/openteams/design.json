@@ -1817,6 +1817,14 @@
         "addOpenbaseApp",
         "slackApps.openbaseApp"
       ]
+    },
+    {
+      "id": "R33",
+      "text": "Whoever may read a conversation sees who is in its huddle now, in its header and in the sidebar; a conversation nobody huddles in shows nobody.",
+      "enforcedBy": [
+        "channel",
+        "sidebar"
+      ]
     }
   ],
   "scenarios": [
@@ -2495,6 +2503,18 @@
       "given": "an added app and a channel it is not in",
       "when": "it posts there, is added, lists its channels, posts, replies in the thread, changes and deletes its messages, tries to change a person's message and posts after it was switched off",
       "then": "it posts only after it was added, under its own name in Markdown; it changes and deletes only its own messages; once switched off it is refused"
+    },
+    {
+      "id": "S54",
+      "rule": "R33",
+      "covers": [
+        "channel",
+        "sidebar",
+        "openDirect"
+      ],
+      "given": "a channel and a direct message nobody is in a huddle of",
+      "when": "a member opens the conversation and the sidebar",
+      "then": "both show nobody in the huddle"
     }
   ],
   "answers": {},

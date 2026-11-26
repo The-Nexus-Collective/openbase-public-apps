@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import sodium from 'libsodium-wrappers-sumo'
 import { base64urlnopad } from '@scure/base'
 import { Identity, MAX_ITEM_BYTES, PROFILE_FORMAT, VaultKey, publicKeyFingerprint, type Ciphertext, type GrantContext, type ItemContext, type KeyGrant, type LockedProfile } from '../../src/crypto/vault'
@@ -166,34 +166,30 @@ describe('profile vectors', () => {
   const file = read<{ format: string; profiles: ProfileVector[] }>(paths.profile)
   it('are reproduced byte for byte by an independent Argon2id and XChaCha20-Poly1305', async () => {
     expect(file).toEqual({ format: FORMAT, profiles: await profiles() })
-  }, 60_000)
+  })
   it.each(file.profiles)('unlocks $personId to the expected public key', async (p) => {
     const identity = await Identity.unlock(p.profile, p.personId, utf8(p.password))
     expect(identity.publicKey).toBe(p.publicKey)
     identity.lock()
-  }, 60_000)
+  })
 })
 
 describe.each([['ts', paths.ts], ['rust', paths.rust]].filter(([, path]) => existsSync(path!)))('%s vectors', (generator, path) => {
   const v = read<Vectors>(path!)
-  const unlocked = new Map<string, Identity>()
-
-  beforeAll(async () => {
-    for (const p of v.identities) unlocked.set(p.personId, await Identity.unlock(p.profile, p.personId, utf8(p.password)))
-  }, 120_000)
 
   it('declare the format and the item limit this code uses', () => {
     expect({ format: v.format, generator: v.generator, maxItemText: v.maxItemText, maxItemBytes: v.maxItemBytes }).toEqual({ format: FORMAT, generator, maxItemText: MAX_ITEM_TEXT, maxItemBytes: MAX_ITEM_BYTES })
   })
-  it('unlock every profile to its public key', () => {
-    for (const p of v.identities) expect(unlocked.get(p.personId)!.publicKey).toBe(p.publicKey)
-  })
-  it('open every key grant to its vault key', () => {
-    for (const g of v.grants) {
-      const key = unlocked.get(g.context.recipientId)!.accept(g.grant, g.senderPublicKey, g.context)
-      expect(unlocked.get(g.context.recipientId)!.publicKey).toBe(g.recipientPublicKey)
-      expect(key.equals(vaultKey(g.vaultKey, g.context))).toBe(true)
+  it.each(v.identities)('unlock $personId to its public key and open every key grant to it', async (p) => {
+    const identity = await Identity.unlock(p.profile, p.personId, utf8(p.password))
+    expect(identity.publicKey).toBe(p.publicKey)
+    const grants = v.grants.filter((g) => g.context.recipientId === p.personId)
+    expect(grants.length).toBeGreaterThan(0)
+    for (const g of grants) {
+      expect(identity.publicKey).toBe(g.recipientPublicKey)
+      expect(identity.accept(g.grant, g.senderPublicKey, g.context).equals(vaultKey(g.vaultKey, g.context))).toBe(true)
     }
+    identity.lock()
   })
   it('open every item to its payload and read it as the app does', () => {
     for (const item of v.items) {

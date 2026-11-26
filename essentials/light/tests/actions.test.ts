@@ -23,6 +23,10 @@ describe('Files of OpenLight', () => {
     expect(await client.action('renameFile', { file: file.id, name: 'Final 2027' })).toMatchObject({ status: 'saved', name: 'Final 2027.jpg' })
     expect(names(await client.action<Listed>('listFiles', { query: 'final 2027' }))).toContain('Final 2027.jpg')
     expect(await client.action('renameFile', { file: file.id, name: 'Final.txt' })).toMatchObject({ status: 'saved', name: 'Final.txt.jpg' })
+  })
+
+  it('[S5] refuses an empty name', async () => {
+    const file = await newFile("Hochzeit.jpg")
     await expect(client.action('renameFile', { file: file.id, name: '  ' })).rejects.toMatchObject({ status: 400 })
   })
 

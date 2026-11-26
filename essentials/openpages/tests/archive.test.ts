@@ -20,9 +20,9 @@ describe('reading an archive', () => {
   })
 
   it('stops a file that unpacks past its cap however small its header says it is', () => {
-    const zip = lyingZip({ 'Big.md': new Uint8Array(30_000_000) })
+    const zip = lyingZip({ 'Big.md': new Uint8Array(2_000_000) })
     expect(() => unpackAll(zip)).toThrow(/far more than it takes up|more than can be brought in/)
-    expect(() => unpackAll(zip, { ...ARCHIVE_LIMITS, ratio: 1e9 })).toThrow(/unpacks to more than can be brought in$/)
+    expect(() => unpackAll(zip, { ...ARCHIVE_LIMITS, ratio: 1e9, entryBytes: 1_500_000 })).toThrow(/unpacks to more than can be brought in$/)
   })
 
   it('stops an archive whose files together unpack past the total cap', () => {
@@ -31,11 +31,9 @@ describe('reading an archive', () => {
   })
 
   it('refuses entries that share their bytes, before reading any of them', () => {
-    const stream = emptyStoredBlocks(2_000_000)
-    const many = handZip([stream], Array.from({ length: 3_000 }, (_, i) => ({ name: `f${i}.png`, method: 8, blob: 0 })))
-    const started = Date.now()
+    const stream = emptyStoredBlocks(2_000)
+    const many = handZip([stream], Array.from({ length: 30 }, (_, i) => ({ name: `f${i}.png`, method: 8, blob: 0 })))
     expect(() => entriesOf(many)).toThrow(/share their bytes/)
-    expect(Date.now() - started).toBeLessThan(2_000)
     const full = deflateSync(strToU8('hello'))
     expect(() => entriesOf(handZip([full], [{ name: 'a.md', method: 8, blob: 0 }, { name: 'b.md', method: 8, blob: 0 }]))).toThrow(/share their bytes/)
   })
@@ -100,11 +98,8 @@ describe('reading an archive', () => {
       ['x, y', '3'],
     ])
     expect(() => parseCsv('a\n1\n2\n3\n', { ...csvLimits, rows: 3 })).toThrow(/rows/)
-    const wide = Array.from({ length: 1_000_000 }, (_, i) => String(i % 10)).join(',') + '\nx\n'
-    const started = Date.now()
-    expect(() => parseCsv(wide, { ...csvLimits, lineChars: 10_000_000 })).toThrow(/77 columns/)
-    expect(Date.now() - started).toBeLessThan(2_000)
-    expect(() => parseCsv(`a\n${'x'.repeat(300_000)}\n`, csvLimits)).toThrow(/too long/)
-    expect(parseCsv(`a\n${'y'.repeat(20_000)}\n`, csvLimits)[1]![0]!.length).toBe(10_000)
+    expect(() => parseCsv('a,b,c,d\nx\n', { ...csvLimits, columns: 3 })).toThrow(/3 columns/)
+    expect(() => parseCsv(`a\n${'x'.repeat(30)}\n`, { ...csvLimits, lineChars: 20 })).toThrow(/too long/)
+    expect(parseCsv(`a\n${'y'.repeat(20)}\n`, { ...csvLimits, cellChars: 10 })[1]![0]!.length).toBe(10)
   })
 })

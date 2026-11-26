@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import { Identity, VaultKey } from '../../src/crypto/vault'
+import { VaultKey } from '../../src/crypto/vault'
 import { MAX_ITEM_TEXT } from '../../src/item'
 import { decode, defaultAvatar, encrypt, grantedLabel, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS } from '../../src/sealing'
+import { testIdentity } from '../identity'
 
 const ctx = nameContext({ keyId: 'k1', keyVersion: 1 })
 
@@ -39,8 +40,8 @@ it('picks a stable picture from the set for each vault', () => {
 })
 
 it('reads a vault name from the member\'s own key grant without opening the vault, and only from the owner\'s key', async () => {
-  const { identity: alice } = await Identity.create('alice', new TextEncoder().encode('alice master password'))
-  const { identity: mallory } = await Identity.create('mallory', new TextEncoder().encode('mallory master password'))
+  const alice = testIdentity('alice')
+  const mallory = testIdentity('mallory')
   const key = await VaultKey.create(crypto.randomUUID())
   const label = { name: 'teambe-prod', avatar: { color: 'amber' as const, icon: 'mail' as const } }
   const vault = { keyId: key.vaultId, keyVersion: 1, owner: 'alice', encryptedName: sealLabel(key, label, nameContext({ keyId: key.vaultId, keyVersion: 1 })) }
@@ -55,12 +56,12 @@ it('reads a vault name from the member\'s own key grant without opening the vaul
   expect(() => grantedLabel(alice, vault, [{ ...grants[0]!, wrappedKey: 'not json' }], alice.publicKey)).toThrow()
   expect(() => grantedLabel(alice, { ...vault, encryptedName: 'not json' }, grants, alice.publicKey)).toThrow()
   alice.lock(); mallory.lock(); key.lock()
-}, 60_000)
+})
 
 it('reads the name of a vault shared by another person while a new key is pending, and gives nothing to someone else holding the grant', async () => {
-  const { identity: alice } = await Identity.create('alice', new TextEncoder().encode('alice master password'))
-  const { identity: bob } = await Identity.create('bob', new TextEncoder().encode('bob master password'))
-  const { identity: mallory } = await Identity.create('mallory', new TextEncoder().encode('mallory master password'))
+  const alice = testIdentity('alice')
+  const bob = testIdentity('bob')
+  const mallory = testIdentity('mallory')
   const id = crypto.randomUUID()
   const key = await VaultKey.create(id), next = await VaultKey.create(id, 2)
   const label = { name: 'shared-infra', avatar: { color: 'amber' as const, icon: 'ship' as const } }
@@ -71,4 +72,4 @@ it('reads the name of a vault shared by another person while a new key is pendin
   expect(() => grantedLabel(mallory, vault, grants, alice.publicKey)).toThrow()
   expect(() => grantedLabel(bob, vault, grants, mallory.publicKey)).toThrow()
   alice.lock(); bob.lock(); mallory.lock(); key.lock(); next.lock()
-}, 60_000)
+})

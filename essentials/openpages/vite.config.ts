@@ -16,7 +16,6 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
-    testTimeout: 60_000,
     fileParallelism: false,
     alias: [
       { find: /^react$/, replacement: `${shared('react')}/index.js` },

@@ -1,19 +1,12 @@
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
+import { afterEach, expect, it, vi } from 'vitest'
+import { VaultKey, type Identity } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
 import { nameVaults, type NamePage, type Naming } from '../../src/naming'
 import { nameContext, sealLabel, type VaultLabel } from '../../src/sealing'
+import { testIdentity } from '../identity'
 
-const password = new TextEncoder().encode('naming test master password')
-let profile: LockedProfile, bob: Identity, mallory: Identity
+const bob = testIdentity('bob'), mallory = testIdentity('mallory')
 const sessions: VaultSession[] = []
-beforeAll(async () => {
-  const created = await Identity.create('alice', password)
-  profile = created.profile
-  created.identity.lock()
-  bob = (await Identity.create('bob', password)).identity
-  mallory = (await Identity.create('mallory', password)).identity
-}, 60_000)
 afterEach(() => { vi.useRealTimers(); sessions.splice(0).forEach((session) => session.lock()) })
 
 const label = (name: string): VaultLabel => ({ name, avatar: { color: 'teal', icon: 'code' } })
@@ -25,7 +18,7 @@ async function page(id: string, owner: Identity, reader: Identity, name: string,
   return sealed
 }
 async function setup(pages: (alice: Identity) => Promise<NamePage[]>, change: Partial<Naming> = {}) {
-  const alice = await Identity.unlock(profile, 'alice', password)
+  const alice = testIdentity('alice')
   const session = new VaultSession(alice)
   sessions.push(session)
   const served = new Map((await pages(alice)).map((p) => [p.vault.id, p]))
@@ -54,7 +47,7 @@ it('names the member\'s own vaults and those of a verified owner, and never asks
   await nameVaults(listed, naming)
   expect(asked).toEqual(['own', 'theirs'])
   expect(told).toEqual([['own'], ['theirs']])
-}, 60_000)
+})
 
 it('stores no name when the session was replaced or locked while the answer was on its way', async () => {
   const replaced = await setup(async (alice) => [await page('own', alice, alice, 'Employee')], { current: () => false })
@@ -74,7 +67,7 @@ it('stores no name when the session was replaced or locked while the answer was 
   expect(left.asked).toHaveLength(9)
   expect(left.told).toEqual([])
   expect(left.names).toEqual({})
-}, 60_000)
+})
 
 it('stores no name from an answer for another vault, from a key that is not the verified owner\'s, or from an older key than one already seen', async () => {
   const swapped = await setup(async (alice) => [await page('own', alice, alice, 'Employee'), await page('other', alice, alice, 'Decoy')])
@@ -95,7 +88,7 @@ it('stores no name from an answer for another vault, from a key that is not the 
   rolledBack.session.observe('key-own', 2)
   await nameVaults(rolledBack.listed, rolledBack.naming)
   expect(rolledBack.names).toEqual({})
-}, 60_000)
+})
 
 it('keeps a name that arrived meanwhile, and a failed or unreadable answer leaves that vault unnamed without stopping the others', async () => {
   const kept = await setup(async (alice) => [await page('own', alice, alice, 'Stale')])
@@ -113,27 +106,31 @@ it('keeps a name that arrived meanwhile, and a failed or unreadable answer leave
   }
   await nameVaults(partial.listed, partial.naming)
   expect(partial.names).toEqual({ fine: label('c') })
-}, 60_000)
+})
 
 it('asks about at most eight vaults at a time, skips vaults that already have a name, and hands over every name it found in one go', async () => {
   let open = 0, most = 0
-  const many = await setup(async (alice) => Promise.all(Array.from({ length: 20 }, (_, i) => page(`v${i}`, alice, alice, `n${i}`))))
+  let release = () => {}
+  const held = new Promise<void>((done) => { release = done })
+  const many = await setup(async (alice) => Promise.all(Array.from({ length: 10 }, (_, i) => page(`v${i}`, alice, alice, `n${i}`))))
   const serve = many.naming.fetch
   many.naming.fetch = async (vault) => {
     most = Math.max(most, ++open)
-    await new Promise((done) => setTimeout(done, 5))
+    await held
     open--
     return serve(vault)
   }
   many.names.v0 = label('known')
-  await nameVaults(many.listed, many.naming)
+  const run = nameVaults(many.listed, many.naming)
+  release()
+  await run
   expect(most).toBe(8)
   expect(many.asked).not.toContain('v0')
   expect(many.told).toHaveLength(1)
-  expect(many.told[0]).toHaveLength(19)
-  expect(Object.keys(many.names)).toHaveLength(20)
+  expect(many.told[0]).toHaveLength(9)
+  expect(Object.keys(many.names)).toHaveLength(10)
   expect(many.names.v7).toEqual(label('n7'))
-}, 60_000)
+})
 
 it('gives up on a vault whose answer has not come after ten seconds and still hands over the others', async () => {
   const slow = await setup(async (alice) => [await page('fine', alice, alice, 'a'), await page('silent', alice, alice, 'b')])
@@ -148,4 +145,4 @@ it('gives up on a vault whose answer has not come after ten seconds and still ha
   await run
   expect(slow.told).toEqual([['fine']])
   expect(slow.names).toEqual({ fine: label('a') })
-}, 60_000)
+})

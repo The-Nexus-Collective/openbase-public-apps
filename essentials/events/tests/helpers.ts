@@ -8,10 +8,7 @@ export const visitor = createTestClient(app, { as: 'visitor' })
 export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
 export const people = TEST_PEOPLE
 
-/** The opening of the designer's system prompt, so a scripted answer reaches it. */
-export const DESIGNER = "You are the designer of an event's public page"
-
-export const designerAnswer = (json: Record<string, unknown>): ScriptedAiAnswer => ({ match: DESIGNER, json })
+export const designerAnswer = (title: string, json: Record<string, unknown>): ScriptedAiAnswer => ({ match: `"title":${JSON.stringify(title)}`, json })
 
 /** A small page that passes the designer's checks: readable colours and more than one section. */
 export function samplePage(heading = 'Night of Lights') {
@@ -26,7 +23,7 @@ export function samplePage(heading = 'Night of Lights') {
 }
 
 export async function script(answers: ScriptedAiAnswer[]): Promise<void> {
-  await client.ai.script(answers, { reset: true })
+  await client.ai.script(answers)
 }
 
 export async function settle(): Promise<void> {
@@ -37,13 +34,13 @@ export async function settle(): Promise<void> {
 let n = 0
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
 
-export type Made = { id: string; slug: string; ticket: string }
+export type Made = { id: string; slug: string; ticket: string; title: string }
 
 /** An event with one ticket, published unless asked otherwise. */
 export async function makeEvent(opts: { capacity?: number; published?: boolean; waitlist?: boolean; maxSeats?: number; brief?: string; title?: string } = {}): Promise<Made> {
-  if (!opts.brief) await script([])
+  const title = opts.title ?? `Summer Evening ${++n}`
   const made = await client.action<{ id: string; slug: string }>('createEvent', {
-    title: opts.title ?? `Summer Evening ${++n}`,
+    title,
     startsAt: inDays(14),
     endsAt: inDays(14.2),
     venue: 'Harbour Hall',
@@ -58,9 +55,8 @@ export async function makeEvent(opts: { capacity?: number; published?: boolean; 
   if (opts.maxSeats) patch.maxSeats = opts.maxSeats
   if (Object.keys(patch).length) await client.collection('events').update(made.id, patch)
   if (opts.published !== false) await client.action('goLive', { event: made.id, published: true })
-  await settle()
   const [ticket] = await client.collection('ticketTypes').list({ where: { event: made.id } })
-  return { ...made, ticket: ticket!.id }
+  return { ...made, ticket: ticket!.id, title }
 }
 
 export type Reserved = { status: 'confirmed' | 'waitlisted'; code: string | null; token: string | null; again: boolean }

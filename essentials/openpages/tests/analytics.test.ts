@@ -39,17 +39,20 @@ describe('who viewed a page, counted by day', () => {
 })
 
 describe('page analytics', () => {
-  let page = ''
-  const order = async () => (await employee.action<Analytics>('pageAnalytics', { page })).people.map((p) => p.person)
+  const order = async (page: string) => (await employee.action<Analytics>('pageAnalytics', { page })).people.map((p) => p.person)
 
-  it('counts who opens a page and shows it only to people who may change the page', async () => {
+  async function visited() {
     const own = (await employee.action<Entered>('enter', {})).own
-    page = (await employee.action<Made>('createPage', { parent: own, title: 'Quarterly Numbers' })).id
+    const page = (await employee.action<Made>('createPage', { parent: own, title: 'Quarterly Numbers' })).id
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id], editors: [people.manager.id] })
-
     await colleague.action('visit', { page })
     await colleague.action('visit', { page })
     await manager.action('visit', { page })
+    return page
+  }
+
+  it('counts who opens a page and shows it only to people who may change the page', async () => {
+    const page = await visited()
 
     const seen = await employee.action<Analytics>('pageAnalytics', { page, days: 30 })
     expect(seen.span).toBe(30)
@@ -70,6 +73,7 @@ describe('page analytics', () => {
   })
 
   it('keeps the views from people who may only read the page, also through the data API', async () => {
+    const page = await visited()
     await employee.action('sharePage', { id: page, viewers: [people.colleague.id, people.member.id], editors: [people.manager.id] })
     expect(await member.collection('pageViews').list({ where: { page } })).toEqual([])
     await expect(member.action('pageAnalytics', { page })).rejects.toMatchObject({ status: 403 })
@@ -79,18 +83,21 @@ describe('page analytics', () => {
   })
 
   it('keeps no views and shows nobody while view history is off for the page', async () => {
+    const page = await visited()
     await expect(colleague.action('setViewHistory', { page, on: false })).rejects.toMatchObject({ status: 403 })
     expect(await manager.action('setViewHistory', { page, on: false })).toEqual({ page, on: false })
     await colleague.action('visit', { page })
     const hidden = await employee.action<Analytics>('pageAnalytics', { page })
     expect([hidden.views, hidden.people, hidden.history.page]).toEqual([2, [], false])
     await employee.action('setViewHistory', { page, on: true })
-    expect(await order()).toEqual([people.manager.id, people.colleague.id])
+    expect(await order(page)).toEqual([people.manager.id, people.colleague.id])
     await colleague.action('visit', { page })
-    expect(await order()).toEqual([people.colleague.id, people.manager.id])
+    expect(await order(page)).toEqual([people.colleague.id, people.manager.id])
   })
 
   it('lets only workspace admins turn view history off for every page', async () => {
+    const page = await visited()
+    await colleague.action('visit', { page })
     await expect(employee.action('setWorkspaceViewHistory', { on: false })).rejects.toMatchObject({ status: 403 })
     await admin.action('setWorkspaceViewHistory', { on: false })
     try {
@@ -100,7 +107,7 @@ describe('page analytics', () => {
     } finally {
       expect(await admin.action('setWorkspaceViewHistory', { on: true })).toEqual({ on: true })
     }
-    expect(await order()).toEqual([people.colleague.id, people.manager.id])
+    expect(await order(page)).toEqual([people.colleague.id, people.manager.id])
   })
 })
 

@@ -129,7 +129,7 @@ describe('reminders on dates mentioned on a page', () => {
     await settle()
     expect(await told('colleague', page)).toEqual([])
     expect(await rowsOf(page, 'colleague')).toEqual([])
-    expect(await client.triggers.runs({ trigger: 'remind', limit: 5 })).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'done', actor: people.colleague.id })]))
+    expect((await client.triggers.runs({ trigger: 'remind', limit: 200 })).filter((r) => r.event.kind === 'timer' && r.event.key === timer)).toContainEqual(expect.objectContaining({ status: 'done', actor: people.colleague.id }))
     await expect(colleague.action('setReminder', { page, mention: 'm9', date: day(10), remind: 'on' })).rejects.toMatchObject({ status: 404 })
   })
 

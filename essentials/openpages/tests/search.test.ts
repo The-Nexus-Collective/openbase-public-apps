@@ -19,20 +19,13 @@ async function write(by: typeof employee, parent: string, title: string, body: s
 const titles = (res: Hits) => res.hits.map((h) => h.title)
 
 describe('search', () => {
-  let entered: Entered
-  let company = ''
-  let parking: Made
-  let night: Made
-  let salary: Made
-  let shared: Made
-
   it('[S79] finds pages by what they say, with the passage and where they sit, inside one page when asked, and leaves deleted pages out', async () => {
-    entered = await employee.action<Entered>('enter', {})
-    company = (await client.collection('pages').get(entered.company!))!.title
-    const [, , old] = await Promise.all([
+    const entered = await employee.action<Entered>('enter', {})
+    const company = (await client.collection('pages').get(entered.company!))!.title
+    const [[parking, night], , old] = await Promise.all([
       (async () => {
-        parking = await write(employee, entered.company!, 'Visitor Parking', '## Where\n\nGuests park in the north lot next to the loading dock.')
-        night = await write(employee, parking.id, 'Night Shift Parking', '## After ten\n\nGuests park at the gate when the north lot is closed.')
+        const parking = await write(employee, entered.company!, 'Visitor Parking', '## Where\n\nGuests park in the north lot next to the loading dock.')
+        return [parking, await write(employee, parking.id, 'Night Shift Parking', '## After ten\n\nGuests park at the gate when the north lot is closed.')] as const
       })(),
       write(employee, entered.company!, 'Tray Return', '## Guests\n\nGuests park their trays on the left.'),
       write(employee, entered.company!, 'Old Parking Rules', '## Before\n\nGuests park on the street.'),
@@ -58,7 +51,8 @@ describe('search', () => {
   })
 
   it('[S80] finds nothing the person may not read, and names no place above a shared page they may not read', async () => {
-    [salary, shared] = await Promise.all([
+    const entered = await employee.action<Entered>('enter', {})
+    const [salary, shared] = await Promise.all([
       write(employee, entered.own, 'Salary Notes', '## Raise\n\nGuests park nothing here; my raise is due in May.'),
       write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.'),
     ])

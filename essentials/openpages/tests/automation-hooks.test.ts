@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client } from './helpers'
+import { as, client, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string }
@@ -18,9 +18,6 @@ const employee = as('employee')
 const colleague = as('colleague')
 const admin = () => createTestClient(app, { as: 'admin' })
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 60 && !(await client.triggers.settle()).settled; i++);
-}
 
 async function database(title: string) {
   const { own } = await employee.action<Entered>('enter', {})

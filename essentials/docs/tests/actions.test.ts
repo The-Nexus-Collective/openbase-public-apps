@@ -94,5 +94,7 @@ describe('Word documents in the drive', () => {
 
   it('refuses an action that names no document, or two', async () => {
     await expect(client.action('readDocument', {})).rejects.toMatchObject({ status: 400 })
+    const doc = await newDocument('Zwei.')
+    await expect(client.action('readDocument', { file: doc.file, document: 'another-grant' })).rejects.toMatchObject({ status: 400, code: 'invalid_input' })
   })
 })

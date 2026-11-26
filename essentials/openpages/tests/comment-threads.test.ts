@@ -14,7 +14,7 @@ const employee = as('employee')
 const colleague = as('colleague')
 const member = as('member')
 
-const told = async (page: string) => (await createTestClient(app, { as: 'employee' }).notifications.list({ limit: 100 })).items.filter((n) => n.path.startsWith(`/pages/${page}`)).length
+const heard = async (comment: string) => (await createTestClient(app, { as: 'employee' }).notifications.list({ limit: 100 })).items.some((n) => n.record.id === comment)
 
 async function sharedPage(title: string) {
   const own = (await employee.action<Entered>('enter', {})).own
@@ -37,18 +37,17 @@ describe('a thread for one person: unread and muted', () => {
     await employee.action('setThreadState', { id: root, unread: false })
     expect((await employee.action<Listed>('comments', { page })).comments.find((c) => c.id === root)?.unread).toBe(false)
 
-    await colleague.action('addComment', { page, text: 'The hall?', thread: root })
+    const hall = (await colleague.action<{ id: string }>('addComment', { page, text: 'The hall?', thread: root })).id
     await settle()
-    const before = await told(page)
-    expect(before).toBeGreaterThan(0)
+    expect(await heard(hall)).toBe(true)
     expect(await employee.action('setThreadState', { id: root, muted: true })).toEqual({ id: root, unread: false, muted: true })
-    await colleague.action('addComment', { page, text: 'Or the garden?', thread: root })
+    const garden = (await colleague.action<{ id: string }>('addComment', { page, text: 'Or the garden?', thread: root })).id
     await settle()
-    expect(await told(page)).toBe(before)
+    expect(await heard(garden)).toBe(false)
 
-    await colleague.action('addComment', { page, text: 'A new question' })
+    const question = (await colleague.action<{ id: string }>('addComment', { page, text: 'A new question' })).id
     await settle()
-    expect(await told(page)).toBe(before + 1)
+    expect(await heard(question)).toBe(true)
 
     const reply = (await employee.action<Listed>('comments', { page })).comments.find((c) => c.thread === root)!
     await expect(employee.action('setThreadState', { id: reply.id, muted: true })).rejects.toMatchObject({ status: 409 })

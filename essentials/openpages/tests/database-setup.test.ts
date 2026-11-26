@@ -47,12 +47,13 @@ describe('the New database dialog', () => {
   it('proposes a database from a description with the model, and makes nothing until it is created', async () => {
     const { own } = await employee.action<{ own: string }>('enter', {})
     await employee.ai.script([{ match: 'reading list', text: '```json\n{"title":"Reading list","properties":[{"name":"Author","type":"text"},{"name":"Genre","type":"multi","options":["Novel","Essay"]},{"name":"Finished","type":"checkbox"},{"name":"Planet","type":"place"}],"views":[{"name":"Shelf","type":"gallery"}]}\n```' }])
-    const before = (await employee.collection('pages').list({ where: { kind: 'database' }, limit: 500 })).length
+    const readingLists = async () => (await employee.collection('pages').list({ where: { kind: 'database', title: 'Reading list' } })).length
+    const before = await readingLists()
     const proposed = await employee.action<{ title: string; setup: typeof TASKS }>('proposeDatabase', { description: 'A reading list for the team book club' })
     expect(proposed.title).toBe('Reading list')
     expect(proposed.setup.properties.map((p) => p.name)).toEqual(['Author', 'Genre', 'Finished'])
     expect(proposed.setup.views.map((v) => v.type)).toEqual(['table', 'gallery'])
-    expect((await employee.collection('pages').list({ where: { kind: 'database' }, limit: 500 })).length).toBe(before)
+    expect(await readingLists()).toBe(before)
     const made = await employee.action<Made>('createDatabase', { parent: own, title: proposed.title, setup: proposed.setup })
     expect((await employee.action<Queried>('queryView', { database: made.id })).properties.find((p) => p.name === 'Genre')?.options?.map((o) => o.label)).toEqual(['Novel', 'Essay'])
     await expect(employee.action('proposeDatabase', { description: '   ' })).rejects.toMatchObject({ status: 422 })

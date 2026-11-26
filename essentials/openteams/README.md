@@ -163,9 +163,6 @@ engine, built with its own `ios/build.sh`. See `desktop/README.md`.
 
 ## Test
 
-`tests/perf.test.ts` measures posting, the sidebar, a window of the newest messages and search
-against generous budgets and logs the p95 values (on the local harness about 13, 5, 5 and 19 ms).
-
 ```bash
 DATABASE_URL=postgres://... npx tsx scripts/essentials/test.ts teams
 npx tsx scripts/essentials/publish.ts --dry-run teams

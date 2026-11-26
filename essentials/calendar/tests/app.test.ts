@@ -128,6 +128,8 @@ describe('calendar', () => {
       () => admin.action('save', { calendar: foreign, event: { title: 'x', start: '2026-11-04T09:00:00Z', end: '2026-11-04T10:00:00Z' } }),
       () => admin.action('remove', { calendar: foreign, uid: 'x' }),
       () => admin.action('respond', { calendar: foreign, uid: 'x', answer: 'ACCEPTED' }),
+      () => admin.action('source', { calendar: foreign, uid: 'x' }),
+      () => admin.action('restore', { calendar: foreign, uid: 'x', ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' }),
     ]) {
       const f = await failure(call())
       expect(f.status).toBeGreaterThanOrEqual(400)
@@ -142,18 +144,35 @@ describe('calendar', () => {
     expect(String(f.message)).toMatch(/ends before it starts/i)
   })
 
-  it('[S10] a person plans, changes, undoes and deletes an event in their own calendar', async () => {
+  it('people suggested as guests all have an address', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const people = await admin.action<{ items: { address: string }[] }>('suggest', { query: 'a' })
     for (const p of people.items) expect(p.address).toMatch(/@/)
+  })
+
+  it('the free time of someone outside the workspace is unknown', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
     const outside = await admin.action<{ items: { address: string; busy: unknown }[] }>('freeBusy', { addresses: ['someone@example.org'], from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' })
     expect(outside.items).toEqual([{ address: 'someone@example.org', busy: null }])
-    expect((await failure(admin.action('freeBusy', { addresses: [], from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' }))).status).toBe(400)
-    expect((await failure(admin.action('call', { id: 'no-such-call' }))).status).toBe(404)
-    expect((await failure(admin.action('createCalendar', { name: '   ' }))).status).toBe(400)
-    expect((await failure(admin.action('source', { calendar: 'cal-not-mine', uid: 'x' }))).status).toBeLessThan(500)
-    expect((await failure(admin.action('restore', { calendar: 'cal-not-mine', uid: 'x', ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' }))).status).toBeLessThan(500)
+  })
 
+  it('asking for free time without anyone to look up is refused', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    expect((await failure(admin.action('freeBusy', { addresses: [], from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' }))).status).toBe(400)
+  })
+
+  it('a video call that does not exist is not found', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    expect((await failure(admin.action('call', { id: 'no-such-call' }))).status).toBe(404)
+  })
+
+  it('a calendar without a name is refused', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    expect((await failure(admin.action('createCalendar', { name: '   ' }))).status).toBe(400)
+  })
+
+  it('[S10] a person plans, changes, undoes and deletes an event in their own calendar', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
     const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
     const mine = calendars.find((c) => c.own)
     if (!mine) return
@@ -212,6 +231,7 @@ describe('calendar', () => {
       ['admin', '', 'Event', 'In 10 minutes'],
       ['manager', 'Planning', 'Planning', 'In 10 Minuten'],
     ] as const
+    const admin = createTestClient(app, { as: 'admin' })
     for (const [persona, eventTitle, title, body] of rows) {
       const person = createTestClient(app, { as: persona })
       const { calendars } = await person.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
@@ -222,7 +242,8 @@ describe('calendar', () => {
       const created = await person.action<{ uid: string }>('save', { calendar: mine.id, timeZone: ZONE, event: { ...(eventTitle ? { title: eventTitle } : {}), start: start.toISOString(), end: end.toISOString(), reminders: [10], video: true } })
       const calls = await person.collection('calls').list({ where: { uid: created.uid } })
       expect(calls.map((c) => c.title)).toEqual([title])
-      await person.triggers.fire('reminder', `r:${mine.id}:${created.uid}:10`)
+      await admin.triggers.fire('reminder', `r:${mine.id}:${created.uid}:10`)
+      await admin.triggers.settle()
       const path = `/e/${encodeURIComponent(mine.id)}/${encodeURIComponent(created.uid)}/${encodeURIComponent(start.toISOString())}`
       const notes = await person.notifications.list({ limit: 100 })
       expect(notes.items.filter((n) => n.path === path).map((n) => ({ title: n.title, body: n.body }))).toEqual([{ title, body }])

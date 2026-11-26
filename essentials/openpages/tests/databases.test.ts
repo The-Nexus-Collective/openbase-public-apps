@@ -1,7 +1,7 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { as, client, people } from './helpers'
+import { as, client, people, settle } from './helpers'
 
 type Entered = { own: string; company: string }
 type Made = { id: string }
@@ -22,53 +22,70 @@ const member = as('member')
 
 const titles = (q: Queried) => q.rows.map((r) => r.title)
 
-async function settle(): Promise<void> {
-  for (let i = 0; i < 60 && !(await client.triggers.settle()).settled; i++);
-}
 
 describe('databases', () => {
-  afterAll(settle)
 
-  const ids = { company: '', own: '', db: '', view: '', status: '', estimate: '', due: '', owner: '', tags: '', done: '', link: '' }
+  type Ids = { company: string; own: string; db: string; view: string; status: string; estimate: string; due: string; owner: string; tags: string; done: string }
   const option = (prop: Property, label: string) => prop.options!.find((o) => o.label === label)!.id
-  let status: Property
-  let tags: Property
+
+  async function tasksDatabase() {
+    const entered = await employee.action<Entered>('enter', {})
+    const made = await employee.action<{ id: string; view: string }>('createDatabase', { parent: entered.company, title: 'Launch Tasks' })
+    const add = (body: Record<string, unknown>) => employee.action<Property>('addProperty', { database: made.id, ...body })
+    const status = await add({ name: 'Status', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }, { label: 'Done', color: 'green' }] })
+    const estimate = await add({ name: 'Estimate', type: 'number' })
+    const due = await add({ name: 'Due', type: 'date' })
+    const owner = await add({ name: 'Owner', type: 'person' })
+    const tags = await add({ name: 'Tags', type: 'multi', options: [{ label: 'web' }, { label: 'mobile' }] })
+    const done = await add({ name: 'Shipped', type: 'checkbox' })
+    const ids: Ids = { company: entered.company, own: entered.own, db: made.id, view: made.view, status: status.id, estimate: estimate.id, due: due.id, owner: owner.id, tags: tags.id, done: done.id }
+    return { ids, status, tags }
+  }
+
+  async function addTasks(ids: Ids, status: Property, tags: Property) {
+    const add = (title: string, values: Record<string, unknown>) => employee.action<Made>('addRow', { database: ids.db, title, values })
+    const [, , , blank] = await Promise.all([
+      add('Landing page', { [ids.status]: option(status, 'Doing'), [ids.estimate]: 5, [ids.due]: '2026-12-01', [ids.tags]: [option(tags, 'web')], [ids.owner]: [people.colleague.id] }),
+      add('App store listing', { [ids.status]: option(status, 'Todo'), [ids.estimate]: 3, [ids.due]: '2026-12-10', [ids.tags]: [option(tags, 'mobile')] }),
+      add('Press kit', { [ids.status]: option(status, 'Done'), [ids.estimate]: 8, [ids.done]: true, [ids.tags]: [option(tags, 'web'), option(tags, 'mobile')] }),
+      add('Pricing', {}),
+    ])
+    return blank!
+  }
+
+  async function launchTasks() {
+    const made = await tasksDatabase()
+    const created = await colleague.action<Queried>('queryView', { database: made.ids.db })
+    const blank = await addTasks(made.ids, made.status, made.tags)
+    await employee.action('setCell', { row: blank.id, property: made.ids.due, value: '2026-12-02', end: '2026-12-04' })
+    return { ...made, created }
+  }
+
+  let tasks: Awaited<ReturnType<typeof launchTasks>>
+  beforeAll(async () => {
+    tasks = await launchTasks()
+  })
 
   it('[S99] creates a database with a table view, and properties that each take a slot of their type', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    ids.company = entered.company
-    ids.own = entered.own
-    const made = await employee.action<{ id: string; view: string }>('createDatabase', { parent: ids.company, title: 'Launch Tasks' })
-    ids.db = made.id
-    ids.view = made.view
-    status = await employee.action<Property>('addProperty', { database: ids.db, name: 'Status', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }, { label: 'Done', color: 'green' }] })
-    ids.status = status.id
-    ids.estimate = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Estimate', type: 'number' })).id
-    ids.due = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Due', type: 'date' })).id
-    ids.owner = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Owner', type: 'person' })).id
-    tags = await employee.action<Property>('addProperty', { database: ids.db, name: 'Tags', type: 'multi', options: [{ label: 'web' }, { label: 'mobile' }] })
-    ids.tags = tags.id
-    ids.done = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Shipped', type: 'checkbox' })).id
-    const q = await colleague.action<Queried>('queryView', { database: ids.db })
+    const db = tasks.ids.db
+    const q = tasks.created
     expect(q.properties.map((p) => [p.name, p.slot])).toEqual([['Status', 'select1'], ['Estimate', 'number1'], ['Due', 'date1'], ['Owner', 'person1'], ['Tags', 'multi1'], ['Shipped', 'checkbox1']])
     expect(q.views.map((v) => v.type)).toEqual(['table'])
-    await expect(employee.action('addProperty', { database: ids.db, name: 'status', type: 'text' })).rejects.toMatchObject({ status: 409 })
-    await expect(employee.action('createPage', { parent: ids.db, title: 'Loose page' })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('addProperty', { database: db, name: 'status', type: 'text' })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('createPage', { parent: db, title: 'Loose page' })).rejects.toMatchObject({ status: 409 })
   })
 
   it('[S100] refuses a property once its type has no free slot', async () => {
-    const people4 = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Rota' })
-    for (let i = 1; i <= 4; i++) await employee.action('addProperty', { database: people4.id, name: `Shift ${i}`, type: 'person' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const people4 = await employee.action<{ id: string }>('createDatabase', { parent: company, title: 'Rota' })
+    await Promise.all([1, 2, 3, 4].map((i) => employee.action('addProperty', { database: people4.id, name: `Shift ${i}`, type: 'person' })))
     await expect(employee.action('addProperty', { database: people4.id, name: 'Shift 5', type: 'person' })).rejects.toMatchObject({ status: 409 })
     await employee.action('addProperty', { database: people4.id, name: 'Note', type: 'text' })
   })
 
   it('[S101] adds rows with values and checks each value against its property', async () => {
-    const add = (title: string, values: Record<string, unknown>) => employee.action<Made>('addRow', { database: ids.db, title, values })
-    await add('Landing page', { [ids.status]: option(status, 'Doing'), [ids.estimate]: 5, [ids.due]: '2026-12-01', [ids.tags]: [option(tags, 'web')], [ids.owner]: [people.colleague.id] })
-    await add('App store listing', { [ids.status]: option(status, 'Todo'), [ids.estimate]: 3, [ids.due]: '2026-12-10', [ids.tags]: [option(tags, 'mobile')] })
-    await add('Press kit', { [ids.status]: option(status, 'Done'), [ids.estimate]: 8, [ids.done]: true, [ids.tags]: [option(tags, 'web'), option(tags, 'mobile')] })
-    const blank = await add('Pricing', {})
+    const { ids, status, tags } = await tasksDatabase()
+    const blank = await addTasks(ids, status, tags)
     await expect(employee.action('setCell', { row: blank.id, property: ids.estimate, value: 'many' })).rejects.toMatchObject({ status: 422 })
     await expect(employee.action('setCell', { row: blank.id, property: ids.status, value: 'nope' })).rejects.toMatchObject({ status: 422 })
     await expect(employee.action('setCell', { row: blank.id, property: ids.due, value: '2026-12-05', end: '2026-12-01' })).rejects.toMatchObject({ status: 422 })
@@ -81,6 +98,7 @@ describe('databases', () => {
   })
 
   it('[S102] filters, sorts and groups rows through views', async () => {
+    const { ids, tags } = tasks
     const byEstimate = await employee.action<{ id: string }>('createView', { database: ids.db, name: 'Biggest first', type: 'table', sorts: [{ property: ids.estimate, direction: 'desc' }] })
     expect(titles(await colleague.action<Queried>('queryView', { database: ids.db, view: byEstimate.id }))).toEqual(['Press kit', 'Landing page', 'App store listing', 'Pricing'])
 
@@ -102,6 +120,9 @@ describe('databases', () => {
   })
 
   it('[S103] deletes a property with its values and views, and a new property reuses the slot empty', async () => {
+    const { ids, status, tags } = await tasksDatabase()
+    await addTasks(ids, status, tags)
+    await employee.action('createView', { database: ids.db, name: 'Biggest first', type: 'table', sorts: [{ property: ids.estimate, direction: 'desc' }] })
     await employee.action('deleteProperty', { database: ids.db, property: ids.estimate })
     const after = await employee.action<Queried>('queryView', { database: ids.db })
     expect(after.properties.some((p) => p.id === ids.estimate)).toBe(false)
@@ -114,6 +135,8 @@ describe('databases', () => {
   })
 
   it('[S104] takes an option off every row when it is removed', async () => {
+    const { ids, status, tags } = await tasksDatabase()
+    await addTasks(ids, status, tags)
     await employee.action('changeProperty', { database: ids.db, property: ids.tags, options: tags.options!.filter((o) => o.label !== 'web') })
     const q = await employee.action<Queried>('queryView', { database: ids.db })
     expect(q.rows.find((r) => r.title === 'Press kit')!.values[ids.tags]).toEqual([option(tags, 'mobile')])
@@ -121,6 +144,9 @@ describe('databases', () => {
   })
 
   it('[S105] links only rows of the database a relation names, and only rows the person may read', async () => {
+    const { company, own } = tasks.ids
+    const ids = { company, own, db: (await employee.action<Made>('createDatabase', { parent: company, title: 'Linked Tasks' })).id }
+    await employee.action('addRow', { database: ids.db, title: 'Landing page' })
     const secret = await employee.action<{ id: string }>('createDatabase', { parent: ids.own, title: 'Salary Notes' })
     const hidden = await employee.action<Made>('addRow', { database: secret.id, title: 'Raise' })
     const other = await colleague.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Colleague Tasks' })
@@ -144,7 +170,8 @@ describe('databases', () => {
   })
 
   it('[S106] keeps a private database, its rows, values and views from people who may not read it', async () => {
-    const hidden = await employee.action<{ id: string; view: string }>('createDatabase', { parent: ids.own, title: 'Private Goals' })
+    const { own } = await employee.action<Entered>('enter', {})
+    const hidden = await employee.action<{ id: string; view: string }>('createDatabase', { parent: own, title: 'Private Goals' })
     const prop = await employee.action<Property>('addProperty', { database: hidden.id, name: 'Score', type: 'number' })
     const row = await employee.action<Made>('addRow', { database: hidden.id, title: 'Run a marathon', values: { [prop.id]: 7 } })
     await expect(member.action('queryView', { database: hidden.id })).rejects.toMatchObject({ status: 404 })
@@ -156,6 +183,7 @@ describe('databases', () => {
   })
 
   it('[S107] changes values and views only through actions, and only for people who may change the database', async () => {
+    const { ids } = tasks
     const [row] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
     const [cell] = await employee.collection('cells').list({ where: { page: row!.id } })
     await expect(employee.collection('cells').update(cell!.id, { text1: 'direct' } as never)).rejects.toMatchObject({ status: 403 })
@@ -172,6 +200,7 @@ describe('databases', () => {
   })
 
   it('[S108] keeps rows in their database, out of the sidebar tree, and out of copies', async () => {
+    const { ids } = tasks
     const [row] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
     await expect(employee.action('movePage', { id: row!.id, parent: ids.company })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('duplicatePage', { id: ids.db, title: 'Copy' })).rejects.toMatchObject({ status: 409 })
@@ -180,7 +209,8 @@ describe('databases', () => {
     expect(tree.nodes.some((n) => n.id === row!.id)).toBe(false)
   })
   it('[S109] shows each row with its own values, follows renames and leaves deleted rows out until they come back', async () => {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Supplies' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const db = await employee.action<{ id: string }>('createDatabase', { parent: company, title: 'Supplies' })
     const count = await employee.action<Property>('addProperty', { database: db.id, name: 'Count', type: 'number' })
     const made: string[] = []
     for (const [i, title] of ['Paper', 'Pens', 'Tape', 'Glue'].entries()) made.push((await employee.action<Made>('addRow', { database: db.id, title, values: { [count.id]: i + 1 } })).id)
@@ -197,7 +227,8 @@ describe('databases', () => {
   })
 
   it('[S110] deletes and restores a database, going on in steps', async () => {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Inventory' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const db = await employee.action<{ id: string }>('createDatabase', { parent: company, title: 'Inventory' })
     await Promise.all(['A', 'B', 'C'].map((t) => employee.action('addRow', { database: db.id, title: t })))
     await employee.action('archivePage', { id: db.id })
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toEqual([])
@@ -209,7 +240,8 @@ describe('databases', () => {
   })
 
   it('[S139] while a deletion goes on in steps, nothing of what it takes away shows or comes back', async () => {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Stock Count' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const db = await employee.action<{ id: string }>('createDatabase', { parent: company, title: 'Stock Count' })
     const shelf = await employee.action<Property>('addProperty', { database: db.id, name: 'Shelf', type: 'text' })
     await Promise.all(['A', 'B', 'C'].map((t) => employee.action('addRow', { database: db.id, title: t, values: { [shelf.id]: `secret ${t}` } })))
     await employee.action('deleteProperty', { database: db.id, property: shelf.id })
@@ -220,7 +252,8 @@ describe('databases', () => {
   })
 
   it('[S111] gives properties added at the same time slots of their own', async () => {
-    const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Metrics' })
+    const { company } = await employee.action<Entered>('enter', {})
+    const db = await employee.action<{ id: string }>('createDatabase', { parent: company, title: 'Metrics' })
     const made = await Promise.all(Array.from({ length: 4 }, (_, i) => employee.action<Property>('addProperty', { database: db.id, name: `Metric ${i}`, type: 'number' })))
     expect(new Set(made.map((p) => p.slot)).size).toBe(4)
     const q = await employee.action<Queried>('queryView', { database: db.id })
@@ -228,6 +261,7 @@ describe('databases', () => {
   })
 
   it('[S112] lets someone holding a share link read the rows of a shared database, without the people, relations or views', async () => {
+    const { ids } = tasks
     const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.own, title: 'Trip Plan' })
     const who = await employee.action<Property>('addProperty', { database: db.id, name: 'Who', type: 'person' })
     const cost = await employee.action<Property>('addProperty', { database: db.id, name: 'Cost', type: 'number' })
@@ -249,6 +283,7 @@ describe('databases', () => {
   })
 
   it('[S113] refuses a view that cannot be read, and applies every filter on one property', async () => {
+    const { ids, tags } = tasks
     await expect(employee.action('createView', { database: ids.db, name: 'Blank', type: 'table', filters: [{ property: 'title', op: 'contains', value: '' }] })).rejects.toMatchObject({ status: 422 })
     const many = Array.from({ length: 51 }, (_, i) => `o${i}`)
     await expect(employee.action('createView', { database: ids.db, name: 'Many', type: 'table', filters: [{ property: ids.status, op: 'is', value: many }] })).rejects.toMatchObject({ status: 422 })
@@ -261,6 +296,7 @@ describe('databases', () => {
   })
 
   it('[S114] sorts selects by the order of their options and checkboxes unchecked first', async () => {
+    const { ids } = tasks
     const bySelect = await employee.action<{ id: string }>('createView', { database: ids.db, name: 'By status', type: 'table', sorts: [{ property: ids.status, direction: 'asc' }] })
     expect(titles(await employee.action<Queried>('queryView', { database: ids.db, view: bySelect.id }))).toEqual(['App store listing', 'Landing page', 'Press kit', 'Pricing'])
     const byDone = await employee.action<{ id: string }>('createView', { database: ids.db, name: 'By shipped', type: 'table', sorts: [{ property: ids.done, direction: 'desc' }, { property: 'title', direction: 'asc' }] })
@@ -268,6 +304,9 @@ describe('databases', () => {
   })
 
   it('[S115] keeps a locked database as it is, and number formats can be taken away', async () => {
+    const db = (await employee.action<Made>('createDatabase', { parent: tasks.ids.company, title: 'Locked Tasks' })).id
+    const ids = { db, done: (await employee.action<Property>('addProperty', { database: db, name: 'Shipped', type: 'checkbox' })).id }
+    await employee.action('addRow', { database: ids.db, title: 'Landing page' })
     const [row] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
     await employee.action('setPageOptions', { id: ids.db, locked: true })
     await expect(employee.action('addRow', { database: ids.db, title: 'Late' })).rejects.toMatchObject({ status: 409 })
@@ -282,6 +321,7 @@ describe('databases', () => {
   })
 
   it('[S116] keeps pages out of rows', async () => {
+    const { ids } = tasks
     const [row] = (await employee.action<Queried>('queryView', { database: ids.db })).rows
     await expect(employee.action('createPage', { parent: row!.id, title: 'Notes' })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('createDatabase', { parent: row!.id, title: 'Sub tasks' })).rejects.toMatchObject({ status: 409 })
@@ -289,10 +329,11 @@ describe('databases', () => {
     await expect(employee.action('movePage', { id: loose.id, parent: row!.id })).rejects.toMatchObject({ status: 409 })
   })
   it('[S117] keeps the order and widths of a table view\'s columns for everyone, set by someone who may change the database', async () => {
-    const view = (await employee.action<Queried>('queryView', { database: ids.db })).view
+    const { ids } = tasks
+    const view = await employee.action<{ id: string }>('createView', { database: ids.db, name: 'Columns', type: 'table' })
     const saved = await employee.action<{ layout: { order: string[]; sizes: Record<string, number> } }>('updateView', { view: view.id, layout: { order: [ids.due, 'title', 'nope', ids.due], sizes: { title: 9_999, [ids.due]: 10, nope: 200 } } })
     expect(saved.layout).toEqual({ order: [ids.due, 'title'], sizes: { title: 1_200, [ids.due]: 40 } })
-    expect((await colleague.action<Queried & { view: { layout: unknown } }>('queryView', { database: ids.db })).view.layout).toEqual(saved.layout)
+    expect((await colleague.action<Queried & { view: { layout: unknown } }>('queryView', { database: ids.db, view: view.id })).view.layout).toEqual(saved.layout)
     const mine = await employee.action<{ id: string; view: string }>('createDatabase', { parent: ids.own, title: 'Private Board' })
     await expect(member.action('updateView', { view: mine.view, layout: { order: [], sizes: {} } })).rejects.toMatchObject({ status: 404 })
   })
