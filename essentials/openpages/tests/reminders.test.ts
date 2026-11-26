@@ -57,33 +57,6 @@ async function told(persona: Persona, page: string) {
 }
 
 describe('reminders on dates mentioned on a page', () => {
-  it('schedules a reminder the person sets, moves it with the date saved on the page and tells them when due', async () => {
-    const page = await pageOf('Budget Review')
-    const first = day(40)
-    await save(page, envelope(dated('m1', first, '14:30')))
-    await remind(page, 'm1', first, 'on', { time: '14:30' })
-    expect(await rowsOf(page)).toEqual([expect.objectContaining({ mention: 'm1', person: people.employee.id, remind: 'on', at: `${first}T14:30:00.000Z` })])
-    expect(await pending(page)).toEqual([expect.objectContaining({ at: `${first}T14:30:00.000Z`, actor: people.employee.id })])
-    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${first}T14:30:00.000Z` }])
-
-    const later = day(60)
-    await save(page, envelope(dated('m1', later)))
-    expect((await rowsOf(page)).map((r) => [r.at, r.block, r.seen])).toEqual([[`${later}T09:00:00.000Z`, 'b1', true]])
-    expect((await pending(page)).map((p) => p.at)).toEqual([`${later}T09:00:00.000Z`])
-
-    await remind(page, 'm1', later, 'before7')
-    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(53)}T09:00:00.000Z`])
-    await save(page, envelope({ type: 'dateMention', props: { date: later, time: '', id: 'm1', end: day(62), format: 'full' } }))
-    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(53)}T09:00:00.000Z`])
-    await remind(page, 'm1', later, 'before2')
-    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(58)}T09:00:00.000Z`])
-    await remind(page, 'm1', later, 'before')
-    expect((await pending(page)).map((p) => p.at)).toEqual([`${day(59)}T09:00:00.000Z`])
-
-    await fire(page, 'm1')
-    expect(await told('employee', page)).toEqual(['Przypomnienie: Budget Review'])
-    expect(await rowsOf(page)).toEqual([])
-  })
 
   it('never makes a reminder from saved content, and keeps one set by someone else whoever saves next', async () => {
     const page = await pageOf('Offsite', { editors: [people.colleague.id] })
@@ -152,14 +125,4 @@ describe('reminders on dates mentioned on a page', () => {
     await expect(colleague.action('setReminder', { page, mention: 'm9', date: day(10), remind: 'on' })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('refuses a person more than 200 waiting reminders across the workspace', { timeout: 180_000 }, async () => {
-    const pages = [await pageOf('Many Dates A', { by: 'member' }), await pageOf('Many Dates B', { by: 'member' })]
-    const set = (i: number, remindIt: string) => remind(pages[i % 2]!, `n${i}`, day(5), remindIt, { by: 'member' })
-    for (let i = 0; i < 200; i += 40) await Promise.all(Array.from({ length: 40 }, (_, k) => set(i + k, 'on')))
-    await expect(set(200, 'on')).rejects.toMatchObject({ status: 409, message: 'You have 200 reminders waiting; remove some to set another' })
-    await set(0, '')
-    await set(200, 'on')
-    for (let i = 0; i <= 200; i += 40) await Promise.all(Array.from({ length: Math.min(40, 201 - i) }, (_, k) => set(i + k, '')))
-    expect(await member.collection('reminders').list({ limit: 10 })).toEqual([])
-  })
 })

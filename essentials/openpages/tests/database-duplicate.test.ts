@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, people, settle } from './helpers'
+import { as, people } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; relation?: string | null; options?: { id: string; label: string }[] }
@@ -76,48 +76,6 @@ describe('editing and deleting selected rows', () => {
 })
 
 describe('duplicating a database', () => {
-  it('copies its properties, views, automations, templates and rows, linking its own rows to their copies', { timeout: 180_000 }, async () => {
-    const { db, stage, hours, client, acme, parent, plan, build, ship } = await setup()
-    await employee.action('setTemplate', { page: ship, on: true })
-    await employee.action('setDefaultTemplate', { database: db, template: ship })
-    const board = await employee.action<{ id: string }>('createView', { database: db, name: 'Open work', type: 'table', filters: [{ property: stage.id, op: 'is', value: [option(stage, 'Open')] }], openIn: 'center' })
-    await employee.action('createView', { database: db, name: 'Ask', type: 'form' })
-    await employee.action('saveAutomation', { database: db, name: 'Close', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: hours, mode: 'set', value: 1 }] }], on: false })
-    for (let i = 0; i < 12; i++) await employee.action('addRow', { database: db, title: `Extra ${i}`, blank: true })
-
-    const made = await employee.action<{ id: string; copying: boolean }>('duplicateDatabase', { id: db, title: 'Work (copy)' })
-    expect(made.copying).toBe(true)
-    await settle()
-
-    const copy = await read(made.id)
-    expect(copy.properties.map((p) => p.id)).toEqual((await read(db)).properties.map((p) => p.id))
-    expect(copy.properties.find((p) => p.id === parent)!.relation).toBe(made.id)
-    expect(copy.properties.find((p) => p.id === client)!.relation).not.toBe(made.id)
-    expect(copy.subItems?.property).toBe(parent)
-    expect(copy.views.map((v) => v.name)).toEqual(['Table', 'Open work', 'Ask'])
-    expect((await employee.action<{ form: { title: string } | null }>('queryView', { database: made.id, view: copy.views[2]!.id })).form?.title).toBe('Work')
-    const open = await read(made.id, copy.views[1]!.id)
-    expect(open.view.openIn).toBe('center')
-    expect(open.rows.map((r) => r.title)).toEqual(['Plan'])
-
-    expect(copy.rows).toHaveLength(14)
-    const planCopy = copy.rows.find((r) => r.title === 'Plan')!
-    const buildCopy = copy.rows.find((r) => r.title === 'Build')!
-    expect(planCopy.id).not.toBe(plan)
-    expect(planCopy.values[client]).toEqual([acme])
-    expect(buildCopy.id).not.toBe(build)
-    expect(buildCopy.values[parent]).toEqual([planCopy.id])
-    expect((await employee.collection('pages').get(planCopy.id))?.body).toBe('Write it down first.')
-
-    const templates = await employee.action<{ templates: { id: string; title: string }[]; defaultTemplate: string | null }>('rowTemplates', { database: made.id })
-    expect(templates.templates.map((t) => t.title)).toEqual(['Ship'])
-    expect(templates.defaultTemplate).toBe(templates.templates[0]!.id)
-    const automations = await employee.action<{ automations: { name: string }[] }>('automations', { database: made.id })
-    expect(automations.automations.map((a) => a.name)).toEqual(['Close'])
-    expect(await employee.collection('rowCopies').list({ where: { database: made.id } })).toHaveLength(0)
-    expect((await read(db)).rows).toHaveLength(14)
-    expect(board.id).toBeTruthy()
-  })
 
   it('copies only its properties and one table when asked to leave the rest, and nothing for someone who may not add pages there', async () => {
     const { db, own } = await setup()

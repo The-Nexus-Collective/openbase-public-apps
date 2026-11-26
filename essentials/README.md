@@ -50,6 +50,13 @@ with scripted model answers and the fixture embedder. Then it runs the app's
 `tests/` with vitest, as `openbase test` does. CI runs it in the
 `Essential apps (Postgres)` job, after typechecking every app.
 
+It flags every test that took a second or more, as a warning on the pull
+request with the test and its time; it does not fail the run. The platform's
+test run is about five times slower, so a test of 10 s here is over the
+platform's 60 s there and stops the publish. The rules for tests are in
+`packages/reference/guide/sdk.md` ("Fast and easy to keep"): a flagged test is
+made fast or deleted, never given more time.
+
 An app that uses calendars, contacts or meetings is skipped here: those OS
 services exist only on the platform, so its tests run in the platform's test
 run when it is published, which a publish has to pass.

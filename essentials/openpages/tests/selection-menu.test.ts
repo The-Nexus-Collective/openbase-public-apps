@@ -11,6 +11,7 @@ import { wordsFor } from '../src/canvas/words'
 
 const words = wordsFor('en')
 const mounted: Root[] = []
+const editors: PageEditor[] = []
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -26,6 +27,7 @@ beforeAll(() => {
 afterEach(() => {
   vi.useFakeTimers()
   for (const root of mounted.splice(0)) act(() => root.unmount())
+  for (const editor of editors.splice(0)) editor.unmount()
   vi.runOnlyPendingTimers()
   vi.useRealTimers()
   document.body.replaceChildren()
@@ -136,6 +138,7 @@ describe('the @ menu', () => {
   it('places the mentions the page answers at the cursor, or at the end of the block when the cursor moved on', () => {
     const editor = BlockNoteEditor.create({ schema, initialContent: [{ id: 'b1', type: 'paragraph', content: 'See ' }, { id: 'b2', type: 'paragraph', content: 'Later' }] as never }) as unknown as PageEditor
     editor.mount(document.createElement('div'))
+    editors.push(editor)
     editor.setTextCursorPosition('b1', 'end')
     placeMentions(editor, 'b1', [{ type: 'pageMention', slug: 'gate-rota', label: 'Gate rota' }])
     expect(editor.getBlock('b1')!.content).toEqual([{ type: 'text', text: 'See ', styles: {} }, { type: 'pageMention', props: { slug: 'gate-rota', label: 'Gate rota' } }, { type: 'text', text: ' ', styles: {} }])

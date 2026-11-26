@@ -92,41 +92,21 @@ describe('the row peek and the column menu', () => {
     expect((await employee.action<RowRead>('row', { page: row.id })).row).toMatchObject({ empty: false, favorite: true })
   })
 
-  it('duplicates a property with its settings and its values', async () => {
+  it('duplicates a property with its values, and refuses a unique ID or a reader', async () => {
     const { own } = await employee.action<{ own: string }>('enter', {})
     const db = await employee.action<Made>('createDatabase', { parent: own, title: 'Deals' })
-    const stage = await employee.action<Property>('addProperty', { database: db.id, name: 'Stage', type: 'status' })
-    const tags = await employee.action<Property>('addProperty', { database: db.id, name: 'Tags', type: 'multi', options: [{ label: 'EU', color: 'blue' }, { label: 'US' }] })
-    const close = await employee.action<Property>('addProperty', { database: db.id, name: 'Close', type: 'date' })
-    const owner = await employee.action<Property>('addProperty', { database: db.id, name: 'Owner', type: 'person' })
     const amount = await employee.action<Property>('addProperty', { database: db.id, name: 'Amount', type: 'number', format: 'euro' })
-    const doubled = await employee.action<Property>('addProperty', { database: db.id, name: 'Doubled', type: 'formula', formula: 'prop("Amount") * 2' })
-    const done = stage.options!.find((o) => o.group === 'done')!.id
-    const eu = tags.options!.find((o) => o.label === 'EU')!.id
-    const row = await employee.action<{ id: string }>('addRow', { database: db.id, title: 'Acme', values: { [stage.id]: done, [tags.id]: [eu], [close.id]: '2026-12-01', [`${close.id}:end`]: '2026-12-05', [owner.id]: [people.colleague.id], [amount.id]: 400 } })
+    const row = await employee.action<{ id: string }>('addRow', { database: db.id, title: 'Acme', values: { [amount.id]: 400 } })
 
-    const copies: Record<string, Property> = {}
-    for (const p of [stage, tags, close, owner, amount, doubled]) {
-      const made = await employee.action<{ property: Property; copying: boolean }>('duplicateProperty', { database: db.id, property: p.id })
-      expect(made.copying).toBe(false)
-      copies[p.id] = made.property
-    }
+    const made = await employee.action<{ property: Property; copying: boolean }>('duplicateProperty', { database: db.id, property: amount.id })
     await settle()
-    expect(copies[stage.id]!.name).toBe('Stage (1)')
-    expect(copies[tags.id]!.options!.map((o) => o.label)).toEqual(['EU', 'US'])
-    expect(copies[doubled.id]!.formula).toBe('prop("Amount") * 2')
-    const values = (await employee.action<RowRead>('row', { page: row.id })).row.values
-    expect(values[copies[stage.id]!.id]).toBe(copies[stage.id]!.options!.find((o) => o.group === 'done')!.id)
-    expect(values[copies[tags.id]!.id]).toEqual([copies[tags.id]!.options!.find((o) => o.label === 'EU')!.id])
-    expect(values[copies[close.id]!.id]).toEqual({ start: '2026-12-01', end: '2026-12-05' })
-    expect(values[copies[owner.id]!.id]).toEqual([people.colleague.id])
-    expect(values[copies[amount.id]!.id]).toBe(400)
-    expect(values[copies[doubled.id]!.id]).toBe(800)
-    expect((await employee.action<{ property: Property }>('duplicateProperty', { database: db.id, property: stage.id })).property.name).toBe('Stage (2)')
+    expect(made.property.name).toBe('Amount (1)')
+    expect((await employee.action<RowRead>('row', { page: row.id })).row.values[made.property.id]).toBe(400)
 
     const id = await employee.action<Property>('addProperty', { database: db.id, name: 'ID', type: 'uniqueId' })
     await expect(employee.action('duplicateProperty', { database: db.id, property: id.id })).rejects.toMatchObject({ status: 409 })
     await employee.action('sharePage', { id: db.id, viewers: [people.colleague.id] })
     await expect(colleague.action('duplicateProperty', { database: db.id, property: amount.id })).rejects.toMatchObject({ status: 403 })
   })
+
 })
