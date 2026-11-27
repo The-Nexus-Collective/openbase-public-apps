@@ -126,8 +126,12 @@ impl Backend for Server {
         self.client.me()
     }
 
+    /// Every action carries a key. A POST is sent again on a pooled connection the server already
+    /// dropped (reset after a quiet while) only when it has one, so without it the mark-read after
+    /// an idle spell failed as "no connection". With the key it goes again and still runs once.
     fn action(&self, name: &str, input: &Value, key: Option<&str>) -> Result<Value> {
-        self.client.action(name, input, key)
+        let key = key.map_or_else(crate::model::new_key, str::to_string);
+        self.client.action(name, input, Some(&key))
     }
 
     fn read(&self, name: &str, input: &Value) -> Result<Value> {
