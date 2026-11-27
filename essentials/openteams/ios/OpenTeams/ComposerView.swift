@@ -28,7 +28,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     /// One rounded field around the plus, the text and the send button, as in Slack.
     private let field = UIView()
     private let attach = UIButton(type: .system)
-    private let input = InputTextView()
+    private let input = InputTextView.make()
     private let send = RoomyButton(type: .system)
     private let join = UIButton(type: .system)
     private var inputHeight: NSLayoutConstraint!
@@ -148,6 +148,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         attach.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         input.delegate = self
+        input.mentionNames = { [weak self] in self.map { Array($0.mentions.keys) } ?? [] }
         input.font = .preferredFont(forTextStyle: .body)
         input.adjustsFontForContentSizeCategory = true
         input.backgroundColor = .clear
@@ -309,7 +310,43 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
+        input.selectionMoved()
         suggest()
+    }
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard text.isEmpty else { return true }
+        let wider = input.deletion(for: range)
+        guard wider != range else { return true }
+        if wider.length > 0, let start = input.position(from: input.beginningOfDocument, offset: wider.location),
+           let end = input.position(from: start, offset: wider.length), let span = input.textRange(from: start, to: end) {
+            input.replace(span, withText: "")
+            textChanged(report: true)
+        }
+        return false
+    }
+
+    /// Formatting is picked from the selection's menu, so nobody has to know Markdown.
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let items: [(String, String, Format)] = [
+            (L("Bold"), "bold", .bold),
+            (L("Italic"), "italic", .italic),
+            (L("Strikethrough"), "strikethrough", .strike),
+            (L("Code"), "chevron.left.forwardslash.chevron.right", .code),
+            (L("Link"), "link", .link),
+        ]
+        let format = UIMenu(title: L("Format"), image: UIImage(systemName: "textformat"), children: items.map { title, symbol, format in
+            UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in self?.apply(format) }
+        })
+        return UIMenu(children: suggestedActions + [format])
+    }
+
+    private func apply(_ format: Format) {
+        let selected = input.selectedRange
+        let edit = formatText(text: input.text ?? "", start: UInt32(selected.location), end: UInt32(selected.location + selected.length), format: format)
+        input.text = edit.text
+        input.selectedRange = NSRange(location: Int(edit.start), length: Int(edit.end) - Int(edit.start))
+        textChanged(report: true)
     }
 
     private func textChanged(report: Bool) {
@@ -754,12 +791,35 @@ final class RoomyButton: UIButton {
 }
 
 /// The composer's text view: a placeholder, Return on a hardware keyboard, ↑ to edit the last
-/// message, and pictures pasted from the clipboard become attachments.
-final class InputTextView: UITextView {
+/// message, and pictures pasted from the clipboard become attachments. It writes Markdown and
+/// shows it formatted, as the message will look: bold as bold, a link as its label, the `**`
+/// and `_` that carry it hidden (the engine reads the marks as it reads a sent message).
+final class InputTextView: UITextView, NSTextStorageDelegate, NSLayoutManagerDelegate {
     var returnPressed: (() -> Void)?
     var pastedFiles: (([NewFile]) -> Void)?
     var arrowUp: (() -> Bool)?
+    /// The names picked after `@`, drawn as the mentions they become when sent.
+    var mentionNames: () -> [String] = { [] }
     private let hint = UILabel()
+    private var marks: [Mark] = []
+    /// The link whose address shows, because the caret is in it.
+    private var revealed: NSRange?
+    private var lastSelection = NSRange(location: 0, length: 0)
+    private var movingCaret = false
+
+    /// On TextKit 1, whose layout can leave the hidden marks out; TextKit 2 cannot.
+    static func make() -> InputTextView {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let view = InputTextView(frame: .zero, textContainer: container)
+        storage.delegate = view
+        layout.delegate = view
+        return view
+    }
 
     var placeholder: String {
         get { hint.text ?? "" }
@@ -821,6 +881,158 @@ final class InputTextView: UITextView {
             return Host.adopt(data: data, name: (images.count == 1 ? L("Image") : L("Image %@", String(index + 1))) + ".jpg", demo: demo)
         }
         pastedFiles?(files)
+    }
+
+    // MARK: Formatting shown instead of Markdown
+
+    private static let hiddenKey = NSAttributedString.Key("OpenTeamsHidden")
+
+    func textStorage(_ storage: NSTextStorage, didProcessEditing edited: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
+        // A letter still being composed keeps the underline the system draws under it; the next
+        // edit, which ends it, draws the marks again.
+        guard edited.contains(.editedCharacters), markedTextRange == nil else { return }
+        marks = composerMarks(text: storage.string)
+        revealed = link(at: selectedRange)
+        style(storage)
+    }
+
+    /// The marks of the link that holds `selection`, from its `[` to its `)`.
+    private func link(at selection: NSRange) -> NSRange? {
+        for (i, mark) in marks.enumerated() where mark.kind == .address && i > 0 && marks[i - 1].kind == .link {
+            let start = Int(marks[i - 1].start) - 1
+            let end = Int(mark.end)
+            if selection.location >= start && NSMaxRange(selection) <= end { return NSRange(location: start, length: end - start) }
+        }
+        return nil
+    }
+
+    private func style(_ storage: NSTextStorage) {
+        // Not `font`: a text view answers that with its first letter's font, which may be bold.
+        let base = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        let size = base.pointSize
+        let mono = UIFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular)
+        let italic = base.fontDescriptor.withSymbolicTraits(.traitItalic).map { UIFont(descriptor: $0, size: size) } ?? base
+        let all = NSRange(location: 0, length: storage.length)
+        storage.setAttributes([.font: base, .foregroundColor: UIColor.label], range: all)
+        for mark in marks {
+            let range = NSRange(location: Int(mark.start), length: Int(mark.end) - Int(mark.start))
+            guard NSMaxRange(range) <= storage.length else { continue }
+            let attributes: [NSAttributedString.Key: Any]
+            switch mark.kind {
+            case .bold: attributes = [.font: UIFont.systemFont(ofSize: size, weight: .bold)]
+            case .italic: attributes = [.font: italic]
+            case .strike: attributes = [.strikethroughStyle: NSUnderlineStyle.single.rawValue]
+            // The text's own colour on a tint, as in the sent message: red and pink mean new, error and delete.
+            case .code, .codeBlock: attributes = [.font: mono, .backgroundColor: UIColor.tertiarySystemFill]
+            case .link: attributes = [.foregroundColor: UIColor.tintColor, .underlineStyle: NSUnderlineStyle.single.rawValue]
+            case .mention: attributes = [.foregroundColor: UIColor.tintColor, .font: UIFont.systemFont(ofSize: size, weight: .semibold)]
+            case .sign: attributes = [.foregroundColor: UIColor.tertiaryLabel]
+            case .hidden: attributes = [Self.hiddenKey: true]
+            case .address:
+                attributes = revealed.map { NSIntersectionRange($0, range).length > 0 } == true
+                    ? [.foregroundColor: UIColor.secondaryLabel] : [Self.hiddenKey: true]
+            }
+            storage.addAttributes(attributes, range: range)
+        }
+        let text = storage.string as NSString
+        for name in mentionNames() {
+            var from = 0
+            while from < text.length {
+                let found = text.range(of: "@" + name, range: NSRange(location: from, length: text.length - from))
+                guard found.location != NSNotFound else { break }
+                storage.addAttributes([.foregroundColor: UIColor.tintColor, .font: UIFont.systemFont(ofSize: size, weight: .semibold)], range: found)
+                from = NSMaxRange(found)
+            }
+        }
+    }
+
+    /// The caret never stops inside hidden `**`, and a link's address shows while the caret is
+    /// in the link, where it is typed or changed.
+    func selectionMoved() {
+        guard !movingCaret else { return }
+        let old = lastSelection
+        var now = selectedRange
+        if now.length == 0, hidden(now.location - 1), hidden(now.location) {
+            var at = now.location
+            if at < old.location {
+                while hidden(at - 1) { at -= 1 }
+            } else {
+                while hidden(at) { at += 1 }
+            }
+            now = NSRange(location: at, length: 0)
+            movingCaret = true
+            selectedRange = now
+            movingCaret = false
+        }
+        lastSelection = now
+        let link = link(at: now)
+        guard link != revealed else { return }
+        revealed = link
+        textStorage.beginEditing()
+        style(textStorage)
+        textStorage.endEditing()
+        layoutManager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: textStorage.length), changeInLength: 0, actualCharacterRange: nil)
+    }
+
+    func layoutManager(
+        _ layout: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
+        font: UIFont, forGlyphRange range: NSRange
+    ) -> Int {
+        guard let storage = layout.textStorage else { return 0 }
+        var changed = [NSLayoutManager.GlyphProperty]()
+        var any = false
+        for i in 0..<range.length {
+            var property = properties[i]
+            if characterIndexes[i] < storage.length, storage.attribute(Self.hiddenKey, at: characterIndexes[i], effectiveRange: nil) != nil {
+                property.insert(.null)
+                any = true
+            }
+            changed.append(property)
+        }
+        guard any else { return 0 }
+        layout.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
+    }
+
+    private func hidden(_ at: Int) -> Bool {
+        at >= 0 && at < textStorage.length && textStorage.attribute(Self.hiddenKey, at: at, effectiveRange: nil) != nil
+    }
+
+    /// A character that only carries formatting: hidden, or a link's address shown for editing.
+    private func syntax(_ at: Int) -> Bool {
+        hidden(at) || marks.contains { $0.kind == .address && Int($0.start) <= at && at < Int($0.end) }
+    }
+
+    /// What Delete takes away instead of `range`: never only hidden characters (the letter next
+    /// to them goes), and a run whose whole text goes takes its `**` with it.
+    func deletion(for range: NSRange) -> NSRange {
+        let text = textStorage.string as NSString
+        var range = range
+        if range.length > 0, (range.location..<NSMaxRange(range)).allSatisfy(hidden) {
+            let back = selectedRange.location >= NSMaxRange(range)
+            var at = back ? range.location : NSMaxRange(range)
+            if back {
+                while hidden(at - 1) { at -= 1 }
+                guard at > 0 else { return NSRange(location: range.location, length: 0) }
+                range = text.rangeOfComposedCharacterSequence(at: at - 1)
+            } else {
+                while hidden(at) { at += 1 }
+                guard at < text.length else { return NSRange(location: range.location, length: 0) }
+                range = text.rangeOfComposedCharacterSequence(at: at)
+            }
+        }
+        let content: Set<MarkKind> = [.bold, .italic, .strike, .code, .link, .mention]
+        for mark in marks where content.contains(mark.kind) {
+            let inner = NSRange(location: Int(mark.start), length: Int(mark.end) - Int(mark.start))
+            guard inner.location >= range.location, NSMaxRange(inner) <= NSMaxRange(range) else { continue }
+            var start = range.location
+            var end = NSMaxRange(range)
+            if start == inner.location { while syntax(start - 1) { start -= 1 } }
+            if end == NSMaxRange(inner) { while syntax(end) { end += 1 } }
+            range = NSRange(location: start, length: end - start)
+        }
+        return range
     }
 }
 

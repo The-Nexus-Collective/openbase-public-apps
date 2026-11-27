@@ -19,7 +19,12 @@ export type ChannelRow = {
   notify: Notify
   /** Who is in the conversation's huddle now; empty when nobody is. */
   huddle: string[]
+  /** A direct message's newest message, for its row in a list; null for channels and before any. */
+  last: LastMessage | null
 }
+
+/** The start of a conversation's newest message: its Markdown text, cut short, and its author. */
+export type LastMessage = { author: string; text: string; files: boolean }
 
 export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number }
 

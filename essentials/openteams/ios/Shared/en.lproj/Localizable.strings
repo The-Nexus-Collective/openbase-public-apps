@@ -77,7 +77,6 @@
 "Search channels" = "Search channels";
 "Search conversations" = "Search conversations";
 "Search emoji" = "Search emoji";
-"Search messages" = "Search messages";
 "Search names" = "Search names";
 "Send" = "Send";
 "Send again" = "Send again";
@@ -144,7 +143,6 @@
 "Dark" = "Dark";
 "Notification settings" = "Notification settings";
 "Date and time" = "Date and time";
-"Finds words in the channels and direct messages you can read." = "Finds words in the channels and direct messages you can read.";
 "Start a huddle" = "Start a huddle";
 "Join the huddle with %@" = "Join the huddle with %@";
 "Huddle going on" = "Huddle going on";
@@ -269,3 +267,13 @@
 "Switch camera" = "Switch camera";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "The camera cannot be turned on – allow it in Settings under OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams.";
+"Start a meeting?" = "Start a meeting?";
+"Everyone in this conversation gets a link to join." = "Everyone in this conversation gets a link to join.";
+"Format" = "Format";
+"Bold" = "Bold";
+"Italic" = "Italic";
+"Strikethrough" = "Strikethrough";
+"Code" = "Code";
+"Conversations" = "Conversations";
+"Messages" = "Messages";
+"Finds conversations, people and the words in the messages you can read." = "Finds conversations, people and the words in the messages you can read.";

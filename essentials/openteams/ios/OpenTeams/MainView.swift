@@ -130,7 +130,7 @@ struct PhoneLayout: View {
                 NavigationStack { YouView() }
             }
             Tab(value: PhoneTab.search, role: .search) {
-                SearchSheet(inTab: true)
+                SearchSheet(inTab: true, active: tab == .search)
             }
         }
         .onChange(of: model.shown) { _, shown in
@@ -785,7 +785,7 @@ private struct DirectRow: View {
                     }
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(unread && !row.preview.isEmpty ? .primary : .secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
@@ -808,7 +808,9 @@ private struct DirectRow: View {
 
     private var unread: Bool { row.unread > 0 && !row.muted }
 
+    /// What was said last, as in Slack; before anything was, who they are reachable as.
     private var subtitle: String {
+        if !row.preview.isEmpty { return row.preview }
         if row.kind == .group { return L("Group") }
         guard let person = row.person else { return "" }
         return person.online ? L("Active") : L("Away")

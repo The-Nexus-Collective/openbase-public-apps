@@ -484,6 +484,14 @@ impl World {
             r["unread"] = json!(c.unread);
             r["mentions"] = json!(c.mentions);
             r["lastMessageAt"] = self.messages.iter().rev().find(|m| m["channel"] == r["id"]).map_or(Value::Null, |m| m["createdAt"].clone());
+            if r["kind"] == "direct" {
+                r["last"] = self
+                    .messages
+                    .iter()
+                    .rev()
+                    .find(|m| m["channel"] == r["id"] && m["parent"].is_null() && m["kind"] == "message" && m["deleted"] != true)
+                    .map_or(Value::Null, |m| json!({ "author": m["author"], "text": m["text"], "files": m["hasFiles"] == true }));
+            }
             let list = if r["starred"] == true {
                 "starred"
             } else if r["kind"] == "direct" {

@@ -144,7 +144,17 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   scroll). Pictures are decoded off the main thread at the size they are drawn and prefetched.
 - **Composer**: grows to six lines, `@` suggests people, photos and files (HEIC becomes JPEG),
   pasted pictures, a draft per conversation, editing the last message; a hardware keyboard's
-  Return sends. A long press offers reactions, the thread, copy, pin, edit and delete.
+  Return sends. As on the Mac it shows formatting as the message will look, its Markdown marks
+  hidden (`composer_marks`; the text view runs on TextKit 1, whose layout can leave them out), and
+  the selection's menu has *Format* (bold, italic, struck, code, link through `format_text`). A
+  long press offers reactions, the thread, copy, pin, edit and delete.
+- **DMs** show what was said last in each conversation ("Du: …" for the person's own, the
+  author's first name in a group; `RowView::preview`). The app's `sidebar` reads the newest
+  top-level message of each direct conversation when it is asked (`ChannelRow.last`), so an
+  edit or a delete never leaves an old text in the list.
+- **Search** first lists the conversations and people whose name matches (going there, or
+  writing to them), then the messages. A huddle going on shows as a green *Join* in the header;
+  the camera asks before it starts a meeting, which reaches everyone in the conversation.
 - **Sign-in** in the system's sign-in sheet (`ASWebAuthenticationSession`, coming back to
   `openbase://openteams/signed-in`); the account stays in the keychain, shared with the share
   extension through a keychain group and readable after the first unlock.

@@ -1,14 +1,37 @@
 import SwiftUI
 
-/// Search, as a sheet on an iPad and as the search tab on an iPhone.
+/// Search, as a sheet on an iPad and as the search tab on an iPhone: the conversations and
+/// people whose name matches first, to go there, then the messages that contain the words.
 struct SearchSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let inTab: Bool
+    /// The tab is in front (always, as a sheet): the tab view builds it before anyone opens it.
+    var active = true
     @State private var query = ""
     @State private var here = false
-    @State private var focusedOnce = false
     @FocusState private var focused: Bool
+
+    private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// The person's conversations whose name matches, then public channels they are not in.
+    private var conversations: [RowView] {
+        guard !trimmed.isEmpty else { return [] }
+        var seen = Set<String>()
+        let mine = (model.rows + model.sidebar.direct).filter { seen.insert($0.id).inserted && $0.title.localizedStandardContains(trimmed) }
+        let others = model.browse.filter { !$0.joined && !seen.contains($0.id) && $0.name.localizedStandardContains(trimmed) }.map {
+            RowView(id: $0.id, title: $0.name, kind: .channel, unread: 0, mentions: 0, muted: false, starred: false, selected: false, person: nil, huddle: false, when: "", preview: "")
+        }
+        return Array((mine + others).prefix(5))
+    }
+
+    /// People who have no direct conversation among `conversations` yet.
+    private var people: [PersonView] {
+        guard !trimmed.isEmpty else { return [] }
+        let shown = Set(conversations.compactMap { $0.person?.id })
+        let me = model.account.person?.id
+        return Array(model.found.filter { $0.id != me && !shown.contains($0.id) }.prefix(5))
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,56 +45,122 @@ struct SearchSheet: View {
                     Text(error).foregroundStyle(.secondary)
                 }
                 if query.isEmpty && model.search.hits.isEmpty && model.search.error == nil {
-                    ContentUnavailableView(L("Search messages"), systemImage: "magnifyingglass", description: Text(L("Finds words in the channels and direct messages you can read.")))
+                    ContentUnavailableView(L("Search"), systemImage: "magnifyingglass", description: Text(L("Finds conversations, people and the words in the messages you can read.")))
                         .listRowSeparator(.hidden)
                 }
-                if !query.isEmpty && !model.search.busy && model.search.hits.isEmpty && model.search.error == nil {
+                if !query.isEmpty && !model.search.busy && model.search.hits.isEmpty && model.search.error == nil && conversations.isEmpty && people.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
-                ForEach(model.search.hits, id: \.id) { hit in
-                    Button {
-                        model.engine.reveal(message: hit.id)
-                        if inTab { model.show(channel: hit.channel) } else { dismiss() }
-                    } label: {
-                        HitRow(hit: hit)
+                if !conversations.isEmpty {
+                    Section(L("Conversations")) {
+                        ForEach(conversations, id: \.id) { row in
+                            Button { go(to: row.id) } label: {
+                                HStack(spacing: 12) {
+                                    RowIcon(row: row, size: 28).frame(width: 30)
+                                    Text(row.title).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
+                }
+                if !people.isEmpty {
+                    Section(L("People")) {
+                        ForEach(people, id: \.id) { person in
+                            Button {
+                                model.message(person.id)
+                                if !inTab { dismiss() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Avatar(person: person, size: 28)
+                                        .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: 10) }
+                                        .frame(width: 30)
+                                    Text(person.name).lineLimit(1)
+                                    StatusEmoji(person: person)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                if !model.search.hits.isEmpty {
+                    Section {
+                        ForEach(model.search.hits, id: \.id) { hit in
+                            Button {
+                                model.engine.reveal(message: hit.id)
+                                if inTab { model.show(channel: hit.channel) } else { dismiss() }
+                            } label: {
+                                HitRow(hit: hit)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } header: {
+                        if !conversations.isEmpty || !people.isEmpty { Text(L("Messages")) }
+                    }
                 }
             }
             .listStyle(.plain)
             .overlay(alignment: .top) {
                 if model.search.busy { ProgressView().padding(.top, 8) }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search messages"))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search"))
             .searchFocused($focused)
-            // Ready to type the first time it opens; coming back later keeps what was there.
-            .onAppear {
-                guard !focusedOnce else { return }
-                focusedOnce = true
-                focused = true
-            }
+            // Ready to type whenever it comes to the front empty; coming back to a search keeps
+            // what was there, without the keyboard over it.
+            .onAppear { if active { focusIfEmpty() } }
+            .onChange(of: active) { _, now in if now { focusIfEmpty() } }
             .navigationTitle(L("Search"))
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
+                // The count of the messages found, at the sheet's foot; in the tab the search
+                // field sits where it would be.
                 if !inTab {
                     ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } }
-                }
-                ToolbarItem(placement: .status) {
-                    if !query.isEmpty && !model.search.busy {
-                        Text(L(count: Int(model.search.total), "%@ results")).font(.caption).foregroundStyle(.secondary)
+                    ToolbarItem(placement: .status) {
+                        if !query.isEmpty && !model.search.busy {
+                            Text(L(count: Int(model.search.total), "%@ results")).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
             .task(id: query) {
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled else { return }
-                model.engine.search(query: query, here: here)
+                find()
             }
             .onChange(of: here) { _, new in model.engine.search(query: query, here: new) }
             .onReceive(NotificationCenter.default.publisher(for: .tourSearch)) { note in
                 query = note.object as? String ?? ""
             }
         }
+    }
+
+    /// The people and channel lists are shared with the sheets that pick them, so a search that
+    /// comes back to the front asks again.
+    private func find() {
+        model.engine.search(query: query, here: here)
+        guard !trimmed.isEmpty else { return }
+        model.engine.findPeople(query: trimmed)
+        model.engine.browse(query: trimmed)
+    }
+
+    private func focusIfEmpty() {
+        if !query.isEmpty { find() }
+        guard query.isEmpty else { return }
+        // The field takes focus only once the tab or sheet is on screen.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            focused = true
+        }
+    }
+
+    private func go(to channel: String) {
+        model.engine.open(channel: channel)
+        if inTab { model.show(channel: channel) } else { dismiss() }
     }
 }
 

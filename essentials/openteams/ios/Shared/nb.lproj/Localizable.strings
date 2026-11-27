@@ -77,7 +77,6 @@
 "Search channels" = "Søk etter kanaler";
 "Search conversations" = "Søk etter samtaler";
 "Search emoji" = "Søk etter emoji";
-"Search messages" = "Søk i meldinger";
 "Search names" = "Søk etter navn";
 "Send" = "Send";
 "Send again" = "Send på nytt";
@@ -144,7 +143,6 @@
 "Dark" = "Mørk";
 "Notification settings" = "Varslingsinnstillinger";
 "Date and time" = "Dato og klokkeslett";
-"Finds words in the channels and direct messages you can read." = "Finner ord i kanalene og direktemeldingene du kan lese.";
 "Start a huddle" = "Start en huddle";
 "Join the huddle with %@" = "Bli med i huddle med %@";
 "Huddle going on" = "Huddle pågår";
@@ -269,3 +267,13 @@
 "Switch camera" = "Bytt kamera";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "Kameraet kan ikke slås på – tillat det i Innstillinger under OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under OpenTeams.";
+"Start a meeting?" = "Starte et møte?";
+"Everyone in this conversation gets a link to join." = "Alle i denne samtalen får en lenke for å bli med.";
+"Format" = "Format";
+"Bold" = "Fet";
+"Italic" = "Kursiv";
+"Strikethrough" = "Gjennomstreking";
+"Code" = "Kode";
+"Conversations" = "Samtaler";
+"Messages" = "Meldinger";
+"Finds conversations, people and the words in the messages you can read." = "Finner samtaler, personer og ordene i meldingene du kan lese.";

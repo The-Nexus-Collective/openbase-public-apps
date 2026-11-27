@@ -77,7 +77,6 @@
 "Search channels" = "Kanal suchen";
 "Search conversations" = "Gespräch suchen";
 "Search emoji" = "Emoji suchen";
-"Search messages" = "Nachrichten suchen";
 "Search names" = "Name suchen";
 "Send" = "Senden";
 "Send again" = "Erneut senden";
@@ -144,7 +143,6 @@
 "Dark" = "Dunkel";
 "Notification settings" = "Mitteilungseinstellungen";
 "Date and time" = "Datum und Uhrzeit";
-"Finds words in the channels and direct messages you can read." = "Findet Wörter in den Kanälen und Direktnachrichten, die du lesen kannst.";
 "Start a huddle" = "Huddle starten";
 "Join the huddle with %@" = "Dem Huddle mit %@ beitreten";
 "Huddle going on" = "Huddle läuft";
@@ -269,3 +267,13 @@
 "Switch camera" = "Kamera wechseln";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "Die Kamera lässt sich nicht einschalten – erlaube sie in den Einstellungen unter OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Ohne Zugriff aufs Mikrofon hören dich die anderen nicht – erlaube ihn in den Einstellungen unter OpenTeams.";
+"Start a meeting?" = "Besprechung starten?";
+"Everyone in this conversation gets a link to join." = "Alle in dieser Unterhaltung bekommen einen Link zum Beitreten.";
+"Format" = "Format";
+"Bold" = "Fett";
+"Italic" = "Kursiv";
+"Strikethrough" = "Durchgestrichen";
+"Code" = "Code";
+"Conversations" = "Unterhaltungen";
+"Messages" = "Nachrichten";
+"Finds conversations, people and the words in the messages you can read." = "Findet Unterhaltungen, Personen und die Wörter in den Nachrichten, die du lesen kannst.";

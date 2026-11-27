@@ -66,7 +66,20 @@ describe('teams', () => {
     await admin().action('post', { channel: a.id, text: 'Kurze Frage' })
     expect((await failure(employee().action('channel', { id: a.id }))).status).toBe(404)
     const row = rowOf(await colleague().action<Sidebar>('sidebar', {}), a.id)
-    expect(row).toMatchObject({ kind: 'direct', people: [ADMIN] })
+    expect(row).toMatchObject({ kind: 'direct', people: [ADMIN], last: { author: ADMIN, text: 'Kurze Frage', files: false } })
+  })
+
+  it('[S3b] a direct message’s row shows what was said last there, not in a thread, never a deleted text', async () => {
+    const d = await admin().action<{ id: string }>('openDirect', { people: [EMPLOYEE] })
+    const first = await admin().action<Posted>('post', { channel: d.id, text: 'Hast du **kurz** Zeit?' })
+    const answer = await employee().action<Posted>('post', { channel: d.id, text: 'Ja, gleich' })
+    await admin().action('post', { channel: d.id, parent: first.id, text: 'Im Thread' })
+    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), d.id)?.last).toEqual({ author: EMPLOYEE, text: 'Ja, gleich', files: false })
+    await employee().action('deleteMessage', { id: answer.id })
+    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), d.id)?.last).toEqual({ author: ADMIN, text: 'Hast du **kurz** Zeit?', files: false })
+    const c = await newChannel()
+    await admin().action('post', { channel: c.id, text: 'Im Kanal' })
+    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), c.id)?.last).toBeNull()
   })
 
   it('[S4] new messages count as unread until the person has seen them', async () => {

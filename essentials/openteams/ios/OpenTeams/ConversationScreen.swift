@@ -6,6 +6,8 @@ struct ConversationScreen: View {
     @Environment(AppModel.self) private var model
     let thread: Bool
     @State private var members = false
+    /// A meeting reaches everyone in the conversation at once, so the person confirms it first.
+    @State private var meeting = false
 
     var body: some View {
         @Bindable var model = model
@@ -25,19 +27,22 @@ struct ConversationScreen: View {
             ToolbarItem(placement: .principal) {
                 if let conv { TitleView(conv: conv, parent: thread ? model.conversation : nil, me: model.account.person?.id) { members = true } }
             }
+            if !thread, let conv, conv.canHuddle, !conv.huddle.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    JoinHuddle(people: conv.huddle) {
+                        model.engine.openHuddle(channel: conv.channel, microphoneDevice: nil, speakerDevice: nil)
+                    }
+                }
+            }
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if conv.canHuddle {
+                    if conv.canHuddle && conv.huddle.isEmpty {
                         Button { model.engine.openHuddle(channel: conv.channel, microphoneDevice: nil, speakerDevice: nil) } label: {
-                            if conv.huddle.isEmpty {
-                                Image(systemName: "headphones")
-                            } else {
-                                Label(L("Join"), systemImage: "headphones").labelStyle(.titleAndIcon).foregroundStyle(.green)
-                            }
+                            Image(systemName: "headphones")
                         }
-                        .accessibilityLabel(conv.huddle.isEmpty ? L("Start a huddle") : L("Join the huddle with %@", conv.huddle.map(\.name).formatted(.list(type: .and))))
+                        .accessibilityLabel(L("Start a huddle"))
                     }
-                    Button { model.engine.startMeeting() } label: { Image(systemName: "video") }
+                    Button { meeting = true } label: { Image(systemName: "video") }
                         .accessibilityLabel(L("Start meeting"))
                     Menu {
                         if model.assistant.available {
@@ -73,12 +78,45 @@ struct ConversationScreen: View {
         .sheet(isPresented: thread ? .constant(false) : $model.assistantBeside) {
             AssistantSheet().environment(model)
         }
+        .confirmationDialog(
+            L("Start a meeting?"),
+            isPresented: $meeting,
+            titleVisibility: .visible
+        ) {
+            Button(L("Start meeting")) { model.engine.startMeeting() }
+        } message: {
+            Text(L("Everyone in this conversation gets a link to join."))
+        }
         .sheet(isPresented: $members) {
             if let conv { MembersSheet(conv: conv).environment(model) }
         }
         .sheet(item: Binding(get: { thread ? nil : conv?.form }, set: { if $0 == nil, let open = conv?.form { model.engine.closeForm(form: open.id) } })) { form in
             SlackFormSheet(form: form).environment(model)
         }
+    }
+}
+
+/// A huddle going on: a green "Join" in the title bar. Not a Button: the bar redraws a button as
+/// its bare symbol, without the word and the colour, so it would look like starting one.
+private struct JoinHuddle: View {
+    let people: [PersonView]
+    let join: () -> Void
+
+    var body: some View {
+        Label(L("Join"), systemImage: "headphones")
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            // A deep green: white words on the system's bright green fall under 4.5:1.
+            .background(Color(red: 0.04, green: 0.47, blue: 0.22), in: Capsule())
+            .contentShape(Capsule())
+            .onTapGesture(perform: join)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(L("Join the huddle with %@", people.map(\.name).formatted(.list(type: .and))))
+            .accessibilityAction(.default, join)
     }
 }
 

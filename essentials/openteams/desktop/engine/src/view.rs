@@ -130,6 +130,9 @@ pub struct RowView {
     pub huddle: bool,
     /// When its newest message came, short (`14:05`, `Yesterday, 09:12`); empty before any.
     pub when: String,
+    /// A direct message's newest message as one line, its author first unless it is the one
+    /// other person ("You: Bis morgen", in a group "Ben: Passt"); empty for channels.
+    pub preview: String,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -750,6 +753,26 @@ pub fn kind_of(row: Option<&ChannelRow>) -> RowKind {
     }
 }
 
+/// The newest message of a direct conversation as one line: "You: …" for the person's own, the
+/// author's first name in a group, nothing before the text of the one other person.
+fn preview(ctx: &Ctx, row: &ChannelRow, last: &model::LastMessage) -> String {
+    let t = lang::t();
+    let text = model::plain(&last.text);
+    let text = text.trim();
+    let text = if text.is_empty() && last.files { t.file } else { text };
+    if text.is_empty() {
+        return String::new();
+    }
+    let author = if last.author == ctx.me {
+        t.you.to_string()
+    } else if row.people.iter().filter(|p| *p != ctx.me).count() > 1 {
+        ctx.name_of(&last.author).split_whitespace().next().unwrap_or_default().to_string()
+    } else {
+        return text.to_string();
+    };
+    format!("{author}: {text}")
+}
+
 pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarView {
     let Some(s) = ctx.sidebar else {
         return SidebarView { workspace: workspace.to_string(), ..Default::default() };
@@ -766,6 +789,7 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         person: (r.is_direct() && r.people.len() == 1).then(|| ctx.person(&r.people[0])),
         huddle: !r.huddle.is_empty(),
         when: r.last_message_at.as_deref().map(time::short_time).unwrap_or_default(),
+        preview: r.last.as_ref().map(|l| preview(ctx, r, l)).unwrap_or_default(),
     };
     let t = lang::t();
     let sections = [("starred", t.starred, &s.starred), ("channels", t.channels, &s.channels), ("direct", t.direct, &s.direct)]
@@ -1053,6 +1077,20 @@ mod tests {
         assert_eq!(ctx.names(&["b".into(), "a".into()]), "Ben Okafor und Du");
         assert_eq!(ctx.names(&["a".into(), "b".into(), "x".into(), "y".into()]), "Du, Ben Okafor und 2 weitere");
         assert_eq!(typing(&ctx, &["a".into(), "b".into()]).as_deref(), Some("Ben Okafor schreibt …"));
+    }
+
+    #[test]
+    fn a_direct_message_row_shows_its_newest_message_in_one_line() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let last = |author: &str, text: &str, files: bool| model::LastMessage { author: author.into(), text: text.into(), files };
+        let pair = ChannelRow { kind: "direct".into(), people: vec!["a".into(), "b".into()], ..Default::default() };
+        let group = ChannelRow { people: vec!["a".into(), "b".into(), "c".into()], ..pair.clone() };
+        assert_eq!(preview(&ctx, &pair, &last("b", "**Passt**, danke @[Anna Becker](person:a)", false)), "Passt, danke @Anna Becker");
+        assert_eq!(preview(&ctx, &pair, &last("a", "Bis\nmorgen", false)), "Du: Bis morgen");
+        assert_eq!(preview(&ctx, &group, &last("b", "[Plan](https://x.example)", false)), "Ben: Plan");
+        assert_eq!(preview(&ctx, &pair, &last("b", "", true)), "Datei");
+        assert_eq!(preview(&ctx, &pair, &last("b", "  ", false)), "");
     }
 
     #[test]

@@ -26,6 +26,17 @@ pub struct ChannelRow {
     pub notify: String,
     /// Who of the workspace is in the conversation's huddle now.
     pub huddle: Vec<String>,
+    /// A direct message's newest message, for its row in a list.
+    pub last: Option<LastMessage>,
+}
+
+/// The start of a conversation's newest message: its Markdown text, cut short, and its author.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LastMessage {
+    pub author: String,
+    pub text: String,
+    pub files: bool,
 }
 
 impl ChannelRow {

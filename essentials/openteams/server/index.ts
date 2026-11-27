@@ -11,6 +11,7 @@ import {
   type BrowseRow,
   type ChannelDetail,
   type ChannelRow,
+  type LastMessage,
   channelName,
   defaultNotify,
   type Extras,
@@ -250,7 +251,19 @@ async function countsOf(ctx: Ctx, where: Record<string, string>): Promise<Map<st
   return new Map(rows.map((r) => [String(r.group.channel), { unread: Math.max(0, r.sums.count ?? 0), mentions: Math.max(0, r.sums.mentions ?? 0) }]))
 }
 
-function row(c: Channel, s: State | null, me: string, people: string[], counts: Counts | undefined): ChannelRow {
+/** How much of the newest message a row carries: a line in a list, never the whole message. */
+const PREVIEW = 300
+
+/** A direct conversation's newest message as its row shows it: a message, not a line about the
+ *  conversation, not deleted, not in a thread. Read when the list is, so an edit or a delete
+ *  never leaves an old text behind. */
+async function lastOf(ctx: Ctx, channel: string): Promise<LastMessage | null> {
+  const recent = (await ctx.db.collection('messages').list({ where: { channel, parent: null }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 5 })) as unknown as MessageRecord[]
+  const m = recent.find((r) => r.kind === 'message' && !r.deleted)
+  return m ? { author: m.author, text: (m.text ?? '').slice(0, PREVIEW), files: Boolean(m.hasFiles) } : null
+}
+
+function row(c: Channel, s: State | null, me: string, people: string[], counts: Counts | undefined, last: LastMessage | null = null): ChannelRow {
   return {
     id: c.id,
     kind: c.kind,
@@ -266,6 +279,7 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     starred: Boolean(s?.starred),
     notify: s?.notify ?? defaultNotify(c.kind),
     huddle: c.huddle ?? [],
+    last,
   }
 }
 
@@ -283,11 +297,13 @@ const sidebar = defineAction(
     ])
     const states = new Map(stateRows.map((s) => [s.channel, s]))
     const channels = await inBatches(mine, (m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>)
+    const direct = channels.filter((c): c is Channel => c?.kind === 'direct' && !c.archived && Boolean(c.lastMessageAt))
+    const lasts = new Map(await inBatches(direct, async (c) => [c.id, await lastOf(ctx, c.id)] as const))
     const rows: ChannelRow[] = []
     for (const c of channels) {
       if (!c) continue
       const people = c.kind === 'direct' && !(c.dmKey ?? '').startsWith('app:') ? (c.dmKey ?? '').split(',').filter(Boolean) : []
-      rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id)))
+      rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id), lasts.get(c.id) ?? null))
     }
     const byName = (a: ChannelRow, b: ChannelRow) => a.name.localeCompare(b.name)
     const byRecent = (a: ChannelRow, b: ChannelRow) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
