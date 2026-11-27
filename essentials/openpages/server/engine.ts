@@ -222,9 +222,8 @@ async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<P
   const said = envelope ? { envelope } : fields.body !== undefined ? { body: fields.body } : null
   const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
   const record = await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version })
-  await syncRow(ctx, record)
   const updated = pageState(record)
-  if (said || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
+  await Promise.all([syncRow(ctx, record), said || patch.status !== undefined ? syncLinks(ctx, updated.id, updated.body, updated.status === 'active') : null])
   return updated
 }
 
@@ -244,8 +243,7 @@ export async function ensureContent(ctx: Ctx, page: PageState): Promise<PageStat
 export async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
   await requireSpaceAdmin(ctx, page)
   const updated = await writePage(ctx, page, patch)
-  await snapshot(ctx, page, page.version, revision)
-  if (revision.kind === 'manual_edit' && revision.actorKind === 'user') await noteChanges(ctx, page, updated, revision.actor)
+  await Promise.all([snapshot(ctx, page, page.version, revision), revision.kind === 'manual_edit' && revision.actorKind === 'user' ? noteChanges(ctx, page, updated, revision.actor) : null])
   return { page: updated, revision: page.version }
 }
 
@@ -322,14 +320,17 @@ export async function continueLater(ctx: Ctx, key: string, data: Record<string, 
   await ctx.timers.set({ trigger: 'continueWork', key, at: new Date(), data })
 }
 
+const BELOW_AT_ONCE = 20
+
 async function below(ctx: Ctx, rootId: string, max: number, status: 'active' | 'archived' = 'active'): Promise<{ pages: PageState[]; levels: number }> {
   const pages: PageState[] = []
   let levels = 0
   let level = [rootId]
   while (level.length) {
     const next: string[] = []
-    for (const id of level) {
-      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status, kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
+    for (let i = 0; i < level.length; i += BELOW_AT_ONCE) {
+      const lists = await Promise.all(level.slice(i, i + BELOW_AT_ONCE).map((id) => ctx.db.collection('pages').list({ where: { parent: id, status, kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })))
+      for (const r of lists.flat()) {
         pages.push(pageState(r))
         next.push(r.id)
       }
@@ -402,12 +403,12 @@ export async function cascade(ctx: Ctx, work: Cascade, step: Step = stepBudget(c
 export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
   if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
   if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
-  await requireChange(ctx, page)
-  await below(ctx, page.id, TRASH_MAX)
+  const [change, inside] = await Promise.allSettled([requireChange(ctx, page), below(ctx, page.id, TRASH_MAX)])
+  if (change.status === 'rejected') throw change.reason
+  if (inside.status === 'rejected') throw inside.reason
   const trashedAt = new Date().toISOString()
   const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt, trashedBy: editorOf(ctx) }, revision)
-  await cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } })
-  const days = await trashDays(ctx)
+  const [, days] = await Promise.all([cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } }), trashDays(ctx)])
   await ctx.timers.set({ trigger: 'dropPublished', key: `emptyTrash:${page.id}`, at: new Date(Date.parse(trashedAt) + days * DAY_MS), data: { trash: { page: page.id, trashedAt } } })
   return done
 }

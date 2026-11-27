@@ -224,20 +224,20 @@ export async function changeableDatabase(ctx: Ctx, id: string, rows = false): Pr
   const db = await databaseById(ctx, id)
   if (db.page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   const known = MAY_CHANGE.get(ctx) ?? new Set<string>()
-  if (!known.has(`rows:${db.page.id}`)) await requireChange(ctx, db.page)
+  const designing = !rows && !known.has(`design:${db.page.id}`)
+  const [change, design] = await Promise.allSettled([known.has(`rows:${db.page.id}`) ? null : requireChange(ctx, db.page), designing ? requireDesign(ctx, db.page) : null])
+  if (change.status === 'rejected') throw change.reason
   known.add(`rows:${db.page.id}`)
   MAY_CHANGE.set(ctx, known)
   requireUnlocked(db.page)
-  if (!rows && !known.has(`design:${db.page.id}`)) {
-    await requireDesign(ctx, db.page)
-    known.add(`design:${db.page.id}`)
-  }
+  if (design.status === 'rejected') throw design.reason
+  if (designing) known.add(`design:${db.page.id}`)
   return db
 }
 
-export async function withSchema<T>(ctx: Ctx, id: string, change: (db: { page: PageState; schema: DatabaseSchema }) => { schema: DatabaseSchema; result: T }): Promise<T> {
+export async function withSchema<T>(ctx: Ctx, id: string, change: (db: { page: PageState; schema: DatabaseSchema }) => { schema: DatabaseSchema; result: T }, read?: { page: PageState; schema: DatabaseSchema }): Promise<T> {
   for (let i = 0; i < SCHEMA_TRIES; i++) {
-    const db = await changeableDatabase(ctx, id)
+    const db = i === 0 && read ? read : await changeableDatabase(ctx, id)
     const { schema, result } = change(db)
     try {
       await ctx.db.collection('pages').update(db.page.id, { schema }, { expectedVersion: db.page.version })
@@ -318,8 +318,8 @@ type Owns = (schema: DatabaseSchema) => boolean
 async function clearField(ctx: Ctx, collection: RowCollection, database: string, field: string, owns: Owns, step: Step): Promise<Cleared> {
   const col = ctx.db.collection(collection)
   for (;;) {
-    const batch = await col.list({ where: { database, [field]: { empty: false } } as never, limit: ROWS_PAGE })
-    if (!owns(schemaOf(await ctx.db.collection('pages').get(database)))) return 'lost'
+    const [batch, db] = await Promise.all([col.list({ where: { database, [field]: { empty: false } } as never, limit: ROWS_PAGE }), ctx.db.collection('pages').get(database)])
+    if (!owns(schemaOf(db))) return 'lost'
     let changed = false
     for (const r of batch) {
       try {
@@ -510,7 +510,8 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
     if (target.page.status !== 'active') throw invalid('The database a relation links to is deleted', ['relation'])
   }
   for (let i = 0; i < SCHEMA_TRIES; i++) {
-    const { page, schema } = await changeableDatabase(ctx, input.database)
+    const read = await changeableDatabase(ctx, input.database)
+    const { page, schema } = read
     const pending = (schema.clearing ?? []).filter((s) => slotOf(type).test(s))
     if (pending.length && !(await finishClearing(ctx, page.id, pending, stepBudget(ctx)))) await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
     const mine = await withSchema(ctx, page.id, ({ schema: now }): { schema: DatabaseSchema; result: Reserved | 'released' | 'clearing' | 'full' } => {
@@ -521,7 +522,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
       if (!slot) return { schema: settled, result: settled === now ? ((settled.clearing ?? []).some((s) => slotOf(type).test(s)) ? 'clearing' : 'full') : 'released' }
       const mine: Reserved = { id: newId('r'), slot, touched: new Date().toISOString() }
       return { schema: { ...settled, reserved: [...(settled.reserved ?? []), mine] }, result: mine }
-    })
+    }, pending.length ? undefined : read)
     if (mine === 'released') continue
     if (mine === 'clearing') throw refused('no_free_slot', 'A deleted property of this type is still being emptied; try again in a moment')
     if (mine === 'full') throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(type)]} properties of this kind`)
@@ -548,6 +549,26 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
     if (made) return made
   }
   throw refused('busy', 'The database changed at the same time; try again')
+}
+
+export async function addPropertiesToNew(ctx: Ctx, database: string, input: { name: string; type: StoredType; options?: unknown }[]): Promise<DatabaseProperty[]> {
+  for (const p of input) requireFreeName(p.name)
+  return withSchema(ctx, database, ({ schema }) => {
+    let next = schema
+    const made: DatabaseProperty[] = []
+    for (const p of input) {
+      if (next.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
+      if (next.properties.some((q) => q.name.toLowerCase() === p.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
+      const slot = freeSlot(next, p.type)
+      if (!slot) throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(p.type)]} properties of this kind`)
+      const prop: DatabaseProperty = { id: newId('p'), name: p.name, type: p.type, slot }
+      if (p.type === 'select' || p.type === 'multi') prop.options = cleanOptions(p.options)
+      if (p.type === 'status') prop.options = cleanOptions(Array.isArray(p.options) && p.options.length ? p.options : STATUS_DEFAULTS, [], true)
+      made.push(prop)
+      next = { ...next, properties: [...next.properties, prop] }
+    }
+    return { schema: next, result: made }
+  })
 }
 
 export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null; button?: unknown; ai?: unknown; clearAi?: boolean } & ComputedInput): Promise<DatabaseProperty> {
@@ -935,8 +956,7 @@ async function rowTemplate(ctx: Ctx, database: PageState, id: string | null, giv
 }
 
 async function templateValues(ctx: Ctx, schema: DatabaseSchema, tpl: PageState): Promise<Record<string, unknown>> {
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: tpl.id }, limit: 1 })
-  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: tpl.id }, limit: 1 })
+  const [[cell], [rel]] = await Promise.all([ctx.db.collection('cells').list({ where: { page: tpl.id }, limit: 1 }), ctx.db.collection('relationCells').list({ where: { page: tpl.id }, limit: 1 })])
   const values = valuesOf(schema, cell ?? null, rel ?? null)
   const out: Record<string, unknown> = {}
   for (const p of schema.properties) {
@@ -953,13 +973,15 @@ async function templateValues(ctx: Ctx, schema: DatabaseSchema, tpl: PageState):
   return out
 }
 
-export async function addRow(ctx: Ctx, input: { database: string; title: string; values?: Record<string, unknown> | null; before?: string | null; template?: string | null; blank?: boolean; vars?: Variables }): Promise<{ id: string }> {
+export async function addRow(ctx: Ctx, input: { database: string; title: string; values?: Record<string, unknown> | null; before?: string | null; template?: string | null; blank?: boolean; vars?: Variables | Promise<Variables> }): Promise<{ id: string }> {
   const { page, schema, policies } = await databaseById(ctx, input.database)
   if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
-  if (!(await canWrite(ctx, page.id))) throw forbidden('You may not add rows to this database')
+  const [writable, last] = await Promise.allSettled([canWrite(ctx, page.id), input.before ? null : rowPosition(ctx, page.id, null)])
+  if (writable.status === 'rejected') throw writable.reason
+  if (!writable.value) throw forbidden('You may not add rows to this database')
   requireUnlocked(page)
   const tpl = input.blank ? null : await rowTemplate(ctx, page, input.template ?? schema.defaultTemplate ?? null, !!input.template)
-  const vars = input.vars
+  const vars = await input.vars
   const levels = await levelsOf(ctx, policies)
   const locked = new Set(schema.properties.filter((p) => !atLeast(levels(p), 'write')).map((p) => p.id))
   const fromTemplate = Object.fromEntries(Object.entries(tpl ? await templateValues(ctx, schema, tpl) : {}).filter(([id]) => !locked.has(id.replace(/:end$/, ''))))
@@ -967,7 +989,7 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   const values = { ...Object.fromEntries(Object.entries(defaultValues(schema, given)).filter(([id]) => !locked.has(id))), ...given }
   await requireSoundLinks(ctx, schema, page.id, null, values)
   const written = Object.keys(values).length ? await valuesPatch(ctx, schema, values) : emptyWrite()
-  const position = await rowPosition(ctx, page.id, input.before ?? null)
+  const position = last.status === 'fulfilled' && last.value !== null ? last.value : await rowPosition(ctx, page.id, input.before ?? null)
   const title = input.title || (tpl ? (vars ? fillTitle(tpl.title, vars) : tpl.title) : '')
   const row = await insertNew(ctx, title, { parent: page.id, kind: 'row', position })
   try {
@@ -977,7 +999,7 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
     await archivePage(ctx, row).catch(() => null)
     throw err
   }
-  await keepOwned(ctx, page.id, row.id, written.owners)
+  if (written.owners.size) await keepOwned(ctx, page.id, row.id, written.owners)
   if (tpl) await copyInto(ctx, tpl, row, vars ? { blocks: (blocks) => fillBlocks(blocks, vars), text: (text) => fillPlain(text, vars) } : undefined)
   if (Object.keys(values).length) await afterValues(ctx, schema, { id: row.id, title }, null, valuesOf(schema, { ...written.cells } as CellRecord))
   return { id: row.id }
@@ -1502,19 +1524,23 @@ export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: str
   const db = await ctx.db.collection('pages').get(row.parent)
   if (!db) return null
   const schema = schemaOf(db)
-  const writable = row.status === 'active' && db.status === 'active' && !row.locked && !db.locked && (await canWrite(ctx, row.id))
-  const levels = await levelsOf(ctx, policiesOf(db.fieldAccess))
+  const open = row.status === 'active' && db.status === 'active' && !row.locked && !db.locked
+  const [may, levels] = await Promise.all([open ? canWrite(ctx, row.id) : false, levelsOf(ctx, policiesOf(db.fieldAccess))])
+  const writable = open && may
   const readable = (p: DatabaseProperty | null) => (p && atLeast(levels(p), 'read') ? p : null)
-  const [subItems, blocking] = await Promise.all([linkingRows(ctx, db.id, readable(linking(schema, db.id, schema.subItems)), row.id), linkingRows(ctx, db.id, readable(linking(schema, db.id, schema.dependencies)), row.id)])
-  const values = await rowValues(ctx, schema, row)
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
+  const [subItems, blocking, values, [cell], favorite] = await Promise.all([
+    linkingRows(ctx, db.id, readable(linking(schema, db.id, schema.subItems)), row.id),
+    linkingRows(ctx, db.id, readable(linking(schema, db.id, schema.dependencies)), row.id),
+    rowValues(ctx, schema, row),
+    ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 }),
+    isFavorite(ctx, row.id),
+  ])
   const myAccess = Object.fromEntries(schema.properties.map((p) => [p.id, levels(p, (cell ?? {}) as Record<string, unknown>)]))
-  return { database: { id: db.id, title: db.title }, properties: schema.properties, layout: schema.pageLayout ?? null, values, subItems, blocking, writable, myAccess, empty: !row.body.trim(), template: row.template === true, favorite: await isFavorite(ctx, row.id) }
+  return { database: { id: db.id, title: db.title }, properties: schema.properties, layout: schema.pageLayout ?? null, values, subItems, blocking, writable, myAccess, empty: !row.body.trim(), template: row.template === true, favorite }
 }
 
 export async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState): Promise<RowValues> {
-  const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
-  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
+  const [[cell], [rel]] = await Promise.all([ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 }), ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })])
   return (await withComputed(ctx, schema, [{ id: row.id, title: row.title, values: valuesOf(schema, cell ?? null, rel ?? null) }]))[0]!.values
 }
 
@@ -2367,9 +2393,8 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
 }
 
 export async function createView(ctx: Ctx, input: ViewInput & { database: string; name: string; type: ViewType; holder?: string | null }): Promise<ViewState> {
-  const { page, schema } = await changeableDatabase(ctx, input.database)
   const holder = holderOf(input.holder)
-  const existing = await viewsOf(ctx, page.id, holder)
+  const [{ page, schema }, existing] = await Promise.all([changeableDatabase(ctx, input.database), viewsOf(ctx, input.database, holder)])
   if (existing.length >= 50) throw refused('too_many_views', 'A database has at most 50 views')
   const position = (existing.at(-1)?.position ?? 0) + 1
   const tiles = input.type === 'dashboard' ? { tiles: { list: startingTiles(schema, existing.length ? existing : await viewsOf(ctx, page.id)) } } : {}
@@ -2847,11 +2872,10 @@ function ordering(schema: DatabaseSchema, sorts: ViewSort[], queryable: (p: Data
 
 export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; today?: string | null; mine?: boolean; posts?: number | null; shown?: number | null; holder?: string | null }): Promise<QueriedView> {
   const zone = zoneOf(input.timeZone)
-  const { page, schema, policies } = await databaseById(ctx, input.database)
-  const levels = await levelsOf(ctx, policies)
   const holder = holderOf(input.holder)
-  const own = holder ? await viewsOf(ctx, page.id, holder) : []
-  const all = own.length ? own : await viewsOf(ctx, page.id)
+  const [{ page, schema, policies }, own, shared, may] = await Promise.all([databaseById(ctx, input.database), holder ? viewsOf(ctx, input.database, holder) : [], viewsOf(ctx, input.database), canWrite(ctx, input.database)])
+  const levels = await levelsOf(ctx, policies)
+  const all = own.length ? own : shared
   const asked = input.view && !all.some((v) => v.id === input.view) ? await ctx.db.collection('views').get(input.view) : null
   const picked = input.view ? (all.find((v) => v.id === input.view) ?? (asked?.database === page.id ? viewState(asked) : undefined)) : undefined
   const saved = picked ?? all[0] ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null, description: null, tiles: [] }
@@ -2909,7 +2933,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   const colors = colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
   return {
-    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
+    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may },
     properties: schema.properties,
     propertyAccess: propertyAccessOf(schema, policies),
     myAccess: Object.fromEntries(schema.properties.map((p) => [p.id, levels(p)])),

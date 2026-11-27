@@ -16,10 +16,10 @@ const invalid = (message: string, issues: string[] = []) => new OpenBaseError(42
 const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' && v ? [v] : [])
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
 
-export async function syncRowAccess(ctx: Ctx, row: string): Promise<boolean> {
-  const page = await ctx.db.collection('pages').get(row)
+export async function syncRowAccess(ctx: Ctx, row: string, database?: string): Promise<boolean> {
+  const [page, held] = await Promise.all([ctx.db.collection('pages').get(row), database ? ctx.db.collection('pages').get(database) : null])
   if (!page || page.kind !== 'row' || !page.parent) return false
-  const db = await ctx.db.collection('pages').get(page.parent)
+  const db = held && held.id === page.parent ? held : await ctx.db.collection('pages').get(page.parent)
   if (!db || db.kind !== 'database') return false
   const schema = schemaOf(db)
   const rules = schema.rowAccess ?? []

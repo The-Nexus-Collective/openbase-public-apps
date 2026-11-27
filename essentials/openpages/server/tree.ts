@@ -113,9 +113,8 @@ async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
 /** Full access, as in Notion: whoever may change the page and is named for full access on it or on a place above it. */
 export async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
   const col = ctx.db.collection('pages')
-  if (!(await col.can(r.id)).write) return false
-  const me = await ctx.access.me()
-  const places = await placesOf(ctx, r)
+  const [access, me, places] = await Promise.all([col.can(r.id), ctx.access.me(), placesOf(ctx, r)])
+  if (!access.write) return false
   if (
     places.some(
       (p) =>
@@ -132,8 +131,7 @@ export async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
 }
 
 export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
-  await requireChange(ctx, page)
-  const r = await ctx.db.collection('pages').get(page.id)
+  const [, r] = await Promise.all([requireChange(ctx, page), ctx.db.collection('pages').get(page.id)])
   if (!r || !(await fullAccess(ctx, r))) throw forbidden('Only people with full access share this page')
 }
 
@@ -177,7 +175,8 @@ function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inher
 export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
   const r = await ctx.db.collection('pages').get(id)
   if (!r) throw notFound('Page')
-  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r), await inheritedOf(ctx, r), await reachLabel(ctx, r))
+  const [full, inherited, reach] = await Promise.all([fullAccess(ctx, r), inheritedOf(ctx, r), reachLabel(ctx, r)])
+  return sharingOf(r, ctx.user.id, full, inherited, reach)
 }
 
 /** Stops or restores what a page takes from the place it sits in. Stopping keeps everyone who reaches it now, at their level, as the page's own access, to remove one by one. */
@@ -221,14 +220,16 @@ export async function reachOf(ctx: Ctx, r: PageRecord) {
 }
 
 export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
-  const parent = await pageById(ctx, id)
-  if (!parent) throw notFound('Page')
+  const col = ctx.db.collection('pages')
+  const place = await col.get(id)
+  if (!place) throw notFound('Page')
+  const parent = pageState(place)
   if (parent.status !== 'active') throw refused('parent_archived', 'The page it should sit in is archived')
   if (parent.kind === 'row') throw refused('row_holds_none', 'A row of a database holds no pages')
-  if (!(await canWrite(ctx, parent.id))) throw forbidden('You may not add pages here')
-  const place = await ctx.db.collection('pages').get(parent.id)
-  if (place) await requireArrange(ctx, place)
-  if ((await ctx.db.collection('pages').path(parent.id)).length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)
+  const [writable, path] = await Promise.all([canWrite(ctx, parent.id), col.path(parent.id)])
+  if (!writable) throw forbidden('You may not add pages here')
+  await requireArrange(ctx, place)
+  if (path.length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)
   return parent
 }
 
@@ -285,17 +286,25 @@ export async function siblingsIn(ctx: Ctx, parentId: string): Promise<PageRecord
   return [...rows, ...legacy].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 }
 
+const RENUMBER_AT_ONCE = 20
+
 async function renumber(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
   const out: PageRecord[] = []
   try {
-    for (const [i, r] of rows.entries()) {
-      if ((r.position ?? null) === (i + 1) * STEP) out.push(r)
-      else {
-        const moved = await col.update(r.id, { position: (i + 1) * STEP })
-        await syncRow(ctx, moved)
-        out.push(moved)
-      }
+    for (let at = 0; at < rows.length; at += RENUMBER_AT_ONCE) {
+      const part = rows.slice(at, at + RENUMBER_AT_ONCE)
+      out.push(
+        ...(await Promise.all(
+          part.map(async (r, i) => {
+            const position = (at + i + 1) * STEP
+            if ((r.position ?? null) === position) return r
+            const moved = await col.update(r.id, { position })
+            await syncRow(ctx, moved)
+            return moved
+          }),
+        )),
+      )
     }
   } catch {
     return rows
@@ -366,7 +375,9 @@ async function renumberRows(ctx: Ctx, database: string): Promise<void> {
     ids.push(...batch.map((r) => r.id))
     if (batch.length < 500) break
   }
-  for (const [i, id] of ids.entries()) await syncRow(ctx, await col.update(id, { position: (i + 1) * STEP }))
+  for (let at = 0; at < ids.length; at += RENUMBER_AT_ONCE) {
+    await Promise.all(ids.slice(at, at + RENUMBER_AT_ONCE).map(async (id, i) => syncRow(ctx, await col.update(id, { position: (at + i + 1) * STEP }))))
+  }
 }
 
 /** The position of a row put before the row `before` of its database, or after the last row. */

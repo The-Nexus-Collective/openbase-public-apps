@@ -314,8 +314,8 @@ describe('pictures and pages that come later', () => {
 
   it('puts a page moved into a page published with the pages inside it on the web', async () => {
     const [root, loose] = await Promise.all([newPage('Bird Guide').then((m) => m.id), ownPage('Trees', 'Oak and ash.')])
-    const [made] = await Promise.all([employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }), newPage('Nests', root)])
-    await employee.action('movePage', { id: loose, parent: root })
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    await Promise.all([newPage('Nests', root), employee.action('movePage', { id: loose, parent: root })])
     await settle()
     expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()).toEqual(['Nests', 'Trees'])
   })

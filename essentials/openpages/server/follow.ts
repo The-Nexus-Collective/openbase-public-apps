@@ -88,6 +88,10 @@ async function inThread(ctx: Ctx, thread: string): Promise<Set<string>> {
 
 export async function autoFollow(ctx: Ctx, page: string, person: string): Promise<void> {
   if (await own(ctx, page, person)) return
+  await followNew(ctx, page, person)
+}
+
+export async function followNew(ctx: Ctx, page: string, person: string): Promise<void> {
   await ctx.db
     .collection('follows')
     .insert({ page, person, on: true })
@@ -108,40 +112,41 @@ export async function followersOf(ctx: Ctx, page: string, updates = false): Prom
 
 export async function changedBy(ctx: Ctx, page: PageState, person: string): Promise<void> {
   if (page.status !== 'active' || page.kind === 'row') return
-  await autoFollow(ctx, page.id, person)
-  await noteChange(ctx, page.id, person)
+  await Promise.all([autoFollow(ctx, page.id, person), noteChange(ctx, page.id, person)])
 }
 
 export async function noteChange(ctx: Ctx, page: string, by: string, now = Date.now()): Promise<void> {
   const col = ctx.db.collection('changes')
   const due = async (at: number) => ctx.timers.set({ trigger: 'tellFollowers', key: `changes:${page}`, at: new Date(at), data: { page } })
-  for (let attempt = 0; attempt < TRIES; attempt++) {
-    const row = (await col.list({ where: { page }, limit: 1 }))[0]
-    if (!row) {
-      const at = now + NOTICE_DELAY_MS
-      const made = await col.insert({ page, editors: [by], due: iso(at), toldAt: null }).catch((err) => {
+  const changes = async () => {
+    for (let attempt = 0; attempt < TRIES; attempt++) {
+      const row = (await col.list({ where: { page }, limit: 1 }))[0]
+      if (!row) {
+        const at = now + NOTICE_DELAY_MS
+        const made = await col.insert({ page, editors: [by], due: iso(at), toldAt: null }).catch((err) => {
+          if (isConflict(err)) return null
+          throw err
+        })
+        if (!made) continue
+        await due(at)
+        break
+      }
+      const waiting: string[] = row.editors ?? []
+      const stuck = waiting.length > 0 && (!row.due || Date.parse(row.due) < now - STUCK_MS)
+      if (waiting.includes(by) && !stuck) break
+      const open = waiting.length > 0 && !stuck
+      const at = open && row.due ? Date.parse(row.due) : Math.max(now + NOTICE_DELAY_MS, (row.toldAt ? Date.parse(row.toldAt) : 0) + NOTICE_MS)
+      const editors = [...waiting.filter((e) => e !== by), by].slice(-EDITORS_KEPT)
+      const saved = await col.update(row.id, { editors, due: iso(at) }, { expectedVersion: row.version }).catch((err) => {
         if (isConflict(err)) return null
         throw err
       })
-      if (!made) continue
-      await due(at)
+      if (!saved) continue
+      if (!open) await due(at)
       break
     }
-    const waiting: string[] = row.editors ?? []
-    const stuck = waiting.length > 0 && (!row.due || Date.parse(row.due) < now - STUCK_MS)
-    if (waiting.includes(by) && !stuck) break
-    const open = waiting.length > 0 && !stuck
-    const at = open && row.due ? Date.parse(row.due) : Math.max(now + NOTICE_DELAY_MS, (row.toldAt ? Date.parse(row.toldAt) : 0) + NOTICE_MS)
-    const editors = [...waiting.filter((e) => e !== by), by].slice(-EDITORS_KEPT)
-    const saved = await col.update(row.id, { editors, due: iso(at) }, { expectedVersion: row.version }).catch((err) => {
-      if (isConflict(err)) return null
-      throw err
-    })
-    if (!saved) continue
-    if (!open) await due(at)
-    break
   }
-  await recordEdit(ctx, page, by, now)
+  await Promise.all([changes(), recordEdit(ctx, page, by, now)])
 }
 
 async function recordEdit(ctx: Ctx, page: string, by: string, now: number): Promise<void> {
@@ -152,10 +157,12 @@ async function recordEdit(ctx: Ctx, page: string, by: string, now: number): Prom
     await edits.update(mine.id, { at: iso(now) })
     return
   }
-  await edits.insert({ page, by, hour, at: iso(now) }).catch((err) => {
-    if (!isConflict(err)) throw err
-  })
-  const old = await edits.list({ where: { page, at: { lt: iso(now - EDITS_KEPT_MS) } }, orderBy: { field: 'at', direction: 'asc' }, limit: EDITS_PRUNED })
+  const [, old] = await Promise.all([
+    edits.insert({ page, by, hour, at: iso(now) }).catch((err) => {
+      if (!isConflict(err)) throw err
+    }),
+    edits.list({ where: { page, at: { lt: iso(now - EDITS_KEPT_MS) } }, orderBy: { field: 'at', direction: 'asc' }, limit: EDITS_PRUNED }),
+  ])
   for (const row of old) await edits.delete(row.id)
 }
 
@@ -219,16 +226,20 @@ export async function tellCommentFollowers(ctx: Ctx, commentId: string): Promise
   const page = await pageById(ctx, comment.page)
   if (!page || page.status !== 'active') return []
   const author: string | null = comment.author ?? null
-  if (author) await autoFollow(ctx, page.id, author)
-  if (comment.thread) {
-    const root = await ctx.db.collection('comments').get(comment.thread)
+  const reopen = async (thread: string) => {
+    const root = await ctx.db.collection('comments').get(thread)
     if (root?.resolved === true) await ctx.db.collection('comments').update(root.id, { resolved: false, resolvedBy: null })
   }
   const mentioned: string[] = comment.mentions ?? []
-  const quiet = await repliesOnly(ctx, page.id)
+  const [, , quiet, muted, followers] = await Promise.all([
+    author ? autoFollow(ctx, page.id, author) : null,
+    comment.thread ? reopen(comment.thread) : null,
+    repliesOnly(ctx, page.id),
+    comment.thread ? mutedIn(ctx, comment.thread) : new Set<string>(),
+    followersOf(ctx, page.id),
+  ])
   const wrote = quiet.size && comment.thread ? await inThread(ctx, comment.thread) : new Set<string>()
-  const muted = comment.thread ? await mutedIn(ctx, comment.thread) : new Set<string>()
-  const to = (await followersOf(ctx, page.id)).filter((p) => p !== author && !mentioned.includes(p) && !muted.has(p) && (!quiet.has(p) || wrote.has(p)))
+  const to = followers.filter((p) => p !== author && !mentioned.includes(p) && !muted.has(p) && (!quiet.has(p) || wrote.has(p)))
   if (!to.length) return []
   const name = (await nameOf(ctx, author)) ?? 'Someone'
   const reply = Boolean(comment.thread)

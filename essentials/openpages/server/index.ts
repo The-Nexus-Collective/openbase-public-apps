@@ -38,7 +38,7 @@ import { nameVersion, versionDiff, versionHistory } from './versions'
 import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './wikis'
 import { translatePage } from './translate'
 import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
-import { autoFollow, changedBy, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
+import { autoFollow, changedBy, followNew, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
@@ -62,7 +62,7 @@ import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm,
 import { stripComments } from './wiki'
 import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
-import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
+import { dropPublished, extendPublished, keepPublished, rewritePublished, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, AI_TONES, writeWithAi } from './ai'
 import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
@@ -192,25 +192,43 @@ const pageView = defineAction(
   },
   async (input, ctx) => {
     const page = await hydrate(ctx, await requirePage(ctx, input.id))
-    const revs = await ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
     const col = ctx.db.collection('pages')
+    const revisions = ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
+    const [revs, access, me, shared, path, children, back, links, attachments, assets, look, wiki, favorite, follows, notify, edited] = await Promise.all([
+      revisions,
+      col.can(page.id),
+      ctx.access.me(),
+      sharing(ctx, page.id),
+      col.path(page.id),
+      col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 }),
+      backlinks(ctx, page.slug, page.id),
+      linkedPages(ctx, page.body),
+      attachmentsOf(ctx, page.id),
+      assetsOf(ctx, page.id),
+      lookOf(ctx, page),
+      wikiOf(ctx, page),
+      isFavorite(ctx, page.id),
+      following(ctx, page.id),
+      notifyLevel(ctx, page.id),
+      revisions.then((revs) => lastEdit(ctx, page.id, revs[0] ?? null)),
+    ])
     return {
       page,
-      access: await col.can(page.id),
-      admin: (await ctx.access.me()).isAdmin,
-      sharing: await sharing(ctx, page.id),
-      path: (await col.path(page.id)).map((p) => ({ id: p.id, title: p.title })),
-      children: (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
-      backlinks: await backlinks(ctx, page.slug, page.id),
-      links: await linkedPages(ctx, page.body),
-      attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
-      assets: await assetsOf(ctx, page.id),
-      look: await lookOf(ctx, page),
-      wiki: await wikiOf(ctx, page),
-      favorite: await isFavorite(ctx, page.id),
-      following: await following(ctx, page.id),
-      notify: await notifyLevel(ctx, page.id),
-      edited: await lastEdit(ctx, page.id, revs[0] ?? null),
+      access,
+      admin: me.isAdmin,
+      sharing: shared,
+      path: path.map((p) => ({ id: p.id, title: p.title })),
+      children: children.map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
+      backlinks: back,
+      links,
+      attachments: attachments.map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
+      assets,
+      look,
+      wiki,
+      favorite,
+      following: follows,
+      notify,
+      edited,
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -467,7 +485,7 @@ const createPageAction = defineAction(
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
     const made = await newPage(ctx, { parent: input.parent, title })
-    await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    await quietly(() => followNew(ctx, made.id, ctx.user.id))
     if (input.inBody === true) {
       const parent = await pageById(ctx, input.parent)
       if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
@@ -1088,13 +1106,13 @@ const createDatabaseAction = defineAction(
     if (!title) throw invalid('The database needs a title', ['title'])
     if (input.setup !== undefined && input.setup !== null) {
       const ready = await createWithSetup(ctx, { parent: input.parent, title, setup: input.setup })
-      await quietly(() => autoFollow(ctx, ready.id, ctx.user.id))
+      await quietly(() => followNew(ctx, ready.id, ctx.user.id))
       return ready
     }
     const made = await createDatabase(ctx, { parent: input.parent, title })
     const tags = str(input.tags, 100)
     if (tags) await addProperty(ctx, { database: made.id, name: tags, type: 'multi', options: [] })
-    await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    await quietly(() => followNew(ctx, made.id, ctx.user.id))
     return made
   },
 )
@@ -1254,10 +1272,8 @@ const addRowAction = defineAction(
       const db = await ctx.db.collection('pages').get(input.database)
       if (input.blank || !schemaOf(db).defaultTemplate) throw invalid('The row needs a title', ['title'])
     }
-    const vars = await variablesFor(ctx, input.today)
-    const made = await addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars })
-    await republishSoon(ctx, input.database)
-    await noticeAdded(ctx, input.database, made.id)
+    const made = await addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars: variablesFor(ctx, input.today) })
+    await Promise.all([republishSoon(ctx, input.database), noticeAdded(ctx, input.database, made.id)])
     return made
   },
 )
@@ -2422,35 +2438,36 @@ const pageChanged = defineTrigger(
   },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const record = await ctx.db.collection('pages').get(event.recordId)
+    const [record, byPerson] = await Promise.all([ctx.db.collection('pages').get(event.recordId), isPerson(ctx, event.by)])
     if (!record) return
     const page = pageState(record)
-    if (page.kind === 'space') await quietly(() => syncCard(ctx, page.id))
-    await quietly(() => keepSpaceRules(ctx, record))
+    const person = byPerson ? event.by! : null
     let guardFailed: unknown = null
-    if (page.kind === 'row') {
-      if (page.parent) await republishSoon(ctx, page.parent)
-      if (await isPerson(ctx, event.by)) await fillLater(ctx, page.id, event.by!)
-    } else {
-      const gone = await guardPublished(ctx, page).catch((err) => ((guardFailed = err), true))
-      if (!gone) {
-        await refreshPublished(ctx, page.id)
-        await waitingPublish(ctx, page)
+    const kept = async () => {
+      if (page.kind === 'space') await quietly(() => syncCard(ctx, page.id))
+      await quietly(() => keepSpaceRules(ctx, record))
+      if (page.kind === 'row') {
+        await Promise.all([page.parent ? republishSoon(ctx, page.parent) : null, person ? fillLater(ctx, page.id, person) : null])
+        return
       }
+      guardFailed = await keepPublished(ctx, page)
     }
+    const said = async () => {
+      if (page.content && page.content.id !== page.extractedFrom) {
+        if (event.version < page.version) return
+        await Promise.all([
+          ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } }),
+          person ? quietly(() => changedBy(ctx, page, person)) : null,
+        ])
+        return
+      }
+      await Promise.all([person ? tellMentioned(ctx, page, person) : null, syncReminders(ctx, page)])
+    }
+    await Promise.all([kept(), said()])
     if (guardFailed) {
       console.error('openpages: checking a published page failed', guardFailed)
       throw guardFailed
     }
-    const person = (await isPerson(ctx, event.by)) ? event.by! : null
-    if (page.content && page.content.id !== page.extractedFrom) {
-      if (event.version < page.version) return
-      await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } })
-      if (person) await quietly(() => changedBy(ctx, page, person))
-      return
-    }
-    if (person) await tellMentioned(ctx, page, person)
-    await syncReminders(ctx, page)
   },
 )
 
@@ -2490,11 +2507,8 @@ const pageCreated = defineTrigger(
   { on: { collection: 'pages', event: 'created' }, as: 'app', description: 'Tells people mentioned on a new page, and puts a new page on the web when the page it is made in was published with the pages inside it' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const person = await isPerson(ctx, event.by)
-    await extendPublished(ctx, event.recordId, { by: person ? event.by : null })
-    if (!person) return
-    const page = await pageById(ctx, event.recordId)
-    if (page) await tellMentioned(ctx, page, event.by)
+    const [person, page] = await Promise.all([isPerson(ctx, event.by), pageById(ctx, event.recordId)])
+    await Promise.all([extendPublished(ctx, event.recordId, { by: person ? event.by : null }, page), person && page ? tellMentioned(ctx, page, event.by) : null])
   },
 )
 
@@ -2612,10 +2626,8 @@ const cellsAdded = defineTrigger(
   { on: { collection: 'cells', event: 'created' }, as: 'app', description: 'Has the AI fill a new row in a minute or two, when its database has properties the AI fills by itself; shares the row with the people its database\'s access rules name' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const cell = await ctx.db.collection('cells').get(event.recordId)
-    if (cell) await syncRowAccess(ctx, cell.page)
-    if (!(await isPerson(ctx, event.by))) return
-    if (cell) await fillLater(ctx, cell.page, event.by!)
+    const [cell, person] = await Promise.all([ctx.db.collection('cells').get(event.recordId), isPerson(ctx, event.by)])
+    if (cell) await Promise.all([syncRowAccess(ctx, cell.page, cell.database), person ? fillLater(ctx, cell.page, event.by!, cell.database) : null])
   },
 )
 
@@ -2624,10 +2636,8 @@ const cellsChanged = defineTrigger(
   { on: { collection: 'cells', event: 'updated' }, as: 'app', description: 'Has the AI fill a row again in a minute or two after someone changed it, when its database has properties the AI fills by itself; follows the row\'s people with its database\'s access rules' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const cell = await ctx.db.collection('cells').get(event.recordId)
-    if (cell) await syncRowAccess(ctx, cell.page)
-    if (!(await isPerson(ctx, event.by))) return
-    if (cell) await fillLater(ctx, cell.page, event.by!)
+    const [cell, person] = await Promise.all([ctx.db.collection('cells').get(event.recordId), isPerson(ctx, event.by)])
+    if (cell) await Promise.all([syncRowAccess(ctx, cell.page, cell.database), person ? fillLater(ctx, cell.page, event.by!, cell.database) : null])
   },
 )
 

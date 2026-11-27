@@ -116,10 +116,10 @@ export async function fillWithAi(ctx: Ctx, input: { database: string; property: 
   return { filled, more: empty.length > tried }
 }
 
-export async function fillLater(ctx: Ctx, row: string, by: string): Promise<void> {
-  const page = await pageById(ctx, row)
+export async function fillLater(ctx: Ctx, row: string, by: string, database?: string): Promise<void> {
+  const [page, held] = await Promise.all([pageById(ctx, row), database ? databaseById(ctx, database).catch(() => null) : null])
   if (!page || page.kind !== 'row' || !page.parent) return
-  const { schema } = await databaseById(ctx, page.parent)
+  const { schema } = held && held.page.id === page.parent ? held : await databaseById(ctx, page.parent)
   if (!schema.properties.some((p) => aiFilled(p) && p.ai?.auto)) return
   await ctx.timers.set({ trigger: 'aiFill', key: `aiFill:${row}`, at: new Date(Date.now() + AUTO_DELAY_MS), data: { row, by } })
 }

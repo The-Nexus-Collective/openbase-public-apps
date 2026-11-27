@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { AI_MODEL, STATUS_GROUPS, type DatabaseProperty, type StatusGroup } from '../openbase.app'
+import { AI_MODEL, STATUS_GROUPS, type StatusGroup } from '../openbase.app'
 import { archivePage, editPage, pageById, refused, type Ctx } from './engine'
-import { addProperty, addRow, createDatabase, createView, databaseById, setDefaultTemplate, updateView } from './database'
+import { addPropertiesToNew, addRow, createDatabase, createView, databaseById, setDefaultTemplate, updateView } from './database'
 import { setTemplate } from './templates'
 import { spendAiCall } from './ai'
 import { makeDatabase, makeRow, titleText, type Planned } from './notion'
@@ -63,11 +63,14 @@ function statusOptions(options: { label: string; group?: StatusGroup }[]): { lab
 }
 
 export async function applySetup(ctx: Ctx, database: string, view: string, setup: Setup): Promise<void> {
-  const made: DatabaseProperty[] = []
-  for (const p of setup.properties) {
-    const options = p.options?.length ? (p.type === 'status' ? statusOptions(p.options) : p.options.map((o) => ({ label: o.label }))) : undefined
-    made.push(await addProperty(ctx, { database, name: p.name, type: p.type, ...(options ? { options } : {}) }))
-  }
+  const made = await addPropertiesToNew(
+    ctx,
+    database,
+    setup.properties.map((p) => {
+      const options = p.options?.length ? (p.type === 'status' ? statusOptions(p.options) : p.options.map((o) => ({ label: o.label }))) : undefined
+      return { name: p.name, type: p.type, ...(options ? { options } : {}) }
+    }),
+  )
   const byName = (name: string | undefined, types: string[]) => made.find((p) => !!name && p.name.toLowerCase() === name.toLowerCase() && types.includes(p.type)) ?? made.find((p) => types.includes(p.type)) ?? null
   for (const [i, v] of setup.views.entries()) {
     const grouped = v.type === 'board' ? byName(v.by, ['status', 'select', 'person', 'checkbox']) : null
