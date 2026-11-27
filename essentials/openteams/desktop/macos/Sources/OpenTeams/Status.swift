@@ -51,14 +51,21 @@ struct StatusEditor: View {
                 }
             }
             Toggle(L("Busy"), isOn: $busy)
-            Picker(L("Until"), selection: $end) {
-                ForEach(statusEnds.indices, id: \.self) { i in
-                    Text(statusEnds[i].map { statusEndLabel(end: $0) } ?? L("Choose a time …")).tag(i)
+            // One row for one choice: a time picked by hand stands right beside the menu.
+            HStack(spacing: 6) {
+                Text(L("Until"))
+                Picker(L("Until"), selection: $end) {
+                    ForEach(statusEnds.indices, id: \.self) { i in
+                        Text(statusEnds[i].map { statusEndLabel(end: $0) } ?? L("Choose a time …")).tag(i)
+                    }
                 }
-            }
-            if custom {
-                DatePicker(L("Until"), selection: $at, in: Date()...Date().addingTimeInterval(365 * 86400), displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
+                .labelsHidden()
+                .fixedSize()
+                if custom {
+                    DatePicker(L("Until"), selection: $at, in: Date()...Date().addingTimeInterval(365 * 86400), displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                }
+                Spacer(minLength: 0)
             }
             HStack {
                 if let current, !current.text.isEmpty || !current.emoji.isEmpty || current.busy {
@@ -75,7 +82,7 @@ struct StatusEditor: View {
             }
         }
         .padding(16)
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 360, alignment: .leading)
         .onAppear(perform: fill)
     }
 

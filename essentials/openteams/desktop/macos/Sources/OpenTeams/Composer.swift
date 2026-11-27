@@ -23,6 +23,9 @@ struct Composer: View {
     @State private var mentions: [String: PersonView] = [:]
     @State private var candidates: [PersonView] = []
     @State private var everyone: [EveryoneMention] = []
+    /// How many of `candidates` have a name with a word that starts as typed: they come before
+    /// `@channel` and `@here`, the people who only contain it after them.
+    @State private var strong = 0
     @State private var choice = 0
     @State private var picking = false
     @State private var focused = false
@@ -37,7 +40,7 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if offered > 0 {
-                MentionList(people: candidates, everyone: everyone, choice: choice, pick: pick, pickEveryone: pick)
+                MentionList(people: candidates, strong: strong, everyone: everyone, choice: choice, pick: pick, pickEveryone: pick)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if !slash.isEmpty {
                 CommandList(commands: slash) { text = $0.command + " " }
@@ -224,6 +227,8 @@ struct Composer: View {
         if let q = mentionQuery(text: new) {
             candidates = model.engine.mentionCandidates(query: q)
             everyone = everyoneMentions(kind: kind, query: q)
+            let typed = q.lowercased()
+            strong = candidates.prefix { $0.name.lowercased().split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(typed) } }.count
             choice = 0
         } else {
             candidates = []
@@ -233,10 +238,12 @@ struct Composer: View {
 
     private func choose(_ index: Int) {
         let at = min(index, offered - 1)
-        if at < candidates.count {
+        if at < strong {
             pick(candidates[at])
+        } else if at < strong + everyone.count {
+            pick(everyone[at - strong])
         } else {
-            pick(everyone[at - candidates.count])
+            pick(candidates[at - everyone.count])
         }
     }
 
@@ -509,6 +516,8 @@ struct ComposerButton: View {
 /// The people after `@`, then in a channel `@channel` and `@here`; `choice` counts across both.
 struct MentionList: View {
     let people: [PersonView]
+    /// The first `strong` people come before `everyone`, the others after.
+    let strong: Int
     let everyone: [EveryoneMention]
     let choice: Int
     let pick: (PersonView) -> Void
@@ -516,37 +525,14 @@ struct MentionList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                Button { pick(person) } label: {
-                    HStack(spacing: 8) {
-                        Avatar(person: person, size: 22)
-                        Text(person.name)
-                        Spacer()
-                        Circle().fill(person.online ? Color.green : Color.clear).frame(width: 7, height: 7)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            ForEach(Array(people.prefix(strong).enumerated()), id: \.element.id) { index, person in
+                row(person, at: index)
             }
             ForEach(Array(everyone.enumerated()), id: \.element.text) { index, word in
-                Button { pickEveryone(word) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "megaphone")
-                            .frame(width: 22, height: 22)
-                            .foregroundStyle(.secondary)
-                        Text(word.text).fontWeight(.semibold)
-                        Text(word.about).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(people.count + index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                row(word, at: strong + index)
+            }
+            ForEach(Array(people.dropFirst(strong).enumerated()), id: \.element.id) { index, person in
+                row(person, at: strong + everyone.count + index)
             }
         }
         .padding(4)
@@ -554,6 +540,40 @@ struct MentionList: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+    }
+
+    private func row(_ person: PersonView, at index: Int) -> some View {
+        Button { pick(person) } label: {
+            HStack(spacing: 8) {
+                Avatar(person: person, size: 22)
+                Text(person.name)
+                Spacer()
+                Circle().fill(person.online ? Color.green : Color.clear).frame(width: 7, height: 7)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ word: EveryoneMention, at index: Int) -> some View {
+        Button { pickEveryone(word) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "megaphone")
+                    .frame(width: 22, height: 22)
+                    .foregroundStyle(.secondary)
+                Text(word.text).fontWeight(.semibold)
+                Text(word.about).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

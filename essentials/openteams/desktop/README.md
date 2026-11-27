@@ -26,15 +26,19 @@ again and redraws the rows whose content changed.
   was kept, and the server's newest page takes over when it arrives.
 - **Workspace rail** with each workspace's unread direct messages and mentions; every workspace
   keeps its own connection, so switching is instant and badges stay current in the background.
+  On the Mac only the other workspaces show their count: the open one's is in Home, DMs and
+  Activity below.
 - **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
   the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
   sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
-  newest message; *Activity* lists the person's notifications of the app (`_notifications`, the same
+  newest message (on the Mac the assistant first, and whether each person is here); *Activity* lists the person's notifications of the app (`_notifications`, the same
   the web's Activity page and the bell read), newest first, with *Unread only* and *Mark all as
   read*. Opening one opens its conversation or thread and marks it read. Reading a conversation
   marks its notifications read (group `channel:<id>`), as the web does, so the rail's count and the
   bell agree on every device. Home shows the mentions in channels (a dot for anything new there),
-  DMs the unread direct messages, Activity the unread notifications.
+  DMs the unread direct messages, Activity the unread notifications. On the Mac a mention counts
+  once, in Activity, and Home shows only the dot; each notification there carries a small sign
+  for why it came (a direct message, a channel, a thread), which the engine reads from its path.
 - **Sidebar**: starred, channels, direct messages, unread in bold with counts; a context menu
   stars, mutes and leaves. *Neuer Kanal*, *Direktnachricht* and *Kanäle durchsuchen* open dialogs.
 - **Back and forward** (⌘[ and ⌘] / Alt+← and Alt+→, and the arrows in the toolbar or title bar)
@@ -44,7 +48,11 @@ again and redraws the rows whose content changed.
 - **Conversation**: messages grouped by sender and time, day dividers, a *Neu* line at the first
   unread message, mentions, links with their previews, code, files, reactions (quick ones or the
   emoji picker), edit, delete, pin, a hover toolbar. The composer suggests people after `@`; Enter
-  sends, Shift+Enter starts a new line.
+  sends, Shift+Enter starts a new line. On the Mac the composer and the edit box show bold,
+  italic, struck text, code, links and mentions as the message will look: the `**`, `_` and `~~`
+  that carry them stay hidden, and a link's address shows only while the caret is in it. The
+  text stays Markdown; the engine says where the marks are (`composer_marks`), so Windows and
+  the phone can draw them the same way.
 - **Profile**: the pointer resting on the picture or name of whoever wrote a message brings up
   a card: their picture, how they are reachable (online, away, busy, offline) and the status
   they wrote. A click (a tap on the phone) opens their whole profile, which also says their

@@ -164,6 +164,18 @@ pub struct NoticeView {
     pub unread: bool,
     /// The conversation it opens, when its path names it (a thread's path names only its root).
     pub channel: Option<String>,
+    /// Why it came, so a list of them can say so beside the sender.
+    pub reason: NoticeReason,
+}
+
+/// Why a notification came: a direct message, something in a channel (a mention, or a channel
+/// the person follows in full), or a reply in a thread.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum NoticeReason {
+    #[default]
+    Channel,
+    Direct,
+    Thread,
 }
 
 /// The person's notifications in the workspace in front, newest first.
@@ -774,14 +786,26 @@ pub fn activity(ctx: &Ctx, notices: Option<&crate::model::Notices>) -> ActivityV
     let items = n
         .items
         .iter()
-        .map(|x| NoticeView {
-            id: x.id.clone(),
-            title: x.title.clone(),
-            body: x.body.clone().unwrap_or_default(),
-            sender: x.sender.as_deref().map(|p| ctx.person(p)),
-            when: time::short_time(&x.created_at),
-            unread: x.read_at.is_none(),
-            channel: x.path.strip_prefix("/c/").and_then(|p| p.split(['/', '?', '#']).next()).filter(|c| !c.is_empty()).map(str::to_string),
+        .map(|x| {
+            let channel = x.path.strip_prefix("/c/").and_then(|p| p.split(['/', '?', '#']).next()).filter(|c| !c.is_empty()).map(str::to_string);
+            let direct = channel.as_deref().and_then(|c| ctx.sidebar.and_then(|s| s.row(c))).is_some_and(|r| r.is_direct());
+            let reason = if x.path.starts_with("/t/") {
+                NoticeReason::Thread
+            } else if direct {
+                NoticeReason::Direct
+            } else {
+                NoticeReason::Channel
+            };
+            NoticeView {
+                id: x.id.clone(),
+                title: x.title.clone(),
+                body: x.body.clone().unwrap_or_default(),
+                sender: x.sender.as_deref().map(|p| ctx.person(p)),
+                when: time::short_time(&x.created_at),
+                unread: x.read_at.is_none(),
+                channel,
+                reason,
+            }
         })
         .collect();
     ActivityView { items, unread: n.unread, loaded: true }

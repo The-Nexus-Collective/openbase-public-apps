@@ -923,3 +923,10 @@ fn form_values(values: &[slack::FieldValue]) -> Value {
 
 #[cfg(test)]
 mod tests;
+
+/// Where the composer draws formatting instead of the Markdown that carries it (positions in
+/// UTF-16 code units).
+#[uniffi::export]
+pub fn composer_marks(text: String) -> Vec<format::Mark> {
+    format::marks(&text)
+}

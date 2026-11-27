@@ -268,7 +268,8 @@ struct RailPane: View {
                 .help(L("Add workspace"))
             }
             Divider().frame(width: 32).padding(.vertical, 2)
-            PlaceButton(place: .home, title: L("Home"), symbol: "house", count: homeCount, dot: homeDot)
+            // Mentions count once, in Activity; Home only marks that a channel has something new.
+            PlaceButton(place: .home, title: L("Home"), symbol: "house", count: 0, dot: homeDot)
             PlaceButton(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right", count: directCount, dot: false)
             PlaceButton(place: .activity, title: L("Activity"), symbol: "bell", count: model.activity.unread, dot: false)
             Spacer()
@@ -334,8 +335,7 @@ struct RailPane: View {
 extension RailPane {
     private var channels: [RowView] { model.rows.filter { $0.kind == .channel || $0.kind == .private } }
 
-    /// Mentions in channels; without any, a dot for a channel with something new.
-    private var homeCount: UInt32 { channels.reduce(0) { $0 + $1.mentions } }
+    /// A channel with something new.
     private var homeDot: Bool { channels.contains(where: \.isNew) }
     private var directCount: UInt32 { model.sidebar.direct.reduce(0) { $0 + ($1.badge ?? 0) } }
 }
@@ -401,7 +401,9 @@ struct WorkspaceTile: View {
                         .padding(-4)
                 )
                 .scaleEffect(hover && !selected ? 1.06 : 1)
-            if workspace.attention > 0 {
+            // The open workspace's counts are on Home, DMs and Activity below it: only another
+            // workspace says what waits there.
+            if workspace.attention > 0 && !selected {
                 Badge(count: workspace.attention).offset(x: 6, y: -6).transition(Motion.pop(0.4))
             }
         }
@@ -410,7 +412,7 @@ struct WorkspaceTile: View {
         .onHover { hover = $0 }
         .animation(.snappy(duration: 0.18), value: hover)
         .animation(.snappy(duration: 0.18), value: selected)
-        .animation(Motion.spring(response: 0.3, damping: 0.6), value: workspace.attention > 0)
+        .animation(Motion.spring(response: 0.3, damping: 0.6), value: workspace.attention > 0 && !selected)
     }
 }
 
@@ -474,6 +476,25 @@ struct Avatar: View {
     }
 }
 
+/// The picture of an app that writes into a conversation: a square with an app's sign, never a
+/// person's picture, so a message of an app is not taken for one of the person who added it.
+struct AppAvatar: View {
+    let name: String
+    var size: CGFloat = 36
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            .fill(Color.gray.gradient)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: "puzzlepiece.extension.fill")
+                    .font(.system(size: size * 0.46))
+                    .foregroundStyle(.white)
+            )
+            .accessibilityLabel(name)
+    }
+}
+
 /// The emoji of someone's status after their name, as in Slack: on the picture it would be too small
 /// to read and would hide the presence dot.
 struct StatusEmoji: View {
@@ -494,6 +515,7 @@ struct SidebarPane: View {
     @Binding var sheet: Sheet?
     /// The ids of the folded sections, joined by commas.
     @AppStorage("sidebarFolded") private var foldedIds = ""
+    @AppStorage(AssistantSidebarRows.expandedKey) private var chatsExpanded = false
 
     private var folded: Set<String> { Set(foldedIds.split(separator: ",").map(String.init)) }
 
@@ -504,8 +526,8 @@ struct SidebarPane: View {
 
     var body: some View {
         let selection = Binding<String?>(
-            get: { model.selection },
-            set: { id in if let id, id != model.selection { model.select(id) } }
+            get: { AssistantSidebarRows.shown(model.selection, expanded: chatsExpanded, assistant: model.assistant) },
+            set: { id in if let id, id != AssistantSidebarRows.shown(model.selection, expanded: chatsExpanded, assistant: model.assistant) { model.select(id) } }
         )
         VStack(alignment: .leading, spacing: 0) {
             ColumnTitle(title: model.sidebar.workspace)
@@ -516,7 +538,7 @@ struct SidebarPane: View {
                     // A row of its own, not a Section's header: a sidebar Section brings the
                     // system's chevron, which only shows under the pointer and pushes the + aside.
                     HStack(spacing: 5) {
-                        Image(systemName: section.id == "channels" ? "number" : section.id == "direct" ? "bubble.left.and.bubble.right" : "star")
+                        Image(systemName: section.id == "channels" ? "number" : section.id == "direct" ? "bubble.left" : "star")
                             .frame(width: 18)
                             .accessibilityHidden(true)
                         Text(section.title)
@@ -605,9 +627,11 @@ struct DirectPane: View {
     @Binding var sheet: Sheet?
 
     var body: some View {
+        // Every chat with the assistant marks its one row here.
+        let shown = AssistantSidebarRows.shown(model.selection, expanded: false, assistant: model.assistant)
         let selection = Binding<String?>(
-            get: { model.selection },
-            set: { id in if let id, id != model.selection { model.select(id) } }
+            get: { shown },
+            set: { id in if let id, id != shown { model.select(id) } }
         )
         VStack(alignment: .leading, spacing: 0) {
             ColumnTitle(title: L("Direct messages")) {
@@ -617,6 +641,9 @@ struct DirectPane: View {
                     .accessibilityLabel(L("New direct message"))
             }
             List(selection: selection) {
+                if model.assistant.available {
+                    AssistantDirectRow().tag(AppModel.assistantTag(nil))
+                }
                 ForEach(model.sidebar.direct, id: \.id) { row in
                     DirectRow(row: row).tag(row.id)
                 }
@@ -640,6 +667,44 @@ struct DirectPane: View {
     }
 }
 
+/// Whether someone is here, on the corner of their picture.
+struct PresenceDot: View {
+    let person: PersonView
+    var size: CGFloat = 7
+
+    var body: some View {
+        Circle()
+            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+            .frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+            .offset(x: 2, y: 2)
+            .animation(.easeInOut(duration: 0.4), value: person.online)
+    }
+}
+
+/// The assistant first among the direct messages, as in the sidebar: where its chats open.
+struct AssistantDirectRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let a = model.assistant
+        HStack(spacing: 10) {
+            AssistantMark(size: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(a.name).fontWeight(a.waiting > 0 ? .semibold : .regular).lineLimit(1)
+                Text(L("Your assistant")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if a.waiting > 0 { WaitingBadge(count: a.waiting) }
+        }
+        .padding(.vertical, 2)
+        .contextMenu {
+            Button(L("New chat")) { model.engine.newAssistantChat() }
+            Button(L("All chats …")) { model.engine.allAssistantChats() }
+        }
+    }
+}
+
 struct DirectRow: View {
     @Environment(AppModel.self) private var model
     let row: RowView
@@ -649,6 +714,7 @@ struct DirectRow: View {
             Group {
                 if let person = row.person {
                     Avatar(person: person, size: 28)
+                        .overlay(alignment: .bottomTrailing) { PresenceDot(person: person, size: 9) }
                 } else {
                     Image(systemName: "person.2").font(.system(size: 14)).foregroundStyle(.secondary)
                         .frame(width: 28, height: 28)
@@ -742,6 +808,7 @@ struct NoticeRow: View {
                         Image(systemName: "bell").foregroundStyle(.secondary).frame(width: 28, height: 28)
                     }
                 }
+                .overlay(alignment: .bottomTrailing) { reason.offset(x: 4, y: 4) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(notice.when).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Text(notice.title)
@@ -773,6 +840,23 @@ struct NoticeRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .accessibilityLabel(notice.unread ? L("Unread: %@", notice.title) : notice.title)
+    }
+
+    /// Why it came, as a small sign on the sender's picture.
+    private var reason: some View {
+        let (symbol, label): (String, String) = switch notice.reason {
+        case .direct: ("bubble.left.fill", L("Direct message"))
+        case .thread: ("arrowshape.turn.up.left.fill", L("Thread"))
+        case .channel: ("number", L("Channel"))
+        }
+        return Image(systemName: symbol)
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 15, height: 15)
+            .background(Color.gray, in: Circle())
+            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+            .help(label)
+            .accessibilityLabel(label)
     }
 }
 
@@ -832,21 +916,14 @@ struct SidebarRow: View {
         case .direct:
             if let person = row.person {
                 Avatar(person: person, size: 18)
-                    .overlay(alignment: .bottomTrailing) { presenceDot(person) }
+                    .overlay(alignment: .bottomTrailing) { PresenceDot(person: person) }
             } else {
                 Image(systemName: "person").foregroundStyle(.secondary)
             }
         }
     }
 
-    private func presenceDot(_ person: PersonView) -> some View {
-        Circle()
-            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-            .frame(width: 7, height: 7)
-            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-            .offset(x: 2, y: 2)
-            .animation(.easeInOut(duration: 0.4), value: person.online)
-    }
+
 }
 
 // What is typed and whether results are open live on the model, read only here and in the

@@ -202,14 +202,8 @@ impl SampleAssistant {
             on(TurnEvent::Step { step: Step { status: status.into(), ..step } });
             "Ich habe dir eine Antwort ins Eingabefeld gelegt. Lies sie durch, passe sie an und schick sie ab, wenn sie passt.".to_string()
         } else if !seen.is_empty() {
-            let points: Vec<String> = seen
-                .iter()
-                .rev()
-                .take(3)
-                .rev()
-                .filter_map(|l| l.split_once("] ").map(|(_, rest)| rest))
-                .map(|l| format!("- {}", l.chars().take(140).collect::<String>()))
-                .collect();
+            let points: Vec<String> =
+                seen.iter().rev().take(3).rev().filter_map(|l| l.split_once("] ").map(|(_, rest)| rest)).map(|l| format!("- {}", gist(l))).collect();
             format!("**Kurz zusammengefasst** ({} Nachrichten gelesen):\n{}\n\nSoll ich eine Antwort entwerfen?", seen.len(), points.join("\n"))
         } else {
             "Gern. Das ist der Assistent des Beispiel-Workspaces: Öffne ihn neben einem Kanal (⌘J), dann sieht er, was dort steht, und kann Antworten entwerfen.".to_string()
@@ -255,4 +249,15 @@ impl Default for SampleAssistant {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// A message as one point of a summary: whole words, at most about a line.
+fn gist(line: &str) -> String {
+    const MOST: usize = 90;
+    if line.chars().count() <= MOST {
+        return line.to_string();
+    }
+    let cut: String = line.chars().take(MOST).collect();
+    let words = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
+    format!("{}…", words.trim_end_matches([',', ':', ';', ' ']))
 }

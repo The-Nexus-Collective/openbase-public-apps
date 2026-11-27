@@ -172,21 +172,32 @@ struct EndedPane: View {
 struct LivePane: View {
     @Environment(MeetingModel.self) private var meet
     let view: MeetingView
+    @State private var since = Date()
 
     var body: some View {
         @Bindable var meet = meet
         return VStack(spacing: 0) {
             MeetingBanners(view: view)
             HStack(spacing: 0) {
-                ZStack(alignment: .bottom) {
-                    MeetingStage(view: view)
-                        .padding(12)
-                    VStack(spacing: 8) {
+                // Captions have a band of their own below the videos: over them they hid the
+                // names of the filmstrip and the bottom row of the gallery.
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottom) {
+                        MeetingStage(view: view)
+                            .padding(12)
                         ReactionsOverlay(reactions: view.reactions)
-                        if view.captions && !view.lines.isEmpty { CaptionsOverlay(lines: view.lines) }
+                            .padding(.bottom, 20)
+                            .allowsHitTesting(false)
                     }
-                    .padding(.bottom, 20)
-                    .allowsHitTesting(false)
+                    if view.captions {
+                        CaptionsOverlay(lines: view.lines)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 96, alignment: .bottom)
+                            .clipped()
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                            .allowsHitTesting(false)
+                    }
                 }
                 if let panel = meet.panel {
                     Divider()
@@ -204,7 +215,33 @@ struct LivePane: View {
             ControlBar(view: view)
         }
         .padding(.top, 28)
+        .overlay(alignment: .top) { MeetingTitle(title: view.title, recording: view.recording == .on, since: since) }
         .sheet(isPresented: $meet.choosingScreen) { ScreenChooser() }
+    }
+}
+
+/// Which meeting this window is, in its title bar: the name, whether it is recorded, and how long
+/// the person has been in it.
+struct MeetingTitle: View {
+    let title: String
+    let recording: Bool
+    let since: Date
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if recording { Circle().fill(.red).frame(width: 7, height: 7).accessibilityLabel(L("This meeting is being recorded.")) }
+            Text(title).fontWeight(.semibold).lineLimit(1)
+            TimelineView(.periodic(from: since, by: 1)) { context in
+                let seconds = max(0, Int(context.date.timeIntervalSince(since)))
+                Text(Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.system(size: 12))
+        .frame(height: 28)
+        .padding(.horizontal, 90)
+        .allowsHitTesting(false)
     }
 }
 
@@ -459,6 +496,10 @@ struct CaptionsOverlay: View {
     let lines: [CaptionView]
 
     var body: some View {
+        if !lines.isEmpty { box }
+    }
+
+    private var box: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(lines.suffix(3).enumerated()), id: \.offset) { _, line in
                 (Text(line.name + ": ").fontWeight(.semibold) + Text(line.text))

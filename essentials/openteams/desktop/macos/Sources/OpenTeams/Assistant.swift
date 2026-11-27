@@ -36,13 +36,7 @@ struct WaitingBadge: View {
     let count: UInt32
 
     var body: some View {
-        Text("\(count)")
-            .font(.system(size: 10, weight: .bold))
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 17, minHeight: 17)
-            .background(Color.orange, in: Capsule())
+        Badge(count: count)
             .help(L(count: Int(count), "%@ changes wait for your decision"))
     }
 }
@@ -50,14 +44,28 @@ struct WaitingBadge: View {
 /// The assistant at the top of the direct messages, its newest chats under it.
 struct AssistantSidebarRows: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("assistantChatsExpanded") private var shown = false
+    static let expandedKey = "assistantChatsExpanded"
+    @AppStorage(expandedKey) private var shown = false
     static let recent = 4
+
+    /// The row the sidebar marks for `selection`: a chat whose line is folded away, or not among
+    /// the newest, marks the assistant's own row, so the person always sees where they are.
+    static func shown(_ selection: String?, expanded: Bool, assistant: AssistantView) -> String? {
+        guard let selection, selection.hasPrefix(AppModel.assistantTag(nil)) else { return selection }
+        let visible: Bool
+        switch selection {
+        case AppModel.assistantNew: visible = expanded
+        case AppModel.assistantAll: visible = expanded && !assistant.chats.isEmpty
+        default: visible = expanded && assistant.chats.prefix(recent).contains { AppModel.assistantTag($0.id) == selection }
+        }
+        return visible ? selection : AppModel.assistantTag(nil)
+    }
 
     var body: some View {
         let a = model.assistant
         HStack(spacing: 8) {
             AssistantMark(size: 18).frame(width: 20)
-            Text(a.name).lineLimit(1)
+            Text(a.name).lineLimit(1).foregroundStyle(.primary).fontWeight(a.waiting > 0 ? .semibold : .regular)
             Spacer(minLength: 4)
             if a.waiting > 0 { WaitingBadge(count: a.waiting) }
             if !a.chats.isEmpty {
@@ -132,6 +140,7 @@ struct AssistantChatPane: View {
         }
         .background(.page)
         .navigationTitle(beside ? "" : a.chat.title)
+        .modifier(HidesToolbarTitle())
     }
 
     private func header(_ a: AssistantView) -> some View {
@@ -139,7 +148,10 @@ struct AssistantChatPane: View {
             AssistantMark(size: beside ? 22 : 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(beside ? a.name : a.chat.title).font(.system(size: beside ? 13 : 14, weight: .semibold)).lineLimit(1)
-                Text(subtitle(a)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                // Beside a conversation it says what the assistant can read: a privacy matter,
+                // so it wraps rather than being cut off.
+                Text(subtitle(a)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(beside ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button {
@@ -163,7 +175,8 @@ struct AssistantChatPane: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: beside ? 52 : 48)
+        .padding(.vertical, beside ? 8 : 0)
+        .frame(minHeight: beside ? 52 : 48)
     }
 
     private func subtitle(_ a: AssistantView) -> String {
@@ -461,6 +474,7 @@ struct AssistantAllChats: View {
         }
         .background(.page)
         .navigationTitle(L("Chats"))
+        .modifier(HidesToolbarTitle())
         .onChange(of: query) { _, q in
             Task {
                 try? await Task.sleep(for: .milliseconds(200))

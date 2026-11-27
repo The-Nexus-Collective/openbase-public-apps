@@ -104,35 +104,48 @@ fn sample_png() -> Vec<u8> {
     })
 }
 
-/// A drawn portrait for the sample people: a head and shoulders before a soft backdrop.
+/// A drawn portrait for the sample people: a head and shoulders before a soft backdrop. Each
+/// person gets their own backdrop, so two people never look alike at the size of a message row;
+/// edges are smoothed, so the large picture of a profile stays clean.
 fn face_png(id: &str) -> Vec<u8> {
-    const S: usize = 160;
-    const BACKDROPS: [([f32; 3], [f32; 3]); 4] = [
+    const S: usize = 320;
+    const BACKDROPS: [([f32; 3], [f32; 3]); 7] = [
         ([253.0, 230.0, 138.0], [251.0, 146.0, 60.0]),
         ([167.0, 243.0, 208.0], [45.0, 160.0, 140.0]),
         ([191.0, 219.0, 254.0], [99.0, 102.0, 241.0]),
         ([251.0, 207.0, 232.0], [219.0, 39.0, 119.0]),
+        ([221.0, 214.0, 254.0], [124.0, 58.0, 237.0]),
+        ([186.0, 230.0, 253.0], [2.0, 132.0, 199.0]),
+        ([254.0, 202.0, 202.0], [220.0, 38.0, 38.0]),
     ];
-    const SKIN: [[u8; 3]; 4] = [[241, 194, 160], [198, 134, 94], [141, 85, 54], [224, 172, 128]];
-    const HAIR: [[u8; 3]; 4] = [[60, 40, 30], [20, 20, 24], [150, 90, 40], [90, 60, 40]];
-    const SHIRT: [[u8; 3]; 4] = [[30, 41, 59], [255, 255, 255], [71, 85, 105], [15, 118, 110]];
-    let h = id.bytes().fold(7usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize));
-    let (top, bottom) = BACKDROPS[h % 4];
-    let (skin, hair, shirt) = (SKIN[(h / 4) % 4], HAIR[(h / 16) % 4], SHIRT[(h / 64) % 4]);
-    png(S, S, |x, y| {
-        let (fx, fy) = (x as f32, y as f32);
-        let within = |cx: f32, cy: f32, rx: f32, ry: f32| ((fx - cx) / rx).powi(2) + ((fy - cy) / ry).powi(2) <= 1.0;
+    const SKIN: [[f32; 3]; 4] = [[241.0, 194.0, 160.0], [198.0, 134.0, 94.0], [141.0, 85.0, 54.0], [224.0, 172.0, 128.0]];
+    const HAIR: [[f32; 3]; 4] = [[60.0, 40.0, 30.0], [20.0, 20.0, 24.0], [150.0, 90.0, 40.0], [190.0, 190.0, 196.0]];
+    const SHIRT: [[f32; 3]; 4] = [[30.0, 41.0, 59.0], [255.0, 255.0, 255.0], [71.0, 85.0, 105.0], [15.0, 118.0, 110.0]];
+    let n = PEOPLE.iter().position(|p| p.0 == id).unwrap_or_else(|| id.bytes().map(usize::from).sum());
+    let (top, bottom) = BACKDROPS[n % BACKDROPS.len()];
+    let (skin, hair, shirt) = (SKIN[(n * 3 + 1) % 4], HAIR[(n * 5 + 2) % 4], SHIRT[(n * 7 + 3) % 4]);
+    let k = S as f32 / 160.0;
+    let color = |fx: f32, fy: f32| -> [f32; 3] {
+        let within = |cx: f32, cy: f32, rx: f32, ry: f32| ((fx - cx * k) / (rx * k)).powi(2) + ((fy - cy * k) / (ry * k)).powi(2) <= 1.0;
         if within(80.0, 178.0, 62.0, 52.0) {
             return shirt;
         }
-        if within(80.0, 64.0, 34.0, 36.0) && fy < 58.0 {
+        if within(80.0, 64.0, 34.0, 36.0) && fy < 58.0 * k {
             return hair;
         }
-        if within(80.0, 74.0, 29.0, 35.0) || (fx > 68.0 && fx < 92.0 && fy > 100.0 && fy < 132.0) {
+        if within(80.0, 74.0, 29.0, 35.0) || (fx > 68.0 * k && fx < 92.0 * k && fy > 100.0 * k && fy < 132.0 * k) {
             return skin;
         }
         let t = fy / S as f32;
-        [0, 1, 2].map(|i| (top[i] + (bottom[i] - top[i]) * t) as u8)
+        [0, 1, 2].map(|i| top[i] + (bottom[i] - top[i]) * t)
+    };
+    png(S, S, |x, y| {
+        let mut sum = [0.0f32; 3];
+        for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+            let c = color(x as f32 + dx, y as f32 + dy);
+            (0..3).for_each(|i| sum[i] += c[i]);
+        }
+        sum.map(|v| (v / 4.0).round() as u8)
     })
 }
 
@@ -832,7 +845,7 @@ impl Demo {
                 availability: Some((*a).into()),
                 status_text: (!status.is_empty()).then(|| (*status).into()),
                 status_emoji: (!emoji.is_empty()).then(|| (*emoji).into()),
-                image: (!FACELESS.contains(id)).then(|| format!("demo:{id}?v=1")),
+                image: (!FACELESS.contains(id)).then(|| format!("demo:{id}?v=2")),
             })
             .collect()
     }

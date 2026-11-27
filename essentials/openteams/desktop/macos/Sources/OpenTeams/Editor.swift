@@ -40,9 +40,10 @@ final class EditorHandle {
     }
 }
 
-/// A plain-text view that writes Markdown: it grows with its text, sends on Return, continues
-/// lists on Shift-Return, and hands pasted or dropped files to the composer.
-final class ComposerTextView: NSTextView {
+/// A plain-text view that writes Markdown and shows it formatted: bold as bold, a link as its
+/// label, the `**` and `_` that carry it hidden. It grows with its text, sends on Return,
+/// continues lists on Shift-Return, and hands pasted or dropped files to the composer.
+final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDelegate {
     var placeholder = ""
     var onKey: ((EditorKey) -> Bool)?
     var onFormat: ((Format) -> Void)?
@@ -50,6 +51,9 @@ final class ComposerTextView: NSTextView {
     var onFiles: (([URL]) -> Void)?
     var onFocus: ((Bool) -> Void)?
     var onWidth: (() -> Void)?
+    private var marks: [Mark] = []
+    /// The link whose address shows, because the caret is in it.
+    private var revealed: NSRange?
 
     func replaceAll(with text: String) {
         insertText(text, replacementRange: NSRange(location: 0, length: (string as NSString).length))
@@ -183,6 +187,159 @@ final class ComposerTextView: NSTextView {
         return (try? png.write(to: url)) == nil ? nil : url
     }
 
+    // MARK: Formatting shown instead of Markdown
+
+    private static let hiddenKey = NSAttributedString.Key("OpenTeamsHidden")
+
+    func textStorage(
+        _ storage: NSTextStorage, didProcessEditing edited: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int
+    ) {
+        // A letter still being composed (´ then e) keeps the underline the system draws under it;
+        // the next edit, which ends it, draws the marks again.
+        guard edited.contains(.editedCharacters), !hasMarkedText() else { return }
+        marks = composerMarks(text: storage.string)
+        revealed = link(at: selectedRange())
+        style(storage)
+    }
+
+    /// The marks of the link that holds `selection`, from its `[` to its `)`.
+    private func link(at selection: NSRange) -> NSRange? {
+        for (i, mark) in marks.enumerated() where mark.kind == .address && i > 0 && marks[i - 1].kind == .link {
+            let start = Int(marks[i - 1].start) - 1
+            let end = Int(mark.end)
+            if selection.location >= start && NSMaxRange(selection) <= end { return NSRange(location: start, length: end - start) }
+        }
+        return nil
+    }
+
+    private func style(_ storage: NSTextStorage) {
+        let base = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let size = base.pointSize
+        let mono = NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular)
+        storage.setAttributes([.font: base, .foregroundColor: NSColor.textColor], range: NSRange(location: 0, length: storage.length))
+        for mark in marks {
+            let range = NSRange(location: Int(mark.start), length: Int(mark.end) - Int(mark.start))
+            guard NSMaxRange(range) <= storage.length else { continue }
+            let attributes: [NSAttributedString.Key: Any]
+            switch mark.kind {
+            case .bold: attributes = [.font: NSFont.boldSystemFont(ofSize: size)]
+            case .italic: attributes = [.font: NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)]
+            case .strike: attributes = [.strikethroughStyle: NSUnderlineStyle.single.rawValue]
+            case .code: attributes = [.font: mono, .foregroundColor: NSColor.systemPink, .backgroundColor: NSColor.quaternaryLabelColor]
+            case .codeBlock: attributes = [.font: mono, .backgroundColor: NSColor.quaternaryLabelColor]
+            case .link: attributes = [.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue]
+            case .mention: attributes = [.foregroundColor: NSColor.controlAccentColor, .font: NSFont.systemFont(ofSize: size, weight: .semibold)]
+            case .sign: attributes = [.foregroundColor: NSColor.tertiaryLabelColor]
+            case .hidden: attributes = [Self.hiddenKey: true]
+            case .address:
+                attributes = revealed.map { NSIntersectionRange($0, range).length > 0 } == true
+                    ? [.foregroundColor: NSColor.secondaryLabelColor] : [Self.hiddenKey: true]
+            }
+            storage.addAttributes(attributes, range: range)
+        }
+    }
+
+    /// A link's address shows while the caret is in the link, where it is typed or changed.
+    func selectionMoved() {
+        let now = link(at: selectedRange())
+        guard now != revealed, let storage = textStorage, let layout = layoutManager else { return }
+        revealed = now
+        storage.beginEditing()
+        style(storage)
+        storage.endEditing()
+        layout.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: storage.length), changeInLength: 0, actualCharacterRange: nil)
+    }
+
+    func layoutManager(
+        _ layout: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
+        font: NSFont, forGlyphRange range: NSRange
+    ) -> Int {
+        guard let storage = layout.textStorage else { return 0 }
+        var changed = [NSLayoutManager.GlyphProperty]()
+        var any = false
+        for i in 0..<range.length {
+            var property = properties[i]
+            if characterIndexes[i] < storage.length, storage.attribute(Self.hiddenKey, at: characterIndexes[i], effectiveRange: nil) != nil {
+                property.insert(.null)
+                any = true
+            }
+            changed.append(property)
+        }
+        guard any else { return 0 }
+        layout.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
+    }
+
+    private func hidden(_ at: Int) -> Bool {
+        guard let storage = textStorage, at >= 0, at < storage.length else { return false }
+        return storage.attribute(Self.hiddenKey, at: at, effectiveRange: nil) != nil
+    }
+
+    /// A character that only carries formatting: hidden, or a link's address shown for editing.
+    private func syntax(_ at: Int) -> Bool {
+        hidden(at) || marks.contains { $0.kind == .address && Int($0.start) <= at && at < Int($0.end) }
+    }
+
+    /// Where the caret goes instead of between hidden characters: an arrow key always passes a
+    /// letter the person sees, and the caret never stops inside `**`.
+    func caret(from old: NSRange, to new: NSRange) -> NSRange {
+        guard new.length == 0, old.length == 0, new.location != old.location else { return new }
+        let length = (string as NSString).length
+        let back = new.location < old.location
+        var at = new.location
+        let typed = NSApp.currentEvent?.type == .keyDown
+        let between = NSRange(location: min(old.location, at), length: abs(old.location - at))
+        if typed, (between.location..<NSMaxRange(between)).allSatisfy(hidden) {
+            if back {
+                while at > 0 && hidden(at - 1) { at -= 1 }
+                if at > 0 { at -= 1 }
+            } else {
+                while at < length && hidden(at) { at += 1 }
+                if at < length { at += 1 }
+            }
+        }
+        if hidden(at - 1) && hidden(at) {
+            if back {
+                while hidden(at - 1) { at -= 1 }
+            } else {
+                while hidden(at) { at += 1 }
+            }
+        }
+        return NSRange(location: at, length: 0)
+    }
+
+    /// What Delete takes away instead of `range`: never only hidden characters (the letter next
+    /// to them goes), and a run whose whole text goes takes its `**` with it.
+    func deletion(for range: NSRange) -> NSRange {
+        let text = string as NSString
+        var range = range
+        if range.length > 0, (range.location..<NSMaxRange(range)).allSatisfy(hidden) {
+            let back = selectedRange().location >= NSMaxRange(range)
+            var at = back ? range.location : NSMaxRange(range)
+            if back {
+                while hidden(at - 1) { at -= 1 }
+                guard at > 0 else { return NSRange(location: range.location, length: 0) }
+                range = text.rangeOfComposedCharacterSequence(at: at - 1)
+            } else {
+                while hidden(at) { at += 1 }
+                guard at < text.length else { return NSRange(location: range.location, length: 0) }
+                range = text.rangeOfComposedCharacterSequence(at: at)
+            }
+        }
+        let content: Set<MarkKind> = [.bold, .italic, .strike, .code, .link, .mention]
+        for mark in marks where content.contains(mark.kind) {
+            let inner = NSRange(location: Int(mark.start), length: Int(mark.end) - Int(mark.start))
+            guard inner.location >= range.location, NSMaxRange(inner) <= NSMaxRange(range) else { continue }
+            var start = range.location
+            var end = NSMaxRange(range)
+            if start == inner.location { while syntax(start - 1) { start -= 1 } }
+            if end == NSMaxRange(inner) { while syntax(end) { end += 1 } }
+            range = NSRange(location: start, length: end - start)
+        }
+        return range
+    }
+
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became { onFocus?(true) }
@@ -246,6 +403,8 @@ struct ComposerEditor: NSViewRepresentable {
         layout.addTextContainer(container)
 
         let view = ComposerTextView(frame: .zero, textContainer: container)
+        storage.delegate = view
+        layout.delegate = view
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
@@ -302,6 +461,22 @@ struct ComposerEditor: NSViewRepresentable {
         var parent: ComposerEditor
 
         init(_ parent: ComposerEditor) { self.parent = parent }
+
+        func textView(_ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
+            (view as? ComposerTextView)?.caret(from: old, to: new) ?? new
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            (notification.object as? ComposerTextView)?.selectionMoved()
+        }
+
+        func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+            guard text == "", let view = view as? ComposerTextView else { return true }
+            let wider = view.deletion(for: range)
+            guard wider != range else { return true }
+            if wider.length > 0 { view.insertText("", replacementRange: wider) }
+            return false
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? ComposerTextView else { return }

@@ -2,6 +2,7 @@
 //! screens follow: mentions as `@[Name](person:id)`, `[label](url)` links, `**bold**`.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -374,44 +375,74 @@ pub enum Piece {
     Break,
 }
 
+/// A piece and where it stands in the text, in bytes: `at` all of it, `inner` the part that
+/// shows when it is drawn (a bold run without its `**`, a link's label).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub piece: Piece,
+    pub at: Range<usize>,
+    pub inner: Range<usize>,
+}
+
 /// Splits a message's text into what is drawn: code blocks, quoted lines and list items, and in
 /// each line mentions, links, bold, italic, struck and code runs.
 pub fn pieces(text: &str) -> Vec<Piece> {
+    placed(text).into_iter().map(|p| p.piece).collect()
+}
+
+/// The pieces of `text` with their places, which the composer draws its marks from.
+pub fn placed(text: &str) -> Vec<Placed> {
     let mut out = Vec::new();
-    let mut lines = text.split('\n');
+    let mut lines = text.split('\n').scan(0, |next, line| {
+        let start = *next;
+        *next += line.len() + 1;
+        Some((start, line))
+    });
     let mut first = true;
-    while let Some(line) = lines.next() {
+    while let Some((start, line)) = lines.next() {
         if !std::mem::take(&mut first) {
-            out.push(Piece::Break);
+            out.push(Placed { piece: Piece::Break, at: start - 1..start, inner: start - 1..start });
         }
+        let lead = line.len() - line.trim_start().len();
         if let Some(after) = line.trim_start().strip_prefix("```") {
+            let opened = start + lead + 3;
             if let Some(inner) = after.strip_suffix("```") {
-                out.push(Piece::CodeBlock(inner.to_string()));
+                out.push(Placed { piece: Piece::CodeBlock(inner.to_string()), at: start..start + line.len(), inner: opened..opened + inner.len() });
                 continue;
             }
             let language = !after.is_empty() && after.chars().all(|c| c.is_ascii_alphanumeric() || "+-#_.".contains(c));
             let mut body: Vec<&str> = if after.trim().is_empty() || language { Vec::new() } else { vec![after] };
-            for l in lines.by_ref() {
+            let from = if body.is_empty() { (start + line.len() + 1).min(text.len()) } else { opened };
+            let (mut to, mut end) = (body.first().map_or(from, |_| start + line.len()), text.len());
+            for (s, l) in lines.by_ref() {
                 if let Some(head) = l.trim_end().strip_suffix("```") {
-                    if !head.trim().is_empty() {
+                    if head.trim().is_empty() {
+                        to = to.max(from);
+                    } else {
                         body.push(head);
+                        to = s + head.len();
                     }
+                    end = s + l.len();
                     break;
                 }
                 body.push(l);
+                to = s + l.len();
             }
-            out.push(Piece::CodeBlock(body.join("\n")));
+            out.push(Placed { piece: Piece::CodeBlock(body.join("\n")), at: start..end, inner: from..to.max(from) });
             continue;
         }
-        if let Some(rest) = line.strip_prefix("> ").or((line == ">").then_some("")) {
-            out.push(Piece::Quote);
-            out.extend(inline(rest));
-        } else if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).or_else(|| line.strip_prefix("• ")) {
-            out.push(Piece::Bullet);
-            out.extend(inline(rest));
-        } else {
-            out.extend(inline(line));
+        let quote = line.strip_prefix("> ").or((line == ">").then_some(""));
+        let bullet = || line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).or_else(|| line.strip_prefix("• "));
+        let (mark, rest) = match (quote, bullet()) {
+            (Some(rest), _) => (Some(Piece::Quote), rest),
+            (None, Some(rest)) => (Some(Piece::Bullet), rest),
+            (None, None) => (None, line),
+        };
+        let used = line.len() - rest.len();
+        if let Some(piece) = mark {
+            out.push(Placed { piece, at: start..start + used, inner: start + used..start + used });
         }
+        out.extend(inline(rest, start + used));
     }
     out
 }
@@ -437,19 +468,26 @@ fn delimited<'a>(rest: &'a str, marker: &str, before: Option<char>) -> Option<(&
     Some((inner, marker.len() * 2 + end))
 }
 
-fn inline(text: &str) -> Vec<Piece> {
+/// The pieces of one line that starts at `base` in the whole text.
+fn inline(text: &str, base: usize) -> Vec<Placed> {
     let mut out = Vec::new();
     let mut plain = String::new();
-    let flush = |plain: &mut String, out: &mut Vec<Piece>| {
+    let mut plain_at = base;
+    let flush = |plain: &mut String, at: usize, out: &mut Vec<Placed>| {
         if !plain.is_empty() {
-            out.push(Piece::Text(std::mem::take(plain)));
+            let range = at..at + plain.len();
+            out.push(Placed { piece: Piece::Text(std::mem::take(plain)), at: range.clone(), inner: range });
         }
     };
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
+        let here = base + text.len() - rest.len();
+        let push = |out: &mut Vec<Placed>, plain: &mut String, piece: Piece, used: usize, inner: Range<usize>| {
+            flush(plain, plain_at, out);
+            out.push(Placed { piece, at: here..here + used, inner });
+        };
         if c == '\n' {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Break);
+            push(&mut out, &mut plain, Piece::Break, 1, here..here + 1);
             rest = &rest[1..];
             continue;
         }
@@ -457,25 +495,25 @@ fn inline(text: &str) -> Vec<Piece> {
             && let Some((name, target, used)) = bracket_link(&rest[1..])
             && let Some(person) = target.strip_prefix("person:")
         {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Mention { name: name.to_string(), person: person.to_string() });
+            let piece = Piece::Mention { name: name.to_string(), person: person.to_string() };
+            push(&mut out, &mut plain, piece, 1 + used, here + 2..here + 2 + name.len());
             rest = &rest[1 + used..];
             continue;
         }
         if c == '@' && plain.chars().last().is_none_or(|p| p.is_whitespace() || p == '(') {
             let word: String = rest[1..].chars().take_while(|c| c.is_alphanumeric()).collect();
             if ["channel", "here", "everyone"].contains(&word.to_lowercase().as_str()) {
-                flush(&mut plain, &mut out);
-                out.push(Piece::Everyone(format!("@{word}")));
-                rest = &rest[1 + word.len()..];
+                let used = 1 + word.len();
+                push(&mut out, &mut plain, Piece::Everyone(format!("@{word}")), used, here..here + used);
+                rest = &rest[used..];
                 continue;
             }
         }
         if c == '['
             && let Some((label, url, used)) = bracket_link(rest)
         {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Link { label: label.to_string(), url: url.to_string() });
+            let piece = Piece::Link { label: label.to_string(), url: url.to_string() };
+            push(&mut out, &mut plain, piece, used, here + 1..here + 1 + label.len());
             rest = &rest[used..];
             continue;
         }
@@ -484,22 +522,19 @@ fn inline(text: &str) -> Vec<Piece> {
             && end > 0
             && !body[..end].contains('\n')
         {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Bold(body[..end].to_string()));
+            push(&mut out, &mut plain, Piece::Bold(body[..end].to_string()), end + 4, here + 2..here + 2 + end);
             rest = &body[end + 2..];
             continue;
         }
         if let Some((inner, used)) = delimited(rest, "~~", plain.chars().last()) {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Strike(inner.to_string()));
+            push(&mut out, &mut plain, Piece::Strike(inner.to_string()), used, here + 2..here + 2 + inner.len());
             rest = &rest[used..];
             continue;
         }
         if !rest.starts_with("**")
             && let Some((inner, used)) = delimited(rest, "_", plain.chars().last()).or_else(|| delimited(rest, "*", plain.chars().last()))
         {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Italic(inner.to_string()));
+            push(&mut out, &mut plain, Piece::Italic(inner.to_string()), used, here + 1..here + 1 + inner.len());
             rest = &rest[used..];
             continue;
         }
@@ -508,23 +543,25 @@ fn inline(text: &str) -> Vec<Piece> {
             && end > 0
             && !body[..end].contains('\n')
         {
-            flush(&mut plain, &mut out);
-            out.push(Piece::Code(body[..end].to_string()));
+            push(&mut out, &mut plain, Piece::Code(body[..end].to_string()), end + 2, here + 1..here + 1 + end);
             rest = &body[end + 1..];
             continue;
         }
         if (rest.starts_with("https://") || rest.starts_with("http://")) && plain.chars().last().is_none_or(char::is_whitespace) {
             let url: String = rest.chars().take_while(|c| !c.is_whitespace()).collect();
             let url = url.trim_end_matches(['.', ',', ';', ':', '!', '?', ')']).to_string();
-            flush(&mut plain, &mut out);
-            rest = &rest[url.len()..];
-            out.push(Piece::Link { label: url.clone(), url });
+            let used = url.len();
+            push(&mut out, &mut plain, Piece::Link { label: url.clone(), url }, used, here..here + used);
+            rest = &rest[used..];
             continue;
+        }
+        if plain.is_empty() {
+            plain_at = here;
         }
         plain.push(c);
         rest = &rest[c.len_utf8()..];
     }
-    flush(&mut plain, &mut out);
+    flush(&mut plain, plain_at, &mut out);
     out
 }
 

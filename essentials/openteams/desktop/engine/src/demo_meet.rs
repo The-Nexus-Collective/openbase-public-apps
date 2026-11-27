@@ -13,6 +13,8 @@ use crate::meet::{CHAT_TOPIC, HAND, ROLE};
 use crate::meet_room::{Connector, DeviceView, JoinMedia, OnEvent, Room, RoomEnd, RoomEvent, RoomPerson, RoomState, ScreenSourceView, VideoFrame};
 
 const OWN: &str = "u:p-anna~demo0001";
+/// The address of a huddle's room, which the connector fills differently from a meeting's.
+const HUDDLE: &str = "demo://huddle";
 const SIZE: (u32, u32) = (1280, 720);
 
 static CURRENT: Mutex<Option<Weak<DemoRoom>>> = Mutex::new(None);
@@ -47,9 +49,18 @@ pub fn join(meeting: &str) -> Result<Admission> {
     })))
 }
 
-/// The room of a conversation's huddle in the sample workspace: the same people, no dial-in.
+/// The room of a conversation's huddle in the sample workspace: a quick call with Ben, none of
+/// the meeting's lobby, raised hands or callers by phone, no dial-in.
 pub fn room(target: &MeetTarget) -> MeetTicket {
-    MeetTicket { url: "demo://meet".into(), token: "demo".into(), expires_at: 0, identity: OWN.into(), role: "moderator".into(), dial_in: None, target: target.clone() }
+    MeetTicket {
+        url: HUDDLE.into(),
+        token: "demo".into(),
+        expires_at: 0,
+        identity: OWN.into(),
+        role: "moderator".into(),
+        dial_in: None,
+        target: target.clone(),
+    }
 }
 
 pub fn control(action: &Value) -> Result<Value> {
@@ -110,27 +121,32 @@ fn person(identity: &str, name: &str, camera: Option<&str>, microphone: bool) ->
 struct DemoConnector;
 
 impl Connector for DemoConnector {
-    fn connect(&self, _url: &str, _token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
+    fn connect(&self, url: &str, _token: &str, media: JoinMedia, on: OnEvent) -> std::result::Result<Arc<dyn Room>, String> {
         let mut own = person(OWN, "Anna Becker", None, media.microphone);
         own.own = true;
         own.attributes.insert(ROLE.into(), "moderator".into());
+        let huddle = url == HUDDLE;
         let mut dana = person("u:p-dana~demo0004", "Dana Yilmaz", None, false);
         dana.attributes.insert(HAND.into(), "1".into());
         let mut emil = person("u:p-emil~demo0005", "Emil Šimić", Some("demo:emil"), true);
         emil.quality = "good";
-        let people = vec![
-            own,
-            person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true),
-            dana,
-            emil,
-            person("u:p-fatma~demo0006", "Fatma Kaya", Some("demo:fatma"), false),
-            person("sip_+4930", "+49 30 •••• 12", None, true),
-        ];
+        let people = if huddle {
+            vec![own, person("u:p-ben~demo0002", "Ben Okafor", None, true)]
+        } else {
+            vec![
+                own,
+                person("u:p-ben~demo0002", "Ben Okafor", Some("demo:ben"), true),
+                dana,
+                emil,
+                person("u:p-fatma~demo0006", "Fatma Kaya", Some("demo:fatma"), false),
+                person("sip_+4930", "+49 30 •••• 12", None, true),
+            ]
+        };
         let state = RoomState { people, metadata: json!({ "recording": "allowed", "transcript": false }).to_string() };
         let room = Arc::new(DemoRoom {
             on,
             state: Mutex::new(state),
-            lobby: Mutex::new(vec![Guest { id: "guest-jonas".into(), name: "Jonas Weber".into(), since: None }]),
+            lobby: Mutex::new(if huddle { Vec::new() } else { vec![Guest { id: "guest-jonas".into(), name: "Jonas Weber".into(), since: None }] }),
             camera: Mutex::new(None),
             started: Instant::now(),
         });

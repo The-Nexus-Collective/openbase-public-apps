@@ -767,13 +767,18 @@ struct MessageRow: View, Equatable {
                     .frame(width: 36, alignment: .trailing)
                     .padding(.top, 3)
                     .opacity(hover ? 1 : 0)
+            } else if message.notice {
+                // A notice names who did it in its own words ("Ben started a huddle"): a small
+                // picture, no name above it to say the same twice.
+                Avatar(person: message.author, size: 20)
+                    .frame(width: 36, alignment: .trailing)
             } else if message.bot == nil {
                 ProfileLink(person: message.author.id, tour: message.id) { Avatar(person: message.author, size: 36) }
             } else {
-                Avatar(person: message.author, size: 36)
+                AppAvatar(name: message.bot ?? "", size: 36)
             }
             VStack(alignment: .leading, spacing: 4) {
-                if !message.compact { header }
+                if !message.compact && !message.notice { header }
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -848,6 +853,7 @@ struct MessageRow: View, Equatable {
                 RichText(spans: message.spans)
                     .foregroundStyle(message.notice ? .secondary : .primary)
                 if message.edited { Text(L("(edited)")).font(.caption).foregroundStyle(.tertiary) }
+                if message.notice { Text(message.time).font(.caption).foregroundStyle(.tertiary).monospacedDigit() }
             }
         }
         if let reference = message.meeting {
@@ -1154,34 +1160,41 @@ struct LinkCard: View {
     }
 }
 
+/// Changing a sent message, in the composer's editor: formatting and mentions show as they will
+/// look, not as the Markdown that carries them.
 struct EditBox: View {
     @State var text: String
     let save: (String) -> Void
     let cancel: () -> Void
-    @FocusState private var focused: Bool
+    @State private var height: CGFloat = 20
+    @State private var focused = false
+    @State private var editor = EditorHandle()
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            TextField("", text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...12)
-                .padding(8)
-                .background(.page, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor))
-                .focused($focused)
-                .onKeyPress(.escape) { cancel(); return .handled }
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) { text += "\n"; return .handled }
-                    save(text)
-                    return .handled
-                }
+            ComposerEditor(
+                text: $text, height: $height, focused: $focused, placeholder: "", handle: editor,
+                key: { key in
+                    switch key {
+                    case .send(newline: false): save(text)
+                    case .escape: cancel()
+                    default: return false
+                    }
+                    return true
+                },
+                upload: {}, files: { _ in }
+            )
+            .frame(height: height)
+            .padding(8)
+            .background(.page, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor))
             HStack {
                 Button(L("Cancel"), action: cancel)
                 Button(L("Save")) { save(text) }.buttonStyle(.borderedProminent)
             }
             .controlSize(.small)
         }
-        .onAppear { focused = true }
+        .onAppear { editor.focus() }
     }
 }
 
