@@ -639,8 +639,8 @@ describe('teams', () => {
       const file = await upload(Math.random().toString(36).slice(2, 8))
       expect((await failure(colleague().action('startSlackImport', { file }))).status).toBe(403)
       const started = await admin().action<ImportView>('startSlackImport', { file })
-      for (const call of [colleague().action('slackImport', { id: started.id }), employee().action('runSlackImport', { id: started.id })]) {
-        expect((await failure(call)).status).toBe(403)
+      for (const call of [() => colleague().action('slackImport', { id: started.id }), () => employee().action('runSlackImport', { id: started.id })]) {
+        expect((await failure(call())).status).toBe(403)
       }
       expect((await admin().action<ImportView>('slackImport', { id: started.id })).status).toBe('ready')
       await admin().action('discardImport', { id: started.id })
