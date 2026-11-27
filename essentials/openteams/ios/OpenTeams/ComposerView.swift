@@ -1045,6 +1045,7 @@ private extension UIFont {
 
 /// Emoji to react with or to write, searchable by German and English words.
 struct EmojiPicker: View {
+    var title = L("Reaction")
     let pick: (String) -> Void
     @State private var query = ""
 
@@ -1087,7 +1088,7 @@ struct EmojiPicker: View {
                 .padding(12)
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search emoji"))
-            .navigationTitle(L("Reaction"))
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
         }
     }

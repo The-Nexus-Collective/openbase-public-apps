@@ -18,6 +18,7 @@
 "Channels" = "Channels";
 "Channels, direct messages and threads of your workspace." = "Channels, direct messages and threads of your workspace.";
 "Choose a time …" = "Choose a time …";
+"Clear" = "Clear";
 "Clear status" = "Clear status";
 "Collapsed" = "Collapsed";
 "Copy text" = "Copy text";
@@ -31,6 +32,7 @@
 "Done" = "Done";
 "Edit" = "Edit";
 "Edit message" = "Edit message";
+"Emoji" = "Emoji";
 "Expanded" = "Expanded";
 "File" = "File";
 "Files" = "Files";
@@ -93,6 +95,7 @@
 "Sound on" = "Sound on";
 "Star" = "Star";
 "Start meeting" = "Start meeting";
+"Suggested" = "Suggested";
 "This cannot be undone." = "This cannot be undone.";
 "This is the beginning of %1$@. %2$@" = "This is the beginning of %1$@. %2$@";
 "This is the beginning of your direct messages." = "This is the beginning of your direct messages.";

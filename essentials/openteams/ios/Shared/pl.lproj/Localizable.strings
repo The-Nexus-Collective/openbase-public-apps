@@ -18,6 +18,7 @@
 "Channels" = "Kanały";
 "Channels, direct messages and threads of your workspace." = "Kanały, wiadomości prywatne i wątki Twojego obszaru roboczego.";
 "Choose a time …" = "Wybierz godzinę …";
+"Clear" = "Wyczyść";
 "Clear status" = "Usuń status";
 "Collapsed" = "Zwinięte";
 "Copy text" = "Kopiuj tekst";
@@ -31,6 +32,7 @@
 "Done" = "Gotowe";
 "Edit" = "Edytuj";
 "Edit message" = "Edytuj wiadomość";
+"Emoji" = "Emoji";
 "Expanded" = "Rozwinięte";
 "File" = "Plik";
 "Files" = "Pliki";
@@ -93,6 +95,7 @@
 "Sound on" = "Dźwięk";
 "Star" = "Oznacz";
 "Start meeting" = "Rozpocznij spotkanie";
+"Suggested" = "Propozycje";
 "This cannot be undone." = "Tego nie można cofnąć.";
 "This is the beginning of %1$@. %2$@" = "To początek %1$@. %2$@";
 "This is the beginning of your direct messages." = "To początek waszych wiadomości prywatnych.";

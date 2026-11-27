@@ -18,6 +18,7 @@
 "Channels" = "Kanaler";
 "Channels, direct messages and threads of your workspace." = "Kanaler, direktemeldinger og tråder i arbeidsområdet ditt.";
 "Choose a time …" = "Velg et tidspunkt …";
+"Clear" = "Tøm";
 "Clear status" = "Fjern status";
 "Collapsed" = "Skjult";
 "Copy text" = "Kopier tekst";
@@ -31,6 +32,7 @@
 "Done" = "Ferdig";
 "Edit" = "Rediger";
 "Edit message" = "Rediger melding";
+"Emoji" = "Emoji";
 "Expanded" = "Utvidet";
 "File" = "Fil";
 "Files" = "Filer";
@@ -93,6 +95,7 @@
 "Sound on" = "Lyd på";
 "Star" = "Stjernemerk";
 "Start meeting" = "Start møte";
+"Suggested" = "Forslag";
 "This cannot be undone." = "Dette kan ikke angres.";
 "This is the beginning of %1$@. %2$@" = "Dette er starten på %1$@. %2$@";
 "This is the beginning of your direct messages." = "Dette er starten på direktemeldingene deres.";
