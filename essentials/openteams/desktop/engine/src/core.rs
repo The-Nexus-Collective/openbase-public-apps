@@ -835,7 +835,10 @@ impl Core {
     }
 
     fn meet(&mut self, meet: Meet, now: f64) {
-        self.dirty |= MEETING;
+        // Speech comes in several times a second; the meeting says itself when a caption showed.
+        if !matches!(meet, Meet::Caption(..)) {
+            self.dirty |= MEETING;
+        }
         let meet = match meet {
             Meet::Open { workspace, reference, link, title } => return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now),
             Meet::Huddle { channel, microphone_device, speaker_device } => {
@@ -968,7 +971,10 @@ impl Core {
             return;
         }
         let dirty = std::mem::take(&mut self.dirty);
-        self.fill_views(dirty);
+        let dirty = self.fill_views(dirty);
+        if dirty == 0 {
+            return;
+        }
         let topics: Vec<Topic> = [
             (ACCOUNT, Topic::Account),
             (SIDEBAR, Topic::Sidebar),
@@ -992,32 +998,44 @@ impl Core {
         }
     }
 
-    fn fill_views(&self, dirty: u16) {
+    /// Builds the views `dirty` names and returns the ones that came out different, so the
+    /// program does not read again (through the FFI, on its UI thread) what it already has.
+    fn fill_views(&self, dirty: u16) -> u16 {
         let account = (dirty & ACCOUNT != 0).then(|| self.account_view());
         let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
-        {
-            let mut v = self.shared.views();
-            if let Some(account) = account {
-                v.account = account;
-            }
-            if dirty & MEETING != 0 {
-                v.meeting = self.meeting.as_ref().map(|m| {
-                    let faces = self.spaces.get(&m.tenant).map(|s| s.ctx().faces.clone()).unwrap_or_default();
-                    m.view(&faces)
-                });
-            }
-            match space {
-                Some(space) => fill(&mut v, space, dirty),
-                None => {
-                    let notice = v.notice.take();
-                    let alerts = std::mem::take(&mut v.alerts);
-                    let account = std::mem::take(&mut v.account);
-                    let draft = v.draft.take();
-                    let meeting = v.meeting.take();
-                    *v = Views { account, notice, alerts, draft, meeting, ..Default::default() };
-                }
+        let mut v = self.shared.views();
+        let mut changed = dirty & (NOTICE | ALERT);
+        if let Some(account) = account {
+            put(&mut v.account, account, ACCOUNT, &mut changed);
+        }
+        if dirty & MEETING != 0 {
+            let meeting = self.meeting.as_ref().map(|m| {
+                let no_faces = HashMap::new();
+                m.view(self.spaces.get(&m.tenant).map_or(&no_faces, |s| s.ctx().faces))
+            });
+            put(&mut v.meeting, meeting, MEETING, &mut changed);
+        }
+        match space {
+            Some(space) => changed |= fill(&mut v, space, dirty),
+            None => {
+                let notice = v.notice.take();
+                let alerts = std::mem::take(&mut v.alerts);
+                let account = std::mem::take(&mut v.account);
+                let draft = v.draft.take();
+                let meeting = v.meeting.take();
+                *v = Views { account, notice, alerts, draft, meeting, ..Default::default() };
+                changed = dirty;
             }
         }
+        changed
+    }
+}
+
+/// Puts `new` in `slot` and adds `flag` to `changed` when it differs from what is there.
+fn put<T: PartialEq>(slot: &mut T, new: T, flag: u16, changed: &mut u16) {
+    if *slot != new {
+        *slot = new;
+        *changed |= flag;
     }
 }
 
@@ -1088,27 +1106,31 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
     }
 }
 
-fn fill(v: &mut Views, space: &Space, dirty: u16) {
+/// Fills the views of the workspace in front that `dirty` names; returns those that changed.
+fn fill(v: &mut Views, space: &Space, dirty: u16) -> u16 {
     let ctx = space.ctx();
+    // A draft waits in `take_assistant_draft`, so the program hears of it even when the view is the same.
+    let mut changed = if v.draft.is_some() { dirty & ASSISTANT } else { 0 };
     if dirty & ASSISTANT != 0 {
-        v.assistant = space.assistant_view();
+        put(&mut v.assistant, space.assistant_view(), ASSISTANT, &mut changed);
     }
     if dirty & SIDEBAR != 0 {
-        v.sidebar = SidebarView {
+        let sidebar = SidebarView {
             can_go_back: space.history.can_go_back(),
             can_go_forward: space.history.can_go_forward(),
             ..view::sidebar(&ctx, &space.name, space.open.as_deref())
         };
+        put(&mut v.sidebar, sidebar, SIDEBAR, &mut changed);
     }
     if dirty & MAIN != 0 {
-        v.main = space.conversation(false);
+        put(&mut v.main, space.conversation(false), MAIN, &mut changed);
     }
     if dirty & THREAD != 0 {
-        v.thread = space.conversation(true);
+        put(&mut v.thread, space.conversation(true), THREAD, &mut changed);
     }
     if dirty & SEARCH != 0 {
         let s = &space.search;
-        v.search = SearchView {
+        let search = SearchView {
             query: s.query.clone(),
             busy: s.busy,
             total: s.found.as_ref().map_or(0, |f| f.total),
@@ -1128,25 +1150,26 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                 .collect(),
             error: s.error.clone(),
         };
+        put(&mut v.search, search, SEARCH, &mut changed);
     }
     if dirty & (ACTIVITY | PEOPLE) != 0 {
-        v.activity = view::activity(&ctx, space.activity.as_ref());
+        put(&mut v.activity, view::activity(&ctx, space.activity.as_ref()), ACTIVITY, &mut changed);
     }
     if dirty & BROWSE != 0 {
-        v.browse = space
+        let browse = space
             .browse
             .iter()
             .filter(|b| !b.archived)
             .map(|b| BrowseView { id: b.id.clone(), name: b.name.clone(), topic: b.topic.clone(), members: b.members, joined: b.joined })
             .collect();
+        put(&mut v.browse, browse, BROWSE, &mut changed);
     }
     if dirty & PEOPLE != 0 {
         let mut people: Vec<PersonView> =
             space.people.keys().filter(|id| Some(id.as_str()) != space.me.as_deref()).map(|id| ctx.person(id)).collect();
         people.sort_by_key(|p| p.name.to_lowercase());
-        v.people = people;
-        v.profiles = space.people.keys().map(|id| (id.clone(), ctx.profile(id))).collect();
-        v.found = space
+        let profiles = space.people.keys().map(|id| (id.clone(), ctx.profile(id))).collect();
+        let found = space
             .found
             .iter()
             .filter(|p| Some(p.id.as_str()) != space.me.as_deref())
@@ -1160,5 +1183,9 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                 status_emoji: view::status_emoji(p),
             })
             .collect();
+        put(&mut v.people, people, PEOPLE, &mut changed);
+        put(&mut v.profiles, profiles, PEOPLE, &mut changed);
+        put(&mut v.found, found, PEOPLE, &mut changed);
     }
+    changed
 }

@@ -112,7 +112,9 @@ final class VideoView: NSView {
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        guard !busy, let source, bounds.width > 1 else { return }
+        // A tile scrolled out of the filmstrip or in a covered window pulls nothing, so the engine
+        // rests its video (no download, no decoding) until it shows again.
+        guard !busy, let source, bounds.width > 1, !visibleRect.isEmpty, window?.occlusionState.contains(.visible) == true else { return }
         busy = true
         let scale = window?.backingScaleFactor ?? 2
         let width = UInt32(max(16, bounds.width * scale)), height = UInt32(max(16, bounds.height * scale))

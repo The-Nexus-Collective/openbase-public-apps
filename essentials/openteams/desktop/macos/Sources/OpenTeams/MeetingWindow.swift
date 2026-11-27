@@ -333,7 +333,7 @@ struct MeetingStage: View {
         } else if meet.layout == .speaker && view.people.count > 1 {
             let main = view.people.first { $0.identity == view.speaker } ?? view.people.first { !$0.own } ?? view.people[0]
             VStack(spacing: 10) {
-                PersonTile(person: main, view: view, big: true)
+                PersonTile(person: main, moderator: view.moderator, big: true)
                 Filmstrip(view: view, people: view.people.filter { $0.identity != main.identity })
             }
         } else {
@@ -361,7 +361,7 @@ struct Gallery: View {
                 ForEach(0..<rows, id: \.self) { row in
                     HStack(spacing: gap) {
                         ForEach(shown[(row * columns)..<min(shown.count, (row + 1) * columns)], id: \.identity) { person in
-                            PersonTile(person: person, view: view)
+                            PersonTile(person: person, moderator: view.moderator)
                                 .frame(width: max(width, 1), height: max(height, 1))
                         }
                     }
@@ -386,7 +386,7 @@ struct Filmstrip: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(people, id: \.identity) { person in
-                    PersonTile(person: person, view: view).frame(width: 190, height: 107)
+                    PersonTile(person: person, moderator: view.moderator).frame(width: 190, height: 107)
                 }
             }
         }
@@ -397,7 +397,8 @@ struct Filmstrip: View {
 struct PersonTile: View {
     @Environment(MeetingModel.self) private var meet
     let person: MeetingPersonView
-    let view: MeetingView
+    /// Only this of the meeting, so a change elsewhere in it does not draw every tile again.
+    let moderator: Bool
     var big = false
 
     var body: some View {
@@ -430,7 +431,7 @@ struct PersonTile: View {
         }
         .animation(.easeOut(duration: 0.15), value: person.speaking)
         .animation(.snappy, value: person.hand)
-        .contextMenu { ModerationMenu(person: person, view: view) }
+        .contextMenu { ModerationMenu(person: person, moderator: moderator) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(person.name + (person.microphone ? "" : L(", muted")) + (person.hand ? L(", hand raised") : ""))
     }
@@ -478,10 +479,10 @@ struct NameLabel: View {
 struct ModerationMenu: View {
     @Environment(MeetingModel.self) private var meet
     let person: MeetingPersonView
-    let view: MeetingView
+    let moderator: Bool
 
     var body: some View {
-        if view.moderator && !person.own {
+        if moderator && !person.own {
             if person.microphone { Button(L("Mute")) { meet.engine.meetingMute(identity: person.identity, source: "microphone") } }
             if person.camera != nil { Button(L("Turn off camera")) { meet.engine.meetingMute(identity: person.identity, source: "camera") } }
             if person.screen != nil { Button(L("Stop screen sharing")) { meet.engine.meetingMute(identity: person.identity, source: "screen") } }
@@ -907,13 +908,13 @@ struct PersonRow: View {
             Image(systemName: person.microphone ? (person.speaking ? "waveform" : "mic") : "mic.slash")
                 .foregroundStyle(person.microphone ? Color.secondary : Color.red)
             if view.moderator && !person.own {
-                Menu { ModerationMenu(person: person, view: view) } label: { Image(systemName: "ellipsis") }
+                Menu { ModerationMenu(person: person, moderator: view.moderator) } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
             }
         }
-        .contextMenu { ModerationMenu(person: person, view: view) }
+        .contextMenu { ModerationMenu(person: person, moderator: view.moderator) }
     }
 }
 
@@ -946,7 +947,7 @@ struct MiniMeeting: View {
                 if let stage = view.stage {
                     VideoTile(source: .remote(stage), engine: meet.engine, camera: meet.camera, fit: true)
                 } else if let person {
-                    PersonTile(person: person, view: view)
+                    PersonTile(person: person, moderator: view.moderator)
                 }
                 HStack(spacing: 8) {
                     RoundButton(symbol: view.microphone ? "mic.fill" : "mic.slash.fill", on: view.microphone, help: L("Microphone")) { meet.toggleMicrophone() }

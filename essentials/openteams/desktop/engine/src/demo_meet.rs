@@ -109,7 +109,6 @@ fn person(identity: &str, name: &str, camera: Option<&str>, microphone: bool) ->
         own: false,
         attributes: HashMap::new(),
         speaking: false,
-        level: 0.0,
         microphone,
         camera: camera.map(str::to_string),
         screen: None,
@@ -267,7 +266,6 @@ impl Room for DemoRoom {
                 "u:p-emil~demo0005" => (5..8).contains(&beat),
                 _ => false,
             };
-            p.level = if p.speaking { 0.6 } else { 0.0 };
         }
         state
     }

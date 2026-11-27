@@ -93,7 +93,6 @@ pub struct MeetingPersonView {
     pub kind: ParticipantKind,
     pub moderator: bool,
     pub speaking: bool,
-    pub level: f32,
     pub microphone: bool,
     /// The key of the camera video for [`crate::Engine::meeting_frame`].
     pub camera: Option<String>,
@@ -1021,7 +1020,6 @@ fn person_view(p: &RoomPerson, faces: &HashMap<String, String>) -> MeetingPerson
         kind,
         moderator: p.attributes.get(ROLE).map(String::as_str) == Some("moderator"),
         speaking: p.speaking,
-        level: p.level,
         microphone: p.microphone,
         camera: p.camera.clone(),
         screen: p.screen.clone(),
