@@ -80,6 +80,11 @@ impl Sidebar {
     pub fn attention(&self) -> usize {
         self.rows().filter(|r| !r.muted).map(|r| if r.is_direct() { r.unread } else { r.mentions } as usize).sum()
     }
+
+    /// Something new that does not count in `attention`: an unmuted channel with unread messages.
+    pub fn unread(&self) -> bool {
+        self.rows().any(|r| !r.muted && r.unread > 0)
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -871,6 +876,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(s.attention(), 3);
+        assert!(s.unread());
         let d: ChannelDetail = serde_json::from_value(
             json!({ "id": "c", "kind": "channel", "name": "x", "member": true, "members": [{ "person": "p", "role": "admin" }], "lastRead": "m1" }),
         )

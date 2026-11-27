@@ -2201,6 +2201,10 @@ impl Space {
         self.sidebar.as_ref().map_or(0, |s| s.attention() as u32)
     }
 
+    pub fn unread(&self) -> bool {
+        self.sidebar.as_ref().is_some_and(Sidebar::unread)
+    }
+
     pub fn conversation(&self, thread: bool) -> Option<ConversationView> {
         let c = if thread { self.thread.as_ref()? } else { self.main.as_ref()? };
         let ctx = self.ctx();

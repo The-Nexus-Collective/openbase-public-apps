@@ -79,8 +79,10 @@ final class AppModel {
             switch topic {
             case .account:
                 assign(\.account, engine.account())
+                // As in Slack: mentions and direct messages as a count, other unread as a dot.
                 let total = account.workspaces.reduce(0) { $0 + $1.attention }
-                NSApp.dockTile.badgeLabel = total > 0 ? (total > 99 ? "99+" : "\(total)") : nil
+                NSApp.dockTile.badgeLabel = total > 0 ? (total > 99 ? "99+" : "\(total)")
+                    : account.workspaces.contains(where: \.unread) ? "•" : nil
             case .sidebar: assign(\.sidebar, engine.sidebar())
             case .conversation: assign(\.conversation, engine.conversation())
             case .thread:

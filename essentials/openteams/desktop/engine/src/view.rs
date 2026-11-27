@@ -75,6 +75,8 @@ pub struct WorkspaceView {
     pub color: u32,
     /// Mentions and direct messages, as the web badge counts them.
     pub attention: u32,
+    /// Any unmuted conversation has unread messages, also those `attention` does not count.
+    pub unread: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

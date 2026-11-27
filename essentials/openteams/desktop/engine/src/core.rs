@@ -1012,6 +1012,7 @@ impl Core {
                     initials: view::initials(name),
                     color: view::color_of(id),
                     attention: self.spaces.get(id).map_or(0, Space::attention),
+                    unread: self.spaces.get(id).is_some_and(Space::unread),
                 })
                 .collect(),
             current: self.current.clone(),
