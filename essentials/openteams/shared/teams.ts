@@ -36,6 +36,43 @@ export type HuddleRing = { session: string; from: string; at: string }
 /** How long a huddle rings before it counts as missed, in seconds. */
 export const RING_SECONDS = 30
 
+/** What of a conversation decides whether its huddle rings. */
+export type RingConversation = {
+  kind: 'channel' | 'direct'
+  dmKey?: string | null
+  huddle?: string[] | null
+  huddleSession?: string | null
+  huddleBy?: string | null
+  huddleAt?: string | null
+}
+
+/** What of a person's state in a conversation decides whether its huddle rings for them. */
+export type RingState = { muted?: boolean | null; notify?: Notify | null; huddleDismissed?: string | null }
+
+const appConversation = (c: Pick<RingConversation, 'dmKey'>) => (c.dmKey ?? '').startsWith('app:')
+
+/** The people of a direct message; none for a channel or a conversation with an app. */
+export const peopleOf = (c: Pick<RingConversation, 'kind' | 'dmKey'>): string[] =>
+  c.kind === 'direct' && !appConversation(c) ? (c.dmKey ?? '').split(',').filter(Boolean) : []
+
+/** The other person of a direct message between two, whom a huddle there rings; none for anything else. */
+export function calleeOf(c: Pick<RingConversation, 'kind' | 'dmKey'>, people: string[], caller: string): string | null {
+  if (c.kind !== 'direct' || appConversation(c)) return null
+  const others = people.filter((p) => p !== caller)
+  return people.length === 2 && others.length === 1 ? others[0]! : null
+}
+
+/** Whether a huddle may ring the person at all: a muted conversation or one set to nothing stays quiet. */
+export const ringable = (s: RingState | null): boolean => !s?.muted && s?.notify !== 'nothing'
+
+/** The ring a conversation's huddle gives the person `me`, as `ChannelRow.ring` describes it. */
+export function ringOf(c: RingConversation, s: RingState | null, me: string, people: string[]): HuddleRing | null {
+  const inside = c.huddle ?? []
+  if (!c.huddleSession || !c.huddleBy || !c.huddleAt || !inside.length || inside.includes(me)) return null
+  if (calleeOf(c, people, c.huddleBy) !== me || s?.huddleDismissed === c.huddleSession || !ringable(s)) return null
+  return { session: c.huddleSession, from: c.huddleBy, at: c.huddleAt }
+}
+
 /** The start of a conversation's newest message: its Markdown text, cut short, and its author. */
 export type LastMessage = { author: string; text: string; files: boolean }
 

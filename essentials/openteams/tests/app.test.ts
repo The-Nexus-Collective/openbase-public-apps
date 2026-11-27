@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
+import { channelName, directKey, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, peopleOf, plainText, quote, reactionOf, ringOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -665,27 +665,29 @@ describe('teams', () => {
     }
   })
 
-  it('[S55] a huddle in a direct message between two rings the other person until they answer Not now', async () => {
+  // A huddle starts only when someone enters the room, which a test cannot: the ring is checked as the rule the sidebar applies.
+  it('[S55] a huddle in a direct message between two rings the other person until they answer Not now', () => {
+    const direct = { kind: 'direct' as const, dmKey: directKey([ADMIN, COLLEAGUE]), huddle: [ADMIN], huddleSession: 's1', huddleBy: ADMIN, huddleAt: '2026-11-27T12:00:00.000Z' }
+    const people = peopleOf(direct)
+    expect(ringOf(direct, null, COLLEAGUE, people)).toEqual({ session: 's1', from: ADMIN, at: direct.huddleAt })
+    expect(ringOf(direct, null, ADMIN, people)).toBeNull()
+    expect(ringOf({ ...direct, huddle: [ADMIN, COLLEAGUE] }, null, COLLEAGUE, people)).toBeNull()
+
+    const channel = { ...direct, kind: 'channel' as const, dmKey: null }
+    expect(ringOf(channel, null, COLLEAGUE, peopleOf(channel))).toBeNull()
+    const three = { ...direct, dmKey: directKey([ADMIN, COLLEAGUE, EMPLOYEE]) }
+    expect(ringOf(three, null, COLLEAGUE, peopleOf(three))).toBeNull()
+
+    expect(ringOf(direct, { huddleDismissed: 's1' }, COLLEAGUE, people)).toBeNull()
+    expect(ringOf({ ...direct, huddleSession: 's2' }, { huddleDismissed: 's1' }, COLLEAGUE, people)?.session).toBe('s2')
+    expect(ringOf(direct, { muted: true }, COLLEAGUE, people)).toBeNull()
+    expect(ringOf(direct, { notify: 'nothing' }, COLLEAGUE, people)).toBeNull()
+  })
+
+  it('[S55] Not now while no huddle runs changes nothing, and only the conversation’s people give it', async () => {
     const d = await admin().action<{ id: string }>('openDirect', { people: [COLLEAGUE] })
-    const c = await newChannel({ members: [COLLEAGUE] })
-    const at = new Date().toISOString()
-    const start = (id: string, session: string) => admin().collection('channels').update(id, { huddle: [ADMIN], huddleSession: session, huddleBy: ADMIN, huddleAt: at })
-    await start(d.id, 's1')
-    await start(c.id, 's1')
-    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toEqual({ session: 's1', from: ADMIN, at: expect.any(String) })
-    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.ring).toBeNull()
-    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
-
-    await colleague().action('dismissHuddle', { channel: d.id })
+    expect(await colleague().action('dismissHuddle', { channel: d.id })).toEqual({ channel: d.id, session: null })
     expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
-    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.huddle).toEqual([ADMIN])
-
-    await start(d.id, 's2')
-    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring?.session).toBe('s2')
-
-    await colleague().action('settings', { channel: d.id, muted: true })
-    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
-
     expect((await failure(employee().action('dismissHuddle', { channel: d.id }))).status).toBeGreaterThanOrEqual(403)
   })
 })

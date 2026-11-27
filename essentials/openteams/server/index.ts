@@ -9,6 +9,7 @@ import { reactionEvent, slackEventTriggers } from './slack-events'
 import { slackInteractiveActions, slackInteractiveTriggers } from './slack-interactive'
 import {
   type BrowseRow,
+  calleeOf,
   type ChannelDetail,
   type ChannelRow,
   type LastMessage,
@@ -33,9 +34,12 @@ import {
   NAME,
   noticeGroup,
   type Notify,
+  peopleOf,
   plainText,
   type Posted,
   reactionOf,
+  ringable,
+  ringOf,
   type Sidebar,
   type Thread,
   urlsIn,
@@ -290,24 +294,6 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
   }
 }
 
-/** The other person of a direct message between two, whom a huddle there rings; none for anything else. */
-function calleeOf(c: Channel, people: string[], caller: string): string | null {
-  if (c.kind !== 'direct' || (c.dmKey ?? '').startsWith('app:')) return null
-  const others = people.filter((p) => p !== caller)
-  return people.length === 2 && others.length === 1 ? others[0]! : null
-}
-
-/** Whether a huddle may ring the person at all: a muted conversation or one set to nothing stays quiet. */
-const ringable = (s: State | null) => !s?.muted && s?.notify !== 'nothing'
-
-function ringOf(c: Channel, s: State | null, me: string, people: string[]): ChannelRow['ring'] {
-  const inside = c.huddle ?? []
-  if (!c.huddleSession || !c.huddleBy || !c.huddleAt || !inside.length || inside.includes(me)) return null
-  if (calleeOf(c, people, c.huddleBy) !== me || s?.huddleDismissed === c.huddleSession || !ringable(s)) return null
-  return { session: c.huddleSession, from: c.huddleBy, at: c.huddleAt }
-}
-
-const peopleOf = (c: Channel) => (c.kind === 'direct' && !(c.dmKey ?? '').startsWith('app:') ? (c.dmKey ?? '').split(',').filter(Boolean) : [])
 
 /* ---------- Reading ---------- */
 
