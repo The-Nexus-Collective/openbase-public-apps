@@ -103,6 +103,10 @@ pub trait Backend: Send + Sync {
     fn set_own_status(&self, _patch: &Value) -> Result<OwnStatus> {
         Err(ApiError::NotFound)
     }
+    /// The program is open for the person: online with `active`, away without.
+    fn report_activity(&self, _active: bool) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
 }
 
 pub type WindowRun<'a> = dyn FnMut(&[ClientCall]) -> Vec<WindowResult> + 'a;
@@ -243,6 +247,10 @@ impl Backend for Server {
 
     fn set_own_status(&self, patch: &Value) -> Result<OwnStatus> {
         self.desktop.call(&self.tenant, |api, t| api.set_own_status(t, patch))
+    }
+
+    fn report_activity(&self, active: bool) -> Result<()> {
+        self.desktop.call(&self.tenant, |api, t| api.report_activity(t, active))
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

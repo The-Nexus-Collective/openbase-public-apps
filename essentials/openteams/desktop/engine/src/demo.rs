@@ -1084,6 +1084,14 @@ impl Backend for Demo {
         Ok(own.clone())
     }
 
+    fn report_activity(&self, active: bool) -> Result<()> {
+        let mut own = self.own.lock().unwrap_or_else(PoisonError::into_inner);
+        if !own.busy {
+            own.availability = if active { "online" } else { "away" }.into();
+        }
+        Ok(())
+    }
+
     fn live(&self, _cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {
         let (tx, rx): (Sender<LiveEvent>, Receiver<LiveEvent>) = channel();
         let cursor = {

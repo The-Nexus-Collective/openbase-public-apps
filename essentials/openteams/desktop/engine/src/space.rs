@@ -34,6 +34,8 @@ const SETTLE: f64 = 0.25;
 const HERE_EVERY: f64 = 20.0;
 /// The sidebar of the workspace in front is loaded again this often, besides on live changes.
 const SIDEBAR_EVERY: f64 = 60.0;
+/// How often the person is said to be here (`/api/status`), as the web shell does.
+const ACTIVITY_EVERY: f64 = 60.0;
 const TYPING_EVERY: f64 = 2.5;
 const PREVIEWS_AT_ONCE: usize = 3;
 const FACES_AT_ONCE: usize = 4;
@@ -291,6 +293,8 @@ pub struct Space {
     slack_busy: bool,
     /// The person's own status here, once read.
     pub own_status: Option<OwnStatus>,
+    /// When the person was last said to be here, and whether as active.
+    reported: Option<(f64, bool)>,
     /// The person's notifications here, newest first, once read.
     pub activity: Option<Notices>,
     activity_busy: bool,
@@ -383,6 +387,7 @@ impl Space {
             slack_due: None,
             slack_busy: false,
             own_status: None,
+            reported: None,
             activity: None,
             activity_busy: false,
             activity_again: false,
@@ -1280,6 +1285,31 @@ impl Space {
         let said = text.is_some() || emoji.is_some();
         let patch = json!({ "busy": busy, "busyUntil": until.as_ref().filter(|_| busy), "textUntil": until.as_ref().filter(|_| said), "text": text, "emoji": emoji });
         self.run(move |b| Reply::OwnStatus { set: true, got: answer(b.set_own_status(&patch)) });
+    }
+
+    /// Says the person is here every minute, and at once when they come back or step away; the
+    /// own card shows it at once. Busy stays busy: the server keeps that apart.
+    pub fn report_activity(&mut self, now: f64, active: bool) {
+        if self.me.is_none() || self.reported.is_some_and(|(at, was)| was == active && now - at < ACTIVITY_EVERY) {
+            return;
+        }
+        self.reported = Some((now, active));
+        if let Some(me) = self.me.as_deref()
+            && let Some(p) = self.people.get_mut(me)
+            && p.availability.as_deref() != Some("busy")
+        {
+            let availability = if active { "online" } else { "away" };
+            if p.availability.as_deref() != Some(availability) {
+                p.availability = Some(availability.into());
+                self.dirty |= PEOPLE;
+            }
+        }
+        self.run(move |b| {
+            if let Err(e) = b.report_activity(active) {
+                log::info!("activity not reported: {e}");
+            }
+            Reply::Done(Ok(()))
+        });
     }
 
     /// The status the server answered, also on the person's own card at once.

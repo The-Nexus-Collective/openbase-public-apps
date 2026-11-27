@@ -216,7 +216,7 @@ struct OwnAvatar: View {
             }
             Avatar(person: person, size: 32)
                 .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(color: busy ? .red : .green, size: 10)
+                    PresenceDot(color: busy ? .red : person.online ? .green : .secondary.opacity(0.5), size: 10)
                 }
         }
         .padding(emoji.isEmpty ? 0 : 4)

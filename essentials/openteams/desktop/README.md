@@ -81,6 +81,13 @@ again and redraws the rows whose content changed.
   thread at that message.
 - **Live**: the app's `_live` stream (resumed by cursor after a drop), presence and typing, read
   marks while the window is in front, *Jetzt besprechen* through the workspace's meeting provider.
+- **Online, away, offline**: while the program runs, the engine tells every workspace once a
+  minute that the person is here (`/api/status`, as the web and phone shells do), at once when
+  that changes, and that they are gone when they sign out. Used in the last five minutes, they
+  are online, otherwise away; three minutes without a word from any shell, offline. The Mac says
+  how long the computer has not been touched (`set_idle`), so working in another program still
+  counts; without it, as on the phone and Windows, the window in front counts. The person's own
+  dot follows the same.
 - **Slack apps**: slash commands and `/invite <App>` are sent from the composer, which suggests the
   commands after `/` on Mac and iPhone;
   buttons, menus and date pickers of their messages are drawn as controls, answers only the person

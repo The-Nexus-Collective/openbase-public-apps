@@ -38,6 +38,8 @@ const ACCOUNT_EVERY: f64 = 10.0;
 const LOOK_AGAIN_AFTER: f64 = 30.0;
 /// Transfer results that came before their file was known again, kept at most this many.
 const EARLY_RESULTS: usize = 200;
+/// Not using the computer for this long, the person is away, as on the web.
+const IDLE_AFTER: f64 = 300.0;
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -50,6 +52,8 @@ pub enum Command {
     /// Signs in to one more workspace, as anyone, keeping the ones there are.
     AddWorkspace,
     SignOut,
+    /// How many seconds ago the person last used the computer.
+    Idle(f64),
     /// Back in front or woken by the system: read the account again, resume everything.
     Wake,
     Delegate(Box<dyn Uploader>),
@@ -237,6 +241,11 @@ struct Core {
     current: Option<String>,
     spaces: HashMap<String, Space>,
     focused: bool,
+    /// When the person last used the computer, as the program says; without it, the window
+    /// in front counts as used.
+    used_at: Option<f64>,
+    /// Whether the person was last said to be using the computer.
+    active: bool,
     dirty: u16,
     clock: Instant,
     refresh_due: f64,
@@ -309,6 +318,8 @@ impl Core {
             current: None,
             spaces: HashMap::new(),
             focused: true,
+            used_at: None,
+            active: true,
             dirty: ALL,
             clock: Instant::now(),
             refresh_due: REFRESH_EVERY,
@@ -582,14 +593,16 @@ impl Core {
             Command::AddWorkspace => self.add_workspace(),
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
-                    if let Some(installation) = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string)) {
-                        let (tokens, desktop) = (desktop.tokens(), Arc::clone(desktop));
-                        let _ = std::thread::Builder::new().name("openteams-push".into()).spawn(move || {
-                            for (_, token) in tokens {
-                                let _ = desktop.api().forget_device(&token, &installation);
+                    let installation = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string));
+                    let (tokens, leaving) = (desktop.tokens(), Arc::clone(desktop));
+                    let _ = std::thread::Builder::new().name("openteams-sign-out".into()).spawn(move || {
+                        for (_, token) in tokens {
+                            let _ = leaving.api().report_gone(&token);
+                            if let Some(installation) = &installation {
+                                let _ = leaving.api().forget_device(&token, installation);
                             }
-                        });
-                    }
+                        }
+                    });
                     desktop.sign_out();
                 }
                 if let Some(meeting) = &mut self.meeting {
@@ -638,6 +651,7 @@ impl Core {
                     self.show(&tenant);
                 }
             }
+            Command::Idle(seconds) => self.used_at = Some(now - seconds.max(0.0)),
             Command::Focused(focused) => {
                 let back = focused && !self.focused;
                 self.focused = focused;
@@ -779,6 +793,11 @@ impl Core {
                 self.reread_account(&desktop);
             }
         }
+        let active = self.used_at.map_or(self.focused, |at| now - at < IDLE_AFTER);
+        if active != self.active {
+            self.active = active;
+            self.dirty |= ACCOUNT;
+        }
         let current = self.current.clone();
         let mut notices = Vec::new();
         let mut urls = Vec::new();
@@ -797,6 +816,7 @@ impl Core {
             }
             let in_front = current.as_deref() == Some(tenant.as_str());
             space.tick(now, self.focused && in_front);
+            space.report_activity(now, active);
             if space.dirty & (SIDEBAR | ACCOUNT) != 0 {
                 self.dirty |= ACCOUNT;
             }
@@ -979,7 +999,7 @@ impl Core {
                     image: space.and_then(|s| s.ctx().faces.get(&id).cloned()),
                     status_emoji: space.and_then(|s| s.people.get(&id)).map(view::status_emoji).unwrap_or_default(),
                     id,
-                    online: true,
+                    online: self.active,
                 }
             }),
             workspaces: self
@@ -1140,6 +1160,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         | Command::FinishSignIn(..)
         | Command::CancelSignIn
         | Command::SignOut
+        | Command::Idle(_)
         | Command::Wake
         | Command::Delegate(_)
         | Command::UploadDone(..)

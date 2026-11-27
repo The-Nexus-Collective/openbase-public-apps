@@ -358,6 +358,13 @@ impl Engine {
         self.send(Command::Focused(focused));
     }
 
+    /// How many seconds ago the person last used the computer, said about every half minute by
+    /// a program that can tell. Used in the last five minutes, they show as online in every
+    /// workspace, otherwise as away; until a program says it, the window in front counts as used.
+    pub fn set_idle(&self, seconds: f64) {
+        self.send(Command::Idle(seconds));
+    }
+
     pub fn open(&self, channel: String) {
         self.send(Command::Open(channel));
     }

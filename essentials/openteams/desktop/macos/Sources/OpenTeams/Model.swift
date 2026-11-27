@@ -70,6 +70,7 @@ final class AppModel {
         meeting.app = self
         engine.listen(listener: bridge)
         observeFocus()
+        observeIdle()
         Notifier.shared.start(self)
     }
 
@@ -162,6 +163,19 @@ final class AppModel {
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.setFocused(focused: false) }
         }
+    }
+
+    /// Tells the engine how long the computer has not been touched, so the person shows as away
+    /// after a while without it, also while another program is in front.
+    private func observeIdle() {
+        let anyInput = CGEventType(rawValue: ~0)!
+        let say = { [weak self] in
+            self?.engine.setIdle(seconds: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput))
+        }
+        say()
+        let timer = Timer(timeInterval: 30, repeats: true) { _ in say() }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     /// The conversations of the sidebar in its order.

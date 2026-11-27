@@ -283,6 +283,22 @@ fn a_profile_shows_how_someone_is_reachable_and_what_they_wrote() {
 }
 
 #[test]
+fn the_person_is_away_after_five_minutes_off_the_computer_and_online_when_back() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the own card", |e| e.profile(demo::ME.into()).filter(|p| p.me && p.availability == "Online"));
+    assert!(engine.account().person.is_some_and(|p| p.online), "the window in front counts as used");
+
+    engine.set_idle(301.0);
+    until(&engine, &rx, "the own dot away", |e| e.account().person.filter(|p| !p.online));
+    until(&engine, &rx, "the own card away", |e| e.profile(demo::ME.into()).filter(|p| p.availability == "Abwesend"));
+
+    engine.set_focused(true);
+    engine.set_idle(2.0);
+    until(&engine, &rx, "the own dot back", |e| e.account().person.filter(|p| p.online));
+    until(&engine, &rx, "the own card back", |e| e.profile(demo::ME.into()).filter(|p| p.availability == "Online"));
+}
+
+#[test]
 fn the_person_sets_a_status_until_a_time_and_clears_it() {
     let (engine, rx) = demo();
     let first = until(&engine, &rx, "the own status", |e| e.account().status);
