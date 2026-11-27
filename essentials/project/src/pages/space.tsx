@@ -242,8 +242,8 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           {ranges.map((r) => (f[r.key] !== null ? <Filter key={r.key} id={r.key} label={r.label} kind="date-range" value={f[r.key] ?? {}} onChange={(v) => setFilters({ [r.key]: v && typeof v === 'object' && !Array.isArray(v) ? { from: v.from, to: v.to } : null })} /> : null))}
         </FilterBar>
       ) : null}
-      {d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
-      {d.layout === 'list' || d.layout === 'spreadsheet' ? (
+      {applied !== id ? null : d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
+      {applied === id && (d.layout === 'list' || d.layout === 'spreadsheet') ? (
         <ListLayout
           key={d.layout}
           ctx={ctx}
@@ -253,8 +253,8 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           onSort={(key, direction) => setDisplay({ order: key as OrderKey, direction: direction === usualDirection(key as OrderKey) ? '' : direction })}
         />
       ) : null}
-      {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
-      {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
+      {applied === id && d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
+      {applied === id && d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <TaskPanel openId={openId} read={open} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       <AnalyticsDialog open={analytics} space={space} onClose={() => setAnalytics(false)} />
       {created ? <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} /> : null}

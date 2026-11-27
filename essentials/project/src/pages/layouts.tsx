@@ -608,7 +608,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
   return (
     <>
       <Text size="sm" tone="muted">
-        {t('tasks', { n: list.data?.total ?? 0 })}
+        {list.data ? t('tasks', { n: list.data.total }) : '\u00a0'}
       </Text>
       <Timeline
         label={ctx.space.name}

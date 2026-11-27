@@ -52,7 +52,7 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
   const change = (next: (v: ViewState) => ViewState) => setState((v) => next(v ?? viewState(START)))
   const fixed: Partial<Filters> = by === 'cycle' ? { cycle: id } : { module: id }
   const query = taskQuery(sid, { ...view, filters: { ...view.filters, ...fixed } })
-  const counted = useReadAction<TaskList>(app, 'listTasks', sid ? { ...query, limit: 1 } : null, { collections: ['tasks'] })
+  const counted = useReadAction<TaskList>(app, 'listTasks', sid && state ? { ...query, limit: 1 } : null, { collections: ['tasks'] })
   const stages = useCollection(app, 'stages', { where: { space: sid }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const cycles = useCollection(app, 'cycles', { where: { space: sid, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
@@ -177,8 +177,8 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
           {ranges.map((r) => (f[r.key] !== null ? <Filter key={r.key} id={r.key} label={r.label} kind="date-range" value={f[r.key] ?? {}} onChange={(v) => setFilters({ [r.key]: v && typeof v === 'object' && !Array.isArray(v) ? { from: v.from, to: v.to } : null })} /> : null))}
         </FilterBar>
       ) : null}
-      {d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
-      {d.layout === 'list' || d.layout === 'spreadsheet' ? (
+      {state && d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
+      {state && (d.layout === 'list' || d.layout === 'spreadsheet') ? (
         <ListLayout
           key={d.layout}
           ctx={ctx}
@@ -188,8 +188,8 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
           onSort={(key, direction) => setDisplay({ order: key as OrderKey, direction: direction === usualDirection(key as OrderKey) ? '' : direction })}
         />
       ) : null}
-      {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
-      {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
+      {state && d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
+      {state && d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <Dialog open={openId !== null} side="right" size="lg" modal={false} title={task.data?.task.title ?? ''} toolbar={task.data ? <TaskToolbar detail={task.data} onGone={() => setOpenId(null)} /> : null} header={task.data ? <TaskHeader detail={task.data} /> : null} onClose={() => setOpenId(null)}>
         {task.data ? <TaskBody detail={task.data} /> : null}
       </Dialog>
