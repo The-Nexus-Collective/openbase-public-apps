@@ -2247,6 +2247,8 @@ impl Space {
             (name, row.map(|r| r.topic.clone()).unwrap_or_default(), lang::fill(lang::t().message_to, &[("name", &to)]))
         };
         let views = view::messages(&ctx, &parts);
+        let channel = matches!(kind, view::RowKind::Channel | view::RowKind::Private);
+        let manage = !thread && channel && detail.is_some_and(|d| d.admin);
         Some(ConversationView {
             channel: c.key.channel.clone(),
             thread: c.key.thread.clone(),
@@ -2273,6 +2275,14 @@ impl Space {
             commands: slack::commands(&self.slack.apps, ""),
             huddle: if thread { Vec::new() } else { huddle_row.map(|r| r.huddle.iter().map(|p| ctx.person(p)).collect()).unwrap_or_default() },
             can_huddle: !thread && huddle_row.is_some_and(|r| !r.archived && (r.public || detail.is_none_or(|d| d.member))),
+            can_add_people: !thread && channel && detail.is_some_and(|d| d.member && !d.row.archived),
+            admins: if thread || !channel {
+                Vec::new()
+            } else {
+                detail.iter().flat_map(|d| &d.members).filter(|m| m.role == "admin").map(|m| m.person.clone()).collect()
+            },
+            can_manage_members: manage,
+            can_remove_members: manage && detail.is_some_and(|d| !d.mandatory),
         })
     }
 }

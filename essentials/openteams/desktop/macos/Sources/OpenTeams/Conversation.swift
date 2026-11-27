@@ -47,6 +47,7 @@ struct ConversationHeader: View {
     let conv: ConversationView
     let title: String
     @Binding var peopleShown: Bool
+    @State private var addingPeople = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -72,11 +73,24 @@ struct ConversationHeader: View {
                 .buttonStyle(HeaderButton())
                 .help(L("Show %@ members", String(conv.members)))
                 .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
-                    MemberList(people: conv.people, me: model.account.person?.id) { person in
+                    MemberList(
+                        people: conv.people,
+                        me: model.account.person?.id,
+                        admins: Set(conv.admins),
+                        add: conv.canAddPeople ? { peopleShown = false; addingPeople = true } : nil,
+                        manage: conv.canManageMembers
+                            ? MemberActions(
+                                setAdmin: { model.engine.setAdmin(channel: conv.channel, person: $0.id, admin: $1) },
+                                remove: conv.canRemoveMembers ? { model.engine.removeMember(channel: conv.channel, person: $0.id) } : nil
+                            )
+                            : nil
+                    ) { person in
                         peopleShown = false
                         model.engine.openDirect(people: [person.id])
                     }
                 }
+                .sheet(isPresented: $addingPeople) { AddPeopleSheet(conv: conv) }
+                .onReceive(NotificationCenter.default.publisher(for: .tourAddPeople)) { _ in addingPeople.toggle() }
             }
             if conv.canHuddle {
                 HuddleButton(people: conv.huddle) { model.meeting.huddle(channel: conv.channel) }
@@ -158,10 +172,21 @@ struct HeaderButton: ButtonStyle {
     }
 }
 
+/// What an admin of a channel may do to the other members; `remove` is missing where nobody is
+/// removed (a channel everyone in the workspace is a member of).
+struct MemberActions {
+    let setAdmin: (PersonView, Bool) -> Void
+    let remove: ((PersonView) -> Void)?
+}
+
 /// Who is in the conversation; a click on someone else opens the direct conversation with them.
+/// With `add`, the person may add colleagues to it; with `manage`, they are an admin of it.
 struct MemberList: View {
     let people: [PersonView]
     let me: String?
+    var admins: Set<String> = []
+    var add: (() -> Void)?
+    var manage: MemberActions?
     let open: (PersonView) -> Void
     @State private var filter = ""
     @State private var hovered: String?
@@ -180,6 +205,18 @@ struct MemberList: View {
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
+            if let add {
+                Button(action: add) {
+                    Label(L("Add people"), systemImage: "person.badge.plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(HeaderButton())
+                .padding(.horizontal, 6)
+                .padding(.top, 8)
+            }
             if people.count > 8 {
                 TextField(L("Filter"), text: $filter)
                     .textFieldStyle(.roundedBorder)
@@ -197,8 +234,10 @@ struct MemberList: View {
                                 StatusEmoji(person: person)
                                 if person.id == me { Text(L("you")).foregroundStyle(.secondary) }
                                 Spacer()
+                                if admins.contains(person.id) { Text(L("Admin")).font(.caption).foregroundStyle(.secondary) }
                                 if hovered == person.id && person.id != me {
                                     Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                                    if manage != nil { Color.clear.frame(width: 18, height: 1) }
                                 }
                             }
                             .padding(.horizontal, 8)
@@ -207,6 +246,19 @@ struct MemberList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .overlay(alignment: .trailing) {
+                            if let manage, hovered == person.id, person.id != me {
+                                Menu { menu(person, manage) } label: { Image(systemName: "ellipsis") }
+                                    .menuStyle(.borderlessButton)
+                                    .menuIndicator(.hidden)
+                                    .fixedSize()
+                                    .padding(.trailing, 8)
+                                    .help(L("More"))
+                            }
+                        }
+                        .contextMenu {
+                            if let manage, person.id != me { menu(person, manage) }
+                        }
                         .onHover { inside in hovered = inside ? person.id : (hovered == person.id ? nil : hovered) }
                         .help(person.id == me ? "" : L("Direct message to %@", person.name))
                     }
@@ -216,6 +268,18 @@ struct MemberList: View {
             .frame(maxHeight: 360)
         }
         .frame(width: 280)
+    }
+
+    @ViewBuilder private func menu(_ person: PersonView, _ manage: MemberActions) -> some View {
+        if admins.contains(person.id) {
+            Button(L("Remove admin")) { manage.setAdmin(person, false) }
+        } else {
+            Button(L("Make admin")) { manage.setAdmin(person, true) }
+        }
+        if let remove = manage.remove {
+            Divider()
+            Button(L("Remove from channel"), role: .destructive) { remove(person) }
+        }
     }
 }
 

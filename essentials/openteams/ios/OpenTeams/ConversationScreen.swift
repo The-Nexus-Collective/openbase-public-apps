@@ -90,6 +90,7 @@ struct ConversationScreen: View {
         .sheet(isPresented: $members) {
             if let conv { MembersSheet(conv: conv).environment(model) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tourMembers)) { _ in if !thread { members.toggle() } }
         .sheet(item: Binding(get: { thread ? nil : conv?.form }, set: { if $0 == nil, let open = conv?.form { model.engine.closeForm(form: open.id) } })) { form in
             SlackFormSheet(form: form).environment(model)
         }
@@ -192,19 +193,51 @@ struct MembersSheet: View {
     let conv: ConversationView
 
     var body: some View {
+        let me = model.account.person?.id
         NavigationStack {
             List {
                 if !conv.topic.isEmpty {
                     Section(L("Topic")) { Text(conv.topic) }
                 }
+                if conv.canAddPeople {
+                    Section {
+                        NavigationLink { AddPeopleView(conv: conv) } label: {
+                            Label(L("Add people"), systemImage: "person.badge.plus")
+                        }
+                    }
+                }
                 Section(L(count: Int(conv.members), "%@ members")) {
                     ForEach(conv.people, id: \.id) { person in
+                        let admin = conv.admins.contains(person.id)
+                        let manage = conv.canManageMembers && person.id != me
                         HStack(spacing: 12) {
                             Avatar(person: person, size: 32)
                             Text(person.name)
                             StatusEmoji(person: person)
                             Spacer()
+                            if admin { Text(L("Admin")).font(.caption).foregroundStyle(.secondary) }
                             Circle().fill(person.online ? Color.green : Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
+                        }
+                        .swipeActions {
+                            if manage {
+                                if conv.canRemoveMembers {
+                                    Button(L("Remove"), role: .destructive) { remove(person) }
+                                }
+                                Button(admin ? L("Remove admin") : L("Make admin")) { setAdmin(person, !admin) }
+                                    .tint(.gray)
+                            }
+                        }
+                        .contextMenu {
+                            if manage {
+                                Button { setAdmin(person, !admin) } label: {
+                                    Label(admin ? L("Remove admin") : L("Make admin"), systemImage: admin ? "person.badge.minus" : "person.badge.shield.checkmark")
+                                }
+                                if conv.canRemoveMembers {
+                                    Button(role: .destructive) { remove(person) } label: {
+                                        Label(L("Remove from channel"), systemImage: "person.crop.circle.badge.xmark")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -214,5 +247,38 @@ struct MembersSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func setAdmin(_ person: PersonView, _ admin: Bool) {
+        Haptics.pick()
+        model.engine.setAdmin(channel: conv.channel, person: person.id, admin: admin)
+    }
+
+    private func remove(_ person: PersonView) {
+        model.engine.removeMember(channel: conv.channel, person: person.id)
+    }
+}
+
+/// Adds colleagues to a channel, from its members.
+struct AddPeopleView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let conv: ConversationView
+    @State private var chosen: [PersonView] = []
+
+    var body: some View {
+        PeoplePicker(chosen: $chosen, excluded: Set(conv.people.map(\.id)))
+            .navigationTitle(L("Add people"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Add")) {
+                        Haptics.pick()
+                        model.engine.addMembers(channel: conv.channel, people: chosen.map(\.id))
+                        dismiss()
+                    }
+                    .disabled(chosen.isEmpty)
+                }
+            }
     }
 }

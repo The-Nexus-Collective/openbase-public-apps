@@ -579,6 +579,46 @@ fn back_and_forward_lead_through_the_places_of_the_main_pane() {
     assert!(chat.chats[0].selected, "the same chat with the assistant");
 }
 
+#[test]
+fn a_member_adds_colleagues_to_a_channel_and_sees_them_in_it() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh));
+    engine.open("c-gf".into());
+    let c = until(&engine, &rx, "the private channel", |e| e.conversation().filter(|c| c.channel == "c-gf" && c.members == 3));
+    assert!(c.can_add_people, "any member adds people, as on the web");
+
+    engine.add_members("c-gf".into(), vec!["p-dana".into(), "p-ben".into()]);
+    let c = until(&engine, &rx, "Dana in it", |e| e.conversation().filter(|c| c.channel == "c-gf" && c.members == 4));
+    assert!(c.people.iter().any(|p| p.id == "p-dana"));
+
+    engine.open("d-ben".into());
+    let d = until(&engine, &rx, "the direct conversation", |e| e.conversation().filter(|c| c.channel == "d-ben" && c.members > 0));
+    assert!(!d.can_add_people, "a direct message gets more people as a new one");
+}
+
+#[test]
+fn a_channel_admin_makes_members_admins_and_removes_them() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh));
+    engine.open("c-gf".into());
+    let c = until(&engine, &rx, "the private channel", |e| e.conversation().filter(|c| c.channel == "c-gf" && c.members == 3));
+    assert!(c.can_manage_members && c.can_remove_members);
+    assert_eq!(c.admins, vec![demo::ME.to_string()]);
+
+    engine.set_admin("c-gf".into(), "p-ben".into(), true);
+    until(&engine, &rx, "Ben an admin", |e| e.conversation().filter(|c| c.admins.iter().any(|a| a == "p-ben")));
+    engine.set_admin("c-gf".into(), "p-ben".into(), false);
+    until(&engine, &rx, "Ben a member again", |e| e.conversation().filter(|c| c.admins == [demo::ME]));
+
+    engine.remove_member("c-gf".into(), "p-georg".into());
+    let c = until(&engine, &rx, "Georg gone", |e| e.conversation().filter(|c| c.channel == "c-gf" && c.members == 2));
+    assert!(!c.people.iter().any(|p| p.id == "p-georg"));
+
+    engine.open("d-ben".into());
+    let d = until(&engine, &rx, "the direct conversation", |e| e.conversation().filter(|c| c.channel == "d-ben" && c.members > 0));
+    assert!(!d.can_manage_members && d.admins.is_empty(), "a direct message has no admins");
+}
+
 /// The sample workspace has one meeting room for the whole process: meeting tests take turns.
 static ONE_ROOM: Mutex<()> = Mutex::new(());
 

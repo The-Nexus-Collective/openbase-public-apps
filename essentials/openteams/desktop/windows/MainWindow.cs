@@ -809,17 +809,48 @@ internal sealed partial class MainWindow : Window
     }
 
     /// Who is in the conversation; a click on someone else opens the direct conversation with them.
+    /// Members add colleagues to a channel; its admins make others admin and remove them. The list
+    /// follows the conversation while it is open.
     private void ShowPeople(FrameworkElement anchor)
     {
         if (model.Conversation is not { } c || c.People.Length == 0) return;
-        var me = model.Account.Person?.Id;
         var flyout = new Flyout();
+        void Refresh()
+        {
+            if (model.Conversation is { } now && now.Channel == c.Channel && now.People.Length > 0) flyout.Content = PeoplePanel(now, flyout);
+        }
+        model.ConversationChanged += Refresh;
+        flyout.Closed += (_, _) => model.ConversationChanged -= Refresh;
+        flyout.Content = PeoplePanel(c, flyout);
+        flyout.ShowAt(anchor);
+    }
+
+    private StackPanel PeoplePanel(ConversationView c, Flyout flyout)
+    {
+        var me = model.Account.Person?.Id;
         var panel = new StackPanel { Width = 280, Spacing = 6 };
         panel.Children.Add(new TextBlock { Text = L("Members · %@", c.People.Length.ToString()), FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(4, 0, 0, 4) });
+        if (c.CanAddPeople)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            content.Children.Add(Ui.Icon("\uE8FA"));
+            content.Children.Add(new TextBlock { Text = L("Add people") });
+            var add = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+            add.Click += (_, _) =>
+            {
+                flyout.Hide();
+                AddPeople(c);
+            };
+            panel.Children.Add(add);
+        }
         var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 380 };
         foreach (var p in c.People)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = p, Padding = new Thickness(0, 4, 0, 4) };
+            var row = new Grid { Tag = p, Width = 244, Padding = new Thickness(0, 4, 0, 4), ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var who = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             var avatar = new Grid();
             avatar.Children.Add(Ui.Avatar(p, 28));
             avatar.Children.Add(new Border
@@ -834,9 +865,25 @@ internal sealed partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, -2, -2),
             });
-            row.Children.Add(avatar);
-            row.Children.Add(new TextBlock { Text = p.Id == me ? L("%@ (you)", p.Name) : p.Name, VerticalAlignment = VerticalAlignment.Center });
-            if (Ui.StatusEmoji(p) is { } emoji) row.Children.Add(emoji);
+            who.Children.Add(avatar);
+            who.Children.Add(new TextBlock { Text = p.Id == me ? L("%@ (you)", p.Name) : p.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (Ui.StatusEmoji(p) is { } emoji) who.Children.Add(emoji);
+            row.Children.Add(who);
+            var admin = c.Admins.Contains(p.Id);
+            if (admin)
+            {
+                var tag = new TextBlock { Text = L("Admin"), FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(tag, 1);
+                row.Children.Add(tag);
+            }
+            if (c.CanManageMembers && p.Id != me)
+            {
+                var more = Ui.IconButton("\uE712", L("More"), () => { });
+                more.Flyout = MemberMenu(c, p, admin);
+                Grid.SetColumn(more, 2);
+                row.Children.Add(more);
+                row.ContextFlyout = MemberMenu(c, p, admin);
+            }
             if (p.Id != me) ToolTipService.SetToolTip(row, L("Direct message to %@", p.Name));
             list.Items.Add(row);
         }
@@ -849,8 +896,24 @@ internal sealed partial class MainWindow : Window
             }
         };
         panel.Children.Add(list);
-        flyout.Content = panel;
-        flyout.ShowAt(anchor);
+        return panel;
+    }
+
+    /// What an admin of the channel does to another member.
+    private MenuFlyout MemberMenu(ConversationView c, PersonView p, bool admin)
+    {
+        var menu = new MenuFlyout();
+        var role = new MenuFlyoutItem { Text = admin ? L("Remove admin") : L("Make admin"), Icon = new FontIcon { Glyph = "\uE7EF" } };
+        role.Click += (_, _) => model.Engine.SetAdmin(c.Channel, p.Id, !admin);
+        menu.Items.Add(role);
+        if (c.CanRemoveMembers)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var remove = new MenuFlyoutItem { Text = L("Remove from channel"), Icon = new FontIcon { Glyph = "\uE74D" } };
+            remove.Click += (_, _) => model.Engine.RemoveMember(c.Channel, p.Id);
+            menu.Items.Add(remove);
+        }
+        return menu;
     }
 
     private void UpdateTitle()
@@ -1073,20 +1136,37 @@ internal sealed partial class MainWindow : Window
 
     private async void NewDirect()
     {
+        var chosen = await PickPeople(L("Direct message"), L("Open"), new HashSet<string>());
+        if (chosen.Length > 0) model.Engine.OpenDirect(chosen);
+    }
+
+    /// Adds colleagues to a channel, as the channel details do on the web.
+    private async void AddPeople(ConversationView c)
+    {
+        var chosen = await PickPeople(L("Add people to %@", $"#{c.Title}"), L("Add"), c.People.Select(p => p.Id).ToHashSet());
+        if (chosen.Length > 0) model.Engine.AddMembers(c.Channel, chosen);
+    }
+
+    /// Searches the people of the workspace and gives back the ids of the ones picked, none when the
+    /// dialog is cancelled; `excluded` are not offered.
+    private async Task<string[]> PickPeople(string heading, string confirm, ISet<string> excluded)
+    {
         var chosen = new List<PersonView>();
         var query = new TextBox { PlaceholderText = L("Search names") };
         var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var list = new ListView { Height = 240, IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None };
+        var empty = new TextBlock { Text = L("Nobody found"), Foreground = Ui.Secondary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         void Fill()
         {
             list.Items.Clear();
-            foreach (var p in model.Found.Where(p => chosen.All(c => c.Id != p.Id)))
+            foreach (var p in model.Found.Where(p => !excluded.Contains(p.Id) && chosen.All(c => c.Id != p.Id)))
             {
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = p };
                 row.Children.Add(Ui.Avatar(p, 24));
                 row.Children.Add(new TextBlock { Text = p.Name, VerticalAlignment = VerticalAlignment.Center });
                 list.Items.Add(row);
             }
+            empty.Show(list.Items.Count == 0);
             chips.Children.Clear();
             foreach (var c in chosen) chips.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), Child = new TextBlock { Text = c.Name } });
         }
@@ -1098,14 +1178,18 @@ internal sealed partial class MainWindow : Window
         void Found() => Fill();
         model.PeopleChanged += Found;
         model.Engine.FindPeople("");
+        Fill();
+        var results = new Grid();
+        results.Children.Add(list);
+        results.Children.Add(empty);
         var panel = new StackPanel { Spacing = 10, Width = 380 };
         panel.Children.Add(chips);
         panel.Children.Add(query);
-        panel.Children.Add(list);
-        var dialog = new ContentDialog { Title = L("Direct message"), Content = panel, PrimaryButtonText = L("Open"), CloseButtonText = L("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
+        panel.Children.Add(results);
+        var dialog = new ContentDialog { Title = heading, Content = panel, PrimaryButtonText = confirm, CloseButtonText = L("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
         var result = await dialog.ShowAsync();
         model.PeopleChanged -= Found;
-        if (result == ContentDialogResult.Primary && chosen.Count > 0) model.Engine.OpenDirect(chosen.Select(c => c.Id).ToArray());
+        return result == ContentDialogResult.Primary ? chosen.Select(c => c.Id).ToArray() : Array.Empty<string>();
     }
 
     private async void Browse()

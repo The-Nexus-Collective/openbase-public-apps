@@ -233,70 +233,85 @@ struct NewChannelSheet: View {
 struct NewDirectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
     @State private var chosen: [PersonView] = []
 
     var body: some View {
         NavigationStack {
-            List {
-                if !chosen.isEmpty {
-                    Section {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(chosen, id: \.id) { p in
-                                    Button {
-                                        withAnimation(.snappy) { chosen.removeAll { $0.id == p.id } }
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            Avatar(person: p, size: 20)
-                                            Text(p.name).font(.subheadline)
-                                            Image(systemName: "xmark").font(.caption2.weight(.bold))
-                                        }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 5)
-                                        .background(Color.accentColor.opacity(0.12), in: Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
+            PeoplePicker(chosen: $chosen)
+                .navigationTitle(L("Direct message"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("Open")) {
+                            model.engine.openDirect(people: chosen.map(\.id))
+                            dismiss()
                         }
+                        .disabled(chosen.isEmpty)
                     }
                 }
-                Section {
-                    ForEach(model.found.filter { p in !chosen.contains { $0.id == p.id } }, id: \.id) { p in
-                        Button {
-                            Haptics.pick()
-                            withAnimation(.snappy) { chosen.append(p) }
-                            query = ""
-                        } label: {
-                            HStack(spacing: 12) {
-                                Avatar(person: p, size: 32)
-                                Text(p.name)
-                                Spacer()
-                                if p.online { Circle().fill(Color.green).frame(width: 8, height: 8) }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search names"))
-            .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
-            .navigationTitle(L("Direct message"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Open")) {
-                        model.engine.openDirect(people: chosen.map(\.id))
-                        dismiss()
-                    }
-                    .disabled(chosen.isEmpty)
-                }
-            }
-            .onAppear { model.engine.findPeople(query: "") }
         }
+    }
+}
+
+/// Searches the people of the workspace and collects the ones picked; `excluded` are not offered.
+struct PeoplePicker: View {
+    @Environment(AppModel.self) private var model
+    @Binding var chosen: [PersonView]
+    var excluded: Set<String> = []
+    @State private var query = ""
+
+    var body: some View {
+        let offered = model.found.filter { p in !excluded.contains(p.id) && !chosen.contains { $0.id == p.id } }
+        List {
+            if !chosen.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(chosen, id: \.id) { p in
+                                Button {
+                                    withAnimation(.snappy) { chosen.removeAll { $0.id == p.id } }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Avatar(person: p, size: 20)
+                                        Text(p.name).font(.subheadline)
+                                        Image(systemName: "xmark").font(.caption2.weight(.bold))
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                ForEach(offered, id: \.id) { p in
+                    Button {
+                        Haptics.pick()
+                        withAnimation(.snappy) { chosen.append(p) }
+                        query = ""
+                    } label: {
+                        HStack(spacing: 12) {
+                            Avatar(person: p, size: 32)
+                            Text(p.name)
+                            Spacer()
+                            if p.online { Circle().fill(Color.green).frame(width: 8, height: 8) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .overlay {
+            if offered.isEmpty { Text(L("Nobody found")).foregroundStyle(.secondary) }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search names"))
+        .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
+        .onAppear { model.engine.findPeople(query: "") }
     }
 }
 

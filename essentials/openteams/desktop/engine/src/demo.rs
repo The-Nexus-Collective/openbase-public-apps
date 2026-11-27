@@ -205,6 +205,7 @@ const REACTIONS: [&str; 8] = ["👍", "🎉", "❤️", "👀", "🙏", "💯", 
 struct Channel {
     row: Value,
     members: Vec<&'static str>,
+    admins: Vec<&'static str>,
     unread: u32,
     mentions: u32,
 }
@@ -271,7 +272,7 @@ impl World {
         let mut channels = BTreeMap::new();
         let mut add = |row: Value, members: Vec<&'static str>, unread: u32, mentions: u32| {
             let id = row["id"].as_str().unwrap_or_default().to_string();
-            channels.insert(id, Channel { row, members, unread, mentions });
+            channels.insert(id, Channel { row, members, admins: vec![ME], unread, mentions });
         };
         add(row("c-allgemein", "channel", "allgemein", "Alles, was alle angeht", true, &[]), everyone.clone(), 0, 0);
         add(
@@ -584,9 +585,9 @@ impl World {
                 let c = self.channels.get(&id).ok_or(ApiError::NotFound)?;
                 let mut d = c.row.clone();
                 d["member"] = json!(c.members.contains(&ME));
-                d["admin"] = json!(true);
+                d["admin"] = json!(c.admins.contains(&ME));
                 d["members"] =
-                    json!(c.members.iter().map(|p| json!({ "person": p, "role": if *p == ME { "admin" } else { "member" } })).collect::<Vec<_>>());
+                    json!(c.members.iter().map(|p| json!({ "person": p, "role": if c.admins.contains(p) { "admin" } else { "member" } })).collect::<Vec<_>>());
                 let last = self.messages.iter().rev().filter(|m| m["channel"] == id.as_str() && m["parent"].is_null()).nth(c.unread as usize);
                 d["lastRead"] = last.map(|m| m["id"].clone()).unwrap_or(Value::Null);
                 Ok(d)
@@ -699,6 +700,39 @@ impl World {
                 self.changed("memberships", &id, Some(json!({ "channel": id })));
                 Ok(json!({}))
             }
+            "addMembers" => {
+                let c = self.channels.get_mut(&id).ok_or(ApiError::NotFound)?;
+                for p in input["people"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    if let Some((known, ..)) = PEOPLE.iter().find(|q| q.0 == p)
+                        && !c.members.contains(known)
+                    {
+                        c.members.push(*known);
+                    }
+                }
+                self.changed("memberships", &id, Some(json!({ "channel": id })));
+                Ok(json!({}))
+            }
+            "removeMember" => {
+                let c = self.channels.get_mut(&id).ok_or(ApiError::NotFound)?;
+                let person = input["person"].as_str().unwrap_or_default();
+                let at = c.members.iter().position(|p| *p == person).ok_or(ApiError::NotFound)?;
+                let who = c.members[at];
+                match input["role"].as_str() {
+                    Some("admin") => {
+                        if !c.admins.contains(&who) {
+                            c.admins.push(who);
+                        }
+                    }
+                    Some(_) if c.admins == [who] => return Err(ApiError::Invalid("A channel keeps at least one admin".into())),
+                    Some(_) => c.admins.retain(|p| *p != who),
+                    None => {
+                        c.members.remove(at);
+                        c.admins.retain(|p| *p != who);
+                    }
+                }
+                self.changed("memberships", &id, Some(json!({ "channel": id })));
+                Ok(json!({}))
+            }
             "createChannel" => {
                 let name = input["name"].as_str().unwrap_or_default();
                 let id = format!("c-{name}");
@@ -708,6 +742,7 @@ impl World {
                     Channel {
                         row: row(&id, "channel", name, input["topic"].as_str().unwrap_or_default(), public, &[]),
                         members: vec![ME],
+                        admins: vec![ME],
                         unread: 0,
                         mentions: 0,
                     },
@@ -721,7 +756,7 @@ impl World {
                 if !self.channels.contains_key(&id) {
                     let refs: Vec<&str> = people.iter().map(String::as_str).collect();
                     let members: Vec<&'static str> = PEOPLE.iter().map(|p| p.0).filter(|p| *p == ME || people.iter().any(|q| q == p)).collect();
-                    self.channels.insert(id.clone(), Channel { row: row(&id, "direct", "", "", false, &refs), members, unread: 0, mentions: 0 });
+                    self.channels.insert(id.clone(), Channel { row: row(&id, "direct", "", "", false, &refs), members, admins: Vec::new(), unread: 0, mentions: 0 });
                     self.changed("channels", &id, Some(json!({ "id": id })));
                 }
                 Ok(json!({ "id": id }))

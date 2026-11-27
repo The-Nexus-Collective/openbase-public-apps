@@ -397,6 +397,16 @@ pub struct ConversationView {
     pub huddle: Vec<PersonView>,
     /// The person may start or join the huddle ([`crate::Engine::open_huddle`]).
     pub can_huddle: bool,
+    /// The person may add colleagues to it ([`crate::Engine::add_members`]): a member of a
+    /// channel that is not archived.
+    pub can_add_people: bool,
+    /// The admins of a channel among `people`, by id.
+    pub admins: Vec<String>,
+    /// The person is an admin of the channel: makes others admin or not
+    /// ([`crate::Engine::set_admin`]) and removes them ([`crate::Engine::remove_member`]).
+    pub can_manage_members: bool,
+    /// Members can be removed: not from a channel everyone in the workspace is a member of.
+    pub can_remove_members: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

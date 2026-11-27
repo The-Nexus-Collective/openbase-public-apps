@@ -271,4 +271,12 @@
   <data name="Hide" xml:space="preserve"><value>Ausblenden</value></data>
   <data name="%@ (optional)" xml:space="preserve"><value>%@ (optional)</value></data>
   <data name="OpenTeams cannot show this field yet." xml:space="preserve"><value>Dieses Feld kann OpenTeams noch nicht anzeigen.</value></data>
+  <data name="Add people" xml:space="preserve"><value>Personen hinzufügen</value></data>
+  <data name="Add" xml:space="preserve"><value>Hinzufügen</value></data>
+  <data name="Add people to %@" xml:space="preserve"><value>Personen zu %@ hinzufügen</value></data>
+  <data name="Admin" xml:space="preserve"><value>Admin</value></data>
+  <data name="Make admin" xml:space="preserve"><value>Zum Admin machen</value></data>
+  <data name="Remove admin" xml:space="preserve"><value>Kein Admin mehr</value></data>
+  <data name="Remove from channel" xml:space="preserve"><value>Aus dem Kanal entfernen</value></data>
+  <data name="Nobody found" xml:space="preserve"><value>Niemand gefunden</value></data>
 </root>

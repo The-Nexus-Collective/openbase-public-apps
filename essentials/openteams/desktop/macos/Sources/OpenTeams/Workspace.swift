@@ -1129,35 +1129,12 @@ struct NewChannelSheet: View {
 struct NewDirectSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
     @State private var chosen: [PersonView] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L("Direct message")).font(.title3.weight(.semibold))
-            if !chosen.isEmpty {
-                HStack {
-                    ForEach(chosen, id: \.id) { p in
-                        Button { chosen.removeAll { $0.id == p.id } } label: {
-                            Label(p.name, systemImage: "xmark")
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                }
-            }
-            TextField(L("Search names"), text: $query)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
-            List(model.found.filter { p in !chosen.contains { $0.id == p.id } }, id: \.id) { p in
-                Button {
-                    chosen.append(p)
-                    query = ""
-                } label: {
-                    HStack { Avatar(person: p, size: 24); Text(p.name) }
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(height: 220)
+            PeoplePicker(chosen: $chosen)
             HStack {
                 Spacer()
                 Button(L("Cancel")) { dismiss() }
@@ -1171,6 +1148,73 @@ struct NewDirectSheet: View {
         }
         .padding(20)
         .frame(width: 440)
+    }
+}
+
+/// Adds colleagues to a channel, as the channel details do on the web.
+struct AddPeopleSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let conv: ConversationView
+    @State private var chosen: [PersonView] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("Add people to %@", "#\(conv.title)")).font(.title3.weight(.semibold))
+            PeoplePicker(chosen: $chosen, excluded: Set(conv.people.map(\.id)))
+            HStack {
+                Spacer()
+                Button(L("Cancel")) { dismiss() }
+                Button(L("Add")) {
+                    model.engine.addMembers(channel: conv.channel, people: chosen.map(\.id))
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(chosen.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+}
+
+/// Searches the people of the workspace and collects the ones picked; `excluded` are not offered.
+struct PeoplePicker: View {
+    @Environment(AppModel.self) private var model
+    @Binding var chosen: [PersonView]
+    var excluded: Set<String> = []
+    @State private var query = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !chosen.isEmpty {
+                HStack {
+                    ForEach(chosen, id: \.id) { p in
+                        Button { chosen.removeAll { $0.id == p.id } } label: {
+                            Label(p.name, systemImage: "xmark")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            TextField(L("Search names"), text: $query)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
+            let offered = model.found.filter { p in !excluded.contains(p.id) && !chosen.contains { $0.id == p.id } }
+            List(offered, id: \.id) { p in
+                Button {
+                    chosen.append(p)
+                    query = ""
+                } label: {
+                    HStack { Avatar(person: p, size: 24); Text(p.name) }
+                }
+                .buttonStyle(.plain)
+            }
+            .overlay {
+                if offered.isEmpty { Text(L("Nobody found")).foregroundStyle(.secondary) }
+            }
+            .frame(height: 220)
+        }
         .onAppear { model.engine.findPeople(query: "") }
     }
 }

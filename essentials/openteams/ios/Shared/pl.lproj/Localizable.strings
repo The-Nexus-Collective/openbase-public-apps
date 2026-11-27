@@ -284,3 +284,10 @@
 "Conversations" = "Rozmowy";
 "Messages" = "Wiadomości";
 "Finds conversations, people and the words in the messages you can read." = "Znajduje rozmowy, osoby i słowa w wiadomościach, które możesz czytać.";
+"Add people" = "Dodaj osoby";
+"Add" = "Dodaj";
+"Admin" = "Administrator";
+"Make admin" = "Nadaj uprawnienia administratora";
+"Remove admin" = "Odbierz uprawnienia administratora";
+"Remove from channel" = "Usuń z kanału";
+"Nobody found" = "Nikogo nie znaleziono";

@@ -45,6 +45,11 @@ enum Tour {
             try? await Task.sleep(for: .seconds(1.5))
             shot("05-people", folder)
             NotificationCenter.default.post(name: .tourPeople, object: nil)
+            NotificationCenter.default.post(name: .tourAddPeople, object: nil)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05a-add-people", folder)
+            NotificationCenter.default.post(name: .tourAddPeople, object: nil)
+            try? await Task.sleep(for: .seconds(0.8))
             if let m = model.conversation?.messages.last(where: { !$0.compact && $0.bot == nil && !$0.mine }) {
                 NotificationCenter.default.post(name: .tourProfile, object: m.id)
                 try? await Task.sleep(for: .seconds(1.5))
@@ -261,6 +266,7 @@ extension Notification.Name {
     static let tourCompose = Notification.Name("OpenTeamsTourCompose")
     static let tourFormat = Notification.Name("OpenTeamsTourFormat")
     static let tourPeople = Notification.Name("OpenTeamsTourPeople")
+    static let tourAddPeople = Notification.Name("OpenTeamsTourAddPeople")
     static let tourProfile = Notification.Name("OpenTeamsTourProfile")
     /// The account's popover: `false` shows it, `true` with "Set status", `nil` closes it.
     static let tourStatus = Notification.Name("OpenTeamsTourStatus")

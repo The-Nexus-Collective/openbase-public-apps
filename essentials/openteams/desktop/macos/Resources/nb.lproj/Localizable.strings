@@ -303,3 +303,12 @@
 "is inviting you to a huddle" = "inviterer deg til en huddle";
 "Not now" = "Ikke nå";
 "Stop ringing without telling them; you can still join from the conversation" = "Slutt å ringe uten å si fra; du kan fortsatt bli med fra samtalen";
+"Add people" = "Legg til personer";
+"Add" = "Legg til";
+"Add people to %@" = "Legg til personer i %@";
+"Nobody found" = "Fant ingen";
+"Admin" = "Administrator";
+"Make admin" = "Gjør til administrator";
+"Remove admin" = "Fjern som administrator";
+"Remove from channel" = "Fjern fra kanalen";
+"More" = "Mer";

@@ -506,6 +506,21 @@ impl Engine {
         self.send(Command::Act("leaveChannel", json!({ "id": channel })));
     }
 
+    /// Adds colleagues to a channel the person is a member of.
+    pub fn add_members(&self, channel: String, people: Vec<String>) {
+        self.send(Command::Act("addMembers", json!({ "id": channel, "people": people })));
+    }
+
+    /// Takes someone out of a channel the person is an admin of.
+    pub fn remove_member(&self, channel: String, person: String) {
+        self.send(Command::Act("removeMember", json!({ "id": channel, "person": person })));
+    }
+
+    /// Makes a member of a channel the person is an admin of an admin too, or not any more.
+    pub fn set_admin(&self, channel: String, person: String, admin: bool) {
+        self.send(Command::Act("removeMember", json!({ "id": channel, "person": person, "role": if admin { "admin" } else { "member" } })));
+    }
+
     /// Searches the messages the person may read; `here` keeps it to the open conversation.
     pub fn search(&self, query: String, here: bool) {
         self.send(Command::Search(query, here));

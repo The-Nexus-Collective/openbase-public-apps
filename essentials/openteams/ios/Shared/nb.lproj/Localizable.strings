@@ -284,3 +284,10 @@
 "Conversations" = "Samtaler";
 "Messages" = "Meldinger";
 "Finds conversations, people and the words in the messages you can read." = "Finner samtaler, personer og ordene i meldingene du kan lese.";
+"Add people" = "Legg til personer";
+"Add" = "Legg til";
+"Admin" = "Administrator";
+"Make admin" = "Gjør til administrator";
+"Remove admin" = "Fjern som administrator";
+"Remove from channel" = "Fjern fra kanalen";
+"Nobody found" = "Fant ingen";
