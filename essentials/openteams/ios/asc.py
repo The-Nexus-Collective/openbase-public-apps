@@ -3,12 +3,15 @@
 import base64
 import json
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
 import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
+TIMEOUT_SECONDS = 60
+GET_ATTEMPTS = 5
 
 
 def b64(data: bytes) -> str:
@@ -43,7 +46,12 @@ def token(key_path: str, key_id: str, issuer: str) -> str:
 
 
 class Client:
-    """A fresh token for every call, so a long wait never outlives the token's ten minutes."""
+    """A fresh token for every call, so a long wait never outlives the token's ten minutes.
+
+    Every call has a timeout: without one a stalled connection hangs the release step until the
+    job is killed. Only reads are retried after a network failure; a write that timed out may have
+    landed, so it fails instead of being sent twice.
+    """
 
     def __init__(self, key_path: str, key_id: str, issuer: str):
         self.key = (key_path, key_id, issuer)
@@ -55,12 +63,22 @@ class Client:
             headers={"Authorization": f"Bearer {token(*self.key)}", "Content-Type": "application/json"},
             method=method,
         )
-        with urllib.request.urlopen(request) as response:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             data = response.read()
             return json.loads(data) if data else None
 
     def get(self, path: str) -> dict:
-        return self.call("GET", path)  # type: ignore[return-value]
+        for attempt in range(1, GET_ATTEMPTS + 1):
+            try:
+                return self.call("GET", path)  # type: ignore[return-value]
+            except urllib.error.HTTPError:
+                raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if attempt == GET_ATTEMPTS:
+                    raise
+                print(f"App Store Connect did not answer ({e}), trying again", file=sys.stderr)
+                time.sleep(10)
+        raise AssertionError("unreachable")
 
     def post(self, path: str, body: object) -> object:
         return self.call("POST", path, body)
