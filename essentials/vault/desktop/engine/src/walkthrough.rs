@@ -335,6 +335,14 @@ impl Core {
             Err(_) => self.say("The walkthrough could not create a passkey".into()),
         }
     }
+
+    pub(super) fn walkthrough_personal(&mut self) {
+        let Some(space) = self.spaces.get_mut(TENANT) else { return };
+        let Some(session) = space.session.as_mut() else { return };
+        if let Err(e) = space.vaults.create_personal(session, "Private") {
+            self.say(message(&e));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -866,5 +874,59 @@ mod tests {
         core.handle(Input::Cmd(Command::Import(ImportAct::File(Zeroizing::new(b"Name,Colour\nA,blue\n".to_vec()), false))));
         core.publish();
         assert_eq!(shared.views().importing.clone().unwrap().problem, Some(crate::text::msg("importUnknownCsv")));
+    }
+
+    #[test]
+    fn walkthrough_ssh_agent_offers_the_parsed_ssh_keys_of_the_personal_vault_in_title_order() {
+        use crate::item::{Contents, Field, Section};
+        use crate::ssh::{SshKey, SshKeyKind};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let keys = |core: &mut super::Core| {
+            let (reply, answer) = channel();
+            core.handle(Input::SshKeys(reply));
+            answer.try_recv().unwrap()
+        };
+        let generated = || SshKey::generate(SshKeyKind::Ed25519).unwrap().view().unwrap().private_key;
+        let ssh = |title: &str, private_key: &str, archived: bool| Contents {
+            title: title.into(),
+            item_type: "SSH Key".into(),
+            archived,
+            sections: vec![Section {
+                title: String::new(),
+                fields: vec![Field { label: "Private key".into(), value: private_key.into(), concealed: true, extra: serde_json::Map::new() }],
+                extra: serde_json::Map::new(),
+            }],
+            ..super::note("", "")
+        };
+        assert!(keys(&mut core).is_empty());
+        core.handle(Input::Cmd(Command::WalkthroughPersonal));
+        let space = core.spaces.get_mut(super::TENANT).unwrap();
+        let session = space.session.as_mut().unwrap();
+        let mut vault = |name: &str| space.vaults.vaults(session).into_iter().find(|v| v.name == name).unwrap().id;
+        let (personal, work) = (vault("Private"), vault("Work"));
+        let zeta = generated();
+        let alpha = generated();
+        for (vault, contents) in [
+            (&personal, ssh("zeta", &zeta, false)),
+            (&personal, ssh("Alpha", &alpha, false)),
+            (&personal, ssh("Broken", "not a key", false)),
+            (&personal, ssh("Archived", &generated(), true)),
+            (&work, ssh("Shared", &generated(), false)),
+            (&personal, Contents { item_type: String::new(), ..ssh("Plain Note", &generated(), false) }),
+        ] {
+            space.vaults.create(session, vault, contents).unwrap();
+        }
+        let offered = keys(&mut core);
+        assert_eq!(
+            offered.iter().map(|k| (k.title.as_str(), k.key.comment.as_str(), k.vault == personal)).collect::<Vec<_>>(),
+            [("Alpha", "Alpha", true), ("zeta", "zeta", true)]
+        );
+        assert_eq!((offered[0].key.private_key.as_str(), offered[1].key.private_key.as_str()), (alpha.as_str(), zeta.as_str()));
+        core.handle(Input::Cmd(Command::Lock));
+        assert!(keys(&mut core).is_empty());
     }
 }

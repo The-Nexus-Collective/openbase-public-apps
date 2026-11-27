@@ -2,7 +2,8 @@ use rsa::signature::Verifier;
 use ssh_key::{Algorithm, HashAlg, PublicKey, Signature};
 
 use crate::bridge::{
-    SshAgentKey, SshAgentRequest, ssh_agent_failure, ssh_agent_reply, ssh_agent_request, ssh_agent_split, ssh_export_key, ssh_inspect_key,
+    SshAgentKey, SshAgentRequest, ssh_agent_failure, ssh_agent_reply, ssh_agent_request, ssh_agent_split, ssh_agent_verify, ssh_export_key,
+    ssh_inspect_key,
 };
 use crate::ssh::{AgentKey, Request, SshKey, SshKeyError, SshKeyFormat, SshKeyKind, TooLong, answer, frame, parse_request, requested_key, split};
 
@@ -201,6 +202,21 @@ fn identities_list_every_key_with_its_name() {
     }
     assert_eq!(reply, expected);
     assert_eq!(answer(&[11], &[]), vec![12, 0, 0, 0, 0]);
+}
+
+#[test]
+fn agent_replies_verify_against_the_public_key() {
+    for kind in [SshKeyKind::Ed25519, SshKeyKind::Rsa2048] {
+        let signer = SshKey::generate(kind).unwrap();
+        let public = signer.public_key().unwrap();
+        let keys = [AgentKey { key: &signer, comment: "" }];
+        let reply = answer(&sign_request(&signer.public_blob().unwrap(), b"session data", 4), &keys);
+        assert!(ssh_agent_verify(public.clone(), b"session data".to_vec(), reply.clone()));
+        assert!(!ssh_agent_verify(public.clone(), b"other data".to_vec(), reply.clone()));
+        assert!(!ssh_agent_verify(key(ED25519).public_key().unwrap(), b"session data".to_vec(), reply.clone()));
+        assert!(!ssh_agent_verify(public.clone(), b"session data".to_vec(), [reply.as_slice(), &[0]].concat()));
+        assert!(!ssh_agent_verify(public, b"session data".to_vec(), vec![5]));
+    }
 }
 
 #[test]

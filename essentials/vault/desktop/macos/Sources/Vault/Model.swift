@@ -62,6 +62,8 @@ final class AppModel {
     @ObservationIgnored private var tracedProblem: String?
     @ObservationIgnored private var browserServer: BrowserServer?
     @ObservationIgnored private var browserWasUnlocked = false
+    @ObservationIgnored let sshApprovals = SshApprovals()
+    @ObservationIgnored private(set) var sshAgent: SshAgentServer?
 
     init() {
         Preferences.register()
@@ -88,6 +90,9 @@ final class AppModel {
         let browsers = BrowserServer(path: Browsers.socketPath, host: self)
         browsers.start()
         browserServer = browsers
+        let agent = SshAgentServer(path: SshAgent.socketPath, engine: engine, host: self)
+        if Preferences.usesSshAgent { agent.start() }
+        sshAgent = agent
         engine.listen(listener: bridge)
         observe()
         quickAccess = QuickAccess(model: self)
@@ -284,6 +289,7 @@ final class AppModel {
         if browserUnlocked != browserWasUnlocked {
             browserWasUnlocked = browserUnlocked
             browserServer?.broadcast(["type": browserUnlocked ? "unlocked" : "locked"])
+            if !browserUnlocked { sshApprovals.locked() }
         }
         finishBulk()
         let windows = engine.windows()

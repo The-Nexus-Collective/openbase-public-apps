@@ -4,7 +4,7 @@ use ed25519_dalek::Signer;
 use pkcs8::der::pem::LineEnding as PemLineEnding;
 use pkcs8::{DecodePrivateKey, EncodePrivateKey, EncryptedPrivateKeyInfo, ObjectIdentifier, PrivateKeyInfo, SecretDocument, pkcs5};
 use rsa::pkcs1::DecodeRsaPrivateKey;
-use rsa::signature::SignatureEncoding;
+use rsa::signature::{SignatureEncoding, Verifier};
 use rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use rsa::{BigUint, RsaPrivateKey};
 use sha2::{Sha256, Sha512};
@@ -299,6 +299,23 @@ pub fn identities(keys: &[AgentKey<'_>]) -> Vec<u8> {
         put_string(&mut out, comment.as_bytes());
     }
     out
+}
+
+pub fn verify(public_key: &str, data: &[u8], reply: &[u8]) -> bool {
+    let mut reader = Reader(reply);
+    if reader.byte() != Some(SIGN_RESPONSE) {
+        return false;
+    }
+    let Some(blob) = reader.string().filter(|_| reader.0.is_empty()) else { return false };
+    let mut blob = Reader(blob);
+    let (Some(name), Some(bytes)) = (blob.string(), blob.string()) else { return false };
+    let algorithm = std::str::from_utf8(name).ok().and_then(|name| ssh_key::Algorithm::new(name).ok());
+    let signature = algorithm.and_then(|algorithm| ssh_key::Signature::new(algorithm, bytes.to_vec()).ok());
+    let public = ssh_key::PublicKey::from_openssh(public_key).ok();
+    match (signature, public) {
+        (Some(signature), Some(public)) if blob.0.is_empty() => public.key_data().verify(data, &signature).is_ok(),
+        _ => false,
+    }
 }
 
 pub fn failure() -> Vec<u8> {

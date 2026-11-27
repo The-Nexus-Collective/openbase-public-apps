@@ -150,14 +150,19 @@ impl<S: DeviceStore> Vaults<S> {
     }
 
     pub fn create_vault(&mut self, session: &mut Session, wanted: &VaultLabel) -> Result<String, VaultError> {
-        self.create_labelled(session, &wanted.name, Some(&wanted.avatar))
+        self.create_labelled(session, &wanted.name, Some(&wanted.avatar), "shared")
     }
 
     pub(crate) fn create_named(&mut self, session: &mut Session, name: &str) -> Result<String, VaultError> {
-        self.create_labelled(session, name, None)
+        self.create_labelled(session, name, None, "shared")
     }
 
-    fn create_labelled(&mut self, session: &mut Session, name: &str, avatar: Option<&VaultAvatar>) -> Result<String, VaultError> {
+    #[cfg(feature = "walkthrough")]
+    pub(crate) fn create_personal(&mut self, session: &mut Session, name: &str) -> Result<String, VaultError> {
+        self.create_labelled(session, name, None, "personal")
+    }
+
+    fn create_labelled(&mut self, session: &mut Session, name: &str, avatar: Option<&VaultAvatar>, kind: &str) -> Result<String, VaultError> {
         session.touch()?;
         let key_id = random_uuid()?;
         let avatar = avatar.cloned().unwrap_or_else(|| default_avatar(&key_id));
@@ -167,7 +172,7 @@ impl<S: DeviceStore> Vaults<S> {
         let identity = session.identity()?;
         let context = GrantContext { vault_id: key_id.clone(), key_version: 1, recipient_id: identity.person_id().into() };
         let wrapped_key = json(&identity.grant(&key, identity.public_key(), &context)?)?;
-        let create = CreateVault { kind: "shared".into(), key_id, encrypted_name, wrapped_key };
+        let create = CreateVault { kind: kind.into(), key_id, encrypted_name, wrapped_key };
         let created = self.backend.create_vault(&create).map_err(VaultError::Api)?;
         self.reload(session, &created.id)?;
         Ok(created.id)

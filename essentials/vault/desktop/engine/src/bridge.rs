@@ -431,6 +431,14 @@ pub struct SshAgentKey {
     pub comment: String,
 }
 
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshAgentItem {
+    pub vault: String,
+    pub item: String,
+    pub title: String,
+    pub key: SshAgentKey,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SshAgentRequest {
     Identities,
@@ -716,6 +724,12 @@ impl Engine {
     pub fn browser_identities(&self, people: Vec<BrowserPerson>) -> Vec<BrowserIdentity> {
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Browser(people, reply));
+        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
+    }
+
+    pub fn ssh_agent_keys(&self) -> Vec<SshAgentItem> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SshKeys(reply));
         answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
     }
 
@@ -1067,6 +1081,10 @@ impl Engine {
         self.send(Command::WalkthroughPasskey);
     }
 
+    pub fn walkthrough_personal_vault(&self) {
+        self.send(Command::WalkthroughPersonal);
+    }
+
     pub fn walkthrough_age(&self, days: u64) {
         core::walkthrough::age(days);
     }
@@ -1219,6 +1237,11 @@ pub fn ssh_agent_reply(message: Vec<u8>, keys: Vec<SshAgentKey>) -> Vec<u8> {
 #[uniffi::export]
 pub fn ssh_agent_failure() -> Vec<u8> {
     ssh::frame(&ssh::failure())
+}
+
+#[uniffi::export]
+pub fn ssh_agent_verify(public_key: String, data: Vec<u8>, reply: Vec<u8>) -> bool {
+    ssh::verify(&public_key, &data, &reply)
 }
 
 #[uniffi::export]

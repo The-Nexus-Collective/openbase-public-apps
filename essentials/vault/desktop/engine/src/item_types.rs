@@ -12,6 +12,7 @@ use crate::text;
 
 pub(crate) const LOGIN: &str = "Login";
 pub(crate) const SECURE_NOTE: &str = "Secure Note";
+pub(crate) const SSH_KEY: &str = "SSH Key";
 
 #[derive(Deserialize, Default)]
 struct Icons {
@@ -233,6 +234,10 @@ fn find_field<'a>(contents: &'a Contents, metas: &[Vec<Meta>], id: &str) -> Opti
         .flat_map(|(s, (section, row))| section.fields.iter().zip(row).enumerate().map(move |(f, (field, meta))| (s, f, field, meta)))
         .find(|(_, _, field, meta)| meta.id == id && !field.value.is_empty())
         .map(|(s, f, field, _)| (s, f, field))
+}
+
+pub(crate) fn value<'a>(contents: &'a Contents, id: &str) -> Option<&'a str> {
+    find_field(contents, &metas(contents), id).map(|(_, _, field)| field.value.as_str())
 }
 
 pub(crate) fn primary(contents: &Contents, metas: &[Vec<Meta>]) -> Option<(usize, usize)> {

@@ -105,7 +105,7 @@ struct BrowserPeer: Sendable {
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
-    private static func parentPid(of pid: pid_t) -> pid_t? {
+    static func parentPid(of pid: pid_t) -> pid_t? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]

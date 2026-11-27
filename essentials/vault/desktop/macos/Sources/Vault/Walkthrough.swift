@@ -11,6 +11,9 @@ enum Walkthrough {
     private static var started = false
     private static var steps = 0
     private static var pastedIssuer: String?
+    private static var agentReply: Data?
+    static var sshApproval: Bool?
+    static let agentSocket = FileManager.default.temporaryDirectory.appendingPathComponent("vault-agent-\(getpid())/agent.sock").path
 
     static var active: Bool { ProcessInfo.processInfo.environment["VAULT_WALKTHROUGH"] == "1" }
 
@@ -447,6 +450,73 @@ enum Walkthrough {
         await lockedQuickAccess(model)
         await unlockOptions(model)
         await exportAndImport(model)
+        await agent(model)
+    }
+
+    private static func agent(_ model: AppModel) async {
+        guard let key = try? sshGenerateKey(kind: .ed25519), let blob = key.publicKey.split(separator: " ").dropFirst().first.flatMap({ Data(base64Encoded: String($0)) }) else {
+            fail(model, "the engine did not generate an SSH key")
+        }
+        await step(model, "a personal vault for SSH keys", until: { model.screen.vaults.contains { $0.name == "Private" } }) { model.engine.walkthroughPersonalVault() }
+        guard let personal = model.screen.vaults.first(where: { $0.name == "Private" }) else { fail(model, "the personal vault is missing") }
+        await step(model, "vault Private", until: { model.screen.selected == personal.id && model.screen.scope == nil && model.watch == nil && model.screen.addsTo == personal.id }) {
+            model.selectSidebar(personal.id)
+        }
+        await make(model, "SSH Key", "Walkthrough Key", ["private_key": key.privateKey, "public_key": key.publicKey, "fingerprint": key.fingerprint, "key_type": key.keyType])
+        let path = SshAgent.socketPath
+        await step(model, "SSH agent on", until: { model.sshAgent?.running == true && FileManager.default.fileExists(atPath: path) }) { model.setSshAgent(true) }
+        let listed = Data([12, 0, 0, 0, 1]) + sshString(blob) + sshString(Data("Walkthrough Key".utf8))
+        await step(model, "the agent lists the personal SSH key", until: { agentReply == listed }) { ask(path, Data([11])) }
+        let data = Data("walkthrough session".utf8)
+        let sign = Data([13]) + sshString(blob) + sshString(data) + Data([0, 0, 0, 0])
+        let verified = { agentReply.map { sshAgentVerify(publicKey: key.publicKey, data: data, reply: $0) } == true }
+        sshApproval = true
+        await step(model, "an approved sign request verifies", until: verified) { ask(path, sign) }
+        sshApproval = false
+        await step(model, "the approval is remembered for the app and key", until: verified) { ask(path, sign) }
+        UserDefaults.standard.set(SshAsk.request.rawValue, forKey: Preferences.sshAsk)
+        await step(model, "asked for each request, a denied request fails", until: { agentReply == Data([5]) }) { ask(path, sign) }
+        UserDefaults.standard.removeObject(forKey: Preferences.sshAsk)
+        sshApproval = nil
+        await step(model, "SSH agent off removes the socket", until: { model.sshAgent?.running == false && !FileManager.default.fileExists(atPath: path) }) {
+            model.setSshAgent(false)
+        }
+    }
+
+    private static func sshString(_ data: Data) -> Data {
+        withUnsafeBytes(of: UInt32(data.count).bigEndian) { Data($0) } + data
+    }
+
+    private static func ask(_ path: String, _ message: Data) {
+        agentReply = nil
+        let frame = sshString(message)
+        Task { @MainActor in agentReply = await Task.detached { exchange(path, frame) }.value ?? Data() }
+    }
+
+    nonisolated private static func exchange(_ path: String, _ frame: Data) -> Data? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8) + [0]
+        guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { return nil }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        let connected = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        guard connected == 0, frame.withUnsafeBytes({ write(fd, $0.baseAddress, $0.count) }) == frame.count else { return nil }
+        let read = { (count: Int) -> Data? in
+            var data = Data(count: count)
+            var offset = 0
+            while offset < count {
+                let n = data.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress! + offset, count - offset) }
+                if n <= 0 { return nil }
+                offset += n
+            }
+            return data
+        }
+        guard let head = read(4) else { return nil }
+        return read(Int(head.reduce(0) { $0 << 8 | UInt32($1) }))
     }
 
     private static func unlockOptions(_ model: AppModel) async {

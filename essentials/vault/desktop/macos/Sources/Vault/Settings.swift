@@ -18,10 +18,15 @@ enum Preferences {
     static let holdOption = "holdOptionToReveal"
     static let alwaysShow = "alwaysShowSecrets"
     static let requirePassword = "requirePasswordSeconds"
+    static let sshAgent = "sshAgent"
+    static let sshAsk = "sshAskApproval"
+    static let sshRemember = "sshRememberSeconds"
+    static let sshKeyNames = "sshShowKeyNames"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
     static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
     static let requirePasswordOptions: [Int] = [14 * 86_400, 30 * 86_400, 0]
+    static let sshRememberOptions: [Int] = [0, -1, 4 * 3600, 12 * 3600, 24 * 3600]
 
     static let shared: UserDefaults = AutoFillSetup.container == nil ? .standard : UserDefaults(suiteName: AutoFillSetup.group) ?? .standard
 
@@ -30,6 +35,14 @@ enum Preferences {
         case 14 * 86_400: tr("settings.every2Weeks")
         case 30 * 86_400: tr("settings.every30Days")
         default: tr("settings.never")
+        }
+    }
+
+    static func rememberLabel(seconds: Int) -> String {
+        switch seconds {
+        case 0: tr("settings.sshUntilLock")
+        case -1: tr("settings.sshUntilQuit")
+        default: tr("settings.sshForHours", count: seconds / 3600)
         }
     }
 
@@ -42,6 +55,7 @@ enum Preferences {
 
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
+        UserDefaults.standard.register(defaults: [sshAgent: false, sshAsk: SshAsk.application.rawValue, sshRemember: 0, sshKeyNames: false])
         shared.register(defaults: [requirePassword: requirePasswordOptions[0]])
     }
 
@@ -66,6 +80,17 @@ enum Preferences {
     static var holdsOptionToReveal: Bool { UserDefaults.standard.bool(forKey: holdOption) }
 
     static var alwaysShowsSecrets: Bool { UserDefaults.standard.bool(forKey: alwaysShow) }
+
+    static var usesSshAgent: Bool { UserDefaults.standard.bool(forKey: sshAgent) }
+
+    static var sshAskFor: SshAsk { SshAsk(rawValue: UserDefaults.standard.string(forKey: sshAsk) ?? "") ?? .application }
+
+    static var sshRememberSeconds: Int {
+        let value = UserDefaults.standard.integer(forKey: sshRemember)
+        return sshRememberOptions.contains(value) ? value : 0
+    }
+
+    static var showsSshKeyNames: Bool { UserDefaults.standard.bool(forKey: sshKeyNames) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -142,6 +167,10 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
     @State private var browsers = BrowserApprovals.all()
+    @AppStorage(Preferences.sshAgent) private var sshAgent = false
+    @AppStorage(Preferences.sshAsk) private var sshAsk = SshAsk.application
+    @AppStorage(Preferences.sshRemember) private var sshRemember = 0
+    @AppStorage(Preferences.sshKeyNames) private var sshKeyNames = false
 
     var body: some View {
         Form {
@@ -211,6 +240,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            developer
         }
         .formStyle(.grouped)
         .frame(width: 520)
@@ -220,6 +250,9 @@ struct SettingsView: View {
         .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
         .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
         .onChange(of: requirePassword) { _, seconds in model.engine.setRequirePassword(seconds: UInt64(max(seconds, 0))) }
+        .onChange(of: sshAgent) { _, on in model.setSshAgent(on) }
+        .onChange(of: sshAsk) { model.sshApprovals.clear() }
+        .onChange(of: sshRemember) { model.sshApprovals.clear() }
         .onAppear { refreshLaunchAtLogin() }
     }
 
@@ -251,6 +284,41 @@ struct SettingsView: View {
                     Text(tr("settings.requirePasswordDetail"))
                 }
             }
+        }
+    }
+
+    private var developer: some View {
+        Section {
+            Toggle(tr("settings.sshAgent"), isOn: $sshAgent)
+            Picker(tr("settings.sshAsk"), selection: $sshAsk) {
+                Text(tr("settings.sshAskApplication")).tag(SshAsk.application)
+                Text(tr("settings.sshAskSession")).tag(SshAsk.session)
+                Text(tr("settings.sshAskRequest")).tag(SshAsk.request)
+            }
+            if sshAsk != .request {
+                Picker(tr("settings.sshRemember"), selection: $sshRemember) {
+                    ForEach(Preferences.sshRememberOptions, id: \.self) { Text(Preferences.rememberLabel(seconds: $0)).tag($0) }
+                }
+            }
+            Toggle(tr("settings.sshKeyNames"), isOn: $sshKeyNames)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("settings.sshConfig"))
+                HStack(alignment: .top) {
+                    Text(SshAgent.config)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(tr("copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(SshAgent.config, forType: .string)
+                        model.say(tr("notice.copied"))
+                    }
+                }
+            }
+        } header: {
+            Text(tr("settings.developer"))
+        } footer: {
+            Text(tr("settings.sshMaxTries")).foregroundStyle(.secondary)
         }
     }
 

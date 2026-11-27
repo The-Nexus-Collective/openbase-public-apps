@@ -16,7 +16,7 @@ use crate::bridge::{
     AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView, HistoryView,
     IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword,
     OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView,
-    TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    SshAgentItem, SshAgentKey, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -35,6 +35,7 @@ use crate::outbox::Outbox;
 use crate::passkeys::{self, Unsynced};
 use crate::search;
 use crate::session::{self, Clock, DEFAULT_IDLE, DEFAULT_REQUIRE, Due, MonotonicClock, Session};
+use crate::ssh::SshKey;
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
@@ -72,6 +73,8 @@ pub enum Command {
     UploadOutbox,
     #[cfg(feature = "walkthrough")]
     WalkthroughPasskey,
+    #[cfg(feature = "walkthrough")]
+    WalkthroughPersonal,
     SaveUnsynced(String, String),
     DiscardUnsynced(String),
     Search(String),
@@ -133,6 +136,7 @@ pub enum Input {
     Locale(String, Option<String>),
     Range(String, Option<String>),
     Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
+    SshKeys(Sender<Vec<SshAgentItem>>),
     Export(Zeroizing<String>, ExportFormat, Sender<Result<Exported, String>>),
     Quit,
 }
@@ -693,6 +697,31 @@ impl Space {
             ExportFormat::Csv => (export_csv(&vaults), all.filter(|i| csv_exportable(i.contents)).count()),
         };
         Ok(Exported { bytes, items: u32::try_from(items).unwrap_or(u32::MAX), left_out })
+    }
+
+    fn ssh_keys(&mut self) -> Vec<SshAgentItem> {
+        let Some(session) = self.session.as_mut() else { return Vec::new() };
+        let me = &self.scope.person;
+        let personal: Vec<String> =
+            self.vaults.open.iter().filter(|(_, o)| passkeys::personal(&o.held.vault, me)).map(|(id, _)| id.clone()).collect();
+        let mut keys: Vec<SshAgentItem> = self
+            .vaults
+            .logins(session)
+            .into_iter()
+            .filter(|(listed, contents)| contents.item_type == item_types::SSH_KEY && personal.contains(&listed.vault))
+            .filter_map(|(listed, contents)| {
+                let private_key = item_types::value(contents, "private_key")?;
+                SshKey::parse(private_key, None).ok()?;
+                Some(SshAgentItem {
+                    vault: listed.vault,
+                    item: listed.item,
+                    key: SshAgentKey { private_key: private_key.into(), comment: listed.title.clone() },
+                    title: listed.title,
+                })
+            })
+            .collect();
+        keys.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| a.item.cmp(&b.item)));
+        keys
     }
 
     fn owner(&self, id: &str) -> String {
@@ -1792,6 +1821,9 @@ impl Core {
             Input::Browser(people, reply) => {
                 let _ = reply.send(crate::browser::identities(self.spaces.values_mut().filter_map(|s| s.session.as_mut()), &people));
             }
+            Input::SshKeys(reply) => {
+                let _ = reply.send(self.space().map(Space::ssh_keys).unwrap_or_default());
+            }
             Input::Export(password, format, reply) => {
                 let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));
                 let _ = reply.send(space.ok_or_else(|| crypto_message(Error::Locked)).and_then(|space| space.export(&password, format)));
@@ -1871,6 +1903,8 @@ impl Core {
             Command::UploadOutbox => self.upload_outbox(),
             #[cfg(feature = "walkthrough")]
             Command::WalkthroughPasskey => self.walkthrough_passkey(),
+            #[cfg(feature = "walkthrough")]
+            Command::WalkthroughPersonal => self.walkthrough_personal(),
             Command::SaveUnsynced(id, vault) => self.save_unsynced(&id, &vault),
             Command::DiscardUnsynced(id) => self.discard_unsynced(&id),
             Command::IgnoreAlerts(workspace, vault, item, alerts, ignore) => self.ignore_alerts(&workspace, &vault, &item, &alerts, ignore),
