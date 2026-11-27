@@ -13,6 +13,7 @@ use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
+use crate::ssh::{self, AgentKey, SshKey, SshKeyError, SshKeyFormat, SshKeyKind, SshKeyView};
 use crate::watchtower::WatchtowerView;
 use crate::{field_kinds, icons, item_types, strength, text, totp};
 
@@ -423,6 +424,25 @@ impl std::fmt::Display for OtpAuthError {
 }
 
 impl std::error::Error for OtpAuthError {}
+
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshAgentKey {
+    pub private_key: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SshAgentRequest {
+    Identities,
+    Sign { key: u32 },
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshAgentFrames {
+    pub messages: Vec<Vec<u8>>,
+    pub consumed: u64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum MemberRole {
@@ -1142,4 +1162,67 @@ pub fn parse_otpauth(url: String) -> Result<OtpAuth, OtpAuthError> {
         digits: link.totp.digits,
         period: link.totp.period,
     })
+}
+
+#[uniffi::export]
+pub fn ssh_inspect_key(private_key: String, passphrase: Option<String>) -> Result<SshKeyView, SshKeyError> {
+    let passphrase = passphrase.map(Zeroizing::new);
+    SshKey::parse(&Zeroizing::new(private_key), passphrase.as_deref().map(String::as_str))?.view()
+}
+
+#[uniffi::export]
+pub fn ssh_generate_key(kind: SshKeyKind) -> Result<SshKeyView, SshKeyError> {
+    SshKey::generate(kind)?.view()
+}
+
+#[uniffi::export]
+pub fn ssh_export_key(private_key: String, format: SshKeyFormat, passphrase: Option<String>) -> Result<String, SshKeyError> {
+    let passphrase = passphrase.map(Zeroizing::new);
+    let passphrase = passphrase.as_deref().map(String::as_str);
+    let key = SshKey::parse(&Zeroizing::new(private_key), None)?;
+    let text = match format {
+        SshKeyFormat::OpenSsh => key.openssh(passphrase)?,
+        SshKeyFormat::Pkcs8 => key.pkcs8(passphrase)?,
+    };
+    Ok(text.to_string())
+}
+
+fn agent_keys(keys: Vec<SshAgentKey>) -> Vec<(u32, SshKey, String)> {
+    keys.into_iter().zip(0u32..).filter_map(|(k, i)| Some((i, SshKey::parse(&Zeroizing::new(k.private_key), None).ok()?, k.comment))).collect()
+}
+
+fn with_agent_keys<T>(keys: Vec<SshAgentKey>, f: impl FnOnce(&[AgentKey<'_>], &[u32]) -> T) -> T {
+    let parsed = agent_keys(keys);
+    let listed: Vec<AgentKey<'_>> = parsed.iter().map(|(_, key, comment)| AgentKey { key, comment }).collect();
+    let indices: Vec<u32> = parsed.iter().map(|(i, _, _)| *i).collect();
+    f(&listed, &indices)
+}
+
+#[uniffi::export]
+pub fn ssh_agent_request(message: Vec<u8>, keys: Vec<SshAgentKey>) -> SshAgentRequest {
+    match ssh::parse_request(&message) {
+        ssh::Request::Identities => SshAgentRequest::Identities,
+        ssh::Request::Sign { .. } => with_agent_keys(keys, |listed, indices| {
+            ssh::requested_key(&message, listed)
+                .and_then(|i| indices.get(i))
+                .map_or(SshAgentRequest::Other, |key| SshAgentRequest::Sign { key: *key })
+        }),
+        ssh::Request::Other => SshAgentRequest::Other,
+    }
+}
+
+#[uniffi::export]
+pub fn ssh_agent_reply(message: Vec<u8>, keys: Vec<SshAgentKey>) -> Vec<u8> {
+    ssh::frame(&with_agent_keys(keys, |listed, _| ssh::answer(&message, listed)))
+}
+
+#[uniffi::export]
+pub fn ssh_agent_failure() -> Vec<u8> {
+    ssh::frame(&ssh::failure())
+}
+
+#[uniffi::export]
+pub fn ssh_agent_split(buffer: Vec<u8>) -> Option<SshAgentFrames> {
+    let frames = ssh::split(&buffer).ok()?;
+    Some(SshAgentFrames { messages: frames.messages, consumed: frames.consumed as u64 })
 }

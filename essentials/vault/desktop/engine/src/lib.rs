@@ -85,6 +85,9 @@ mod search_tests;
 mod session;
 #[cfg(test)]
 mod session_tests;
+mod ssh;
+#[cfg(test)]
+mod ssh_tests;
 mod store;
 mod strength;
 mod tags;
