@@ -2564,11 +2564,16 @@ const tellFollowersTrigger = defineTrigger(
 
 const extractContent = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Writes the text, summary and links of a page from its saved content' },
+  { on: { timer: true }, as: 'app', description: 'Writes the text, summary and links of a page from its saved content, and sets the reminders of the people mentioned beside a date someone set a reminder on' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { page?: unknown; by?: unknown } | null
+    const data = event.data as { page?: unknown; by?: unknown; reminders?: unknown } | null
     if (typeof data?.page !== 'string') return
+    if (data.reminders === true) {
+      const page = await pageById(ctx, data.page)
+      if (page) await syncReminders(ctx, page)
+      return
+    }
     if ((await extract(ctx, data.page, typeof data.by === 'string' ? data.by : null)) !== 'done') return
     const page = await pageById(ctx, data.page)
     if (!page) return

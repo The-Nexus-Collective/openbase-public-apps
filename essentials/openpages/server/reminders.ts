@@ -139,8 +139,10 @@ export async function setReminder(
       return col.update(again.id, { remind, zone })
     })
   }
-  if (page.status === 'active') await arm(ctx, row, { date: input.date, time }, at)
-  else await col.update(row.id, { date: input.date, time, at: iso(at), done: false })
+  if (page.status === 'active') {
+    await arm(ctx, row, { date: input.date, time }, at)
+    await ctx.timers.set({ trigger: 'extract', key: `reminders:${page.id}`, at: new Date(now), data: { page: page.id, reminders: true } })
+  } else await col.update(row.id, { date: input.date, time, at: iso(at), done: false })
   return { reminder: { mention: row.mention, remind, at: iso(at), due: false, by: null } }
 }
 

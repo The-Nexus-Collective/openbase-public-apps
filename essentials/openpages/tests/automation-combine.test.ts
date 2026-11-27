@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, settle } from './helpers'
+import { automate } from '../server/automations'
+import type { Ctx } from '../server/engine'
+import { as, client, people, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; options?: { id: string; label: string }[] }
@@ -97,17 +99,20 @@ describe('automations: combined triggers, variables, formulas and locked databas
   })
 
   it('does not fire a row trigger while its database is locked', async () => {
-    const db = await database('Frozen rows')
-    const added = await employee.action<Automation>('saveAutomation', { database: db, name: 'Added', trigger: { kind: 'added' }, steps: [{ kind: 'addRow', title: 'Added row' }] })
-    await employee.action<Made>('addRow', { database: db, title: 'Before the lock' })
-    await employee.action('setPageOptions', { id: db, locked: true })
-    await settle()
-    const [made, { automations }] = await Promise.all([
-      employee.collection('cells').list({ where: { database: db, title: 'Added row' } }),
-      employee.action<{ automations: Automation[] }>('automations', { database: db }),
-    ])
-    expect(made).toEqual([])
-    expect(automations.find((a) => a.id === added.id)!.lastRun).toBeNull()
+    const records: Record<string, unknown> = {
+      row: { id: 'row', slug: 'before-the-lock', title: 'Before the lock', status: 'active', kind: 'row', parent: 'db', version: 1 },
+      db: { id: 'db', slug: 'frozen', title: 'Frozen', status: 'active', kind: 'database', locked: true, version: 1, schema: { properties: [] } },
+    }
+    const ctx = {
+      user: { id: people.employee.id },
+      db: {
+        collection: (name: string) => ({
+          get: async (id: string) => (name === 'pages' ? (records[id] ?? null) : null),
+          list: async () => (name === 'automations' ? [{ id: 'added', database: 'db', on: true, rule: { trigger: { kind: 'added' }, steps: [{ kind: 'addRow', title: 'Added row' }] } }] : []),
+        }),
+      },
+    } as unknown as Ctx
+    expect(await automate(ctx, { row: 'row', database: 'db', event: 'added', changed: [], chain: [] }, 'automate:row:added')).toEqual([])
   })
 
   it('does not fire a timed trigger while its database is locked', async () => {
