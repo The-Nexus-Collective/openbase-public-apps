@@ -570,6 +570,9 @@ struct SidebarPane: View {
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    // One height for every header: the channels' + is a Menu, taller than the
+                    // other sections' buttons, and would push its rows further down.
+                    .frame(height: 18)
                     .padding(.top, section.id == model.sidebar.sections.first?.id ? 0 : 8)
                     .selectionDisabled()
                     if !isFolded {
@@ -875,13 +878,16 @@ extension RowView {
 struct SidebarRow: View {
     @Environment(AppModel.self) private var model
     let row: RowView
+    /// How far rows sit right of their section's header, as in Slack: a row's icon lines up
+    /// under the header's title.
+    static let indent: CGFloat = 13
 
     var body: some View {
         HStack(spacing: 8) {
             icon.frame(width: 20)
             Text(row.title)
-                .fontWeight(row.isNew ? .semibold : .regular)
-                .foregroundStyle(row.muted ? .secondary : .primary)
+                .fontWeight(row.isNew ? .bold : .regular)
+                .foregroundStyle(tone)
                 .lineLimit(1)
             if let person = row.person { StatusEmoji(person: person, size: 12) }
             Spacer(minLength: 4)
@@ -896,6 +902,7 @@ struct SidebarRow: View {
                 Badge(count: count).transition(Motion.pop(0.4))
             }
         }
+        .padding(.leading, Self.indent)
         .animation(Motion.spring(response: 0.3, damping: 0.6), value: row.mentions + row.unread > 0)
         .animation(.easeOut(duration: 0.2), value: row.unread > 0)
         .contextMenu {
@@ -908,22 +915,27 @@ struct SidebarRow: View {
         }
     }
 
+    /// As in Slack, what is read steps back so the unread stands out at a glance: unread bright,
+    /// read dimmed, muted dimmer still. The open conversation stays bright.
+    private var tone: HierarchicalShapeStyle {
+        if row.isNew || model.selection == row.id { return .primary }
+        return row.muted ? .tertiary : .secondary
+    }
+
     @ViewBuilder private var icon: some View {
         switch row.kind {
-        case .channel: Image(systemName: "number").foregroundStyle(.secondary)
-        case .private: Image(systemName: "lock").foregroundStyle(.secondary)
-        case .group: Image(systemName: "person.2").foregroundStyle(.secondary)
+        case .channel: Image(systemName: "number").fontWeight(row.isNew ? .bold : .regular).foregroundStyle(tone)
+        case .private: Image(systemName: "lock").fontWeight(row.isNew ? .bold : .regular).foregroundStyle(tone)
+        case .group: Image(systemName: "person.2").fontWeight(row.isNew ? .bold : .regular).foregroundStyle(tone)
         case .direct:
             if let person = row.person {
                 Avatar(person: person, size: 18)
                     .overlay(alignment: .bottomTrailing) { PresenceDot(person: person) }
             } else {
-                Image(systemName: "person").foregroundStyle(.secondary)
+                Image(systemName: "person").foregroundStyle(tone)
             }
         }
     }
-
-
 }
 
 // What is typed and whether results are open live on the model, read only here and in the

@@ -65,7 +65,9 @@ struct AssistantSidebarRows: View {
         let a = model.assistant
         HStack(spacing: 8) {
             AssistantMark(size: 18).frame(width: 20)
-            Text(a.name).lineLimit(1).foregroundStyle(.primary).fontWeight(a.waiting > 0 ? .semibold : .regular)
+            Text(a.name).lineLimit(1)
+                .foregroundStyle(a.waiting > 0 || model.selection?.hasPrefix(AppModel.assistantTag(nil)) == true ? .primary : .secondary)
+                .fontWeight(a.waiting > 0 ? .bold : .regular)
             Spacer(minLength: 4)
             if a.waiting > 0 { WaitingBadge(count: a.waiting) }
             if !a.chats.isEmpty {
@@ -81,6 +83,7 @@ struct AssistantSidebarRows: View {
                 .help(shown ? L("Hide chats") : L("Show chats"))
             }
         }
+        .padding(.leading, SidebarRow.indent)
         .tag(AppModel.assistantTag(nil))
         .contextMenu {
             Button(L("New chat")) { model.engine.newAssistantChat() }
@@ -93,13 +96,13 @@ struct AssistantSidebarRows: View {
             Label(L("New chat"), systemImage: "square.and.pencil")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-                .padding(.leading, 28)
+                .padding(.leading, 28 + SidebarRow.indent)
                 .tag(AppModel.assistantNew)
             if !a.chats.isEmpty {
                 Label(L("All chats …"), systemImage: "list.bullet")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 28)
+                    .padding(.leading, 28 + SidebarRow.indent)
                     .tag(AppModel.assistantAll)
             }
         }
@@ -119,7 +122,7 @@ struct AssistantChatLine: View {
             if chat.running { RunningDot() }
             if chat.waiting > 0 { WaitingBadge(count: chat.waiting) }
         }
-        .padding(.leading, 28)
+        .padding(.leading, 28 + SidebarRow.indent)
         .help(chat.title)
     }
 }
