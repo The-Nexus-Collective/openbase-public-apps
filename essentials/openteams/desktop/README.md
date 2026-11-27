@@ -124,7 +124,12 @@ again and redraws the rows whose content changed.
   it itself (the engine is built with `media` for iOS) on the same call screen as a meeting, camera
   included, with a bar above the app while the person reads elsewhere, and the sound keeps going
   when the phone locks. A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct
-  conversation with that person.
+  conversation with that person. A huddle someone starts in a direct message between the two of
+  them rings, as in Slack (`ring`, `Topic::Ring`): on the Mac a small window at the bottom left of
+  the app's window and above every app, on the phone a card above the app, both with who calls, a
+  ringtone made on the device, *Not now* and *Join*, for 30 seconds or until it is answered on any
+  device, the caller leaves or the person joins; never while the person is busy. *Not now* tells
+  nobody.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

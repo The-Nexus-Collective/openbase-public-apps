@@ -267,6 +267,10 @@
 "Switch camera" = "Przełącz kamerę";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "Nie można włączyć kamery – zezwól na nią w Ustawieniach w sekcji OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Bez dostępu do mikrofonu inni cię nie usłyszą – zezwól na niego w Ustawieniach w sekcji OpenTeams.";
+"%@ is inviting you to a huddle" = "%@ zaprasza cię na huddle";
+"is inviting you to a huddle" = "zaprasza cię na huddle";
+"Not now" = "Nie teraz";
+"Stop ringing without telling them; you can still join from the conversation" = "Przestań dzwonić bez informowania tej osoby; nadal możesz dołączyć z rozmowy";
 "Start a meeting?" = "Rozpocząć spotkanie?";
 "Everyone in this conversation gets a link to join." = "Wszyscy w tej rozmowie dostaną link, aby dołączyć.";
 "Format" = "Formatowanie";

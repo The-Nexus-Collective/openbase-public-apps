@@ -20,6 +20,13 @@ enum Tour {
             try? await Task.sleep(for: .seconds(1.5))
             if let launch = Metrics.launchToFrame { note(String(format: "start to first frame: %.0f ms", launch), folder) }
             shot("01-start", folder)
+            if let ben = model.engine.profile(person: "p-ben")?.person {
+                model.ring = RingView(workspace: model.account.current ?? "", workspaceName: "", channel: "d-ben", caller: ben)
+                try? await Task.sleep(for: .seconds(1.2))
+                shot("01b-ring", folder)
+                model.ring = nil
+                try? await Task.sleep(for: .seconds(0.6))
+            }
 
             model.engine.open(channel: "c-produkt")
             model.show(channel: "c-produkt")

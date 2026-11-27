@@ -109,6 +109,7 @@ final class AppModel {
                 }
             case .meeting: meeting.refresh()
             case .activity: assign(\.activity, engine.activity())
+            case .ring: Ringer.shared.show(engine.ring(), model: self)
             }
         }
     }

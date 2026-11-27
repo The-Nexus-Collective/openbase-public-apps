@@ -299,3 +299,7 @@
 "No activity" = "Ingen aktivitet";
 "Mentions, replies in your threads and direct messages show up here." = "Omtaler, svar i trådene dine og direktemeldinger vises her.";
 "Unread: %@" = "Ulest: %@";
+"%@ is inviting you to a huddle" = "%@ inviterer deg til en huddle";
+"is inviting you to a huddle" = "inviterer deg til en huddle";
+"Not now" = "Ikke nå";
+"Stop ringing without telling them; you can still join from the conversation" = "Slutt å ringe uten å si fra; du kan fortsatt bli med fra samtalen";

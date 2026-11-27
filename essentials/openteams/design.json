@@ -74,6 +74,19 @@
           "type": "string",
           "maxLength": 20,
           "label": "Slack id (C…, D…), kept from an import or made for Slack apps"
+        },
+        "huddleSession": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "The room’s meeting the huddle running now is, until it ends"
+        },
+        "huddleBy": {
+          "type": "person",
+          "label": "Who started the huddle running now"
+        },
+        "huddleAt": {
+          "type": "datetime",
+          "label": "When the huddle running now started"
         }
       },
       "unique": [
@@ -413,6 +426,11 @@
             "nothing"
           ],
           "label": "Notify about every message, mentions only, or nothing"
+        },
+        "huddleDismissed": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "The huddle the person answered with Not now, so it rings no more"
         }
       },
       "unique": [
@@ -1464,6 +1482,10 @@
       "effect": "write",
       "description": "Takes away an answer of a Slack app that only the person sees"
     },
+    "dismissHuddle": {
+      "effect": "write",
+      "description": "Not now, as in Slack: stops the huddle ringing for the person on all their devices without telling anyone; it stays to join from the conversation"
+    },
     "slackRespond": {
       "effect": "write",
       "description": "Where a Slack app answers a command or click later (its response_url): a message for the conversation, for the person alone, or a change of the original"
@@ -1824,6 +1846,17 @@
       "enforcedBy": [
         "channel",
         "sidebar"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "A huddle started in a direct message between two rings the other person, as in Slack: in front of what they do and with a sound while an app is open, through a notification while none is, unless the conversation is muted or set to nothing or their status keeps it quiet. Whoever it rings joins it or answers Not now, which stops it ringing on all their devices and tells nobody; the huddle stays to join from the conversation. It rings no more once they are in it, it ended or it rang for a while; a huddle in a channel or a group never rings.",
+      "enforcedBy": [
+        "dismissHuddle",
+        "sidebar",
+        "channel",
+        "channels.huddleSession",
+        "states.huddleDismissed"
       ]
     }
   ],
@@ -2515,6 +2548,19 @@
       "given": "a channel and a direct message nobody is in a huddle of",
       "when": "a member opens the conversation and the sidebar",
       "then": "both show nobody in the huddle"
+    },
+    {
+      "id": "S55",
+      "rule": "R34",
+      "covers": [
+        "dismissHuddle",
+        "sidebar",
+        "channel",
+        "openDirect"
+      ],
+      "given": "a huddle one of two people in a direct message started, and one in a channel",
+      "when": "the other person reads the sidebar, answers Not now, a new huddle starts, they mute the conversation, and someone outside answers",
+      "then": "it rings only the other person of the direct message; Not now stops the ring while the huddle goes on, a new huddle rings again, a muted conversation does not ring, and someone outside is refused"
     }
   ],
   "answers": {},

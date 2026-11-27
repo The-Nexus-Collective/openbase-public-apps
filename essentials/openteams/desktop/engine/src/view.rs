@@ -454,6 +454,19 @@ pub struct SearchView {
     pub error: Option<String>,
 }
 
+/// A huddle ringing the person, as Slack rings: someone started one in the direct message
+/// between the two of them. The program shows it in front of everything and plays a ring until
+/// it is gone, and answers with `join_ring` or `dismiss_ring` (Slack's *Not now*).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RingView {
+    pub workspace: String,
+    /// The workspace's name, for a person in several.
+    pub workspace_name: String,
+    pub channel: String,
+    /// Who rings.
+    pub caller: PersonView,
+}
+
 /// A message that asks for the person while they look elsewhere: the program shows it as a
 /// system notification and hands it back to `open_alert` when the person clicks it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

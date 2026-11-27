@@ -166,6 +166,13 @@ enum Tour {
             shot("21-huddle", folder)
             model.meeting.leave()
             try? await Task.sleep(for: .seconds(1))
+            if let ben = model.engine.profile(person: "p-ben")?.person {
+                let ring = RingView(workspace: model.account.current ?? "", workspaceName: "", channel: "d-ben", caller: ben)
+                Ringer.shared.show(ring, model: model)
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("22-ring", folder)
+                Ringer.shared.show(nil, model: model)
+            }
             NSApp.appearance = NSAppearance(named: .darkAqua)
             try? await Task.sleep(for: .seconds(2))
             shot("09-dark", folder)

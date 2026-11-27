@@ -267,6 +267,10 @@
 "Switch camera" = "Bytt kamera";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "Kameraet kan ikke slås på – tillat det i Innstillinger under OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under OpenTeams.";
+"%@ is inviting you to a huddle" = "%@ inviterer deg til en huddle";
+"is inviting you to a huddle" = "inviterer deg til en huddle";
+"Not now" = "Ikke nå";
+"Stop ringing without telling them; you can still join from the conversation" = "Slutt å ringe uten å si fra; du kan fortsatt bli med fra samtalen";
 "Start a meeting?" = "Starte et møte?";
 "Everyone in this conversation gets a link to join." = "Alle i denne samtalen får en lenke for å bli med.";
 "Format" = "Format";

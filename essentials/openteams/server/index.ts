@@ -60,6 +60,9 @@ type Channel = {
   lastMessageAt?: string | null
   dmKey?: string | null
   huddle?: string[] | null
+  huddleSession?: string | null
+  huddleBy?: string | null
+  huddleAt?: string | null
 }
 type Draft = { id: string; version: number; person: string; key: string; value?: string | null }
 type Attachment = { id: string; message?: string | null; draft?: string | null; channel: string; file?: FileRef | null }
@@ -74,6 +77,7 @@ type State = {
   muted?: boolean | null
   starred?: boolean | null
   notify?: Notify | null
+  huddleDismissed?: string | null
 }
 
 const LIMIT = 1000
@@ -206,11 +210,11 @@ async function mentionsOf(ctx: Ctx, people: string[]): Promise<string[]> {
   return people.map((p) => `@[${(byId.get(p) ?? '').replace(/[[\]]/g, '')}](person:${p})`)
 }
 
-const NOTICE: Record<Language, { someone: string; in: string; thread: string; meeting: string; file: string }> = {
-  en: { someone: 'Someone', in: 'in', thread: 'thread', meeting: 'Meeting', file: 'File' },
-  de: { someone: 'Jemand', in: 'in', thread: 'Thread', meeting: 'Besprechung', file: 'Datei' },
-  pl: { someone: 'Ktoś', in: 'w', thread: 'wątek', meeting: 'Spotkanie', file: 'Plik' },
-  nb: { someone: 'Noen', in: 'i', thread: 'tråd', meeting: 'Møte', file: 'Fil' },
+const NOTICE: Record<Language, { someone: string; in: string; thread: string; meeting: string; file: string; huddle: string }> = {
+  en: { someone: 'Someone', in: 'in', thread: 'thread', meeting: 'Meeting', file: 'File', huddle: 'is inviting you to a huddle' },
+  de: { someone: 'Jemand', in: 'in', thread: 'Thread', meeting: 'Besprechung', file: 'Datei', huddle: 'lädt dich zu einem Huddle ein' },
+  pl: { someone: 'Ktoś', in: 'w', thread: 'wątek', meeting: 'Spotkanie', file: 'Plik', huddle: 'zaprasza cię na huddle' },
+  nb: { someone: 'Noen', in: 'i', thread: 'tråd', meeting: 'Møte', file: 'Fil', huddle: 'inviterer deg til en huddle' },
 }
 
 function clip(s: string, max: number): string {
@@ -279,9 +283,29 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     starred: Boolean(s?.starred),
     notify: s?.notify ?? defaultNotify(c.kind),
     huddle: c.huddle ?? [],
+    ring: ringOf(c, s, me, people),
     last,
   }
 }
+
+/** The other person of a direct message between two, whom a huddle there rings; none for anything else. */
+function calleeOf(c: Channel, people: string[], caller: string): string | null {
+  if (c.kind !== 'direct' || (c.dmKey ?? '').startsWith('app:')) return null
+  const others = people.filter((p) => p !== caller)
+  return people.length === 2 && others.length === 1 ? others[0]! : null
+}
+
+/** Whether a huddle may ring the person at all: a muted conversation or one set to nothing stays quiet. */
+const ringable = (s: State | null) => !s?.muted && s?.notify !== 'nothing'
+
+function ringOf(c: Channel, s: State | null, me: string, people: string[]): ChannelRow['ring'] {
+  const inside = c.huddle ?? []
+  if (!c.huddleSession || !c.huddleBy || !c.huddleAt || !inside.length || inside.includes(me)) return null
+  if (calleeOf(c, people, c.huddleBy) !== me || s?.huddleDismissed === c.huddleSession || !ringable(s)) return null
+  return { session: c.huddleSession, from: c.huddleBy, at: c.huddleAt }
+}
+
+const peopleOf = (c: Channel) => (c.kind === 'direct' && !(c.dmKey ?? '').startsWith('app:') ? (c.dmKey ?? '').split(',').filter(Boolean) : [])
 
 /* ---------- Reading ---------- */
 
@@ -302,8 +326,7 @@ const sidebar = defineAction(
     const rows: ChannelRow[] = []
     for (const c of channels) {
       if (!c) continue
-      const people = c.kind === 'direct' && !(c.dmKey ?? '').startsWith('app:') ? (c.dmKey ?? '').split(',').filter(Boolean) : []
-      rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id), lasts.get(c.id) ?? null))
+      rows.push(row(c, states.get(c.id) ?? null, me, peopleOf(c), counts.get(c.id), lasts.get(c.id) ?? null))
     }
     const byName = (a: ChannelRow, b: ChannelRow) => a.name.localeCompare(b.name)
     const byRecent = (a: ChannelRow, b: ChannelRow) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
@@ -994,9 +1017,48 @@ async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
   if (!c) return
   const before = c.huddle ?? []
   if (e.event !== 'left') await huddleLine(e, ctx, c, inside)
-  if (before.length === inside.length && before.every((p) => inside.includes(p))) return
-  await ctx.db.collection('channels').update(c.id, { huddle: inside })
+  const patch: Record<string, unknown> = {}
+  if (before.length !== inside.length || !before.every((p) => inside.includes(p))) patch.huddle = inside
+  const starting = e.event !== 'ended' && Boolean(e.session) && inside.length > 0 && c.huddleSession !== e.session
+  if (e.event === 'ended' && c.huddleSession) Object.assign(patch, { huddleSession: null, huddleBy: null, huddleAt: null })
+  if (starting) Object.assign(patch, { huddleSession: e.session, huddleBy: inside[0], huddleAt: e.at })
+  if (Object.keys(patch).length) await ctx.db.collection('channels').update(c.id, patch)
+  if (starting) await ringPush(ctx, c, inside[0]!, inside, e.session!)
 }
+
+/**
+ * A huddle started in a direct message between two also reaches the other person's devices
+ * while the app is closed, as Slack rings; an open app rings from the conversation's `ring`.
+ * Their status (busy, quiet time) keeps it silent, as for every notification.
+ */
+async function ringPush(ctx: Ctx, c: Channel, caller: string, inside: string[], session: string): Promise<void> {
+  const callee = calleeOf(c, peopleOf(c), caller)
+  if (!callee || inside.includes(callee)) return
+  const s = ((await ctx.db.collection('states').list({ where: { channel: c.id, person: callee }, limit: 1 }))[0] as unknown as State | undefined) ?? null
+  if (!ringable(s)) return
+  const name = (await names(ctx, [caller])).get(caller)
+  const text = (language: Language) => ({ title: clip(name || NOTICE[language].someone, 200), body: NOTICE[language].huddle })
+  await ctx.notify({ to: [callee], record: { collection: 'channels', id: c.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path: `/c/${c.id}`, key: `huddle:${session}`, group: noticeGroup(c.id) })
+}
+
+const dismissHuddle = defineAction(
+  app,
+  {
+    description: 'Not now, as in Slack: stops the huddle ringing for the person on all their devices without telling anyone; it stays to join from the conversation',
+    effect: 'write',
+    input: { channel: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => {
+    const me = ctx.user.id
+    const c = await channelOf(ctx, input.channel)
+    if (!(await membershipOf(ctx, c.id, me))) throw new OpenBaseError(403, 'forbidden', 'Join the channel first')
+    const session = c.huddleSession
+    if (!session) return { channel: c.id, session: null }
+    const s = await ensureState(ctx, c.id, me)
+    if (s.huddleDismissed !== session) await ctx.db.collection('states').update(s.id, { huddleDismissed: session })
+    return { channel: c.id, session }
+  },
+)
 
 /**
  * The conversation's line about a huddle: who started it, and once it ended who was in it and
@@ -1286,6 +1348,7 @@ export default createWorker(app, {
     saveMessage,
     read,
     settings,
+    dismissHuddle,
     startMeeting,
     hooks,
     createHook,

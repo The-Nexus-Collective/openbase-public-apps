@@ -28,6 +28,8 @@ final class AppModel {
     let call: CallModel
     /// The person's assistant: where it shows, its chats, the one open.
     var assistant: AssistantView
+    /// A huddle ringing the person: a card above everything with a ring until it is gone.
+    var ring: RingView?
     var browse: [BrowseView] = []
     var found: [PersonView] = []
     /// Whose profile is open, as the engine knows them now.
@@ -115,6 +117,10 @@ final class AppModel {
                 assign(\.assistant, engine.assistant())
                 if let draft = engine.takeAssistantDraft() { put(draft) }
             case .activity: assign(\.activity, engine.activity())
+            case .ring:
+                let next = engine.ring()
+                assign(\.ring, next)
+                if next != nil { Ringtone.shared.start(inCall: call.view != nil) } else { Ringtone.shared.stop() }
             }
         }
     }

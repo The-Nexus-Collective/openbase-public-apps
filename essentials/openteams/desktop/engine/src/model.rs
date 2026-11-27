@@ -26,8 +26,20 @@ pub struct ChannelRow {
     pub notify: String,
     /// Who of the workspace is in the conversation's huddle now.
     pub huddle: Vec<String>,
+    /// The huddle rings for the person: someone else started it in a direct message between the
+    /// two of them, and the person is not in it and did not answer it with Not now.
+    pub ring: Option<HuddleRing>,
     /// A direct message's newest message, for its row in a list.
     pub last: Option<LastMessage>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct HuddleRing {
+    /// The room's meeting: each huddle rings once.
+    pub session: String,
+    pub from: String,
+    pub at: String,
 }
 
 /// The start of a conversation's newest message: its Markdown text, cut short, and its author.

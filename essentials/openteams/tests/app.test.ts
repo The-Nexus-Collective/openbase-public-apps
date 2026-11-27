@@ -663,5 +663,29 @@ describe('teams', () => {
       expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), id)?.huddle).toEqual([])
     }
   })
+
+  it('[S55] a huddle in a direct message between two rings the other person until they answer Not now', async () => {
+    const d = await admin().action<{ id: string }>('openDirect', { people: [COLLEAGUE] })
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const at = new Date().toISOString()
+    const start = (id: string, session: string) => admin().collection('channels').update(id, { huddle: [ADMIN], huddleSession: session, huddleBy: ADMIN, huddleAt: at })
+    await start(d.id, 's1')
+    await start(c.id, 's1')
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toEqual({ session: 's1', from: ADMIN, at: expect.any(String) })
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), c.id)?.ring).toBeNull()
+    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
+
+    await colleague().action('dismissHuddle', { channel: d.id })
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.huddle).toEqual([ADMIN])
+
+    await start(d.id, 's2')
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring?.session).toBe('s2')
+
+    await colleague().action('settings', { channel: d.id, muted: true })
+    expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), d.id)?.ring).toBeNull()
+
+    expect((await failure(employee().action('dismissHuddle', { channel: d.id }))).status).toBeGreaterThanOrEqual(403)
+  })
 })
 

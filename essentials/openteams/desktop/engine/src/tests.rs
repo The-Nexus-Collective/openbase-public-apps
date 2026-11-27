@@ -221,6 +221,24 @@ fn a_direct_message_from_someone_else_alerts_while_the_window_is_away() {
 }
 
 #[test]
+fn a_huddle_in_a_direct_message_rings_until_it_is_answered() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    assert!(engine.ring().is_none(), "nothing rings by itself");
+    engine.open("d-chris".into());
+    until(&engine, &rx, "the conversation with Chris", |e| e.conversation().filter(|c| c.channel == "d-chris" && c.fresh));
+    engine.send_message(false, "Hast du kurz Zeit?".into(), false);
+    let ring = until(&engine, &rx, "the ring", |e| e.ring());
+    assert_eq!(ring.channel, "d-chris");
+    assert_eq!(ring.caller.id, "p-chris");
+    assert_eq!(ring.workspace, demo::WORKSPACE);
+    engine.dismiss_ring();
+    until(&engine, &rx, "the ring to stop", |e| e.ring().is_none().then_some(()));
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(engine.ring().is_none(), "an answered huddle rings no more");
+}
+
+#[test]
 fn an_attached_image_comes_to_this_computer_to_show_in_the_conversation() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

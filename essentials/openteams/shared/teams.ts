@@ -19,9 +19,20 @@ export type ChannelRow = {
   notify: Notify
   /** Who is in the conversation's huddle now; empty when nobody is. */
   huddle: string[]
+  /**
+   * The huddle rings for the person: someone else started it in a direct message between the
+   * two of them, the person is not in it and did not answer it with Not now, and the
+   * conversation is not muted. Apps ring for a short while from first seeing it, as Slack does.
+   */
+  ring: HuddleRing | null
   /** A direct message's newest message, for its row in a list; null for channels and before any. */
   last: LastMessage | null
 }
+
+export type HuddleRing = { session: string; from: string; at: string }
+
+/** How long a huddle rings before it counts as missed, in seconds. */
+export const RING_SECONDS = 30
 
 /** The start of a conversation's newest message: its Markdown text, cut short, and its author. */
 export type LastMessage = { author: string; text: string; files: boolean }

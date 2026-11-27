@@ -50,8 +50,8 @@ use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 use crate::space::Devices;
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
-    AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RowKind, SearchView,
-    SidebarView, Span,
+    AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RingView, RowKind,
+    SearchView, SidebarView, Span,
 };
 
 uniffi::setup_scaffolding!();
@@ -87,6 +87,8 @@ pub enum Topic {
     Meeting,
     /// The person's notifications in the workspace in front.
     Activity,
+    /// A huddle started or stopped ringing the person: read `ring`.
+    Ring,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
@@ -582,6 +584,24 @@ impl Engine {
     /// huddle, as `open_huddle` does: a huddle from their profile.
     pub fn huddle_with(&self, person: String, microphone_device: Option<String>, speaker_device: Option<String>) {
         self.send(Command::HuddleWith(person, Devices { microphone: microphone_device, speaker: speaker_device }));
+    }
+
+    /// The huddle ringing the person now, in any workspace: the program shows it in front of
+    /// everything and rings until it is gone (answered here or on another device, the caller
+    /// left, or it rang long enough).
+    pub fn ring(&self) -> Option<RingView> {
+        self.shared.views().ring.clone()
+    }
+
+    /// Joins the ringing huddle at once, as `open_huddle` does.
+    pub fn join_ring(&self, microphone_device: Option<String>, speaker_device: Option<String>) {
+        self.send(Command::Meet(Meet::JoinRing { microphone_device, speaker_device }));
+    }
+
+    /// Not now, as in Slack: the ringing huddle stops on all the person's devices without telling
+    /// anyone, and stays to join from the conversation.
+    pub fn dismiss_ring(&self) {
+        self.send(Command::Meet(Meet::DismissRing));
     }
 
     /// Goes into the open meeting with what the person chose.

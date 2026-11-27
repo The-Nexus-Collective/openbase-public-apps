@@ -299,3 +299,7 @@
 "No activity" = "No activity";
 "Mentions, replies in your threads and direct messages show up here." = "Mentions, replies in your threads and direct messages show up here.";
 "Unread: %@" = "Unread: %@";
+"%@ is inviting you to a huddle" = "%@ is inviting you to a huddle";
+"is inviting you to a huddle" = "is inviting you to a huddle";
+"Not now" = "Not now";
+"Stop ringing without telling them; you can still join from the conversation" = "Stop ringing without telling them; you can still join from the conversation";

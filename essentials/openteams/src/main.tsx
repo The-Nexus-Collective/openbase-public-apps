@@ -9,6 +9,7 @@ import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPa
 import { ImportPage, ImportsPage } from './pages/import'
 import { AppsPage } from './pages/apps'
 import { useActivity } from './activity'
+import { useRing } from './ring'
 import { errorText, useSidebar, useTitle } from './teams'
 
 /** What `onNavigation`, called outside React, needs from the mounted navigation. */
@@ -29,6 +30,7 @@ function useNavigation(): AppNavigation | null {
   nav.settings = run.run
   nav.t = t
   nav.navigate = useNavigate()
+  useRing(sidebar ?? null, (c) => title(c, t), t)
   if (!sidebar) return null
   const entry = (c: ChannelRow): NavItem => {
     const count = c.kind === 'direct' ? c.unread : c.mentions

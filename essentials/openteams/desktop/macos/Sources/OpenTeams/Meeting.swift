@@ -144,6 +144,11 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         engine.huddleWith(person: person, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice)
     }
 
+    /// Goes into the huddle ringing the person, as `huddle` does.
+    func joinRing() {
+        engine.joinRing(microphoneDevice: microphoneDevice, speakerDevice: speakerDevice)
+    }
+
     func invite() {
         if let link = view?.guestLink {
             NSPasteboard.general.clearContents()

@@ -267,6 +267,10 @@
 "Switch camera" = "Switch camera";
 "The camera cannot be turned on – allow it in Settings under OpenTeams." = "The camera cannot be turned on – allow it in Settings under OpenTeams.";
 "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams." = "Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams.";
+"%@ is inviting you to a huddle" = "%@ is inviting you to a huddle";
+"is inviting you to a huddle" = "is inviting you to a huddle";
+"Not now" = "Not now";
+"Stop ringing without telling them; you can still join from the conversation" = "Stop ringing without telling them; you can still join from the conversation";
 "Start a meeting?" = "Start a meeting?";
 "Everyone in this conversation gets a link to join." = "Everyone in this conversation gets a link to join.";
 "Format" = "Format";

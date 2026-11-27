@@ -56,10 +56,17 @@ pub const ALERT: u16 = 1 << 8;
 pub const ASSISTANT: u16 = 1 << 9;
 pub const MEETING: u16 = 1 << 10;
 pub const ACTIVITY: u16 = 1 << 11;
+/// A huddle started or stopped ringing.
+pub const RING: u16 = 1 << 12;
 /// How many of the person's notifications the activity lists.
 const ACTIVITY_LIMIT: u32 = 50;
 /// Older messages arriving live (after a reconnect) are not announced any more.
 const ALERT_WITHIN: i64 = 120;
+/// How long a huddle rings before it counts as missed, as Slack rings (`RING_SECONDS` of the app).
+const RING_FOR: f64 = 30.0;
+/// A huddle that started longer ago than this when the program first sees it does not ring: the
+/// program was closed then. Allows for the computer's clock being off a little.
+const RING_WITHIN: i64 = 60;
 pub const ALL: u16 = u16::MAX;
 
 /// How a post ended.
@@ -191,6 +198,14 @@ pub struct Search {
     pub error: Option<String>,
 }
 
+/// A huddle ringing the person in a workspace.
+pub struct Ringing {
+    pub channel: String,
+    pub session: String,
+    pub from: String,
+    until: f64,
+}
+
 pub struct Space {
     pub tenant: String,
     pub name: String,
@@ -263,6 +278,10 @@ pub struct Space {
     /// Where the person has been in the main pane, for back and forward.
     pub history: History,
     alerted: HashSet<String>,
+    /// The huddle ringing the person here now.
+    pub ringing: Option<Ringing>,
+    /// The huddles that rang here already, so each rings once.
+    rung: HashSet<String>,
     /// The window is in front and shows this workspace.
     in_front: bool,
     /// What changed since the views were last published.
@@ -356,6 +375,8 @@ impl Space {
             assistant: Assistant::default(),
             history: History::default(),
             alerted: HashSet::new(),
+            ringing: None,
+            rung: HashSet::new(),
             in_front: false,
             dirty: ALL,
             slack: SlackState::default(),
@@ -1095,6 +1116,42 @@ impl Space {
         }
     }
 
+    /// Starts ringing for a huddle that rings the person and did not ring here yet, unless they
+    /// are busy, and stops once they answered it anywhere, are in it, it ended, or it rang long
+    /// enough.
+    fn keep_ring(&mut self, now: f64) {
+        let ring_of = |s: &Sidebar, channel: &str| s.row(channel).and_then(|r| r.ring.clone());
+        if let Some(r) = &self.ringing {
+            let still = self.sidebar.as_ref().and_then(|s| ring_of(s, &r.channel)).is_some_and(|x| x.session == r.session);
+            if !still || now >= r.until {
+                self.ringing = None;
+                self.dirty |= RING;
+            }
+        }
+        // Busy pauses notifications, and with them the ring, as Slack's paused notifications do.
+        if self.ringing.is_some() || self.own_status.as_ref().is_some_and(|s| s.busy) {
+            return;
+        }
+        let fresh = |at: &str| time::seconds_between(at, &time::now()).is_some_and(|age| age <= RING_WITHIN);
+        let due = self.sidebar.as_ref().and_then(|s| {
+            s.rows().find_map(|r| r.ring.as_ref().filter(|x| !self.rung.contains(&x.session) && fresh(&x.at)).map(|x| (r.id.clone(), x.clone())))
+        });
+        if let Some((channel, x)) = due {
+            self.rung.insert(x.session.clone());
+            self.ringing = Some(Ringing { channel, session: x.session, from: x.from, until: now + RING_FOR });
+            self.dirty |= RING;
+        }
+    }
+
+    /// Not now: the ringing huddle stops on all the person's devices and nobody is told.
+    pub fn dismiss_ring(&mut self) {
+        let Some(r) = self.ringing.take() else {
+            return;
+        };
+        self.dirty |= RING;
+        self.act("dismissHuddle", json!({ "channel": r.channel }));
+    }
+
     /// Runs an action of the app; what it changes comes back as live changes.
     pub fn act(&self, name: &'static str, input: Value) {
         self.run(move |b| Reply::Done(answer(b.action(name, &input, None).map(|_| ()))));
@@ -1693,6 +1750,11 @@ impl Space {
         let Some(row) = self.sidebar.as_ref().and_then(|s| s.row(&m.channel)) else {
             return;
         };
+        // A huddle in a direct message between two rings instead (`keep_ring`).
+        let huddle_line = m.kind == "system" && m.event.as_ref().and_then(|e| e["kind"].as_str()).is_some_and(|k| k.starts_with("huddle"));
+        if huddle_line && row.is_direct() && row.people.len() == 1 {
+            return;
+        }
         let mentioned = m.mentions.iter().flatten().any(|p| p == me) || m.everyone.unwrap_or(false);
         let meeting = m.meeting.clone().filter(|r| m.kind == "meeting" && !r.is_empty());
         let starting = meeting.is_some()
@@ -1849,6 +1911,7 @@ impl Space {
             return;
         }
         self.send_due(now);
+        self.keep_ring(now);
         self.assistant_tick(now);
         if in_front && now - self.sidebar_asked >= SIDEBAR_EVERY {
             self.sidebar_due.get_or_insert(now);

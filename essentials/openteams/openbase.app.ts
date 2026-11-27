@@ -22,6 +22,9 @@ export const channels = defineCollection({
     dmKey: f.string({ maxLength: 400, label: 'The people of a direct message, sorted' }),
     slackId: f.string({ maxLength: 20, label: 'Slack id (C…, D…), kept from an import or made for Slack apps' }),
     huddle: f.people({ label: 'Who is in the conversation’s huddle now' }),
+    huddleSession: f.string({ maxLength: 100, label: 'The room’s meeting the huddle running now is, until it ends' }),
+    huddleBy: f.person({ label: 'Who started the huddle running now' }),
+    huddleAt: f.datetime({ label: 'When the huddle running now started' }),
   },
 })
 
@@ -108,6 +111,7 @@ export const states = defineCollection({
     muted: f.boolean({ label: 'Muted: no notifications, shown quietly' }),
     starred: f.boolean({ label: 'Starred: shown first' }),
     notify: f.enum(['all', 'mentions', 'nothing'] as const, { label: 'Notify about every message, mentions only, or nothing' }),
+    huddleDismissed: f.string({ maxLength: 100, label: 'The huddle the person answered with Not now, so it rings no more' }),
   },
 })
 

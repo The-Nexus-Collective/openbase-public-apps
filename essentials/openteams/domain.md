@@ -72,6 +72,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: chatPost, chatUpdate, chatDelete, chatChannels, addOpenbaseApp, slackApps.openbaseApp
 - **R33** A conversation's huddle is the meeting room of its record: whoever may read the conversation joins it, whoever may write it moderates, and nobody else gets in. The conversation says who of the workspace is in it now, from the room itself, and nobody once it ended. One line in the conversation per huddle says who started it and, once it ended, who was in it and how long it lasted; nothing else of the call is kept.
   - Enforced by: huddleStarted, huddleJoined, huddleLeft, huddleEnded, channels.access, channels.huddle, messages.huddle
+- **R34** A huddle started in a direct message between two rings the other person, as in Slack: in front of what they do and with a sound while an app is open, through a notification while none is, unless the conversation is muted or set to nothing or their status keeps it quiet. Whoever it rings joins it or answers Not now, which stops it ringing on all their devices and tells nobody; the huddle stays to join from the conversation. It rings no more once they are in it, it ended or it rang for a while; a huddle in a channel or a group never rings.
+  - Enforced by: dismissHuddle, sidebar, channel, channels.huddleSession, states.huddleDismissed
 
 ## Scenarios
 
@@ -453,6 +455,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the members open them and the sidebar
 - Then each says nobody is in its huddle
 - Covers: channel, sidebar
+
+### S55 (R34)
+
+- Given a huddle one of two people in a direct message started, and one in a channel
+- When the other person reads the sidebar, answers Not now, a new huddle starts, they mute the conversation, and someone outside answers
+- Then it rings only the other person of the direct message; Not now stops the ring while the huddle goes on, a new huddle rings again, a muted conversation does not ring, and someone outside is refused
+- Covers: dismissHuddle, sidebar, channel, openDirect
 
 ## Shared data
 

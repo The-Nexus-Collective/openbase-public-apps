@@ -299,3 +299,7 @@
 "No activity" = "Brak aktywności";
 "Mentions, replies in your threads and direct messages show up here." = "Pojawiają się tu wzmianki, odpowiedzi w twoich wątkach i wiadomości bezpośrednie.";
 "Unread: %@" = "Nieprzeczytane: %@";
+"%@ is inviting you to a huddle" = "%@ zaprasza cię na huddle";
+"is inviting you to a huddle" = "zaprasza cię na huddle";
+"Not now" = "Nie teraz";
+"Stop ringing without telling them; you can still join from the conversation" = "Przestań dzwonić bez informowania tej osoby; nadal możesz dołączyć z rozmowy";

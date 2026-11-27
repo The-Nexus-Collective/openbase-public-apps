@@ -19,12 +19,12 @@ use crate::backend::{Backend, SLUG, Server};
 use crate::demo::{self, Demo};
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
-use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Devices, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Devices, Inbox, MAIN, MEETING, NOTICE, PEOPLE, RING, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
     self, AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView,
-    SearchView, SidebarView, WorkspaceView,
+    RingView, SearchView, SidebarView, WorkspaceView,
 };
 use crate::{Config, Listener, StatusEnd, Topic, Uploader, lang, time};
 
@@ -132,6 +132,13 @@ pub enum Meet {
     Huddle { channel: String, microphone_device: Option<String>, speaker_device: Option<String> },
     Begin(JoinChoice),
     Act(Act),
+    /// Goes into the huddle ringing the person, on the devices they chose for meetings.
+    JoinRing {
+        microphone_device: Option<String>,
+        speaker_device: Option<String>,
+    },
+    /// Not now: stops the huddle ringing the person without telling anyone.
+    DismissRing,
     Caption(String, bool),
     AskAgain,
     Leave,
@@ -177,6 +184,8 @@ pub struct Views {
     pub draft: Option<AssistantDraft>,
     pub meeting: Option<MeetingView>,
     pub activity: ActivityView,
+    /// A huddle ringing the person, in any workspace.
+    pub ring: Option<RingView>,
 }
 
 impl Default for AccountView {
@@ -791,6 +800,7 @@ impl Core {
             if space.dirty & (SIDEBAR | ACCOUNT) != 0 {
                 self.dirty |= ACCOUNT;
             }
+            self.dirty |= space.dirty & RING;
             if in_front {
                 self.dirty |= space.dirty;
                 notices.extend(space.notice.take());
@@ -840,10 +850,20 @@ impl Core {
             self.dirty |= MEETING;
         }
         let meet = match meet {
-            Meet::Open { workspace, reference, link, title } => return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now),
+            Meet::Open { workspace, reference, link, title } => {
+                return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now);
+            }
             Meet::Huddle { channel, microphone_device, speaker_device } => {
                 let Some(tenant) = self.current.clone() else { return };
                 return self.open_huddle(tenant, channel, microphone_device, speaker_device, now);
+            }
+            Meet::JoinRing { microphone_device, speaker_device } => return self.join_ring(microphone_device, speaker_device, now),
+            Meet::DismissRing => {
+                self.dirty |= RING;
+                if let Some(space) = self.spaces.values_mut().find(|s| s.ringing.is_some()) {
+                    space.dismiss_ring();
+                }
+                return;
             }
             other => other,
         };
@@ -854,8 +874,29 @@ impl Core {
             Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
-            Meet::Open { .. } | Meet::Huddle { .. } => {}
+            Meet::Open { .. } | Meet::Huddle { .. } | Meet::JoinRing { .. } | Meet::DismissRing => {}
         }
+    }
+
+    /// Goes into the huddle ringing the person, in whichever workspace it rings.
+    fn join_ring(&mut self, microphone_device: Option<String>, speaker_device: Option<String>, now: f64) {
+        self.dirty |= RING;
+        let Some((tenant, space)) = self.spaces.iter_mut().find(|(_, s)| s.ringing.is_some()) else { return };
+        let tenant = tenant.clone();
+        let Some(r) = space.ringing.take() else { return };
+        self.open_huddle(tenant, r.channel, microphone_device, speaker_device, now);
+    }
+
+    fn ring_view(&self) -> Option<RingView> {
+        let mut ringing: Vec<_> = self.spaces.iter().filter_map(|(tenant, s)| s.ringing.as_ref().map(|r| (tenant, s, r))).collect();
+        ringing.sort_by(|a, b| a.0.cmp(b.0));
+        let (tenant, space, r) = ringing.into_iter().next()?;
+        Some(RingView {
+            workspace: tenant.clone(),
+            workspace_name: space.name.clone(),
+            channel: r.channel.clone(),
+            caller: space.ctx().person(&r.from),
+        })
     }
 
     /// The huddle of a conversation of a workspace: the room of its record, joined at once with
@@ -988,6 +1029,7 @@ impl Core {
             (ASSISTANT, Topic::Assistant),
             (MEETING, Topic::Meeting),
             (ACTIVITY, Topic::Activity),
+            (RING, Topic::Ring),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -1003,8 +1045,12 @@ impl Core {
     fn fill_views(&self, dirty: u16) -> u16 {
         let account = (dirty & ACCOUNT != 0).then(|| self.account_view());
         let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
+        let ring = (dirty & RING != 0).then(|| self.ring_view());
         let mut v = self.shared.views();
         let mut changed = dirty & (NOTICE | ALERT);
+        if let Some(ring) = ring {
+            put(&mut v.ring, ring, RING, &mut changed);
+        }
         if let Some(account) = account {
             put(&mut v.account, account, ACCOUNT, &mut changed);
         }
@@ -1023,7 +1069,8 @@ impl Core {
                 let account = std::mem::take(&mut v.account);
                 let draft = v.draft.take();
                 let meeting = v.meeting.take();
-                *v = Views { account, notice, alerts, draft, meeting, ..Default::default() };
+                let ring = v.ring.take();
+                *v = Views { account, notice, alerts, draft, meeting, ring, ..Default::default() };
                 changed = dirty;
             }
         }

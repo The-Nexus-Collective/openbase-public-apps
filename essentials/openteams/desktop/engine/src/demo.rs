@@ -467,6 +467,25 @@ impl World {
         self.emit(LiveEvent::Change(change));
     }
 
+    /// Someone starts a huddle in the direct message with the person: it rings them, and the
+    /// conversation gets its line, as the server's `huddleStarted` writes it.
+    fn ring_from(&mut self, channel: &str, from: &str) {
+        let Some(c) = self.channels.get_mut(channel) else { return };
+        c.row["huddle"] = json!([from]);
+        self.next += 1;
+        let session = format!("s-{channel}-{}", self.next);
+        c.row["ring"] = json!({ "session": session, "from": from, "at": crate::time::now() });
+        let name = PEOPLE.iter().find(|p| p.0 == from).map_or("", |p| p.1);
+        let who = format!("@[{name}](person:{from})");
+        let id = format!("m{:05}", self.next);
+        let mut line = message(&id, channel, from, &format!("{who} started a huddle"), now_millis());
+        line["kind"] = json!("system");
+        line["event"] = json!({ "kind": "huddleStarted", "who": who, "session": session });
+        self.messages.push(line.clone());
+        self.changed("messages", &id, Some(line));
+        self.changed("channels", channel, Some(json!({ "id": channel })));
+    }
+
     fn find(&mut self, id: &str) -> Option<&mut Value> {
         self.messages.iter_mut().find(|m| m["id"] == id)
     }
@@ -627,6 +646,13 @@ impl World {
                 }
                 self.changed("unread", &channel, Some(json!({ "channel": channel })));
                 Ok(json!({}))
+            }
+            "dismissHuddle" => {
+                let channel = input["channel"].as_str().unwrap_or_default().to_string();
+                let c = self.channels.get_mut(&channel).ok_or(ApiError::NotFound)?;
+                c.row["ring"] = Value::Null;
+                self.changed("states", &channel, Some(json!({ "channel": channel })));
+                Ok(json!({ "channel": channel }))
             }
             "settings" => {
                 let channel = input["channel"].as_str().unwrap_or_default().to_string();
@@ -836,6 +862,15 @@ impl Demo {
         if let Err(e) = spawned {
             log::warn!("no thread for the sample colleague: {e}");
         }
+        // Half a minute in, Ben rings with a huddle, so the ring shows without doing anything.
+        let caller = Arc::clone(&world);
+        let spawned = std::thread::Builder::new().name("openteams-demo-ring".into()).spawn(move || {
+            std::thread::sleep(Duration::from_secs(30));
+            caller.lock().unwrap_or_else(PoisonError::into_inner).ring_from("d-ben", "p-ben");
+        });
+        if let Err(e) = spawned {
+            log::warn!("no thread for the sample ring: {e}");
+        }
         Demo { world, assistant: SampleAssistant::new(), own: Mutex::new(OwnStatus { availability: "online".into(), ..OwnStatus::default() }) }
     }
 
@@ -945,7 +980,16 @@ impl Backend for Demo {
     }
 
     fn action(&self, name: &str, input: &Value, _key: Option<&str>) -> Result<Value> {
-        self.world().act(name, input)
+        let done = self.world().act(name, input)?;
+        // Chris calls back: whoever writes to him directly gets a huddle ringing a moment later.
+        if name == "post" && input["channel"] == "d-chris" && input["parent"].is_null() {
+            let world = Arc::clone(&self.world);
+            std::thread::spawn(move || {
+                std::thread::sleep(if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(3) });
+                world.lock().unwrap_or_else(PoisonError::into_inner).ring_from("d-chris", "p-chris");
+            });
+        }
+        Ok(done)
     }
 
     fn person_image(&self, link: &str) -> Result<Vec<u8>> {

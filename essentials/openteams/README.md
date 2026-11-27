@@ -35,6 +35,19 @@ as in Slack, into who was in it and how long it lasted, from the room's attendan
 were in the huddle for 12 min"), and writes it then if the start was missed. Nothing else of the
 call is kept.
 
+A huddle in a direct message between two rings the other person, as Slack rings. The triggers
+keep the huddle running now on the channel (`huddleSession`, `huddleBy`, `huddleAt`, cleared when
+it ends), and the sidebar row of the person it rings carries `ring` (the session, who calls and
+since when) while they are not in it, have not answered it with *Not now* and the
+conversation is not muted or set to nothing; channels and groups never ring. The desktop program
+and the phone ring for `RING_SECONDS` (30) from first seeing it, in front of everything with a
+ringtone, *Join* and *Not now*, as Slack's invite does, and not while the person is busy.
+*Not now* (`dismissHuddle`, kept in `states.huddleDismissed`) stops the ring on all their devices
+and tells nobody; the huddle stays to join from the conversation. While no app is open, the start reaches the person's devices as a
+notification (`huddle:<session>`), which their status keeps quiet as any other. The web app rings
+with the shell's notice and *Join*: the shell gives an app neither more buttons in a notice nor
+sound.
+
 ## Meetings
 
 Planned meetings are not OpenTeams' own. *Start meeting* in a conversation asks the

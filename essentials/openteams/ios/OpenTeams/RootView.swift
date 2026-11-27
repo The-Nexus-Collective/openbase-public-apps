@@ -27,6 +27,12 @@ struct RootView: View {
                 }
                 .transition(.opacity)
             }
+            if let ring = model.ring, model.account.phase == .ready {
+                RingCard(ring: ring, workspaces: model.account.workspaces.count)
+                    .padding(.horizontal, 12)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(3)
+            }
             if let banner = model.banner {
                 AlertBanner(alert: banner)
                     .padding(.horizontal, 12)
@@ -42,6 +48,7 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .animation(.snappy(duration: 0.25), value: model.ring)
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
