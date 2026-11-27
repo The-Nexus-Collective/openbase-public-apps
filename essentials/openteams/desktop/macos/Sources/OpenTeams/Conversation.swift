@@ -457,7 +457,9 @@ struct ThreadPane: View {
     var body: some View {
         if let thread = model.thread {
             VStack(spacing: 0) {
+                // Another thread starts over at its own top, not at the place the last one left.
                 MessageList(conv: thread, thread: true)
+                    .id(thread.thread)
                     .modifier(TopBar {
                         HStack {
                             VStack(alignment: .leading, spacing: 1) {
@@ -488,13 +490,23 @@ struct MessageList: View {
     @Environment(AppModel.self) private var model
     let conv: ConversationView
     let thread: Bool
-    @State private var atBottom = true
+    @State private var atBottom: Bool
     @State private var position: String?
     @State private var applied: UInt64 = 0
     /// The newest message seen at the bottom; what arrived after it while scrolled up is new.
     @State private var seen: String?
-    @State private var stick = true
+    @State private var stick: Bool
     @State private var settling: Task<Void, Never>?
+    /// A thread opens at its top, so the jumps to the newest that come with opening it (the first
+    /// look, the first page from the server) leave it there; later ones (after sending) move it.
+    @State private var opening = true
+
+    init(conv: ConversationView, thread: Bool) {
+        self.conv = conv
+        self.thread = thread
+        _atBottom = State(initialValue: !thread)
+        _stick = State(initialValue: !thread)
+    }
 
     private var unseen: Int {
         guard let seen, let i = conv.messages.lastIndex(where: { $0.key == seen }) else { return 0 }
@@ -624,6 +636,11 @@ struct MessageList: View {
     private func jump(_ proxy: ScrollViewProxy, _ target: ScrollTarget) {
         guard target.serial != applied else { return }
         applied = target.serial
+        if thread && target.message == nil && opening {
+            opening = !conv.fresh
+            return
+        }
+        opening = false
         DispatchQueue.main.async {
             if let id = target.message {
                 let key = conv.messages.first { $0.id == id }?.key ?? id
@@ -632,7 +649,7 @@ struct MessageList: View {
             } else {
                 stick = true
                 // The conversation opens at its newest message already; a scroll on top of that
-                // lands by estimated row heights and moves it away again. A thread opens at its top.
+                // lands by estimated row heights and moves it away again.
                 if thread || !atBottom { proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
