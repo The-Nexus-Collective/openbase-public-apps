@@ -122,11 +122,12 @@ export function ticketOpen(t: TicketRecord, now: Date): boolean {
 export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, counted = true): Promise<{ tickets: PublicTicket[]; state: PageState; seatsLeft: number | null }> {
   const all = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
   const base = eventState(event, now)
+  const shown = all.filter((t) => !t.hidden)
+  const taken = counted ? await Promise.all(shown.map((t) => seatsTaken(ctx, t.id))) : []
   const tickets: PublicTicket[] = []
   let seatsLeft = 0
-  for (const t of all) {
-    if (t.hidden) continue
-    const available = counted ? Math.max(0, t.capacity - (await seatsTaken(ctx, t.id))) : null
+  for (const [i, t] of shown.entries()) {
+    const available = counted ? Math.max(0, t.capacity - taken[i]!) : null
     const state: PublicTicket['state'] = !ticketOpen(t, now) || base !== 'open' ? 'ended' : available === null || available > 0 ? 'open' : event.waitlist ? 'waitlist' : 'full'
     if (state === 'open') seatsLeft += available ?? 0
     tickets.push({ id: t.id, name: t.name, description: t.description ?? null, price: t.price ?? null, available, state, salesEnd: t.salesEnd ?? null })
@@ -143,8 +144,10 @@ export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
  * pages rendered for them leave availability out.
  */
 export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, options: { doc?: PageDoc | null; counted?: boolean } = {}): Promise<LandingModel> {
-  const { tickets, state, seatsLeft } = await availability(ctx, event, now, options.counted ?? true)
-  const pics = await ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 })
+  const [{ tickets, state, seatsLeft }, pics] = await Promise.all([
+    availability(ctx, event, now, options.counted ?? true),
+    ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 }),
+  ])
   const assets: LandingModel['assets'] = {}
   for (const a of pics) assets[a.id] = { file: a.file.id, contentType: a.file.contentType }
   return {

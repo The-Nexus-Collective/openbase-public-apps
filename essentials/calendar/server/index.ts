@@ -165,11 +165,9 @@ function toOccurrence(e: RawEvent, calendar: CalendarSummary | undefined, calls:
 async function callsFor(ctx: Ctx, uids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   const unique = Array.from(new Set(uids)).slice(0, 100)
-  const found = await Promise.all(unique.map((uid) => ctx.db.collection('calls').list({ where: { uid }, limit: 1 }).catch(() => [])))
-  unique.forEach((uid, i) => {
-    const r = found[i]?.[0]
-    if (r) out.set(uid, r.id)
-  })
+  const parts = Array.from({ length: Math.ceil(unique.length / 50) }, (_, i) => unique.slice(i * 50, i * 50 + 50))
+  const found = await Promise.all(parts.map((part) => ctx.db.collection('calls').list({ where: { uid: { in: part } }, limit: 1000 }).catch(() => [])))
+  for (const r of found.flat()) if (!out.has(r.uid as string)) out.set(r.uid as string, r.id)
   return out
 }
 
@@ -194,13 +192,17 @@ const events = defineAction(
     const from = new Date(input.from).toISOString()
     const to = new Date(input.to).toISOString()
     if (!(to > from)) throw new OpenBaseError(400, 'invalid', 'to lies before from')
-    const [calendars, raw] = await Promise.all([loadCalendars(ctx), ctx.calendars.events({ from, to, limit: 1000, ...(input.calendar ? { calendar: input.calendar } : {}) })])
+    const years = new Set<number>()
+    for (let y = new Date(from).getUTCFullYear(); y <= new Date(to).getUTCFullYear(); y++) years.add(y)
+    const [calendars, raw, yearly] = await Promise.all([
+      loadCalendars(ctx),
+      ctx.calendars.events({ from, to, limit: 1000, ...(input.calendar ? { calendar: input.calendar } : {}) }),
+      Promise.all([...years].map((y) => ctx.calendar.holidays(y).catch(() => []))),
+    ])
     const byId = new Map(calendars.map((c) => [c.id, c]))
     const calls = await callsFor(ctx, raw.filter((e) => e.conferences.length).map((e) => e.uid))
     const items = raw.map((e) => toOccurrence(e, byId.get(e.calendar), calls))
-    const years = new Set<number>()
-    for (let y = new Date(from).getUTCFullYear(); y <= new Date(to).getUTCFullYear(); y++) years.add(y)
-    const holidays = (await Promise.all([...years].map((y) => ctx.calendar.holidays(y).catch(() => [])))).flat().filter((h) => h.date >= from.slice(0, 10) && h.date < to.slice(0, 10))
+    const holidays = yearly.flat().filter((h) => h.date >= from.slice(0, 10) && h.date < to.slice(0, 10))
     return { items, holidays: holidays.map((h) => ({ date: h.date, name: h.name })), from, to }
   },
 )

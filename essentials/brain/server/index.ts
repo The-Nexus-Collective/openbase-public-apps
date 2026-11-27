@@ -242,14 +242,21 @@ const pageView = defineAction(
   },
   async (input, ctx) => {
     const page = await requirePage(ctx, input.id)
-    const revs = await ctx.db.collection('history').list({ where: { topic: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
+    const [revs, access, linking, links, provenance, sources] = await Promise.all([
+      ctx.db.collection('history').list({ where: { topic: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 }),
+      ctx.db.collection('topics').can(page.id),
+      backlinks(ctx, page.slug, page.id),
+      linkedPages(ctx, page.body),
+      provenanceOf(ctx, page),
+      sourcesOf(ctx, page.id),
+    ])
     return {
       page,
-      access: await ctx.db.collection('topics').can(page.id),
-      backlinks: await backlinks(ctx, page.slug, page.id),
-      links: await linkedPages(ctx, page.body),
-      provenance: await provenanceOf(ctx, page),
-      attachments: (await sourcesOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, contribution: a.contribution ?? null, at: a.createdAt })),
+      access,
+      backlinks: linking,
+      links,
+      provenance,
+      attachments: sources.map((a) => ({ id: a.id, file: a.file, name: a.name, contribution: a.contribution ?? null, at: a.createdAt })),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -408,14 +415,19 @@ const jobs = defineAction(
   },
   async (_input, ctx) => {
     const col = ctx.db.collection('contributions')
-    const counts = Object.fromEntries(await Promise.all(CONTRIBUTION_STATUSES.map(async (s) => [s, await col.count({ status: s })] as const)))
-    const failed = await col.list({ where: { status: 'failed' }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 20 })
-    const pending = await col.list({ where: { status: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 20 })
+    const [tallies, failed, pending, active, archived] = await Promise.all([
+      Promise.all(CONTRIBUTION_STATUSES.map(async (s) => [s, await col.count({ status: s })] as const)),
+      col.list({ where: { status: 'failed' }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 20 }),
+      col.list({ where: { status: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 20 }),
+      ctx.db.collection('topics').count({ status: 'active' }),
+      ctx.db.collection('topics').count({ status: 'archived' }),
+    ])
+    const counts = Object.fromEntries(tallies)
     const errorOf = (audit: Record<string, unknown> | null | undefined) => str(audit?.error, 300) ?? str(recordOf(audit?.fallback)?.reason, 300)
     const brief = (c: (typeof failed)[number]) => ({ id: c.id, title: c.title, sourceKind: c.sourceKind, at: c.updatedAt, error: errorOf(c.audit) })
     return {
       counts,
-      pages: { active: await ctx.db.collection('topics').count({ status: 'active' }), archived: await ctx.db.collection('topics').count({ status: 'archived' }) },
+      pages: { active, archived },
       failed: failed.map(brief),
       pending: pending.map(brief),
     }

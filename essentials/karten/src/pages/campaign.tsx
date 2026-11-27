@@ -46,10 +46,10 @@ const SEND_TONES = { sent: 'success', scheduled: 'warning', sending: 'warning', 
 export function CampaignPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const { items: campaigns, loading, update } = useCollection(app, 'campaigns', CAMPAIGNS_QUERY)
-  const { items: cards } = useCollection(app, 'cards', CARDS_QUERY)
+  const { items: cards, loading: cardsLoading } = useCollection(app, 'cards', CARDS_QUERY)
   const campaign = campaigns.find((c) => c.id === params.id)
   const card = campaign ? cards.find((c) => c.campaign === campaign.id) : undefined
-  if (!campaign || !card) return <Page title={t.titles.campaign}>{loading ? null : <EmptyState icon="megaphone" title={t.common.notFound} />}</Page>
+  if (!campaign || !card) return <Page title={t.titles.campaign}>{loading || cardsLoading ? null : <EmptyState icon="megaphone" title={t.common.notFound} />}</Page>
   return <CampaignEditor key={campaign.id} campaign={campaign} card={card} update={update as (id: string, patch: CampaignPatch) => Promise<unknown>} />
 }
 

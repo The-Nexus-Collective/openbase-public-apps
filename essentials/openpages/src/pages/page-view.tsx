@@ -193,7 +193,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const setOptions = useAction(app, 'setPageOptions')
   const duplicate = useAction<{ id: string }>(app, 'duplicatePage')
   const favorite = useAction(app, 'favorite')
-  const visit = useAction(app, 'visit')
   const move = useAction(app, 'movePage')
   const moveBlocks = useAction<{ page: string }>(app, 'moveBlocks')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
@@ -238,7 +237,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const presence = usePresence(app, id ? { collection: 'pages', id } : null)
   const myId = useMe(app).user?.id ?? null
   const [madeLink, setMadeLink] = useState<string | null>(null)
-  const linksOf = useAction<{ links: ShareLinkRow[] }>(app, 'shareLinks')
   const createLink = useAction<{ url: string }>(app, 'createShareLink')
   const revokeLink = useAction(app, 'revokeShareLink')
   const [links, setLinks] = useState<ShareLinkRow[] | null>(null)
@@ -270,7 +268,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [cards, setCards] = useState<LinkCard[]>([])
   const [cloudFiles, setCloudFiles] = useState<CloudCard[]>([])
   const askedCloud = useRef(new Set<string>())
-  const remoteFile = useAction<CloudCard>(app, 'remoteFile')
   const askedCards = useRef(new Set<string>())
   const loadTree = useAction<TreeResult>(app, 'tree')
   const [tree, setTree] = useState<TreeResult | null>(null)
@@ -300,7 +297,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, [id, reads, content === null, writes])
 
   useEffect(() => {
-    if (id) void visit.run({ page: id }).catch(() => {})
+    if (id) void client.action('visit', { page: id }).catch(() => {})
   }, [id])
 
   const [renameAsked, setRenameAsked] = useState(false)
@@ -323,7 +320,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   useEffect(() => {
     let live = true
-    void loadTree.run({}).then((res) => live && setTree(res), () => {})
+    void client.action<TreeResult>('tree', {}).then((res) => live && setTree(res), () => {})
     return () => {
       live = false
     }
@@ -370,7 +367,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const sharingOpen = sharing !== null
   const linksAllowed = view.data?.sharing.mayShare === true && view.data.page.status === 'active'
-  const loadLinks = () => linksOf.run({ page: id }).then((res) => setLinks(res.links), () => setLinks([]))
+  const loadLinks = () => client.action<{ links: ShareLinkRow[] }>('shareLinks', { page: id }).then((res) => setLinks(res.links), () => setLinks([]))
   useEffect(() => {
     setMadeLink(null)
     setLinks(null)
@@ -530,7 +527,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       const url = message.url
       if (askedCloud.current.has(url)) return
       askedCloud.current.add(url)
-      void remoteFile.run({ url }).then(
+      void client.action<CloudCard>('remoteFile', { url }).then(
         (card) => setCloudFiles((now) => [...now.filter((c) => c.url !== url), { ...card, url }].slice(-50)),
         () => askedCloud.current.delete(url),
       )

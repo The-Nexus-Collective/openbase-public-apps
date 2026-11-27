@@ -85,8 +85,8 @@ async function channelsById(ctx: Ctx, ids: string[]): Promise<Map<string, Channe
   return new Map(rows.filter((c): c is Channel => !!c).map((c) => [c.id, c]))
 }
 
-async function detailOf(ctx: Ctx, post: Post): Promise<PostDetail> {
-  const [variants, media] = await Promise.all([variantsOf(ctx, post.id), mediaOf(ctx, post.id)])
+async function detailOf(ctx: Ctx, id: string, known?: Post): Promise<PostDetail> {
+  const [post, variants, media] = await Promise.all([known ?? postOf(ctx, id), variantsOf(ctx, id), mediaOf(ctx, id)])
   const channels = await channelsById(ctx, [...new Set([...post.channels, ...variants.map((v) => v.channel)])])
   return { post, variants, media, channels: [...channels.values()] }
 }
@@ -414,7 +414,7 @@ const savePost = defineAction(
         else await ctx.db.collection('media').insert({ post: post.id, file: m.file, alt: m.alt ?? null, position })
       }
     }
-    return detailOf(ctx, post)
+    return detailOf(ctx, post.id, post)
   },
 )
 
@@ -590,7 +590,7 @@ const deletePost = defineAction(
 const postDetail = defineAction(
   app,
   { description: 'A post with its version per channel (state, address once published, error), its images and videos and its channels', effect: 'read', input: { id: f.string({ required: true }) } },
-  async (input, ctx) => detailOf(ctx, await postOf(ctx, input.id)),
+  async (input, ctx) => detailOf(ctx, input.id),
 )
 
 const calendar = defineAction(

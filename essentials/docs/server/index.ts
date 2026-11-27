@@ -34,11 +34,12 @@ const listDocuments = defineAction(
   },
   async (input, ctx) => {
     const words = (input.query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const files = (await ctx.drive.list('file', { format: 'docx' }))
+    const [listed, folders] = await Promise.all([ctx.drive.list('file', { format: 'docx' }), ctx.drive.list('folder')])
+    const files = listed
       .filter((e) => !e.attachedTo)
       .filter((e) => words.every((w) => String(e.name).toLowerCase().includes(w)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    const places = new Map((await ctx.drive.list('folder')).map((d) => [d.id, String(d.name)]))
+    const places = new Map(folders.map((d) => [d.id, String(d.name)]))
     return {
       documents: files.map((e) => ({
         id: e.id,

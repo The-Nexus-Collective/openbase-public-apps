@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction, usePeople } from '@openbase/app-sdk/react'
+import { useClient, usePeople } from '@openbase/app-sdk/react'
 import { Button, Command, Dialog, Filter, FilterBar, Heading, List, ListItem, Pane, Section, Split, Stack, Text, Toggle, useNavigate, type FilterValue } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { PagesResult, TreeResult } from '../server/index'
@@ -43,10 +43,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   const [recent, setRecent] = useState<Hit[]>([])
   const [places, setPlaces] = useState<TreeResult['nodes']>([])
   const [found, setFound] = useState<Hit[]>([])
-  const loadRecent = useAction<PagesResult>(app, 'recent')
-  const loadTree = useAction<TreeResult>(app, 'tree')
-  const search = useAction<{ hits: SearchHit[] }>(app, 'search')
-  const read = useAction<{ markdown: string }>(app, 'readPage')
+  const client = useClient(app)
 
   useEffect(() => {
     if (ask) setOpen(true)
@@ -57,8 +54,8 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
     setQuery('')
     setFound([])
     setHighlighted(null)
-    void loadRecent.run({}).then((res) => setRecent(res.pages), () => setRecent([]))
-    void loadTree.run({}).then((res) => setPlaces(res.nodes), () => setPlaces([]))
+    void client.action<PagesResult>('recent', {}).then((res) => setRecent(res.pages), () => setRecent([]))
+    void client.action<TreeResult>('tree', {}).then((res) => setPlaces(res.nodes), () => setPlaces([]))
   }, [open])
 
   const words = query.trim()
@@ -82,7 +79,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
         ...(range.to ? { until: endOfDay(range.to) } : {}),
         ...(sort !== 'best' ? { sort } : {}),
       }
-      void search.run(input).then(
+      void client.action<{ hits: SearchHit[] }>('search', input).then(
         (res) => live && setFound(res.hits.map((h) => ({ id: h.page, title: h.title, icon: h.icon, meta: h.path.join(' / ') || undefined, excerpt: h.excerpt, updatedAt: h.updatedAt, by: h.by }))),
         () => live && setFound([]),
       )
@@ -99,7 +96,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
       return
     }
     let live = true
-    void read.run({ page: highlighted }).then(
+    void client.action<{ markdown: string }>('readPage', { page: highlighted }).then(
       (res) => live && setPreview({ id: highlighted, markdown: res.markdown.slice(0, PREVIEW_CHARS) }),
       () => live && setPreview(null),
     )

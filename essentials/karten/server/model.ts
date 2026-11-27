@@ -115,11 +115,13 @@ export function normalEmail(value: string | null | undefined): string | null {
 
 /** A card's state in words a person or the assistant can act on. */
 export async function describe(ctx: Ctx, card: CardRecord) {
-  const versions = await versionsOf(ctx, card.id)
-  const publication = await publicationOf(ctx, card.id)
-  const sends = await sendsOf(ctx, card.id)
-  const els = await ctx.db.collection('elements').list({ where: { card: card.id }, limit: 20 })
-  const photos = await ctx.db.collection('photos').list({ where: { card: card.id }, limit: 8 })
+  const [versions, publication, sends, els, photos] = await Promise.all([
+    versionsOf(ctx, card.id),
+    publicationOf(ctx, card.id),
+    sendsOf(ctx, card.id),
+    ctx.db.collection('elements').list({ where: { card: card.id }, limit: 20 }),
+    ctx.db.collection('photos').list({ where: { card: card.id }, limit: 8 }),
+  ])
   const current = versions.find((v) => v.id === card.artwork) ?? null
   const working = versions.some((v) => v.status === 'working' || v.status === 'compose')
   const next: string[] = []

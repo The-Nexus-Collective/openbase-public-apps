@@ -28,7 +28,7 @@ vi.mock('@openbase/app-sdk/react', async () => {
     path: (id: string) => call('path', id),
     list: (q: unknown) => call('list', q),
   }
-  const client = { files: { versions: (q: unknown) => call('versions', q) }, collection: () => pagesApi }
+  const client = { files: { versions: (q: unknown) => call('versions', q) }, collection: () => pagesApi, action: (name: string, input?: unknown) => call(name, input ?? {}) }
   return {
     useAction: (_app: unknown, name: string) => {
       const [loading, setLoading] = React.useState(false)

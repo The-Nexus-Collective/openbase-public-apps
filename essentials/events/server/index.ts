@@ -83,8 +83,7 @@ const lookup = defineAction(
   async (input, ctx) => {
     const r = TOKEN.test(input.token) ? await byToken(ctx, input.token) : null
     if (!r) throw notFound('Reservation')
-    const event = await requireEvent(ctx, r.event)
-    const ticket = await ctx.db.collection('ticketTypes').get(r.ticketType)
+    const [event, ticket] = await Promise.all([requireEvent(ctx, r.event), ctx.db.collection('ticketTypes').get(r.ticketType)])
     return {
       reservation: { name: r.name, seats: r.seats, status: r.status, code: r.status === 'cancelled' ? null : r.code, ticket: ticket?.name ?? null, checkedIn: !!r.checkedInAt, locale: r.locale },
       event: { title: event.title, slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt ?? null, timeZone: event.timeZone ?? null, venue: event.venue ?? null, address: event.address ?? null, language: event.language, past: new Date(event.endsAt ?? event.startsAt).getTime() < Date.now() },
@@ -351,12 +350,13 @@ const preview = defineAction(
   { description: 'The page of an event as a version of it would look now, for the editor', effect: 'read', input: { event: f.string({ required: true, maxLength: 40 }), version: f.number({ integer: true, min: 1 }) } },
   async (input, ctx) => {
     await requireOrganizer(ctx)
-    const event = await requireEvent(ctx, input.event)
+    const [event, designs] = await Promise.all([
+      requireEvent(ctx, input.event),
+      input.version ? ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 }) : Promise.resolve([]),
+    ])
     let doc = event.page ?? null
-    if (input.version) {
-      const [d] = await ctx.db.collection('designs').list({ where: { event: event.id, number: input.version }, limit: 1 })
-      if (d?.doc) doc = d.doc
-    }
+    const [d] = designs
+    if (d?.doc) doc = d.doc
     return { model: await landingModel(ctx, event, new Date(), { doc }) }
   },
 )
@@ -383,10 +383,12 @@ const guests = defineAction(
   async (input, ctx) => {
     await requireOrganizer(ctx)
     const event = await requireEvent(ctx, input.event)
-    const all = await guestsOf(ctx, event.id)
-    const ticketList = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 })
+    const [all, ticketList, { tickets: avail }] = await Promise.all([
+      guestsOf(ctx, event.id),
+      ctx.db.collection('ticketTypes').list({ where: { event: event.id }, limit: 50 }),
+      availability(ctx, event, new Date()),
+    ])
     const tickets = new Map(ticketList.map((t) => [t.id, t.name]))
-    const { tickets: avail } = await availability(ctx, event, new Date())
     const seats = (status: ReservationRecord['status']) => all.filter((r) => r.status === status).reduce((n, r) => n + r.seats, 0)
     return {
       guests: all.map((r) => guestRow(r, tickets)),

@@ -510,8 +510,7 @@ const sharedCard = defineAction(
       if (!(await passwordMatches(publication.passwordHash, input.password))) throw new OpenBaseError(403, 'wrong_password', 'The password is not right')
     }
     const face = publication.face as Record<string, unknown>
-    const front = await ctx.files.link(publication.front.id)
-    const logo = publication.logo ? await ctx.files.link(publication.logo.id) : null
+    const [front, logo] = await Promise.all([ctx.files.link(publication.front.id), publication.logo ? ctx.files.link(publication.logo.id) : null])
     const message = send.message?.trim() ? send.message : ((face.message as string | undefined) ?? '')
     return { locked: false as const, face: { ...face, message }, front: front.url, logo: logo?.url ?? null, name: send.name ?? null, publishedAt: publication.publishedAt ?? null }
   },
@@ -566,9 +565,12 @@ const upcomingOccasions = defineAction(
   async (input, ctx) => {
     const now = new Date()
     const horizon = input.days ?? 60
-    const all = await ctx.db.collection('occasions').list({ where: { owner: ctx.user.id }, limit: 500 })
-    const people = new Map((await ctx.db.collection('recipients').list({ where: { owner: ctx.user.id }, limit: 1000 })).map((p) => [p.id, p.name]))
-    const cards = await ctx.db.collection('cards').list({ where: { owner: ctx.user.id }, limit: 1000 })
+    const [all, recipients, cards] = await Promise.all([
+      ctx.db.collection('occasions').list({ where: { owner: ctx.user.id }, limit: 500 }),
+      ctx.db.collection('recipients').list({ where: { owner: ctx.user.id }, limit: 1000 }),
+      ctx.db.collection('cards').list({ where: { owner: ctx.user.id }, limit: 1000 }),
+    ])
+    const people = new Map(recipients.map((p) => [p.id, p.name]))
     const items = all
       .map((o) => ({ o, on: nextOccurrence(o, now) }))
       .filter((x): x is { o: typeof x.o; on: string } => !!x.on && daysUntil(x.on, now) <= horizon)

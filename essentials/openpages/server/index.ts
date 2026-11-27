@@ -439,7 +439,10 @@ const treeAction = defineAction(
     effect: 'read',
     input: {},
   },
-  async (_input, ctx) => ({ ...(await tree(ctx)), web: await webPlaces(ctx) }),
+  async (_input, ctx) => {
+    const [found, web] = await Promise.all([tree(ctx), webPlaces(ctx)])
+    return { ...found, web }
+  },
 )
 
 const BRAIN_LIMIT = 50000

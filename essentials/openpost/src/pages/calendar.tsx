@@ -8,16 +8,10 @@ import { attempt, preview, STATE_TONES } from '../ui'
 
 type Entry = { post: Post; variants: { id: string; channel: string; state: VariantState; url: string | null }[] }
 
-function weekAround(now: Date): { from: string; to: string } {
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)
-  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 42)
-  return { from: from.toISOString(), to: to.toISOString() }
-}
-
 export function CalendarPage() {
   const { t } = useT()
   const navigate = useNavigate()
-  const [range, setRange] = useState(() => weekAround(new Date()))
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null)
   const entries = useReadAction<Entry[]>(app, 'calendar', range, { collections: ['posts', 'variants'] })
   const save = useAction<PostDetail>(app, 'savePost')
   const schedule = useAction(app, 'schedulePost')

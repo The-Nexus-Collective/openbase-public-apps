@@ -144,8 +144,7 @@ const contact = defineAction(
   app,
   { description: 'One contact with all its fields', effect: 'read', input: { book: f.string({ required: true, maxLength: 200 }), uid: f.string({ required: true, maxLength: 300 }) } },
   async (input, ctx): Promise<Detail> => {
-    await bookOf(ctx, input.book)
-    const c = await ctx.contacts.get(input.book, input.uid)
+    const [, c] = await Promise.all([bookOf(ctx, input.book), ctx.contacts.get(input.book, input.uid)])
     return { book: input.book, uid: input.uid, etag: c.etag, readOnly: c.readOnly, card: { ...parseCard(c.vcard), uid: input.uid } }
   },
 )

@@ -81,13 +81,14 @@ const TEMPLATES_READ = 200
 
 export async function templatesOf(ctx: Ctx): Promise<TemplateLink[]> {
   const rows = await ctx.db.collection('pages').list({ where: { template: true, status: 'active' }, orderBy: { field: 'title', direction: 'asc' }, limit: TEMPLATES_READ })
-  const out: TemplateLink[] = []
-  for (const r of rows) {
-    if (r.kind === 'row') continue
-    const path = await ctx.db.collection('pages').path(r.id)
-    out.push({ id: r.id, title: r.title, icon: r.icon ?? null, space: path[0]?.id ?? null })
-  }
-  return out
+  return Promise.all(
+    rows
+      .filter((r) => r.kind !== 'row')
+      .map(async (r) => {
+        const path = await ctx.db.collection('pages').path(r.id)
+        return { id: r.id, title: r.title, icon: r.icon ?? null, space: path[0]?.id ?? null }
+      }),
+  )
 }
 
 export async function rowTemplatesOf(ctx: Ctx, database: string): Promise<{ id: string; title: string; icon: string | null }[]> {

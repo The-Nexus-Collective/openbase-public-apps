@@ -354,14 +354,15 @@ const channel = defineAction(
   { description: 'One channel or direct message: name, topic, members, whether everyone is in it, the person’s role, read state, notification settings and the files waiting in their draft', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
   async (input, ctx): Promise<ChannelDetail> => {
     const me = ctx.user.id
-    const c = await channelOf(ctx, input.id)
-    const [members, state, pinned, ownCounts, mandate, draftFiles] = await Promise.all([
-      membersOf(ctx, c.id),
-      stateOf(ctx, c.id, me),
-      ctx.db.collection('messages').count({ channel: c.id, pinned: true }),
-      countsOf(ctx, { person: me, channel: c.id }),
-      c.kind === 'channel' ? workspaceAdmin(ctx) : Promise.resolve(false),
-      draftFilesOf(ctx, draftKeyOf(c.id)),
+    const opened = channelOf(ctx, input.id)
+    const [c, members, state, pinned, ownCounts, mandate, draftFiles] = await Promise.all([
+      opened,
+      membersOf(ctx, input.id),
+      stateOf(ctx, input.id, me),
+      ctx.db.collection('messages').count({ channel: input.id, pinned: true }),
+      countsOf(ctx, { person: me, channel: input.id }),
+      opened.then((c) => (c.kind === 'channel' ? workspaceAdmin(ctx) : false)),
+      draftFilesOf(ctx, draftKeyOf(input.id)),
     ])
     const own = members.find((m) => m.person === me)
     const s = own ? state : null

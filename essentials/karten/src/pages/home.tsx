@@ -42,9 +42,9 @@ export function HomePage() {
     >
       <Stack gap="lg">
         <Grid columns={canCampaign ? 3 : 2} phoneColumns={2}>
-          <Stat label={t.home.cards} value={String(personal.length)} />
-          <Stat label={t.home.links} value={String(publications.filter((p) => personal.some((c) => c.id === p.card)).length)} />
-          {canCampaign ? <Stat label={t.home.campaigns} value={String(running.length)} tone={running.length ? 'info' : 'neutral'} /> : null}
+          <Stat label={t.home.cards} value={loading ? '' : String(personal.length)} />
+          <Stat label={t.home.links} value={loading ? '' : String(publications.filter((p) => personal.some((c) => c.id === p.card)).length)} />
+          {canCampaign ? <Stat label={t.home.campaigns} value={loading ? '' : String(running.length)} tone={running.length ? 'info' : 'neutral'} /> : null}
         </Grid>
 
         {!loading && !cards.length ? (

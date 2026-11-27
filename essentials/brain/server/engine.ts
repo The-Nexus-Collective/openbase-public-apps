@@ -890,14 +890,17 @@ export async function digestFile(ctx: Ctx, file: string, own = false): Promise<D
 
 export type Backlink = { id: string; slug: string; title: string }
 
+async function capped<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += 16) out.push(...(await Promise.all(items.slice(i, i + 16).map(read))))
+  return out
+}
+
 export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promise<Backlink[]> {
   const rows = await ctx.db.collection('topicLinks').list({ where: { target: slug }, limit: 200 })
   const out: Backlink[] = []
-  for (const id of new Set(rows.map((r) => r.topic))) {
-    if (id === exclude) continue
-    const page = await pageById(ctx, id)
-    if (page && page.status === 'active') out.push({ id: page.id, slug: page.slug, title: page.title })
-  }
+  const pages = await capped([...new Set(rows.map((r) => r.topic))].filter((id) => id !== exclude), (id) => pageById(ctx, id))
+  for (const page of pages) if (page && page.status === 'active') out.push({ id: page.id, slug: page.slug, title: page.title })
   return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 50)
 }
 
@@ -907,10 +910,14 @@ export type Provenance = { contribution: string; source: SourceKind | null; titl
 export async function provenanceOf(ctx: Ctx, page: PageState): Promise<Record<string, Provenance>> {
   const ids = contributionIdsIn(page.body)
   if (!ids.length) return {}
-  const revs = await ctx.db.collection('history').list({ where: { topic: page.id }, orderBy: { field: 'number', direction: 'asc' }, limit: 500 })
+  const shown = ids.slice(0, 100)
+  const [revs, owns] = await Promise.all([
+    ctx.db.collection('history').list({ where: { topic: page.id }, orderBy: { field: 'number', direction: 'asc' }, limit: 500 }),
+    capped(shown, (id) => ctx.db.collection('contributions').get(id)),
+  ])
   const out: Record<string, Provenance> = {}
-  for (const id of ids.slice(0, 100)) {
-    const own = await ctx.db.collection('contributions').get(id)
+  for (const [i, id] of shown.entries()) {
+    const own = owns[i]
     const rev = revs.find((r) => r.contribution === id)
     const retracted = own ? own.status === 'retracted' : revs.some((r) => r.contribution === id && r.kind === 'retract' && r.actorKind === 'system')
     out[id] = { contribution: id, source: own?.sourceKind ?? rev?.source ?? null, title: own?.title ?? null, status: own?.status ?? null, retracted, at: own?.createdAt ?? rev?.createdAt ?? null }
@@ -922,10 +929,12 @@ export type LinkedPage = { id: string; title: string; status: 'active' | 'archiv
 
 export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string, LinkedPage>> {
   const out: Record<string, LinkedPage> = {}
-  for (const { slug } of parseWikiLinks(body).slice(0, 100)) {
-    const p = await pageBySlug(ctx, slug)
+  const slugs = parseWikiLinks(body).slice(0, 100).map((l) => l.slug)
+  const found = await capped(slugs, (slug) => pageBySlug(ctx, slug))
+  slugs.forEach((slug, i) => {
+    const p = found[i]
     if (p) out[slug] = { id: p.id, title: p.title, status: p.status }
-  }
+  })
   return out
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
+import { useAction, useClient } from '@openbase/app-sdk/react'
 import { Banner, Button, Checkbox, Disclosure, RichText, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, type Strings } from '../i18n'
@@ -17,9 +17,8 @@ const publicAddress = (slug: string): string | null => {
 
 export function PublishSection({ t, page, canPublish }: { t: Strings; page: string; canPublish: boolean }) {
   const navigate = useNavigate()
-  const read = useAction<{ publication: Publication | null; preview?: string }>(app, 'publication')
+  const client = useClient(app)
   const [preview, setPreview] = useState<string | null>(null)
-  const rules = useAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings')
   const [allowed, setAllowed] = useState<{ membersPublish: boolean; admin: boolean } | null>(null)
   const publish = useAction<Publication>(app, 'publishPage')
   const unpublish = useAction<{ unpublished: number }>(app, 'unpublishPage')
@@ -27,14 +26,13 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
   const [children, setChildren] = useState(false)
   const [indexed, setIndexed] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const loadOptions = useAction<Options>(app, 'publishOptions')
   const saveOptions = useAction<Options>(app, 'setPublishOptions')
   const [options, setOptions] = useState<Options | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
 
   useEffect(() => {
     let live = true
-    void read.run({ page }).then(
+    void client.action<{ publication: Publication | null; preview?: string }>('publication', { page }).then(
       (res) => {
         if (!live) return
         setPublication(res.publication)
@@ -46,7 +44,7 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
       },
       () => {},
     )
-    void rules.run({}).then((res) => live && setAllowed(res), () => {})
+    void client.action<{ membersPublish: boolean; admin: boolean }>('publishSettings', {}).then((res) => live && setAllowed(res), () => {})
     return () => {
       live = false
     }
@@ -56,7 +54,7 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
     let live = true
     setOptions(null)
     setDraft(null)
-    if (publication) void loadOptions.run({ page }).then((res) => live && setOptions(res), () => {})
+    if (publication) void client.action<Options>('publishOptions', { page }).then((res) => live && setOptions(res), () => {})
     return () => {
       live = false
     }

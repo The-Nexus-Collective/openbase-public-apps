@@ -260,6 +260,9 @@ const home = defineAction(
   { description: 'The person’s meetings, newest first, with who is in them now, and the video meetings in their calendar for the next two weeks', effect: 'read', input: {} },
   async (_input, ctx): Promise<{ rooms: RoomRow[]; upcoming: Upcoming[]; calendar: boolean }> => {
     const me = ctx.user.id
+    const now = Date.now()
+    const reading = ctx.calendars.events({ from: new Date(now - 3 * 3_600_000).toISOString(), to: new Date(now + 14 * DAY).toISOString(), limit: 500 })
+    reading.catch(() => undefined)
     const all = ((await ctx.db.collection('rooms').list({ limit: 500 })) as unknown as Room[]).sort((a, b) => recent(b).localeCompare(recent(a)))
     const rooms: RoomRow[] = all.map((r) => {
       const inCall = Math.max(0, Number(r.inCall ?? 0))
@@ -281,8 +284,7 @@ const home = defineAction(
     let upcoming: Upcoming[] = []
     let calendar = true
     try {
-      const now = Date.now()
-      const events = await ctx.calendars.events({ from: new Date(now - 3 * 3_600_000).toISOString(), to: new Date(now + 14 * DAY).toISOString(), limit: 500 })
+      const events = await reading
       const byUid = new Map(all.filter((r) => r.uid).map((r) => [r.uid!, r]))
       const byCode = new Map(all.map((r) => [r.code, r]))
       upcoming = events

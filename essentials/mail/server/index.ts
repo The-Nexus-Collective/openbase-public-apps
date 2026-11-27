@@ -157,16 +157,20 @@ const starred = defineAction(
   async (input, ctx) => {
     const account = (await loadAccounts(ctx)).find((a) => a.id === input.account)
     if (!account) throw new OpenBaseError(404, 'not_found', 'No such account')
-    const found: Summary[] = []
-    for (const folder of account.folders.filter((x) => x.role === 'inbox' || x.role === 'archive' || x.role === 'sent' || x.role === 'other')) {
-      let before: number | undefined
-      for (let i = 0; i < STARRED_SCAN; i++) {
-        const page = await ctx.mailboxes.list({ mailbox: folder.id, before, limit: 100 })
-        found.push(...page.items.map(toSummary).filter((s) => s.flagged))
-        if (!page.next) break
-        before = page.next
-      }
-    }
+    const scanned = await Promise.all(
+      account.folders.filter((x) => x.role === 'inbox' || x.role === 'archive' || x.role === 'sent' || x.role === 'other').map(async (folder) => {
+        const flagged: Summary[] = []
+        let before: number | undefined
+        for (let i = 0; i < STARRED_SCAN; i++) {
+          const page = await ctx.mailboxes.list({ mailbox: folder.id, before, limit: 100 })
+          flagged.push(...page.items.map(toSummary).filter((s) => s.flagged))
+          if (!page.next) break
+          before = page.next
+        }
+        return flagged
+      }),
+    )
+    const found = scanned.flat()
     return { items: found.sort((a, b) => b.date.localeCompare(a.date)) }
   },
 )
@@ -706,13 +710,13 @@ const bookings = defineAction(
     const { record } = await bookingsOf(ctx, input.mailbox, input.uid, true)
     if (!record || !record.items.length) return { items: [], source: record?.source ?? 'none', calendar: null, hidden: record?.hidden ?? false }
     const calendar = await ownCalendar(ctx)
-    const items: BookingItem[] = []
-    for (const d of record.items) {
-      const key = await keyOf(d)
-      let inCalendar = false
-      if (calendar) inCalendar = await ctx.calendars.event(calendar, eventUid(key)).then((e) => e.status !== 'CANCELLED', () => false)
-      items.push({ ...d, key, inCalendar })
-    }
+    const items: BookingItem[] = await Promise.all(
+      record.items.map(async (d) => {
+        const key = await keyOf(d)
+        const inCalendar = calendar ? await ctx.calendars.event(calendar, eventUid(key)).then((e) => e.status !== 'CANCELLED', () => false) : false
+        return { ...d, key, inCalendar }
+      }),
+    )
     return { items, source: record.source, calendar, hidden: record.hidden }
   },
 )

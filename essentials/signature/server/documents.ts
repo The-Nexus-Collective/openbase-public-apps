@@ -440,14 +440,13 @@ export const signingTask = defineAction(
   { description: 'What the person is asked to sign: the document, their fields and whether it is their turn', effect: 'read', input: { signer: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
     const { signer, doc } = await mySigner(ctx, input.signer)
-    const signers = await signersOf(ctx, doc.id)
-    const fields = await fieldsOf(ctx, doc.id)
+    const [signers, fields, sender, own] = await Promise.all([signersOf(ctx, doc.id), fieldsOf(ctx, doc.id), personName(ctx, doc.owner), personName(ctx, ctx.user.id)])
     return {
-      document: { id: doc.id, title: doc.title, status: doc.status, message: doc.message ?? null, file: doc.file, signed: doc.signed ?? null, language: doc.language, expiresAt: doc.expiresAt ?? null, sender: (await personName(ctx, doc.owner)) ?? null },
+      document: { id: doc.id, title: doc.title, status: doc.status, message: doc.message ?? null, file: doc.file, signed: doc.signed ?? null, language: doc.language, expiresAt: doc.expiresAt ?? null, sender: sender ?? null },
       signer: { id: signer.id, status: signer.status, waiting: !!signer.submission, signedAt: signer.signedAt ?? null },
       blocked: blocked(doc, signer, signers),
       fields: fields.filter((x) => x.signer === signer.id || x.type === 'label').map((x) => signingField(x, x.signer === signer.id)),
-      prefill: { name: (await personName(ctx, ctx.user.id)) ?? '' },
+      prefill: { name: own ?? '' },
     }
   },
 )
@@ -614,11 +613,7 @@ export const listDocuments = defineAction(
     let docs: DocumentRecord[]
     if (view === 'toSign') {
       const mine = await listAll(ctx, 'signers', { person: me, status: 'pending' })
-      docs = []
-      for (const s of mine) {
-        const d = await ctx.db.collection('documents').get(s.document)
-        if (d && d.status === 'sent') docs.push(d)
-      }
+      docs = (await Promise.all(mine.map((s) => ctx.db.collection('documents').get(s.document)))).filter((d): d is DocumentRecord => !!d && d.status === 'sent')
     } else {
       const where: Record<string, unknown> =
         view === 'templates' ? { kind: 'template' } : view === 'drafts' ? { kind: 'document', status: 'draft', owner: me } : view === 'sent' ? { kind: 'document', status: 'sent' } : view === 'completed' ? { kind: 'document', status: 'completed' } : { kind: 'document' }
@@ -627,9 +622,14 @@ export const listDocuments = defineAction(
     }
     const q = input.query?.trim().toLowerCase()
     if (q) docs = docs.filter((d) => d.title.toLowerCase().includes(q))
+    const shown = docs.slice(0, limit)
+    const ids = shown.map((d) => d.id)
+    const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50))
+    const signersBy = new Map<string, SignerRecord[]>(ids.map((id) => [id, []]))
+    for (const part of await Promise.all(parts.map((part) => listAll(ctx, 'signers', { document: { in: part } }, { field: 'position', direction: 'asc' })))) for (const s of part) signersBy.get(s.document)?.push(s)
     const items = []
-    for (const d of docs.slice(0, limit)) {
-      const item = summary(d, await signersOf(ctx, d.id), me)
+    for (const d of shown) {
+      const item = summary(d, signersBy.get(d.id)!, me)
       if (view === 'toSign' && !item.myTurn) continue
       items.push(item)
     }
@@ -642,10 +642,8 @@ export const readDocument = defineAction(
   { description: 'One document with its signers, how far signing got, its fields and its audit trail', effect: 'read', input: { document: f.string({ required: true, maxLength: 40 }) } },
   async (input, ctx) => {
     const doc = await requireDocument(ctx, input.document)
-    const signers = await signersOf(ctx, doc.id)
+    const [signers, fields, trail] = await Promise.all([signersOf(ctx, doc.id), fieldsOf(ctx, doc.id), listAll(ctx, 'activities', { document: doc.id })])
     const current = new Set(turn(doc, signers).map((s) => s.id))
-    const fields = await fieldsOf(ctx, doc.id)
-    const trail = await listAll(ctx, 'activities', { document: doc.id })
     return {
       document: {
         ...summary(doc, signers, ctx.user.id),

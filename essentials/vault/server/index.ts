@@ -68,9 +68,10 @@ const setupProfile = defineAction(app, {
   ] }) as Promise<Responses['setupProfile']>
 })
 const getProfile = defineAction(app, { description: 'Read your encrypted profile for local unlocking. Does not decrypt it.', effect: 'read', input: requests.getProfile }, async (_input, ctx): Promise<Responses['getProfile']> => {
-  const profile = (await ctx.db.collection('profiles').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
+  const [profiles, own] = await Promise.all([ctx.db.collection('profiles').list({ where: { person: ctx.user.id }, limit: 1 }), enrolled(ctx, ctx.user.id).catch(() => null)])
+  const profile = profiles[0]
   if (!profile) return null
-  const key = await enrolled(ctx, ctx.user.id)
+  const key = own ?? await enrolled(ctx, ctx.user.id)
   return { format: PROFILE_FORMAT, personId: ctx.user.id, publicKey: key.publicKey, salt: profile.salt, encryptedPrivateKey: JSON.parse(profile.encryptedPrivateKey) }
 })
 const getPreferences = defineAction(app, { description: 'Read your own Vault list sort, the time after which Vault locks itself, and your encrypted list of recently opened items.', effect: 'read', input: requests.getPreferences }, async (_input, ctx): Promise<Responses['getPreferences']> => {
@@ -108,15 +109,16 @@ const listItems = defineAction(app, {
 }, async (input, ctx): Promise<Responses['listItems']> => {
   const vault = await vaultFor(ctx, input.vault)
   const versions = [vault.keyVersion, vault.pendingKeyVersion]
-  const [page, held] = await Promise.all([
+  const [page, held, owned] = await Promise.all([
     ctx.db.collection('items').window({ where: { vault: vault.id }, ...(input.after ? { after: input.after } : {}), limit: input.limit ?? 200 }),
     ctx.db.collection('keyGrants').list({ where: { vault: vault.id, recipient: ctx.user.id }, limit: 5 }),
+    enrolled(ctx, vault.owner).catch(() => null),
   ])
   const grants = held.filter((g) => versions.includes(g.keyVersion))
   const grant = grants.find((g) => g.keyVersion === vault.keyVersion)
   if (!grant) forbidden()
   if (grants.some((g) => g.sender !== vault.owner)) conflict()
-  const sender = await enrolled(ctx, vault.owner)
+  const sender = owned ?? await enrolled(ctx, vault.owner)
   return { vault, items: page.items, grant, grants, senderPublicKey: sender.publicKey, next: page.hasAfter ? page.after : null }
 })
 const saveItem = defineAction(app, {

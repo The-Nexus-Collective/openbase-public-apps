@@ -194,12 +194,8 @@ export async function pageFromTemplate(ctx: Ctx, template: PageState, input: { p
 const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon, ...(page.template && page.kind === 'row' && page.parent ? { template: page.parent } : {}) })
 
 async function listed(ctx: Ctx, ids: string[]): Promise<PageLink[]> {
-  const out: PageLink[] = []
-  for (const id of ids) {
-    const page = await pageById(ctx, id)
-    if (page?.status === 'active') out.push(linkOf(page))
-  }
-  return out
+  const pages = await Promise.all(ids.map((id) => pageById(ctx, id)))
+  return pages.filter((page): page is PageState => page?.status === 'active').map(linkOf)
 }
 
 export async function setFavorite(ctx: Ctx, pageId: string, on: boolean): Promise<{ favorite: boolean }> {
@@ -242,10 +238,9 @@ export async function visit(ctx: Ctx, page: PageState): Promise<void> {
 export async function recentOf(ctx: Ctx): Promise<PageLink[]> {
   const rows = await ctx.db.collection('visits').list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: VISITS_READ })
   const out: PageLink[] = []
-  for (const r of rows) {
-    if (out.length === LISTED) break
-    const page = await pageById(ctx, r.page)
-    if (page?.status === 'active') out.push(linkOf(page))
+  for (let i = 0; i < rows.length && out.length < LISTED; i += LISTED) {
+    const pages = await Promise.all(rows.slice(i, i + LISTED).map((r) => pageById(ctx, r.page)))
+    for (const page of pages) if (out.length < LISTED && page?.status === 'active') out.push(linkOf(page))
   }
   return out
 }

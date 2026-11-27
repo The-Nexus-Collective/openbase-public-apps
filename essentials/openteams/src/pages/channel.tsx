@@ -38,6 +38,8 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
   const [dialog, setDialog] = useState<'details' | 'plan' | null>(null)
   const [plan, setPlan] = useState({ title: '', day: '', from: '', to: '' })
   const [joinUrl, setJoinUrl] = useState<string | null>(null)
+  const [detailed, setDetailed] = useState(false)
+  if (dialog === 'details' && !detailed) setDetailed(true)
 
   const c = channel.data
   const openId = c?.member ? c.id : null
@@ -163,7 +165,7 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
         </Banner>
       )}
       <Chat channel={c} draftFiles={c.draftFiles} {...(params.message ? { focus: params.message } : {})} placeholder={t('messageTo', { name })} sidebar={sidebar.data} />
-      <DetailsDialog channel={c} open={dialog === 'details'} onClose={() => setDialog(null)} />
+      {detailed ? <DetailsDialog channel={c} open={dialog === 'details'} onClose={() => setDialog(null)} /> : null}
       <Dialog
         open={dialog === 'plan'}
         title={t('planMeeting')}

@@ -62,6 +62,12 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
   return <Stack direction="horizontal" justify="between" align="center"><Stack gap="xs" grow><Text size="sm" tone="muted">{label}</Text>{typeof value === 'string' ? <Text>{value}</Text> : value}</Stack><Stack direction="horizontal">{children}</Stack></Stack>
 }
 
+function useOpened(open: boolean): boolean {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  return opened || open
+}
+
 export function HomePage({ params }: { params: Record<string, string> }) {
   const [generation, setGeneration] = useState(sessionGeneration())
   useEffect(() => subscribeSession(() => setGeneration(sessionGeneration())), [])
@@ -90,6 +96,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
   const [editMode, setEditMode] = useState(false), [revealed, setRevealed] = useState<Set<string>>(new Set())
   const [sharing, setSharing] = useState(false), [recipient, setRecipient] = useState(''), [role, setRole] = useState('viewer')
+  const shareOpened = useOpened(sharing)
   const [recipientKey, setRecipientKey] = useState(''), [recipientFingerprint, setRecipientFingerprint] = useState(''), [recipientVerified, setRecipientVerified] = useState(false)
   const [remove, setRemove] = useState<string | null>(null), [deleteTarget, setDeleteTarget] = useState<Item | null>(null)
   const [rotationKeys, setRotationKeys] = useState<Array<{ person: string; publicKey: string; fingerprint: string }> | null>(null)
@@ -611,7 +618,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         <Button variant="danger" size="sm" disabled={busy || v.rotationRequired} onPress={() => setRemove(person)}>{t('remove')}</Button>
       </Stack>} />)}</List>}
       <Section title={t('addSomeone')}><Stack>
-        <PersonSelect app={app} label={t('person')} value={recipient} onChange={(person) => { touch(); recipientRequest.current++; setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} /><Select label={t('access')} value={role} onChange={setRole} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
+        {shareOpened && <PersonSelect app={app} label={t('person')} value={recipient} onChange={(person) => { touch(); recipientRequest.current++; setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} />}<Select label={t('access')} value={role} onChange={setRole} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
         {!recipientKey && <Button disabled={!recipient || busy || v?.rotationRequired} onPress={() => void run(lookupRecipient)}>{t('continue')}</Button>}
         {recipientKey && <><FingerprintCheck who={directory.name(recipient)} fingerprint={recipientFingerprint} checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite)}>{t('grantAccess')}</Button></>}
       </Stack></Section>
