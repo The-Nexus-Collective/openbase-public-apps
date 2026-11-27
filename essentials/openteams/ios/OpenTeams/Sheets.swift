@@ -340,7 +340,7 @@ struct BrowseSheet: View {
                             model.engine.open(channel: row.id)
                             dismiss()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .primaryButton()
                     }
                 }
             }

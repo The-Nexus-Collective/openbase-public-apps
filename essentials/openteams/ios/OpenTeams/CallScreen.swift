@@ -97,7 +97,7 @@ private struct PrejoinPane: View {
             Button { call.join() } label: {
                 Text(L("Join now")).font(.headline).frame(maxWidth: .infinity).frame(height: 50)
             }
-            .buttonStyle(.borderedProminent)
+            .primaryButton()
             .buttonBorderShape(.roundedRectangle(radius: 14))
             .frame(maxWidth: 420)
         }
@@ -134,7 +134,7 @@ private struct DeclinedPane: View {
             Text(L("You were not let in")).font(.title3.weight(.semibold))
             Text(L("Ask again, or contact someone in the meeting.")).foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack {
-                Button(L("Ask again")) { call.engine.askMeetingAgain() }.buttonStyle(.borderedProminent)
+                Button(L("Ask again")) { call.engine.askMeetingAgain() }.primaryButton()
                 Button(L("Close")) { call.leave() }.buttonStyle(.bordered)
             }
             .controlSize(.large)
@@ -154,7 +154,7 @@ private struct EndedPane: View {
             Image(systemName: "phone.down.circle").font(.system(size: 40, weight: .light))
             Text(CallModel.state(of: view)).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Button(L("Close")) { call.leave() }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .controlSize(.large)
         }
         .padding(32)
@@ -249,12 +249,12 @@ private struct CallBanners: View {
                         .font(.callout)
                     Spacer()
                     if view.lobby.count == 1 {
-                        Button(L("Let in")) { call.engine.meetingAdmit(guest: first.id, admit: true) }.buttonStyle(.borderedProminent)
+                        Button(L("Let in")) { call.engine.meetingAdmit(guest: first.id, admit: true) }.primaryButton()
                         Button { call.engine.meetingAdmit(guest: first.id, admit: false) } label: { Image(systemName: "xmark") }
                             .buttonStyle(.bordered)
                             .accessibilityLabel(L("Decline"))
                     } else {
-                        Button(L("Show")) { call.panel = .people }.buttonStyle(.borderedProminent)
+                        Button(L("Show")) { call.panel = .people }.primaryButton()
                     }
                 }
                 .controlSize(.small)
@@ -586,7 +586,7 @@ private struct RoundIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(on ? Color.white : Color.red)
+            .foregroundStyle(accent ? Color.black : on ? Color.white : Color.red)
             .frame(width: 50, height: 50)
             .background(fill ?? (accent ? Color.accentColor.opacity(0.85) : (on ? Color.white.opacity(0.12) : Color.white.opacity(0.92))), in: Circle())
             .contentShape(Circle())
@@ -667,7 +667,7 @@ private struct CallChat: View {
                                     .textSelection(.enabled)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
-                                    .background(line.own ? Color.accentColor.opacity(0.55) : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .background(line.own ? Color.accentColor.opacity(0.22) : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .frame(maxWidth: .infinity, alignment: line.own ? .trailing : .leading)
                             .id(line.id)
@@ -728,7 +728,7 @@ private struct CallPeople: View {
                             HStack {
                                 Text(guest.name)
                                 Spacer()
-                                Button(L("Let in")) { call.engine.meetingAdmit(guest: guest.id, admit: true) }.buttonStyle(.borderedProminent)
+                                Button(L("Let in")) { call.engine.meetingAdmit(guest: guest.id, admit: true) }.primaryButton()
                                 Button { call.engine.meetingAdmit(guest: guest.id, admit: false) } label: { Image(systemName: "xmark") }
                                     .buttonStyle(.bordered)
                                     .accessibilityLabel(L("Decline"))

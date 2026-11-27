@@ -394,7 +394,7 @@ private struct AddRow: View {
             Spacer()
         }
         // Set here, not inherited: as a menu's label the row would otherwise be drawn paler.
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(Color.secondary)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
     }
@@ -412,14 +412,14 @@ private struct QuickTiles: View {
         let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                Tile(icon: "tray.full.fill", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
+                Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
                     if let first = unread.first { open(first.id) }
                 }
                 Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
                     if let first = mentioned.first { open(first.id) }
                 }
                 Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
-                Tile(icon: "person.2.fill", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
+                Tile(icon: "person.2", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -444,7 +444,7 @@ private struct Tile: View {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(lit ? Color.accentColor : Color.primary)
+                    .foregroundStyle(Color.primary)
                     .overlay(alignment: .topTrailing) {
                         if lit { Circle().fill(Color.accentColor).frame(width: 7, height: 7).offset(x: 5, y: -3) }
                     }
@@ -456,8 +456,8 @@ private struct Tile: View {
             .lineLimit(1)
             .frame(width: width, alignment: .leading)
             .padding(12)
-            .background(shape.fill(lit ? Color.accentColor.opacity(0.12) : Color(uiColor: .secondarySystemBackground)))
-            .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0.16 : 0.07)))
+            .background(shape.fill(Color(uiColor: .secondarySystemBackground)))
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.12)))
         }
         .buttonStyle(Pressable())
     }
@@ -490,12 +490,11 @@ private struct ComposeButton: View {
             Button { sheet = .newChannel } label: { Label(L("New channel"), systemImage: "number") }
             Button { sheet = .browse } label: { Label(L("Browse channels"), systemImage: "list.bullet") }
         } label: {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(.white)
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .regular))
+                .foregroundStyle(Color.primary)
                 .frame(width: 58, height: 58)
-                .background(Color.accentColor.gradient, in: Circle())
-                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                .composeBackground()
         }
         .accessibilityLabel(L("New"))
         .padding(.trailing, 18)
@@ -668,7 +667,7 @@ struct HomeRow: View {
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
                 Label(row.muted ? L("Sound on") : L("Silent"), systemImage: row.muted ? "bell" : "bell.slash")
             }
-            .tint(.indigo)
+            .tint(.gray)
         }
         .swipeActions(edge: .leading) {
             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
@@ -751,7 +750,7 @@ struct DirectList: View {
                 } description: {
                     Text(L("Write to someone in your workspace."))
                 } actions: {
-                    Button(L("New message")) { sheet = .newDirect }.buttonStyle(.borderedProminent)
+                    Button(L("New message")) { sheet = .newDirect }.primaryButton()
                 }
             }
         }
@@ -802,7 +801,7 @@ private struct DirectRow: View {
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
                 Label(row.muted ? L("Sound on") : L("Silent"), systemImage: row.muted ? "bell" : "bell.slash")
             }
-            .tint(.indigo)
+            .tint(.gray)
         }
     }
 
@@ -1116,5 +1115,18 @@ private struct DrawerAction: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPress())
+    }
+}
+
+private extension View {
+    /// The compose button floats like the tab bar beside it: clear glass where the system has it.
+    @ViewBuilder func composeBackground() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            background(.regularMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12)))
+                .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+        }
     }
 }

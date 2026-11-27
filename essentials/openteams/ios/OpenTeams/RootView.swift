@@ -97,7 +97,7 @@ struct ProfileSheet: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .primaryButton()
                     Button {
                         model.profile = nil
                         model.engine.huddleWith(person: profile.person.id, microphoneDevice: nil, speakerDevice: nil)
@@ -201,7 +201,7 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .buttonBorderShape(.roundedRectangle(radius: 14))
             }
         }

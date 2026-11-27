@@ -48,3 +48,11 @@ struct AppearancePicker: View {
         .pickerStyle(.menu)
     }
 }
+
+extension View {
+    /// The main action of a place, filled in the accent. The accent is near-black in light and
+    /// near-white in dark, so the label takes the page's own colour to stay readable in both.
+    func primaryButton() -> some View {
+        buttonStyle(.borderedProminent).foregroundStyle(Color(uiColor: .systemBackground))
+    }
+}

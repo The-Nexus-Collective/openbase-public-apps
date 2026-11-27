@@ -93,11 +93,11 @@ struct MessageRow: View {
             Button {
                 model.engine.openMeeting(workspace: nil, meeting: reference, link: message.meetingUrl, title: model.conversation?.title ?? L("Meeting"))
             } label: { Label(L("Join"), systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .controlSize(.small)
         } else if let url = message.meetingUrl, let link = URL(string: url) {
             Link(destination: link) { Label(L("Join"), systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .controlSize(.small)
         }
         ForEach(message.files, id: \.id) { file in
@@ -387,7 +387,9 @@ enum RichText {
                 part.font = .body.weight(.semibold)
             case .link:
                 if let url = URL(string: span.target) { part.link = url }
+                // The accent is neutral, so a link is told from text by its line, as on the web.
                 part.foregroundColor = Color.accentColor
+                part.underlineStyle = .single
             case .match:
                 part.font = .body.weight(.semibold)
                 part.backgroundColor = Color.yellow.opacity(0.35)

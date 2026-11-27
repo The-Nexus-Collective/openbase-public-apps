@@ -309,7 +309,7 @@ struct PendingCard: View {
                 Button(L("Decline")) { model.engine.decideAssistant(action: pending.id, approve: false) }
                     .buttonStyle(.bordered)
                 Button(L("Allow")) { model.engine.decideAssistant(action: pending.id, approve: true) }
-                    .buttonStyle(.borderedProminent)
+                    .primaryButton()
             }
             .disabled(pending.deciding)
         }
