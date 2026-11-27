@@ -42,7 +42,7 @@ struct SshPeer: Sendable {
         var current = pid
         for _ in 0..<32 {
             guard let path = executable(current) else { break }
-            if let bundle = bundle(of: path) {
+            if let bundle = bundle(of: path), bundle != Bundle.main.bundlePath || current == getpid() {
                 let attributes = current == pid ? audit : [kSecGuestAttributePid: NSNumber(value: current)]
                 return SshPeer(app: name(of: bundle), id: identity(attributes, path: bundle), session: session)
             }

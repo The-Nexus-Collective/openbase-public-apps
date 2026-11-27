@@ -42,6 +42,7 @@ final class AppModel {
     var unsyncedShown = false
     var shortcutsShown = false
     var deletingItem = false
+    var commitSigningShown = false
     var notice: String?
     var hotKeys: [HotKey: Shortcut]
     var hotKeyProblems: [HotKey: String] = [:]

@@ -616,6 +616,62 @@ enum Walkthrough {
             model.engine.importFile(bytes: Data("Name,Colour\nA,blue\n".utf8), includeArchived: false)
         }
         await step(model, "close the failed import", until: { model.importing == nil }) { model.engine.closeImport() }
+        await sshKeys(model)
+    }
+
+    private static var generatedKey: Result<SshKeyView, SshKeyError>?
+    private static var exportedKey: String?
+
+    private static func sshKeys(_ model: AppModel) async {
+        guard let work = model.screen.vaults.first(where: { $0.name == "Work" }) else { fail(model, "no Work vault for the SSH key") }
+        await step(model, "vault Work for an SSH key", until: { model.screen.selected == work.id && model.screen.addsTo == work.id }) { model.selectSidebar(work.id) }
+        let ids = { Set(model.screen.editor?.draft.sections.flatMap { $0.fields.map(\.id) } ?? []) }
+        await step(model, "new SSH Key", until: {
+            model.screen.editor?.draft.itemType == SshKeys.itemType && model.screen.editor?.item == nil && ids().isSuperset(of: SshKeys.derived.union([SshKeys.privateKey]))
+        }) {
+            model.engine.newItemOf(itemType: SshKeys.itemType)
+        }
+        generatedKey = nil
+        await step(model, "Generate New Key makes an Ed25519 key", until: { if case .success(let key)? = generatedKey { return key.keyType == "ed25519" } else { return false } }) {
+            Task { @MainActor in generatedKey = await SshKeys.generate(.ed25519) }
+        }
+        guard case .success(let generated)? = generatedKey else { fail(model, "no generated SSH key") }
+        let title = "Walkthrough SSH Key"
+        let field = { (id: String) in model.screen.item?.sections.flatMap(\.fields).first { $0.id == id } }
+        await step(model, "save the generated key with its public key, fingerprint and type", until: {
+            model.screen.editor == nil && model.screen.item?.title == title && field(SshKeys.publicKey)?.value == generated.publicKey
+                && field("fingerprint")?.value == generated.fingerprint && field("key_type")?.value == "ed25519"
+        }) {
+            guard let draft = model.screen.editor?.draft else { return }
+            var item = SshKeys.filled(draft, with: generated)
+            item.title = title
+            model.engine.saveItem(draft: item)
+        }
+        guard let section = model.screen.item?.sections.first(where: { $0.fields.contains { $0.id == SshKeys.privateKey } }),
+              let index = section.fields.first(where: { $0.id == SshKeys.privateKey })?.index
+        else { fail(model, "the SSH Key has no private key field") }
+        let secret = Field.concealed(section: section.index, field: index)
+        let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        await step(model, "the stored private key derives the same public key and fingerprint", until: {
+            guard let stored = model.screen.item?.value(of: secret), case .success(let view) = SshKeys.inspect(stored) else { return false }
+            return trimmed(stored) == trimmed(generated.privateKey) && view.publicKey == field(SshKeys.publicKey)?.value && view.fingerprint == field("fingerprint")?.value
+        }) {
+            model.engine.reveal(field: secret, shown: true)
+        }
+        guard let stored = model.screen.item?.value(of: secret) else { fail(model, "the private key is not shown") }
+        exportedKey = nil
+        await step(model, "export as PKCS#8 reads back to the same fingerprint", until: {
+            guard let exportedKey, trimmed(exportedKey) != trimmed(stored), case .success(let view) = SshKeys.inspect(exportedKey) else { return false }
+            return view.fingerprint == generated.fingerprint && trimmed(view.privateKey) == trimmed(stored)
+        }) {
+            Task { @MainActor in exportedKey = await SshKeys.export(stored, .pkcs8, passphrase: nil) }
+        }
+        await step(model, "commit signing points Git at the bundled helper, the private key concealed again", until: {
+            model.screen.item?.value(of: secret) == nil && CommitSigning.snippet(publicKey: generated.publicKey).contains("signingkey = \(generated.publicKey)\n")
+                && FileManager.default.isExecutableFile(atPath: CommitSigning.program)
+        }) {
+            model.engine.reveal(field: secret, shown: false)
+        }
     }
 
     private static func menuItems(_ menu: NSMenu?) -> [NSMenuItem] {

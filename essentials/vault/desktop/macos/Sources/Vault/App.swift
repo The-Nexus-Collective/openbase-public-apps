@@ -62,6 +62,10 @@ struct VaultApp: App {
                     if let item { model.copyLink(vault: item.vault, item: item.id) }
                 }
                 .disabled(item == nil)
+                if item?.itemType == SshKeys.itemType {
+                    Button(tr("signing.configure")) { model.commitSigningShown = true }
+                        .disabled(item.flatMap(SshKeys.publicKey(of:)) == nil)
+                }
                 Divider()
                 Button(tr("scopes.deleteEllipsis")) { model.deleteShortcut(in: NSApp.keyWindow) }
                     .keyboardShortcut(.delete, modifiers: .command)

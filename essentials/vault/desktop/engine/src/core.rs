@@ -451,6 +451,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
 fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Meta, shown: &[Field]) -> FieldView {
     FieldView {
         index: f as u32,
+        id: meta.id.clone(),
         label: item_types::template_field(item_type, &meta.id).map_or_else(|| field.label.clone(), |t| t.label.clone()),
         concealed: field.concealed,
         value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 }))

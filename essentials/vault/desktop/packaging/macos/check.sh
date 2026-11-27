@@ -49,6 +49,12 @@ archs="$(lipo -archs "$host")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the browser host is not universal ($archs)"
 signed="$(codesign -d --verbose=2 "$host" 2>&1)" || fail "the browser host is not signed"
 grep -qx 'Identifier=one.openbase.vault.browser-host' <<<"$signed" || fail "the browser host is not signed as one.openbase.vault.browser-host"
+signer="$app/Contents/MacOS/vault-ssh-sign"
+test -x "$signer" || fail "the app has no SSH signing helper"
+archs="$(lipo -archs "$signer")"
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the SSH signing helper is not universal ($archs)"
+signed="$(codesign -d --verbose=2 "$signer" 2>&1)" || fail "the SSH signing helper is not signed"
+grep -qx 'Identifier=one.openbase.vault.ssh-sign' <<<"$signed" || fail "the SSH signing helper is not signed as one.openbase.vault.ssh-sign"
 
 codesign --verify --strict --deep "$app" || fail "the signature does not verify"
 for b in "$appex" "$app"; do

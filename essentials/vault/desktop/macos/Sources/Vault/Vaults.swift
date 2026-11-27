@@ -398,10 +398,17 @@ struct ItemDetail: View {
                                 LabeledContent(label) { Text(tr("item.otpNotSupported")).foregroundStyle(.secondary) }
                             }
                         } else if field.concealed {
-                            SecretRow(label: label, value: displayed, field: at, item: item, host: host, largeType: field.kind == "password", multiline: field.kind == "multiline", history: field.kind == "password")
+                            SecretRow(
+                                label: label, value: displayed, field: at, item: item, host: host, largeType: field.kind == "password", multiline: field.kind == "multiline",
+                                history: field.kind == "password", sshKey: item.itemType == SshKeys.itemType && field.id == SshKeys.privateKey
+                            )
                         } else if field.kind == "multiline" {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
                                 Text(displayed ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            } actions: {
+                                if item.itemType == SshKeys.itemType, field.id == SshKeys.publicKey, let key = field.value, !key.isEmpty {
+                                    SshPublicKeySave(title: shown(item.title), publicKey: key)
+                                }
                             }
                         } else {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }, largeType: large(text: displayed ?? "", label)) {
@@ -421,6 +428,11 @@ struct ItemDetail: View {
             if let wifi = item.wifi {
                 Section {
                     Button { showWifiCode(wifi) } label: { Label(tr("wifi.showCode"), systemImage: "qrcode") }
+                }
+            }
+            if host.isMain, SshKeys.publicKey(of: item) != nil {
+                Section {
+                    Button { model.commitSigningShown = true } label: { Label(tr("signing.configure"), systemImage: "signature") }
                 }
             }
             if !item.notes.isEmpty {
@@ -498,6 +510,9 @@ struct MainDetailChrome: ViewModifier {
                 }
                 .deleteConfirmation(isPresented: Bindable(model).deletingItem) { model.engine.deleteItem(vault: item.vault, item: item.id) }
                 .passkeyDeleteConfirmation(model)
+                .sheet(isPresented: Bindable(model).commitSigningShown) {
+                    if let key = SshKeys.publicKey(of: item) { CommitSigningSheet(publicKey: key) }
+                }
         } else {
             content
         }
@@ -559,6 +574,7 @@ struct SecretRow: View {
     var largeType = false
     var multiline = false
     var history = false
+    var sshKey = false
 
     var body: some View {
         DetailRow(
@@ -584,6 +600,9 @@ struct SecretRow: View {
                 IconButton(symbol: "clock.arrow.circlepath", label: tr("item.passwordHistory")) {
                     model.engine.openPasswordHistory(vault: item.vault, item: item.id, field: field)
                 }
+            }
+            if sshKey {
+                SshKeyExportMenu(field: field, item: item, host: host)
             }
         }
     }

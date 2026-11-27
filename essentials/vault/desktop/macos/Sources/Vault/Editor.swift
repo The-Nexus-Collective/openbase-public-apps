@@ -150,7 +150,11 @@ struct ItemEditor: View {
                                 move: { moveField(s, f, by: $0) },
                                 remove: { removeField(s, f) }
                             )
-                            .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveField(token: $0, to: s, f) } }
+                            .disabled(SshKeys.derived.contains(sshField(s, f) ?? ""))
+                            .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveField(token: $0, to: s, f) } || dropKey(tokens, s, f) }
+                            if sshField(s, f) == SshKeys.privateKey {
+                                SshKeyControls(draft: $draft)
+                            }
                         }
                         addFieldMenu { draft.sections[s].fields.append($0) }
                             .dropDestination(for: String.self) { tokens, _ in
@@ -244,6 +248,16 @@ struct ItemEditor: View {
 
     private func hasField(_ s: Int, _ f: Int) -> Bool {
         draft.sections.indices.contains(s) && draft.sections[s].fields.indices.contains(f)
+    }
+
+    private func sshField(_ s: Int, _ f: Int) -> String? {
+        draft.itemType == SshKeys.itemType && hasField(s, f) ? draft.sections[s].fields[f].id : nil
+    }
+
+    private func dropKey(_ tokens: [String], _ s: Int, _ f: Int) -> Bool {
+        guard sshField(s, f) == SshKeys.privateKey, let text = tokens.first, DragToken(text) == nil else { return false }
+        draft.sections[s].fields[f].value = text
+        return true
     }
 
     private func sectionTitle(_ s: Int) -> Binding<String> {

@@ -209,6 +209,7 @@ pub struct LinkView {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FieldView {
     pub index: u32,
+    pub id: String,
     pub label: String,
     pub concealed: bool,
     pub value: Option<String>,

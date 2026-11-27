@@ -1,0 +1,36 @@
+[package]
+name = "vault-ssh-sign"
+description = "Signs Git commits with SSH keys through Vault for Mac's SSH agent, speaking the ssh-keygen -Y sign arguments Git uses; holds no keys"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+base64 = "0.22"
+sha2 = "0.10"
+
+[dev-dependencies]
+ssh-key = { version = "0.6", default-features = false, features = ["std", "ed25519", "rsa"] }
+rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
+signature = "2"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
