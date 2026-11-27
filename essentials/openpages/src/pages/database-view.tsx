@@ -883,7 +883,9 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [posts, setPosts] = useState(30)
   const [shownRows, setShownRows] = useState<{ view: string | null; n: number }>({ view: null, n: 0 })
   const loaded = shownRows.view === viewId ? shownRows.n : 0
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(holder ? { holder } : {}), ...(loaded ? { shown: loaded } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const [rowWindow, setRowWindow] = useState<{ view: string | null; from: number }>({ view: null, from: 0 })
+  const from = rowWindow.view === viewId ? rowWindow.from : 0
+  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(holder ? { holder } : {}), ...(loaded ? { shown: loaded } : {}), ...(from ? { from } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const relationProps = (query.data?.properties ?? []).filter((p) => p.type === 'relation' && p.relation)
   const relationReads = RELATION_SLOTS.map((i) => relationProps[i]).map((p) => ({ p, read: useReadAction<Choices>(app, 'relationChoices', p && query.data?.database.writable ? { database: p.relation!, browse: true } : null, { collections: WATCHED }) }))
   const duplicateView = useAction<{ id: string }>(app, 'duplicateView')
@@ -1238,6 +1240,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const editCell = ({ rowId, key, value }: { rowId: string; key: string; value: string | number | boolean | string[] | null }) => {
     const p = properties.find((x) => x.id === key)
     if (!p) return
+    if (rows.find((r) => r.id === rowId)?.source) return void notify(t.mixedReadOnly)
     const before = (rows.find((r) => r.id === rowId)?.values as Values | undefined)?.[key] as DateValue | null | undefined
     if (p.type === 'status' && p.settings?.checkbox) return void act(() => setCell.run({ row: rowId, property: key, value: statusFromCheck(p, value === true) }))
     if (p.type === 'relation') return void act(() => setCell.run({ row: rowId, property: key, value: Array.isArray(value) ? value : value ? [value] : [] }))
@@ -1353,7 +1356,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const boardCalc = Object.keys(display.calculations ?? {})[0]
   const preview = display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
   const size = display.cardSize ?? 'medium'
-  const viewOptions = displayMenu(view.type, properties, view, tableColumns.filter((c) => !c.hidden), t)
+  const viewOptions = displayMenu(view.type, properties, view, tableColumns.filter((c) => !c.hidden), t, data.mixable)
   const onViewOptions = (id: string) => {
     const patch = displayChoice(id, view)
     if (patch) changeView(patch)
@@ -1701,6 +1704,23 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         <Button variant="ghost" icon="chevron-down" onPress={() => setShownRows({ view: viewId, n: rows.length + (view.limit ?? 25) })}>
           {fill(t.loadMore, { n: data.total - rows.length })}
         </Button>
+      ) : null}
+      {data.from > 0 || data.more ? (
+        <Stack direction="horizontal" gap="sm" align="center" wrap>
+          <Text tone="muted" size="sm">
+            {fill(t.rowsWindow, { from: (data.from + 1).toLocaleString(locale), to: (data.from + data.total).toLocaleString(locale), total: data.matching.toLocaleString(locale) })}
+          </Text>
+          {data.from > 0 ? (
+            <Button variant="ghost" icon="chevron-up" onPress={() => setRowWindow({ view: viewId, from: Math.max(0, data.from - data.total) })}>
+              {t.rowsPrevious}
+            </Button>
+          ) : null}
+          {data.more ? (
+            <Button variant="ghost" icon="chevron-down" onPress={() => setRowWindow({ view: viewId, from: data.from + data.total })}>
+              {fill(t.rowsNext, { n: Math.min(data.total, data.matching - data.from - data.total).toLocaleString(locale) })}
+            </Button>
+          ) : null}
+        </Stack>
       ) : null}
 
       {view.type === 'chart' ? (

@@ -18,6 +18,7 @@ export function useSuggesting(page: SuggestingPage | null, access: { write: bool
   const pending = useReadAction<{ suggestions: PendingSuggestion[] }>(app, 'pendingSuggestions', id ? { page: id } : null, { collections: ['suggestions'] })
   const send = useAction<{ kept: string[]; stale: string[] }>(app, 'suggestEdits')
   const settle = useAction<{ settled: number }>(app, 'settleSuggestions')
+  const sendChange = useAction<{ id: string }>(app, 'suggestBlockChange')
   const [state, setState] = useState<{ page: string; on: boolean; at: number }>({ page: id, on: false, at: 0 })
   useEffect(() => setState({ page: id, on: false, at: 0 }), [id])
   const on = state.page === id && state.on
@@ -28,7 +29,7 @@ export function useSuggesting(page: SuggestingPage | null, access: { write: bool
       ...(me ? { me } : {}),
       mayComment: access?.comment === true,
       suggest: state.at ? { on: state.on, at: state.at } : null,
-      pending: (list ?? []).map((p) => ({ id: p.id, block: p.block, by: p.by, base: p.base, content: p.content, mine: p.mine, ...(p.after ? { after: p.after } : {}) })),
+      pending: (list ?? []).map((p) => ({ id: p.id, block: p.block, by: p.by, base: p.base, content: p.content, mine: p.mine, ...(p.after ? { after: p.after } : {}), ...(p.change ? { change: p.change } : {}) })),
     }),
     [me, access?.comment, state.on, state.at, list],
   )
@@ -49,6 +50,17 @@ export function useSuggesting(page: SuggestingPage | null, access: { write: bool
       void send.run({ page: id, blocks: said.blocks satisfies { id: string; content: Inline[]; after?: string }[] }).then(
         (res) => {
           if (res.stale.length) void notify(words.notKept)
+          void pending.refresh()
+        },
+        () => void notify(words.notSent),
+      )
+      return true
+    }
+    if (said.type === 'blockSuggested') {
+      if (!id) return true
+      void sendChange.run({ page: id, block: said.block, change: said.change }).then(
+        () => {
+          void notify(words.blockSuggested)
           void pending.refresh()
         },
         () => void notify(words.notSent),

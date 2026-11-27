@@ -1,10 +1,12 @@
 import { useShellContext } from '@openbase/app-sdk/ui'
 import { databaseWords } from './i18n-databases'
 import { sharingWords } from './i18n-sharing'
+import { moreWords } from './i18n-more'
 
 const en = {
   ...databaseWords.en,
   ...sharingWords.en,
+  ...moreWords.en,
   home: 'Pages',
   homeSubtitle: 'The spaces and pages of your workspace',
   searchPages: 'Search pages',
@@ -448,7 +450,7 @@ const en = {
   properties: 'Properties',
   newRow: 'New row',
   searchRows: 'Search rows',
-  rowsTruncated: 'Only the first 2,000 rows are shown.',
+  rowsTruncated: 'Filters and sorts went through the first 20,000 rows only.',
   boardNeedsGroup: 'Nothing to group by',
   boardNeedsGroupHint: 'Add a select, status, checkbox or people property; the board groups its cards by it.',
   noRows: 'No rows yet',
@@ -1242,6 +1244,7 @@ export type Strings = typeof en
 const de: Strings = {
   ...databaseWords.de,
   ...sharingWords.de,
+  ...moreWords.de,
   home: 'Seiten',
   homeSubtitle: 'Die Bereiche und Seiten deines Workspace',
   searchPages: 'Seiten durchsuchen',
@@ -1685,7 +1688,7 @@ const de: Strings = {
   properties: 'Eigenschaften',
   newRow: 'Neue Zeile',
   searchRows: 'Zeilen suchen',
-  rowsTruncated: 'Nur die ersten 2.000 Zeilen werden gezeigt.',
+  rowsTruncated: 'Filter und Sortierungen haben nur die ersten 20.000 Zeilen durchsucht.',
   boardNeedsGroup: 'Nichts zum Gruppieren',
   boardNeedsGroupHint: 'Füge eine Auswahl-, Status-, Kontrollkästchen- oder Personen-Eigenschaft hinzu; danach gruppiert das Board seine Karten.',
   noRows: 'Noch keine Zeilen',
@@ -2477,6 +2480,7 @@ const de: Strings = {
 const nb: Strings = {
   ...databaseWords.nb,
   ...sharingWords.nb,
+  ...moreWords.nb,
   home: 'Sider',
   homeSubtitle: 'Områdene og sidene i arbeidsområdet ditt',
   searchPages: 'Søk i sider',
@@ -2920,7 +2924,7 @@ const nb: Strings = {
   properties: 'Egenskaper',
   newRow: 'Ny rad',
   searchRows: 'Søk i rader',
-  rowsTruncated: 'Bare de første 2 000 radene vises.',
+  rowsTruncated: 'Filtre og sorteringer gikk bare gjennom de første 20 000 radene.',
   boardNeedsGroup: 'Ingenting å gruppere etter',
   boardNeedsGroupHint: 'Legg til en valg-, status-, avkrysnings- eller personegenskap; tavlen grupperer kortene etter den.',
   noRows: 'Ingen rader ennå',
@@ -3712,6 +3716,7 @@ const nb: Strings = {
 const pl: Strings = {
   ...databaseWords.pl,
   ...sharingWords.pl,
+  ...moreWords.pl,
   home: 'Strony',
   homeSubtitle: 'Przestrzenie i strony twojego obszaru roboczego',
   searchPages: 'Szukaj stron',
@@ -4155,7 +4160,7 @@ const pl: Strings = {
   properties: 'Właściwości',
   newRow: 'Nowy wiersz',
   searchRows: 'Szukaj wierszy',
-  rowsTruncated: 'Pokazano tylko pierwsze 2000 wierszy.',
+  rowsTruncated: 'Filtry i sortowania objęły tylko pierwsze 20 000 wierszy.',
   boardNeedsGroup: 'Brak pola do grupowania',
   boardNeedsGroupHint: 'Dodaj właściwość wyboru, statusu, pola wyboru lub osób; tablica grupuje według niej karty.',
   noRows: 'Brak wierszy',

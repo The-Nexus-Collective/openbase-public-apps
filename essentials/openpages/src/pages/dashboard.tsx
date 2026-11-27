@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { useAction, usePeople } from '@openbase/app-sdk/react'
+import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Canvas, Checkbox, Dialog, EmptyState, List, ListItem, notify, Select, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CHART_KINDS, CHART_MEASURES, CHART_PALETTES, CHART_STEPS, type ChartSpec, type DashboardTile } from '../../openbase.app'
 import type { QueryViewResult } from '../../server/index'
+import type { DataSourcesResult } from '../../server/data-sources'
 import type { DashboardCanvasProps, DashboardMessage, DashboardTileProps } from '../canvas/dashboard'
 import type { Strings } from '../i18n'
 import { errorText } from '../shared'
 import { CHART_DATED, chartPeople, chartView, useSaveChart } from './chart-props'
 
 type Data = QueryViewResult
-type Draft = { id: string | null; view: string; name: string; chart: Partial<ChartSpec>; width: number; height: number }
+type Draft = { id: string | null; view: string; database: string | null; name: string; chart: Partial<ChartSpec>; width: number; height: number }
+type Fields = { properties: { id: string; name: string; type: string }[] }
 
 const SOURCES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'feed']
 const GROUPABLE = ['select', 'status', 'multi', 'person', 'createdBy', 'editedBy', 'date', 'created', 'edited', 'checkbox', 'text', 'email', 'phone', 'place', 'url']
@@ -17,7 +19,8 @@ const MEASURABLE = ['number', 'formula', 'rollup']
 const SIZES = [1, 2, 3, 4]
 const MAX_TILES = 12
 
-const stored = (tiles: DashboardTile[]) => tiles.map((x) => ({ id: x.id, view: x.view, ...(x.name ? { name: x.name } : {}), chart: x.chart, width: x.width, height: x.height }))
+const stored = (tiles: DashboardTile[]) => tiles.map((x) => ({ id: x.id, view: x.view, ...(x.database ? { database: x.database } : {}), ...(x.name ? { name: x.name } : {}), chart: x.chart, width: x.width, height: x.height }))
+const sourceKey = (database: string | null, view: string) => `${database ?? ''}|${view}`
 
 export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { data: Data; t: Strings; hex: Record<string, string>; writable: boolean; act: (call: () => Promise<unknown>, done?: string) => Promise<unknown>; onOpenRow: (id: string) => void }) {
   const { locale } = useShellContext()
@@ -29,8 +32,11 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
   const tiles = data.tiles ?? []
   const saved = data.view.tiles ?? []
   const sources = data.views.filter((v) => SOURCES.includes(v.type))
+  const others = useReadAction<DataSourcesResult>(app, 'dataSources', writable ? { database: data.database.id } : null, { collections: ['pages', 'views'] })
+  const choices = [...sources.map((v) => ({ value: sourceKey(null, v.id), label: v.name })), ...(others.data?.sources ?? []).flatMap((d) => d.views.filter((v) => SOURCES.includes(v.type)).map((v) => ({ value: sourceKey(d.id, v.id), label: `${d.title || t.untitled} · ${v.name}` })))]
+  const fields = useReadAction<Fields>(app, 'databaseProperties', draft?.database ? { database: draft.database } : null, { collections: ['pages'] })
   const people = usePeople(app, { ids: [...new Set(tiles.flatMap((x) => chartPeople(x.data)))] })
-  const views = tiles.map((x) => ({ tile: x, ...chartView(x.data, x.chart, data.properties, hex, { t, locale, personName: people.name }) }))
+  const views = tiles.map((x) => ({ tile: x, ...chartView(x.data, x.chart, x.properties ?? data.properties, hex, { t, locale, personName: people.name }) }))
   const nameOf = (v: (typeof views)[number]) => v.tile.name || v.tile.viewName || v.measure
   const save = (next: ReturnType<typeof stored>, done?: string) => act(() => setDashboard.run({ view: data.view.id, tiles: next }), done)
 
@@ -48,7 +54,7 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
     else if (m.open) setOpened(m.open)
     else if (m.edit) {
       const tile = saved.find((x) => x.id === m.edit)
-      if (tile) setDraft({ id: tile.id, view: tile.view, name: tile.name ?? '', chart: tile.chart, width: tile.width, height: tile.height })
+      if (tile) setDraft({ id: tile.id, view: tile.view, database: tile.database ?? null, name: tile.name ?? '', chart: tile.chart, width: tile.width, height: tile.height })
     } else if (m.resize) {
       const r = m.resize
       void save(stored(saved.map((x) => (x.id === r.tile ? { ...x, width: r.width, height: r.height } : x))))
@@ -67,11 +73,11 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
 
   const add = () => {
     const first = sources[0]
-    if (first) setDraft({ id: null, view: first.id, name: '', chart: { kind: 'column', measure: 'count' }, width: 2, height: 2 })
+    if (first) setDraft({ id: null, view: first.id, database: null, name: '', chart: { kind: 'column', measure: 'count' }, width: 2, height: 2 })
   }
   const commit = () => {
     if (!draft) return
-    const tile = { ...(draft.id ? { id: draft.id } : {}), view: draft.view, name: draft.name.trim(), chart: draft.chart, width: draft.width, height: draft.height }
+    const tile = { ...(draft.id ? { id: draft.id } : {}), view: draft.view, ...(draft.database ? { database: draft.database } : {}), name: draft.name.trim(), chart: draft.chart, width: draft.width, height: draft.height }
     const next = draft.id ? stored(saved).map((x) => (x.id === draft.id ? tile : x)) : [...stored(saved), tile]
     setDraft(null)
     void save(next as ReturnType<typeof stored>, t.dashboardSaved)
@@ -86,11 +92,12 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
   const open = opened ? views.find((v) => v.tile.id === opened.tile) : undefined
   const group = open?.tile.data?.groups[opened?.group ?? -1]
   const set = (patch: Partial<ChartSpec>) => draft && setDraft({ ...draft, chart: { ...draft.chart, ...patch } })
-  const groupable = data.properties.filter((p) => GROUPABLE.includes(p.type))
-  const measurable = data.properties.filter((p) => MEASURABLE.includes(p.type))
+  const fieldsOfDraft = draft?.database ? (fields.data?.properties ?? []) : data.properties
+  const groupable = fieldsOfDraft.filter((p) => GROUPABLE.includes(p.type))
+  const measurable = fieldsOfDraft.filter((p) => MEASURABLE.includes(p.type))
   const spec = draft?.chart
   const number = spec?.kind === 'number'
-  const by = spec?.groupBy ? data.properties.find((p) => p.id === spec.groupBy) : undefined
+  const by = spec?.groupBy ? fieldsOfDraft.find((p) => p.id === spec.groupBy) : undefined
   return (
     <Stack>
       {writable ? (
@@ -149,9 +156,24 @@ export function DashboardLayout({ data, t, hex, writable, act, onOpenRow }: { da
       >
         {draft && spec ? (
           <Stack gap="sm">
-            <TextField label={t.dashboardTileName} value={draft.name} placeholder={sources.find((v) => v.id === draft.view)?.name ?? ''} onChange={(name) => setDraft({ ...draft, name })} />
-            <Select label={t.dashboardSource} value={draft.view} options={sources.map((v) => ({ value: v.id, label: v.name }))} onChange={(view) => setDraft({ ...draft, view })} />
+            <TextField label={t.dashboardTileName} value={draft.name} placeholder={choices.find((c) => c.value === sourceKey(draft.database, draft.view))?.label ?? ''} onChange={(name) => setDraft({ ...draft, name })} />
+            <Select
+              label={t.dashboardSource}
+              searchable
+              value={sourceKey(draft.database, draft.view)}
+              options={choices}
+              onChange={(key) => {
+                const [database, view] = key.split('|')
+                const moved = (database || null) !== draft.database
+                setDraft({ ...draft, view: view ?? draft.view, database: database || null, ...(moved ? { chart: { kind: draft.chart.kind ?? 'column', measure: 'count' } } : {}) })
+              }}
+            />
             <Select label={t.chartKind} value={spec.kind ?? 'column'} options={CHART_KINDS.map((k) => ({ value: k, label: t[`chartKind_${k}`] }))} onChange={(kind) => set({ kind: kind as ChartSpec['kind'] })} />
+            {others.data?.sources.length ? (
+              <Text tone="muted" size="sm">
+                {t.dashboardSourceHint}
+              </Text>
+            ) : null}
             {number ? null : <Select label={t.groupBy} value={spec.groupBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.map((p) => ({ value: p.id, label: p.name }))]} onChange={(groupBy) => set({ groupBy: groupBy || null, ...(groupBy && groupBy === spec.stackBy ? { stackBy: null } : {}) })} />}
             {by && CHART_DATED.includes(by.type) && !number ? <Select label={t.chartStep} value={spec.step ?? 'month'} options={CHART_STEPS.map((s) => ({ value: s, label: t[`chartStep_${s}`] }))} onChange={(step) => set({ step: step as ChartSpec['step'] })} /> : null}
             {!number && spec.kind !== 'donut' && spec.groupBy ? <Select label={t.chartStackBy} value={spec.stackBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.filter((p) => p.id !== spec.groupBy).map((p) => ({ value: p.id, label: p.name }))]} onChange={(stackBy) => set({ stackBy: stackBy || null })} /> : null}

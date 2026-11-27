@@ -1,3 +1,5 @@
+export { digestOf } from '../../shared/digest'
+
 export type Snapshot = { digest: string; bytes: Uint8Array }
 
 export type AutosaveOptions = {
@@ -13,19 +15,6 @@ export type AutosaveOptions = {
 }
 
 const RETRY_CAP_MS = 60_000
-
-export function digestOf(text: string): string {
-  let a = 0xdeadbeef
-  let b = 0x41c6ce57
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i)
-    a = Math.imul(a ^ c, 2654435761)
-    b = Math.imul(b ^ c, 1597334677)
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
-  return `${text.length.toString(36)}.${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`
-}
 
 export function createAutosave(options: AutosaveOptions) {
   const idleMs = options.idleMs ?? 5_000

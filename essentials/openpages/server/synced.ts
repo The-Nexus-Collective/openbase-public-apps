@@ -1,3 +1,6 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
+import { parseEnvelope } from '../shared/blocks/envelope'
+import { digestOf } from '../shared/digest'
 import type { Block, Envelope } from '../shared/blocks/types'
 import { readEnvelope } from './content'
 import { canWrite, commit, isConflict, pageById, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
@@ -119,6 +122,37 @@ export async function unsyncCopy(ctx: Ctx, host: PageState, source: string, bloc
   if (!from || !original || original.type === 'synced') throw refused('no_block', 'The block is not on this page')
   const files = await copyFiles(ctx, from.id, host.id, filesIn([original]))
   return { blocks: fresh(relinked([original], files)) }
+}
+
+function replaced(blocks: Block[], id: string, next: Block): Block[] {
+  return blocks.map((b) => (b.id === id ? next : { ...b, children: replaced(b.children, id, next) }))
+}
+
+const holdsSynced = (b: Block): boolean => b.type === 'synced' || b.children.some(holdsSynced)
+
+export async function editSynced(ctx: Ctx, host: PageState, input: { source: string; block: string; blocks: unknown; base?: string | null }): Promise<{ blocks: Block[] }> {
+  let source = input.source === host.id ? null : await pageById(ctx, input.source)
+  if (!source || source.status !== 'active') throw refused('no_block', 'The block is not on this page')
+  await requireChange(ctx, source)
+  requireUnlocked(source)
+  const read = Array.isArray(input.blocks) && input.blocks.length === 1 ? parseEnvelope(JSON.stringify({ v: 1, blocks: input.blocks, provenance: {} })) : null
+  const next = read?.blocks.length === 1 ? read.blocks[0]! : null
+  if (!next || next.id !== input.block) throw new OpenBaseError(422, 'invalid', 'Send the one block as it should read, with its id', ['blocks'])
+  if (holdsSynced(next)) throw new OpenBaseError(422, 'invalid', 'A synced block cannot hold another synced block', ['blocks'])
+  for (let attempt = 1; ; attempt++) {
+    const envelope: Envelope | null = await readEnvelope(ctx.files, source.content?.id)
+    const original = envelope ? find(envelope.blocks, input.block) : null
+    if (!envelope || !original || original.type === 'synced') throw refused('no_block', 'The block is not on this page')
+    if (input.base && digestOf(JSON.stringify(original)) !== input.base) throw refused('stale', 'The block changed since you opened it; look at it again')
+    if (JSON.stringify(original) === JSON.stringify(next)) return { blocks: [original] }
+    try {
+      await commit(ctx, source, { envelope: { ...envelope, blocks: replaced(envelope.blocks, input.block, next) } }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Edited a synced block where "${host.title}" shows it` })
+      return { blocks: [next] }
+    } catch (err) {
+      if (!isConflict(err) || attempt >= ATTEMPTS) throw err
+      source = (await pageById(ctx, source.id)) ?? source
+    }
+  }
 }
 
 export async function syncedOf(ctx: Ctx, host: PageState, extra: { page: string; block: string }[] = []): Promise<SyncedSource[]> {

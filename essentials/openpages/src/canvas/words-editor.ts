@@ -122,6 +122,7 @@ const en = {
   imageMask_circle: 'Circle',
   imageMask_rounded: 'Rounded',
   imageMask_square: 'Square',
+  syncedEdited: 'Saved to the original block',
 }
 
 export type EditorWords = typeof en
@@ -247,6 +248,7 @@ const de: EditorWords = {
   imageMask_circle: 'Kreis',
   imageMask_rounded: 'Abgerundet',
   imageMask_square: 'Quadrat',
+  syncedEdited: 'Im Originalblock gespeichert',
 }
 
 const nb: EditorWords = {
@@ -370,6 +372,7 @@ const nb: EditorWords = {
   imageMask_circle: 'Sirkel',
   imageMask_rounded: 'Avrundet',
   imageMask_square: 'Kvadrat',
+  syncedEdited: 'Lagret i originalblokken',
 }
 
 const pl: EditorWords = {
@@ -493,6 +496,7 @@ const pl: EditorWords = {
   imageMask_circle: 'Koło',
   imageMask_rounded: 'Zaokrąglony',
   imageMask_square: 'Kwadrat',
+  syncedEdited: 'Zapisano w oryginalnym bloku',
 }
 
 const TABLE: Record<string, EditorWords> = { en, de, nb, no: nb, pl }

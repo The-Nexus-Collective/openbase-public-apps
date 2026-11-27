@@ -121,10 +121,11 @@ export const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'perso
 const STEPS = [1, 5, 10, 100, 1000]
 const GROUPED = ['table', 'list', 'gallery', 'timeline']
 const ICONED = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline']
+const MIXABLE = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart']
 export const tintOf = (color: string | undefined): Tint | undefined => TINTS.find((c) => c === color)
 
 /** The view options menu: grouping, sub-grouping and empty groups, and per view type wrapping and freezing, cards or the timeline's table. */
-export function displayMenu(kind: string, properties: DatabaseProperty[], view: { groupBy: string | null; subGroupBy: string | null; display: ViewDisplay }, columns: { key: string; label: string }[], t: Strings): MenuEntry[] {
+export function displayMenu(kind: string, properties: DatabaseProperty[], view: { groupBy: string | null; subGroupBy: string | null; display: ViewDisplay }, columns: { key: string; label: string }[], t: Strings, mixable = false): MenuEntry[] {
   const groupable = properties.filter((p) => GROUPABLE.includes(p.type))
   const d = view.display
   const out: MenuEntry[] = []
@@ -143,6 +144,7 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
   }
   if (out.length) out.push({ type: 'separator' })
   out.push({ id: 'showTitle', label: t.showDataSourceTitle, checked: d.showTitle !== false })
+  if (mixable && MIXABLE.includes(kind)) out.push({ id: 'mixed', label: t.mixSources, checked: d.mixed === true })
   if (ICONED.includes(kind)) out.push({ id: 'showIcons', label: t.showPageIcon, checked: d.showIcons !== false })
   if (kind === 'table') {
     out.push({ id: 'wrap', label: t.wrapCells, checked: d.wrap === true })
@@ -173,6 +175,7 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id.startsWith('gstep:')) return { display: { groupStep: Number(id.slice(6)) } }
   if (id === 'wrap') return { display: { wrap: !d.wrap } }
   if (id === 'verticalLines') return { display: { verticalLines: !d.verticalLines } }
+  if (id === 'mixed') return { display: { mixed: !d.mixed } }
   if (id === 'showTitle') return { display: { showTitle: d.showTitle === false } }
   if (id === 'showIcons') return { display: { showIcons: d.showIcons === false } }
   if (id.startsWith('freeze:')) return { display: { frozen: Number(id.slice(7)) } }

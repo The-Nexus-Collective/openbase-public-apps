@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, Select, Stack, Switch, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CURRENCIES, DATE_FORMATS, DATE_REMINDS, NUMBER_SHOWS, OPTION_SORTS, ROW_COLORS, type DatabaseProperty, type PropertySettings } from '../../openbase.app'
-import { useStrings, type Strings } from '../i18n'
+import { fill, useStrings, type Strings } from '../i18n'
 import { currencyOf, dateText, numberText } from '../../shared/property-look'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
@@ -33,11 +33,14 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
   const { locale } = useShellContext()
   const save = useAction(app, 'setPropertySettings')
   const change = useAction(app, 'changeProperty')
+  const pair = useAction(app, 'setTwoWay')
+  const [twoWay, setTwoWay] = useState(!!p.pair)
+  const [pairName, setPairName] = useState('')
   const [draft, setDraft] = useState<PropertySettings>({ ...(p.settings ?? {}) })
   const [format, setFormat] = useState(formatOf(p))
   const [divide, setDivide] = useState(String(p.settings?.divideBy ?? ''))
   const put = (patch: PropertySettings) => setDraft((d) => ({ ...d, ...patch }))
-  const target = useReadAction<{ properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'relation' && p.relation ? { database: p.relation } : null, { collections: ['pages'] })
+  const target = useReadAction<{ title: string; properties: { id: string; name: string; type: string }[] }>(app, 'databaseProperties', p.type === 'relation' && p.relation ? { database: p.relation } : null, { collections: ['pages'] })
   const numeric = p.type === 'number' || p.type === 'formula' || p.type === 'rollup'
   const sample: DatabaseProperty = { ...p, ...(p.type === 'number' ? { format: format === 'percent' ? 'percent' : undefined } : {}), settings: { ...draft, ...(CURRENCIES.includes(format as (typeof CURRENCIES)[number]) ? { currency: format as (typeof CURRENCIES)[number] } : { currency: undefined }), commas: format === 'commas' || undefined } }
 
@@ -78,6 +81,7 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
       if (p.type === 'relation') {
         settings.limitOne = draft.limitOne ? true : null
         settings.shows = draft.shows?.length ? draft.shows.slice(0, SHOWS_MAX) : null
+        if (twoWay !== !!p.pair) await pair.run({ database, property: p.id, on: twoWay, ...(twoWay && pairName.trim() ? { name: pairName.trim() } : {}) })
       }
       if (p.type === 'url') settings.fullUrl = draft.fullUrl ? true : null
       await save.run({ database, property: p.id, settings })
@@ -96,7 +100,7 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
       actions={
         <>
           <Button onPress={onClose}>{t.cancel}</Button>
-          <Button variant="primary" loading={save.loading} onPress={submit}>
+          <Button variant="primary" loading={save.loading || pair.loading} onPress={submit}>
             {t.save}
           </Button>
         </>
@@ -147,6 +151,8 @@ function SettingsDialog({ database, p, onClose, run }: { database: string; p: Da
         {p.type === 'relation' ? (
           <>
             <Switch label={t.relationLimitOne} checked={draft.limitOne === true} onChange={(limitOne) => put({ limitOne })} />
+            <Switch label={fill(t.relationTwoWay, { database: target.data?.title ?? '' })} description={t.relationTwoWayHint} checked={twoWay} onChange={setTwoWay} />
+            {twoWay && !p.pair ? <TextField label={t.relationTwoWayName} value={pairName} onChange={setPairName} /> : null}
             <Text weight="medium" size="sm">
               {t.relationShows}
             </Text>

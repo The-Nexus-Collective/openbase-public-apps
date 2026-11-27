@@ -21,6 +21,7 @@ export function useEditorExtras(page: ExtrasPage | null) {
   const copies = useReadAction<{ copies: SyncedOriginal[] }>(app, 'syncedCopies', id ? { page: id } : null, { collections: ['pages'] })
   const unsync = useAction<{ unsynced: number; skipped: number }>(app, 'unsyncAll')
   const unsyncCopy = useAction<{ blocks: unknown[] }>(app, 'unsyncCopy')
+  const editSynced = useAction<{ blocks: unknown[] }>(app, 'editSyncedBlock')
   const [unsynced, setUnsynced] = useState<EditorProps['unsynced']>(null)
   const toDatabase = useAction<{ id: string; title: string }>(app, 'tableToDatabase')
   const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
@@ -51,6 +52,10 @@ export function useEditorExtras(page: ExtrasPage | null) {
     if (m.type === 'unsync') {
       const at = m.at
       void unsyncCopy.run({ page: id, source: m.page, block: m.block }).then((done) => setUnsynced({ at, blocks: done.blocks }), fail)
+      return true
+    }
+    if (m.type === 'editSynced') {
+      void editSynced.run({ page: id, source: m.page, block: m.block, blocks: m.blocks, base: m.base }).then(() => void notify(words.syncedEdited), fail)
       return true
     }
     if (m.type === 'syncedCopied') {

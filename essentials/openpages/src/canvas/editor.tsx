@@ -175,6 +175,7 @@ export type EditorMessage =
   | ({ type: 'setReminder' } & ReminderAsk)
   | { type: 'unsyncAll'; block: string }
   | { type: 'unsync'; at: string; page: string; block: string }
+  | { type: 'editSynced'; page: string; block: string; blocks: unknown[]; base: string }
   | { type: 'tableToDatabase'; block: string; columns: string[]; rows: string[][] }
   | { type: 'syncedCopied' }
   | { type: 'newSubpage'; block: string; title: string }
@@ -487,6 +488,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       fromTemplate: (template: string) => host.current.emit({ type: 'fromTemplate', template }),
       unsync: (ref: { at: string; page: string; block: string }) => host.current.emit({ type: 'unsync', ...ref }),
+      edit: (change: { page: string; block: string; blocks: unknown[]; base: string }) => host.current.emit({ type: 'editSynced', ...change }),
     }),
     [props?.synced, props?.templates],
   )

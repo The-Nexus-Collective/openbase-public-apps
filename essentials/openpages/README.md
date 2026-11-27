@@ -408,7 +408,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   order come from one query. Filters and sorts run as the platform's `where`
   and `orderBy`; a second filter on one property that cannot join the first
   in one condition, and sorts by select (option order) or checkbox, run in the
-  app over the rows read. A view shows up to 2,000 rows. A view whose filters
+  app over the rows read. A filter or sort the query cannot do runs over
+  every row of the database, read 500 at a time, up to 20,000 (`truncated`
+  past that, `server/row-window.ts`). A view gives 2,000 rows at a time
+  from row `from`, with `matching` the rows it keeps and `more` when rows
+  follow; the view moves to the next or previous 2,000. A view whose filters
   the platform could not read is refused when saved. Every property filters,
   with Notion's operators: the title, text, URL, email and phone by contains,
   does not contain, is, is not, starts with, ends with, empty and not empty;
@@ -666,10 +670,14 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   saves them into Drive (`saveFileDialog`).
 - A dashboard view (`dashboard`) keeps up to 12 tiles in `views.tiles`
   (`setDashboard`), each a chart or number of the rows another view of the
-  database keeps (not a form or another dashboard), with its own chart, a
+  database keeps (not a form or another dashboard), or of a view of another
+  database the person may read (`database` on the tile; the tile editor
+  offers the views of the database's data sources), with its own chart, a
   width of 1 to 4 columns and a height of 1 to 4 rows. `queryView` answers
-  each tile's groups (`tiles`); the dashboard's own filters filter every
-  tile. A new dashboard starts with a number and a chart of the first view.
+  each tile's groups (`tiles`, with `database` and `properties` for a tile
+  of another database); the dashboard's own filters filter every tile, on
+  another database through the property of the same name and type, options
+  matched by label, a filter on a property it lacks left out. A new dashboard starts with a number and a chart of the first view.
   The grid is one canvas (`src/canvas/dashboard.tsx`): a tile is resized by
   dragging its corner and moved by dragging its title onto another.
 - A feed view (`feed`) shows rows as cards one under another: who made the
@@ -773,7 +781,13 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   (`schema.sources`, up to five; `addDataSource` with an existing database the
   person may read, or a new one made beside it; `removeDataSource` leaves the
   database). The database page shows the views of its sources as tabs named
-  after them (`dataSources`), and a source's tab shows that database.
+  after them (`dataSources`), and a source's tab shows that database. A
+  view can show the rows of every source together (View options → Show rows
+  of every data source, `display.mixed`): each source's rows come with their
+  values put under this database's property of the same name and type
+  (options by label, relations only to the same database), and the view's
+  filters and sorts run over all of them. Rows of another source carry
+  `source` and are changed on their own page.
 - Page access rules (`setRowAccess`, `schema.rowAccess`, up to three): the
   people in a person or Created by property get view, comment, edit or full
   access to the row's page, written into its sharing fields, also when they
@@ -787,7 +801,16 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   in the column menu change a formula or rollup (`changeProperty`).
 - Relation settings: Limit to one page (`limitOne`) and up to five
   properties of the linked database shown with each linked page on a row's
-  page (`shows`, read through `relationChoices` with `properties`). A URL
+  page (`shows`, read through `relationChoices` with `properties`). Show on
+  (`setTwoWay`) adds a relation on the linked database that lists the rows
+  linking to each of its rows; both properties name each other (`pair`) and
+  every write from either side (`setCell`, `setCells`, `addRow` and what
+  calls them) adds or takes away the row on the other side. A write that
+  would change a linked row the person may not change (no edit access,
+  locked, the property read only for them) is refused as a whole; turning
+  it on fills in the rows linked before through `continueWork`, skipping
+  such rows. Off keeps both properties and their values. Not on sub-items
+  or dependencies, which show both ways already. A URL
   property with Show full URL (`fullUrl`) wraps in the table.
 - People and relation properties change type into text, number, date,
   select and the other plain types, from the names or titles they hold; not
@@ -990,8 +1013,12 @@ Slack notifications people set up, to origins a workspace admin allowed
   block's link; the synced block takes it, or a pasted
   `/pages/<id>#<block>`. `syncedBlocks` returns the blocks as they stand in
   their pages, re-read as the person: a source they may not read, or one that
-  is gone, is the same "missing" either way. It is read-only where it is
-  shown; "Edit at the source" opens the page. In markdown it is
+  is gone, is the same "missing" either way. Edit here opens the block in
+  an editor over the page for someone who may change the source page, and
+  saves it there (`editSyncedBlock`): one block with the same id, refused
+  while the source is locked or when the block changed since it was
+  opened (`base`, a digest of the block as shown). "Open source" opens the
+  page. In markdown it is
   `[synced](/pages/<id>#<block> "synced")`.
 - A button (`/Button`) either adds the blocks indented under it after
   itself, with new ids, or makes a page from a template inside this page.
@@ -1016,8 +1043,13 @@ Slack notifications people set up, to origins a workspace admin allowed
   (`src/canvas/suggest.ts`). While suggesting, text blocks can also be
   added (all their words added) and removed (they stay, all their words
   deleted); accepting or rejecting such a whole block takes the block away
-  once it is empty. Blocks are not moved or turned into others, and blocks
-  without text (pictures, embeds) are not added or removed.
+  once it is empty. Moving a block, turning a text block into another text
+  type, adding a block without text (a picture, an embed) and removing one
+  are kept instead as a suggestion of the whole block
+  (`suggestBlockChange`, a `suggestions` record whose `content.change` holds
+  the move, type, new block or removal, under the block id with `b-` in
+  front): the page stays as it was, the suggestions list shows the change,
+  and Accept makes it (`applyBlockChange`), Reject drops it.
   Deleting one's own suggested words takes them back. The marks live in the
   page like any style, so they survive editing together and saving; an
   older editor sees them as newer and turns read only. "N suggestions"
@@ -1360,7 +1392,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `duplicateDatabase` | write | Copies a database right after it, with or without its views, automations, rows and templates; rows in steps. |
 | `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
 | `setDependencies` | write | Turns dependencies of a database on or off, shifting or not, keeping the time between rows, avoiding weekends. |
-| `setDashboard` | write | The tiles of a dashboard view: charts and numbers of other views, with their size. |
+| `setDashboard` | write | The tiles of a dashboard view: charts and numbers of other views, of this or another database, with their size. |
+| `setTwoWay` | write | Shows a relation on the database it links to, kept in step both ways; off keeps both properties. |
+| `suggestBlockChange` | write | A suggested move, turn, new block or removal of a whole block, for an editor to accept or reject. |
+| `editSyncedBlock` | write | Edits a synced block where it is shown, saved to the page it comes from. |
 | `dataSources` | read | A database's data sources with their views, for its tabs. |
 | `addDataSource`, `removeDataSource` | write | Adds an existing or a new database as a data source, or takes one away. |
 | `setRowAccess` | write | Page access rules: the people of a person property reach their rows' pages. |

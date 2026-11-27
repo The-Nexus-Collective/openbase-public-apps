@@ -12,7 +12,7 @@ export async function databaseToTable(ctx: Ctx, input: { database: string; name:
   if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(page)
   const view = await queryView(ctx, { database: page.id })
-  if (view.truncated || view.total > ROWS_MAX) throw tooBig(`A simple table holds up to ${ROWS_MAX} rows`)
+  if (view.truncated || view.more || view.total > ROWS_MAX) throw tooBig(`A simple table holds up to ${ROWS_MAX} rows`)
   const shown = (view.view.shown.length ? view.view.shown.map((id) => view.properties.find((p) => p.id === id)).filter((p) => p !== undefined) : view.properties).filter((p) => p.type !== 'button').slice(0, COLUMNS_MAX - 1)
   const people = [...new Set(view.rows.flatMap((r) => shown.filter((p) => p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy').flatMap((p) => [r.values[p.id]].flat().filter((v): v is string => typeof v === 'string'))))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))

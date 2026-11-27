@@ -30,7 +30,7 @@ import {
   type PageState,
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
-import { pendingSuggestionsAction, settleSuggestionsAction, suggestEditsAction } from './suggestions'
+import { pendingSuggestionsAction, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
 import { sidebarViewsAction } from './sidebar'
 import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
@@ -41,7 +41,7 @@ import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
 import { autoFollow, changedBy, followNew, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
-import { syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
+import { editSynced, syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
 import { tableToDatabase } from './table'
 import { deleteSkill, saveSkill, skillsOf } from './skills'
 import { remind, remindersOf, setReminder, syncReminders } from './reminders'
@@ -77,6 +77,7 @@ import { dashboardActions } from './dashboard'
 import { dataSourceActions } from './data-sources'
 import { rowAccessActions, syncRowAccess, syncRowsAccess, type RowAccessWork } from './row-access'
 import { turnIntoWikiDatabase } from './wiki-database'
+import { continuePairing, twoWayActions, type Pairing } from './two-way'
 import { keepRulesBelow, keepSpaceRules, requireSpaceAllows, type KeepingRules } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
@@ -1240,14 +1241,14 @@ const duplicatePropertyAction = defineAction(
 const databasePropertiesAction = defineAction(
   app,
   {
-    description: 'The properties of a database the person may read, with their ids, types, options and the database a relation links to, for building a rollup over a relation to it or an automation that edits its rows.',
+    description: 'The title and properties of a database the person may read, with their ids, types, options and the database a relation links to, for building a rollup over a relation to it or an automation that edits its rows.',
     effect: 'read',
     input: { database: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
     const db = await ctx.db.collection('pages').get(input.database)
     if (!db || db.kind !== 'database') throw new OpenBaseError(404, 'not_found', 'Database not found')
-    return { properties: schemaOf(db).properties.map((p) => ({ id: p.id, name: p.name, type: p.type, options: p.options ?? [], relation: p.relation ?? null })) }
+    return { title: db.title, properties: schemaOf(db).properties.map((p) => ({ id: p.id, name: p.name, type: p.type, options: p.options ?? [], relation: p.relation ?? null })) }
   },
 )
 
@@ -1377,6 +1378,16 @@ const unsyncAllAction = defineAction(
     input: { page: f.ref('pages', { required: true }), block: f.string({ required: true, maxLength: 64 }) },
   },
   async (input, ctx) => unsyncAll(ctx, await requirePage(ctx, input.page), input.block),
+)
+
+const editSyncedBlockAction = defineAction(
+  app,
+  {
+    description: 'Edits a synced block where a page (`page`) shows it: writes the block `block` of the page it comes from (`source`) as `blocks` gives it, one block with the same id and its children, so every page that shows it reads the change. Only someone who may change the source page does, and not while it is locked; `base`, the digest of the block as the person saw it, refuses the change when someone changed the block meanwhile.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), source: f.string({ required: true, maxLength: 64 }), block: f.string({ required: true, maxLength: 64 }), blocks: f.json<unknown[]>({ required: true }), base: f.string({ maxLength: 64 }) },
+  },
+  async (input, ctx) => editSynced(ctx, await requirePage(ctx, input.page), { source: input.source, block: input.block, blocks: input.blocks, base: input.base ?? null }),
 )
 
 const unsyncCopyAction = defineAction(
@@ -1713,7 +1724,7 @@ const queryViewAction = defineAction(
   app,
   {
     description:
-      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by the title, the unique ID and the text, number and option values. Up to 2,000 rows; a table, list or gallery with a load limit gives that many, or `shown`, and says how many there are (`total`). A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`. `colors` gives the colour of each row a colour rule of the view matches, the first rule that matches. With `holder`, a linked view block (`<page>:<block>`), the views are that block\'s own, or the database\'s while it has none.',
+      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by the title, the unique ID and the text, number and option values. 2,000 rows at a time from row `from`; filters and sorts cover every row (up to 20,000 when not done in the query, else `truncated`); `matching` counts the rows kept, `more` says more follow. A load limit gives that many, or `shown` (`total`). A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`. `colors` gives the colour of each row a colour rule of the view matches, the first rule that matches. With `holder`, a linked view block (`<page>:<block>`), the views are that block\'s own, or the database\'s while it has none.',
     effect: 'read',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1724,10 +1735,11 @@ const queryViewAction = defineAction(
       posts: f.number({ integer: true, min: 1, max: 300, description: 'How many rows of a feed come with the start of what they say.' }),
       today: f.string({ maxLength: 10, description: 'The reader\'s today as YYYY-MM-DD, for filters relative to today; from the time zone without it.' }),
       shown: f.number({ integer: true, min: 0, max: 2000, description: 'How many rows the reader loaded so far, past a view\'s load limit ("Load more").' }),
+      from: f.number({ integer: true, min: 0, max: 1_000_000, description: 'The first row to give, in the view\'s order, to read past the first 2,000.' }),
     },
   },
   async (input, ctx) => {
-    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null, holder: input.holder ?? null })
+    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null, holder: input.holder ?? null, from: input.from ?? null })
     return { ...queried, form: queried.view.type === 'form' && queried.view.id ? await formOfView(ctx, queried.view.id) : null }
   },
 )
@@ -2668,10 +2680,10 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring pages below a page, emptying a deleted property or option, converting values, deleting a deleted property\'s files, copying a database or property, sharing rows by rules, reminders of dated rows' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring pages below a page, emptying a deleted property or option and its files, converting values, copying a database or property, sharing rows by rules, reminders of dated rows, linking rows back' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
@@ -2681,6 +2693,7 @@ const continueWork = defineTrigger(
     else if (data?.rowAccess) await syncRowsAccess(ctx, data.rowAccess)
     else if (data?.reminding) await remindRows(ctx, data.reminding)
     else if (data?.keepingRules) await keepRulesBelow(ctx, data.keepingRules)
+    else if (data?.pairing) await continuePairing(ctx, data.pairing)
   },
 )
 
@@ -2745,6 +2758,7 @@ export default createWorker(app, {
     suggestEdits: suggestEditsAction,
     pendingSuggestions: pendingSuggestionsAction,
     settleSuggestions: settleSuggestionsAction,
+    suggestBlockChange: suggestBlockChangeAction,
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
     ...spaceActions,
@@ -2753,6 +2767,7 @@ export default createWorker(app, {
     ...starterActions,
     ...dashboardActions,
     ...dataSourceActions,
+    ...twoWayActions,
     ...rowAccessActions,
     spaces: spacesAction,
     describeSpace: describeSpaceAction,
@@ -2813,6 +2828,7 @@ export default createWorker(app, {
     syncedCopies: syncedCopiesAction,
     unsyncAll: unsyncAllAction,
     unsyncCopy: unsyncCopyAction,
+    editSyncedBlock: editSyncedBlockAction,
     tableToDatabase: tableToDatabaseAction,
     aiSkills: aiSkillsAction,
     saveAiSkill: saveAiSkillAction,

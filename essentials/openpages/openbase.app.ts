@@ -1,8 +1,9 @@
 import { defineApp, defineCollection, f, type FieldPolicies } from '@openbase/app-sdk'
 import { EMBED_FRAMES } from './shared/blocks/embeds'
-import type { Inline } from './shared/blocks/types'
+import type { Block, Inline } from './shared/blocks/types'
 
-export type BlockText = { inline: Inline[]; after?: string | null }
+export type BlockChange = { kind: 'move'; after: string | null; before: string | null; parent: string | null } | { kind: 'turn'; type: string; props: Record<string, unknown> } | { kind: 'add'; after: string; block: Block } | { kind: 'remove' }
+export type BlockText = { inline: Inline[]; after?: string | null; change?: BlockChange }
 
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
@@ -66,7 +67,7 @@ export type PropertySettings = {
   fullUrl?: boolean
   shows?: string[]
 }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; pair?: string; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings }
 export type AiFill = { instruction: string; auto: boolean }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
@@ -118,6 +119,7 @@ export type ViewDisplay = {
   showTitle?: boolean
   showIcons?: boolean
   verticalLines?: boolean
+  mixed?: boolean
   groupDate?: (typeof GROUP_DATES)[number]
   groupSort?: (typeof GROUP_SORTS)[number]
   groupStep?: number
@@ -169,7 +171,7 @@ export type ChartMeasure = (typeof CHART_MEASURES)[number]
 export type ChartStep = (typeof CHART_STEPS)[number]
 export type ChartOrder = (typeof CHART_ORDERS)[number]
 export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean; omitZero?: boolean; cumulative?: boolean; height?: (typeof CHART_HEIGHTS)[number]; grid?: boolean; smooth?: boolean; gradient?: boolean; xName?: string; yName?: string; stackBy?: string | null; palette?: (typeof CHART_PALETTES)[number]; byValue?: boolean }
-export type DashboardTile = { id: string; view: string; name?: string; chart: ChartSpec; width: number; height: number }
+export type DashboardTile = { id: string; view: string; database?: string; name?: string; chart: ChartSpec; width: number; height: number }
 export type DashboardTiles = { list: DashboardTile[] }
 export type FormAudience = (typeof FORM_AUDIENCES)[number]
 export const FORM_ACCESS = ['none', 'view', 'edit'] as const
@@ -709,7 +711,7 @@ export const views = defineCollection({
     limit: f.number({ integer: true, min: 10, max: 100, label: 'Load limit', description: 'How many rows a table, list or gallery shows before "Load more": 10, 25, 50 or 100; every row when not set.' }),
     openIn: f.enum(OPEN_IN, { label: 'Open pages in', description: 'How a row opens from the view: beside it (side, when not set), in the middle (center) or as a full page.' }),
     description: f.string({ maxLength: 500, label: 'Description', description: 'A line about the view, shown under the view tabs.' }),
-    tiles: f.json<DashboardTiles>({ label: 'Dashboard tiles', description: 'On a dashboard view: its charts and numbers in order, each drawn from another view of the database, with its width in columns of four and its height in rows.' }),
+    tiles: f.json<DashboardTiles>({ label: 'Dashboard tiles', description: 'On a dashboard view: its charts and numbers in order, each drawn from another view of the database or of another database (`database`), with its width in columns of four and its height in rows.' }),
     holder: f.string({ maxLength: 200, label: 'Linked view in', description: 'On a view of a linked view block: the page and block it belongs to, as <page>:<block>; empty on the views of the database itself.' }),
   },
 })

@@ -4,6 +4,9 @@ import { EMOJI, useWords } from './words'
 import { useEditorWords } from './words-editor'
 import { hostOf, useAskedCard, useFileSource, WEB } from './link-cards'
 import { IconPicker } from './pickers'
+import { SyncedEditor } from './synced-edit'
+import { digestOf } from '../../shared/digest'
+import { useMoreWords } from './words-more'
 
 type Editor = {
   isEditable: boolean
@@ -400,7 +403,8 @@ export const ReuseContext = createContext<{
   open: (id: string) => void
   fromTemplate: (id: string) => void
   unsync: (ref: { at: string; page: string; block: string }) => void
-}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {} })
+  edit: (change: { page: string; block: string; blocks: unknown[]; base: string }) => void
+}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} })
 
 export const SYNCED_KEY = 'openpages.syncedBlock'
 const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
@@ -480,8 +484,10 @@ export function rememberSynced(ref: { page: string; block: string }): void {
 export function SyncedBlock({ block, editor }: RenderProps) {
   const words = useWords()
   const more = useEditorWords()
-  const { synced, need, open, unsync } = useContext(ReuseContext)
+  const { synced, need, open, unsync, edit } = useContext(ReuseContext)
+  const others = useMoreWords()
   const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState(false)
   const page = block.props.page ?? ''
   const id = block.props.block ?? ''
   const shown = synced.find((s) => s.page === page && s.block === id)
@@ -517,12 +523,29 @@ export function SyncedBlock({ block, editor }: RenderProps) {
         <button type="button" className="head-button" onClick={() => open(shown.page)}>
           {words.openSource}
         </button>
+        {editor.isEditable && shown.writable ? (
+          <button type="button" className="head-button" onClick={() => setEditing(true)}>
+            {others.syncedEdit}
+          </button>
+        ) : null}
         {editor.isEditable ? (
           <button type="button" className="head-button" onClick={() => unsync({ at: block.id, page: shown.page, block: shown.block })}>
             {more.unsync}
           </button>
         ) : null}
       </div>
+      {editing ? (
+        <SyncedEditor
+          blocks={shown.blocks}
+          root={shown.block}
+          title={shown.title || words.untitled}
+          onCancel={() => setEditing(false)}
+          onSave={(blocks) => {
+            setEditing(false)
+            edit({ page: shown.page, block: shown.block, blocks, base: digestOf(JSON.stringify(shown.blocks[0] ?? null)) })
+          }}
+        />
+      ) : null}
       <div className="synced-body">
         {(shown.blocks as ViewBlock[]).map((b) => (
           <BlockView key={b.id} block={b} />

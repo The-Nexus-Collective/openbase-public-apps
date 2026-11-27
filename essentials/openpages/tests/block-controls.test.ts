@@ -13,6 +13,8 @@ import { schema, type PageEditor } from '../src/canvas/schema'
 import { SyncedOriginals } from '../src/canvas/synced-original'
 import { wordsFor } from '../src/canvas/words'
 import { editorWordsFor } from '../src/canvas/words-editor'
+import { moreWordsFor } from '../src/canvas/words-more'
+import { digestOf } from '../shared/digest'
 
 const words = wordsFor('en')
 const more = editorWordsFor('en')
@@ -168,7 +170,7 @@ describe('synced blocks', () => {
     const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
     const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: true, blocks: [{ id: 'rota', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }] }]
     const asked: { at: string; page: string; block: string }[] = []
-    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: (ref: { at: string; page: string; block: string }) => asked.push(ref) }
+    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: (ref: { at: string; page: string; block: string }) => asked.push(ref), edit: () => {} }
     const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
     await act(async () => button(host, more.unsync).click())
     expect(asked).toEqual([{ at: 'copy', page: 'source', block: 'rota' }])
@@ -176,5 +178,25 @@ describe('synced blocks', () => {
     expect(editor.document.map((b) => b.type)).toEqual(['image'])
     expect(editor.document[0]!.id).not.toBe('own')
     expect(editor.document[0]!.props).toMatchObject({ url: 'file:copied' })
+  })
+
+  it('edits a synced block where it is shown and sends the edited block for its original', async () => {
+    const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
+    const original = { id: 'rota', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }
+    const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: true, blocks: [original] }]
+    const sent: { page: string; block: string; blocks: unknown[]; base: string }[] = []
+    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: (change: (typeof sent)[number]) => sent.push(change) }
+    const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
+    await act(async () => button(host, moreWordsFor('en').syncedEdit).click())
+    await act(async () => button(document.body, moreWordsFor('en').syncedSave).click())
+    expect(sent).toMatchObject([{ page: 'source', block: 'rota', base: digestOf(JSON.stringify(original)), blocks: [{ id: 'rota', type: 'paragraph', content: [{ text: 'On call: Ann' }] }] }])
+  })
+
+  it('offers no editing where shown when the original may not be changed', async () => {
+    const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
+    const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: false, blocks: [{ id: 'rota', type: 'paragraph', props: {}, content: [], children: [] }] }]
+    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} }
+    const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === moreWordsFor('en').syncedEdit)).toBe(false)
   })
 })

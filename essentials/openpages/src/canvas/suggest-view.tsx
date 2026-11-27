@@ -5,11 +5,12 @@ import { onlySuggests, sameInline } from '../../shared/blocks/suggestions'
 import type { Block, Inline } from '../../shared/blocks/types'
 import { colourOf, RAW, resolveAll, resolveSuggestions, suggestionsIn, suggestMode, type Suggestion } from './suggest'
 import { moreWordsFor, type MoreWords } from './words-more'
+import type { BlockChange } from '../../openbase.app'
 
-export type Pending = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine?: boolean; after?: string | null }
+export type Pending = { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine?: boolean; after?: string | null; change?: BlockChange }
 export type SuggestProps = { me?: string; mayComment?: boolean; suggest?: { on: boolean; at: number } | null; pending?: Pending[] }
 export type SuggestedBlock = { id: string; content: Inline[]; after?: string }
-export type SuggestMessage = { type: 'suggesting'; on: boolean } | { type: 'suggested'; blocks: SuggestedBlock[] } | { type: 'merged'; ids: string[] }
+export type SuggestMessage = { type: 'suggesting'; on: boolean } | { type: 'suggested'; blocks: SuggestedBlock[] } | { type: 'merged'; ids: string[] } | { type: 'blockSuggested'; block: string; change: BlockChange }
 
 export type Talk = { comment: string; react: string; reactions: readonly string[]; onComment: (s: Suggestion) => void; onReact: (s: Suggestion, emoji: string) => void }
 type Unsubscribe = () => void
@@ -21,7 +22,8 @@ type Loose = {
   isEditable: boolean
   getBlock: (id: string) => AnyBlock | undefined
   updateBlock: (id: string, update: object) => unknown
-  insertBlocks: (blocks: object[], at: string, placement: 'after') => unknown
+  insertBlocks: (blocks: object[], at: string, placement: 'after' | 'before') => unknown
+  removeBlocks: (ids: string[]) => unknown
   transact: <T>(run: (tr: Transaction) => T) => T
   onChange: (run: () => void) => Unsubscribe
   onSelectionChange: (run: () => void) => Unsubscribe
@@ -99,11 +101,71 @@ export function placeSuggestion(editor: unknown, pending: Pending): 'placed' | '
   return 'placed'
 }
 
+export const CHANGE_PREFIX = 'b-'
+
+const changedBlock = (p: Pending) => (p.block.startsWith(CHANGE_PREFIX) ? p.block.slice(CHANGE_PREFIX.length) : p.block)
+
+export function applyBlockChange(editor: unknown, p: Pending): 'placed' | 'stale' {
+  try {
+    return takeBlockChange(editor, p)
+  } catch {
+    return 'stale'
+  }
+}
+
+function takeBlockChange(editor: unknown, p: Pending): 'placed' | 'stale' {
+  const e = editor as Loose
+  const change = p.change
+  if (!change) return 'stale'
+  const id = changedBlock(p)
+  const block = e.getBlock(id)
+  if (change.kind === 'add') {
+    if (e.getBlock(change.block.id) || !e.getBlock(change.after)) return 'stale'
+    e.transact((tr) => {
+      tr.setMeta(RAW, true)
+      e.insertBlocks([change.block], change.after, 'after')
+    })
+    return 'placed'
+  }
+  if (!block) return 'stale'
+  if (change.kind === 'remove') {
+    e.transact((tr) => {
+      tr.setMeta(RAW, true)
+      e.removeBlocks([id])
+    })
+    return 'placed'
+  }
+  if (change.kind === 'turn') {
+    e.transact((tr) => {
+      tr.setMeta(RAW, true)
+      e.updateBlock(id, { type: change.type, props: change.props })
+    })
+    return 'placed'
+  }
+  const near = change.after && change.after !== id ? e.getBlock(change.after) : change.before && change.before !== id ? e.getBlock(change.before) : undefined
+  if (!near) {
+    const parent = change.parent ? e.getBlock(change.parent) : undefined
+    if (!parent) return 'stale'
+    e.transact((tr) => {
+      tr.setMeta(RAW, true)
+      e.removeBlocks([id])
+      e.updateBlock(parent.id, { children: [block, ...parent.children.filter((c) => c.id !== id)] })
+    })
+    return 'placed'
+  }
+  e.transact((tr) => {
+    tr.setMeta(RAW, true)
+    e.removeBlocks([id])
+    e.insertBlocks([block], near.id, change.after && near.id === change.after ? 'after' : 'before')
+  })
+  return 'placed'
+}
+
 export function useSuggestMode(asked: SuggestProps['suggest'], emit: (message: SuggestMessage) => void, me: string | undefined) {
   const [on, setOn] = useState(false)
-  const live = useRef({ on, me })
-  live.current = { on, me }
-  const [extension] = useState(() => suggestMode({ on: () => live.current.on && Boolean(live.current.me), me: () => live.current.me ?? '' }))
+  const live = useRef({ on, me, emit })
+  live.current = { on, me, emit }
+  const [extension] = useState(() => suggestMode({ on: () => live.current.on && Boolean(live.current.me), me: () => live.current.me ?? '', blocked: (s) => live.current.emit({ type: 'blockSuggested', ...s }) }))
   useEffect(() => {
     if (asked) setOn(asked.on)
   }, [asked?.at])
@@ -148,7 +210,7 @@ export function useCommenterSuggestions(options: { editor: unknown; original: Ma
   useEffect(() => {
     if (!active || !me) return
     for (const p of pending) {
-      if (p.by !== me || placed.current.has(p.id)) continue
+      if (p.change || p.by !== me || placed.current.has(p.id)) continue
       placed.current.add(p.id)
       placeSuggestion(editor, p)
     }
@@ -184,7 +246,7 @@ export function useMergeSuggestions(options: { editor: unknown; active: boolean;
     const done: string[] = []
     const off = new Set<string>()
     for (const p of pending) {
-      if (handled.current.has(p.id)) continue
+      if (p.change || handled.current.has(p.id)) continue
       handled.current.add(p.id)
       if (placeSuggestion(editor, p) !== 'stale') done.push(p.id)
       else {
@@ -206,6 +268,8 @@ function nameOf(people: { id: string; name: string }[], id: string, words: MoreW
 }
 
 const kindWord = (s: Suggestion, words: MoreWords) => (s.kind === 'add' ? words.added : s.kind === 'del' ? words.deleted : words.formatted)
+
+const changeWord = (c: BlockChange, words: MoreWords) => (c.kind === 'move' ? words.blockMoved : c.kind === 'turn' ? words.blockTurned : c.kind === 'add' ? words.blockAdded : words.blockRemoved)
 
 const excerpt = (text: string) => (text.length > 60 ? `${text.slice(0, 57)}…` : text)
 
@@ -299,7 +363,16 @@ export function SuggestBar({
   }
   const pop = here ?? hovered
   const out = pending.filter((p) => stale.has(p.id))
-  const count = list.length + out.length
+  const changes = pending.filter((p) => p.change)
+  const [unplaced, setUnplaced] = useState<Set<string>>(new Set())
+  const count = list.length + out.length + changes.length
+  const settleChange = (p: Pending, accept: boolean) => {
+    if (accept && applyBlockChange(editor, p) === 'stale') {
+      setUnplaced((now) => new Set([...now, p.id]))
+      return
+    }
+    onDismiss(p.id)
+  }
   return (
     <>
       {on ? (
@@ -347,6 +420,23 @@ export function SuggestBar({
                     </button>
                   ) : null}
                   {talk ? <SuggestTalk talk={talk} s={s} /> : null}
+                </div>
+              ))}
+              {changes.map((p) => (
+                <div key={p.id} className="suggest-row" style={{ ['--suggest' as string]: colourOf(p.by) }}>
+                  <span className="suggest-dot" aria-hidden />
+                  <span className="suggest-who">{nameOf(people, p.by, words)}</span>
+                  <span className="suggest-kind">{unplaced.has(p.id) ? words.outOfDate : changeWord(p.change!, words)}</span>
+                  {mayResolve && !unplaced.has(p.id) ? (
+                    <button type="button" aria-label={words.accept} title={words.accept} onClick={() => settleChange(p, true)}>
+                      ✓
+                    </button>
+                  ) : null}
+                  {mayResolve || p.by === me ? (
+                    <button type="button" aria-label={words.reject} title={words.reject} onClick={() => settleChange(p, false)}>
+                      ✕
+                    </button>
+                  ) : null}
                 </div>
               ))}
               {out.map((p) => (

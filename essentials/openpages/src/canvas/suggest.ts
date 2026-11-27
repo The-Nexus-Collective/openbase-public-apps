@@ -1,9 +1,11 @@
-import { createExtension, createStyleSpec } from '@blocknote/core'
+import { createExtension, createStyleSpec, nodeToBlock } from '@blocknote/core'
 import { Fragment, type Mark, type MarkType, type Node, type Schema } from 'prosemirror-model'
 import { Plugin, TextSelection, type EditorState, type Transaction } from 'prosemirror-state'
 import { AddMarkStep, Mapping, RemoveMarkStep, ReplaceStep, type StepMap } from 'prosemirror-transform'
 import { ySyncPluginKey } from 'y-prosemirror'
 import { readSuggested, suggestedValue, SUGGEST_ADD, SUGGEST_DEL, SUGGEST_FORMAT, type Suggested, type Was } from '../../shared/blocks/suggestions'
+import type { BlockChange } from '../../openbase.app'
+import { TURN_TYPES } from '../../shared/blocks/turns'
 
 export const RAW = 'suggestRaw'
 const FORMATS = new Set(['bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'backgroundColor'])
@@ -11,7 +13,8 @@ const COLOURS = ['#2563eb', '#16a34a', '#d97706', '#db2777', '#7c3aed', '#0891b2
 
 export type Kind = 'add' | 'del' | 'format'
 export type Suggestion = { kind: Kind; by: string; block: string; from: number; to: number; text: string; was?: Was }
-export type SuggestOptions = { on: () => boolean; me: () => string }
+export type BlockSuggestion = { block: string; change: BlockChange }
+export type SuggestOptions = { on: () => boolean; me: () => string; blocked?: (suggestion: BlockSuggestion) => void }
 
 type Loose = { prosemirrorState: EditorState; transact: <T>(run: (tr: Transaction) => T) => T }
 
@@ -109,7 +112,7 @@ export function blocksWhileSuggesting(before: Node, after: Node, types: Types): 
     if (a.content === null ? b.content !== null : b.content === null || !a.content.eq(b.content)) return false
   }
   for (const [id, held] of now) if (!was.has(id) && !markable(held.content, types)) return false
-  for (const [id, held] of was) if (!now.has(id) && held.content?.content.size && !markable(held.content, types)) return false
+  for (const [id, held] of was) if (!now.has(id) && held.content !== null && !markable(held.content, types)) return false
   return true
 }
 
@@ -281,6 +284,60 @@ function restoreRemoved(fix: Transaction, before: Node, types: Types, me: string
   }
 }
 
+const order = (blocks: Map<string, Held>, skip: string) => [...blocks.values()].filter((b) => b.id !== skip && !within(blocks, b.id, skip)).map((b) => `${b.id}<${b.parent ?? ''}`)
+
+function within(blocks: Map<string, Held>, id: string, root: string): boolean {
+  for (let at = blocks.get(id)?.parent ?? null; at; at = blocks.get(at)?.parent ?? null) if (at === root) return true
+  return false
+}
+
+const sameContent = (a: Held, b: Held) => (a.content === null ? b.content === null : b.content !== null && a.content.content.eq(b.content.content))
+
+export function selectedBlock(tr: Transaction): string | null {
+  const $from = tr.selection.$from
+  for (let depth = $from.depth; depth >= 0; depth--) {
+    const node = $from.node(depth)
+    if (isBlock(node)) return node.attrs.id as string
+  }
+  return null
+}
+
+export function blockChangeOf(before: Node, after: Node, types: Types, prefer: string | null = null): BlockSuggestion | null {
+  const was = blocksOf(before)
+  const now = blocksOf(after)
+  const added = [...now.keys()].filter((id) => !was.has(id))
+  const removed = [...was.keys()].filter((id) => !now.has(id))
+  if (removed.length === 1 && !added.length) {
+    const gone = was.get(removed[0]!)!
+    if (gone.node.childCount > 1 || (markable(gone.content, types) && gone.content?.content.size)) return null
+    return { block: gone.id, change: { kind: 'remove' } }
+  }
+  if (added.length === 1 && !removed.length) {
+    const made = now.get(added[0]!)!
+    if (markable(made.content, types) || !made.prev || !was.has(made.prev) || made.node.childCount > 1) return null
+    return { block: made.id, change: { kind: 'add', after: made.prev, block: nodeToBlock(made.node, after) as never } }
+  }
+  if (added.length || removed.length) return null
+  const turned = [...now.values()].filter((b) => {
+    const a = was.get(b.id)!
+    return a.content !== null && b.content !== null && (a.content.type !== b.content.type || !sameAttrs(a.content, b.content)) && a.parent === b.parent && a.prev === b.prev
+  })
+  if (turned.length === 1) {
+    const b = turned[0]!
+    const a = was.get(b.id)!
+    if (!TURN_TYPES.includes(b.content!.type.name) || !TURN_TYPES.includes(a.content!.type.name)) return null
+    if (!sameContent(a, b) && a.content!.textContent !== b.content!.textContent) return null
+    return { block: b.id, change: { kind: 'turn', type: b.content!.type.name, props: { ...b.content!.attrs } } }
+  }
+  if (turned.length) return null
+  const moved = [...now.values()].filter((b) => {
+    const a = was.get(b.id)!
+    return (a.parent !== b.parent || a.prev !== b.prev) && sameContent(a, b) && order(was, b.id).join() === order(now, b.id).join()
+  })
+  const b = moved.find((m) => m.id === prefer) ?? moved[0]
+  return b ? { block: b.id, change: { kind: 'move', after: b.prev, before: b.next, parent: b.parent } } : null
+}
+
 export function suggestMode(options: SuggestOptions) {
   return createExtension({
     key: 'suggestMode',
@@ -289,7 +346,10 @@ export function suggestMode(options: SuggestOptions) {
         filterTransaction: (tr, state) => {
           if (!options.on() || !userMade(tr)) return true
           const types = typesOf(state.schema)
-          return types !== null && allowedWhileSuggesting(tr, types)
+          if (types !== null && allowedWhileSuggesting(tr, types)) return true
+          const change = types ? blockChangeOf(tr.before, tr.doc, types, selectedBlock(tr)) : null
+          if (change) options.blocked?.(change)
+          return false
         },
         appendTransaction: (trs, before, state) => (options.on() && options.me() ? suggestFix(trs, before, state, options.me()) : null),
       }),

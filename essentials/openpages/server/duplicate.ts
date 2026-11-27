@@ -7,6 +7,7 @@ import { copyInto } from './look'
 import { insertNew, placeBefore, rowPosition, siblingsIn, writableParent } from './tree'
 import { saveAutomation } from './automations'
 import { levelsOf, policiesOf, writableOnly, type Levels } from './property-access'
+import { keepPairs, pairPlan } from './two-way'
 
 type CellRecord = RecordOf<typeof cells>
 
@@ -38,7 +39,10 @@ async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: s
   if (cell.template) await ctx.db.collection('pages').update(row.id, { template: true })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: cell.page }, limit: 1 })
   const links = rel ? writableOnly(levels, schema, Object.fromEntries(Object.entries(rel).filter(([k, v]) => RELATION.test(k) && owned.has(k) && !later.includes(k) && Array.isArray(v) && v.length))) : {}
-  if (Object.keys(links).length) await ctx.db.collection('relationCells').insert({ page: row.id, database: to, ...links } as never)
+  if (Object.keys(links).length) {
+    await ctx.db.collection('relationCells').insert({ page: row.id, database: to, ...links } as never)
+    await keepPairs(ctx, row.id, await pairPlan(ctx, to, schema, {}, links, true))
+  }
   const kept = new Set(schema.properties.map((p) => p.id))
   for (const f of await ctx.db.collection('cellFiles').list({ where: { page: cell.page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100 })) {
     if (!kept.has(f.property)) continue

@@ -28,6 +28,14 @@ const en = {
   notSent: 'Your suggestions could not be kept. Try again in a moment.',
   notKept: 'Some suggestions were not kept: those blocks changed meanwhile.',
   leavePresenting: 'Leave presentation (Esc)',
+  syncedEdit: 'Edit here',
+  syncedEditHint: 'Changes are saved to {title} and show on every page that shows this block.',
+  syncedSave: 'Save to the original',
+  blockMoved: 'Moved a block',
+  blockTurned: 'Turned a block into another type',
+  blockAdded: 'Added a block',
+  blockRemoved: 'Removed a block',
+  blockSuggested: 'Suggested. Someone who can edit the page accepts or rejects it.',
 }
 
 export type MoreWords = typeof en
@@ -62,6 +70,14 @@ const de: MoreWords = {
   notSent: 'Deine Vorschläge konnten nicht gespeichert werden. Versuche es gleich noch einmal.',
   notKept: 'Einige Vorschläge wurden nicht übernommen: Diese Blöcke haben sich inzwischen geändert.',
   leavePresenting: 'Präsentation beenden (Esc)',
+  syncedEdit: 'Hier bearbeiten',
+  syncedEditHint: 'Änderungen werden in {title} gespeichert und erscheinen auf jeder Seite, die diesen Block zeigt.',
+  syncedSave: 'Im Original speichern',
+  blockMoved: 'Block verschoben',
+  blockTurned: 'Block in einen anderen Typ umgewandelt',
+  blockAdded: 'Block hinzugefügt',
+  blockRemoved: 'Block entfernt',
+  blockSuggested: 'Vorgeschlagen. Wer die Seite bearbeiten darf, nimmt den Vorschlag an oder lehnt ihn ab.',
 }
 
 const nb: MoreWords = {
@@ -94,6 +110,14 @@ const nb: MoreWords = {
   notSent: 'Forslagene dine kunne ikke lagres. Prøv igjen om litt.',
   notKept: 'Noen forslag ble ikke lagret: de blokkene er endret i mellomtiden.',
   leavePresenting: 'Avslutt presentasjonen (Esc)',
+  syncedEdit: 'Rediger her',
+  syncedEditHint: 'Endringene lagres i {title} og vises på alle sider som viser denne blokken.',
+  syncedSave: 'Lagre i originalen',
+  blockMoved: 'Flyttet en blokk',
+  blockTurned: 'Gjorde en blokk om til en annen type',
+  blockAdded: 'La til en blokk',
+  blockRemoved: 'Fjernet en blokk',
+  blockSuggested: 'Foreslått. Den som kan redigere siden, godtar eller avviser forslaget.',
 }
 
 const pl: MoreWords = {
@@ -126,6 +150,14 @@ const pl: MoreWords = {
   notSent: 'Nie udało się zachować sugestii. Spróbuj ponownie za chwilę.',
   notKept: 'Części sugestii nie zachowano: te bloki zmieniły się w międzyczasie.',
   leavePresenting: 'Zakończ prezentację (Esc)',
+  syncedEdit: 'Edytuj tutaj',
+  syncedEditHint: 'Zmiany zostaną zapisane w {title} i pojawią się na każdej stronie, która pokazuje ten blok.',
+  syncedSave: 'Zapisz w oryginale',
+  blockMoved: 'Przeniesiono blok',
+  blockTurned: 'Zmieniono typ bloku',
+  blockAdded: 'Dodano blok',
+  blockRemoved: 'Usunięto blok',
+  blockSuggested: 'Zasugerowano. Osoba, która może edytować stronę, przyjmie lub odrzuci sugestię.',
 }
 
 const TABLE: Record<string, MoreWords> = { en, de, nb, no: nb, pl }
