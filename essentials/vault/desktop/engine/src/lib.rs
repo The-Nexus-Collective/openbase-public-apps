@@ -82,6 +82,9 @@ mod sealing;
 mod search;
 #[cfg(test)]
 mod search_tests;
+mod secret_ref;
+#[cfg(test)]
+mod secret_ref_tests;
 mod session;
 #[cfg(test)]
 mod session_tests;
@@ -139,6 +142,7 @@ pub use crate::onepux::{ImportError, MAX_EXPORT_BYTES, ParsedItem, ParsedVault, 
 pub use crate::sealing::{
     MAX_BATCH, MAX_BATCH_CHARS, VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label,
 };
+pub use crate::secret_ref::SecretRefError;
 pub use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 pub use crate::store::{CachedProfile, Store};
 pub use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};

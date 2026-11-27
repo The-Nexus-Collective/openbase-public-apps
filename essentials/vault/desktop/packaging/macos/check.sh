@@ -43,6 +43,12 @@ done
 test -f "$app/Contents/Resources/en.lproj/InfoPlist.strings" || fail "the app has no InfoPlist.strings"
 archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
+obv="$app/Contents/MacOS/obv"
+test -x "$obv" || fail "the app has no obv command-line tool"
+archs="$(lipo -archs "$obv")"
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "obv is not universal ($archs)"
+signed="$(codesign -d --verbose=2 "$obv" 2>&1)" || fail "obv is not signed"
+grep -qx 'Identifier=one.openbase.vault.obv' <<<"$signed" || fail "obv is not signed as one.openbase.vault.obv"
 host="$app/Contents/MacOS/vault-browser-host"
 test -x "$host" || fail "the app has no browser host"
 archs="$(lipo -archs "$host")"
@@ -93,4 +99,6 @@ for f in "$ext" "$main"; do
 done
 codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$team\" and identifier \"one.openbase.vault.browser-host\"" "$host" ||
   fail "the browser host does not satisfy the requirement Vault for Mac checks"
+codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$team\" and identifier \"one.openbase.vault.obv\"" "$obv" ||
+  fail "obv does not satisfy the requirement Vault for Mac checks"
 echo "check: signed Vault.app and VaultAutoFill.appex carry the AutoFill, app group and keychain entitlements"

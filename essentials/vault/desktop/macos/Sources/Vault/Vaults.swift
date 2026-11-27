@@ -327,6 +327,10 @@ struct ItemDetail: View {
         { model.largeType(text: text, label: label) }
     }
 
+    private func reference(_ field: Field) -> (() -> Void)? {
+        model.copiesSecretReferences(in: host) ? { model.copySecretReference(field, of: item) } : nil
+    }
+
     var body: some View {
         Form {
             if item.archived {
@@ -345,6 +349,7 @@ struct ItemDetail: View {
                     DetailRow(label: tr("item.username"), copy: copy(.username), largeType: large(text: username, tr("item.username"))) {
                         Text(username).lineLimit(1)
                     }
+                    .environment(\.secretReference, reference(.username))
                 }
                 if item.hasPassword {
                     SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, host: host, largeType: true, history: true)
@@ -353,6 +358,7 @@ struct ItemDetail: View {
                     DetailRow(label: tr("item.oneTimeCode"), copy: copy(.totp), largeType: large(.totp, tr("item.oneTimeCode"))) {
                         code(otp)
                     }
+                    .environment(\.secretReference, reference(.totp))
                 } else if item.hasTotp {
                     Text(tr("item.otpUnsupported")).foregroundStyle(.secondary)
                 }
@@ -394,6 +400,7 @@ struct ItemDetail: View {
                                 DetailRow(label: label, copy: copy(at), largeType: large(at, label)) {
                                     code(otp)
                                 }
+                                .environment(\.secretReference, reference(at))
                             } else {
                                 LabeledContent(label) { Text(tr("item.otpNotSupported")).foregroundStyle(.secondary) }
                             }
@@ -410,6 +417,7 @@ struct ItemDetail: View {
                                     SshPublicKeySave(title: shown(item.title), publicKey: key)
                                 }
                             }
+                            .environment(\.secretReference, reference(at))
                         } else {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }, largeType: large(text: displayed ?? "", label)) {
                                 Text(displayed ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
@@ -421,6 +429,7 @@ struct ItemDetail: View {
                                     IconButton(symbol: field.kind == "email" ? "envelope" : "phone", label: field.kind == "email" ? tr("item.emailLabel", ["label": label]) : tr("item.callLabel", ["label": label])) { NSWorkspace.shared.open(url) }
                                 }
                             }
+                            .environment(\.secretReference, reference(at))
                         }
                     }
                 }
@@ -605,6 +614,7 @@ struct SecretRow: View {
                 SshKeyExportMenu(field: field, item: item, host: host)
             }
         }
+        .environment(\.secretReference, model.copiesSecretReferences(in: host) ? { model.copySecretReference(field, of: item) } : nil)
     }
 }
 

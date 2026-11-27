@@ -14,6 +14,9 @@ enum Walkthrough {
     private static var agentReply: Data?
     static var sshApproval: Bool?
     static let agentSocket = FileManager.default.temporaryDirectory.appendingPathComponent("vault-agent-\(getpid())/agent.sock").path
+    static var cliApproval: Bool?
+    static let cliSocket = FileManager.default.temporaryDirectory.appendingPathComponent("vault-agent-\(getpid())/cli.sock").path
+    private static var cliReply: [String: Any]?
 
     static var active: Bool { ProcessInfo.processInfo.environment["VAULT_WALKTHROUGH"] == "1" }
 
@@ -451,6 +454,7 @@ enum Walkthrough {
         await unlockOptions(model)
         await exportAndImport(model)
         await agent(model)
+        await commandLine(model)
     }
 
     private static func agent(_ model: AppModel) async {
@@ -517,6 +521,47 @@ enum Walkthrough {
         }
         guard let head = read(4) else { return nil }
         return read(Int(head.reduce(0) { $0 << 8 | UInt32($1) }))
+    }
+
+    private static func commandLine(_ model: AppModel) async {
+        let path = CliIntegration.socketPath
+        guard let row = model.screen.items.first(where: { $0.title == "Walkthrough Key" }) else { fail(model, "the SSH key item is missing") }
+        let publicKey = { model.screen.item?.sections.lazy.compactMap { s in s.fields.first { $0.label == "Public key" }.map { (s, $0) } }.first }
+        await step(model, "command-line integration on, with Walkthrough Key open", until: {
+            model.cliServer?.running == true && FileManager.default.fileExists(atPath: path) && model.screen.item?.id == row.id && publicKey()?.1.value != nil
+        }) {
+            model.setCliIntegration(true)
+            model.engine.openItem(vault: row.vault, item: row.id)
+        }
+        guard let item = model.screen.item, let found = publicKey(), let value = found.1.value else { fail(model, "Walkthrough Key has no public key") }
+        let (section, field) = found
+        cliApproval = true
+        await step(model, "obv reads the public key by its secret reference", until: { cliReply?["value"] as? String == value }) {
+            askCli(path, ["op": "read", "reference": "obv://private/walkthrough key/PUBLIC KEY"])
+        }
+        var copied = ""
+        await step(model, "Copy Secret Reference resolves to the same value", until: { copied.hasPrefix("obv://Private/Walkthrough Key/") && cliReply?["values"] as? [String] == [value] }) {
+            model.copySecretReference(.concealed(section: section.index, field: field.index), of: item)
+            copied = NSPasteboard.general.string(forType: .string) ?? ""
+            askCli(path, ["op": "resolve", "references": [copied]])
+        }
+        await step(model, "an unknown secret reference is an error", until: { cliReply?["code"] as? String == "not_found" }) {
+            askCli(path, ["op": "read", "reference": "obv://Private/Walkthrough Key/nothing"])
+        }
+        cliApproval = nil
+        await step(model, "command-line integration off removes the socket", until: { model.cliServer?.running == false && !FileManager.default.fileExists(atPath: path) }) {
+            model.setCliIntegration(false)
+        }
+    }
+
+    private static func askCli(_ path: String, _ request: [String: Any]) {
+        cliReply = nil
+        guard let body = try? JSONSerialization.data(withJSONObject: request) else { return }
+        let frame = sshString(body)
+        Task { @MainActor in
+            let data = await Task.detached { exchange(path, frame) }.value ?? Data()
+            cliReply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        }
     }
 
     private static func unlockOptions(_ model: AppModel) async {

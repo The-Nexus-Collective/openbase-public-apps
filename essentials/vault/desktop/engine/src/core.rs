@@ -34,6 +34,7 @@ use crate::matching;
 use crate::outbox::Outbox;
 use crate::passkeys::{self, Unsynced};
 use crate::search;
+use crate::secret_ref::{self, SecretRefError};
 use crate::session::{self, Clock, DEFAULT_IDLE, DEFAULT_REQUIRE, Due, MonotonicClock, Session};
 use crate::ssh::SshKey;
 use crate::store::Store;
@@ -137,6 +138,8 @@ pub enum Input {
     Range(String, Option<String>),
     Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
     SshKeys(Sender<Vec<SshAgentItem>>),
+    SecretRef(String, Sender<Result<Zeroizing<String>, SecretRefError>>),
+    SecretRefFor(String, String, Field, Sender<Option<String>>),
     Export(Zeroizing<String>, ExportFormat, Sender<Result<Exported, String>>),
     Quit,
 }
@@ -723,6 +726,23 @@ impl Space {
             .collect();
         keys.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| a.item.cmp(&b.item)));
         keys
+    }
+
+    fn resolve_secret(&mut self, reference: &str) -> Result<Zeroizing<String>, SecretRefError> {
+        let session = self.session.as_mut().ok_or(SecretRefError::Locked)?;
+        if session.locked() {
+            return Err(SecretRefError::Locked);
+        }
+        let views = self.vaults.vaults(session);
+        let logins = self.vaults.logins(session);
+        secret_ref::resolve(reference, &secret_ref::gather(&views, &logins), now())
+    }
+
+    fn secret_reference(&mut self, vault: &str, item: &str, field: Field) -> Option<String> {
+        let session = self.session.as_mut()?;
+        let views = self.vaults.vaults(session);
+        let logins = self.vaults.logins(session);
+        secret_ref::reference(&secret_ref::gather(&views, &logins), vault, item, field)
     }
 
     fn owner(&self, id: &str) -> String {
@@ -1824,6 +1844,12 @@ impl Core {
             }
             Input::SshKeys(reply) => {
                 let _ = reply.send(self.space().map(Space::ssh_keys).unwrap_or_default());
+            }
+            Input::SecretRef(reference, reply) => {
+                let _ = reply.send(self.space().ok_or(SecretRefError::Locked).and_then(|space| space.resolve_secret(&reference)));
+            }
+            Input::SecretRefFor(vault, item, field, reply) => {
+                let _ = reply.send(self.space().and_then(|space| space.secret_reference(&vault, &item, field)));
             }
             Input::Export(password, format, reply) => {
                 let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));

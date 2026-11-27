@@ -929,4 +929,44 @@ mod tests {
         core.handle(Input::Cmd(Command::Lock));
         assert!(keys(&mut core).is_empty());
     }
+
+    #[test]
+    fn walkthrough_secret_references_resolve_unarchived_items_only_while_unlocked() {
+        use crate::bridge::Field as Target;
+        use crate::item::Contents;
+        use crate::secret_ref::SecretRefError;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let read = |core: &mut super::Core, reference: &str| {
+            let (reply, answer) = channel();
+            core.handle(Input::SecretRef(reference.into(), reply));
+            answer.try_recv().unwrap().map(|v| v.to_string())
+        };
+        let built = |core: &mut super::Core, vault: &str, item: &str, field: Target| {
+            let (reply, answer) = channel();
+            core.handle(Input::SecretRefFor(vault.into(), item.into(), field, reply));
+            answer.try_recv().unwrap()
+        };
+        let space = core.spaces.get_mut(super::TENANT).unwrap();
+        let session = space.session.as_mut().unwrap();
+        let work = space.vaults.vaults(session).into_iter().find(|v| v.name == "Work").unwrap().id;
+        let item = |title: &str, password: &str, archived: bool| Contents {
+            title: title.into(),
+            password: password.into(),
+            archived,
+            ..super::note("", "")
+        };
+        let live = space.vaults.create(session, &work, item("Ref Live", "Live-Pass", false)).unwrap();
+        space.vaults.create(session, &work, item("Ref Archived", "Old-Pass", true)).unwrap();
+        assert_eq!(read(&mut core, "obv://work/ref live/password").unwrap(), "Live-Pass");
+        assert!(matches!(read(&mut core, "obv://Work/Ref Archived/password"), Err(SecretRefError::NotFound { .. })));
+        let reference = built(&mut core, &work, &live, Target::Password).unwrap();
+        assert_eq!(reference, "obv://Work/Ref Live/password");
+        assert_eq!(read(&mut core, &reference).unwrap(), "Live-Pass");
+        core.handle(Input::Cmd(Command::Lock));
+        assert_eq!(read(&mut core, &reference), Err(SecretRefError::Locked));
+    }
 }

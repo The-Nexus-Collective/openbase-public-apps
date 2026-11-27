@@ -69,6 +69,14 @@
 "cancel" = "Anuluj";
 "cancelled" = "Anulowano";
 "checkSharerFirst" = "Otwórz Vault for Mac i najpierw sprawdź, kto udostępnił ten sejf";
+"cli.approve" = "Pozwolić aplikacji {app} używać Vault z wiersza poleceń?";
+"cli.approveButton" = "Zezwól";
+"cli.approveDetail" = "obv w tej sesji terminala może wtedy odczytywać sekrety z Twoich odblokowanych sejfów, dopóki nie będzie nieużywany przez 10 minut, najwyżej przez 12 godzin lub do zablokowania Vault.";
+"cli.approveTouchId" = "Zezwól przez Touch ID";
+"cli.deny" = "Odmów";
+"cli.installDetail" = "Aby uruchamiać obv w dowolnym terminalu, podlinkuj go do /usr/local/bin. Uruchom to polecenie w Terminalu. Zapyta o hasło do Maca.";
+"cli.installTitle" = "Zainstaluj narzędzie wiersza poleceń";
+"cli.reason" = "pozwolić aplikacji {app} używać Vault z wiersza poleceń";
 "copiedNotRemoved" = "Skopiowano do sejfu {to}, ale nie udało się usunąć elementu z sejfu {from}, więc zachowano obie kopie: {reason}";
 "copiedTo" = "Skopiowano do sejfu {vault}";
 "copy" = "Kopiuj";
@@ -375,6 +383,7 @@
 "item.copiesLabel" = "Kopiuje: {label}";
 "item.copyLabel" = "Kopiuj: {label}";
 "item.copyNotes" = "Kopiuj notatki";
+"item.copySecretReference" = "Kopiuj odwołanie do sekretu";
 "item.created" = "Utworzono";
 "item.delete" = "Usuń element";
 "item.deleteMessage" = "Element zostanie usunięty z tego sejfu dla wszystkich i trafi do sekcji „Ostatnio usunięte”, skąd właściciel i edytorzy sejfu mogą go przywrócić.";
@@ -556,6 +565,7 @@
 "notice.hotKeyRefused" = "macOS odrzucił skrót {shortcut}. Może używa go inna aplikacja; wybierz inny.";
 "notice.iconsCleared" = "Vault usunął zapisane ikony stron.";
 "notice.linkCopied" = "Skopiowano prywatny link. Otwiera element tylko osobom, które widzą go w Vault.";
+"notice.noSecretReference" = "Vault nie może utworzyć odwołania do sekretu dla tego pola, bo nie ma ono nazwy albo inne pole w tej samej sekcji nazywa się tak samo. Najpierw zmień jego nazwę.";
 "notice.noWritableVault" = "Żaden z twoich sejfów w obszarze roboczym {workspace} nie pozwala dodawać elementów.";
 "notice.thisAccount" = "tego konta";
 "notice.unlockForCode" = "Odblokuj Vault, aby dodać kod jednorazowy dla {account}.";
@@ -728,6 +738,9 @@
 "settings.clear" = "Wyczyść";
 "settings.clearClipboard" = "Czyść schowek po skopiowaniu";
 "settings.clearIconCache" = "Wyczyść pamięć podręczną ikon";
+"settings.cli" = "Integracja z narzędziem wiersza poleceń";
+"settings.cliDetail" = "obv odczytuje sekrety z Vault w terminalach i skryptach, na przykład obv read obv://Private/GitHub/password. Każda sesja terminala najpierw prosi o Touch ID lub hasło do Maca.";
+"settings.cliInstall" = "Zainstaluj obv…";
 "settings.every2Weeks" = "Co 2 tygodnie";
 "settings.every30Days" = "Co 30 dni";
 "settings.fillPasswords" = "Wypełniaj hasła w Safari i aplikacjach";

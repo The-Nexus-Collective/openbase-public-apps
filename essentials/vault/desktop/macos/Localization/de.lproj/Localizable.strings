@@ -41,6 +41,14 @@
 "cancel" = "Abbrechen";
 "cancelled" = "Abgebrochen";
 "checkSharerFirst" = "Öffne Vault for Mac, um zuerst zu prüfen, wer diesen Tresor geteilt hat";
+"cli.approve" = "Darf {app} Vault über die Befehlszeile verwenden?";
+"cli.approveButton" = "Erlauben";
+"cli.approveDetail" = "obv kann dann in dieser Terminalsitzung Geheimnisse aus deinen entsperrten Tresoren lesen, bis es 10 Minuten nicht verwendet wird, höchstens 12 Stunden lang oder bis Vault sperrt.";
+"cli.approveTouchId" = "Mit Touch ID erlauben";
+"cli.deny" = "Ablehnen";
+"cli.installDetail" = "Damit du obv in jedem Terminal ausführen kannst, verlinke es nach /usr/local/bin. Führe diesen Befehl im Terminal aus. Er fragt nach deinem Mac-Passwort.";
+"cli.installTitle" = "Befehlszeilenwerkzeug installieren";
+"cli.reason" = "{app} die Verwendung von Vault über die Befehlszeile zu erlauben";
 "copiedNotRemoved" = "In {to} kopiert, konnte aber nicht aus {from} entfernt werden, deshalb bleiben beide Kopien erhalten: {reason}";
 "copiedTo" = "In {vault} kopiert";
 "copy" = "Kopieren";
@@ -339,6 +347,7 @@
 "item.copiesLabel" = "Kopiert {label}";
 "item.copyLabel" = "{label} kopieren";
 "item.copyNotes" = "Notizen kopieren";
+"item.copySecretReference" = "Geheimnisreferenz kopieren";
 "item.created" = "Erstellt";
 "item.delete" = "Eintrag löschen";
 "item.deleteMessage" = "Der Eintrag wird für alle aus diesem Tresor entfernt und landet unter „Zuletzt gelöscht“, wo Eigentümer und Bearbeiter des Tresors ihn wiederherstellen können.";
@@ -518,6 +527,7 @@
 "notice.hotKeyRefused" = "macOS hat {shortcut} abgelehnt. Vielleicht nutzt ihn eine andere App; wähle einen anderen.";
 "notice.iconsCleared" = "Vault hat die gespeicherten Website-Symbole entfernt.";
 "notice.linkCopied" = "Privater Link kopiert. Er öffnet den Eintrag nur für Personen, die ihn in Vault sehen können.";
+"notice.noSecretReference" = "Vault kann für dieses Feld keine Geheimnisreferenz erstellen, weil es keinen Namen hat oder ein anderes Feld im selben Abschnitt gleich heißt. Benenne es zuerst um.";
 "notice.noWritableVault" = "In keinem deiner Tresore in {workspace} kannst du Einträge hinzufügen.";
 "notice.thisAccount" = "dieses Konto";
 "notice.unlockForCode" = "Entsperre Vault, um den Einmalcode für {account} hinzuzufügen.";
@@ -686,6 +696,9 @@
 "settings.clear" = "Entfernen";
 "settings.clearClipboard" = "Zwischenablage nach dem Kopieren leeren";
 "settings.clearIconCache" = "Symbol-Cache leeren";
+"settings.cli" = "Mit dem Befehlszeilenwerkzeug verbinden";
+"settings.cliDetail" = "obv liest Geheimnisse aus Vault in Terminals und Skripten, zum Beispiel obv read obv://Private/GitHub/password. Jede Terminalsitzung fragt zuerst nach Touch ID oder deinem Mac-Passwort.";
+"settings.cliInstall" = "obv installieren…";
 "settings.every2Weeks" = "Alle 2 Wochen";
 "settings.every30Days" = "Alle 30 Tage";
 "settings.fillPasswords" = "Passwörter in Safari und Apps ausfüllen";

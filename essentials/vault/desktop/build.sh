@@ -62,6 +62,10 @@ VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 
 products="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" ${walkthrough:+-Xswiftc -DVAULT_WALKTHROUGH} --show-bin-path)"
 
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
+  OBV_VERSION="$version" cargo build --locked --release --manifest-path "$here/cli/Cargo.toml" --target "$arch" --target-dir "$bin/cli"
+done
+
+for arch in aarch64-apple-darwin x86_64-apple-darwin; do
   VAULT_BUNDLE="$bundle" cargo build --locked --release --manifest-path "$here/host/Cargo.toml" --target "$arch" --target-dir "$bin/host"
   cargo build --locked --release --manifest-path "$here/ssh-sign/Cargo.toml" --target "$arch" --target-dir "$bin/ssh-sign"
 done
@@ -75,6 +79,8 @@ cp "$products/Vault" "$app/Contents/MacOS/$name"
 lipo -create -output "$host" "$bin/host/aarch64-apple-darwin/release/vault-browser-host" "$bin/host/x86_64-apple-darwin/release/vault-browser-host"
 lipo -create -output "$signer" "$bin/ssh-sign/aarch64-apple-darwin/release/vault-ssh-sign" "$bin/ssh-sign/x86_64-apple-darwin/release/vault-ssh-sign"
 cp "$products/VaultAutoFill" "$appex/Contents/MacOS/VaultAutoFill"
+obv="$app/Contents/MacOS/obv"
+lipo -create -output "$obv" "$bin/cli/aarch64-apple-darwin/release/obv" "$bin/cli/x86_64-apple-darwin/release/obv"
 sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" \
   -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
   "$here/packaging/macos/Info.plist.in" >"$app/Contents/Info.plist"
@@ -96,6 +102,7 @@ if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   cp "$OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL" "$appex/Contents/embedded.provisionprofile"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/Vault.entitlements" >"$work/entitlements.plist"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/VaultAutoFill.entitlements" >"$work/autofill.plist"
+  codesign --force --options runtime --timestamp --identifier one.openbase.vault.obv --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$obv"
   codesign --force --options runtime --timestamp --entitlements "$work/autofill.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$appex"
   codesign --force --options runtime --timestamp --identifier one.openbase.vault.browser-host --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$host"
   codesign --force --options runtime --timestamp --identifier one.openbase.vault.ssh-sign --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$signer"
@@ -108,6 +115,7 @@ else
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>com.apple.security.app-sandbox</key><true/></dict></plist>
 PLIST
+  codesign --force --sign - --identifier one.openbase.vault.obv "$obv"
   codesign --force --sign - --entitlements "$work/sandbox.plist" "$appex"
   codesign --force --sign - --identifier one.openbase.vault.browser-host "$host"
   codesign --force --sign - --identifier one.openbase.vault.ssh-sign "$signer"

@@ -282,7 +282,7 @@ final class SshAgentServer: @unchecked Sendable {
     }
 }
 
-private final class Answer: @unchecked Sendable {
+final class Answer: @unchecked Sendable {
     private let done = DispatchSemaphore(value: 0)
     private var approved = false
 

@@ -1,0 +1,402 @@
+import AppKit
+import Darwin
+import Foundation
+@preconcurrency import LocalAuthentication
+import Security
+import SwiftUI
+import VaultText
+
+@MainActor
+enum CliIntegration {
+    static var socketPath: String {
+        #if VAULT_WALKTHROUGH
+        if Walkthrough.active { return Walkthrough.cliSocket }
+        #endif
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Group Containers/\(AutoFillSetup.group)/t/cli.sock").path
+    }
+
+    static var allowsSelf: Bool {
+        #if VAULT_WALKTHROUGH
+        return Walkthrough.active
+        #else
+        return false
+        #endif
+    }
+
+    static var installCommand: String {
+        "sudo mkdir -p /usr/local/bin && sudo ln -sf \"\(CliPeer.bundled)\" /usr/local/bin/obv"
+    }
+}
+
+struct CliCaller: Sendable {
+    let app: String
+    let session: pid_t
+}
+
+enum CliPeer {
+    static let identifier = "one.openbase.vault.obv"
+    static let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/obv").path
+
+    static let team: String? = {
+        var code: SecCode?
+        var stored: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code, SecCodeCopyStaticCode(code, [], &stored) == errSecSuccess, let stored,
+              SecCodeCopySigningInformation(stored, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess
+        else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }()
+
+    static func check(_ fd: Int32, allowsSelf: Bool) -> CliCaller? {
+        var token = audit_token_t()
+        var length = socklen_t(MemoryLayout<audit_token_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) == 0 else { return nil }
+        let pid = pid_t(bitPattern: token.val.5)
+        let trusted = allowsSelf && pid == getpid() || signed(token) || team == nil && executable(pid).map(real) == real(bundled)
+        guard trusted, let peer = SshPeer.identify(fd), peer.session > 0 else { return nil }
+        return CliCaller(app: peer.app, session: peer.session)
+    }
+
+    private static func signed(_ token: audit_token_t) -> Bool {
+        guard let team else { return false }
+        var token = token
+        let attributes: [CFString: Any] = [kSecGuestAttributeAudit: withUnsafeBytes(of: &token) { Data($0) }]
+        let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\" and identifier \"\(identifier)\""
+        var code: SecCode?
+        var requirement: SecRequirement?
+        guard SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement
+        else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+    }
+
+    private static func executable(_ pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
+    }
+
+    private static func real(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+}
+
+@MainActor
+final class CliSessions {
+    static let idle: TimeInterval = 10 * 60
+    static let longest: TimeInterval = 12 * 3600
+
+    private var sessions: [pid_t: (started: Date, used: Date)] = [:]
+
+    func allows(_ session: pid_t) -> Bool {
+        let now = Date()
+        guard let found = sessions[session] else { return false }
+        guard now.timeIntervalSince(found.used) < Self.idle, now.timeIntervalSince(found.started) < Self.longest else {
+            sessions[session] = nil
+            return false
+        }
+        sessions[session] = (found.started, now)
+        return true
+    }
+
+    func approve(_ session: pid_t) {
+        let now = Date()
+        sessions[session] = (now, now)
+    }
+
+    func clear() {
+        sessions.removeAll()
+    }
+}
+
+@MainActor
+protocol CliHost: AnyObject {
+    var cliUnlocked: Bool { get }
+    func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void)
+    func showUnlock()
+}
+
+final class CliServer: @unchecked Sendable {
+    private let path: String
+    private let engine: Engine
+    private let allowsSelf: Bool
+    private weak var host: (any CliHost)?
+    private let lock = NSLock()
+    private let asking = NSLock()
+    private var source: DispatchSourceRead?
+    private var connections: Set<Int32> = []
+
+    init(path: String, engine: Engine, host: any CliHost, allowsSelf: Bool) {
+        self.path = path
+        self.engine = engine
+        self.host = host
+        self.allowsSelf = allowsSelf
+    }
+
+    var running: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return source != nil
+    }
+
+    func start() {
+        stop()
+        let directory = (path as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        chmod(directory, 0o700)
+        unlink(path)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8) + [0]
+        guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else {
+            close(fd)
+            return
+        }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 16) == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {
+            close(fd)
+            unlink(path)
+            return
+        }
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .global(qos: .userInitiated))
+        source.setEventHandler { [weak self] in self?.accept(fd) }
+        source.setCancelHandler { close(fd) }
+        lock.lock()
+        self.source = source
+        lock.unlock()
+        source.resume()
+        Log.info("command-line integration listening")
+    }
+
+    func stop() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let source else { return }
+        self.source = nil
+        source.cancel()
+        unlink(path)
+        for fd in connections { shutdown(fd, SHUT_RDWR) }
+        Log.info("command-line integration stopped")
+    }
+
+    private func accept(_ listener: Int32) {
+        while true {
+            let fd = Darwin.accept(listener, nil, nil)
+            if fd < 0 { return }
+            var on: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+            lock.lock()
+            connections.insert(fd)
+            lock.unlock()
+            Thread { [self] in serve(fd) }.start()
+        }
+    }
+
+    private func serve(_ fd: Int32) {
+        defer {
+            lock.lock()
+            connections.remove(fd)
+            close(fd)
+            lock.unlock()
+        }
+        let caller = CliPeer.check(fd, allowsSelf: allowsSelf)
+        while let frame = Self.readFrame(fd) {
+            let request = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] ?? [:]
+            let reply = caller.map { answer(request, caller: $0) }
+                ?? ["error": "Vault answers only the obv inside Vault.app. Install it from Vault › Settings › Developer.", "code": "unknown_client"]
+            guard let data = try? JSONSerialization.data(withJSONObject: reply), Self.writeFrame(fd, data), caller != nil else { return }
+        }
+    }
+
+    private func answer(_ request: [String: Any], caller: CliCaller) -> [String: Any] {
+        let references: [String]
+        switch request["op"] as? String {
+        case "read":
+            guard let reference = request["reference"] as? String else { return Self.invalid }
+            references = [reference]
+        case "resolve":
+            guard let all = request["references"] as? [String], all.count <= 1000 else { return Self.invalid }
+            references = all
+        default:
+            return Self.invalid
+        }
+        guard waitForUnlock() else { return ["error": "Vault is locked", "code": "locked"] }
+        guard approve(caller) else {
+            Log.info("command-line integration: \(caller.app) was denied")
+            return ["error": "Vault did not allow \(caller.app) to use it", "code": "denied"]
+        }
+        var values: [String] = []
+        for reference in references {
+            do {
+                values.append(try engine.resolveSecretReference(reference: reference))
+            } catch let error as SecretRefError {
+                let (code, message) = Self.describe(error)
+                return ["error": "\(reference): \(message)", "code": code]
+            } catch {
+                return ["error": "\(reference): \(error.localizedDescription)", "code": "failed"]
+            }
+        }
+        return request["op"] as? String == "read" ? ["value": values.first ?? ""] : ["values": values]
+    }
+
+    private static let invalid: [String: Any] = ["error": "obv sent a request Vault does not understand", "code": "invalid_request"]
+
+    private static func describe(_ error: SecretRefError) -> (String, String) {
+        switch error {
+        case .Invalid(let message): ("invalid_reference", message)
+        case .Locked: ("locked", "Vault is locked")
+        case .NotFound(let message): ("not_found", message)
+        case .Ambiguous(let message): ("ambiguous", message)
+        case .Unsupported(let message): ("unsupported", message)
+        case .Failed(let message): ("failed", message)
+        }
+    }
+
+    private func unlocked() -> Bool {
+        DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliUnlocked ?? false } }
+    }
+
+    private func waitForUnlock() -> Bool {
+        if unlocked() { return true }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.showUnlock() } }
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+            if unlocked() { return true }
+        }
+        return false
+    }
+
+    private func approve(_ caller: CliCaller) -> Bool {
+        asking.lock()
+        defer { asking.unlock() }
+        let answer = Answer()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard let host = self.host else { return answer.finish(false) }
+                host.approveCli(caller) { answer.finish($0) }
+            }
+        }
+        return answer.wait()
+    }
+
+    private static func readExactly(_ fd: Int32, _ count: Int) -> Data? {
+        var data = Data(count: count)
+        var offset = 0
+        while offset < count {
+            let n = data.withUnsafeMutableBytes { read(fd, $0.baseAddress! + offset, count - offset) }
+            if n < 0 && errno == EINTR { continue }
+            if n <= 0 { return nil }
+            offset += n
+        }
+        return data
+    }
+
+    private static func readFrame(_ fd: Int32) -> Data? {
+        guard let header = readExactly(fd, 4) else { return nil }
+        let length = header.reduce(0) { $0 << 8 | UInt32($1) }
+        guard length > 0, length <= 1024 * 1024 else { return nil }
+        return readExactly(fd, Int(length))
+    }
+
+    private static func writeFrame(_ fd: Int32, _ body: Data) -> Bool {
+        let frame = withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + body
+        return frame.withUnsafeBytes { raw in
+            var offset = 0
+            while offset < raw.count {
+                let n = write(fd, raw.baseAddress! + offset, raw.count - offset)
+                if n < 0 && errno == EINTR { continue }
+                if n <= 0 { return false }
+                offset += n
+            }
+            return true
+        }
+    }
+}
+
+@MainActor
+extension AppModel: CliHost {
+    var cliUnlocked: Bool { screen.state == .unlocked }
+
+    func setCliIntegration(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Preferences.cli)
+        cliSessions.clear()
+        if on { cliServer?.start() } else { cliServer?.stop() }
+    }
+
+    func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void) {
+        if cliSessions.allows(caller.session) { return done(true) }
+        #if VAULT_WALKTHROUGH
+        if let approved = Walkthrough.cliApproval {
+            if approved { cliSessions.approve(caller.session) }
+            return done(approved)
+        }
+        #endif
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = tr("cli.approve", ["app": caller.app])
+        alert.informativeText = tr("cli.approveDetail")
+        alert.addButton(withTitle: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"))
+        alert.addButton(withTitle: tr("cli.deny"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return done(false) }
+        let context = LAContext()
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("cli.reason", ["app": caller.app])) { approved, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    withExtendedLifetime(context) {}
+                    if approved { self.cliSessions.approve(caller.session) }
+                    done(approved)
+                }
+            }
+        }
+    }
+
+    func copiesSecretReferences(in host: ItemHost) -> Bool {
+        switch host {
+        case .main: true
+        case .window(let workspace): workspace == account.current
+        }
+    }
+
+    func copySecretReference(_ field: Field, of item: ItemView) {
+        guard let reference = engine.secretReference(vault: item.vault, item: item.id, field: field) else { return say(tr("notice.noSecretReference")) }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(reference, forType: .string)
+        say(tr("notice.copied"))
+    }
+}
+
+struct CliInstallSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(tr("cli.installTitle")).font(.headline)
+            Text(tr("cli.installDetail")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(CliIntegration.installCommand)
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Spacer()
+                Button(tr("copy")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(CliIntegration.installCommand, forType: .string)
+                    model.say(tr("notice.copied"))
+                }
+                Button(tr("done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+    }
+}

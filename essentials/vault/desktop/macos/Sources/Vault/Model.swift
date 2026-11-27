@@ -65,6 +65,8 @@ final class AppModel {
     @ObservationIgnored private var browserWasUnlocked = false
     @ObservationIgnored let sshApprovals = SshApprovals()
     @ObservationIgnored private(set) var sshAgent: SshAgentServer?
+    @ObservationIgnored let cliSessions = CliSessions()
+    @ObservationIgnored private(set) var cliServer: CliServer?
 
     init() {
         Preferences.register()
@@ -94,6 +96,9 @@ final class AppModel {
         let agent = SshAgentServer(path: SshAgent.socketPath, engine: engine, host: self)
         if Preferences.usesSshAgent { agent.start() }
         sshAgent = agent
+        let cli = CliServer(path: CliIntegration.socketPath, engine: engine, host: self, allowsSelf: CliIntegration.allowsSelf)
+        if Preferences.usesCli { cli.start() }
+        cliServer = cli
         engine.listen(listener: bridge)
         observe()
         quickAccess = QuickAccess(model: self)
@@ -290,7 +295,10 @@ final class AppModel {
         if browserUnlocked != browserWasUnlocked {
             browserWasUnlocked = browserUnlocked
             browserServer?.broadcast(["type": browserUnlocked ? "unlocked" : "locked"])
-            if !browserUnlocked { sshApprovals.locked() }
+            if !browserUnlocked {
+                sshApprovals.locked()
+                cliSessions.clear()
+            }
         }
         finishBulk()
         let windows = engine.windows()

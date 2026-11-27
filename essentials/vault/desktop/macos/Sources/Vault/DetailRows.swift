@@ -1,12 +1,24 @@
 import SwiftUI
 import VaultText
 
+private struct SecretReferenceKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var secretReference: (() -> Void)? {
+        get { self[SecretReferenceKey.self] }
+        set { self[SecretReferenceKey.self] = newValue }
+    }
+}
+
 struct DetailRow<Value: View, Actions: View>: View {
     let label: String
     let copy: () -> Void
     let largeType: (() -> Void)?
     let value: Value
     let actions: Actions
+    @Environment(\.secretReference) private var secretReference
     @State private var hovering = false
     @State private var copied = false
     @State private var serial = 0
@@ -45,6 +57,9 @@ struct DetailRow<Value: View, Actions: View>: View {
             Button(tr("copy"), action: copyValue)
             if let largeType {
                 Button(tr("item.showLargeType"), action: largeType)
+            }
+            if let secretReference {
+                Button(tr("item.copySecretReference"), action: secretReference)
             }
         }
     }

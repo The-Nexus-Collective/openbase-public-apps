@@ -22,6 +22,7 @@ enum Preferences {
     static let sshAsk = "sshAskApproval"
     static let sshRemember = "sshRememberSeconds"
     static let sshKeyNames = "sshShowKeyNames"
+    static let cli = "cliIntegration"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
     static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
@@ -56,6 +57,7 @@ enum Preferences {
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
         UserDefaults.standard.register(defaults: [sshAgent: false, sshAsk: SshAsk.application.rawValue, sshRemember: 0, sshKeyNames: false])
+        UserDefaults.standard.register(defaults: [cli: false])
         shared.register(defaults: [requirePassword: requirePasswordOptions[0]])
     }
 
@@ -91,6 +93,8 @@ enum Preferences {
     }
 
     static var showsSshKeyNames: Bool { UserDefaults.standard.bool(forKey: sshKeyNames) }
+
+    static var usesCli: Bool { UserDefaults.standard.bool(forKey: cli) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -171,6 +175,8 @@ struct SettingsView: View {
     @AppStorage(Preferences.sshAsk) private var sshAsk = SshAsk.application
     @AppStorage(Preferences.sshRemember) private var sshRemember = 0
     @AppStorage(Preferences.sshKeyNames) private var sshKeyNames = false
+    @AppStorage(Preferences.cli) private var cli = false
+    @State private var installShown = false
 
     var body: some View {
         Form {
@@ -241,6 +247,7 @@ struct SettingsView: View {
                 }
             }
             developer
+            commandLine
         }
         .formStyle(.grouped)
         .frame(width: 520)
@@ -253,6 +260,7 @@ struct SettingsView: View {
         .onChange(of: sshAgent) { _, on in model.setSshAgent(on) }
         .onChange(of: sshAsk) { model.sshApprovals.clear() }
         .onChange(of: sshRemember) { model.sshApprovals.clear() }
+        .onChange(of: cli) { _, on in model.setCliIntegration(on) }
         .onAppear { refreshLaunchAtLogin() }
     }
 
@@ -320,6 +328,16 @@ struct SettingsView: View {
         } footer: {
             Text(tr("settings.sshMaxTries")).foregroundStyle(.secondary)
         }
+    }
+
+    private var commandLine: some View {
+        Section {
+            Toggle(tr("settings.cli"), isOn: $cli)
+            Button(tr("settings.cliInstall")) { installShown = true }
+        } footer: {
+            Text(tr("settings.cliDetail")).foregroundStyle(.secondary)
+        }
+        .sheet(isPresented: $installShown) { CliInstallSheet() }
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

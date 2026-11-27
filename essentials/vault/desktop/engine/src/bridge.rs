@@ -13,6 +13,7 @@ use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
+use crate::secret_ref::SecretRefError;
 use crate::ssh::{self, AgentKey, SshKey, SshKeyError, SshKeyFormat, SshKeyKind, SshKeyView};
 use crate::watchtower::WatchtowerView;
 use crate::{field_kinds, icons, item_types, strength, text, totp};
@@ -732,6 +733,19 @@ impl Engine {
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SshKeys(reply));
         answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
+    }
+
+    pub fn resolve_secret_reference(&self, reference: String) -> Result<String, SecretRefError> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SecretRef(reference, reply));
+        let late = || Err(SecretRefError::Failed { message: "Vault did not answer in time".into() });
+        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late()).map(|value| value.to_string())
+    }
+
+    pub fn secret_reference(&self, vault: String, item: String, field: Field) -> Option<String> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SecretRefFor(vault, item, field, reply));
+        answer.recv_timeout(Duration::from_secs(3)).ok().flatten()
     }
 
     pub fn take_identities(&self) -> Vec<IdentitySet> {

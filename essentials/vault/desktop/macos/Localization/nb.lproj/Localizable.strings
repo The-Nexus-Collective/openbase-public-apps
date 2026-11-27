@@ -41,6 +41,14 @@
 "cancel" = "Avbryt";
 "cancelled" = "Avbrutt";
 "checkSharerFirst" = "Åpne Vault for Mac for å sjekke hvem som delte dette hvelvet først";
+"cli.approve" = "Vil du la {app} bruke Vault fra kommandolinjen?";
+"cli.approveButton" = "Tillat";
+"cli.approveDetail" = "obv i denne terminaløkten kan da lese hemmeligheter fra de opplåste hvelvene dine til det har vært ubrukt i 10 minutter, i høyst 12 timer, eller til Vault låses.";
+"cli.approveTouchId" = "Tillat med Touch ID";
+"cli.deny" = "Avslå";
+"cli.installDetail" = "For å kjøre obv i en hvilken som helst terminal, lenk det inn i /usr/local/bin. Kjør denne kommandoen i Terminal. Den ber om Mac-passordet ditt.";
+"cli.installTitle" = "Installer kommandolinjeverktøyet";
+"cli.reason" = "la {app} bruke Vault fra kommandolinjen";
 "copiedNotRemoved" = "Kopiert til {to}, men kunne ikke fjernes fra {from}, så begge kopiene beholdes: {reason}";
 "copiedTo" = "Kopiert til {vault}";
 "copy" = "Kopier";
@@ -339,6 +347,7 @@
 "item.copiesLabel" = "Kopierer {label}";
 "item.copyLabel" = "Kopier {label}";
 "item.copyNotes" = "Kopier notater";
+"item.copySecretReference" = "Kopier hemmelighetsreferanse";
 "item.created" = "Opprettet";
 "item.delete" = "Slett element";
 "item.deleteMessage" = "Elementet fjernes fra dette hvelvet for alle og flyttes til Nylig slettet, der eieren og redaktørene av hvelvet kan gjenopprette det.";
@@ -518,6 +527,7 @@
 "notice.hotKeyRefused" = "macOS avviste {shortcut}. En annen app kan bruke den; velg en annen.";
 "notice.iconsCleared" = "Vault fjernet nettstedsymbolene den hadde lagret.";
 "notice.linkCopied" = "Privat lenke kopiert. Den åpner elementet bare for personer som kan se det i Vault.";
+"notice.noSecretReference" = "Vault kan ikke lage en hemmelighetsreferanse for dette feltet fordi det ikke har noe navn, eller fordi et annet felt i samme del har samme navn. Gi det nytt navn først.";
 "notice.noWritableVault" = "Ingen av hvelvene dine i {workspace} lar deg legge til elementer.";
 "notice.thisAccount" = "denne kontoen";
 "notice.unlockForCode" = "Lås opp Vault for å legge til engangskoden for {account}.";
@@ -686,6 +696,9 @@
 "settings.clear" = "Fjern";
 "settings.clearClipboard" = "Tøm utklippstavlen etter kopiering";
 "settings.clearIconCache" = "Tøm symbolbuffer";
+"settings.cli" = "Integrer med kommandolinjeverktøyet";
+"settings.cliDetail" = "obv leser hemmeligheter fra Vault i terminaler og skript, for eksempel obv read obv://Private/GitHub/password. Hver terminaløkt ber først om Touch ID eller Mac-passordet ditt.";
+"settings.cliInstall" = "Installer obv…";
 "settings.every2Weeks" = "Hver 2. uke";
 "settings.every30Days" = "Hver 30. dag";
 "settings.fillPasswords" = "Fyll ut passord i Safari og apper";

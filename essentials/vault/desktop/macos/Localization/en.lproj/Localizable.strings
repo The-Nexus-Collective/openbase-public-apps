@@ -41,6 +41,14 @@
 "cancel" = "Cancel";
 "cancelled" = "Cancelled";
 "checkSharerFirst" = "Open Vault for Mac to check who shared this vault first";
+"cli.approve" = "Allow {app} to use Vault from the command line?";
+"cli.approveButton" = "Allow";
+"cli.approveDetail" = "obv in this terminal session can then read secrets from your unlocked vaults until it goes unused for 10 minutes, for 12 hours at most, or until Vault locks.";
+"cli.approveTouchId" = "Allow with Touch ID";
+"cli.deny" = "Deny";
+"cli.installDetail" = "To run obv in any terminal, link it into /usr/local/bin. Run this command in Terminal. It asks for your Mac password.";
+"cli.installTitle" = "Install the command-line tool";
+"cli.reason" = "let {app} use Vault from the command line";
 "copiedNotRemoved" = "Copied to {to}, but it could not be removed from {from}, so both copies are kept: {reason}";
 "copiedTo" = "Copied to {vault}";
 "copy" = "Copy";
@@ -339,6 +347,7 @@
 "item.copiesLabel" = "Copies {label}";
 "item.copyLabel" = "Copy {label}";
 "item.copyNotes" = "Copy notes";
+"item.copySecretReference" = "Copy Secret Reference";
 "item.created" = "Created";
 "item.delete" = "Delete item";
 "item.deleteMessage" = "The item is removed from this vault for everyone and moves to Recently Deleted, where the vault's owner and editors can restore it.";
@@ -518,6 +527,7 @@
 "notice.hotKeyRefused" = "macOS refused {shortcut}. Another app may use it; choose a different one.";
 "notice.iconsCleared" = "Vault removed the website icons it saved.";
 "notice.linkCopied" = "Private link copied. It opens the item only for people who can see it in Vault.";
+"notice.noSecretReference" = "Vault cannot make a secret reference for this field because it has no name or another field in its section has the same name. Rename it first.";
 "notice.noWritableVault" = "None of your vaults in {workspace} lets you add items.";
 "notice.thisAccount" = "this account";
 "notice.unlockForCode" = "Unlock Vault to add the one-time code for {account}.";
@@ -686,6 +696,9 @@
 "settings.clear" = "Clear";
 "settings.clearClipboard" = "Clear the clipboard after copying";
 "settings.clearIconCache" = "Clear Icon Cache";
+"settings.cli" = "Integrate with the command-line tool";
+"settings.cliDetail" = "obv reads secrets from Vault in terminals and scripts, for example obv read obv://Private/GitHub/password. Each terminal session asks for Touch ID or your Mac password first.";
+"settings.cliInstall" = "Install obv…";
 "settings.every2Weeks" = "Every 2 weeks";
 "settings.every30Days" = "Every 30 days";
 "settings.fillPasswords" = "Fill passwords in Safari and apps";
