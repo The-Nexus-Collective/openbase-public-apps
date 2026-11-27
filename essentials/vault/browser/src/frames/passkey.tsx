@@ -1,0 +1,133 @@
+import { StrictMode, useCallback, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { FrameRequest } from '../messages'
+import { ask, Guarded, token, useView } from './shared'
+
+type Target = { vault: string } | { login: string }
+
+function Sheet() {
+  const load = useCallback(() => ask({ type: 'passkeyView', token }), [])
+  const { view, failed, t } = useView(load)
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  if (failed || !view || view.state === 'gone') return null
+  async function act(message: FrameRequest) {
+    setBusy(true)
+    setError(false)
+    try {
+      await ask(message)
+    } catch {
+      setError(true)
+      setBusy(false)
+    }
+  }
+  const cancel = (
+    <button type="button" className="button button-ghost" disabled={busy} onClick={() => void act({ type: 'passkeyCancel', token })}>
+      {t('cancel')}
+    </button>
+  )
+  const otherDevice = (
+    <button type="button" className="button button-ghost" disabled={busy} onClick={() => void act({ type: 'passkeyFallback', token })}>
+      {t('passkeyOtherDevice')}
+    </button>
+  )
+  const failure = error && <p className="field-error">{t('passkeyFailed')}</p>
+  if (view.state === 'locked') {
+    return (
+      <Guarded>
+        <h1>{view.kind === 'create' ? t('passkeySaveTitle') : t('passkeySignInTitle', { site: view.site })}</h1>
+        <p className="muted">{view.kind === 'create' ? t('passkeyLockedCreate', { site: view.site }) : t('passkeyLockedGet', { site: view.site })}</p>
+        <div className="actions">
+          <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
+            {t('unlockVault')}
+          </button>
+          {otherDevice}
+          {cancel}
+        </div>
+      </Guarded>
+    )
+  }
+  if (view.state === 'exists') {
+    return (
+      <Guarded>
+        <h1>{t('passkeySaveTitle')}</h1>
+        <p className="muted">{t('passkeyExists', { site: view.site })}</p>
+        <div className="actions">
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void act({ type: 'passkeyCancel', token })}>
+            {t('passkeyOk')}
+          </button>
+        </div>
+      </Guarded>
+    )
+  }
+  if (view.state === 'get') {
+    return (
+      <Guarded>
+        <h1>{t('passkeySignInTitle', { site: view.site })}</h1>
+        {view.passkeys.length === 0 ? (
+          <p className="muted">{t('passkeyNone', { site: view.site })}</p>
+        ) : (
+          <div className="list">
+            {view.passkeys.map((p) => (
+              <button key={p.id} type="button" className="row" disabled={busy} onClick={() => void act({ type: 'passkeySign', token, id: p.id })}>
+                <span className="row-title">{p.userName || t('noUsername')}</span>
+                <span className="row-subtitle">{`${p.title || t('untitled')} · ${p.vaultName}`}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {failure}
+        <div className="actions">
+          {otherDevice}
+          {cancel}
+        </div>
+      </Guarded>
+    )
+  }
+  const options: Array<{ key: string; label: string; target: Target; replaces: boolean }> = [
+    ...view.vaults.map((v) => ({ key: `vault:${v.id}`, label: t('passkeyNewLogin', { vault: v.name, workspace: v.workspaceName }), target: { vault: v.id }, replaces: false })),
+    ...view.logins.map((l) => {
+      const vars = { title: l.title || t('untitled'), username: l.username || t('noUsername') }
+      return { key: `login:${l.id}`, label: l.hasPasskey ? t('passkeyReplaceIn', vars) : t('passkeyAddTo', vars), target: { login: l.id }, replaces: l.hasPasskey }
+    }),
+  ]
+  const selected = options.find((o) => o.key === chosen) ?? options[0]
+  return (
+    <Guarded>
+      <h1>{t('passkeySaveTitle')}</h1>
+      <p className="muted">{t('userOnSite', { username: view.userName || t('noUsername'), site: view.site })}</p>
+      {selected ? (
+        <label className="field">
+          <span>{t('passkeySaveTo')}</span>
+          <select value={selected.key} onChange={(e) => setChosen(e.target.value)}>
+            {options.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="small muted">{t('offerNoVault')}</p>
+      )}
+      {selected?.replaces && <p className="small muted">{t('passkeyReplaceWarning')}</p>}
+      {failure}
+      <div className="actions">
+        {selected && (
+          <button type="button" className="button button-primary" disabled={busy} onClick={() => void act({ type: 'passkeyCreate', token, target: selected.target })}>
+            {t('passkeySave')}
+          </button>
+        )}
+        {otherDevice}
+        {cancel}
+      </div>
+    </Guarded>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Sheet />
+  </StrictMode>,
+)

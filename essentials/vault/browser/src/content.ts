@@ -1,8 +1,11 @@
+import { CHANNEL, type ToBridge, type ToPage } from './channel'
 import { capture, classify, fillInput, fillLogin, fillNew, type FieldKind } from './forms'
 import type { ToContent } from './inline'
+import type { PasskeyResult, PasskeyStart } from './passkeys'
 
 const MENU = { width: 320, height: 248 }
 const OFFER = { width: 360, height: 216 }
+const SHEET = { width: 360, height: 320 }
 const ICON = 18
 
 type Mounted = { host: HTMLElement; frame: HTMLIFrameElement }
@@ -11,6 +14,8 @@ let active: { input: HTMLInputElement; kind: FieldKind } | null = null
 let icon: { host: HTMLElement; button: HTMLButtonElement } | null = null
 let menu: Mounted | null = null
 let offer: Mounted | null = null
+let sheet: (Mounted & { token: string }) | null = null
+const passkeyRequests = new Map<string, string>()
 let lastCapture = ''
 
 function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
@@ -21,7 +26,7 @@ function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
   return { host, root }
 }
 
-function frameFor(page: 'menu.html' | 'offer.html', token: string, size: { width: number; height: number }): Mounted {
+function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: string, size: { width: number; height: number }): Mounted {
   const { host, root } = shadowHost()
   const frame = document.createElement('iframe')
   frame.src = `${chrome.runtime.getURL(page)}#${token}`
@@ -155,8 +160,58 @@ document.addEventListener('submit', (e) => send(e.target as HTMLFormElement), tr
 addEventListener('scroll', position, true)
 addEventListener('resize', position)
 
+function toPage(id: string, result: PasskeyResult): void {
+  window.postMessage({ channel: CHANNEL, to: 'page', id, result } satisfies ToPage, location.origin)
+}
+
+function closeSheet(token: string): void {
+  if (sheet?.token !== token) return
+  sheet.host.remove()
+  sheet = null
+}
+
+async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): Promise<void> {
+  let start: PasskeyStart = { kind: 'fallback' }
+  try {
+    const answer = (await chrome.runtime.sendMessage({ type: 'passkey', request: message.request })) as { ok: boolean; value?: PasskeyStart } | undefined
+    if (answer?.ok && answer.value) start = answer.value
+  } catch {
+    start = { kind: 'fallback' }
+  }
+  if (start.kind === 'fallback') return toPage(message.id, start)
+  passkeyRequests.set(start.token, message.id)
+  if (start.kind === 'sheet') {
+    sheet?.host.remove()
+    sheet = { ...frameFor('passkey.html', start.token, SHEET), token: start.token }
+    sheet.frame.style.top = '12px'
+    sheet.frame.style.right = '12px'
+  }
+}
+
+function passkeyAbort(id: string): void {
+  const token = [...passkeyRequests].find(([, waiting]) => waiting === id)?.[0]
+  if (!token) return
+  passkeyRequests.delete(token)
+  closeSheet(token)
+  void chrome.runtime.sendMessage({ type: 'passkeyAbort', token }).catch(() => undefined)
+}
+
+if (window.top === window) {
+  addEventListener('message', (event: MessageEvent) => {
+    const data = event.data as Partial<ToBridge> | null
+    if (event.source !== window || data?.channel !== CHANNEL || data.to !== 'bridge' || typeof data.id !== 'string') return
+    if (data.kind === 'request' && data.request) void passkeyRequest(data as Extract<ToBridge, { kind: 'request' }>)
+    else if (data.kind === 'abort') passkeyAbort(data.id)
+  })
+}
+
 chrome.runtime.onMessage.addListener((message: ToContent) => {
-  if (message.type === 'fill') fill(message)
+  if (message.type === 'passkeyDone') {
+    const id = passkeyRequests.get(message.token)
+    passkeyRequests.delete(message.token)
+    closeSheet(message.token)
+    if (id) toPage(id, message.result)
+  } else if (message.type === 'fill') fill(message)
   else if (message.type === 'close') closeMenu()
   else if (message.type === 'offer') showOffer(message.token)
   else if (message.type === 'offerClose') {

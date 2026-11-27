@@ -103,3 +103,17 @@ The Watchtower alerts both clients must agree on, written by hand. `tests/unit/w
 - `expires` is the earliest expiry: a field whose id (stored, or inferred from the type's English label) is `expiry`, `expires` or `expiry_date`, or any `date` or `expiry` field with `"expiryAlert": true`. A `date` expires on its day, a month and year at the end of the month. Before today is `expired`; up to `soonDays` days ahead is `expiring`.
 - `ignored` lists the alerts the item's `ignoredAlerts` hides; they are reported apart and not in `issues`.
 - `duplicates`: logins with the same first website host (without `www.`) and the same username, compared case-insensitively. `groups` lists item indexes per group; an item that ignores `duplicates` is reported in `ignored` and still counts in its group's size.
+
+## `webauthn.json`
+
+```
+{ "format": "vault-webauthn-v1", "aaguid", "createFlags", "signFlags",
+  "cases": [{ name, rpId, scalar, privateKey, credentialId, userHandle, clientDataHash,
+              publicKey, registrationData, attestationObject, assertionData, signature }] }
+```
+
+How a passkey is made and used, so Vault for Chrome (`browser/src/webauthn.ts`) and the engine (`engine/src/webauthn.rs`) agree byte for byte. Written by the engine's `webauthn_vectors` test from fixed keys (`VAULT_WRITE_VECTORS=1` regenerates it; a plain run checks the file still reproduces); `browser/tests/webauthn.test.ts` checks every case.
+
+- `scalar` is the P-256 private key; `privateKey` is its PKCS#8 DER as stored in a login's `passkey.privateKey` (with the public key inside), and both sides must read the other's.
+- `publicKey` is the COSE key, `registrationData` the authenticator data of a new passkey (flags `createFlags`, AAGUID, credential id, COSE key), `attestationObject` its `none` attestation in CBOR.
+- `assertionData` is the sign-in authenticator data (flags `signFlags`, counter 0) and `signature` the DER ECDSA signature of `assertionData ‖ clientDataHash`. Both sides sign with RFC 6979 and do not normalize `s`, so the signatures are equal.

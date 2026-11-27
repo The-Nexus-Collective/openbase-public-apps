@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
+import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
 import type { Paired } from './pairing'
-import type { Blocked, Detail, Entry, WorkspaceProblem } from './keyring'
+import type { Blocked, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
 import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
@@ -51,7 +52,9 @@ const choice = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('login'), id }),
   z.object({ kind: z.literal('code'), id }),
   z.object({ kind: z.literal('generated') }),
+  z.object({ kind: z.literal('passkey'), id }),
 ])
+const passkeyTarget = z.union([z.object({ vault: id }), z.object({ login: id })])
 
 export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menuView'), token }),
@@ -59,16 +62,26 @@ export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('offerView'), token }),
   z.object({ type: z.literal('offerSave'), token, destination: id.nullable() }),
   z.object({ type: z.literal('offerDismiss'), token }),
+  z.object({ type: z.literal('passkeyView'), token }),
+  z.object({ type: z.literal('passkeyCreate'), token, target: passkeyTarget }),
+  z.object({ type: z.literal('passkeySign'), token, id }),
+  z.object({ type: z.literal('passkeyCancel'), token }),
+  z.object({ type: z.literal('passkeyFallback'), token }),
   z.object({ type: z.literal('openPopup') }),
 ])
 export type FrameRequest = z.infer<typeof frameRequest>
 
 export type FrameResponses = {
-  menuView: MenuView & { language: string }
+  menuView: MenuView & { language: string; passkeys: PasskeyRow[] }
   menuPick: { filled: boolean }
   offerView: OfferView & { language: string }
   offerSave: null
   offerDismiss: null
+  passkeyView: PasskeyView & { language: string }
+  passkeyCreate: null
+  passkeySign: null
+  passkeyCancel: null
+  passkeyFallback: null
   openPopup: { opened: boolean }
 }
 
@@ -76,6 +89,8 @@ export const contentRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menu'), field: z.enum(['login', 'new', 'code']) }),
   z.object({ type: z.literal('capture'), username: z.string().max(1024), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('hello') }),
+  z.object({ type: z.literal('passkey'), request: passkeyRequest }),
+  z.object({ type: z.literal('passkeyAbort'), token }),
 ])
 export type ContentRequest = z.infer<typeof contentRequest>
 
@@ -83,6 +98,8 @@ export type ContentResponses = {
   menu: { token: string }
   capture: null
   hello: { offer: string | null }
+  passkey: PasskeyStart
+  passkeyAbort: null
 }
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: string }

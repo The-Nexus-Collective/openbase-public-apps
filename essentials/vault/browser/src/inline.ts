@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Captured, FieldKind } from './forms'
 import type { Destination, Keyring, Suggestion } from './keyring'
+import type { PasskeyResult } from './passkeys'
 import { matches, service } from './matching'
 import type { Area } from './store'
 
@@ -17,6 +18,7 @@ export type ToContent =
   | { type: 'close' }
   | { type: 'offer'; token: string }
   | { type: 'offerClose' }
+  | { type: 'passkeyDone'; token: string; result: PasskeyResult }
 
 export type Target = { tabId: number; frameId?: number; documentId?: string }
 
@@ -88,6 +90,11 @@ export class Inline {
     const menu = (await this.#menus())[token]
     if (!menu || menu.tabId !== viewer.tabId) throw new Error('not_found')
     return menu
+  }
+
+  async menuFrame(token: string, viewer: Viewer): Promise<Frame> {
+    const { tabId, frameId, documentId, url } = await this.#menu(token, viewer)
+    return { tabId, frameId, documentId, url }
   }
 
   async menuView(token: string, viewer: Viewer): Promise<MenuView> {

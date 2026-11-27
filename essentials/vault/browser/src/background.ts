@@ -8,6 +8,7 @@ import { Inline, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
 import { HOST, Pairing } from './pairing'
+import { Passkeys } from './passkeys'
 import {
   contentRequest,
   frameRequest,
@@ -61,17 +62,22 @@ async function pairedUnlock(): Promise<Responses['pairedUnlock']> {
   return result
 }
 
+const sendTo = async (target: Target, message: ToContent) => {
+  await chrome.tabs.sendMessage(target.tabId, message, target.documentId ? { documentId: target.documentId } : { frameId: target.frameId ?? 0 })
+}
+const newToken = () => base64urlnopad.encode(crypto.getRandomValues(new Uint8Array(24)))
+
 const inline = new Inline({
   keyring,
   session: area(chrome.storage.session),
   unlocked: () => locks.touch(),
   generate: () => generate(recipeOf(DEFAULT_OPTIONS)),
-  send: async (target: Target, message: ToContent) => {
-    await chrome.tabs.sendMessage(target.tabId, message, target.documentId ? { documentId: target.documentId } : { frameId: target.frameId ?? 0 })
-  },
+  send: sendTo,
   now: Date.now,
-  token: () => base64urlnopad.encode(crypto.getRandomValues(new Uint8Array(24))),
+  token: newToken,
 })
+
+const passkeys = new Passkeys({ keyring, session: area(chrome.storage.session), unlocked: () => locks.touch(), send: sendTo, now: Date.now, token: newToken })
 
 let creating: Promise<void> | null = null
 async function offscreen(): Promise<void> {
@@ -199,8 +205,18 @@ type Viewer = { tabId: number }
 type FrameHandlers = { [K in FrameRequest['type']]: (message: Extract<FrameRequest, { type: K }>, viewer: Viewer) => Promise<FrameResponses[K]> }
 
 const frameHandlers: FrameHandlers = {
-  menuView: async ({ token }, viewer) => ({ ...(await inline.menuView(token, viewer)), language: await language() }),
-  menuPick: ({ token, choice }, viewer) => inline.pick(token, viewer, choice),
+  menuView: async ({ token }, viewer) => {
+    const view = await inline.menuView(token, viewer)
+    const offered = view.state === 'ready' && view.field === 'login' ? await passkeys.offered(await inline.menuFrame(token, viewer)) : []
+    return { ...view, passkeys: offered, language: await language() }
+  },
+  menuPick: async ({ token, choice }, viewer) => {
+    if (choice.kind !== 'passkey') return inline.pick(token, viewer, choice)
+    const frame = await inline.menuFrame(token, viewer)
+    await passkeys.signHeld(frame, choice.id)
+    await sendTo(frame, { type: 'close' })
+    return { filled: true }
+  },
   offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
   offerSave: async ({ token, destination }, viewer) => {
     await inline.offerSave(token, viewer, destination)
@@ -208,6 +224,23 @@ const frameHandlers: FrameHandlers = {
   },
   offerDismiss: async ({ token }, viewer) => {
     await inline.offerDismiss(token, viewer)
+    return null
+  },
+  passkeyView: async ({ token }, viewer) => ({ ...(await passkeys.view(token, viewer)), language: await language() }),
+  passkeyCreate: async ({ token, target }, viewer) => {
+    await passkeys.create(token, viewer, target)
+    return null
+  },
+  passkeySign: async ({ token, id }, viewer) => {
+    await passkeys.signIn(token, viewer, id)
+    return null
+  },
+  passkeyCancel: async ({ token }, viewer) => {
+    await passkeys.cancel(token, viewer)
+    return null
+  },
+  passkeyFallback: async ({ token }, viewer) => {
+    await passkeys.fallback(token, viewer)
     return null
   },
   openPopup: async () => ({ opened: await chrome.action.openPopup().then(() => true, () => false) }),
@@ -223,6 +256,11 @@ const contentHandlers: ContentHandlers = {
     return null
   },
   hello: async (_, frame) => ({ offer: frame.frameId === 0 ? await inline.pending(frame.tabId) : null }),
+  passkey: ({ request }, frame) => passkeys.start(frame, request),
+  passkeyAbort: async ({ token }, frame) => {
+    await passkeys.abort(token, frame)
+    return null
+  },
 }
 
 function answer(work: Promise<unknown>, reply: (answer: Answer<unknown>) => void): true {
@@ -247,7 +285,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   }
   const tabId = sender.tab?.id
   if (tabId === undefined) return false
-  if (own('menu.html', sender.url) || own('offer.html', sender.url)) {
+  if (own('menu.html', sender.url) || own('offer.html', sender.url) || own('passkey.html', sender.url)) {
     const parsed = frameRequest.safeParse(message)
     if (!parsed.success) return false
     const run = frameHandlers[parsed.data.type] as (m: FrameRequest, v: Viewer) => Promise<unknown>

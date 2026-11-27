@@ -221,3 +221,64 @@ fn requests_vault_cannot_answer_are_refused() {
     assert_eq!(sign(&Passkey { algorithm: -8, ..passkey.clone() }, "webauthn.io", &hash), Err(Problem::Unsupported));
     assert_eq!(sign(&Passkey { private_key: "AAAA".into(), ..passkey }, "webauthn.io", &hash), Err(Problem::Malformed));
 }
+
+fn vector_case(name: &str, scalar: &[u8], rp_id: &str, credential_id: &[u8], user_handle: &[u8], client_data_hash: &[u8]) -> serde_json::Value {
+    let secret = SecretKey::from_slice(scalar).unwrap();
+    let key = SigningKey::from(&secret);
+    let pkcs8 = secret.to_pkcs8_der().unwrap();
+    let registration = authenticator_data(rp_id, CREATE_FLAGS, &attested_credential_data(credential_id, key.verifying_key()));
+    let passkey = Passkey {
+        v: 1,
+        rp_id: rp_id.into(),
+        credential_id: URL_SAFE_NO_PAD.encode(credential_id),
+        user_handle: URL_SAFE_NO_PAD.encode(user_handle),
+        user_name: "ana@example.com".into(),
+        user_display_name: "ana@example.com".into(),
+        algorithm: ES256,
+        private_key: URL_SAFE_NO_PAD.encode(pkcs8.as_bytes()),
+        created: 0,
+        extra: Map::new(),
+    };
+    let assertion = sign(&passkey, rp_id, client_data_hash).unwrap();
+    let mut message = assertion.authenticator_data.clone();
+    message.extend_from_slice(client_data_hash);
+    key.verifying_key().verify(&message, &DerSignature::try_from(assertion.signature.as_slice()).unwrap()).unwrap();
+    let b = |bytes: &[u8]| URL_SAFE_NO_PAD.encode(bytes);
+    serde_json::json!({
+        "name": name,
+        "rpId": rp_id,
+        "scalar": b(scalar),
+        "privateKey": b(pkcs8.as_bytes()),
+        "credentialId": b(credential_id),
+        "userHandle": b(user_handle),
+        "clientDataHash": b(client_data_hash),
+        "publicKey": b(&cose_key(key.verifying_key())),
+        "registrationData": b(&registration),
+        "attestationObject": b(&attestation_object(&registration)),
+        "assertionData": b(&assertion.authenticator_data),
+        "signature": b(&assertion.signature),
+    })
+}
+
+#[test]
+fn webauthn_vectors() {
+    let long_id: Vec<u8> = (0..=200u8).collect();
+    let vectors = serde_json::json!({
+        "format": "vault-webauthn-v1",
+        "aaguid": URL_SAFE_NO_PAD.encode(AAGUID),
+        "createFlags": CREATE_FLAGS,
+        "signFlags": SIGN_FLAGS,
+        "cases": [
+            vector_case("rfc6979-key", &hex(RFC_KEY), "example.com", &[1; 16], b"user-1", &Sha256::digest(b"client data 1")),
+            vector_case("webauthn-io", &hex(WEBAUTHN_IO), "webauthn.io", &[0xab; 16], &[0; 64], &Sha256::digest(b"client data 2")),
+            vector_case("long-credential-id", &[0x11; 32], "login.example.co.uk", &long_id, &[7], &[0xff; 32]),
+            vector_case("small-scalar", &hex(&format!("{:0>64}", "01")), "localhost", &[9; 16], b"h", &[0; 32]),
+        ],
+    });
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vectors/webauthn.json");
+    if std::env::var("VAULT_WRITE_VECTORS").as_deref() == Ok("1") {
+        std::fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&vectors).unwrap())).unwrap();
+    }
+    let stored: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(stored, vectors);
+}

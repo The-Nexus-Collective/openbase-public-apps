@@ -1,0 +1,64 @@
+{
+  "format": "vault-webauthn-v1",
+  "aaguid": "D8OSnydCSVm8AvRvcRg-sw",
+  "createFlags": 93,
+  "signFlags": 29,
+  "cases": [
+    {
+      "name": "rfc6979-key",
+      "rpId": "example.com",
+      "scalar": "ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE",
+      "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg_tS6JVqdMclh63TGNW1owEm4kjth-mzmaWIuYPKftnkD_hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ",
+      "credentialId": "AQEBAQEBAQEBAQEBAQEBAQ",
+      "userHandle": "dXNlci0x",
+      "clientDataHash": "2q5JAj7E4bc9WDOMtKOABXqWS_zIMlhZ9xctS8LPSjY",
+      "publicKey": "pQECAyYgASFYIGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2IlggeQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "registrationData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUddAAAAAA_Dkp8nQklZvAL0b3EYPrMAEAEBAQEBAQEBAQEBAQEBAQGlAQIDJiABIVggYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7YiWCB5A_4QCLi8maQa6elWKLxk8vGyDC1-n1F3o8KU1EYimQ",
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YViUo3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUddAAAAAA_Dkp8nQklZvAL0b3EYPrMAEAEBAQEBAQEBAQEBAQEBAQGlAQIDJiABIVggYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7YiWCB5A_4QCLi8maQa6elWKLxk8vGyDC1-n1F3o8KU1EYimQ",
+      "assertionData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcdAAAAAA",
+      "signature": "MEUCIBKipF4JoPTy4_nI7Ed87x2xTMHKLMI8kC9879CStf5aAiEAmxfXFCbD7pEpCQBh3aH92bIa_awfZe1NtZdnOKkH44c"
+    },
+    {
+      "name": "webauthn-io",
+      "rpId": "webauthn.io",
+      "scalar": "dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvA",
+      "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgdKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvChRANCAARBkPFf5iMFq8R8ShbvyuzQoVByhe1oLAkIoghthiPTz-mp1jaalsbHYrVMoNepfmci1iXIligZWCWxTZX6Skw5",
+      "credentialId": "q6urq6urq6urq6urq6urqw",
+      "userHandle": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "clientDataHash": "ippzKW3T0ZwJnzLtotsFdPo0dH-n8b7UduoovAGKzww",
+      "publicKey": "pQECAyYgASFYIEGQ8V_mIwWrxHxKFu_K7NChUHKF7WgsCQiiCG2GI9PPIlgg6anWNpqWxsditUyg16l-ZyLWJciWKBlYJbFNlfpKTDk",
+      "registrationData": "dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvBdAAAAAA_Dkp8nQklZvAL0b3EYPrMAEKurq6urq6urq6urq6urq6ulAQIDJiABIVggQZDxX-YjBavEfEoW78rs0KFQcoXtaCwJCKIIbYYj088iWCDpqdY2mpbGx2K1TKDXqX5nItYlyJYoGVglsU2V-kpMOQ",
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YViUdKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvBdAAAAAA_Dkp8nQklZvAL0b3EYPrMAEKurq6urq6urq6urq6urq6ulAQIDJiABIVggQZDxX-YjBavEfEoW78rs0KFQcoXtaCwJCKIIbYYj088iWCDpqdY2mpbGx2K1TKDXqX5nItYlyJYoGVglsU2V-kpMOQ",
+      "assertionData": "dKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvAdAAAAAA",
+      "signature": "MEYCIQCwr7LwcVhLV9igKoroBx7JsgXeaSuvCBOS3S9Dv2p1OgIhAPnQ9rXAfyGTyM1-Jafs8fVt3_hkPuxm_ISgzs22xY8n"
+    },
+    {
+      "name": "long-credential-id",
+      "rpId": "login.example.co.uk",
+      "scalar": "ERERERERERERERERERERERERERERERERERERERERERE",
+      "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgERERERERERERERERERERERERERERERERERERERERERGhRANCAAQCF-YX8LZEOSgnj5aZnmmiOk8sFSvfbWzfZuW4AoLU7RlKfevLl3EtLdo8qFqodlpW9F_HWFmWUvKJfGUwbleU",
+      "credentialId": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn-AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq-wsbKztLW2t7i5uru8vb6_wMHCw8TFxsfI",
+      "userHandle": "Bw",
+      "clientDataHash": "__________________________________________8",
+      "publicKey": "pQECAyYgASFYIAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtIlggGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q",
+      "registrationData": "rvzFDJAcNHE5HN3lKS9sN6uZy-o4ggAjZX7Zr6Z_-v5dAAAAAA_Dkp8nQklZvAL0b3EYPrMAyQABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp-goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2-v8DBwsPExcbHyKUBAgMmIAEhWCACF-YX8LZEOSgnj5aZnmmiOk8sFSvfbWzfZuW4AoLU7SJYIBlKfevLl3EtLdo8qFqodlpW9F_HWFmWUvKJfGUwbleU",
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVkBTa78xQyQHDRxORzd5SkvbDermcvqOIIAI2V-2a-mf_r-XQAAAAAPw5KfJ0JJWbwC9G9xGD6zAMkAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr_AwcLDxMXGx8ilAQIDJiABIVggAhfmF_C2RDkoJ4-WmZ5pojpPLBUr321s32bluAKC1O0iWCAZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA",
+      "assertionData": "rvzFDJAcNHE5HN3lKS9sN6uZy-o4ggAjZX7Zr6Z_-v4dAAAAAA",
+      "signature": "MEYCIQD7RG5WhjnoMixRRJ2t3E4m6PKn7-azo4gK6E-3EVhvPQIhAKzJqAH8ZJu_iRppnNRmgekDveqAK7uz05p3dgYYDcYU"
+    },
+    {
+      "name": "small-scalar",
+      "rpId": "localhost",
+      "scalar": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",
+      "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhRANCAARrF9Hy4SxCR_i85uVjpEDydwN9gS3rM6D0oTlF2JjClk_jQuL-Gn-bjufrSnwPnhYrzjNXazFezsu2QGg3v1H1",
+      "credentialId": "CQkJCQkJCQkJCQkJCQkJCQ",
+      "userHandle": "aA",
+      "clientDataHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "publicKey": "pQECAyYgASFYIGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWIlggT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      "registrationData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NdAAAAAA_Dkp8nQklZvAL0b3EYPrMAEAkJCQkJCQkJCQkJCQkJCQmlAQIDJiABIVggaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpYiWCBP40Li_hp_m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q",
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YViUSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NdAAAAAA_Dkp8nQklZvAL0b3EYPrMAEAkJCQkJCQkJCQkJCQkJCQmlAQIDJiABIVggaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpYiWCBP40Li_hp_m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q",
+      "assertionData": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MdAAAAAA",
+      "signature": "MEUCICaSTyns5f02XrohKI85Xd-vaOZi65lheWHYO0R6r1IQAiEA8a1LzOdHK9Hvu15J93JrP5laWIS9rIhZ2X4E0fSkvO0"
+    }
+  ]
+}

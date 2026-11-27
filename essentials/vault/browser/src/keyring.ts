@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { VaultSession } from '../../src/crypto/session'
 import { parseTotp, totpCode } from '../../src/crypto/totp'
 import { Identity, type Ciphertext, type LockedProfile } from '../../src/crypto/vault'
-import { EMPTY, readContents, type Contents } from '../../src/item'
+import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item'
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
 import { errorCode } from './errors'
@@ -77,6 +77,9 @@ type Opened = { workspace: string; vault: VaultRecord; name: string; editable: b
 export type Suggestion = { id: string; title: string; username: string; hasCode: boolean }
 export type Destination = { id: string; name: string; workspaceName: string }
 export type NewLogin = { title: string; url: string; username: string; password: string }
+export type PasskeyRow = { id: string; credentialId: string; title: string; userName: string; vaultName: string }
+export type PasskeyLogin = { id: string; title: string; username: string; vaultName: string; hasPasskey: boolean }
+export type PasskeyTarget = { vault: string } | { login: string }
 
 const LISTING_FRESH_MS = 30_000
 
@@ -425,6 +428,53 @@ export class Keyring {
     if (!found || !opened?.editable) throw new Error('forbidden')
     const { session, vault } = await this.#current(found.held.workspace, found.held.vault.id)
     await this.#save(found.held.workspace, vault, session, { ...found.contents, password }, found.held.record)
+  }
+
+  async passkeys(rpId: string): Promise<PasskeyRow[]> {
+    await this.#fresh()
+    const found: PasskeyRow[] = []
+    for (const id of this.#held.keys()) {
+      const opened = await this.contents(id)
+      const passkey = opened?.contents.kind === 'login' ? opened.contents.passkey : undefined
+      if (!opened || passkey?.rpId !== rpId) continue
+      found.push({ id, credentialId: passkey.credentialId, title: opened.contents.title, userName: passkey.userName, vaultName: opened.held.name })
+    }
+    return found.sort((a, b) => a.userName.localeCompare(b.userName) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+  }
+
+  async passkey(id: string): Promise<Passkey | null> {
+    const found = await this.contents(id)
+    return found?.contents.kind === 'login' ? (found.contents.passkey ?? null) : null
+  }
+
+  async passkeyLogins(rpId: string): Promise<PasskeyLogin[]> {
+    const page = service('domain', rpId)
+    if (!page) return []
+    await this.#fresh()
+    const found: PasskeyLogin[] = []
+    for (const id of this.#held.keys()) {
+      const opened = await this.contents(id)
+      if (!opened || !fits(opened.contents, [page])) continue
+      if (!this.#vaults.get(`${opened.held.workspace}/${opened.held.vault.id}`)?.editable) continue
+      found.push({ id, title: opened.contents.title, username: opened.contents.username, vaultName: opened.held.name, hasPasskey: !!opened.contents.passkey })
+    }
+    return found.sort((a, b) => a.title.localeCompare(b.title) || a.username.localeCompare(b.username) || a.id.localeCompare(b.id))
+  }
+
+  async savePasskey(target: PasskeyTarget, passkey: Passkey): Promise<void> {
+    if ('login' in target) {
+      const found = await this.contents(target.login)
+      const opened = found && this.#vaults.get(`${found.held.workspace}/${found.held.vault.id}`)
+      if (!found || found.contents.kind !== 'login' || !opened?.editable) throw new Error('forbidden')
+      const { session, vault } = await this.#current(found.held.workspace, found.held.vault.id)
+      await this.#save(found.held.workspace, vault, session, { ...found.contents, passkey }, found.held.record)
+      return
+    }
+    const opened = this.#vaults.get(target.vault)
+    if (!opened?.editable) throw new Error('forbidden')
+    const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
+    const login: Contents = { ...EMPTY, kind: 'login', title: passkey.rpId, username: passkey.userName, url: `https://${passkey.rpId}`, passkey }
+    await this.#save(opened.workspace, vault, session, login, null)
   }
 
   async trustOwner(slug: string, vault: string): Promise<void> {

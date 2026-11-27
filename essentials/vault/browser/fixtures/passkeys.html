@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Passkey test site</title>
+  </head>
+  <body>
+    <button id="register" type="button">Create passkey</button>
+    <button id="signin" type="button">Sign in with passkey</button>
+    <p id="status"></p>
+    <script>
+      const status = document.querySelector('#status')
+      const random = () => crypto.getRandomValues(new Uint8Array(32))
+      const raw = (der) => {
+        const bytes = new Uint8Array(der)
+        const part = (at) => {
+          const length = bytes[at + 1]
+          let value = bytes.slice(at + 2, at + 2 + length)
+          while (value.length > 32 && value[0] === 0) value = value.slice(1)
+          const out = new Uint8Array(32)
+          out.set(value, 32 - value.length)
+          return { out, end: at + 2 + length }
+        }
+        const r = part(2)
+        const s = part(r.end)
+        return new Uint8Array([...r.out, ...s.out])
+      }
+      let key = null
+      document.querySelector('#register').addEventListener('click', async () => {
+        try {
+          const credential = await navigator.credentials.create({
+            publicKey: {
+              rp: { name: 'Passkey test site' },
+              user: { id: new TextEncoder().encode('user-42'), name: 'ana@example.com', displayName: 'Ana' },
+              challenge: random(),
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+              extensions: { credProps: true },
+            },
+          })
+          const data = JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON))
+          key = await crypto.subtle.importKey('spki', credential.response.getPublicKey(), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+          status.textContent = `registered ${credential instanceof PublicKeyCredential} ${data.type} ${data.origin} rk=${credential.getClientExtensionResults().credProps?.rk}`
+        } catch (error) {
+          status.textContent = `failed ${error.name}`
+        }
+      })
+      document.querySelector('#signin').addEventListener('click', async () => {
+        try {
+          const challenge = random()
+          const credential = await navigator.credentials.get({ publicKey: { challenge, rpId: 'localhost' } })
+          const { authenticatorData, clientDataJSON, signature, userHandle } = credential.response
+          const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataJSON))
+          const signed = new Uint8Array([...new Uint8Array(authenticatorData), ...hash])
+          const valid = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, raw(signature), signed)
+          status.textContent = `signed in as ${new TextDecoder().decode(userHandle)} valid=${valid}`
+        } catch (error) {
+          status.textContent = `failed ${error.name}`
+        }
+      })
+    </script>
+  </body>
+</html>

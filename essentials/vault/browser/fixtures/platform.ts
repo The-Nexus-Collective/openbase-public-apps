@@ -204,6 +204,7 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
       return json({ result })
     }
     if (url.pathname === '/login') return new Response(LOGIN_PAGE, { headers: { 'content-type': 'text/html' } })
+    if (url.pathname === '/passkeys.html') return new Response(readFileSync(new URL('./passkeys.html', import.meta.url), 'utf8'), { headers: { 'content-type': 'text/html' } })
     const form = /^\/forms\/([a-z-]+\.html)$/.exec(url.pathname)?.[1]
     if (form) return new Response(readFileSync(new URL(`./forms/${form}`, import.meta.url), 'utf8'), { headers: { 'content-type': 'text/html' } })
     return new Response('not found', { status: 404 })
