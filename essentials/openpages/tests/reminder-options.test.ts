@@ -70,6 +70,8 @@ describe('reminder options', () => {
     it('[S273] drops a reminder that went off once the date is taken out', async () => {
       await employee.action('editPage', { id: page, body: 'Call no date' })
       await settle()
+      await client.triggers.fire('extract', `reminders:${page}:later`)
+      await settle()
       expect((await employee.action<Listed>('reminders', { page })).reminders).toEqual([])
     })
   })

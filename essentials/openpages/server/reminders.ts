@@ -146,20 +146,20 @@ export async function setReminder(
   return { reminder: { mention: row.mention, remind, at: iso(at), due: false, by: null } }
 }
 
-export async function syncReminders(ctx: Ctx, page: PageState, now = Date.now()): Promise<void> {
+export async function syncReminders(ctx: Ctx, page: PageState, now = Date.now()): Promise<boolean> {
   const col = ctx.db.collection('reminders')
   const rows = await onPage(ctx, page.id)
-  if (!rows.length) return
+  if (!rows.length) return true
   if (page.status !== 'active') {
     for (const row of rows) {
       if (!row.timer) continue
       await ctx.timers.cancel({ trigger: 'remind', key: row.timer })
       await col.update(row.id, { timer: '' })
     }
-    return
+    return true
   }
   const envelope = page.content ? await readEnvelope(ctx.files, page.content.id) : null
-  if (page.content && !envelope) return
+  if (page.content && !envelope) return false
   const mentioned = envelope ? mentionsIn(envelope.blocks) : new Map<string, Mentioned>()
   const own = rows.filter((r) => !r.by)
   for (const row of rows) {
@@ -184,6 +184,7 @@ export async function syncReminders(ctx: Ctx, page: PageState, now = Date.now())
     } else if (found.date !== row.date || found.time !== row.time || found.block !== row.block || !row.seen) await col.update(row.id, fields)
   }
   await remindOthers(ctx, page, own, rows, mentioned, now)
+  return true
 }
 
 async function remindOthers(ctx: Ctx, page: PageState, own: Row[], rows: Row[], mentioned: Map<string, Mentioned>, now: number): Promise<void> {

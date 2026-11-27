@@ -2473,7 +2473,10 @@ const pageChanged = defineTrigger(
         ])
         return
       }
-      await Promise.all([person ? tellMentioned(ctx, page, person) : null, syncReminders(ctx, page)])
+      const synced = async () => {
+        if (!(await syncReminders(ctx, page))) await ctx.timers.set({ trigger: 'extract', key: `reminders:${page.id}:later`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, reminders: true } })
+      }
+      await Promise.all([person ? tellMentioned(ctx, page, person) : null, synced()])
     }
     await Promise.all([kept(), said()])
     if (guardFailed) {

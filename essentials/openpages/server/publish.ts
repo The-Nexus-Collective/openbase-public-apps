@@ -683,9 +683,8 @@ export async function extendPublished(ctx: Ctx, pageId: string, how: { by: strin
   } catch (err) {
     for (const m of made) {
       if (m.pub) await ctx.db.collection('publications').delete(m.pub).catch(() => null)
-      await ctx.db.collection('published').update(m.published, { live: false, listed: false }).catch(() => null)
+      await ctx.db.collection('published').delete(m.published).catch(() => null)
     }
-    await later(ctx, 'dropPublished', group, { group }).catch(() => null)
     throw err
   }
   await clearHolds(ctx, placed.map((p) => p.page.id))

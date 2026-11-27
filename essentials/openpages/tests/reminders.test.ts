@@ -127,6 +127,8 @@ describe('reminders on dates mentioned on a page', () => {
       const { page } = saved.removed
       await employee.action('editPage', { id: page, body: 'gone' })
       await settle()
+      await client.triggers.fire('extract', `reminders:${page}:later`)
+      await settle()
       await Promise.all([expect(rowsOf(page)).resolves.toEqual([]), expect(pending(page)).resolves.toEqual([])])
     })
 

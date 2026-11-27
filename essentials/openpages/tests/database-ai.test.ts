@@ -103,7 +103,8 @@ describe('properties the AI fills by itself', () => {
   const printer = async (title: string) => (await writer.action<Made>('addRow', { database: facilities.db, title })).id
 
   const fillDue = async (row: string, change: () => Promise<unknown> = async () => undefined) => {
-    await Promise.all([settle(), change()])
+    await change()
+    await settle()
     await client.triggers.fire('aiFill', `aiFill:${row}`)
     await settle()
   }
