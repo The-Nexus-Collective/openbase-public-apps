@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { placeOrder, rankBetween, type Cycle, type FavoritePlace, type Member, type Module, type SavedView, type Space } from '../shared/project'
 import { withCommands } from './commands'
 import { useT } from './i18n'
-import { attempt } from './project'
+import { attempt, OPEN_SPACES } from './project'
 import { WorkspaceAnalyticsPage } from './pages/analytics'
 import { ArchivesPage } from './pages/archives'
 import { DraftsPage, NewTaskPage } from './pages/drafts'
@@ -34,7 +34,7 @@ const none = { where: { person: '' }, limit: 1 }
 function useNavigation(): AppNavigation {
   const { t } = useT()
   const navigate = useNavigate()
-  const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[]
+  const spaces = useCollection(app, 'spaces', OPEN_SPACES).items as unknown as Space[]
   const me = useMe(app).user?.id
   const mine = useCollection(app, 'members', me ? { where: { person: me }, limit: 500 } : none).items as unknown as Member[]
   const cycles = useCollection(app, 'cycles', me ? { where: { favorites: me }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 } : none).items as unknown as Cycle[]

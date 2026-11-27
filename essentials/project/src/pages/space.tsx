@@ -4,14 +4,14 @@ import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Menu, P
 import app from '../../openbase.app'
 import { CATEGORIES, GROUP_BYS, NONE, TASK_GROUPS, type Cycle, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
-import { attempt, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useVisit, viewState, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
+import { attempt, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, useVisit, viewState, OPEN_SPACES, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, DisplayPanel, firstRead, ListLayout, TimelineLayout, usualDirection, type Context } from './layouts'
 import { TaskPanel, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
-const PREFETCH_AFTER_MS = 800
+const PREFETCH_AFTER_MS = 2000
 const LAYOUT_ICONS: Record<Layout, IconName> = { board: 'kanban', list: 'list', spreadsheet: 'sheet', calendar: 'calendar', timeline: 'gantt' }
 const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', spreadsheet: 'layoutSpreadsheet', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
 type ListKey = 'stage' | 'state' | 'assignee' | 'author' | 'mention' | 'priority' | 'label' | 'cycle' | 'module'
@@ -41,20 +41,26 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     if (applied === id && JSON.stringify(viewState(last.saved)) !== JSON.stringify(view)) last.save(view)
   }, [applied, id, view])
   const spaceRead = useReadAction<TaskList>(app, 'listTasks', id ? { space: id, limit: 1 } : null, { collections: ['spaces'] })
-  const space = spaceRead.data?.space as Space | undefined
+  const listed = (useCollection(app, 'spaces', OPEN_SPACES).items as unknown as Space[]).find((s) => s.id === id)
+  const space = (spaceRead.data?.space as Space | undefined) ?? listed
   useVisit('space', space?.id)
   const reading = space && applied === id ? JSON.stringify({ ...view, display: { ...view.display, layout: '' } }) : ''
   useEffect(() => {
     if (!reading) return
-    const timer = setTimeout(() => {
+    let stopped = false
+    const timer = setTimeout(async () => {
       const at = { query: taskQuery(id, view), display: view.display }
       for (const layout of LAYOUTS) {
+        if (stopped) return
         if (layout === view.display.layout) continue
         const { name, input } = firstRead(at, layout)
-        void prefetchReadAction(app, name, input)
+        await prefetchReadAction(app, name, input).catch(() => undefined)
       }
     }, PREFETCH_AFTER_MS)
-    return () => clearTimeout(timer)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [reading])
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
@@ -68,6 +74,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [searching, setSearching] = useState<boolean | null>(null)
   const [analytics, setAnalytics] = useState(false)
   const open = useTask(openId)
+  const created = useOpened(!!creating)
   const exportTasks = useAction(app, 'exportTasks')
   const favorite = useAction(app, 'favoriteSpace')
   const client = useClient(app)
@@ -250,7 +257,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <TaskPanel openId={openId} read={open} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       <AnalyticsDialog open={analytics} space={space} onClose={() => setAnalytics(false)} />
-      <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} />
+      {created ? <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} /> : null}
     </Page>
   )
 }

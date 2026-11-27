@@ -9,7 +9,7 @@ import { ActivitySection } from './activity'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { DescriptionHistory, TaskReactions } from './extras'
 import { LinksSection, RelationsSection, TaskPicker, useFolds, type RelationChoice, RELATION_CHOICES } from './relations'
-import { attempt, CATEGORY_KEYS, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, useEstimates, useLastView, useVisit } from '../project'
+import { attempt, CATEGORY_KEYS, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, useEstimates, useLastView, useOpened, useVisit } from '../project'
 
 const RELATION_LABELS: Record<RelationChoice, Key> = { relates: 'relRelates', duplicates: 'relDuplicates', blockedBy: 'relBlockedBy', blocks: 'relBlocks' }
 
@@ -88,6 +88,7 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
   const [title, setTitle] = useState<string | null>(null)
   const [archiving, setArchiving] = useState(false)
   const [copying, setCopying] = useState<NewTask | null>(null)
+  const copied = useOpened(!!copying)
   const removal = useDeleteTask(() => onGone ? onGone() : navigate('/'))
   const { task, key } = detail
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
@@ -121,10 +122,10 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
       {inToolbar ? <Menu size="sm" icon="more" tooltip={t('task')} variant="ghost" items={items} onSelect={select} /> : <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />}
       <DescriptionHistory detail={detail} open={history} onClose={() => setHistory(false)} />
       {removal.dialog}
-      <NewTaskDialog space={detail.space} value={copying} onChange={setCopying} onClose={() => setCopying(null)} onCreated={(id) => {
+      {copied ? <NewTaskDialog space={detail.space} value={copying} onChange={setCopying} onClose={() => setCopying(null)} onCreated={(id) => {
         setCopying(null)
         navigate(`/tasks/${id}`)
-      }} />
+      }} /> : null}
       <Dialog
         open={archiving}
         title={t('archiveTaskQuestion', { key })}
@@ -213,12 +214,13 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
   const [asks, setAsks] = useState({ link: 0 })
   const [relating, setRelating] = useState<RelationChoice | null>(null)
   const [creating, setCreating] = useState<NewTask | null>(null)
+  const created = useOpened(!!creating)
   const [adopting, setAdopting] = useState(false)
   const [picking, setPicking] = useState<Pick | null>(null)
   const [history, setHistory] = useState(false)
   const [dropping, setDropping] = useState<{ id: string; name: string } | null>(null)
   const [parentQuery, setParentQuery] = useState('')
-  const [mentionQuery, setMentionQuery] = useState('')
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [sub, setSub] = useState<SubView>(SUB_VIEW)
   const [showDetails, setShowDetails] = useState(true)
   const [showStructure, setShowStructure] = useState(true)
@@ -229,7 +231,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
   const versions = useReadAction<{ versions: DescriptionVersion[] }>(app, 'descriptionHistory', task.description ? { id: task.id } : null, { collections: ['tasks'] }).data?.versions ?? []
   const lastEdit = versions[0]
   const parentFinds = useReadAction<TaskList>(app, 'listTasks', !locked && !detail.subtasks.length ? { space: space.id, topLevel: true, group: 'all', limit: 20, ...(parentQuery.trim() ? { title: parentQuery.trim().slice(0, 100) } : {}) } : null, { collections: ['tasks'] }).data?.tasks ?? []
-  const mentionable = useReadAction<TaskList>(app, 'listTasks', locked ? null : { space: space.id, group: 'all', limit: 20, ...(mentionQuery.trim() ? { title: mentionQuery.trim().slice(0, 100) } : {}) }, { collections: ['tasks'] }).data?.tasks ?? []
+  const mentionable = useReadAction<TaskList>(app, 'listTasks', locked || mentionQuery === null ? null : { space: space.id, group: 'all', limit: 20, ...(mentionQuery.trim() ? { title: mentionQuery.trim().slice(0, 100) } : {}) }, { collections: ['tasks'] }).data?.tasks ?? []
   const taskSuggestions = [{ trigger: '@', items: mentionable.filter((x) => x.task.id !== task.id).map((x) => ({ id: x.task.id, label: `${x.key} ${x.task.title}`, icon: 'document' as const, insert: `[${x.key}](/tasks/${x.task.id})` })) }]
   const people = usePeople(app, { ids: [...new Set([lastEdit?.actor, task.author, ...detail.subtasks.flatMap((s) => s.assignees ?? [])].filter((x): x is string => !!x))] })
   const set = (patch: Record<string, unknown>) => void attempt(update.run({ id: task.id, ...patch }), t)
@@ -628,7 +630,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
         }
       />
       {removal.dialog}
-      <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} onCreated={() => setCreating(null)} />
+      {created ? <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} onCreated={() => setCreating(null)} /> : null}
       <TaskPicker open={adopting} title={t('addExisting')} space={space.id} topLevel exclude={[task.id, ...detail.subtasks.map((s) => s.id)]} multiple busy={update.loading} onPick={adopt} onClose={() => setAdopting(false)} />
       <Dialog open={picking !== null} title={picking ? t('changeField', { what: t(PICK_LABELS[picking]) }) : ''} size="sm" onClose={() => setPicking(null)} actions={<Button onPress={() => setPicking(null)}>{t('close')}</Button>}>
         <Properties>{picking ? fields[picking] : null}</Properties>

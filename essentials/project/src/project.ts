@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from 'react'
-import { useCollection, useMe } from '@openbase/app-sdk/react'
+import { useCallback, useEffect, useState } from 'react'
+import { useClient, useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type StateGroup, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { MAX_ESTIMATES, NONE, PRIORITIES, type Category, type Estimate, type GroupBy, type OrderKey, type Space, type Stage, type TaskGroup } from '../shared/project'
@@ -142,12 +142,23 @@ export function timezones(): string[] {
 
 export function useVisit(kind: 'task' | 'space', target: string | undefined) {
   const me = useMe(app).user?.id
+  const client = useClient(app)
   const seen = useCollection(app, 'recents', me && target ? { where: { person: me, kind, target }, limit: 1 } : { where: { person: '' }, limit: 1 })
-  const record = seen.items[0] as { id: string } | undefined
-  const ready = !!me && !!target && !seen.loading
+  const record = seen.items[0] as { id: string; target: string } | undefined
+  const ready = !!me && !!target && !seen.loading && !seen.refreshing
   useEffect(() => {
     if (!ready || !me || !target) return
+    const mine = record?.target === target ? record : undefined
     const at = new Date().toISOString()
-    void (record ? seen.update(record.id, { at }) : seen.insert({ person: me, kind, target, at })).catch(() => undefined)
+    const recents = client.collection('recents')
+    void (mine ? recents.update(mine.id, { at }) : recents.insert({ person: me, kind, target, at })).catch(() => undefined)
   }, [ready, target])
+}
+
+export const OPEN_SPACES = { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' as const }, limit: 200 }
+
+export function useOpened(open: boolean): boolean {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  return opened || open
 }

@@ -4,7 +4,7 @@ import { Button, Dialog, Filter, FilterBar, Menu, type IconName, type MenuEntry,
 import app from '../../openbase.app'
 import { CATEGORIES, GROUP_BYS, NONE, TASK_GROUPS, type Cycle, type KeyedTask, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
-import { attempt, CATEGORY_KEYS, DEFAULT_DISPLAY, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
+import { attempt, CATEGORY_KEYS, DEFAULT_DISPLAY, LAYOUTS, listOf, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useOpened, viewState, type Display, type Filters, type Layout, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, DisplayPanel, ListLayout, TimelineLayout, usualDirection, type Context } from './layouts'
@@ -41,6 +41,7 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
   const [searching, setSearching] = useState<boolean | null>(null)
   const [analytics, setAnalytics] = useState(false)
   const [adding, setAdding] = useState<NewTask | null>(null)
+  const added = useOpened(!!adding)
   const [adopting, setAdopting] = useState(false)
   const update = useAction(app, 'updateTask')
   if (!state && last.ready) setState(viewState(last.saved ?? START))
@@ -193,7 +194,7 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
         {task.data ? <TaskBody detail={task.data} /> : null}
       </Dialog>
       <AnalyticsDialog open={analytics} space={space} scope={{ kind: by, id, name }} onClose={() => setAnalytics(false)} />
-      <NewTaskDialog space={space} value={adding} onChange={setAdding} onClose={() => setAdding(null)} />
+      {added ? <NewTaskDialog space={space} value={adding} onChange={setAdding} onClose={() => setAdding(null)} /> : null}
       <TaskPicker open={adopting} title={t('addExisting')} space={space.id} exclude={[]} multiple busy={update.loading} onPick={adopt} onClose={() => setAdopting(false)} />
     </>
   )

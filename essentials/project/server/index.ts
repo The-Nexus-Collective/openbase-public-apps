@@ -1872,13 +1872,17 @@ function taskWhere(space: Space | null, input: FilterInput): Where {
 async function counted(ctx: Ctx, keyed: KeyedTask[]): Promise<KeyedTask[]> {
   const tally = new Map<string, TaskCounts>(keyed.map((k) => [k.task.id, { subtasks: 0, attachments: 0, links: 0 }]))
   const ids = [...tally.keys()]
-  for (let i = 0; i < ids.length; i += 50) {
-    const part = ids.slice(i, i + 50)
-    const [subs, files, links] = await Promise.all([
-      ctx.db.collection('tasks').list({ where: { parent: { in: part }, archived: null }, limit: 1000 }),
-      ctx.db.collection('attachments').list({ where: { task: { in: part } }, limit: 1000 }),
-      ctx.db.collection('links').list({ where: { task: { in: part } }, limit: 1000 }),
-    ])
+  const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50))
+  const read = await Promise.all(
+    parts.map((part) =>
+      Promise.all([
+        ctx.db.collection('tasks').list({ where: { parent: { in: part }, archived: null }, limit: 1000 }),
+        ctx.db.collection('attachments').list({ where: { task: { in: part } }, limit: 1000 }),
+        ctx.db.collection('links').list({ where: { task: { in: part } }, limit: 1000 }),
+      ]),
+    ),
+  )
+  for (const [subs, files, links] of read) {
     for (const r of subs as unknown as Array<{ parent?: string | null }>) if (r.parent) tally.get(r.parent)!.subtasks++
     for (const r of files as unknown as Array<{ task: string }>) tally.get(r.task)!.attachments++
     for (const r of links as unknown as Array<{ task: string }>) tally.get(r.task)!.links++
@@ -2211,20 +2215,23 @@ const board = defineAction(
     const order = taskOrder(input.orderBy ?? 'rank', input.direction)
     const limit = input.limit ?? COLUMN
     const keep = (c: BoardColumn) => c.total > 0 || (input.empty ?? by === 'stage')
-    const columnsFor = async (groups: Group[], extra: Where): Promise<BoardColumn[]> =>
-      (
-        await Promise.all(
-          groups.map(async (g) => {
-            const where: Where = { ...base, ...extra, ...g.where }
-            const closedOrder = by === 'stage' && g.stage && CLOSED.includes(g.stage.category) && (input.orderBy ?? 'rank') === 'rank'
-            const [rows, total] = await Promise.all([
-              ctx.db.collection('tasks').list({ where, orderBy: closedOrder ? { field: 'closedAt', direction: 'desc' } : order, limit }),
-              ctx.db.collection('tasks').count(where),
-            ])
-            return { id: g.id, name: g.name, ...(g.stage ? { stage: g.stage } : {}), ...(g.color ? { color: g.color } : {}), total, tasks: await counted(ctx, (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) }))) }
-          }),
-        )
-      ).filter(keep)
+    const columnsFor = async (groups: Group[], extra: Where): Promise<BoardColumn[]> => {
+      const read = await Promise.all(
+        groups.map(async (g) => {
+          const where: Where = { ...base, ...extra, ...g.where }
+          const closedOrder = by === 'stage' && g.stage && CLOSED.includes(g.stage.category) && (input.orderBy ?? 'rank') === 'rank'
+          const [rows, total] = await Promise.all([
+            ctx.db.collection('tasks').list({ where, orderBy: closedOrder ? { field: 'closedAt', direction: 'desc' } : order, limit }),
+            ctx.db.collection('tasks').count(where),
+          ])
+          return { g, total, rows: rows as unknown as Task[] }
+        }),
+      )
+      const tallied = new Map((await counted(ctx, read.flatMap((c) => c.rows.map((task) => ({ task, key: taskKey(space.key, task.number) }))))).map((k) => [k.task.id, k]))
+      return read
+        .map(({ g, total, rows }) => ({ id: g.id, name: g.name, ...(g.stage ? { stage: g.stage } : {}), ...(g.color ? { color: g.color } : {}), total, tasks: rows.map((task) => tallied.get(task.id)!) }))
+        .filter(keep)
+    }
     const groups = await groupsOf(ctx, space, by, base, states)
     if (!sub) return { space, by, columns: await columnsFor(groups, {}) }
     const lanes = await groupsOf(ctx, space, sub, base, states)
@@ -2275,8 +2282,11 @@ const listTasks = defineAction(
   async (input, ctx): Promise<TaskList> => {
     const space = await spaceOf(ctx, input.space)
     const where = taskWhere(space, input)
-    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank', input.direction), limit: input.limit ?? PAGE, offset: input.offset ?? 0 })) as unknown as Task[]
-    return { space, tasks: await counted(ctx, rows.map((task) => ({ task, key: taskKey(space.key, task.number) }))), total: await ctx.db.collection('tasks').count(where) }
+    const [rows, total] = await Promise.all([
+      ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank', input.direction), limit: input.limit ?? PAGE, offset: input.offset ?? 0 }) as unknown as Promise<Task[]>,
+      ctx.db.collection('tasks').count(where),
+    ])
+    return { space, tasks: await counted(ctx, rows.map((task) => ({ task, key: taskKey(space.key, task.number) }))), total }
   },
 )
 
@@ -2376,11 +2386,12 @@ const listViews = defineAction(
   app,
   { description: 'The saved views the person sees: of one space, of every space (workspace views), or only their favourites', effect: 'read', input: { space: f.string(), workspace: f.boolean({ description: 'Views of tasks of every space' }), favorites: f.boolean() } },
   async (input, ctx): Promise<{ views: SavedView[] }> => {
-    if (input.space) await spaceOf(ctx, input.space)
     const where: Where = { ...(input.space ? { space: input.space } : input.workspace ? { space: null } : {}), ...(input.favorites ? { favorites: ctx.user.id } : {}) }
-    const rows = (await ctx.db.collection('savedViews').list({ where, orderBy: { field: 'name', direction: 'asc' }, limit: MAX_VIEWS })) as unknown as SavedView[]
+    const [rows, spaces] = await Promise.all([
+      ctx.db.collection('savedViews').list({ where, orderBy: { field: 'name', direction: 'asc' }, limit: MAX_VIEWS }) as unknown as Promise<SavedView[]>,
+      input.space ? spaceOf(ctx, input.space).then((sp) => new Set([sp.id])) : input.workspace ? Promise.resolve(new Set<string>()) : ctx.db.collection('spaces').list({ limit: 500 }).then((list) => new Set((list as unknown as Space[]).map((sp) => sp.id))),
+    ])
     const mine = rows.filter((v) => v.shared || v.owner === ctx.user.id)
-    const spaces = new Set(((await ctx.db.collection('spaces').list({ limit: 500 })) as unknown as Space[]).map((sp) => sp.id))
     return { views: mine.filter((v) => !v.space || spaces.has(v.space)) }
   },
 )
@@ -2883,8 +2894,8 @@ async function relatedTo(ctx: Ctx, task: Task): Promise<Related[]> {
   const ids = [...new Set(rows.map((r) => (r.task === task.id ? r.other : r.task)))]
   const tasks = new Map<string, Task>()
   for (const t of await Promise.all(ids.map((id) => ctx.db.collection('tasks').get(id).catch(() => null)))) if (t) tasks.set(t.id as string, t as unknown as Task)
-  const keys = new Map<string, string>()
-  for (const t of tasks.values()) if (!keys.has(t.space)) keys.set(t.space, (await ctx.db.collection('spaces').get(t.space))?.key as string ?? '')
+  const spaceIds = [...new Set([...tasks.values()].map((t) => t.space))]
+  const keys = new Map(await Promise.all(spaceIds.map(async (id) => [id, ((await ctx.db.collection('spaces').get(id))?.key as string) ?? ''] as const)))
   return rows.flatMap((r) => {
     const outgoing = r.task === task.id
     const other = tasks.get(outgoing ? r.other : r.task)
