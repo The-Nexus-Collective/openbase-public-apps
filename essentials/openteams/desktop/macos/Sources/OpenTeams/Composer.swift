@@ -548,7 +548,7 @@ struct MentionList: View {
                 Avatar(person: person, size: 22)
                 Text(person.name)
                 Spacer()
-                Circle().fill(person.online ? Color.green : Color.clear).frame(width: 7, height: 7)
+                Circle().fill(person.online ? Color.green : Color.clear).frame(width: 8, height: 8)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)

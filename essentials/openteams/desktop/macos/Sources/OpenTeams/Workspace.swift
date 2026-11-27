@@ -216,9 +216,7 @@ struct OwnAvatar: View {
             }
             Avatar(person: person, size: 32)
                 .overlay(alignment: .bottomTrailing) {
-                    Circle().fill(busy ? Color.red : Color.green).frame(width: 9, height: 9)
-                        .overlay(Circle().strokeBorder(.background, lineWidth: 2))
-                        .offset(x: 2, y: 2)
+                    PresenceDot(color: busy ? .red : .green, size: 10)
                 }
         }
         .padding(emoji.isEmpty ? 0 : 4)
@@ -670,18 +668,31 @@ struct DirectPane: View {
     }
 }
 
-/// Whether someone is here, on the corner of their picture.
+/// Whether someone is here, on the corner of their picture. `size` is the coloured part; the ring
+/// that cuts it out of the picture lies outside it, so a small dot still shows its colour.
 struct PresenceDot: View {
-    let person: PersonView
+    let color: Color
     var size: CGFloat = 7
 
+    init(person: PersonView, size: CGFloat = 7) {
+        color = person.online ? .green : .secondary.opacity(0.5)
+        self.size = size
+    }
+
+    init(color: Color, size: CGFloat = 7) {
+        self.color = color
+        self.size = size
+    }
+
     var body: some View {
+        let ring = max(1.5, size * 0.2)
         Circle()
-            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+            .fill(color)
             .frame(width: size, height: size)
-            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-            .offset(x: 2, y: 2)
-            .animation(.easeInOut(duration: 0.4), value: person.online)
+            .padding(ring)
+            .background(Circle().fill(.background))
+            .offset(x: size * 0.3, y: size * 0.3)
+            .animation(.easeInOut(duration: 0.4), value: color)
     }
 }
 

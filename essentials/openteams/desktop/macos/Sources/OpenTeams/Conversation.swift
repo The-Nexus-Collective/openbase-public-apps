@@ -192,14 +192,7 @@ struct MemberList: View {
                         Button { if person.id != me { open(person) } } label: {
                             HStack(spacing: 10) {
                                 Avatar(person: person, size: 26)
-                                    .overlay(alignment: .bottomTrailing) {
-                                        Circle()
-                                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-                                            .frame(width: 8, height: 8)
-                                            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                                            .offset(x: 2, y: 2)
-                                            .animation(.easeInOut(duration: 0.4), value: person.online)
-                                    }
+                                    .overlay(alignment: .bottomTrailing) { PresenceDot(person: person, size: 9) }
                                 Text(person.name).lineLimit(1)
                                 StatusEmoji(person: person)
                                 if person.id == me { Text(L("you")).foregroundStyle(.secondary) }
@@ -334,7 +327,7 @@ private struct Reachable: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(profile.person.online ? Color.green : Color.secondary.opacity(0.5)).frame(width: 8, height: 8)
+            Circle().fill(profile.person.online ? Color.green : Color.secondary.opacity(0.5)).frame(width: 9, height: 9)
             Text(profile.availability).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
