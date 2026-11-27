@@ -89,7 +89,13 @@ struct MessageRow: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if let url = message.meetingUrl, let link = URL(string: url) {
+        if let reference = message.meeting {
+            Button {
+                model.engine.openMeeting(workspace: nil, meeting: reference, link: message.meetingUrl, title: model.conversation?.title ?? L("Meeting"))
+            } label: { Label(L("Join"), systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+        } else if let url = message.meetingUrl, let link = URL(string: url) {
             Link(destination: link) { Label(L("Join"), systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)

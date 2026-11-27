@@ -82,11 +82,53 @@ enum Tour {
             model.engine.openHuddle(channel: "c-vertrieb", microphoneDevice: nil, speakerDevice: nil)
             try? await Task.sleep(for: .seconds(3))
             shot("05b-huddle", folder)
-            model.huddleOpen = false
+            model.call.open = false
             try? await Task.sleep(for: .seconds(1.2))
             shot("05c-huddle-bar", folder)
             model.engine.leaveMeeting()
             try? await Task.sleep(for: .seconds(1))
+
+            if model.assistant.available {
+                model.engine.toggleAssistantBeside()
+                try? await Task.sleep(for: .seconds(1.5))
+                NotificationCenter.default.post(name: .tourAssistant, object: "Fass das Wichtigste zusammen")
+                try? await Task.sleep(for: .seconds(4))
+                shot("05d-assistant-beside", folder)
+                model.engine.openAssistant(chat: model.assistant.chat.id)
+                try? await Task.sleep(for: .seconds(2.5))
+                shot("05e-assistant-chat", folder)
+                model.engine.allAssistantChats()
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("05f-assistant-chats", folder)
+                model.engine.closeAssistant()
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+
+            model.engine.startMeeting()
+            try? await Task.sleep(for: .seconds(3))
+            shot("05g-meeting-prejoin", folder)
+            model.call.join()
+            try? await Task.sleep(for: .seconds(4))
+            shot("05h-meeting", folder)
+            model.engine.meetingHand(raised: true)
+            model.engine.meetingReact(emoji: "🎉")
+            model.engine.meetingCaptions(on: true)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05i-meeting-hand", folder)
+            model.call.layout = .speaker
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05j-meeting-speaker", folder)
+            model.call.layout = .gallery
+            model.call.panel = .chat
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05k-meeting-chat", folder)
+            model.call.panel = .people
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05l-meeting-people", folder)
+            model.call.panel = nil
+            try? await Task.sleep(for: .seconds(1))
+            model.engine.leaveMeeting()
+            try? await Task.sleep(for: .seconds(1.5))
 
             for window in windows { window.overrideUserInterfaceStyle = .dark }
             try? await Task.sleep(for: .seconds(1.5))

@@ -11,6 +11,7 @@ struct OpenTeamsApp: App {
         WindowGroup {
             RootView()
                 .environment(delegate.model)
+                .environment(delegate.model.call)
         }
         .onChange(of: phase) { _, new in
             switch new {

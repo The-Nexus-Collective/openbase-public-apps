@@ -24,10 +24,10 @@ final class AppModel {
     var search: SearchView
     /// The person's notifications in the workspace in front: Slack's Activity.
     var activity: ActivityView
-    /// The huddle the person is in or going into.
-    var meeting: MeetingView?
-    /// The huddle fills the screen; otherwise a bar above the app shows it.
-    var huddleOpen = false
+    /// The call the person is in or going into: a huddle or a meeting.
+    let call: CallModel
+    /// The person's assistant: where it shows, its chats, the one open.
+    var assistant: AssistantView
     var browse: [BrowseView] = []
     var found: [PersonView] = []
     /// Whose profile is open, as the engine knows them now.
@@ -72,6 +72,9 @@ final class AppModel {
         thread = engine.thread()
         search = engine.searchResults()
         activity = engine.activity()
+        assistant = engine.assistant()
+        call = CallModel(engine: engine)
+        call.app = self
         bridge.model = self
         engine.listen(listener: bridge)
         if !demo { Uploads.shared.attach(engine) }
@@ -107,25 +110,34 @@ final class AppModel {
             case .alert:
                 let alerts = engine.takeAlerts()
                 if active, let last = alerts.last { show(last) }
-            case .meeting: follow(engine.meeting())
-            case .assistant: break
+            case .meeting: call.refresh(engine.meeting())
+            case .assistant:
+                assign(\.assistant, engine.assistant())
+                if let draft = engine.takeAssistantDraft() { put(draft) }
             case .activity: assign(\.activity, engine.activity())
             }
         }
     }
 
-    /// The phone runs huddles itself; a meeting another app keeps opens at its link, where its
-    /// video is drawn.
-    private func follow(_ next: MeetingView?) {
-        if let next, !next.huddle, next.phase == .prejoin, let link = next.link.flatMap(URL.init(string:)) {
-            engine.leaveMeeting()
-            UIApplication.shared.open(link)
-            return
-        }
-        if meeting == nil && next != nil { huddleOpen = true }
-        if next == nil { huddleOpen = false }
-        assign(\.meeting, next)
-        HuddleAudio.shared.follow(next)
+    /// A message the assistant wrote goes into the composer it is for. Over the conversation the
+    /// assistant steps aside, so the person sees the draft and sends it themselves.
+    private func put(_ draft: AssistantDraft) {
+        NotificationCenter.default.post(name: .assistantDraft, object: draft)
+        if assistant.place == .beside && !draft.thread { engine.closeAssistant() }
+    }
+
+    // MARK: Assistant
+
+    /// The route of the assistant's screen on a navigation stack, beside the conversations' ids.
+    static let assistantRoute = "assistant:"
+
+    /// The assistant has the main screen, a chat or every chat: the layouts show its screen then.
+    var assistantInMain: Bool { assistant.place == .chat || assistant.place == .all }
+
+    /// The assistant over the open conversation, while it sees what is open there.
+    var assistantBeside: Bool {
+        get { assistant.place == .beside }
+        set { if !newValue && assistant.place == .beside { engine.closeAssistant() } }
     }
 
     private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {

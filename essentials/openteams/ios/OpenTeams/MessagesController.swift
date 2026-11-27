@@ -408,6 +408,11 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
                 engine.openThread(message: message.id)
             })
         }
+        if !thread && model.assistant.available && !message.notice {
+            actions.append(UIAction(title: L("Ask %@ about it", model.assistant.name), image: UIImage(systemName: "sparkle")) { _ in
+                engine.askAssistantAbout(message: message.id)
+            })
+        }
         actions.append(UIAction(title: L("Copy text"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = message.plain
         })

@@ -43,6 +43,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     private var files: [AttachmentView] = []
     private var alsoInChannel = false
     private var editing: MessageView?
+    nonisolated(unsafe) private var drafting: NSObjectProtocol?
     private static let maxHeight: CGFloat = 132
 
     init(model: AppModel, thread: Bool) {
@@ -50,6 +51,21 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         self.thread = thread
         super.init(frame: .zero)
         build()
+        drafting = NotificationCenter.default.addObserver(forName: .assistantDraft, object: nil, queue: .main) { [weak self] note in
+            guard let draft = note.object as? AssistantDraft else { return }
+            MainActor.assumeIsolated { self?.take(draft) }
+        }
+    }
+
+    deinit {
+        if let drafting { NotificationCenter.default.removeObserver(drafting) }
+    }
+
+    /// A message the assistant wrote for this composer: after what the person began, for them to send.
+    private func take(_ draft: AssistantDraft) {
+        guard draft.thread == thread, editing == nil else { return }
+        let kept = (input.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        setText(kept.isEmpty ? draft.text : kept + "\n\n" + draft.text)
     }
 
     @available(*, unavailable)

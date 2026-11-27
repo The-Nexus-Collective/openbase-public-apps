@@ -40,6 +40,12 @@ struct ConversationScreen: View {
                     Button { model.engine.startMeeting() } label: { Image(systemName: "video") }
                         .accessibilityLabel(L("Start meeting"))
                     Menu {
+                        if model.assistant.available {
+                            Button { model.engine.toggleAssistantBeside() } label: {
+                                Label(L("Ask %@ about this conversation", model.assistant.name), systemImage: "sparkle")
+                            }
+                            Divider()
+                        }
                         Button { members = true } label: { Label(L("Members"), systemImage: "person.2") }
                         if let row = model.rows.first(where: { $0.id == conv.channel }) {
                             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
@@ -63,6 +69,9 @@ struct ConversationScreen: View {
         }
         .navigationDestination(isPresented: thread ? .constant(false) : $model.threadOpen) {
             ConversationScreen(thread: true)
+        }
+        .sheet(isPresented: thread ? .constant(false) : $model.assistantBeside) {
+            AssistantSheet().environment(model)
         }
         .sheet(isPresented: $members) {
             if let conv { MembersSheet(conv: conv).environment(model) }

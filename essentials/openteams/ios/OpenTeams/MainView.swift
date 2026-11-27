@@ -61,7 +61,9 @@ struct SplitLayout: View {
             HomeList(selected: selection, sheet: $sheet, drawer: $drawer) { selection = $0 }
         } detail: {
             NavigationStack {
-                if let selection, model.conversation?.channel == selection {
+                if selection == AppModel.assistantRoute {
+                    AssistantScreen()
+                } else if let selection, model.conversation?.channel == selection {
                     ConversationScreen(thread: false)
                         .id(selection)
                 } else if selection != nil {
@@ -76,8 +78,16 @@ struct SplitLayout: View {
         .onChange(of: model.sidebar.selected) { _, new in
             if let new, new != selection { selection = new }
         }
-        .onChange(of: selection) { _, new in
-            if let new, new != model.sidebar.selected { model.engine.open(channel: new) }
+        .onChange(of: selection) { old, new in
+            if new == AppModel.assistantRoute {
+                if !model.assistantInMain { model.engine.openAssistant(chat: nil) }
+                return
+            }
+            if old == AppModel.assistantRoute && model.assistantInMain { model.engine.closeAssistant() }
+            if let new, new != model.sidebar.selected || model.conversation?.channel != new { model.engine.open(channel: new) }
+        }
+        .onChange(of: model.assistantInMain) { _, inMain in
+            if inMain { selection = AppModel.assistantRoute } else if selection == AppModel.assistantRoute { selection = model.sidebar.selected }
         }
     }
 }
@@ -126,6 +136,19 @@ struct PhoneLayout: View {
         .onChange(of: model.shown) { _, shown in
             if let shown { follow(shown.channel) }
         }
+        .onChange(of: model.assistantInMain) { _, inMain in
+            if inMain {
+                showAssistant()
+            } else {
+                let route = AppModel.assistantRoute
+                homePath.removeAll { $0 == route }
+                directPath.removeAll { $0 == route }
+                activityPath.removeAll { $0 == route }
+            }
+        }
+        .onChange(of: homePath) { _, _ in assistantLeft() }
+        .onChange(of: directPath) { _, _ in assistantLeft() }
+        .onChange(of: activityPath) { _, _ in assistantLeft() }
         .onReceive(NotificationCenter.default.publisher(for: .tourSheet)) { note in
             if (note.object as? String) == Sheet.search.rawValue {
                 tab = .search
@@ -152,7 +175,33 @@ struct PhoneLayout: View {
 
     private func open(_ id: String, in tab: PhoneTab) {
         if tab == .direct { directPath = [id] } else { homePath = [id] }
-        if model.sidebar.selected != id || model.conversation?.channel != id { model.engine.open(channel: id) }
+        if id == AppModel.assistantRoute {
+            if !model.assistantInMain { model.engine.openAssistant(chat: nil) }
+        } else if model.sidebar.selected != id || model.conversation?.channel != id {
+            model.engine.open(channel: id)
+        }
+    }
+
+    /// The assistant took the main screen (from its row, or opened large from over a
+    /// conversation): its screen goes on top of the tab in front, so Back returns to where it was.
+    private func showAssistant() {
+        let route = AppModel.assistantRoute
+        switch tab {
+        case .direct: if directPath.last != route { directPath.append(route) }
+        case .activity: if activityPath.last != route { activityPath.append(route) }
+        case .home: if homePath.last != route { homePath.append(route) }
+        case .you, .search:
+            tab = .direct
+            directPath = [route]
+        }
+    }
+
+    /// The person went back from the assistant's screen: it leaves the main screen in the engine too.
+    private func assistantLeft() {
+        let route = AppModel.assistantRoute
+        if model.assistantInMain && ![homePath, directPath, activityPath].contains(where: { $0.contains(route) }) {
+            model.engine.closeAssistant()
+        }
     }
 
     /// The engine opens what the notification is about; the conversation is pushed on this tab.
@@ -186,7 +235,9 @@ struct ConversationHost: View {
     let id: String
 
     var body: some View {
-        if model.conversation?.channel == id {
+        if id == AppModel.assistantRoute {
+            AssistantScreen()
+        } else if model.conversation?.channel == id {
             ConversationScreen(thread: false).id(id)
         } else {
             Color(uiColor: .systemBackground)
@@ -234,6 +285,10 @@ struct HomeList: View {
             ForEach(groups) { group in
                 Section {
                     if !folded.contains(group.id) {
+                        if group.id == "direct" && model.assistant.available {
+                            AssistantRow(size: 24) { open(AppModel.assistantRoute) }
+                                .listRowBackground(selected == AppModel.assistantRoute ? Color.accentColor.opacity(0.15) : nil)
+                        }
                         ForEach(group.rows, id: \.id) { row in
                             HomeRow(row: row, selected: row.id == selected) { open(row.id) }
                         }
@@ -681,13 +736,16 @@ struct DirectList: View {
     var body: some View {
         let rows = model.sidebar.direct
         List {
+            if model.assistant.available {
+                AssistantRow { open(AppModel.assistantRoute) }
+            }
             ForEach(rows, id: \.id) { row in
                 DirectRow(row: row) { open(row.id) }
             }
         }
         .listStyle(.plain)
         .overlay {
-            if rows.isEmpty && model.sidebar.loaded {
+            if rows.isEmpty && model.sidebar.loaded && !model.assistant.available {
                 ContentUnavailableView {
                     Label(L("No direct messages yet"), systemImage: "bubble.left.and.bubble.right")
                 } description: {

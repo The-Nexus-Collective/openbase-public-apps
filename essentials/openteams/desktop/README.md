@@ -31,7 +31,7 @@ again and redraws the rows whose content changed.
 - **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
   the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
   sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
-  newest message (on the Mac the assistant first, and whether each person is here); *Activity* lists the person's notifications of the app (`_notifications`, the same
+  newest message (the assistant first, and on the Mac whether each person is here); *Activity* lists the person's notifications of the app (`_notifications`, the same
   the web's Activity page and the bell read), newest first, with *Unread only* and *Mark all as
   read*. Opening one opens its conversation or thread and marks it read. Reading a conversation
   marks its notifications read (group `channel:<id>`), as the web does, so the rail's count and the
@@ -87,8 +87,15 @@ again and redraws the rows whose content changed.
   sees carry *Only visible to you* with *Hide*, and a form an app opens comes up as a sheet
   (Mac, iPhone) or dialog (Windows). The engine (`engine/src/slack.rs`) turns Block Kit into
   `ControlView` and `FormView`; the server does the Slack side.
-- **Meetings in the program** (macOS and Windows): *Beitreten* opens the meeting in its own window,
-  not in the browser. The engine (`engine/call`, LiveKit's Rust SDK with WebRTC) asks the
+- **Assistant** (macOS, iPhone and iPad): the person's assistant of the workspace (`assistant`,
+  `AssistantView`), first among the direct messages. Its chats open in the main pane on the Mac and
+  on their own screen on the phone, with every chat searchable; beside a conversation (⌘J, or the
+  conversation's menu on the phone, where it comes up as a sheet) it sees what is open there, and
+  *Ask … about it* on a message starts a chat about that message. Changes it prepared wait for
+  *Allow*; a reply it drafts goes into the composer for the person to send (on the phone the sheet
+  steps aside for it).
+- **Meetings in the program** (macOS, Windows, iPhone and iPad): *Beitreten* opens the meeting in
+  its own window (on the phone over the app), not in the browser. The engine (`engine/call`, LiveKit's Rust SDK with WebRTC) asks the
   workspace's `meeting@1` holder to let the person in (`join`), waits in its lobby, connects, and
   reconnects with a fresh ticket after a drop; the window draws prejoin with device choice and
   preview, gallery and speaker layout, screen share (a whole screen or one window, chosen in a sheet
@@ -101,7 +108,11 @@ again and redraws the rows whose content changed.
   sharing), ⇧⌘M / Strg+Umschalt+M and the other meeting keys
   work in every window, and *Besprechung gestartet* notifications have *Beitreten*. When the same
   person is in the meeting elsewhere, the window says so. A holder without `join` opens the link in
-  the browser; without a meeting app, the program says that none is installed.
+  the browser; without a meeting app, the program says that none is installed. The phone draws the
+  same call full screen with the front or back camera and the loudspeaker instead of device
+  choice, chat and people as sheets and the rest in a menu; it neither shares its screen nor
+  recognises its own speech for captions (the WebRTC audio unit holds the microphone), but shows
+  the others' captions.
 - **Huddles** (macOS, iPhone and iPad; Windows has them in the engine, not yet in its window):
   every conversation's record has a meeting room, its huddle. The headphones in the header
   (`open_huddle`) go in at once, microphone on and camera off, on the microphone and speaker the
@@ -110,10 +121,10 @@ again and redraws the rows whose content changed.
   header shows who is in it and *Join* (`RowView::huddle`, `ConversationView::huddle`, kept by the
   app's meeting triggers). On the Mac the huddle runs in a smaller meeting window whose control
   bar picks the microphone, speaker and camera. The phone runs
-  it itself (the engine is built with `media` for iOS; screen sharing is left out there): a screen
-  with everyone, who speaks, the microphone, the loudspeaker and leaving, a bar above the app while
-  the person reads elsewhere, and the sound keeps going when the phone locks. Meetings of the
-  meeting app still open at their link on the phone.
+  it itself (the engine is built with `media` for iOS) on the same call screen as a meeting, camera
+  included, with a bar above the app while the person reads elsewhere, and the sound keeps going
+  when the phone locks. A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct
+  conversation with that person.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

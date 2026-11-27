@@ -1,2 +1,2 @@
-"NSMicrophoneUsageDescription" = "OpenTeams nutzt das Mikrofon, damit andere dich im Huddle hören.";
-"NSCameraUsageDescription" = "OpenTeams nutzt die Kamera nicht. Huddles auf dem iPhone sind nur Audio.";
+"NSCameraUsageDescription" = "OpenTeams nutzt die Kamera, damit andere dich im Huddle oder in der Besprechung sehen.";
+"NSMicrophoneUsageDescription" = "OpenTeams nutzt das Mikrofon, damit andere dich im Huddle oder in der Besprechung hören.";

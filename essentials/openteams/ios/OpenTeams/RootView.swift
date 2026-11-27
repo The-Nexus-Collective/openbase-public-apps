@@ -7,6 +7,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var call = model.call
         ZStack(alignment: .top) {
             switch model.account.phase {
             case .starting:
@@ -17,8 +18,8 @@ struct RootView: View {
                 // A plain stack, not a safe-area inset: an inset around the tab view sends the
                 // message list's collection view into a layout loop.
                 VStack(spacing: 0) {
-                    if let meeting = model.meeting, !model.huddleOpen {
-                        HuddleBar(meeting: meeting) { model.huddleOpen = true }
+                    if let view = call.view, !call.open {
+                        CallBar(view: view)
                             .padding(.horizontal, 12)
                             .padding(.bottom, 6)
                     }
@@ -44,7 +45,7 @@ struct RootView: View {
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
-        .fullScreenCover(isPresented: $model.huddleOpen) { HuddleCover().environment(model) }
+        .fullScreenCover(isPresented: $call.open) { CallScreen().environment(model).environment(call) }
         .task { Tour.run(model) }
         .onAppear {
             appearance.apply()
@@ -82,13 +83,25 @@ struct ProfileSheet: View {
                 Text(profile.status).multilineTextAlignment(.center)
             }
             if !profile.me {
-                Button { model.message(profile.person.id) } label: {
-                    Label(L("Message"), systemImage: "bubble.left")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                HStack(spacing: 10) {
+                    Button { model.message(profile.person.id) } label: {
+                        Label(L("Message"), systemImage: "bubble.left")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button {
+                        model.profile = nil
+                        model.engine.huddleWith(person: profile.person.id, microphoneDevice: nil, speakerDevice: nil)
+                    } label: {
+                        Label(L("Huddle"), systemImage: "headphones")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 14))
                 .padding(.top, 6)
             }
