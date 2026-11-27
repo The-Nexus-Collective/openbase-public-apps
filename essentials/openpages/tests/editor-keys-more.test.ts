@@ -15,7 +15,7 @@ const more = editorWordsFor('en')
 const mounted: Root[] = []
 const editors: PageEditor[] = []
 const asked: string[] = []
-const hooks = { newPage: () => void asked.push('new'), upLevel: () => (asked.push('up'), true) }
+const hooks = { newPage: () => void asked.push('new'), upLevel: () => (asked.push('up'), true), ai: () => (asked.push('ai'), true) }
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -127,6 +127,13 @@ describe('page and table keys', () => {
     press(editor, 'n', { mod: true })
     press(editor, 'u', { mod: true, shift: true })
     expect(asked).toEqual(['new', 'up'])
+  })
+
+  it('asks AI on Cmd+J as Notion does', async () => {
+    const { editor } = await shown(THREE)
+    editor.setTextCursorPosition('a', 'end')
+    expect(press(editor, 'j', { mod: true })).toBe(true)
+    expect(asked).toEqual(['ai'])
   })
 
   it('fills a cell down from the one above and right from the one to its left', async () => {

@@ -86,3 +86,12 @@ export function hasNumberLook(p: Pick<DatabaseProperty, 'settings'>): boolean {
   const s = p.settings ?? {}
   return s.decimals !== undefined || s.commas !== undefined || s.currency !== undefined || (s.show !== undefined && s.show !== 'number')
 }
+
+const PERCENT_ROLLUPS = ['percentEmpty', 'percentNotEmpty', 'percentChecked', 'percentUnchecked']
+
+export function computedNumberText(p: Pick<DatabaseProperty, 'type' | 'format' | 'settings' | 'rollup'>, n: number, locale?: string): string | null {
+  const aggregate = p.type === 'rollup' ? p.rollup?.aggregate : undefined
+  if (aggregate && PERCENT_ROLLUPS.includes(aggregate)) return shapeText(n, { ...p, format: 'percent', settings: { ...p.settings, currency: undefined } }, locale)
+  if (aggregate === 'dateRange') return new Intl.NumberFormat(locale, { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(n)
+  return hasNumberLook(p) ? shapeText(n, p, locale) : null
+}

@@ -31,3 +31,8 @@ export function RowOpening({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   return <Opening id={id} find={async (client) => (await client.collection('cells').get(id))?.page ?? null} />
 }
+
+export function AddressOpening({ params }: { params: Record<string, string> }) {
+  const address = params.address ?? ''
+  return <Opening id={address} find={async (client) => (await client.action<{ page: string | null }>('openAddress', { address })).page} />
+}

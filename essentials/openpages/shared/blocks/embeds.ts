@@ -26,6 +26,11 @@ const TALLY = /^[A-Za-z0-9]{4,16}$/
 const GIST_USER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
 const GIST = /^[0-9a-f]{20,40}$/i
 const EXCALIDRAW = /^json=([A-Za-z0-9_-]{10,64}),([A-Za-z0-9_-]{10,64})$/
+const WHIMSICAL = /(?:^|-)([1-9A-HJ-NP-Za-km-z]{16,24})$/
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const HEX_ORG = /^[\w-]{1,64}$/
+const HEX_APP = /^[\w-]{6,128}$/
+const AMPLITUDE = /^[A-Za-z0-9-]{6,64}$/
 const TIME = /^(?:(\d{1,2})h)?(?:(\d{1,3})m)?(?:(\d{1,5})s?)?$/
 const PLACE = /^@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?),(\d{1,2}(?:\.\d+)?)z$/
 
@@ -174,7 +179,34 @@ function excalidraw(url: URL): Embed | null {
   return { provider: 'Excalidraw', src: `https://excalidraw.com/#json=${scene[1]},${scene[2]}`, height: DOCUMENT }
 }
 
-const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify, tweet, typeform, tally, gist, excalidraw]
+function whimsical(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'whimsical.com' || !path.length || path.length > 2) return null
+  const id = WHIMSICAL.exec(path.at(-1)!)?.[1]
+  if (!id || (path.length === 2 && path[0] !== 'embed' && !/^[\w-]{1,64}$/.test(path[0]!))) return null
+  return { provider: 'Whimsical', src: `https://whimsical.com/embed/${id}`, height: DOCUMENT }
+}
+
+function pitch(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'pitch.com' || (path[0] !== 'public' && path[0] !== 'embed') || !path[1] || !UUID.test(path[1])) return null
+  return { provider: 'Pitch', src: `https://pitch.com/embed/${path[1].toLowerCase()}`, height: DOCUMENT }
+}
+
+function hex(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'app.hex.tech' || !path[0] || !HEX_ORG.test(path[0]) || path[1] !== 'app' || !path[2] || !HEX_APP.test(path[2])) return null
+  return { provider: 'Hex', src: `https://app.hex.tech/${path[0]}/app/${path[2]}/latest?embedded=true`, height: DOCUMENT }
+}
+
+function amplitude(url: URL): Embed | null {
+  const path = parts(url)
+  const rest = path[2] === 'embed' ? path.slice(3) : path.slice(2)
+  if (host(url) !== 'app.amplitude.com' || path[0] !== 'analytics' || path[1] !== 'share' || rest.length !== 1 || !AMPLITUDE.test(rest[0]!)) return null
+  return { provider: 'Amplitude', src: `https://app.amplitude.com/analytics/share/embed/${rest[0]}`, height: DOCUMENT }
+}
+
+const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify, tweet, typeform, tally, gist, excalidraw, whimsical, pitch, hex, amplitude]
 
 export function embedOf(raw: string): Embed | null {
   const url = parsed(raw)
@@ -202,8 +234,12 @@ export const EMBED_FRAMES = [
   'https://tally.so',
   'https://gist.github.com',
   'https://excalidraw.com',
+  'https://whimsical.com',
+  'https://pitch.com',
+  'https://app.hex.tech',
+  'https://app.amplitude.com',
 ]
-export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify', 'X', 'Typeform', 'Tally', 'GitHub Gist', 'Excalidraw']
+export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify', 'X', 'Typeform', 'Tally', 'GitHub Gist', 'Excalidraw', 'Whimsical', 'Pitch', 'Hex', 'Amplitude']
 
 const EMBED_LINK = /\[([^\]\n]*)\]\(<?(https?:\/\/[^\s<>]+?)>? "embed"\)/g
 

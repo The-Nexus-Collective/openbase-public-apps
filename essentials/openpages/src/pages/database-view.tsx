@@ -53,7 +53,7 @@ import {
   type ViewGroupChange,
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type CellLink, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { CONVERTIBLE_TYPES, ROLLUP_AGGREGATES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type CellLink, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { AutomationsResult, QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -64,6 +64,7 @@ import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layout
 import { DashboardLayout } from './dashboard'
 import { DataSourcesDialog } from './data-sources'
 import { RowAccessDialog } from './row-access'
+import { columnWraps, descriptionDraft, subItemLines, wrapToggle } from './row-extras'
 import { calculationOf, displayChoice, displayMenu, formatCalc, GROUPABLE, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
@@ -73,9 +74,10 @@ import { ColorRulesDialog } from './view-colors'
 import { ACCESS_TYPES, PropertyAccessDialog } from './property-access'
 import { hasSettings, PropertySettingsDialog } from './property-settings'
 import { ComputedDialog, editsComputed } from './computed-edit'
+import { FormulaEditor } from './formula-editor'
 import { RepeatFields, repeatTrigger, type Repeating } from './repeat-template'
 import { MoveRowsDialog } from './move-rows'
-import { dateText, hasDateLook, hasNumberLook, numberFormat, shapeText, type DateValue } from '../../shared/property-look'
+import { computedNumberText, dateText, hasDateLook, hasNumberLook, numberFormat, shapeText, type DateValue } from '../../shared/property-look'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -92,6 +94,7 @@ const COLOR_HEX: Record<string, string> = {
 const COLORS = Object.keys(COLOR_HEX)
 const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person', 'relation', 'files', 'uniqueId', 'button', 'verification', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const FILES_MAX = 10
+const SKILL_DESCRIPTION = 'skill:description'
 const RELATION_SLOTS = [0, 1, 2, 3]
 const ME = '@me'
 const TODAY = '@today'
@@ -147,7 +150,7 @@ const filesOf = (v: unknown): CellFile[] => (Array.isArray(v) ? v.filter((f): f 
 const fileName = (f: CellFile) => f.file?.name ?? f.link?.name ?? ''
 const idText = (p: DatabaseProperty, v: unknown): string | null => (typeof v === 'number' ? (p.prefix ? `${p.prefix}-${v}` : String(v)) : null)
 const isImage = (f: FileRef) => f.contentType.startsWith('image/')
-const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
+const AGGREGATES = ROLLUP_AGGREGATES
 const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup' || p.type === 'created' || p.type === 'createdBy' || p.type === 'edited' || p.type === 'editedBy'
 const stamped = (p: DatabaseProperty) => p.type === 'created' || p.type === 'edited'
 const single = (p: DatabaseProperty) => p.type === 'select' || p.type === 'status'
@@ -195,6 +198,8 @@ function linkedTitles(v: unknown, linked: Linked): string[] {
   return (Array.isArray(v) ? (v as string[]) : []).map((id) => linked[id]).filter((l): l is Linked[string] => !!l).map((l) => (l.icon ? `${l.icon} ${l.title}` : l.title))
 }
 
+const computedShown = (p: DatabaseProperty, v: unknown, locale?: string): string | null => (typeof v === 'number' ? (computedNumberText(p, v, locale) ?? computedText(v)) : computedText(v))
+
 function computedText(v: unknown): string | null {
   if (v === null || v === undefined || v === false || v === '') return null
   if (isError(v)) return `⚠ ${v.error}`
@@ -209,7 +214,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
   if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
   if (p.type === 'button') return null
-  if (computed(p)) return typeof v === 'number' && hasNumberLook(p) ? shapeText(v, p, locale) : computedText(v)
+  if (computed(p)) return computedShown(p, v, locale)
   if (v === null || v === undefined) return null
   if (p.type === 'status' && p.settings?.checkbox) return statusDone(p, v) ? '☑' : '☐'
   if (single(p)) return (p.options ?? []).find((o) => o.id === v)?.label ?? null
@@ -253,9 +258,9 @@ function column(p: DatabaseProperty, editable: boolean, linkOptions?: SelectOpti
 function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, linked: Linked, locale?: string): string | number | boolean | string[] | null {
   if (stamped(p)) return stampText(v)
   if (p.type === 'status' && p.settings?.checkbox) return statusDone(p, v)
-  if (looked(p) || (computed(p) && typeof v === 'number' && hasNumberLook(p))) return shownText(p, v, t, linked, locale) as string | null
+  if (looked(p)) return shownText(p, v, t, linked, locale) as string | null
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
-  if (computed(p)) return computedText(v)
+  if (computed(p)) return computedShown(p, v, locale)
   if (p.type === 'uniqueId') return idText(p, v)
   if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
@@ -625,7 +630,7 @@ function LinkedRowsTab({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
   )
 }
 
-export function RowProperties({ page, run, part, tab, onTab }: { page: string; run: Run; part?: 'details'; tab?: string; onTab?: (tab: string) => void }) {
+export function RowProperties({ page, run, part, tab, onTab, onComment, threads }: { page: string; run: Run; part?: 'details'; tab?: string; onTab?: (tab: string) => void; onComment?: (property: string) => void; threads?: Record<string, number> }) {
   const t = useStrings()
   const { locale } = useShellContext()
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
@@ -659,7 +664,7 @@ export function RowProperties({ page, run, part, tab, onTab }: { page: string; r
     if (p.type === 'files') return <Property key={p.id} label={p.name} icon={icon} type="tag" readOnly value={filesOf(v).map(fileName)} />
     if (p.type === 'button' || p.type === 'verification') return null
     if (stamped(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={stampText(v) ?? undefined} />
-    if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={(typeof v === 'number' && hasNumberLook(p) ? shapeText(v, p, locale) : computedText(v)) ?? undefined} />
+    if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={computedShown(p, v, locale) ?? undefined} />
     if (p.type === 'status' && p.settings?.checkbox) return <Property key={p.id} label={p.name} icon={icon} type="checkbox" value={statusDone(p, v) ? 'true' : 'false'} onChange={(x) => set(p.id, statusFromCheck(p, x === 'true'))} />
     if (single(p)) return <Property key={p.id} label={p.name} icon={icon} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
     if (p.type === 'multi') return <Property key={p.id} label={p.name} icon={icon} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
@@ -762,17 +767,24 @@ export function RowProperties({ page, run, part, tab, onTab }: { page: string; r
     </Properties>
   )
   const editor = data.writable && !part ? <RowPropertiesEditor database={data.database.id} properties={data.properties} run={run} done={() => row.refresh()} /> : null
+  const commentable = data.properties.filter((p) => data.myAccess[p.id] !== 'none')
+  const commenting = onComment && commentable.length ? (
+    <Stack direction="horizontal">
+      <Menu label={t.commentOnProperty} icon="message" items={commentable.map((p) => ({ id: p.id, label: threads?.[p.id] ? fill(t.propertyWithThreads, { name: p.name, n: threads[p.id]! }) : p.name }))} onSelect={onComment} />
+    </Stack>
+  ) : null
   const shownHere = new Set([...placed.top, ...panel, ...placed.details, ...placed.sections.flatMap((sec) => [...sec.shown, ...(showEmpty ? sec.blank : [])])].map((p) => p.id))
   const files = data.properties.filter((p) => p.type === 'files' && shownHere.has(p.id))
   const buttons = data.properties.filter((p) => p.type === 'button' && shownHere.has(p.id))
   const verification = data.properties.find((p) => p.type === 'verification' && shownHere.has(p.id))
   const filling = data.properties.filter((p) => p.ai && AI_TYPES.includes(p.type))
   const showing = data.properties.filter((p) => p.type === 'relation' && p.settings?.shows?.length && shownHere.has(p.id) && idsOf(p).length)
-  if (!files.length && !buttons.length && !verification && !filling.length && !showing.length && !editor) return fields
+  if (!files.length && !buttons.length && !verification && !filling.length && !showing.length && !editor && !commenting) return fields
   return (
     <Stack gap="md">
       {fields}
       {editor}
+      {commenting}
       {showing.map((p) => (
         <LinkedShows key={p.id} p={p} ids={idsOf(p)} />
       ))}
@@ -1042,6 +1054,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const toggle = (rowId: string, open: boolean) => setExpanded((e) => ({ ...e, [rowId]: open }))
   const openRow = (id: string) => (view.openIn === 'page' ? navigate(`/pages/${id}`) : setPeek(id))
   const peekOrder = (view.type === 'table' || view.type === 'list' ? treed.rows : rows).map((r) => r.id)
+  const carded = view.type === 'board' || view.type === 'gallery' || view.type === 'calendar'
+  const subsOf = (id: string) => subItemLines(t, data.subRows?.[id] ?? [], t.untitled)
   const subItemEntry: MenuEntry[] = writable && data.subItems ? [{ id: 'sub-item', label: t.addSubItem, icon: 'add' }] : []
   const buttonProps = properties.filter((p) => p.type === 'button')
   const pressEntries: MenuEntry[] = writable ? buttonProps.map((p) => ({ id: `press:${p.id}`, label: p.name, icon: 'play' })) : []
@@ -1055,8 +1069,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     { id: 'sub-items', label: t.subItems, icon: 'layers', checked: !!data.subItems },
     ...(data.subItems
       ? [
-          { type: 'group' as const, label: t.subItemsShow, items: [{ id: 'display:nested', label: t.subItemsNested, checked: data.subItems.display === 'nested' }, { id: 'display:flat', label: t.subItemsFlat, checked: data.subItems.display === 'flat' }] },
-          ...(view.id && writable ? [{ type: 'group' as const, label: t.subItemsInclude, items: (['parents', 'both', 'subs'] as const).map((f) => ({ id: `include:${f}`, label: { parents: t.subItemsParents, both: t.subItemsBoth, subs: t.subItemsSubs }[f], checked: (view.display?.subItemFilter ?? 'both') === f })) }] : []),
+          { type: 'group' as const, label: t.subItemsShow, items: [{ id: 'display:nested', label: carded ? t.subItemsCard : t.subItemsNested, checked: data.subItems.display === 'nested' }, { id: 'display:flat', label: t.subItemsFlat, checked: data.subItems.display === 'flat' }] },
+          ...(view.id && writable ? [{ type: 'group' as const, label: t.subItemsInclude, items: (['parents', 'both', 'subs'] as const).map((f) => ({ id: `include:${f}`, label: { parents: t.subItemsParents, both: t.subItemsBoth, subs: t.subItemsSubs }[f], checked: (view.display?.subItemFilter ?? (carded && data.subItems?.display === 'nested' ? 'parents' : 'both')) === f })) }] : []),
         ]
       : []),
     { type: 'separator' as const },
@@ -1154,9 +1168,12 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
       ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(hasSettings(p) ? [{ id: 'settings', label: t.propertySettings, icon: 'settings' as const }] : []), ...(editsComputed(p) ? [{ id: 'computed', label: p.type === 'formula' ? t.editFormula : t.editRollup, icon: 'edit' as const }] : []), ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) || p.type === 'person' || p.type === 'relation' ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, ...(ACCESS_TYPES.includes(p.type) ? [{ id: 'access', label: t.propertyAccess, icon: 'lock' as const }] : []), { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, ...(p.type === 'uniqueId' || p.type === 'verification' ? [] : [{ id: 'duplicate', label: t.duplicateProperty, icon: 'copy' as const }]), { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sorts
   }
-  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries, calculation: calculationFor('title', 'title') } as TableColumn, ...shown.map((p) => ({ ...column(p, editable(p), relationOptions[p.id]), menu: columnMenu(p), calculation: calculationFor(p.id, p.type) }))]
+  const wrapEntry = (key: string): MenuEntry[] => (writable && view.id ? [{ id: 'wrap', label: t.wrapColumn, icon: 'text', checked: columnWraps(display, key) }] : [])
+  const wrapOf = (key: string) => (display.wrapColumns && key in display.wrapColumns ? { wrap: display.wrapColumns[key] } : {})
+  const placed = [{ key: 'title', label: t.title, sortable: true, menu: [...sortEntries, ...wrapEntry('title')], calculation: calculationFor('title', 'title'), ...wrapOf('title') } as TableColumn, ...shown.map((p) => ({ ...column(p, editable(p), relationOptions[p.id]), menu: [...columnMenu(p), ...wrapEntry(p.id)], calculation: calculationFor(p.id, p.type), ...wrapOf(p.id) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
     if (id === 'asc' || id === 'desc') return changeQuery({ sorts: [{ property: key, direction: id }] })
+    if (id === 'wrap') return setDisplay(wrapToggle(display, key).display)
     const p = properties.find((x) => x.id === key)
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
@@ -1423,7 +1440,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         title: r.title,
         caption: idOf(r),
         ...(preview === 'cover' ? { cover: display.cardFiles ? pictureOf(r) : (data.covers?.[r.id] ?? pictureOf(r)) } : preview === 'content' ? { excerpt: data.excerpts?.[r.id] } : {}),
-        tags: [...tags, ...(attached ? [{ label: `📎 ${attached}` }] : []), ...(verifiedOf(r) ? [{ label: `✓ ${t.verified}` }] : [])],
+        tags: [...tags, ...(attached ? [{ label: `📎 ${attached}` }] : []), ...(verifiedOf(r) ? [{ label: `✓ ${t.verified}` }] : []), ...subsOf(r.id).map((label) => ({ label }))],
         people: person ? ((r.values as Values)[person.id] as string[]) : undefined,
         date: date ? ((r.values as Values)[date.id] as { start: string } | null)?.start : undefined,
         ...colorOf(r.id),
@@ -1463,7 +1480,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     const d = startOf(r)
     if (!d?.start) return []
     const end = endOf(r)
-    return [{ id: r.id, title: labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true, ...colorOf(r.id) }]
+    const subs = data.subRows?.[r.id]?.length ?? 0
+    return [{ id: r.id, title: subs ? `${labelOf(r)} · ${fill(t.subItemsOnCard, { n: subs })}` : labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true, ...colorOf(r.id) }]
   })
   const timelineColumns = shown.filter((p) => p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.id !== view.dateBy && p.id !== view.endBy).slice(0, 3)
   const timelineRows: TimelineRow[] = rows.map((r) => {
@@ -1515,6 +1533,11 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
                   </Text>
                 ) : null
               })}
+              {subsOf(r.id).map((line, i) => (
+                <Text key={`sub:${i}`} tone="muted" size="sm" truncate>
+                  {line}
+                </Text>
+              ))}
             </Stack>
           </Card>
         )
@@ -2032,7 +2055,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         {draft ? (
           <Stack>
             <TextField label={t.propertyName} value={draft.name} autoFocus onChange={(name) => setDraft({ ...draft, name })} />
-            <Select label={t.propertyType} value={draft.type} options={TYPES.map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => setDraft({ ...draft, type: type as PropertyType })} />
+            <Select label={t.propertyType} value={draft.type} options={[...TYPES.map((type) => ({ value: type, label: typeLabel(t, type) })), { value: SKILL_DESCRIPTION, label: t.skillDescriptionType }]} onChange={(type) => setDraft(type === SKILL_DESCRIPTION ? { ...draft, ...descriptionDraft(t, draft.name) } : { ...draft, type: type as PropertyType })} />
             {draft.type === 'relation' ? (
               <Select
                 label={t.relationTarget}
@@ -2046,7 +2069,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
               <TextField label={t.propertyOptions} description={t.propertyOptionsHint} value={draft.options} onChange={(options) => setDraft({ ...draft, options })} />
             ) : null}
             {draft.type === 'formula' ? (
-              <TextField label={t.formula} description={t.formulaHint} multiline value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
+              <FormulaEditor database={database} property={null} name={draft.name} properties={properties} row={rows[0] ?? null} value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
             ) : null}
             {draft.type === 'uniqueId' ? <TextField label={t.idPrefix} description={t.idPrefixHint} value={draft.prefix} onChange={(prefix) => setDraft({ ...draft, prefix })} /> : null}
             {draft.type === 'button' ? <ButtonFields database={database} value={draft.button} onChange={(button) => setDraft({ ...draft, button })} properties={properties} pages={pageOptions} databases={databaseOptions} /> : null}
@@ -2276,7 +2299,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         {repeating ? <RepeatFields value={repeating} onChange={setRepeating} /> : null}
       </Dialog>
       <PropertySettingsDialog database={database} property={properties.find((p) => p.id === setting) ?? null} onClose={() => setSetting(null)} run={(call, done) => act(call, done)} />
-      <ComputedDialog database={database} property={properties.find((p) => p.id === computing) ?? null} properties={properties} onClose={() => setComputing(null)} run={(call, done) => act(call, done)} />
+      <ComputedDialog database={database} property={properties.find((p) => p.id === computing) ?? null} properties={properties} row={rows[0] ?? null} onClose={() => setComputing(null)} run={(call, done) => act(call, done)} />
       <OpenLink url={opening} onClose={() => setOpening(null)} />
     </Stack>
   )

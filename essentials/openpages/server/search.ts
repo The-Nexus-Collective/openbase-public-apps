@@ -2,6 +2,7 @@ import type { RecordOf, Where } from '@openbase/app-sdk'
 import type { pages } from '../openbase.app'
 import { notFound, type Ctx } from './engine'
 import { namedOn } from './space-rules'
+import { rowAtAddress } from './addresses'
 
 type PageRecord = RecordOf<typeof pages>
 
@@ -72,6 +73,9 @@ export async function searchPages(ctx: Ctx, input: { query: string; limit?: numb
     : phrases.length
       ? await listed({ title: { contains: phrases[0]! } }, { body: { contains: phrases[0]! } })
       : (await col.search({ semantic: words, where, limit: pool })).items
+  const addressed = await rowAtAddress(ctx, input.query)
+  const atAddress = addressed && !found.some((f) => f.record.id === addressed) ? await col.get(addressed) : null
+  if (atAddress?.status === 'active') found.unshift({ record: atAddress, snippets: [] })
   if (sort !== 'best') found.sort((a, b) => (sort === 'created' ? b.record.createdAt.localeCompare(a.record.createdAt) : b.record.updatedAt.localeCompare(a.record.updatedAt)))
   const me = await ctx.access.me()
   const hits: SearchHit[] = []

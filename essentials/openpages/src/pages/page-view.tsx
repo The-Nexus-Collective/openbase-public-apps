@@ -66,6 +66,7 @@ import { PublishSection } from './publish-section'
 import { SpaceSettings } from './space-settings'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
+import { propertyThreads } from './row-extras'
 import { useCommentMentions } from './comment-mentions'
 import { UpdatesPanel } from './updates-panel'
 import { AccessLabel, EditedAgo, localDay } from './page-header'
@@ -231,6 +232,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, (block) => setFailed((now) => [...now, block]))
   const followPage = useAction(app, 'follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const [aboutProperty, setAboutProperty] = useState<{ property: string; at: number } | null>(null)
   const [thread, setThread] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ block: string; at: number } | null>(null)
   const members = usePeople(app)
@@ -367,6 +369,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const sharingOpen = sharing !== null
   const linksAllowed = view.data?.sharing.mayShare === true && view.data.page.status === 'active'
+  const publishing = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', sharingOpen && linksAllowed ? {} : null, { collections: ['settings'] }).data
+  const mayMakeLinks = !publishing || publishing.membersPublish || publishing.admin
   const loadLinks = () => client.action<{ links: ShareLinkRow[] }>('shareLinks', { page: id }).then((res) => setLinks(res.links), () => setLinks([]))
   useEffect(() => {
     setMadeLink(null)
@@ -1094,6 +1098,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     </List>
   ) : null
 
+  const commentOnProperty = (property: string) => {
+    const open = (comments.data?.comments ?? []).filter((c) => !c.thread && c.property === property && !c.resolved)
+    setAnchor(null)
+    setThread(open.length === 1 ? open[0]!.id : null)
+    setAboutProperty({ property, at: Date.now() })
+    setPanel('comments')
+  }
+
   const details = (
     <>
       {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} part="details" /> : null}
@@ -1290,7 +1302,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {own ? <Banner tone="info">{t.privateHint}</Banner> : null}
       {active && page.locked && mayChange && !space && !lockable ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
-      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} tab={otherTab ?? PAGE_TAB} onTab={(tab) => setRowTab({ page: page.id, tab })} /> : null}
+      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} tab={otherTab ?? PAGE_TAB} onTab={(tab) => setRowTab({ page: page.id, tab })} {...(comments.data?.commenting ? { onComment: commentOnProperty, threads: propertyThreads(comments.data.comments) } : {})} /> : null}
       {data.wiki && active ? <WikiBar wiki={data.wiki} mayChange={mayChange} onOwner={(owner) => void run(() => setOwner.run({ page: page.id, ...(owner ? { owner } : {}) }))} onVerify={(days) => void run(() => (days === null ? unverifyPage.run({ page: page.id }) : verifyPage.run({ page: page.id, ...(days ? { until: new Date(Date.now() + days * DAY_MS).toISOString() } : {}) })))} /> : null}
       {top}
       {page.kind === 'database' && active ? (
@@ -1370,6 +1382,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           onShow={(block) => setFocus({ block, at: Date.now() })}
           pages={linkable}
           row={page.kind === 'row'}
+          aboutProperty={aboutProperty}
         />
       </Dialog>
 
@@ -1561,9 +1574,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 ))}
               </List>
             ) : null}
-            <Button icon="link" loading={createLink.loading} onPress={() => void makeLink()}>
-              {t.createLink}
-            </Button>
+            {mayMakeLinks ? (
+              <Button icon="link" loading={createLink.loading} onPress={() => void makeLink()}>
+                {t.createLink}
+              </Button>
+            ) : (
+              <Text tone="muted">{t.shareLinksAdminsOnly}</Text>
+            )}
           </Section>
         ) : null}
         {sharing && !space && page.kind !== 'row' ? <PublishSection t={t} page={page.id} canPublish={mayChange && active} /> : null}

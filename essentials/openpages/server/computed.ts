@@ -15,15 +15,18 @@ export const isCellError = (v: unknown): v is CellError => !!v && typeof v === '
 export type RollupTarget = DatabaseProperty | 'title'
 export type Linked = { schema: DatabaseSchema; rows: Map<string, { title: string; values: Record<string, unknown> }>; unread: Set<string> } | null
 
-const NUMERIC: RollupAggregate[] = ['sum', 'average', 'min', 'max']
-const DATED: RollupAggregate[] = ['earliest', 'latest']
+const NUMERIC: RollupAggregate[] = ['sum', 'average', 'median', 'min', 'max', 'range']
+const DATED: RollupAggregate[] = ['earliest', 'latest', 'dateRange']
+const CHECKED: RollupAggregate[] = ['checked', 'unchecked', 'percentChecked', 'percentUnchecked']
+const DAY = 86_400_000
 export const ROLLUP_TARGETS: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'status']
 
 export function rollupFits(target: RollupTarget, aggregate: RollupAggregate): boolean {
   const type = target === 'title' ? 'text' : target.type
   if (NUMERIC.includes(aggregate)) return type === 'number'
   if (DATED.includes(aggregate)) return type === 'date'
-  if (aggregate === 'original') return type !== 'person'
+  if (CHECKED.includes(aggregate)) return type === 'checkbox'
+  if (aggregate === 'original' || aggregate === 'unique') return type !== 'person'
   return true
 }
 
@@ -101,8 +104,21 @@ function display(target: RollupTarget, v: unknown): string {
   const value = plain(target, v)
   if (value === null || value === '' || value === false) return ''
   if (value === true) return '✓'
-  if (typeof value === 'object') return new Date(value.date).toISOString().slice(0, 10)
+  if (typeof value === 'object' && !Array.isArray(value)) return new Date(value.date).toISOString().slice(0, 10)
   return String(value)
+}
+
+const percent = (part: number, all: number) => (all ? Math.round((part / all) * 10_000) / 100 : 0)
+
+function median(ns: number[]): number {
+  const s = [...ns].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2
+}
+
+function distinct(target: RollupTarget, values: unknown[]): string[] {
+  if (target !== 'title' && target.type === 'person') return [...new Set(values.flatMap((v) => (Array.isArray(v) ? (v as unknown[]).map(String) : [])))]
+  return [...new Set(rollupItems(target, values))]
 }
 
 function aggregate(rollup: Rollup, target: RollupTarget, values: unknown[]): Computed {
@@ -115,25 +131,50 @@ function aggregate(rollup: Rollup, target: RollupTarget, values: unknown[]): Com
     case 'count':
       return values.length
     case 'countValues':
+    case 'countNotEmpty':
       return filled.length
+    case 'countEmpty':
+      return values.length - filled.length
+    case 'percentEmpty':
+      return percent(values.length - filled.length, values.length)
+    case 'percentNotEmpty':
+      return percent(filled.length, values.length)
+    case 'countUnique':
+      return distinct(target, values).length
+    case 'checked':
+      return values.filter((v) => read(v) === true).length
+    case 'unchecked':
+      return values.filter((v) => read(v) !== true).length
+    case 'percentChecked':
+      return percent(values.filter((v) => read(v) === true).length, values.length)
+    case 'percentUnchecked':
+      return percent(values.filter((v) => read(v) !== true).length, values.length)
     case 'sum':
     case 'average':
+    case 'median':
     case 'min':
-    case 'max': {
+    case 'max':
+    case 'range': {
       const ns = filled.map((v) => read(v)).filter((x): x is number => typeof x === 'number')
       if (!ns.length) return null
       if (rollup.aggregate === 'sum') return ns.reduce((a, b) => a + b, 0)
       if (rollup.aggregate === 'average') return Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 1e6) / 1e6
+      if (rollup.aggregate === 'median') return median(ns)
+      if (rollup.aggregate === 'range') return Math.max(...ns) - Math.min(...ns)
       return rollup.aggregate === 'min' ? Math.min(...ns) : Math.max(...ns)
     }
     case 'earliest':
-    case 'latest': {
-      const ds = filled.map((v) => read(v)).filter((x): x is { date: number; time: boolean } => !!x && typeof x === 'object').map((d) => d.date)
+    case 'latest':
+    case 'dateRange': {
+      const ds = filled.map((v) => read(v)).filter((x): x is { date: number; time: boolean } => !!x && typeof x === 'object' && !Array.isArray(x)).map((d) => d.date)
       if (!ds.length) return null
+      if (rollup.aggregate === 'dateRange') return Math.round((Math.max(...ds) - Math.min(...ds)) / DAY)
       return new Date(rollup.aggregate === 'earliest' ? Math.min(...ds) : Math.max(...ds)).toISOString().slice(0, 10)
     }
     case 'original':
       return filled.slice(0, ORIGINAL_MAX).map((v) => display(target, v)).filter(Boolean).join(', ').slice(0, FORMULA_TEXT) || null
+    case 'unique':
+      return distinct(target, values).slice(0, ORIGINAL_MAX).join(', ').slice(0, FORMULA_TEXT) || null
   }
 }
 
@@ -219,6 +260,7 @@ export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: 
       const p = byName.get(name.toLowerCase())
       if (!p) throw new FormulaError(`No property named "${name}"`)
       if (p.type === 'formula') return formulaOf(p)
+      if (p.type === 'multi') return Array.isArray(row.values[p.id]) ? (row.values[p.id] as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l) : []
       if (p.type === 'rollup') {
         const v = row.values[p.id]
         if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)

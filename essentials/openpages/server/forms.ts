@@ -5,7 +5,7 @@ import { FORM_ACCESS, FORM_AUDIENCES, type DatabaseSchema, type FormAudience, ty
 import { canWrite, notFound, refused, type Ctx } from './engine'
 import { requireDesign } from './access'
 import { addRow, databaseById } from './database'
-import { republishSoon } from './publish'
+import { mayPublish, republishSoon } from './publish'
 import { shownQuestions } from '../shared/forms'
 
 type FormRecord = RecordOf<typeof forms>
@@ -136,6 +136,7 @@ export async function setForm(ctx: Ctx, input: FormInput): Promise<FormState> {
   if (input.questions !== undefined && input.questions !== null) patch.questions = { list: cleanQuestions(schema, input.questions) }
   if (input.audience) {
     if (!(FORM_AUDIENCES as readonly string[]).includes(input.audience)) throw invalid('A form is for readers of the database, the workspace or anyone with the link', ['audience'])
+    if (input.audience === 'anyone' && r.audience !== 'anyone' && !(await mayPublish(ctx))) throw new OpenBaseError(403, 'forbidden', 'Only workspace admins open forms to anyone with the link here')
     patch.audience = input.audience as FormAudience
     patch.members = input.audience !== 'database'
   }

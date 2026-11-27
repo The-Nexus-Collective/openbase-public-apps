@@ -36,3 +36,25 @@ describe('database views in the sidebar', () => {
     expect(other.views.map((v) => v.id)).toEqual([view.id])
   })
 })
+
+describe('sidebar shortcuts', () => {
+  type Keys = { keys: string[] }
+
+  it('[S551] keeps each person their own shortcuts, New page and New database until they change them', async () => {
+    await employee.action('setShortcuts', { keys: ['library', 'p:abc'] })
+    const [mine, theirs] = await Promise.all([employee.action<Keys>('shortcuts', {}), member.action<Keys>('shortcuts', {})])
+    expect(mine.keys).toEqual(['library', 'p:abc'])
+    expect(theirs.keys).toEqual(['page', 'database'])
+    await employee.action('setShortcuts', { reset: true })
+    expect((await employee.action<Keys>('shortcuts', {})).keys).toEqual(['page', 'database'])
+  })
+
+  it('[S552] refuses a 26th shortcut and one it does not know', async () => {
+    const keys = Array.from({ length: 26 }, (_, i) => `p:page-${i}`)
+    await Promise.all([
+      expect(member.action('setShortcuts', { keys })).rejects.toMatchObject({ status: 422 }),
+      expect(member.action('setShortcuts', { keys: ['agent'] })).rejects.toMatchObject({ status: 422 }),
+    ])
+    expect((await member.action<Keys>('setShortcuts', { keys: keys.slice(0, 25) })).keys).toHaveLength(25)
+  })
+})

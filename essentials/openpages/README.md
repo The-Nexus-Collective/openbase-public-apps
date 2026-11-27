@@ -477,7 +477,19 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   text, true and false, dates; `+ - * / %`, comparisons, `and`, `or`, `not`;
   `if`, `concat`, `length`, `lower`, `upper`, `contains`, `round`, `floor`,
   `ceil`, `abs`, `min`, `max`, `now`, `today`, `dateAdd`, `dateBetween`,
-  `format`, `empty`, and `prop("Name")`. It has at most 1,000 characters, 400
+  `format`, `empty`, and `prop("Name")`. As in Notion's Formulas 2.0 it has
+  lists (`[1, 2]`, a multi-select reads as the list of its labels) with `at`,
+  `first`, `last`, `slice`, `concat`, `sort`, `reverse`, `join`, `unique`,
+  `includes`, `flat`, `sum` and `map`, `filter`, `find`, `findIndex`, `some`,
+  `every` over `current` and `index`; `let` and `lets` (at most 10 names);
+  any function written after a dot (`prop("Tags").includes("Ops")`);
+  `style` and `unstyle`, which check their styles and keep the text (the
+  table draws text plainly); and patterns in `test`, `match`, `replace`,
+  `replaceAll` (`$1`–`$9`, `$&`) with `split` on plain text. Patterns run on
+  the app's own matcher (`server/formula-regex.ts`), which never backtracks:
+  at most 200 characters, 9 groups, repeats of at most 100, no lookaround or
+  back references, and at most 400,000 matcher steps a call. A list has at
+  most 500 items. It has at most 1,000 characters, 400
   parts and 30 levels, takes at most 5,000 steps a cell (text counts a step
   per 64 characters it compares or makes), and makes text of at most 2,000
   characters; numbers and dates out of range, and dates not written
@@ -486,9 +498,12 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   `prop("…")` in every formula. A mistake when it is worked out shows as
   `{ error }` in that cell only.
 - A rollup names a relation of the database, a property of the linked
-  database (or its title) and a calculation: count, count values, sum,
-  average, min, max (numbers), earliest, latest (dates) or the first ten
-  values. It reads the linked rows as the reader, active ones only, at most
+  database (or its title) and a calculation: count, count values, count
+  unique, count empty, count not empty, percent empty, percent not empty,
+  sum, average, median, min, max, range (numbers), earliest, latest, date
+  range in days (dates), checked, unchecked, percent checked, percent
+  unchecked (checkboxes), the first ten values or the first ten unique
+  values. Percents are numbers from 0 to 100, shown with a percent sign. It reads the linked rows as the reader, active ones only, at most
   2,000 a view; a row linking past those shows an error, never a smaller
   number; over a database the reader may not read it shows an error and no
   value. Template rows never count. "Title" is not a property name. Filters and sorts by formulas and rollups run in the app over the
@@ -916,7 +931,8 @@ Slack notifications people set up, to origins a workspace admin allowed
   page search engines read.
   Only someone who may change the page publishes, and only admins once an
   admin turned off "Members may publish pages to the web" (`settings`,
-  `setPublishSettings`). `indexed` lets search engines find it; a page they
+  `setPublishSettings`); while it is off, only admins make share links and
+  open forms to anyone with the link too. `indexed` lets search engines find it; a page they
   may not find gets an address with a random part nobody can guess.
 - What visitors read is a `published` record per page: title, icon and a
   Markdown text written from the page without mentions of people, comments,
@@ -1167,6 +1183,14 @@ Slack notifications people set up, to origins a workspace admin allowed
   (on the page, in its rename dialog) and deletes it. A database entry opens
   to its views. The first entry of a new workspace (`enter` with the
   person's language) puts the starter pages in its space.
+- Shortcuts head the navigation, each person's own (`shortcuts`,
+  `setShortcuts`, one `shortcuts` record per person): New page and New
+  database until the person changes them, at most 25. The section's menu
+  turns New page, New database and Library on and off and resets them; a
+  page's menu adds it as a shortcut; entries are dragged, or moved up and
+  down from their menu, to reorder. New page is also the navigation's main
+  button. At most 3 database views are kept in the sidebar; views kept
+  before the limit stay.
 - A page has a compact header: Share, Comments, History and Favourite, and a
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.

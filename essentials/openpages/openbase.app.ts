@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f, type FieldPolicies } from '@openbase/app-sdk'
 import { EMBED_FRAMES } from './shared/blocks/embeds'
+import { MOST_SHORTCUTS } from './shared/shortcuts'
 import type { Block, Inline } from './shared/blocks/types'
 
 export type BlockChange = { kind: 'move'; after: string | null; before: string | null; parent: string | null } | { kind: 'turn'; type: string; props: Record<string, unknown> } | { kind: 'add'; after: string; block: Block } | { kind: 'remove' }
@@ -19,7 +20,7 @@ export const STATUS_GROUPS = ['todo', 'progress', 'done'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
 export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
-export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
+export const ROLLUP_AGGREGATES = ['count', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'sum', 'average', 'median', 'min', 'max', 'range', 'earliest', 'latest', 'dateRange', 'checked', 'unchecked', 'percentChecked', 'percentUnchecked', 'original', 'unique'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed', 'dashboard'] as const
 export const CHART_KINDS = ['column', 'bar', 'line', 'donut', 'number'] as const
 export const CHART_MEASURES = ['count', 'sum', 'average', 'median', 'min', 'max', 'range'] as const
@@ -107,6 +108,7 @@ export type ViewDisplay = {
   hideEmpty?: boolean
   calculations?: Record<string, Calculation>
   wrap?: boolean
+  wrapColumns?: Record<string, boolean>
   frozen?: number
   cardSize?: (typeof CARD_SIZES)[number]
   cardPreview?: (typeof CARD_PREVIEWS)[number]
@@ -781,6 +783,19 @@ export const viewPrefs = defineCollection({
   },
 })
 
+/** The shortcuts at the top of a person's sidebar, in order; only that person sees and changes them. */
+export const shortcuts = defineCollection({
+  label: 'Sidebar shortcuts',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    entries: f.json<{ keys: string[] }>({ label: 'Shortcuts', description: `In order, at most ${MOST_SHORTCUTS}: page, database or library for New page, New database and Library, or p:<page id> for a page.` }),
+  },
+})
+
 /** What a database does by itself when a row is added or changed, or at a time of day: when, which rows, what it does, and how its last run went; whoever reads the database reads them. */
 export const automations = defineCollection({
   label: 'Automations',
@@ -944,7 +959,7 @@ export const settings = defineCollection({
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   fields: {
-    membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web; on when not set.' }),
+    membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web, make share links and open forms to anyone with the link; on when not set.' }),
     viewHistory: f.boolean({ label: 'View history', description: 'Whether the app keeps who viewed pages, for people who may change them; on when not set.' }),
     emojiAdminsOnly: f.boolean({ label: 'Only admins add emoji', description: 'Whether only workspace admins add and remove custom emoji; everyone may when not set.' }),
     trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
@@ -1125,7 +1140,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
+  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, shortcuts, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
   services: ['ai', 'web', 'http', 'remoteFiles', 'mail'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

@@ -45,6 +45,7 @@ export function CommentsPanel(props: {
   onShow: (block: string) => void
   pages?: { id: string; title: string }[]
   row?: boolean
+  aboutProperty?: { property: string; at: number } | null
 }) {
   const { t, comments, active, run, refresh } = props
   const mentionable = useCommentMentions(props.pages ?? [])
@@ -52,6 +53,11 @@ export function CommentsPanel(props: {
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [from, setFrom] = useState(ANYONE)
   const [about, setAbout] = useState(WHOLE)
+  useEffect(() => {
+    if (!props.aboutProperty) return
+    setAbout(props.aboutProperty.property)
+    setTab('open')
+  }, [props.aboutProperty?.at])
   const row = useReadAction<RowResult>(app, 'row', props.row ? { page: props.page } : null, { collections: ['pages'] })
   const properties = row.data?.row?.properties ?? []
   const propertyName = (id: string | null) => (id ? (properties.find((p) => p.id === id)?.name ?? null) : null)

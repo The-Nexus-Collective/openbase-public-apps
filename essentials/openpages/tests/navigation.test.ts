@@ -9,13 +9,15 @@ const h = vi.hoisted(() => ({
   views: [] as unknown[],
   reads: [] as { name: string; input: unknown }[],
   arranged: [] as unknown[],
+  shortcuts: ['page', 'database'] as string[],
+  told: [] as unknown[],
 }))
 
 vi.mock('@openbase/app-sdk/react', () => ({
   useMe: () => ({ user: { id: 'me', role: 'member' } }),
   useReadAction: (_app: unknown, name: string, input: unknown) => {
     h.reads.push({ name, input })
-    return { data: name === 'tree' ? h.tree : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
+    return { data: name === 'tree' ? h.tree : name === 'shortcuts' ? { keys: h.shortcuts } : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
   },
   useAction: (_app: unknown, name: string) => ({
     run: async (input: Record<string, unknown>) => {
@@ -26,7 +28,9 @@ vi.mock('@openbase/app-sdk/react', () => ({
 }))
 
 vi.mock('@openbase/app-sdk/ui', () => ({
-  notify: async () => {},
+  notify: async (told: unknown) => {
+    h.told.push(told)
+  },
   useNavigate: () => (to: string) => {
     h.navigations.push(to)
   },
@@ -50,6 +54,8 @@ describe('the sidebar', () => {
     h.navigations = []
     h.reads = []
     h.arranged = []
+    h.shortcuts = ['page', 'database']
+    h.told = []
     h.views = []
     h.layout = { order: [], hidden: {}, limits: {}, sorts: {}, added: [] }
     h.favorites = [{ id: 'b', title: 'Menu', icon: '🍽️' }]
@@ -65,18 +71,70 @@ describe('the sidebar', () => {
   it('shows favourites, the spaces with their pages, the private pages and what is shared from elsewhere', async () => {
     const { useNavigation } = await import('../src/navigation')
     const nav = useNavigation()!
-    expect(nav.sections!.map((s) => s.id)).toEqual(['favorites', 'spaces', 'private', 'shared'])
-    expect(nav.sections![0]!.items).toEqual([{ title: '🍽️ Menu', path: '/pages/b', icon: undefined }])
-    const [co] = nav.sections![1]!.items
+    expect(nav.sections!.map((s) => s.id)).toEqual(['quick', 'favorites', 'spaces', 'private', 'shared'])
+    expect(nav.sections![1]!.items).toEqual([{ title: '🍽️ Menu', path: '/pages/b', icon: undefined }])
+    const [co] = nav.sections![2]!.items
     expect(co).toMatchObject({ title: 'CO', path: '/pages/co', expanded: true, add: { title: 'Add a page inside' } })
     expect(co!.children!.map((c) => c.path)).toEqual(['/pages/a', '/pages/c'])
     expect(co!.children![0]!.children!.map((c) => c.title)).toEqual(['🍽️ B'])
-    expect(nav.sections![2]!.items.map((i) => i.path)).toEqual(['/pages/p'])
-    expect(nav.sections![3]!.items.map((i) => i.path)).toEqual(['/pages/s'])
-    expect(nav.sections![1]!.movable && nav.sections![2]!.movable).toBe(true)
+    expect(nav.sections![3]!.items.map((i) => i.path)).toEqual(['/pages/p'])
+    expect(nav.sections![4]!.items.map((i) => i.path)).toEqual(['/pages/s'])
+    expect(nav.sections![2]!.movable && nav.sections![3]!.movable).toBe(true)
     expect(nav.sections!.every((s) => s.arrange)).toBe(true)
-    expect(nav.sections![2]!.items[0]!.changed).toBe('2026-11-20T10:00:00.000Z')
+    expect(nav.sections![3]!.items[0]!.changed).toBe('2026-11-20T10:00:00.000Z')
     expect(h.reads.find((r) => r.name === 'sidebarViews')!.input).toBeNull()
+  })
+
+  it('starts the quick entries with New page and New database, and offers New page as the main button', async () => {
+    const { useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.sections![0]!.items.map((i) => [i.title, i.path])).toEqual([
+      ['New page', '/new/own/0'],
+      ['New database', '/new-database/own/0'],
+    ])
+    expect(nav.action).toEqual({ title: 'New page', path: '/new/own/0', icon: 'add' })
+  })
+
+  it('turns a shortcut on from the section menu and adds a page from its own menu', async () => {
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    useNavigation()
+    onNavigation({ type: 'section-menu', section: 'quick', entry: 'quick:library' })
+    onNavigation({ type: 'menu', path: '/pages/c', entry: 'quick' })
+    await settle()
+    expect(h.calls).toEqual([
+      { name: 'setShortcuts', input: { keys: ['page', 'database', 'library'] } },
+      { name: 'setShortcuts', input: { keys: ['page', 'database', 'library', 'p:c'] } },
+    ])
+  })
+
+  it('shows a page kept as a shortcut, takes it away from its menu and puts one dragged in before another', async () => {
+    h.shortcuts = ['p:c', 'page']
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.sections![0]!.items.map((i) => i.path)).toEqual(['/pages/c', '/new/own/0'])
+    onNavigation({ type: 'menu', path: '/pages/c', entry: 'quick:remove' })
+    onNavigation({ type: 'move', section: 'quick', path: '/pages/a', into: null, before: '/new/own/0', from: 'spaces' })
+    await settle()
+    expect(h.calls).toEqual([
+      { name: 'setShortcuts', input: { keys: ['page'] } },
+      { name: 'setShortcuts', input: { keys: ['p:a', 'page'] } },
+    ])
+  })
+
+  it('refuses a 26th shortcut and a fourth view in the sidebar', async () => {
+    h.shortcuts = Array.from({ length: 25 }, (_, i) => `p:x${i}`)
+    h.layout = { ...h.layout, added: ['v1', 'v2', 'v3'].map((v) => ({ id: `view:${v}`, title: v })) }
+    const { onNavigation, toggleViewInSidebar, useNavigation } = await import('../src/navigation')
+    useNavigation()
+    onNavigation({ type: 'menu', path: '/pages/c', entry: 'quick' })
+    expect(await toggleViewInSidebar(h.layout, 'v4', 'Four')).toBe(false)
+    expect(await toggleViewInSidebar(h.layout, 'v3', 'v3')).toBe(true)
+    expect(h.calls).toEqual([])
+    expect(h.told).toEqual([
+      { message: 'The sidebar holds up to 25 shortcuts. Remove one to add another.', tone: 'warning' },
+      { message: 'The sidebar holds up to 3 database views. Remove one to add another.', tone: 'warning' },
+    ])
+    expect(h.arranged).toEqual([{ added: ['v1', 'v2'].map((v) => ({ id: `view:${v}`, title: v })) }])
   })
 
   it('shows each database view the person added to the sidebar as a section of its rows, opened from its menu', async () => {

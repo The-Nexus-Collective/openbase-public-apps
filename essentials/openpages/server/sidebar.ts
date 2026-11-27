@@ -1,8 +1,9 @@
 import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { MOST_SHORTCUTS } from '../shared/shortcuts'
 import { queryView } from './database'
-import type { Ctx } from './engine'
+import { isConflict, type Ctx } from './engine'
 
 const MOST_VIEWS = 20
 const MOST_ROWS = 50
@@ -33,5 +34,55 @@ export const sidebarViewsAction = defineAction(
     if (!ids || ids.length > MOST_VIEWS || !ids.every((id): id is string => typeof id === 'string' && ID.test(id))) throw new OpenBaseError(422, 'invalid', `Give up to ${MOST_VIEWS} view ids`, ['views'])
     const found = await Promise.all([...new Set(ids)].map((id) => sidebarView(ctx, id)))
     return { views: found.filter((v): v is SidebarView => v !== null) }
+  },
+)
+
+const SHORTCUT = /^(?:page|database|library|p:[A-Za-z0-9-]{1,64})$/
+const STARTING = ['page', 'database']
+
+async function shortcutsOf(ctx: Ctx) {
+  const [found] = await ctx.db.collection('shortcuts').list({ where: { person: ctx.user.id }, limit: 1 })
+  return found ?? null
+}
+
+export const shortcutsAction = defineAction(
+  app,
+  {
+    description: "The shortcuts at the top of the person's sidebar, in order: page, database or library for New page, New database and Library, or p:<page id> for a page. New page and New database until the person changes them.",
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ keys: (await shortcutsOf(ctx))?.entries?.keys ?? STARTING }),
+)
+
+export const setShortcutsAction = defineAction(
+  app,
+  {
+    description: `Sets the shortcuts at the top of the person's sidebar, in order, as shortcuts answers them; at most ${MOST_SHORTCUTS}. An empty list leaves none; \`reset\` brings back New page and New database.`,
+    effect: 'write',
+    input: { keys: f.json<string[]>({ description: `Shortcuts in order, at most ${MOST_SHORTCUTS}` }), reset: f.boolean() },
+  },
+  async (input, ctx) => {
+    const col = ctx.db.collection('shortcuts')
+    const held = await shortcutsOf(ctx)
+    if (input.reset) {
+      if (held) await col.delete(held.id)
+      return { keys: STARTING }
+    }
+    const keys = Array.isArray(input.keys) ? [...new Set(input.keys)] : null
+    if (!keys || !keys.every((k): k is string => typeof k === 'string' && SHORTCUT.test(k))) throw new OpenBaseError(422, 'invalid', 'Give the shortcuts as shortcuts answers them', ['keys'])
+    if (keys.length > MOST_SHORTCUTS) throw new OpenBaseError(422, 'invalid', `The sidebar holds at most ${MOST_SHORTCUTS} shortcuts`, ['too_many_shortcuts'])
+    const entries = { keys }
+    if (held) await col.update(held.id, { entries })
+    else {
+      try {
+        await col.insert({ person: ctx.user.id, entries })
+      } catch (err) {
+        const raced = isConflict(err) ? await shortcutsOf(ctx) : null
+        if (!raced) throw err
+        await col.update(raced.id, { entries })
+      }
+    }
+    return { keys }
   },
 )

@@ -1852,6 +1852,37 @@
           "label": "Ended at"
         }
       }
+    },
+    "shortcuts": {
+      "label": "Sidebar shortcuts",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "entries": {
+          "type": "json",
+          "label": "Shortcuts",
+          "description": "In order, at most 25: page, database or library for New page, New database and Library, or p:<page id> for a page."
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     }
   },
   "actions": {
@@ -2310,6 +2341,22 @@
     "reminders": {
       "effect": "read",
       "description": "The reminders the person set on dates mentioned on a page."
+    },
+    "formulaWithAi": {
+      "effect": "write",
+      "description": "Asks the model to write a formula from what the person describes, or to explain a formula; a written formula is checked as a saved one is before it is offered, and nothing is saved."
+    },
+    "openAddress": {
+      "effect": "read",
+      "description": "Opens the row an address such as TASK-12 names: the prefix of a database's unique ID and the row's number, among the rows the person may read."
+    },
+    "shortcuts": {
+      "effect": "read",
+      "description": "The shortcuts at the top of the person's sidebar, in order; New page and New database until the person changes them."
+    },
+    "setShortcuts": {
+      "effect": "write",
+      "description": "Sets the shortcuts at the top of the person's sidebar, in order, at most 25; a reset brings back New page and New database."
     }
   },
   "rules": [
@@ -2533,7 +2580,8 @@
       "enforcedBy": [
         "search",
         "readPage",
-        "pages.access"
+        "pages.access",
+        "openAddress"
       ]
     },
     {
@@ -2830,6 +2878,24 @@
       ]
     },
     {
+      "id": "R550",
+      "text": "When an admin turned publishing off for members, only admins make share links and open forms to anyone with the link; members still open forms to readers of the database or to the workspace.",
+      "enforcedBy": [
+        "setPublishSettings",
+        "createShareLink",
+        "setForm"
+      ]
+    },
+    {
+      "id": "R551",
+      "text": "Each person keeps their own sidebar shortcuts, which nobody else reads or changes: New page and New database until they change them, at most 25, each New page, New database, Library or a page; a reset brings back the first two.",
+      "enforcedBy": [
+        "shortcuts",
+        "setShortcuts",
+        "shortcuts.access"
+      ]
+    },
+    {
       "id": "R66",
       "text": "Writing with AI sends the model only the page the person may read and the text they selected, at most 30 times an hour per person, and changes nothing: the answer goes into the page only when the person inserts it below the block, or in place of the exact words they selected when those words still stand there unchanged and hold no mentions or other inline parts, in the editor, once, on the page it was asked on, and only while the page is unlocked and the person may still change it; otherwise in place goes below.",
       "enforcedBy": [
@@ -3096,6 +3162,13 @@
       "enforcedBy": [
         "setReminder",
         "reminders"
+      ]
+    },
+    {
+      "id": "R450",
+      "text": "The formula editor lists the properties, built-ins and functions with what they do and an example, inserts one on a click and shows the result for a row or the mistake while the formula is written. Ask AI writes a formula from a description or explains one, only for someone who may change the database, at most 30 requests to the model an hour per person; a written formula is offered only when it passes the same check as a saved formula, and nothing is saved until the person saves it.",
+      "enforcedBy": [
+        "formulaWithAi"
       ]
     }
   ],
@@ -5180,6 +5253,140 @@
       "given": "a reminder on a date in a block that mentions a colleague",
       "when": "the colleague is taken out of the block",
       "then": "the colleague is reminded until then, and not after"
+    },
+    {
+      "id": "S450",
+      "rule": "R450",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a database with a Price property and a row",
+      "when": "the person writes prop(\"Price\") * 2 in the formula editor",
+      "then": "the editor shows the result for that row before anything is saved"
+    },
+    {
+      "id": "S451",
+      "rule": "R450",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a database with a row",
+      "when": "the person writes a formula naming a property that is not there, or one that divides by zero",
+      "then": "the editor names the mistake while it is written"
+    },
+    {
+      "id": "S452",
+      "rule": "R450",
+      "covers": [
+        "formulaWithAi"
+      ],
+      "expect": "allowed",
+      "given": "a database with a Price property",
+      "when": "the person asks AI for a formula that doubles the price",
+      "then": "they get prop(\"Price\") * 2 to put into the editor"
+    },
+    {
+      "id": "S453",
+      "rule": "R450",
+      "covers": [
+        "formulaWithAi"
+      ],
+      "expect": "refused",
+      "given": "a database with a Price property",
+      "when": "the model answers with a formula naming a property that is not there",
+      "then": "no formula is offered and the person is asked to describe it in other words"
+    },
+    {
+      "id": "S454",
+      "rule": "R450",
+      "covers": [
+        "formulaWithAi"
+      ],
+      "expect": "allowed",
+      "given": "a formula in the editor",
+      "when": "the person asks AI to explain it",
+      "then": "they get an explanation in plain words in their language"
+    },
+    {
+      "id": "S455",
+      "rule": "R450",
+      "covers": [
+        "formulaWithAi"
+      ],
+      "expect": "refused",
+      "given": "a database a colleague may not change",
+      "when": "the colleague asks AI for a formula",
+      "then": "the request is refused and nothing goes to the model"
+    },
+    {
+      "id": "S550",
+      "rule": "R550",
+      "covers": [
+        "setPublishSettings",
+        "createShareLink",
+        "setForm"
+      ],
+      "expect": "refused",
+      "given": "a member's page and a form of the member's database",
+      "when": "an admin turns member publishing off and the member makes a share link, opens the form to anyone with the link and opens it to the workspace",
+      "then": "the share link and the form for anyone are refused, the form for the workspace is saved"
+    },
+    {
+      "id": "S500",
+      "rule": "R37",
+      "covers": [
+        "openAddress",
+        "search"
+      ],
+      "expect": "allowed",
+      "given": "a database whose unique ID has a prefix, and a person who may read its rows and one who may not",
+      "when": "each opens or searches for a row's address such as TASK-12",
+      "then": "the reader gets that row, the other gets nothing"
+    },
+    {
+      "id": "S501",
+      "rule": "R74",
+      "covers": [
+        "queryView",
+        "createView"
+      ],
+      "expect": "allowed",
+      "given": "a board of a database with sub-items",
+      "when": "the sub-items are shown on the card, and then flat",
+      "then": "the parent's card lists its sub-items in place of their own cards, and flat every row has its own card"
+    },
+    {
+      "id": "S502",
+      "rule": "R74",
+      "covers": [
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a table view",
+      "when": "someone wraps one column",
+      "then": "the view keeps which columns wrap, only for properties the database has"
+    },
+    {
+      "id": "S551",
+      "rule": "R551",
+      "covers": [
+        "shortcuts",
+        "setShortcuts"
+      ],
+      "expect": "allowed",
+      "given": "a member who never changed their shortcuts",
+      "when": "another person sets Library and a page as theirs, both read their shortcuts, and the other person resets them",
+      "then": "each reads only their own, the member New page and New database, and the reset brings those back"
+    },
+    {
+      "id": "S552",
+      "rule": "R551",
+      "covers": [
+        "setShortcuts"
+      ],
+      "expect": "refused",
+      "given": "a member",
+      "when": "they set 26 shortcuts, one the sidebar does not know, and then 25",
+      "then": "the 26 and the unknown one are refused, the 25 are kept"
     }
   ],
   "answers": {},

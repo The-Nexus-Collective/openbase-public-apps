@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Select, Stack, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Select, Stack } from '@openbase/app-sdk/ui'
 import app, { ROLLUP_AGGREGATES, type DatabaseProperty } from '../../openbase.app'
 import { fill, useStrings, type Strings } from '../i18n'
+import { FormulaEditor } from './formula-editor'
+import type { PreviewRow } from './formula-preview'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
 export const editsComputed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
 
-export function ComputedDialog({ database, property, properties, onClose, run }: { database: string; property: DatabaseProperty | null; properties: DatabaseProperty[]; onClose: () => void; run: Run }) {
-  return property ? <Editor key={property.id} database={database} p={property} properties={properties} onClose={onClose} run={run} /> : null
+export function ComputedDialog({ database, property, properties, row, onClose, run }: { database: string; property: DatabaseProperty | null; properties: DatabaseProperty[]; row: PreviewRow | null; onClose: () => void; run: Run }) {
+  return property ? <Editor key={property.id} database={database} p={property} properties={properties} row={row} onClose={onClose} run={run} /> : null
 }
 
-function Editor({ database, p, properties, onClose, run }: { database: string; p: DatabaseProperty; properties: DatabaseProperty[]; onClose: () => void; run: Run }) {
+function Editor({ database, p, properties, row, onClose, run }: { database: string; p: DatabaseProperty; properties: DatabaseProperty[]; row: PreviewRow | null; onClose: () => void; run: Run }) {
   const t = useStrings()
   const change = useAction(app, 'changeProperty')
   const [formula, setFormula] = useState(p.formula ?? '')
@@ -32,6 +34,7 @@ function Editor({ database, p, properties, onClose, run }: { database: string; p
     <Dialog
       open
       title={fill(p.type === 'formula' ? t.editFormulaOf : t.editRollupOf, { name: p.name })}
+      {...(p.type === 'formula' ? { size: 'lg' as const } : {})}
       onClose={onClose}
       actions={
         <>
@@ -43,7 +46,7 @@ function Editor({ database, p, properties, onClose, run }: { database: string; p
       }
     >
       {p.type === 'formula' ? (
-        <TextField label={t.formula} description={t.formulaHint} multiline autoFocus value={formula} onChange={setFormula} />
+        <FormulaEditor database={database} property={p.id} name={p.name} properties={properties} row={row} value={formula} onChange={setFormula} autoFocus />
       ) : (
         <Stack gap="sm">
           <Select label={t.rollupRelation} value={relation || undefined} options={properties.filter((x) => x.type === 'relation').map((x) => ({ value: x.id, label: x.name }))} onChange={(next) => (setRelation(next), setOf(''))} />

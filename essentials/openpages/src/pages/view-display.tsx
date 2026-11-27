@@ -173,7 +173,7 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id.startsWith('gsort:')) return { display: { groupSort: id.slice(6), ...(id === 'gsort:manual' ? {} : { groupOrder: [] }) } }
   if (id.startsWith('gdate:')) return { display: { groupDate: id.slice(6) } }
   if (id.startsWith('gstep:')) return { display: { groupStep: Number(id.slice(6)) } }
-  if (id === 'wrap') return { display: { wrap: !d.wrap } }
+  if (id === 'wrap') return { display: { wrap: !d.wrap, ...(Object.keys(d.wrapColumns ?? {}).length ? { wrapColumns: {} } : {}) } }
   if (id === 'verticalLines') return { display: { verticalLines: !d.verticalLines } }
   if (id === 'mixed') return { display: { mixed: !d.mixed } }
   if (id === 'showTitle') return { display: { showTitle: d.showTitle === false } }

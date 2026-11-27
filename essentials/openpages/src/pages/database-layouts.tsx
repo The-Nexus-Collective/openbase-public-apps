@@ -230,6 +230,8 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
   const form = data.form
   const setForm = useAction(app, 'setForm')
   const [draft, setDraft] = useState<Draft | null>(null)
+  const publishing = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] }).data
+  const anyone = !publishing || publishing.membersPublish || publishing.admin
   useEffect(() => setDraft(form ? { title: form.title, description: form.description, questions: form.questions, audience: form.audience, open: form.open, look: form.look ?? {}, cover: form.cover ?? null } : null), [form?.id, JSON.stringify(form)])
   if (!form || !draft) return null
   const nameOf = (q: FormQuestion) => (q.property === 'title' ? t.title : (data.properties.find((p) => p.id === q.property)?.name ?? q.name))
@@ -288,7 +290,8 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
         </Card>
       ))}
       {addable.length ? <Select label={t.addQuestion} placeholder={t.formChoose} value="" options={addable} onChange={add} /> : null}
-      <Select label={t.formAudience} value={draft.audience} options={FORM_AUDIENCES.map((a) => ({ value: a, label: t[`audience_${a}`] }))} onChange={(audience) => setDraft({ ...draft, audience: audience as Draft['audience'] })} />
+      <Select label={t.formAudience} value={draft.audience} options={FORM_AUDIENCES.filter((a) => a !== 'anyone' || anyone || form.audience === 'anyone').map((a) => ({ value: a, label: t[`audience_${a}`] }))} onChange={(audience) => setDraft({ ...draft, audience: audience as Draft['audience'] })} />
+      {anyone || form.audience === 'anyone' ? null : <Text tone="muted">{t.formAnyoneAdminsOnly}</Text>}
       <Checkbox label={t.formOpen} checked={draft.open} onChange={(open) => setDraft({ ...draft, open })} />
       <Text weight="medium">{t.formLook}</Text>
       <TextField label={t.formIcon} value={draft.look.icon ?? ''} onChange={(icon) => look({ icon })} />

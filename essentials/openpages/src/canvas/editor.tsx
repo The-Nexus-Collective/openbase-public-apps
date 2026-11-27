@@ -290,7 +290,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const [drop] = useState(columnDrop)
   const keyHooks = useRef<KeyHooks>({ comment: () => {}, pageLink: () => {}, actions: () => {}, toPage: () => {} })
   const [keys] = useState(() => pageKeys(() => keyHooks.current))
-  const moreHooks = useRef<MoreKeyHooks>({ newPage: () => {}, upLevel: () => false })
+  const moreHooks = useRef<MoreKeyHooks>({ newPage: () => {}, upLevel: () => false, ai: () => false })
   const [extraKeys] = useState(() => moreKeys(() => moreHooks.current))
   const [pasted, setPasted] = useState<PastedLink | null>(null)
   const suggest = useSuggestMode(props?.suggest, (message) => host.current.emit(message), props?.me)
@@ -649,6 +649,11 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     toPage: actionHooks.toPage,
   }
   moreHooks.current = {
+    ai: () => {
+      if (!editable) return false
+      askAi()
+      return true
+    },
     newPage: () => {
       const trail = host.current.props?.trail ?? []
       host.current.emit({ type: 'newPage', parent: trail.at(-2)?.id ?? null })
@@ -888,6 +893,7 @@ export function SelectionMenu({ words, frame, page, onComment, onReact, onMore, 
         <BasicTextStyleButton basicTextStyle="strike" />
         <BasicTextStyleButton basicTextStyle="code" />
         <EquationButton label={words.equationButton} />
+        <MentionButton label={words.mention} />
         <MoreButton label={words.moreActions} onMore={onMore} />
       </div>
       <div className="selection-row" role="group">
@@ -932,6 +938,19 @@ function ClearFormatButton({ label }: { label: string }) {
   const editor = useBlockNoteEditor()
   if (!Components) return null
   return <Components.FormattingToolbar.Button mainTooltip={label} label={label} icon={<span aria-hidden>T̸</span>} onClick={() => clearFormat(editor as PageEditor)} />
+}
+
+export function mentionSelection(editor: PageEditor): void {
+  const text = editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 60)
+  editor.getExtension(SuggestionMenu)?.openSuggestionMenu('@', { deleteTriggerCharacter: true })
+  if (text) editor.transact((tr) => tr.insertText(text))
+}
+
+function MentionButton({ label }: { label: string }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  if (!Components) return null
+  return <Components.FormattingToolbar.Button mainTooltip={label} label={label} icon={<span aria-hidden>@</span>} onClick={() => mentionSelection(editor as PageEditor)} />
 }
 
 function MoreButton({ label, onMore }: { label: string; onMore: () => void }) {

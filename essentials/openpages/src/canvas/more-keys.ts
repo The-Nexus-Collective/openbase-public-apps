@@ -2,7 +2,7 @@ import { createExtension } from '@blocknote/core'
 import type { ResolvedPos } from 'prosemirror-model'
 import type { PageEditor } from './schema'
 
-export type MoreKeyHooks = { newPage: () => void; upLevel: () => boolean }
+export type MoreKeyHooks = { newPage: () => void; upLevel: () => boolean; ai: () => boolean }
 
 type Cell = { type?: string; content?: unknown; props?: Record<string, unknown> }
 type Rows = { cells: Cell[] }[]
@@ -59,6 +59,7 @@ export function moreKeys(hooks: () => MoreKeyHooks) {
         return true
       },
       'Mod-Shift-u': () => hooks().upLevel(),
+      'Mod-j': () => hooks().ai(),
     },
   })
 }

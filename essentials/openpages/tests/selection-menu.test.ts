@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { BlockNoteEditor } from '@blocknote/core'
 import { BlockNoteView } from '@blocknote/mantine'
+import { TextSelection } from 'prosemirror-state'
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { TextAnchor } from '../src/canvas/anchors'
-import { mentionExtras, placeMentions, REACTIONS, SelectionMenu, WordReactions, type AiSkill } from '../src/canvas/editor'
+import { mentionExtras, mentionSelection, placeMentions, REACTIONS, SelectionMenu, WordReactions, type AiSkill } from '../src/canvas/editor'
 import { schema, type PageEditor } from '../src/canvas/schema'
 import { wordsFor } from '../src/canvas/words'
 
@@ -73,7 +74,7 @@ describe('the selection menu, as Notion lays it out', () => {
     const rows = [...toolbar.querySelectorAll(':scope > .selection-row')]
     expect(rows).toHaveLength(4)
     expect(rows[1]!.querySelectorAll('button')).toHaveLength(5)
-    expect([...rows[2]!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Strike', 'Code', words.equationButton, words.moreActions])
+    expect([...rows[2]!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Strike', 'Code', words.equationButton, words.mention, words.moreActions])
     expect([...rows[3]!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([words.comment, words.addReaction])
     const skills = toolbar.querySelector('.selection-skills')!
     expect(skills.textContent).toBe([words.skills, words.ai_improve, words.ai_proofread, words.ai_explain, words.ai_reformat, words.aiEdit].join(''))
@@ -116,6 +117,18 @@ describe('the selection menu, as Notion lays it out', () => {
 })
 
 describe('the @ menu', () => {
+  it('opens from the selection menu on a computer and looks up the selected words', () => {
+    const editor = editorWith('Ask Ada')
+    const host = document.createElement('div')
+    editor.mount(host)
+    editors.push(editor)
+    const view = editor.prosemirrorView!
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 7, 10)))
+    mentionSelection(editor)
+    expect(editor.getBlock('b1')!.content).toEqual([{ type: 'text', text: 'Ask @Ada', styles: {} }])
+    expect(host.querySelector('.bn-suggestion-decorator')?.textContent).toBe('@')
+  })
+
   it('offers a new sub-page or a page in a place picked, titled with what was typed, and Invite… only to people who may share', () => {
     const asked: [string, boolean][] = []
     let invited = 0

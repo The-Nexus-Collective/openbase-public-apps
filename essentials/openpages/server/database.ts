@@ -69,7 +69,7 @@ const SEQ_PAD = 9
 const PREFIX = /^[A-Za-z0-9]{1,10}$/
 export const unslotted = (p: { type: PropertyType }): boolean => (UNSLOTTED_TYPES as readonly string[]).includes(p.type)
 const fieldOf = (p: DatabaseProperty) => (p.type === 'uniqueId' ? 'seq' : p.slot)
-const seqOf = (n: number) => String(n).padStart(SEQ_PAD, '0')
+export const seqOf = (n: number) => String(n).padStart(SEQ_PAD, '0')
 export const idText = (p: DatabaseProperty, n: number) => (p.prefix ? `${p.prefix}-${n}` : String(n))
 
 function cleanPrefix(raw: unknown): string | null {
@@ -1531,6 +1531,29 @@ async function linkingRows(ctx: Ctx, database: string, prop: DatabaseProperty | 
   return { property: prop.id, rows: found.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null })) }
 }
 
+const CARD_VIEWS: ViewType[] = ['board', 'gallery', 'calendar']
+const CARD_SUBS_MAX = 20
+
+async function subRowsOf(ctx: Ctx, database: string, prop: DatabaseProperty, parents: string[]): Promise<Record<string, LinkingRows['rows']>> {
+  const out: Record<string, LinkingRows['rows']> = {}
+  for (let i = 0; i < parents.length; i += IN_MAX) {
+    const chunk = parents.slice(i, i + IN_MAX)
+    const rels = await ctx.db.collection('relationCells').list({ where: { database, [prop.slot]: { in: chunk } } as never, limit: IN_MAX * 4 })
+    const parentOf = new Map(rels.map((r) => [r.page, linkIds((r as Record<string, unknown>)[prop.slot])[0] ?? '']))
+    const children = [...parentOf.keys()]
+    for (let j = 0; j < children.length; j += IN_MAX) {
+      const found = await ctx.db.collection('cells').list({ where: { page: { in: children.slice(j, j + IN_MAX) }, status: 'active', template: null } as never, orderBy: { field: 'position', direction: 'asc' }, limit: IN_MAX })
+      for (const c of found) {
+        const parent = parentOf.get(c.page)
+        if (!parent || !chunk.includes(parent)) continue
+        const list = (out[parent] ??= [])
+        if (list.length < CARD_SUBS_MAX) list.push({ id: c.page, title: c.title, icon: c.icon ?? null })
+      }
+    }
+  }
+  return out
+}
+
 export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; layout: PageLayout | null; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null; writable: boolean; myAccess: Record<string, FieldAccessLevel>; empty: boolean; template: boolean; favorite: boolean } | null> {
   const row = await pageById(ctx, id)
   if (!row || row.kind !== 'row' || !row.parent) return null
@@ -2127,6 +2150,12 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   flag('verticalLines')
   flag('mixed')
   if ('colors' in given) next.colors = cleanColors(schema, given.colors)
+  if ('wrapColumns' in given) {
+    const wraps = given.wrapColumns
+    if (!wraps || typeof wraps !== 'object' || Array.isArray(wraps)) throw invalid('wrapColumns is an object of property and true or false')
+    const known = new Set(['title', ...schema.properties.map((p) => p.id)])
+    next.wrapColumns = Object.fromEntries(Object.entries(wraps).filter(([k, v]) => known.has(k) && typeof v === 'boolean').slice(0, DISPLAY_IDS))
+  }
   if ('frozen' in given) {
     const n = given.frozen
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > FROZEN_MAX) throw invalid(`frozen is a whole number from 0 to ${FROZEN_MAX}`)
@@ -2537,6 +2566,7 @@ export type QueriedView = {
   more: boolean
   matching: number
   subItems: SubItems | null
+  subRows: Record<string, LinkingRows['rows']>
   dependencies: Dependencies | null
   tiles: DashboardTileData[] | null
   rowAccess: RowAccessRule[]
@@ -2997,7 +3027,10 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const view = mine?.query ? { ...saved, ...keptQuery(schema, mine.query), personal: true } : saved
   const { where, tests } = compile(schema, page.id, filteringOf(view), input.search?.trim().slice(0, 200) ?? '', { ...scopeOf(zone, ctx.user.id, input.today), page: holder ? holder.split(':')[0]! : null }, queryableBy(levels))
   const { sorted, inSql, orderBy } = ordering(schema, view.sorts, queryableBy(levels))
-  const parentOf = view.display.subItemFilter && view.display.subItemFilter !== 'both' ? linking(schema, page.id, schema.subItems) : null
+  const subLink = linking(schema, page.id, schema.subItems)
+  const carded = !!subLink && CARD_VIEWS.includes(view.type) && schema.subItems?.display === 'nested' && atLeast(levels(subLink), 'read')
+  const include = view.display.subItemFilter ?? (carded ? 'parents' : 'both')
+  const parentOf = include !== 'both' ? subLink : null
   const fetched: CellRecord[] = []
   const created = new Map<string, string>()
   const seen = new Set<string>()
@@ -3014,7 +3047,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
       }
     }
     const computed: ViewRow[] = await withComputed(ctx, schema, fresh.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-    const kept = computed.filter((r) => tests.every((t) => t(r)) && (!parentOf || linkIds(r.values[parentOf.id]).length > 0 === (view.display.subItemFilter === 'subs')))
+    const kept = computed.filter((r) => tests.every((t) => t(r)) && (!parentOf || linkIds(r.values[parentOf.id]).length > 0 === (include === 'subs')))
     const passed = new Set(kept.map((r) => r.id))
     fetched.push(...fresh.filter((c) => passed.has(c.page)))
     return { read: batch.length, kept }
@@ -3052,6 +3085,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const tiles = view.type === 'dashboard' ? await tilesOf(ctx, input, schema, view, all, zone, view.filters.length || view.groups.length || input.search?.trim() ? new Set(everyRow.map((r) => r.id)) : null) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   const colors = colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
+  const subRows = carded && include === 'parents' ? await subRowsOf(ctx, page.id, subLink!, rows.map((r) => r.id)) : {}
   return {
     database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may },
     properties: schema.properties,
@@ -3075,6 +3109,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     more,
     matching,
     subItems: linking(schema, page.id, schema.subItems) ? schema.subItems! : null,
+    subRows,
     dependencies: linking(schema, page.id, schema.dependencies) ? schema.dependencies! : null,
     tiles,
     rowAccess: schema.rowAccess ?? [],

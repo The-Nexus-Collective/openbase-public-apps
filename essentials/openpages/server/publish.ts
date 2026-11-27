@@ -229,7 +229,7 @@ async function treeOf(ctx: Ctx, root: string): Promise<PubRow[]> {
   return (await every((offset) => ctx.db.collection('publications').list({ where: { root }, limit: PAGE, offset }))) as PubRow[]
 }
 
-async function mayPublish(ctx: Ctx): Promise<boolean> {
+export async function mayPublish(ctx: Ctx): Promise<boolean> {
   if ((await ctx.access.me()).isAdmin) return true
   const [s] = await ctx.db.collection('settings').list({ limit: 1 })
   return s?.membersPublish !== false

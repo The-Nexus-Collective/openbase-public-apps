@@ -193,6 +193,23 @@ describe('pages on the web', () => {
     }
   })
 
+  it('[S550] leaves share links and forms for anyone to admins while members may not publish', async () => {
+    const { own } = await places()
+    const [page, db] = await Promise.all([newPage('Supplier Notes'), employee.action<Made>('createDatabase', { parent: own, title: 'Supplier Requests' })])
+    const view = await employee.action<Made>('createView', { database: db.id, name: 'Request form', type: 'form' })
+    const form = (await employee.action<{ form: { id: string } | null }>('queryView', { database: db.id, view: view.id })).form!
+    await admin.action('setPublishSettings', { membersPublish: false })
+    try {
+      await Promise.all([
+        expect(employee.action('createShareLink', { page: page.id })).rejects.toMatchObject({ status: 403 }),
+        expect(employee.action('setForm', { form: form.id, audience: 'anyone' })).rejects.toMatchObject({ status: 403 }),
+        expect(employee.action('setForm', { form: form.id, audience: 'workspace' })).resolves.toMatchObject({ audience: 'workspace' }),
+      ])
+    } finally {
+      await admin.action('setPublishSettings', { membersPublish: true })
+    }
+  })
+
   it('[S145] lets admins take any page off the web', async () => {
     const page = (await newPage('Team Handbook')).id
     const made = await employee.action<Publication>('publishPage', { page })

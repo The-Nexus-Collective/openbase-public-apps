@@ -31,6 +31,11 @@ describe('embeds from share links', () => {
     expect(src('https://tally.so/r/w4Ab9z')).toBe('https://tally.so/embed/w4Ab9z?transparentBackground=1')
     expect(src('https://gist.github.com/octocat/6cad326836d38bd3a7ae')).toBe('https://gist.github.com/octocat/6cad326836d38bd3a7ae.pibb')
     expect(src('https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12')).toBe('https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12')
+    expect(src('https://whimsical.com/onboarding-flow-Kw8xSgZtmQ8F4NeKcvkjD')).toBe('https://whimsical.com/embed/Kw8xSgZtmQ8F4NeKcvkjD')
+    expect(src('https://whimsical.com/acme/onboarding-flow-Kw8xSgZtmQ8F4NeKcvkjD')).toBe('https://whimsical.com/embed/Kw8xSgZtmQ8F4NeKcvkjD')
+    expect(src('https://pitch.com/public/0F0A8B3C-1234-4ABC-9DEF-123456789ABC')).toBe('https://pitch.com/embed/0f0a8b3c-1234-4abc-9def-123456789abc')
+    expect(src('https://app.hex.tech/acme/app/3c2f5d8e-1a2b-4c3d-9e8f-0123456789ab/latest')).toBe('https://app.hex.tech/acme/app/3c2f5d8e-1a2b-4c3d-9e8f-0123456789ab/latest?embedded=true')
+    expect(src('https://app.amplitude.com/analytics/share/7f1e2d3c4b5a')).toBe('https://app.amplitude.com/analytics/share/embed/7f1e2d3c4b5a')
   })
 
   it('only ever frames an origin the app declares for its canvas', () => {
@@ -50,6 +55,10 @@ describe('embeds from share links', () => {
       'https://tally.so/r/w4Ab9z',
       'https://gist.github.com/octocat/6cad326836d38bd3a7ae',
       'https://excalidraw.com/#json=AbCdEfGhIjKlMn,OpQrStUvWxYz_-12',
+      'https://whimsical.com/onboarding-flow-Kw8xSgZtmQ8F4NeKcvkjD',
+      'https://pitch.com/public/0f0a8b3c-1234-4abc-9def-123456789abc',
+      'https://app.hex.tech/acme/app/3c2f5d8e-1a2b-4c3d-9e8f-0123456789ab/latest',
+      'https://app.amplitude.com/analytics/share/7f1e2d3c4b5a',
     ]
     const used = new Set(links.map((l) => new URL(embedOf(l)!.src).origin))
     expect([...used].sort()).toEqual([...EMBED_FRAMES].sort())
@@ -78,6 +87,11 @@ describe('embeds from share links', () => {
       'https://open.spotify.com/user/someone',
       'https://www.google.com/search?q=maps',
       'https://www.google.com/maps/embed',
+      'https://whimsical.com/pricing',
+      'https://whimsical.com/a/b/onboarding-flow-Kw8xSgZtmQ8F4NeKcvkjD',
+      'https://pitch.com/v/launch-deck',
+      'https://app.hex.tech/acme/projects/3c2f5d8e',
+      'https://app.amplitude.com/analytics/acme/chart/abc123',
       'https://x.com/openbase/likes',
       'https://x.com.evil.example/openbase/status/1857000000000000000',
       'https://typeform.com.evil.example/to/AbC123xy',

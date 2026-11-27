@@ -31,7 +31,7 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
 import { pendingSuggestionsAction, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
-import { sidebarViewsAction } from './sidebar'
+import { setShortcutsAction, shortcutsAction, sidebarViewsAction } from './sidebar'
 import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
 import { nameVersion, versionDiff, versionHistory } from './versions'
@@ -53,6 +53,7 @@ import { remindCell, remindRows, setPropertySettings, type Reminding } from './p
 import { moveRows } from './move-rows'
 import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, spanBefore, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, moveCellFile, moveProperty, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages, SEARCH_SORTS } from './search'
+import { rowAtAddress } from './addresses'
 import { pressButton } from './buttons'
 import { cloudLink, readCloudFile } from './cloud'
 import { createWithSetup, importCsv, mergeCsv, proposeDatabase } from './setup'
@@ -62,7 +63,7 @@ import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm,
 import { stripComments } from './wiki'
 import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
-import { dropPublished, extendPublished, keepPublished, rewritePublished, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
+import { dropPublished, extendPublished, keepPublished, mayPublish, rewritePublished, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, AI_TONES, writeWithAi } from './ai'
 import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
@@ -73,6 +74,7 @@ import { spaceActions } from './space-actions'
 import { accessActions, requireDesign } from './access'
 import { publishOptionActions } from './publish-options'
 import { addWelcome, starterActions, welcomePlace } from './starters'
+import { formulaAiActions } from './formula-ai'
 import { dashboardActions } from './dashboard'
 import { dataSourceActions } from './data-sources'
 import { rowAccessActions, syncRowAccess, syncRowsAccess, type RowAccessWork } from './row-access'
@@ -583,7 +585,7 @@ const createShareLinkAction = defineAction(
   app,
   {
     description:
-      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone with full access makes one. `expiresAt` ends it at that time. Answers the address once.',
+      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone with full access makes one, and only admins while an admin turned member publishing off. `expiresAt` ends it at that time. Answers the address once.',
     effect: 'write',
     input: { page: f.ref('pages', { required: true }), expiresAt: f.datetime() },
   },
@@ -591,6 +593,7 @@ const createShareLinkAction = defineAction(
     const page = await requirePage(ctx, input.page)
     if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page is not shared', ['page_archived'])
     await requireShare(ctx, page)
+    if (!(await mayPublish(ctx))) throw new OpenBaseError(403, 'forbidden', 'Only workspace admins make share links here')
     await requireSpaceAllows(ctx, page.id, 'links')
     const made = await ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
     await noteShareLink(ctx, page.id, made.link)
@@ -1713,6 +1716,16 @@ const unverifyRowAction = defineAction(
   async (input, ctx) => unverifyRow(ctx, { row: input.row, property: input.property }),
 )
 
+const openAddressAction = defineAction(
+  app,
+  {
+    description: 'The row page an address such as TASK-12 names: the prefix of a database\'s unique ID and a row\'s number. Nothing when no database the person may read has that prefix, or no row there has that number.',
+    effect: 'read',
+    input: { address: f.string({ required: true, maxLength: 24 }) },
+  },
+  async (input, ctx) => ({ page: await rowAtAddress(ctx, input.address) }),
+)
+
 const rowAction = defineAction(
   app,
   {
@@ -2107,7 +2120,7 @@ const setFormAction = defineAction(
   app,
   {
     description:
-      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link), `open` whether it takes answers, `look` { icon, submitLabel, doneText, anonymous, access: none, view or edit } and `cover` (upload for forms.cover; `clearCover` takes it away). Only someone who may change the database does.',
+      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link, which only admins choose while member publishing is off), `open` whether it takes answers, `look` { icon, submitLabel, doneText, anonymous, access: none, view or edit } and `cover` (upload for forms.cover; `clearCover` takes it away). Only someone who may change the database does.',
     effect: 'write',
     input: {
       form: f.ref('forms', { required: true }),
@@ -2190,7 +2203,7 @@ const publishSettingsAction = defineAction(
 const setPublishSettingsAction = defineAction(
   app,
   {
-    description: 'Lets members publish pages to the web, or leaves it to workspace admins. Only admins change it.',
+    description: 'Lets members publish pages to the web, make share links and open forms to anyone with the link, or leaves all three to workspace admins. Only admins change it.',
     effect: 'write',
     input: { membersPublish: f.boolean({ required: true }) },
   },
@@ -2723,6 +2736,8 @@ export default createWorker(app, {
   actions: {
     ...editorActions,
     sidebarViews: sidebarViewsAction,
+    shortcuts: shortcutsAction,
+    setShortcuts: setShortcutsAction,
     readPage,
     search,
     listBacklinks,
@@ -2771,6 +2786,7 @@ export default createWorker(app, {
     ...accessActions,
     ...publishOptionActions,
     ...starterActions,
+    ...formulaAiActions,
     ...dashboardActions,
     ...dataSourceActions,
     ...twoWayActions,
@@ -2815,6 +2831,7 @@ export default createWorker(app, {
     unverifyRow: unverifyRowAction,
     fillWithAi: fillWithAiAction,
     row: rowAction,
+    openAddress: openAddressAction,
     queryView: queryViewAction,
     setMyView: setMyViewAction,
     resetMyView: resetMyViewAction,
