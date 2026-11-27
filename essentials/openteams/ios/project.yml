@@ -66,6 +66,9 @@ targets:
         CFBundleDisplayName: OpenTeams
         CFBundleDevelopmentRegion: en
         NSMicrophoneUsageDescription: OpenTeams uses the microphone so others in a huddle hear you.
+        # Never asked for: iPhone huddles are audio only. LiveKit's WebRTC, linked with -ObjC, carries
+        # a camera capturer, and App Store Connect rejects a build without this key (ITMS-90683).
+        NSCameraUsageDescription: OpenTeams does not use the camera. Huddles on the iPhone are audio only.
         UIBackgroundModes:
           - audio
         CFBundleShortVersionString: $(MARKETING_VERSION)
