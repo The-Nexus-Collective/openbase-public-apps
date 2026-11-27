@@ -63,6 +63,7 @@ type Channel = {
   huddleSession?: string | null
   huddleBy?: string | null
   huddleAt?: string | null
+  huddleThread?: string | null
 }
 type Draft = { id: string; version: number; person: string; key: string; value?: string | null }
 type Attachment = { id: string; message?: string | null; draft?: string | null; channel: string; file?: FileRef | null }
@@ -283,6 +284,7 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     starred: Boolean(s?.starred),
     notify: s?.notify ?? defaultNotify(c.kind),
     huddle: c.huddle ?? [],
+    huddleThread: c.huddleThread ?? null,
     ring: ringOf(c, s, me, people),
     last,
   }
@@ -1007,7 +1009,11 @@ const startMeeting = defineAction(
 
 /* ---------- Huddles ---------- */
 
-/** The huddle of a conversation is the meeting room of its record: whoever may read the conversation joins it. */
+/**
+ * The huddle of a conversation is the meeting room of its record: whoever may read the conversation
+ * joins it. While it goes on, `huddleThread` names its line, whose thread is the huddle's chat, as
+ * in Slack: what was written there stays in the conversation once the call ended.
+ */
 async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
   if (e.kind !== 'meeting') return
   const status = e.event === 'ended' ? null : await ctx.meetings.status({ collection: 'channels', record: e.recordId }).catch(() => null)
@@ -1016,9 +1022,11 @@ async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
   const c = (await ctx.db.collection('channels').get(e.recordId).catch(() => null)) as unknown as Channel | null
   if (!c) return
   const before = c.huddle ?? []
-  if (e.event !== 'left') await huddleLine(e, ctx, c, inside)
+  const line = e.event !== 'left' ? await huddleLine(e, ctx, c, inside) : null
+  const thread = e.event === 'ended' ? null : (line ?? c.huddleThread ?? null)
   const patch: Record<string, unknown> = {}
   if (before.length !== inside.length || !before.every((p) => inside.includes(p))) patch.huddle = inside
+  if ((c.huddleThread ?? null) !== thread) patch.huddleThread = thread
   const starting = e.event !== 'ended' && Boolean(e.session) && inside.length > 0 && c.huddleSession !== e.session
   if (e.event === 'ended' && c.huddleSession) Object.assign(patch, { huddleSession: null, huddleBy: null, huddleAt: null })
   if (starting) Object.assign(patch, { huddleSession: e.session, huddleBy: inside[0], huddleAt: e.at })
@@ -1064,37 +1072,41 @@ const dismissHuddle = defineAction(
  * The conversation's line about a huddle: who started it, and once it ended who was in it and
  * how long it lasted, from the room's attendance. One line per meeting of the room (`huddle`,
  * unique), written by whichever of the start and the first joins comes when someone is in it:
- * the room usually starts before anyone's join is kept. Changed in place when it ends; written
- * then if its start was missed.
+ * the room usually starts before anyone's join is kept. Changed in place when it ends, so its
+ * thread stays where it was; written then if its start was missed. Returns its id; null while
+ * nobody of the workspace was in it.
  */
-async function huddleLine(e: Extract<TriggerEvent, { kind: 'meeting' }>, ctx: Ctx, c: Channel, inside: string[]): Promise<void> {
+async function huddleLine(e: Extract<TriggerEvent, { kind: 'meeting' }>, ctx: Ctx, c: Channel, inside: string[]): Promise<string | null> {
   const session = e.session
-  if (!session) return
+  if (!session) return null
   const col = ctx.db.collection('messages')
   const line = ((await col.list({ where: { channel: c.id, huddle: session }, limit: 1 }))[0] as unknown as MessageRecord | undefined) ?? null
-  if (e.event !== 'ended' && line) return
+  if (e.event !== 'ended' && line) return line.id
   const attended = (await ctx.meetings.attendance({ collection: 'channels', record: c.id, session }).catch(() => []))
     .filter((a) => a.kind === 'member' && a.personId)
     .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
   const people = [...new Set([...attended.map((a) => a.personId as string), ...inside])]
   const first = people[0]
-  if (!first) return
-  const write = async (event: SystemEvent): Promise<void> => {
-    await col.insert({ channel: c.id, author: first, kind: 'system', huddle: session, event, text: systemText(event, 'en') }).catch(async (err: unknown) => {
-      if (!(err instanceof OpenBaseError && err.code === 'conflict')) throw err
-      if (event.kind === 'huddleEnded') await huddleLine(e, ctx, c, inside)
+  if (!first) return line?.id ?? null
+  // Another trigger of the same huddle wrote it first: that one is the line, changed as this one would.
+  const write = async (event: SystemEvent): Promise<string | null> => {
+    const made = await col.insert({ channel: c.id, author: first, kind: 'system', huddle: session, event, text: systemText(event, 'en') }).catch((err: unknown) => {
+      if (err instanceof OpenBaseError && err.code === 'conflict') return null
+      throw err
     })
+    return made ? made.id : huddleLine(e, ctx, c, inside)
   }
   if (e.event !== 'ended') return write({ kind: 'huddleStarted', who: await who(ctx, first), session })
   const from = Date.parse(attended[0]?.joinedAt ?? line?.createdAt ?? e.at)
   const to = Math.max(Date.parse(e.at), ...attended.map((a) => Date.parse(a.leftAt ?? e.at)))
   const event: SystemEvent = { kind: 'huddleEnded', people: await mentionsOf(ctx, people.slice(0, 20)), minutes: Math.max(1, Math.round((to - from) / 60_000)), session }
-  if (line) await col.update(line.id, { event, text: systemText(event, 'en') })
-  else await write(event)
+  if (!line) return write(event)
+  await col.update(line.id, { event, text: systemText(event, 'en') })
+  return line.id
 }
 
 const huddle = (event: 'started' | 'joined' | 'left' | 'ended') =>
-  defineTrigger(app, { on: { meeting: { collection: 'channels', event } }, as: 'app', description: 'Keeps who is in a conversation’s huddle, for the header and the sidebar, and its line in the conversation' }, keepHuddle)
+  defineTrigger(app, { on: { meeting: { collection: 'channels', event } }, as: 'app', description: 'Keeps who is in a conversation’s huddle, for the header and the sidebar, and its line in the conversation, whose thread is its chat' }, keepHuddle)
 
 /* ---------- Unread and notifications ---------- */
 

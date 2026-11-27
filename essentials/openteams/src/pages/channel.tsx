@@ -192,7 +192,9 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
 
 /**
  * The huddle of a conversation: its record's meeting room, joined at once with the microphone
- * on and the camera off. Going elsewhere keeps the call in the shell's corner window.
+ * on and the camera off. Going elsewhere keeps the call in the shell's corner window. Its chat
+ * is the thread of its line, as on the Mac and the phone: the call's chat button opens it with
+ * the call running, and it stays in the conversation (the conversation until the line is written).
  */
 export function HuddlePage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
@@ -213,7 +215,18 @@ export function HuddlePage({ params }: { params: Record<string, string> }) {
       width="full"
       actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : 'hash'} onPress={back}>{name}</Button>}
     >
-      <Meeting collection="channels" record={c.id} title={name} microphone camera={false} prejoin={false} fill onLeft={back} onEnded={back} />
+      <Meeting
+        collection="channels"
+        record={c.id}
+        title={name}
+        microphone
+        camera={false}
+        prejoin={false}
+        fill
+        onLeft={back}
+        onEnded={back}
+        onChat={() => navigate(c.huddleThread ? `/t/${c.huddleThread}` : `/c/${c.id}`)}
+      />
     </Page>
   )
 }

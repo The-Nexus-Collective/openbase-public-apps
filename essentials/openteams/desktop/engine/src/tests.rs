@@ -650,6 +650,34 @@ fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
 }
 
 #[test]
+fn a_huddles_chat_is_the_thread_of_its_line_and_stays_after_the_call() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (engine, rx) = demo();
+    let first = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+
+    engine.open_huddle("c-vertrieb".into(), Some("mic-headset".into()), None);
+    let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
+    assert_eq!(live.channel.as_deref(), Some("c-vertrieb"));
+    assert_eq!(engine.conversation().map(|c| c.channel), Some(first.channel), "going in leaves the person where they read");
+
+    engine.open_huddle_thread();
+    // The root comes with its own read, after or before the replies.
+    let thread = until(&engine, &rx, "the huddle's thread", |e| e.thread().filter(|t| t.fresh && !t.messages.is_empty() && t.root.is_some()));
+    assert_eq!(thread.channel, "c-vertrieb");
+    assert_eq!(thread.thread.as_deref(), Some("m-huddle-now"));
+    assert!(thread.root.as_ref().is_some_and(|r| r.notice), "the thread hangs on the huddle's line");
+    assert!(thread.messages.iter().any(|m| m.author.id == "p-chris"), "what was written in the huddle");
+    assert_eq!(engine.conversation().map(|c| c.channel).as_deref(), Some("c-vertrieb"));
+
+    engine.leave_meeting();
+    until(&engine, &rx, "closed", |e| e.meeting().is_none().then_some(()));
+    engine.open("d-ben".into());
+    let d = until(&engine, &rx, "the direct conversation", |e| e.conversation().filter(|c| c.channel == "d-ben" && c.fresh));
+    let ended = d.messages.iter().find(|m| m.id == "m-huddle-ben").expect("the line of the huddle that ended");
+    assert_eq!(ended.replies, 2, "its chat stays in its thread");
+}
+
+#[test]
 fn a_huddle_from_a_profile_goes_into_the_direct_conversation_with_them() {
     let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (engine, rx) = demo();

@@ -19,6 +19,8 @@ export type ChannelRow = {
   notify: Notify
   /** Who is in the conversation's huddle now; empty when nobody is. */
   huddle: string[]
+  /** The line of the huddle going on now, whose thread is the huddle's chat; null when none is. */
+  huddleThread: string | null
   /**
    * The huddle rings for the person: someone else started it in a direct message between the
    * two of them, the person is not in it and did not answer it with Not now, and the

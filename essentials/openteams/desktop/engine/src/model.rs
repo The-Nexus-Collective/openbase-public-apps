@@ -26,6 +26,8 @@ pub struct ChannelRow {
     pub notify: String,
     /// Who of the workspace is in the conversation's huddle now.
     pub huddle: Vec<String>,
+    /// The line of the huddle going on now, whose thread is the huddle's chat.
+    pub huddle_thread: Option<String>,
     /// The huddle rings for the person: someone else started it in a direct message between the
     /// two of them, and the person is not in it and did not answer it with Not now.
     pub ring: Option<HuddleRing>,

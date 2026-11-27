@@ -626,6 +626,12 @@ impl Engine {
         self.send(Command::Meet(Meet::DismissRing));
     }
 
+    /// Opens the thread of the huddle the person is in, in its conversation: the huddle's chat,
+    /// kept in the conversation like any thread.
+    pub fn open_huddle_thread(&self) {
+        self.send(Command::Meet(Meet::Thread));
+    }
+
     /// Goes into the open meeting with what the person chose.
     pub fn join_meeting(&self, choice: JoinChoice) {
         self.send(Command::Meet(Meet::Begin(choice)));

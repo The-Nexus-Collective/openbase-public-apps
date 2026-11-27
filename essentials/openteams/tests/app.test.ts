@@ -661,6 +661,7 @@ describe('teams', () => {
     for (const id of [c.id, d.id]) {
       expect((await colleague().action<ChannelDetail>('channel', { id })).huddle).toEqual([])
       expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), id)?.huddle).toEqual([])
+      expect((await colleague().action<ChannelDetail>('channel', { id })).huddleThread).toBeNull()
     }
   })
 

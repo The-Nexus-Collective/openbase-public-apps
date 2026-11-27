@@ -113,6 +113,19 @@ final class CallModel {
         }
     }
 
+    /// A huddle's chat is the thread of its line in the conversation, as in Slack: the call goes
+    /// to the bar above the app and the thread opens, and what is written stays in the
+    /// conversation after the call. A meeting's chat is its panel.
+    func chat() {
+        guard let view, view.huddle, let channel = view.channel else {
+            panel = .chat
+            return
+        }
+        open = false
+        engine.openHuddleThread()
+        app?.show(channel: channel)
+    }
+
     func toggleMicrophone() {
         guard let view, isIn else { return }
         engine.meetingMicrophone(on: !view.microphone)

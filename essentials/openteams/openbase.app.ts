@@ -22,6 +22,7 @@ export const channels = defineCollection({
     dmKey: f.string({ maxLength: 400, label: 'The people of a direct message, sorted' }),
     slackId: f.string({ maxLength: 20, label: 'Slack id (C…, D…), kept from an import or made for Slack apps' }),
     huddle: f.people({ label: 'Who is in the conversation’s huddle now' }),
+    huddleThread: f.string({ maxLength: 64, label: 'The line of the huddle going on now; its thread is the huddle’s chat' }),
     huddleSession: f.string({ maxLength: 100, label: 'The room’s meeting the huddle running now is, until it ends' }),
     huddleBy: f.person({ label: 'Who started the huddle running now' }),
     huddleAt: f.datetime({ label: 'When the huddle running now started' }),

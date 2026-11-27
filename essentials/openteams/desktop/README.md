@@ -127,7 +127,11 @@ again and redraws the rows whose content changed.
   `meet_room`, without the meeting app; the sidebar marks conversations with a huddle and the
   header shows who is in it and *Join* (`RowView::huddle`, `ConversationView::huddle`, kept by the
   app's meeting triggers). On the Mac the huddle runs in a smaller meeting window whose control
-  bar picks the microphone, speaker and camera. The phone runs
+  bar picks the microphone, speaker and camera. A huddle's chat is the thread of its line in the
+  conversation, as in Slack (`MeetingView::channel`, `open_huddle_thread`, from the conversation's
+  `huddle_thread`): the chat button opens it beside the conversation, on the Mac in the main window
+  with the call in the mini window, on the phone with the call in its bar, and it stays there after
+  the call. The phone runs
   it itself (the engine is built with `media` for iOS) on the same call screen as a meeting, camera
   included, with a bar above the app while the person reads elsewhere, and the sound keeps going
   when the phone locks. A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct

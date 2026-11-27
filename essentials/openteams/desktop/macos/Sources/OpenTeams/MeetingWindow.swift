@@ -619,9 +619,9 @@ struct ControlBar: View {
             RoundButton(symbol: "captions.bubble", on: true, accent: view.captions, help: view.captions ? L("Turn off captions (⇧⌘A)") : L("Turn on captions (⇧⌘A)")) { meet.toggleCaptions() }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
-                RoundButton(symbol: "bubble.left.and.bubble.right", on: true, accent: meet.panel == .chat, help: L("Chat")) { meet.toggle(.chat) }
+                RoundButton(symbol: view.huddle ? "bubble.left" : "bubble.left.and.bubble.right", on: true, accent: meet.panel == .chat, help: view.huddle ? L("Thread") : L("Chat")) { meet.chat() }
                     .overlay(alignment: .topTrailing) {
-                        if view.unread > 0 && meet.panel != .chat {
+                        if view.unread > 0 && meet.panel != .chat && !view.huddle {
                             Text("\(min(view.unread, 99))").font(.caption2.weight(.bold)).padding(.horizontal, 5).padding(.vertical, 1).background(.red, in: Capsule()).offset(x: 4, y: -4)
                         }
                     }

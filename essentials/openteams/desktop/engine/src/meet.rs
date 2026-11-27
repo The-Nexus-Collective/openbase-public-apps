@@ -177,7 +177,11 @@ pub struct MeetingView {
     /// The meeting's address in the browser.
     pub link: Option<String>,
     /// A conversation's huddle: a call with the microphone on and the camera off, in one click.
+    /// Its chat is the thread of its line in the conversation ([`crate::Engine::open_huddle_thread`]),
+    /// so it stays there after the call.
     pub huddle: bool,
+    /// The conversation of a huddle.
+    pub channel: Option<String>,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -413,6 +417,11 @@ impl Meeting {
 
     pub fn same(&self, tenant: &str, reference: &str) -> bool {
         self.tenant == tenant && self.reference == reference && self.phase != MeetingPhase::Ended
+    }
+
+    /// The workspace and conversation of a huddle.
+    pub fn huddle_of(&self) -> Option<(String, String)> {
+        self.room_target.as_ref().map(|t| (self.tenant.clone(), t.record.clone()))
     }
 
     pub fn is_live(&self) -> bool {
@@ -997,6 +1006,7 @@ impl Meeting {
             elsewhere,
             link: self.link.clone(),
             huddle: self.room_target.is_some(),
+            channel: self.room_target.as_ref().map(|t| t.record.clone()),
         }
     }
 }

@@ -642,6 +642,22 @@ impl Space {
         self.load(&key, at.map_or(Load::Newest, |m| Load::Around(m.to_string())));
     }
 
+    /// Opens a conversation with the thread of its huddle beside it, the huddle's chat; the
+    /// conversation alone until the huddle's line is written.
+    pub fn open_huddle_thread(&mut self, channel: &str) {
+        let line = self
+            .detail
+            .as_ref()
+            .map(|d| &d.row)
+            .filter(|r| r.id == channel)
+            .or_else(|| self.sidebar.as_ref().and_then(|s| s.row(channel)))
+            .and_then(|r| r.huddle_thread.clone());
+        match line {
+            Some(line) => self.open_alert(channel, &line, Some(&line)),
+            None => self.open_channel(channel),
+        }
+    }
+
     /// Shows a search hit in its conversation, or in its thread beside it.
     pub fn reveal(&mut self, id: &str) {
         let Some(hit) = self.search.found.as_ref().and_then(|f| f.items.iter().find(|h| h.record.id == id)).map(|h| h.record.clone()) else {

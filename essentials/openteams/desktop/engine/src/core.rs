@@ -134,6 +134,8 @@ pub enum Meet {
     },
     /// Goes into the huddle of a conversation of the workspace in front, with the person's devices.
     Huddle { channel: String, microphone_device: Option<String>, speaker_device: Option<String> },
+    /// Opens the conversation of the huddle the person is in, with the huddle's thread beside it.
+    Thread,
     Begin(JoinChoice),
     Act(Act),
     /// Goes into the huddle ringing the person, on the devices they chose for meetings.
@@ -878,6 +880,7 @@ impl Core {
                 return self.open_huddle(tenant, channel, microphone_device, speaker_device, now);
             }
             Meet::JoinRing { microphone_device, speaker_device } => return self.join_ring(microphone_device, speaker_device, now),
+            Meet::Thread => return self.open_huddle_thread(),
             Meet::DismissRing => {
                 self.dirty |= RING;
                 if let Some(space) = self.spaces.values_mut().find(|s| s.ringing.is_some()) {
@@ -894,7 +897,7 @@ impl Core {
             Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
-            Meet::Open { .. } | Meet::Huddle { .. } | Meet::JoinRing { .. } | Meet::DismissRing => {}
+            Meet::Open { .. } | Meet::Huddle { .. } | Meet::JoinRing { .. } | Meet::DismissRing | Meet::Thread => {}
         }
     }
 
@@ -935,6 +938,25 @@ impl Core {
         self.open_meeting(Some(tenant.clone()), opening, now);
         if let Some(m) = self.meeting.as_mut().filter(|m| m.same(&tenant, &reference)) {
             m.begin(JoinChoice { microphone: true, camera: false, microphone_device, speaker_device }, now);
+        }
+    }
+
+    /// The huddle's chat is the thread of its line, as in Slack: it opens in the huddle's
+    /// conversation, in the huddle's workspace, so it is there after the call too.
+    fn open_huddle_thread(&mut self) {
+        let Some((tenant, channel)) = self.meeting.as_ref().and_then(Meeting::huddle_of) else { return };
+        if !self.spaces.contains_key(&tenant) {
+            return;
+        }
+        if self.current.as_deref() != Some(tenant.as_str()) {
+            self.show(&tenant);
+        }
+        if let Some(space) = self.spaces.get_mut(&tenant) {
+            space.open_huddle_thread(&channel);
+            space.assistant_make_room(false);
+            if space.thread.is_some() {
+                space.assistant_make_room(true);
+            }
         }
     }
 

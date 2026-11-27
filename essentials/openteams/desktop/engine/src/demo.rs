@@ -299,6 +299,7 @@ impl World {
         }
         if let Some(c) = channels.get_mut("c-vertrieb") {
             c.row["huddle"] = json!(["p-ben", "p-chris"]);
+            c.row["huddleThread"] = json!("m-huddle-now");
         }
 
         let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
@@ -403,6 +404,30 @@ impl World {
             line["kind"] = json!("system");
             line["event"] = event;
             messages.push(line);
+        }
+        // What was written in those huddles, in the threads of their lines.
+        for (root, channel, chat) in [
+            ("m-huddle-now", "c-vertrieb", vec![("p-chris", "Ich teile gleich die Zahlen von letzter Woche.", 2)]),
+            (
+                "m-huddle-ben",
+                "d-ben",
+                vec![("p-ben", "Die Folien von eben: Seite 4 hat die neuen Preise.", 92), (ME, "Danke, ich schicke sie heute noch an Müller.", 90)],
+            ),
+        ] {
+            let mut repliers = Vec::new();
+            for (k, (who, text, ago)) in chat.into_iter().enumerate() {
+                let mut reply = message(&format!("{root}-{k}"), channel, who, text, now - ago * 60_000);
+                reply["parent"] = json!(root);
+                if let Some(r) = messages.iter_mut().find(|m| m["id"] == root) {
+                    r["lastReplyAt"] = reply["createdAt"].clone();
+                }
+                repliers.retain(|p| *p != who);
+                repliers.insert(0, who);
+                messages.push(reply);
+            }
+            if let Some(r) = messages.iter_mut().find(|m| m["id"] == root) {
+                r["repliers"] = json!(repliers);
+            }
         }
         messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
         let mut world = World {

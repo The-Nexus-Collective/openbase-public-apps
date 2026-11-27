@@ -6,7 +6,7 @@ vi.mock('@openbase/app-sdk/ui', () => ({ deviceStore: { get: async () => null, s
 const { lastActivity, startConversation } = await import('../src/teams')
 
 function row(id: string, kind: ChannelRow['kind'] = 'channel'): ChannelRow {
-  return { id, kind, name: id, topic: '', public: true, archived: false, people: [], lastMessageAt: null, unread: 0, mentions: 0, muted: false, starred: false, notify: 'mentions', huddle: [], ring: null, last: null }
+  return { id, kind, name: id, topic: '', public: true, archived: false, people: [], lastMessageAt: null, unread: 0, mentions: 0, muted: false, starred: false, notify: 'mentions', huddle: [], huddleThread: null, ring: null, last: null }
 }
 
 function sidebar(parts: Partial<Sidebar>): Sidebar {

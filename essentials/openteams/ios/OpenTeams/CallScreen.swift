@@ -526,9 +526,9 @@ private struct ControlBar: View {
             Spacer(minLength: 4)
             RoundButton(symbol: call.loudspeaker ? "speaker.wave.3.fill" : "speaker.fill", accent: call.loudspeaker, label: call.loudspeaker ? L("Earpiece") : L("Loudspeaker")) { call.toggleLoudspeaker() }
             Spacer(minLength: 4)
-            RoundButton(symbol: "bubble.left.and.bubble.right", label: L("Chat")) { call.panel = .chat }
+            RoundButton(symbol: view.huddle ? "bubble.left" : "bubble.left.and.bubble.right", label: view.huddle ? L("Thread") : L("Chat")) { call.chat() }
                 .overlay(alignment: .topTrailing) {
-                    if view.unread > 0 {
+                    if view.unread > 0 && !view.huddle {
                         Text("\(min(view.unread, 99))").font(.caption2.weight(.bold)).padding(.horizontal, 5).padding(.vertical, 1).background(.red, in: Capsule()).offset(x: 4, y: -4)
                     }
                 }

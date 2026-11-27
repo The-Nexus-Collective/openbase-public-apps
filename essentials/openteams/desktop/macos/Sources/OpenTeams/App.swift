@@ -71,7 +71,7 @@ struct OpenTeamsApp: App {
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(!live)
                 Divider()
-                Button(L("Chat")) { meet.toggle(.chat) }
+                Button(meet.view?.huddle == true ? L("Thread") : L("Chat")) { meet.chat() }
                     .disabled(!live)
                 Button(L("People")) { meet.toggle(.people) }
                     .keyboardShortcut("p", modifiers: [.command, .shift])

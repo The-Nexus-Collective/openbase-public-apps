@@ -195,6 +195,16 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         withAnimation(.snappy(duration: 0.22)) { self.panel = self.panel == panel ? nil : panel }
     }
 
+    /// A huddle's chat is the thread of its line in the conversation, as in Slack: it opens beside
+    /// the conversation in the main window, the call goes on in the mini window, and what is
+    /// written stays in the conversation after the call. A meeting's chat is its panel.
+    func chat() {
+        guard view?.huddle == true else { return toggle(.chat) }
+        engine.openHuddleThread()
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0 !== window && !($0 is NSPanel) && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+    }
+
     func leave() {
         engine.leaveMeeting()
     }
