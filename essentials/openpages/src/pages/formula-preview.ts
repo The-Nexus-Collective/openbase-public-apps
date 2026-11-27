@@ -1,9 +1,10 @@
 import type { DatabaseProperty } from '../../openbase.app'
 import { checkFormula, computeRows, isCellError } from '../../server/computed'
 import { FormulaError, type Output } from '../../server/formula'
+import type { FormulaProblem } from '../../shared/formula-words'
 
 export type PreviewRow = { id: string; title: string; values: Record<string, unknown> }
-export type Preview = { error: string } | { value: Output; row: string } | { row: null }
+export type Preview = { error: string; problem: FormulaProblem | null } | { value: Output; row: string } | { row: null }
 
 const DRAFT = '_draft'
 
@@ -17,11 +18,11 @@ export function previewFormula(properties: DatabaseProperty[], self: { id: strin
     checkFormula(schema, mine, mine.formula!)
   } catch (err) {
     if (!(err instanceof FormulaError)) throw err
-    return { error: err.message }
+    return { error: err.message, problem: err.problem() }
   }
   if (!row) return { row: null }
   const copy = { id: row.id, title: row.title, values: { ...row.values } }
   computeRows(schema, [copy], new Map(), now)
   const value = copy.values[id]
-  return isCellError(value) ? { error: value.error } : { value: (value ?? null) as Output, row: row.title }
+  return isCellError(value) ? { error: value.error, problem: value.code ? { code: value.code, params: value.params ?? {} } : null } : { value: (value ?? null) as Output, row: row.title }
 }

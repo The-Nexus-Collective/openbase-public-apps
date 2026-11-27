@@ -57,6 +57,10 @@ second), so a trigger can run between two steps of a test, not only at
 later fails here, not in a publish. `ESSENTIALS_DISPATCH=off` turns the
 background dispatcher off, for debugging only.
 
+In CI the test files of every changed app are split across up to four jobs,
+one for every 40 files: `ESSENTIALS_SHARD=2/4` runs every fourth file of each
+app, starting with the second, and an app with no file in a job is skipped.
+
 It flags every test that took a second or more, as a warning on the pull
 request with the test and its time; it does not fail the run. The platform's
 test run is about five times slower, so a test of 10 s here is over the

@@ -1,15 +1,15 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
 import { requireDesign } from './access'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
-import { CONVERTIBLE, CONVERTIBLE_FROM, converted } from './convert'
+import { CONVERTIBLE, CONVERTIBLE_FROM, LINKED, converted, isEmail, matchedIds, namesIn, textOf } from './convert'
 import { cleanExtras } from './buttons'
-import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, rolledUp, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
+import { checkFormula, COMPUTED_MAX, computeRows, formulaReads, isCellError, isComputed, renameInFormula, rolledUp, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
 import { FormulaError } from './formula'
 import { calcInput, calculate, type CalcValue } from './calculate'
 import { calculationsFor } from '../shared/calculations'
@@ -47,6 +47,9 @@ const CONDITIONS_MAX = 20
 const OR_MAX = 10
 const SCHEMA_TRIES = 10
 const IN_MAX = 50
+const LINKING_PAGE = 100
+const EMAILS_AT_ONCE = 200
+const NAMESAKES = 50
 const PROPERTIES_MAX = Object.values(SLOTS).reduce((a, b) => a + b, 0) + COMPUTED_MAX
 const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
 const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person', 'multi', 'relation', 'date', 'text', 'email', 'phone', 'url', 'number']
@@ -428,7 +431,7 @@ function formulaOf(schema: DatabaseSchema, self: { id: string; name: string }, r
   try {
     return checkFormula(schema, self, raw.trim())
   } catch (err) {
-    if (err instanceof FormulaError) throw invalid(err.message, ['formula'])
+    if (err instanceof FormulaError) throw invalid(err.message, ['formula', err.key()])
     throw err
   }
 }
@@ -575,7 +578,7 @@ export async function addPropertiesToNew(ctx: Ctx, database: string, input: { na
   })
 }
 
-export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null; button?: unknown; ai?: unknown; clearAi?: boolean } & ComputedInput): Promise<DatabaseProperty> {
+export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; relation?: string | null; prefix?: string | null; button?: unknown; ai?: unknown; clearAi?: boolean; clearUnmatched?: boolean } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
   const { schema: was, policies } = await changeableDatabase(ctx, input.database)
   const current = property(was, input.property)
@@ -585,7 +588,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
   }
   if (input.type && input.type !== current.type && !(TEXTLIKE.has(current.type) && TEXTLIKE.has(input.type))) {
     const renamed = input.name ? await changeProperty(ctx, { database: input.database, property: input.property, name: input.name }) : current
-    return startConversion(ctx, input.database, renamed, input.type)
+    return startConversion(ctx, input.database, renamed, input.type, input.relation ?? null)
   }
   if (input.name) requireFreeName(input.name)
   const { schema: first } = await changeableDatabase(ctx, input.database)
@@ -620,6 +623,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     if (!AI_TYPES.includes(next.type)) delete next.ai
     if (ai) next.ai = ai
     if (input.clearAi) delete next.ai
+    if (input.clearUnmatched) delete next.unmatched
     if (input.format !== undefined && before.type === 'number') {
       if (input.format) next.format = input.format
       else delete next.format
@@ -645,8 +649,12 @@ const requireSettled = (schema: DatabaseSchema, prop: DatabaseProperty) => {
   if (isConverting(schema, prop.id)) throw refused('converting', `${prop.name} is changing its type; try again in a moment`)
 }
 
-async function startConversion(ctx: Ctx, database: string, prop: DatabaseProperty, type: PropertyType): Promise<DatabaseProperty> {
+async function startConversion(ctx: Ctx, database: string, prop: DatabaseProperty, type: PropertyType, relation: string | null): Promise<DatabaseProperty> {
   if (!CONVERTIBLE_FROM.has(prop.type) || !CONVERTIBLE.has(type)) throw refused('type_change', 'This property cannot change into that type')
+  if (type === 'relation') {
+    if (!relation) throw invalid('A relation names the database it links to', ['relation'])
+    if ((await databaseById(ctx, relation)).page.status !== 'active') throw invalid('The database a relation links to is deleted', ['relation'])
+  }
   const { schema: held } = await databaseById(ctx, database)
   if ([held.subItems?.property, held.dependencies?.property].includes(prop.id) || (held.rowAccess ?? []).some((r) => r.property === prop.id)) throw refused('type_change', `${prop.name} holds sub-items, dependencies or access rules; turn those off first`)
   const target = type as StoredType
@@ -658,7 +666,7 @@ async function startConversion(ctx: Ctx, database: string, prop: DatabasePropert
     const stale = (settled.converting ?? []).filter((c) => c.property === prop.id).map((c) => c.slot)
     const slot = freeSlot(settled, target)
     if (!slot) return { schema: settled, result: null }
-    return { schema: { ...settled, clearing: [...(settled.clearing ?? []), ...stale], converting: [...(settled.converting ?? []).filter((c) => c.property !== prop.id), { property: prop.id, type, slot, options: keep, after: null, seen: [], touched: new Date().toISOString(), ready: false }] }, result: slot }
+    return { schema: { ...settled, clearing: [...(settled.clearing ?? []), ...stale], converting: [...(settled.converting ?? []).filter((c) => c.property !== prop.id), { property: prop.id, type, slot, options: keep, after: null, seen: [], touched: new Date().toISOString(), ready: false, ...(type === 'relation' ? { relation: relation! } : {}) }] }, result: slot }
   })
   if (!slot) throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(target)]} properties of this kind`)
   await carryPolicy(ctx, database, prop, slot)
@@ -696,19 +704,26 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
   }
   const target = { type: conv.type, slot: conv.slot, options }
   const col = ctx.db.collection('cells')
-  const listed = prop.type === 'person' || prop.type === 'relation'
+  const listed = LINKED.has(prop.type)
+  const linking = LINKED.has(conv.type)
   const asText: DatabaseProperty = { ...prop, type: 'text' }
+  const missed: Unmatched = { count: conv.missed?.count ?? 0, values: [...(conv.missed?.values ?? [])] }
   let after = conv.after
   let seen = conv.seen
   let done = false
   outer: for (;;) {
-    const limit = Math.min(ROWS_PAGE + seen.length, 2_000)
+    const limit = Math.min((linking ? LINKING_PAGE : ROWS_PAGE) + seen.length, 2_000)
     const batch = await col.list({ where: { database: db.id, ...(after ? { createdAt: { gte: after } } : {}) } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit })
     const fresh = batch.filter((c) => !(c.createdAt === after && seen.includes(c.id)))
     const texts = listed ? await listedTexts(ctx, prop, fresh) : null
+    const textFor = (cell: CellRecord) => (texts ? (texts.get(cell.page) ?? null) : textOf(prop, cell as unknown as Record<string, unknown>))
+    const links = linking ? await linkedValues(ctx, conv, fresh.map((c) => ({ page: c.page, text: textFor(c) })), missed) : null
+    const held = conv.type === 'relation' ? await relationRecords(ctx, db.id, fresh.map((c) => c.page)) : null
     for (const cell of fresh) {
-      const write = texts ? converted(asText, { [prop.slot]: texts.get(cell.page) ?? null }, target, addOption) : converted(prop, cell as unknown as Record<string, unknown>, target, addOption)
-      if (write) await col.update(cell.id, write as never)
+      const ids = links?.get(cell.page) ?? []
+      const write = links ? (ids.length ? { [conv.slot]: ids } : null) : texts ? converted(asText, { [prop.slot]: texts.get(cell.page) ?? null }, target, addOption) : converted(prop, cell as unknown as Record<string, unknown>, target, addOption)
+      if (write && held) await ctx.db.collection('relationCells').update((held.get(cell.page) ?? (await relationsOf(ctx, { id: cell.page, parent: db.id } as PageState))).id, write as never)
+      else if (write) await col.update(cell.id, write as never)
       seen = cell.createdAt === after ? [...seen, cell.id] : [cell.id]
       after = cell.createdAt
       if (write && !spend(step)) break outer
@@ -719,7 +734,7 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
     }
   }
   if (!done) {
-    await withSchema(ctx, db.id, ({ schema }) => ({ schema: { ...schema, converting: (schema.converting ?? []).map((c) => (c.property === prop.id ? { ...c, after, seen, options, touched: new Date().toISOString() } : c)) }, result: null }))
+    await withSchema(ctx, db.id, ({ schema }) => ({ schema: { ...schema, converting: (schema.converting ?? []).map((c) => (c.property === prop.id ? { ...c, after, seen, options, missed, touched: new Date().toISOString() } : c)) }, result: null }))
     await continueLater(ctx, `convert:${db.id}:${prop.id}`, { converting: work })
     return false
   }
@@ -729,6 +744,8 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
     const next: DatabaseProperty = { id: before.id, name: before.name, type: conv.type, slot: conv.slot }
     if (conv.type === 'select' || conv.type === 'multi') next.options = options.map((o) => ({ id: o.id, label: o.label, color: o.color }))
     if (conv.type === 'status') next.options = cleanOptions(options, options, true)
+    if (conv.type === 'relation' && conv.relation) next.relation = conv.relation
+    if (missed.count) next.unmatched = missed
     return {
       schema: {
         ...schema,
@@ -742,6 +759,46 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
   await fitViews(ctx, db.id, prop.id, conv.type)
   await continueClearing(ctx, { database: db.id }, step)
   return true
+}
+
+async function linkedValues(ctx: Ctx, conv: Converting, rows: { page: string; text: string | null }[], missed: Unmatched): Promise<Map<string, string[]>> {
+  const names = new Map(rows.map((r) => [r.page, namesIn(r.text)]))
+  const wanted = [...new Set([...names.values()].flat())]
+  const found = conv.type === 'person' ? await peopleNamed(ctx, wanted) : await rowsTitled(ctx, conv.relation ?? '', wanted)
+  const max = conv.type === 'person' ? PEOPLE_MAX : RELATIONS_MAX
+  return new Map([...names].map(([page, list]) => [page, matchedIds(list, found, max, missed)]))
+}
+
+async function peopleNamed(ctx: Ctx, names: string[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  const emails = names.filter(isEmail)
+  for (let i = 0; i < emails.length; i += EMAILS_AT_ONCE) {
+    const matched = await ctx.people.byEmail(emails.slice(i, i + EMAILS_AT_ONCE)).catch((err: unknown) => {
+      if ((err as { status?: number }).status === 403) return []
+      throw err
+    })
+    for (const m of matched) found.set(m.email.toLowerCase(), m.person.id)
+  }
+  for (const name of names.filter((n) => !isEmail(n))) {
+    const exact = (await ctx.people.list({ query: name, limit: NAMESAKES })).find((p) => p.name.toLowerCase() === name.toLowerCase())
+    if (exact) found.set(name.toLowerCase(), exact.id)
+  }
+  return found
+}
+
+async function rowsTitled(ctx: Ctx, database: string, titles: string[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  for (let i = 0; i < titles.length; i += IN_MAX) {
+    const rows = await ctx.db.collection('cells').list({ where: { database, title: { in: titles.slice(i, i + IN_MAX) }, status: 'active' } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit: IN_MAX * 4 })
+    for (const c of rows) if (!found.has(c.title.toLowerCase())) found.set(c.title.toLowerCase(), c.page)
+  }
+  return found
+}
+
+async function relationRecords(ctx: Ctx, database: string, pages: string[]): Promise<Map<string, RelationRecord>> {
+  const held = new Map<string, RelationRecord>()
+  for (let i = 0; i < pages.length; i += IN_MAX) for (const r of await ctx.db.collection('relationCells').list({ where: { database, page: { in: pages.slice(i, i + IN_MAX) } } as never, limit: IN_MAX })) held.set(r.page, r)
+  return held
 }
 
 async function listedTexts(ctx: Ctx, prop: DatabaseProperty, cells: CellRecord[]): Promise<Map<string, string | null>> {
@@ -1449,7 +1506,8 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
 
 async function loadLinked(ctx: Ctx, schema: DatabaseSchema, rows: { values: Record<string, unknown> }[]): Promise<Map<string, Linked>> {
   const out = new Map<string, Linked>()
-  const relations = [...new Set(schema.properties.filter((p) => p.type === 'rollup' && p.rollup).map((p) => p.rollup!.relation))]
+  const reads = formulaReads(schema)
+  const relations = [...new Set([...schema.properties.filter((p) => p.type === 'rollup' && p.rollup).map((p) => p.rollup!.relation), ...schema.properties.filter((p) => p.type === 'relation' && reads.has(p.id)).map((p) => p.id)])]
   for (const id of relations) {
     const rel = schema.properties.find((p) => p.id === id && p.type === 'relation')
     if (!rel?.relation) continue
@@ -1518,8 +1576,24 @@ export async function withComputed<T extends { id: string; title: string; values
   await withFiles(ctx, schema, rows)
   await withVerified(ctx, schema, rows)
   if (!schema.properties.some(isComputed)) return rows
-  computeRows(schema, rows as unknown as { id: string; title: string; values: Record<string, unknown> }[], await loadLinked(ctx, schema, rows))
+  const linked = await loadLinked(ctx, schema, rows)
+  computeRows(schema, rows as unknown as { id: string; title: string; values: Record<string, unknown> }[], linked, new Date(), await formulaNames(ctx, schema, rows, linked))
   return rows
+}
+
+async function formulaNames(ctx: Ctx, schema: DatabaseSchema, rows: { values: Record<string, unknown> }[], linked: Map<string, Linked>): Promise<Map<string, string>> {
+  const reads = formulaReads(schema)
+  const wanted = new Set<string>()
+  for (const p of schema.properties) {
+    if (!reads.has(p.id)) continue
+    if (p.type === 'person') for (const r of rows) for (const id of personIds(r.values[p.id])) wanted.add(id)
+    const l = p.type === 'relation' ? linked.get(p.id) : null
+    if (l) for (const q of l.schema.properties) if (q.type === 'person') for (const r of l.rows.values()) for (const id of personIds(r.values[q.id])) wanted.add(id)
+  }
+  const ids = [...wanted]
+  const names = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += IN_MAX) for (const p of await ctx.people.list({ ids: ids.slice(i, i + IN_MAX) })) names.set(p.id, p.name)
+  return names
 }
 
 export type LinkingRows = { property: string; rows: { id: string; title: string; icon: string | null }[] }

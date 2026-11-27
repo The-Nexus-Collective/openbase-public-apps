@@ -262,6 +262,7 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
     )
   const address = formAddress(form.id)
   const look = (patch: FormLook) => setDraft({ ...draft, look: { ...draft.look, ...patch } })
+  const asksEmail = draft.questions.some((q) => q.type === 'email')
   return (
     <Stack>
       <Text tone="muted">{fill(t.formHint, { title: data.database.title })}</Text>
@@ -303,6 +304,9 @@ export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (cal
       <TextField label={t.formSubmitLabel} placeholder={t.formSubmit} value={draft.look.submitLabel ?? ''} onChange={(submitLabel) => look({ submitLabel })} />
       <TextField label={t.formDoneText} placeholder={t.formSent} multiline value={draft.look.doneText ?? ''} onChange={(doneText) => look({ doneText })} />
       <Checkbox label={t.formAnonymous} checked={draft.look.anonymous === true} onChange={(anonymous) => look({ anonymous })} />
+      <Checkbox label={t.formCopy} checked={draft.look.copy === true} disabled={!asksEmail && draft.look.copy !== true} onChange={(copy) => look({ copy })} />
+      <Text tone="muted" size="sm">{asksEmail ? t.formCopyHint : t.formCopyNeedsEmail}</Text>
+      {!draft.look.copy && form.look?.copyIssue ? <Banner tone="warning">{form.look.copyIssue === 'mail_off' ? t.formCopyMailOff : t.formCopyNoSender}</Banner> : null}
       <Select label={t.formAccess} value={draft.look.access ?? 'none'} options={FORM_ACCESS.map((a) => ({ value: a, label: t[`formAccess_${a}`] }))} onChange={(access) => look({ access: access as FormLook['access'] })} />
       <Stack direction="horizontal" wrap>
         <Button variant="primary" loading={setForm.loading} onPress={() => void save()}>
@@ -330,6 +334,7 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [sent, setSent] = useState<'now' | 'later' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { locale } = useShellContext()
   const data = form.data
   if (form.error && !data) return <EmptyState icon="edit" title={t.formNotFound} />
   if (!data) return null
@@ -355,7 +360,7 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
       out[q.property] = q.type === 'number' && typeof v === 'string' ? Number(v) : v
     }
     try {
-      const made = await submit.run({ form: id, answers: out })
+      const made = await submit.run({ form: id, answers: out, language: locale })
       setAnswers({})
       setSent(made.id || data.writable ? 'now' : 'later')
     } catch (err) {
@@ -448,6 +453,7 @@ export function FormFill({ id, t }: { id: string; t: Strings }) {
       {data.cover ? <Image file={data.cover} alt={data.title} fit="cover" aspect="video" rounded /> : null}
       {data.look?.icon ? <Text size="lg">{data.look.icon}</Text> : null}
       {data.look?.anonymous ? <Text tone="muted" size="sm">{t.formAnonymousNote}</Text> : null}
+      {data.look?.copy ? <Text tone="muted" size="sm">{t.formCopyNote}</Text> : null}
       {data.open ? null : <Banner tone="warning">{t.formClosed}</Banner>}
       {error ? <Banner tone="danger">{error}</Banner> : null}
       <Form onSubmit={() => void send()}>

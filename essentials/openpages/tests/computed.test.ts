@@ -69,7 +69,7 @@ describe('formulas and rollups', () => {
     ])
     expect(of(all, 'Plums')[double.id]).toBe(10)
     expect(of(all, 'Apples')[label.id]).toBe('Apples: 3.3333333333')
-    expect(of(all, 'Pears')[label.id]).toEqual({ error: 'Division by zero' })
+    expect(of(all, 'Pears')[label.id]).toMatchObject({ error: 'Division by zero', code: 'divisionByZero' })
     expect(sorted).toEqual(['Plums', 'Apples'])
   })
 

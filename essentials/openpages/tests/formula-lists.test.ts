@@ -5,7 +5,7 @@ import { PATTERN_MAX, PATTERN_REPEAT } from '../server/formula-regex'
 
 const NOW = new Date('2026-11-24T10:30:00Z')
 const run = (src: string, props: Record<string, Value> = {}, steps = 5_000) =>
-  output(evaluate(parseFormula(src), { get: (n) => (n in props ? props[n]! : (() => { throw new FormulaError(`No property named "${n}"`) })()), now: NOW, steps: { left: steps } }))
+  output(evaluate(parseFormula(src), { get: (n) => (n in props ? props[n]! : (() => { throw new FormulaError('noProperty', { name: n }) })()), now: NOW, steps: { left: steps } }))
 
 describe('formula lists', () => {
   it('builds, reads and joins lists', () => {
@@ -61,7 +61,7 @@ describe('formula variables and dots', () => {
     expect(run('[1, 2, 3].map(current * 2).filter(current > 2).join(",")')).toBe('4,6')
     expect(run('-"ab".length()')).toBe(-2)
     expect(run('prop("Price").round()', { Price: 2.6 })).toBe(3)
-    expect(() => parseFormula('1.prop("A")')).toThrow('A dot')
+    expect(() => parseFormula('1.today()')).toThrow('A dot')
     expect([...formulaRefs(parseFormula('let(x, prop("A"), [x, prop("B")])'))]).toEqual(['A', 'B'])
   })
 })

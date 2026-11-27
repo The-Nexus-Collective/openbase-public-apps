@@ -40,7 +40,7 @@ async function keyOf(raw: string): Promise<string> {
   return `mail:${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')}`
 }
 
-function failureOf(err: unknown): MailFailure {
+export function failureOf(err: unknown): MailFailure {
   const code = isObject(err) ? err.code : null
   const issues = isObject(err) && Array.isArray(err.issues) ? err.issues : []
   if (issues.includes('mail: off')) return 'mail_off'

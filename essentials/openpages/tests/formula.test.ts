@@ -5,7 +5,7 @@ import type { DatabaseProperty, DatabaseSchema } from '../openbase.app'
 
 const NOW = new Date('2026-11-24T10:30:00Z')
 const run = (src: string, props: Record<string, Value> = {}, steps = 5_000) =>
-  output(evaluate(parseFormula(src), { get: (n) => (n in props ? props[n]! : (() => { throw new FormulaError(`No property named "${n}"`) })()), now: NOW, steps: { left: steps } }))
+  output(evaluate(parseFormula(src), { get: (n) => (n in props ? props[n]! : (() => { throw new FormulaError('noProperty', { name: n }) })()), now: NOW, steps: { left: steps } }))
 
 describe('formulas', () => {
   it('works out numbers, text, logic and dates', () => {

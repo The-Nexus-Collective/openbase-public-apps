@@ -5,6 +5,7 @@ import app, { type DatabaseProperty } from '../../openbase.app'
 import { FORMULA_FUNCTIONS } from '../../server/formula'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
+import { formulaProblemText } from '../../shared/formula-words'
 import { previewFormula, type PreviewRow } from './formula-preview'
 
 type Entry = { key: string; title: string; about: string; example?: string; insert: string }
@@ -70,7 +71,7 @@ export function FormulaEditor({ database, property, name, properties, row, value
   return (
     <Stack gap="md">
       <TextField label={t.formula} multiline autoFocus={autoFocus} value={value} onChange={onChange} />
-      {preview && 'error' in preview ? <Banner tone="danger" title={t.formulaHasError}>{preview.error}</Banner> : null}
+      {preview && 'error' in preview ? <Banner tone="danger" title={t.formulaHasError}>{preview.problem ? formulaProblemText(t, preview.problem) : preview.error}</Banner> : null}
       {preview && 'value' in preview ? (
         <Stack gap="xs">
           <Text size="sm" tone="muted">{fill(t.formulaResultFor, { title: preview.row || t.untitled })}</Text>

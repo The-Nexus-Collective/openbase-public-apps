@@ -4,6 +4,7 @@ import { canWrite, forbidden, notFound, pageById, refused, type Ctx, type PageSt
 import { addRow, cleanFilters, databaseById, matchingRows, ME, previewText, rowById, rowValues, setCells, TODAY, type RowValues } from './database'
 import { cleanValues, editRow, noticeAdded, resolved } from './automations'
 import { checkSourceFormula, formulaValue, sourcedValues, type Source } from './automation-values'
+import { FormulaError } from './formula-error'
 import { setLook } from './look'
 import { addressesOf, cleanMail, mailText, sendMail, type MailFailure } from './mail'
 
@@ -116,7 +117,7 @@ async function variablesOf(ctx: Ctx, spec: ButtonSpec, schema: DatabaseSchema, r
         const got = formulaValue({ schema, row: { id: row.id, title: row.title, values }, vars: out }, v.formula ?? '')
         out[v.name] = got === null ? '' : String(got)
       } catch (err) {
-        throw invalid(`${v.name}: ${err instanceof Error ? err.message : 'the formula failed'}`, [v.name])
+        throw invalid(`${v.name}: ${err instanceof Error ? err.message : 'the formula failed'}`, [v.name, ...(err instanceof FormulaError ? [err.key(v.name)] : [])])
       }
     } else {
       const prop = schema.properties.find((p) => p.id === v.property)
@@ -155,7 +156,7 @@ export async function runSteps(ctx: Ctx, steps: ButtonStep[], run: StepsRun): Pr
     try {
       return sourcedValues(values, into, await run.source())
     } catch (err) {
-      throw invalid(err instanceof Error ? err.message : 'A formula of the button failed')
+      throw invalid(err instanceof Error ? err.message : 'A formula of the button failed', err instanceof FormulaError ? [err.key()] : [])
     }
   }
   for (const [i, step] of steps.entries()) {

@@ -15,7 +15,7 @@ export const PAGE_SHOWS = ['expanded', 'popover', 'off'] as const
 export type PageShow = (typeof PAGE_SHOWS)[number]
 export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone', 'place', 'status'] as const
 export const TEXTLIKE_TYPES = ['text', 'email', 'phone', 'place'] as const
-export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status'] as const
+export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status', 'person', 'relation'] as const
 export const STATUS_GROUPS = ['todo', 'progress', 'done'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
 export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
@@ -68,9 +68,10 @@ export type PropertySettings = {
   fullUrl?: boolean
   shows?: string[]
 }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; pair?: string; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; pair?: string; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings; unmatched?: Unmatched }
+export type Unmatched = { count: number; values: string[] }
 export type AiFill = { instruction: string; auto: boolean }
-export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
+export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean; relation?: string; missed?: Unmatched }
 export type Reserved = { id: string; slot: string; touched: string }
 export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
 export const DEPENDENCY_SHIFTS = ['overlap', 'none', 'keep'] as const
@@ -177,7 +178,8 @@ export type DashboardTile = { id: string; view: string; database?: string; name?
 export type DashboardTiles = { list: DashboardTile[] }
 export type FormAudience = (typeof FORM_AUDIENCES)[number]
 export const FORM_ACCESS = ['none', 'view', 'edit'] as const
-export type FormLook = { icon?: string; submitLabel?: string; doneText?: string; anonymous?: boolean; access?: (typeof FORM_ACCESS)[number] }
+export const FORM_COPY_ISSUES = ['mail_off', 'mail_no_sender'] as const
+export type FormLook = { icon?: string; submitLabel?: string; doneText?: string; anonymous?: boolean; access?: (typeof FORM_ACCESS)[number]; copy?: boolean; copyIssue?: (typeof FORM_COPY_ISSUES)[number] }
 export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string; display?: 'list' | 'dropdown'; long?: boolean; max?: number; when?: { property: string; value: string }; relation?: string | null }
 export type FormQuestions = { list: FormQuestion[] }
 
@@ -734,7 +736,8 @@ export const forms = defineCollection({
     audience: f.enum(FORM_AUDIENCES, { required: true, label: 'Who may answer', description: 'People who may read the database, every member of the workspace, or anyone with the link.' }),
     members: f.boolean({ label: 'Open to the workspace', description: 'True while every member may open and answer the form.' }),
     open: f.boolean({ label: 'Taking answers', description: 'False once the form takes no more answers.' }),
-    look: f.json<FormLook>({ label: 'Look and answers', description: 'The icon of the form, the text of its submit button and of the screen after sending, whether answers by members are kept without their name (`anonymous`), and what members get on the page their answer made (`access`: none, view or edit).' }),
+    opener: f.person({ label: 'Opened to anyone by', description: 'Who last opened the form to anyone with the link.' }),
+    look: f.json<FormLook>({ label: 'Look and answers', description: 'The icon of the form, the text of its submit button and of the screen after sending, whether answers by members are kept without their name (`anonymous`), what members get on the page their answer made (`access`: none, view or edit), mail copies (`copy`, `copyIssue`).' }),
     cover: f.file({ accept: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], maxSizeMb: 5, label: 'Cover', description: 'A picture across the top of the form.' }),
   },
 })
@@ -965,6 +968,7 @@ export const settings = defineCollection({
     trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
     membersCreateSpaces: f.boolean({ label: 'Members create spaces', description: 'Whether everyone in the workspace may create spaces; only admins when not set.' }),
     membersExport: f.boolean({ label: 'Members export pages', description: 'Whether members may export pages as Markdown, HTML or PDF; on when not set. Admins always may.' }),
+    accessRequests: f.boolean({ label: 'Access requests', description: 'Whether members may ask the people with full access to a page they cannot open to share it; on when not set.' }),
   },
 })
 

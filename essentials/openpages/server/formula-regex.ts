@@ -1,10 +1,12 @@
+import type { FormulaErrorCode, FormulaParams } from '../shared/formula-words'
+import { FormulaError } from './formula-error'
+
 export const PATTERN_MAX = 200
 export const PATTERN_GROUPS = 9
 export const PATTERN_PROGRAM = 2_000
 export const PATTERN_REPEAT = 100
 export const PATTERN_STEPS = 400_000
 
-export class PatternError extends Error {}
 
 type Test = (c: string) => boolean
 type Ast =
@@ -37,18 +39,18 @@ const LITERAL_ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', f: 
 function parse(src: string): { ast: Ast; groups: number } {
   let at = 0
   let groups = 0
-  const fail = (why: string): never => {
-    throw new PatternError(why)
+  const fail = (code: FormulaErrorCode, params: FormulaParams = {}): never => {
+    throw new FormulaError(code, params)
   }
   const escaped = (inClass: boolean): Test | string => {
     const c = src[at++]
-    if (c === undefined) fail('The pattern ends with \\')
+    if (c === undefined) fail('patternEndsEscape')
     const e = c as string
     if (CLASSES[e]) return CLASSES[e]
     if (LITERAL_ESCAPES[e] !== undefined) return LITERAL_ESCAPES[e]
-    if (/[1-9]/.test(e)) fail('The pattern refers back to a group, which formulas do not support')
+    if (/[1-9]/.test(e)) fail('patternBackReference')
     if (!inClass && (e === 'b' || e === 'B')) return e
-    if (/[A-Za-z]/.test(e)) fail(`The pattern uses \\${e}, which formulas do not support`)
+    if (/[A-Za-z]/.test(e)) fail('patternEscape', { text: e })
     return e
   }
   const charClass = (): Test => {
@@ -58,7 +60,7 @@ function parse(src: string): { ast: Ast; groups: number } {
     let first = true
     for (;;) {
       const c = src[at]
-      if (c === undefined) fail('A [ in the pattern is not closed with ]')
+      if (c === undefined) fail('patternClassOpen')
       if (c === ']' && !first) {
         at++
         break
@@ -70,7 +72,7 @@ function parse(src: string): { ast: Ast; groups: number } {
         at++
         const d = src[at++] as string
         const hi = d === '\\' ? escaped(true) : d
-        if (typeof hi !== 'string' || hi < lo) fail('A range in the pattern runs backwards')
+        if (typeof hi !== 'string' || hi < lo) fail('patternRangeBackwards')
         const h = hi as string
         parts.push((x) => x >= lo && x <= h)
         continue
@@ -85,14 +87,14 @@ function parse(src: string): { ast: Ast; groups: number } {
     if (c === '(') {
       let n: number | null = null
       if (src[at] === '?') {
-        if (src[at + 1] !== ':') fail('The pattern looks around or names a group, which formulas do not support')
+        if (src[at + 1] !== ':') fail('patternLookaround')
         at += 2
       } else {
-        if (++groups > PATTERN_GROUPS) fail(`A pattern has at most ${PATTERN_GROUPS} groups`)
+        if (++groups > PATTERN_GROUPS) fail('patternGroups', { max: PATTERN_GROUPS })
         n = groups
       }
       const a = alt()
-      if (src[at] !== ')') fail('A ( in the pattern is not closed with )')
+      if (src[at] !== ')') fail('patternGroupOpen')
       at++
       return { k: 'group', n, a }
     }
@@ -104,8 +106,8 @@ function parse(src: string): { ast: Ast; groups: number } {
       if (e === 'b' || e === 'B') return { k: 'assert', kind: e }
       return { k: 'char', test: typeof e === 'string' ? (x) => x === e : e }
     }
-    if ('*+?'.includes(c) || (c === '{' && QUANTIFIER.test(src.slice(at - 1)))) fail(`Nothing to repeat before "${c}" in the pattern`)
-    if (c === ')') fail('A ) in the pattern has no (')
+    if ('*+?'.includes(c) || (c === '{' && QUANTIFIER.test(src.slice(at - 1)))) fail('patternNothingToRepeat', { text: c })
+    if (c === ')') fail('patternGroupClose')
     return { k: 'char', test: (x) => x === c }
   }
   const number = (): number | null => {
@@ -131,13 +133,13 @@ function parse(src: string): { ast: Ast; groups: number } {
         max = number() ?? Infinity
       }
       at++
-      if (max < min) fail('A {min,max} in the pattern runs backwards')
-      if (min > PATTERN_REPEAT || (max !== Infinity && max > PATTERN_REPEAT)) fail(`A pattern repeats at most ${PATTERN_REPEAT} times`)
+      if (max < min) fail('patternCountBackwards')
+      if (min > PATTERN_REPEAT || (max !== Infinity && max > PATTERN_REPEAT)) fail('patternRepeatMax', { max: PATTERN_REPEAT })
     } else return a
-    if (a.k === 'assert') fail('An anchor in the pattern cannot repeat')
+    if (a.k === 'assert') fail('patternAnchorRepeat')
     const lazy = src[at] === '?'
     if (lazy) at++
-    if (src[at] === '*' || src[at] === '+' || src[at] === '?' || (src[at] === '{' && QUANTIFIER.test(src.slice(at)))) fail('The pattern repeats a repeat')
+    if (src[at] === '*' || src[at] === '+' || src[at] === '?' || (src[at] === '{' && QUANTIFIER.test(src.slice(at)))) fail('patternRepeatRepeat')
     return { k: 'repeat', a, min, max, lazy }
   }
   const seq = (): Ast => {
@@ -154,14 +156,14 @@ function parse(src: string): { ast: Ast; groups: number } {
     return items.length === 1 ? items[0]! : { k: 'alt', items }
   }
   const ast = alt()
-  if (at < src.length) fail('A ) in the pattern has no (')
+  if (at < src.length) fail('patternGroupClose')
   return { ast, groups }
 }
 
 function compile(ast: Ast, groups: number): Pattern {
   const prog: Inst[] = []
   const emit = (i: Inst): number => {
-    if (prog.length >= PATTERN_PROGRAM) throw new PatternError('The pattern is too long once its repeats are spelled out')
+    if (prog.length >= PATTERN_PROGRAM) throw new FormulaError('patternTooBig')
     prog.push(i)
     return prog.length - 1
   }
@@ -220,7 +222,7 @@ function compile(ast: Ast, groups: number): Pattern {
 }
 
 export function pattern(src: string): Pattern {
-  if (src.length > PATTERN_MAX) throw new PatternError(`A pattern has at most ${PATTERN_MAX} characters`)
+  if (src.length > PATTERN_MAX) throw new FormulaError('patternTooLong', { max: PATTERN_MAX })
   const { ast, groups } = parse(src)
   return compile(ast, groups)
 }
@@ -234,7 +236,7 @@ export function search(p: Pattern, input: string, from: number, budget: { left: 
   let generation = 0
   const word = (i: number) => i >= 0 && i < input.length && WORD(input[i]!)
   const add = (list: Thread[], pc: number, caps: number[], pos: number): void => {
-    if (--budget.left < 0) throw new PatternError('The pattern takes too many steps')
+    if (--budget.left < 0) throw new FormulaError('patternSteps')
     if (mark[pc] === generation) return
     mark[pc] = generation
     const inst = prog[pc]!
@@ -278,7 +280,7 @@ export function search(p: Pattern, input: string, from: number, budget: { left: 
     generation++
     const c = input[pos]
     for (const t of current) {
-      if (--budget.left < 0) throw new PatternError('The pattern takes too many steps')
+      if (--budget.left < 0) throw new FormulaError('patternSteps')
       const inst = prog[t.pc]!
       if (inst.op === 'match') {
         best = t.caps.slice()

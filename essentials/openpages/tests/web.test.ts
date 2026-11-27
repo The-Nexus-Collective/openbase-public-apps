@@ -363,14 +363,15 @@ describe('pictures and pages that come later', () => {
   })
 
   it('puts no new page on the web while members may not publish', async () => {
-    const { root, shown } = await publishedGuide('Plant Guide')
-    await Promise.all([admin.action('setPublishSettings', { membersPublish: false }), employee.action('createPage', { parent: root, title: 'Mushrooms' })])
+    const root = (await admin.action<Made>('createPage', { parent: (await admin.action<Entered>('enter', {})).own, title: 'Plant Guide' })).id
+    const made = await admin.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    await Promise.all([admin.action('setPublishSettings', { membersPublish: false }), admin.action('createPage', { parent: root, title: 'Mushrooms' })])
     try {
       await settle()
     } finally {
       await admin.action('setPublishSettings', { membersPublish: true })
     }
-    expect(await shown()).toEqual([])
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside).toEqual([])
   })
 })
 

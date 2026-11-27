@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Button, Dialog, Text } from '@openbase/app-sdk/ui'
 import type { Strings } from './i18n'
 import { framedEmbeds } from '../shared/blocks/embeds'
+import { formulaProblemIn, formulaProblemText } from '../shared/formula-words'
 
 export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }
 
@@ -15,6 +16,8 @@ export function readableMarkdown(body: string, links: Record<string, LinkedPage>
 }
 
 export function errorText(err: unknown, t: Strings): string {
+  const formula = formulaProblemIn(err)
+  if (formula) return formulaProblemText(t, formula)
   return err instanceof Error && err.message ? err.message : t.error
 }
 

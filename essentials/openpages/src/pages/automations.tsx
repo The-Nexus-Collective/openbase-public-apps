@@ -7,6 +7,7 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { optionsOf, RelationProperty } from './database-view'
 import { FilterChip } from './database-filters'
 import { addressList } from '../../shared/mail'
+import { formulaProblemText, readFormulaProblem } from '../../shared/formula-words'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 type Mode = AutomationValue['mode']
@@ -313,7 +314,11 @@ export function mailFailureText(t: Strings, code: string): string | null {
   return ({ mail_off: t.mailOff, mail_no_sender: t.mailNoSender, mail_limit: t.mailLimit, mail_refused: t.mailRefused, mail_failed: t.mailFailed } as Record<string, string>)[code] ?? null
 }
 
-const shownError = (t: Strings, error: string) => error.split('; ').map((part) => mailFailureText(t, part) ?? part).join(' ')
+function shownError(t: Strings, error: string): string {
+  const formula = readFormulaProblem(error)
+  if (formula) return formulaProblemText(t, formula)
+  return error.split('; ').map((part) => mailFailureText(t, part) ?? part).join(' ')
+}
 
 function statusOf(a: Automation, t: Strings, when: (iso: string) => string): string {
   if (a.lastStatus === 'failed') return fill(t.automationFailed, { time: a.lastRun ? when(a.lastRun) : '', error: shownError(t, a.lastError ?? '') })

@@ -1,5 +1,6 @@
 import type { DatabaseProperty, DatabaseSchema, PropertyType, Rollup, RollupAggregate } from '../openbase.app'
-import { evaluate, FORMULA_STEPS, FORMULA_TEXT, FormulaError, formulaRefs, output, parseFormula, type Node, type Value } from './formula'
+import type { FormulaErrorCode, FormulaParams } from '../shared/formula-words'
+import { evaluate, FORMULA_STEPS, FORMULA_TEXT, FormulaError, formulaRefs, output, parseFormula, type Node, type PageValue, type Value } from './formula'
 
 export const COMPUTED: PropertyType[] = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 export const COMPUTED_MAX = 20
@@ -8,9 +9,30 @@ export const ORIGINAL_MAX = 10
 
 export const isComputed = (p: { type: PropertyType }) => COMPUTED.includes(p.type)
 
-export type CellError = { error: string }
+export type CellError = { error: string; code?: FormulaErrorCode; params?: FormulaParams }
 export type Computed = string | number | boolean | null | CellError
 export const isCellError = (v: unknown): v is CellError => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as CellError).error === 'string'
+
+const cellError = (err: FormulaError): CellError => ({ error: err.message, code: err.code, params: err.params })
+
+export const cellFormulaError = (cell: CellError): FormulaError | Error => (cell.code ? new FormulaError(cell.code, cell.params) : new Error(cell.error))
+
+export function formulaReads(schema: DatabaseSchema): Set<string> {
+  const byName = new Map(schema.properties.map((p) => [p.name.toLowerCase(), p.id]))
+  const out = new Set<string>()
+  for (const p of schema.properties) {
+    if (p.type !== 'formula') continue
+    try {
+      for (const name of formulaRefs(parseFormula(p.formula ?? ''))) {
+        const id = byName.get(name.toLowerCase())
+        if (id) out.add(id)
+      }
+    } catch {
+      continue
+    }
+  }
+  return out
+}
 
 export type RollupTarget = DatabaseProperty | 'title'
 export type Linked = { schema: DatabaseSchema; rows: Map<string, { title: string; values: Record<string, unknown> }>; unread: Set<string> } | null
@@ -42,7 +64,7 @@ export function checkFormula(schema: DatabaseSchema, self: { id: string; name: s
       return []
     }
   }
-  for (const name of refsOf(mine)) if (name.toLowerCase() !== 'title' && !byName.has(name.toLowerCase())) throw new FormulaError(`No property named "${name}"`)
+  for (const name of refsOf(mine)) if (name.toLowerCase() !== 'title' && !byName.has(name.toLowerCase())) throw new FormulaError('noProperty', { name })
   const seen = new Set<string>()
   const stack = [mine]
   while (stack.length) {
@@ -50,7 +72,7 @@ export function checkFormula(schema: DatabaseSchema, self: { id: string; name: s
     for (const name of refsOf(p)) {
       const next = byName.get(name.toLowerCase())
       if (!next || next.type !== 'formula') continue
-      if (next.id === mine.id) throw new FormulaError(`The formula refers to itself through "${p.name}"`)
+      if (next.id === mine.id) throw new FormulaError('selfReference', { name: p.name })
       if (!seen.has(next.id)) {
         seen.add(next.id)
         stack.push(next)
@@ -69,7 +91,7 @@ export function renameInFormula(src: string, from: string, to: string): string {
 
 function plain(p: DatabaseProperty, v: unknown): Value {
   if (v === null || v === undefined) return null
-  if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)
+  if (isCellError(v)) throw new FormulaError('propertyError', { name: p.name })
   switch (p.type) {
     case 'select':
     case 'status':
@@ -104,7 +126,7 @@ function display(target: RollupTarget, v: unknown): string {
   const value = plain(target, v)
   if (value === null || value === '' || value === false) return ''
   if (value === true) return '✓'
-  if (typeof value === 'object' && !Array.isArray(value)) return new Date(value.date).toISOString().slice(0, 10)
+  if (typeof value === 'object' && !Array.isArray(value) && 'date' in value) return new Date(value.date).toISOString().slice(0, 10)
   return String(value)
 }
 
@@ -191,15 +213,15 @@ function rollupItems(target: RollupTarget, values: unknown[]): string[] {
 
 export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row: ComputeRow, linked: Linked, keep?: (items: string[]) => void): Computed {
   const spec = prop.rollup
-  if (!spec) return { error: 'The rollup is not set up' }
+  if (!spec) return cellError(new FormulaError('rollupNotSetUp'))
   const relation = schema.properties.find((p) => p.id === spec.relation && p.type === 'relation')
-  if (!relation) return { error: 'The relation of this rollup is gone' }
-  if (!linked) return { error: 'The linked database is not there or not yours to read' }
+  if (!relation) return cellError(new FormulaError('rollupRelationGone'))
+  if (!linked) return cellError(new FormulaError('rollupDatabaseGone'))
   const target: RollupTarget | undefined = spec.property === 'title' ? 'title' : linked.schema.properties.find((p) => p.id === spec.property && !isComputed(p))
-  if (!target) return { error: 'The rolled up property is gone' }
-  if (!rollupFits(target, spec.aggregate)) return { error: 'The calculation does not fit the property' }
+  if (!target) return cellError(new FormulaError('rollupPropertyGone'))
+  if (!rollupFits(target, spec.aggregate)) return cellError(new FormulaError('rollupMismatch'))
   const ids = Array.isArray(row.values[relation.id]) ? (row.values[relation.id] as string[]) : []
-  if (ids.some((id) => linked.unread.has(id))) return { error: 'This view links too many rows to roll them up; narrow it with a filter' }
+  if (ids.some((id) => linked.unread.has(id))) return cellError(new FormulaError('rollupTooMany'))
   const values: unknown[] = []
   for (const id of ids) {
     const r = linked.rows.get(id)
@@ -209,7 +231,19 @@ export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row:
   return aggregate(spec, target, values)
 }
 
-export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: Map<string, Linked>, now: Date = new Date()): void {
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+function listed(p: DatabaseProperty, v: unknown, names: Map<string, string>, linked: Map<string, Linked>): Value {
+  if (p.type === 'multi') return ids(v).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l)
+  if (p.type === 'person') return ids(v).map((id) => names.get(id) ?? '')
+  if (p.type === 'relation') {
+    const l = linked.get(p.id)
+    return ids(v).map((id): PageValue => ({ page: id, title: l?.rows.get(id)?.title ?? '', via: l ? p.id : '' }))
+  }
+  return plain(p, v)
+}
+
+export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: Map<string, Linked>, now: Date = new Date(), names: Map<string, string> = new Map()): void {
   const computed = schema.properties.filter(isComputed)
   if (!computed.length) return
   const byName = new Map(schema.properties.map((p) => [p.name.toLowerCase(), p]))
@@ -219,10 +253,21 @@ export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: 
     try {
       trees.set(p.id, parseFormula(p.formula ?? ''))
     } catch (err) {
-      trees.set(p.id, err instanceof FormulaError ? err : new FormulaError('The formula cannot be read'))
+      trees.set(p.id, err instanceof FormulaError ? err : new FormulaError('unreadable'))
     }
   }
   const formulas = computed.filter((p) => p.type === 'formula').length
+  const related = (page: PageValue, name: string): Value => {
+    const l = linked.get(page.via)
+    if (!page.via || !l) throw new FormulaError('relatedUnread')
+    if (l.unread.has(page.page)) throw new FormulaError('relatedTooMany')
+    const r = l.rows.get(page.page)
+    if (name.toLowerCase() === 'title') return r?.title ?? page.title
+    const p = l.schema.properties.find((x) => x.name.toLowerCase() === name.toLowerCase())
+    if (!p) throw new FormulaError('noRelatedProperty', { name })
+    if (p.type === 'formula' || p.type === 'rollup') throw new FormulaError('relatedComputed', { name: p.name })
+    return r ? listed(p, r.values[p.id], names, new Map()) : null
+  }
   for (const row of rows) {
     const rowLeft = { left: FORMULA_STEPS * formulas }
     for (const p of computed) {
@@ -236,15 +281,15 @@ export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: 
     const busy = new Set<string>()
     const formulaOf = (p: DatabaseProperty): Value => {
       if (done.has(p.id)) return done.get(p.id)!
-      if (busy.has(p.id)) throw new FormulaError(`The formula refers to itself through "${p.name}"`)
+      if (busy.has(p.id)) throw new FormulaError('selfReference', { name: p.name })
       const tree = trees.get(p.id)
-      if (!tree || tree instanceof FormulaError) throw tree ?? new FormulaError('The formula cannot be read')
+      if (!tree || tree instanceof FormulaError) throw tree ?? new FormulaError('unreadable')
       busy.add(p.id)
       try {
         const steps = { left: Math.min(FORMULA_STEPS, rowLeft.left) }
         const before = steps.left
         try {
-          const v = evaluate(tree, { get, now, steps })
+          const v = evaluate(tree, { get, now, steps, related })
           done.set(p.id, v)
           return v
         } finally {
@@ -258,22 +303,21 @@ export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: 
     const get = (name: string): Value => {
       if (name.toLowerCase() === 'title') return row.title
       const p = byName.get(name.toLowerCase())
-      if (!p) throw new FormulaError(`No property named "${name}"`)
+      if (!p) throw new FormulaError('noProperty', { name })
       if (p.type === 'formula') return formulaOf(p)
-      if (p.type === 'multi') return Array.isArray(row.values[p.id]) ? (row.values[p.id] as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l) : []
       if (p.type === 'rollup') {
         const v = row.values[p.id]
-        if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)
+        if (isCellError(v)) throw new FormulaError('propertyError', { name: p.name })
         return (v as Value) ?? null
       }
-      return plain(p, row.values[p.id])
+      return listed(p, row.values[p.id], names, linked)
     }
     for (const p of computed) {
       if (p.type !== 'formula') continue
       try {
         row.values[p.id] = output(formulaOf(p))
       } catch (err) {
-        row.values[p.id] = { error: err instanceof FormulaError ? err.message : 'The formula failed' }
+        row.values[p.id] = cellError(err instanceof FormulaError ? err : new FormulaError('failed'))
       }
     }
   }

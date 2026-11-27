@@ -2357,6 +2357,14 @@
     "setShortcuts": {
       "effect": "write",
       "description": "Sets the shortcuts at the top of the person's sidebar, in order, at most 25; a reset brings back New page and New database."
+    },
+    "requestPageAccess": {
+      "effect": "write",
+      "description": "Asks the people with full access to a page the person cannot open to share it with them, with the optional `note`; the same answer whether or not the page exists. Only a member of the workspace, while admins allow requests."
+    },
+    "setAccessRequests": {
+      "effect": "write",
+      "description": "Chooses whether members may ask for access to pages they cannot open (`accessRequests`). Only workspace admins."
     }
   },
   "rules": [
@@ -3169,6 +3177,37 @@
       "text": "The formula editor lists the properties, built-ins and functions with what they do and an example, inserts one on a click and shows the result for a row or the mistake while the formula is written. Ask AI writes a formula from a description or explains one, only for someone who may change the database, at most 30 requests to the model an hour per person; a written formula is offered only when it passes the same check as a saved formula, and nothing is saved until the person saves it.",
       "enforcedBy": [
         "formulaWithAi"
+      ]
+    },
+    {
+      "id": "R650",
+      "text": "Changing a property into people matches the names a value holds among the people of the workspace and, only when an admin changes it, the e-mail addresses they sign in with; changing it into a relation matches the titles to rows of the chosen database the person may read. What matches nobody is left out, counted and kept on the property until someone puts it away.",
+      "enforcedBy": [
+        "changeProperty"
+      ]
+    },
+    {
+      "id": "R651",
+      "text": "When an admin turns publishing off for members, the pages members published come off the web, the forms they opened to anyone with the link stay open only to the workspace and the share links they made end, at once and in steps when there are many; what admins published, opened or made stays, and so does a share link on a page the admin may not change.",
+      "enforcedBy": [
+        "setPublishSettings"
+      ]
+    },
+    {
+      "id": "R451",
+      "text": "Someone in the workspace who cannot open a page asks for access with an optional note, and the people with full access are told, at most once a day per person and page. The answer never shows whether the page exists. Guests do not ask. Workspace admins turn requests off and on.",
+      "enforcedBy": [
+        "requestPageAccess",
+        "setAccessRequests",
+        "exportSettings"
+      ]
+    },
+    {
+      "id": "R850",
+      "text": "A form sends each answer a copy of its answers by mail only when it asks an email question and the person who designs it turned copies on: to the address answered in the first email question, in the language of the person answering, always from the shared mailbox an admin added OpenPages to, never from the person's own. One address gets at most 5 copies a day; later answers are kept without a copy. When mail is off or no shared mailbox may send, the app turns copies off and the form editor says why.",
+      "enforcedBy": [
+        "setForm",
+        "submitForm"
       ]
     }
   ],
@@ -5387,6 +5426,182 @@
       "given": "a member",
       "when": "they set 26 shortcuts, one the sidebar does not know, and then 25",
       "then": "the 26 and the unknown one are refused, the 25 are kept"
+    },
+    {
+      "id": "S600",
+      "rule": "R450",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a formula naming a property that is not there, and a cell whose formula divides by zero",
+      "when": "a person whose language is German or Polish reads the editor and the cell",
+      "then": "the mistake is named in their language, and the error keeps an English message for logs and agents"
+    },
+    {
+      "id": "S601",
+      "rule": "R68",
+      "covers": [
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database with a relation to tasks with points and a person property",
+      "when": "a formula sums current.prop(\"Points\") over the related tasks and joins the people",
+      "then": "each row shows the sum and the names, and a property the related page lacks or works out itself is named as the mistake"
+    },
+    {
+      "id": "S602",
+      "rule": "R68",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a formula over a person property and a relation",
+      "when": "it joins the names or compares and multiplies them as counts as formulas did before",
+      "then": "people read as a list of names and relations as a list of pages, and a list still counts where a number is needed"
+    },
+    {
+      "id": "S603",
+      "rule": "R69",
+      "covers": [
+        "addProperty"
+      ],
+      "expect": "refused",
+      "given": "a database",
+      "when": "someone saves a formula naming a property that is not there",
+      "then": "it is refused with the mistake in English and a code the screen shows in the person's language"
+    },
+    {
+      "id": "S650",
+      "rule": "R650",
+      "covers": [
+        "changeProperty"
+      ],
+      "expect": "allowed",
+      "given": "a text property holding names and e-mail addresses",
+      "when": "a member or an admin changes it into people",
+      "then": "names become the people they match, addresses only for the admin, and what matched no one is listed on the property"
+    },
+    {
+      "id": "S651",
+      "rule": "R650",
+      "covers": [
+        "changeProperty"
+      ],
+      "expect": "allowed",
+      "given": "a text property holding titles of rows of another database",
+      "when": "someone changes it into a relation to that database",
+      "then": "each title becomes a link to the row with that title, and what matched no row is listed until it is put away"
+    },
+    {
+      "id": "S652",
+      "rule": "R651",
+      "covers": [
+        "setPublishSettings"
+      ],
+      "expect": "allowed",
+      "given": "a page, a share link and a form a member put on the web, and a page an admin published",
+      "when": "an admin turns publishing off for members",
+      "then": "the page of the member comes off the web, the form is open only to the workspace and the link ends; the page of the admin stays"
+    },
+    {
+      "id": "S700",
+      "rule": "R74",
+      "covers": [
+        "updateView"
+      ],
+      "expect": "allowed",
+      "given": "a table view with a number property",
+      "when": "someone chooses a calculation and Group by this property from the column's header, then Group by this property again",
+      "then": "the view keeps the calculation and is grouped by the property, then no longer grouped"
+    },
+    {
+      "id": "S750",
+      "rule": "R451",
+      "covers": [
+        "requestPageAccess"
+      ],
+      "expect": "allowed",
+      "given": "a page a member cannot open",
+      "when": "they ask for access with a note",
+      "then": "the people with full access are told who asks and the note"
+    },
+    {
+      "id": "S751",
+      "rule": "R451",
+      "covers": [
+        "requestPageAccess"
+      ],
+      "expect": "refused",
+      "given": "a page id that does not exist, and a page the member may open",
+      "when": "they ask for access",
+      "then": "the first answers as sent, like any other request, and the second is refused"
+    },
+    {
+      "id": "S752",
+      "rule": "R451",
+      "covers": [
+        "requestPageAccess",
+        "exportSettings"
+      ],
+      "expect": "refused",
+      "given": "a guest",
+      "when": "they ask for access to a page",
+      "then": "it is refused"
+    },
+    {
+      "id": "S753",
+      "rule": "R451",
+      "covers": [
+        "setAccessRequests",
+        "requestPageAccess"
+      ],
+      "expect": "refused",
+      "given": "admins turned access requests off",
+      "when": "a member asks for access",
+      "then": "it is refused, and only admins turn requests back on"
+    },
+    {
+      "id": "S850",
+      "rule": "R850",
+      "covers": [
+        "setForm"
+      ],
+      "expect": "refused",
+      "given": "a signups database with an email property and its form",
+      "when": "copies are turned on before the form asks the email question, then with it, then the email question is taken away",
+      "then": "the first and the last are refused; the second keeps copies on, without a reason the person typed for turning them off"
+    },
+    {
+      "id": "S851",
+      "rule": "R850",
+      "covers": [
+        "setForm",
+        "submitForm",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a form that asks for an email address and sends copies",
+      "when": "someone answers it in German",
+      "then": "the answer is a row, the copy goes from the app's shared mailbox, and copies stay on"
+    },
+    {
+      "id": "S852",
+      "rule": "R850",
+      "covers": [
+        "submitForm"
+      ],
+      "expect": "allowed",
+      "given": "a form with a note and two email questions",
+      "when": "the copy of an answer is written",
+      "then": "it goes to the first email question answered with a real address, in the language of the person answering (English when it is not one OpenPages speaks)"
+    },
+    {
+      "id": "S853",
+      "rule": "R850",
+      "covers": [
+        "submitForm"
+      ],
+      "expect": "allowed",
+      "given": "a form that sends copies",
+      "when": "mail is off, no shared mailbox may send, or an address has had 5 copies today",
+      "then": "copies are turned off for the first two only; at the daily limit the answer is kept without a copy"
     }
   ],
   "answers": {},

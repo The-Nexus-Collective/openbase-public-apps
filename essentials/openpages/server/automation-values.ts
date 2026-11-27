@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { AutomationValue, AutomationVariable, DatabaseProperty, DatabaseSchema } from '../openbase.app'
-import { computeRows, isCellError, isComputed } from './computed'
+import { cellFormulaError, computeRows, isCellError, isComputed } from './computed'
 import { FormulaError, formulaRefs, parseFormula, type Output } from './formula'
 
 export type Source = { schema: DatabaseSchema; row: { id: string; title: string; values: Record<string, unknown> } | null; vars: Record<string, Output> }
@@ -21,10 +21,15 @@ export function checkSourceFormula(schema: DatabaseSchema | null, vars: string[]
   try {
     refs = formulaRefs(parseFormula(text))
   } catch (err) {
-    throw invalid(err instanceof FormulaError ? err.message : 'The formula cannot be read', [issue])
+    const problem = err instanceof FormulaError ? err : new FormulaError('unreadable')
+    throw invalid(problem.message, [issue, problem.key()])
   }
   const known = new Set(['title', ...vars.map((v) => v.toLowerCase()), ...(schema?.properties ?? []).map((p) => p.name.toLowerCase())])
-  for (const name of refs) if (!known.has(name.toLowerCase())) throw invalid(schema ? `No property or variable named "${name}"` : `There is no page here to read "${name}" from`, [issue])
+  for (const name of refs) {
+    if (known.has(name.toLowerCase())) continue
+    const problem = new FormulaError(schema ? 'noPropertyOrVariable' : 'noPageHere', { name })
+    throw invalid(problem.message, [issue, problem.key()])
+  }
   return text
 }
 
@@ -59,11 +64,11 @@ function evaluated(source: Source, src: string): Output {
   if (!source.row) {
     const refs = formulaRefs(parseFormula(src))
     const known = new Set(Object.keys(source.vars).map((n) => n.toLowerCase()))
-    for (const name of refs) if (!known.has(name.toLowerCase())) throw new Error(`No page set this automation off, so "${name}" has no value`)
+    for (const name of refs) if (!known.has(name.toLowerCase())) throw new FormulaError('noPageSetOff', { name })
   }
   computeRows({ properties }, [row], new Map())
   const out = row.values.__out
-  if (isCellError(out)) throw new Error(out.error)
+  if (isCellError(out)) throw cellFormulaError(out)
   return (out ?? null) as Output
 }
 
@@ -119,7 +124,7 @@ function copied(source: Source, from: string, prop: DatabaseProperty): unknown {
   const v = source.row.values[p.id] ?? null
   if (TEXTLIKE.includes(prop.type) && p.type !== prop.type) return shown(p, v) || null
   if (p.type === 'date' && isObject(v)) return v.start ?? null
-  if (isCellError(v)) throw new Error(`${p.name} has an error`)
+  if (isCellError(v)) throw new FormulaError('propertyError', { name: p.name })
   return v
 }
 

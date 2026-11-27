@@ -7,6 +7,7 @@ import { requireDesign } from './access'
 import { addRow, databaseById } from './database'
 import { mayPublish, republishSoon } from './publish'
 import { shownQuestions } from '../shared/forms'
+import { copyLanguage, scheduleCopy, scheduleCopyCheck } from './form-copy'
 
 type FormRecord = RecordOf<typeof forms>
 export type FormState = { id: string; title: string; description: string; questions: FormQuestion[]; audience: FormAudience; open: boolean; look: FormLook; cover: FileRef | null }
@@ -49,6 +50,7 @@ function cleanLook(raw: unknown): FormLook {
   text('submitLabel', LABEL_MAX)
   text('doneText', DONE_MAX)
   if (given.anonymous === true) out.anonymous = true
+  if (given.copy === true) out.copy = true
   if (given.access !== undefined && given.access !== null) {
     if (!(FORM_ACCESS as readonly unknown[]).includes(given.access)) throw invalid(`access is one of ${FORM_ACCESS.join(', ')}`, ['access'])
     if (given.access !== 'none') out.access = given.access as FormLook['access']
@@ -139,12 +141,21 @@ export async function setForm(ctx: Ctx, input: FormInput): Promise<FormState> {
     if (input.audience === 'anyone' && r.audience !== 'anyone' && !(await mayPublish(ctx))) throw new OpenBaseError(403, 'forbidden', 'Only workspace admins open forms to anyone with the link here')
     patch.audience = input.audience as FormAudience
     patch.members = input.audience !== 'database'
+    if (input.audience === 'anyone' && r.audience !== 'anyone') patch.opener = ctx.user.id
   }
   if (typeof input.open === 'boolean') patch.open = input.open
-  if (input.look !== undefined && input.look !== null) patch.look = cleanLook(input.look)
+  if (input.look !== undefined && input.look !== null) {
+    const look = cleanLook(input.look)
+    if (!look.copy && r.look?.copyIssue) look.copyIssue = r.look.copyIssue
+    patch.look = look
+  }
+  const look = patch.look ?? r.look ?? {}
+  if (look.copy && !(patch.questions ?? r.questions)?.list.some((q) => q.type === 'email')) throw invalid('A copy of the answers goes to an email address the form asks for', ['look'])
   if (input.cover) patch.cover = input.cover
   if (input.clearCover) (patch as Record<string, unknown>).cover = null
-  return formState(await ctx.db.collection('forms').update(r.id, patch as never))
+  const saved = formState(await ctx.db.collection('forms').update(r.id, patch as never))
+  if (patch.look?.copy) await scheduleCopyCheck(ctx, r.id)
+  return saved
 }
 
 async function readable(ctx: Ctx, id: string): Promise<FormRecord> {
@@ -194,18 +205,23 @@ async function formRow(ctx: Ctx, input: { database: string; title: string; value
 
 export async function submitForm(
   ctx: Ctx,
-  input: { form: string; answers: unknown },
+  input: { form: string; answers: unknown; language?: string | null },
 ): Promise<Submitted> {
   const r = await readable(ctx, input.form)
   if (r.open === false) throw refused('form_closed', 'This form takes no more answers')
   const filled = await filledForm(ctx, r.id)
   const { title, values } = checkAnswers(filled.questions, input.answers)
   const name = title || r.title
+  const copy = (row: string, language: unknown) => scheduleCopy(ctx, { form: r.id, look: filled.look, questions: filled.questions, values, row, language: copyLanguage(language) })
   if (isVisitor(ctx)) {
-    await formRow(ctx, { database: r.database, title: name, values, by: null })
+    await copy((await formRow(ctx, { database: r.database, title: name, values, by: null })).id, input.language)
     return { id: null, sent: true }
   }
-  if (filled.writable && !filled.look.anonymous) return { id: (await formRow(ctx, { database: r.database, title: name, values, by: ctx.user.id })).id, sent: true }
+  if (filled.writable && !filled.look.anonymous) {
+    const made = await formRow(ctx, { database: r.database, title: name, values, by: ctx.user.id })
+    await copy(made.id, (await ctx.people.get(ctx.user.id))?.locale)
+    return { id: made.id, sent: true }
+  }
   const answer = await ctx.db.collection('responses').insert({ form: r.id, person: ctx.user.id, title: name, answers: values })
   await ctx.timers.set({ trigger: 'automationDue', key: `formAnswer:${answer.id}`, at: new Date(), data: { response: answer.id } })
   return { id: null, sent: true }
@@ -245,6 +261,8 @@ export async function rowFromResponse(ctx: Ctx, id: string): Promise<void> {
       const look = r.look ?? {}
       const made = await formRow(ctx, { database: r.database, title: answer.title || r.title, values: answer.answers ?? {}, by: look.anonymous ? null : answer.person })
       if (!look.anonymous && look.access) await grantAnswer(ctx, made.id, answer.person, look.access, r.title)
+      const questions = Array.isArray(r.questions?.list) ? r.questions.list : []
+      await scheduleCopy(ctx, { form: r.id, look, questions, values: answer.answers ?? {}, row: made.id, language: copyLanguage((await ctx.people.get(answer.person))?.locale) })
     } catch (err) {
       if (!(err instanceof OpenBaseError) || err.status >= 500) throw err
     }

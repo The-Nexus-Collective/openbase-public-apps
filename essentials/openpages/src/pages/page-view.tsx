@@ -84,6 +84,7 @@ import { renderDiagram } from '../canvas/mermaid'
 import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
 import type { PdfExport, PdfSize } from '../../server/pdf'
+import { isNoAccess, NoAccess } from './no-access'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
 const PRESENCE_SHOWN = 5
@@ -457,7 +458,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     return (
       <Page title={t.page}>
         <QuickFind />
-        {view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
+        {view.error && id && isNoAccess(view.error) ? <NoAccess page={id} /> : view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
       </Page>
     )
   }

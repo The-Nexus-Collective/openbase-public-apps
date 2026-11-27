@@ -10,6 +10,8 @@ type PageRecord = RecordOf<typeof pages>
 const ASKED_MAX = 20
 const PEOPLE_READ = 200
 const NOTE_MAX = 300
+const DAY_MS = 86_400_000
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const said = (en: string, de: string, nb: string, pl: string, body?: string) => ({
   title: en.slice(0, 200),
@@ -81,6 +83,42 @@ export async function requestEditAccess(ctx: Ctx, page: PageState, note: string 
   return { asked: to.length }
 }
 
+export async function requestPageAccess(ctx: Ctx, page: string, note: string | null): Promise<{ sent: true }> {
+  const me = await ctx.access.me()
+  if (!me.userId || !memberAsking(ctx)) throw forbidden('Only a member of the workspace asks for access')
+  if (!UUID.test(page)) throw notFound('Page')
+  const [can, [s]] = await Promise.all([ctx.db.collection('pages').can(page).catch(() => ({ read: false })), ctx.db.collection('settings').list({ limit: 1 })])
+  if (can.read) throw refused('already_reads', 'You may already open this page')
+  if (s?.accessRequests === false) throw refused('requests_off', 'Workspace admins turned access requests off')
+  const body = note?.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX) || null
+  await ctx.timers.set({ trigger: 'tellFollowers', key: `access:${page.toLowerCase()}:${me.userId}`, at: new Date(), data: { page: page.toLowerCase(), requested: { by: me.userId, note: body } } })
+  return { sent: true }
+}
+
+export async function tellAccessRequested(ctx: Ctx, pageId: string, by: string, note: string | null, now = Date.now()): Promise<string[]> {
+  const page = await pageById(ctx, pageId)
+  if (!page || page.status !== 'active') return []
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  if (s?.accessRequests === false) return []
+  const r = await ctx.db.collection('pages').get(page.id)
+  if (!r) return []
+  const to = (await fullAccessPeople(ctx, r)).filter((p) => p !== by).slice(0, ASKED_MAX)
+  if (!to.length) return []
+  const name = (await ctx.people.get(by).catch(() => null))?.name ?? null
+  const body = note?.slice(0, NOTE_MAX) || undefined
+  await ctx.notify({
+    to,
+    record: { collection: 'pages', id: page.id },
+    ...(name
+      ? said(`${name} asks to open ${page.title}`, `${name} bittet um Zugriff auf ${page.title}`, `${name} ber om tilgang til ${page.title}`, `${name} prosi o dostęp do strony ${page.title}`, body)
+      : said(`Someone asks to open ${page.title}`, `Jemand bittet um Zugriff auf ${page.title}`, `Noen ber om tilgang til ${page.title}`, `Ktoś prosi o dostęp do strony ${page.title}`, body)),
+    path: `/pages/${page.id}`,
+    key: `open:${page.id}:${by}:${Math.floor(now / DAY_MS)}`,
+    group: `page:${page.id}`,
+  })
+  return to
+}
+
 export async function setHideInSearch(ctx: Ctx, page: PageState, hidden: boolean) {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
@@ -112,9 +150,21 @@ export async function setSpaceRules(ctx: Ctx, page: PageState, input: Partial<Sp
   return rulesOf(await ctx.db.collection('pages').update(page.id, patch))
 }
 
-export async function exportSettings(ctx: Ctx): Promise<{ membersExport: boolean; mayExport: boolean; admin: boolean }> {
+const memberAsking = (ctx: Ctx): boolean => !ctx.user.app && !ctx.user.agent && !ctx.user.customer && ctx.user.role !== 'guest' && ctx.user.role !== 'visitor'
+
+export async function exportSettings(ctx: Ctx): Promise<{ membersExport: boolean; accessRequests: boolean; mayRequest: boolean; mayExport: boolean; admin: boolean }> {
   const [s] = await ctx.db.collection('settings').list({ limit: 1 })
-  return { membersExport: s?.membersExport !== false, mayExport: await mayExport(ctx), admin: (await ctx.access.me()).isAdmin }
+  const accessRequests = s?.accessRequests !== false
+  return { membersExport: s?.membersExport !== false, accessRequests, mayRequest: accessRequests && memberAsking(ctx), mayExport: await mayExport(ctx), admin: (await ctx.access.me()).isAdmin }
+}
+
+export async function setAccessRequests(ctx: Ctx, accessRequests: boolean): Promise<{ accessRequests: boolean }> {
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins change this')
+  const col = ctx.db.collection('settings')
+  const [s] = await col.list({ limit: 1 })
+  if (s) await col.update(s.id, { accessRequests })
+  else await col.insert({ accessRequests })
+  return { accessRequests }
 }
 
 export async function setExportSettings(ctx: Ctx, membersExport: boolean): Promise<{ membersExport: boolean }> {
@@ -140,6 +190,26 @@ const requestEditAccessAction = defineAction(
     input: { page: f.ref('pages', { required: true }), note: f.string({ maxLength: NOTE_MAX }) },
   },
   async (input, ctx) => requestEditAccess(ctx, await requirePage(ctx, input.page), input.note ?? null),
+)
+
+const requestPageAccessAction = defineAction(
+  app,
+  {
+    description: 'Asks the people with full access to a page the person cannot open to share it with them, as Notion\'s Request access on a page with no access, with the optional `note`. Answers the same whether or not the page exists; refused when the person may already open it or workspace admins turned requests off. Only a member of the workspace.',
+    effect: 'write',
+    input: { page: f.string({ required: true, maxLength: 36 }), note: f.string({ maxLength: NOTE_MAX }) },
+  },
+  async (input, ctx) => requestPageAccess(ctx, input.page, input.note ?? null),
+)
+
+const setAccessRequestsAction = defineAction(
+  app,
+  {
+    description: 'Chooses whether members of the workspace may ask for access to pages they cannot open (`accessRequests`), as Notion\'s admin setting "Allow page access requests"; on when not set. Only workspace admins.',
+    effect: 'write',
+    input: { accessRequests: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setAccessRequests(ctx, input.accessRequests),
 )
 
 const setHideInSearchAction = defineAction(
@@ -202,6 +272,8 @@ const setExportSettingsAction = defineAction(
 
 export const accessActions = {
   requestEditAccess: requestEditAccessAction,
+  requestPageAccess: requestPageAccessAction,
+  setAccessRequests: setAccessRequestsAction,
   setHideInSearch: setHideInSearchAction,
   spaceRules: spaceRulesAction,
   setSpaceRules: setSpaceRulesAction,

@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -60,6 +60,7 @@ import { createWithSetup, importCsv, mergeCsv, proposeDatabase } from './setup'
 import { continueDuplicating, copyForm, duplicateDatabase, duplicateRows, type Duplicating } from './duplicate'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, noticePressed, retryHook, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
+import { checkCopy, copyLanguage, sendCopy } from './form-copy'
 import { stripComments } from './wiki'
 import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
@@ -71,7 +72,7 @@ import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
 import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
-import { accessActions, requireDesign } from './access'
+import { accessActions, requireDesign, tellAccessRequested } from './access'
 import { publishOptionActions } from './publish-options'
 import { addWelcome, starterActions, welcomePlace } from './starters'
 import { formulaAiActions } from './formula-ai'
@@ -82,6 +83,7 @@ import { turnIntoWikiDatabase } from './wiki-database'
 import { continuePairing, twoWayActions, type Pairing } from './two-way'
 import { keepRulesBelow, keepSpaceRules, requireSpaceAllows, type KeepingRules } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
+import { BY_ADMIN, BY_APP, takeDownLater, takeDownMembers, type TakingDown } from './publish-off'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 import { editorActions } from './editor-actions'
 
@@ -1128,7 +1130,7 @@ const addPropertyAction = defineAction(
   app,
   {
     description:
-      'Adds a property to a database: `type` text, number, date, select, multi (several options), status (options in the groups todo, progress and done, as in Notion), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), files (attachCellFile), uniqueId (`prefix`), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }], status as [{ label, color, group }] and without them starts with Not started, In progress and Done. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
+      `Adds a property: \`type\` text, number, date, select, multi, status (options grouped todo, progress, done), checkbox, url, person, relation (rows of database \`relation\`), files, uniqueId (\`prefix\`), formula (\`formula\`, e.g. \`prop("Price") * 2\`) or rollup (\`rollup\`: { relation: a relation here, property: of the linked database or "title", aggregate: ${ROLLUP_AGGREGATES.join(', ')} }; sum to range take numbers, earliest to dateRange dates, checked to percentUnchecked checkboxes). Select and multi take \`options\` [{ label, color }], status [{ label, color, group }], else Not started, In progress, Done. A full stored type or a 21st formula or rollup is refused. Formulas and rollups are worked out on read, from what the reader may read. Only someone who may change the database does.`,
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1154,7 +1156,7 @@ const addPropertyAction = defineAction(
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, the `prefix` of a unique ID (empty takes it away), or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status (a person or relation property also turns into one of them, from the names or titles it holds): text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, the `prefix` of a unique ID (empty takes it away), or its `type` among text, number, date, select, multi, checkbox, url, email, phone, status, person and relation (into people, names and, for admins, e-mail addresses match people of the workspace; into a relation, titles match rows of the database `relation`; what matches nobody stays in `unmatched` until `clearUnmatched`): text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1165,13 +1167,15 @@ const changePropertyAction = defineAction(
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
       type: f.enum(CONVERTIBLE_TYPES),
+      relation: f.ref('pages', { description: 'The database a property changing into a relation links to.' }),
+      clearUnmatched: f.boolean({ description: 'True to put away the values a type change matched to nobody.' }),
       prefix: f.string({ maxLength: 10 }),
       button: f.json({ description: 'What a button does, as in addProperty.' }),
       ai: f.json({ description: 'Has the AI fill the property, as in addProperty.' }),
       clearAi: f.boolean({ description: 'True to stop the AI filling the property; its values stay.' }),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix, button: input.button ?? null, ai: input.ai ?? null, clearAi: input.clearAi === true }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, relation: input.relation ?? null, clearUnmatched: input.clearUnmatched === true, prefix: input.prefix, button: input.button ?? null, ai: input.ai ?? null, clearAi: input.clearAi === true }),
 )
 
 const moveRowsAction = defineAction(
@@ -2120,7 +2124,7 @@ const setFormAction = defineAction(
   app,
   {
     description:
-      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link, which only admins choose while member publishing is off), `open` whether it takes answers, `look` { icon, submitLabel, doneText, anonymous, access: none, view or edit } and `cover` (upload for forms.cover; `clearCover` takes it away). Only someone who may change the database does.',
+      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link, which only admins choose while member publishing is off), `open` whether it takes answers, `look` { icon, submitLabel, doneText, anonymous, access: none, view or edit, copy: mail answers a copy } and `cover` (upload for forms.cover; `clearCover` takes it away). Only who may change the database does.',
     effect: 'write',
     input: {
       form: f.ref('forms', { required: true }),
@@ -2155,7 +2159,7 @@ const submitFormAction = defineAction(
       'Answers a form: `answers` maps the property ids it asks for (and "title") to values as in addRow. The answer becomes a row of the database: made by the person when they may add rows, else by the app for them, shown as the last editor (no one on an anonymous form, which keeps every answer nameless) and shared with them as the form\'s `access` says; for people outside the workspace by the app. Answers `id` of the new row when the person made it.',
     effect: 'write',
     public: true,
-    input: { form: f.string({ required: true, maxLength: 64 }), answers: f.json({ required: true }) },
+    input: { form: f.string({ required: true, maxLength: 64 }), answers: f.json({ required: true }), language: f.string({ maxLength: 20, description: 'The language of the person answering, for the copy of their answers when the form sends one.' }) },
   },
   async (input, ctx) => submitForm(ctx, input),
 )
@@ -2203,11 +2207,15 @@ const publishSettingsAction = defineAction(
 const setPublishSettingsAction = defineAction(
   app,
   {
-    description: 'Lets members publish pages to the web, make share links and open forms to anyone with the link, or leaves all three to workspace admins. Only admins change it.',
+    description: 'Lets members publish pages to the web, make share links and open forms to anyone with the link, or leaves all three to workspace admins. Turning it off also takes pages members published off the web, closes the forms they opened to anyone with the link to the workspace and ends the share links they made, at once and in steps when there are many; a share link on a page the admin may not change stays. Only admins change it.',
     effect: 'write',
     input: { membersPublish: f.boolean({ required: true }) },
   },
-  async (input, ctx) => setPublishSettings(ctx, input.membersPublish),
+  async (input, ctx) => {
+    const set = await setPublishSettings(ctx, input.membersPublish)
+    if (!set.membersPublish) await Promise.all([takeDownMembers(ctx, BY_ADMIN), takeDownLater(ctx, BY_APP)])
+    return set
+  },
 )
 
 const siteAction = defineAction(
@@ -2514,11 +2522,12 @@ const sealPublishedTrigger = defineTrigger(
 
 const dropPublishedTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web; and deletes a page for good once it has been in the trash for the days the workspace keeps deleted pages, or tries again an erase that stopped' },
+  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web and closes forms members opened to anyone once they may not publish; and deletes a page for good once it has been in the trash for the days the workspace keeps deleted pages, or tries again an erase that stopped' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = (event.data ?? {}) as { group?: unknown; trash?: unknown }
+    const data = (event.data ?? {}) as { group?: unknown; trash?: unknown; takingDown?: TakingDown }
     if (typeof data.group === 'string') await dropPublished(ctx, data.group)
+    if (data.takingDown) await takeDownMembers(ctx, data.takingDown)
     if (data.trash && typeof data.trash === 'object') await emptyTrash(ctx, data.trash as Record<string, unknown>)
   },
 )
@@ -2582,13 +2591,14 @@ const commentAdded = defineTrigger(
 
 const tellFollowersTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Tells the followers of a page, at most once in half an hour, who changed it, and that someone started suggesting edits on it' },
+  { on: { timer: true }, as: 'app', description: 'Tells the followers of a page, at most once in half an hour, who changed it, and that someone started suggesting edits on it; and tells the people with full access to a page that someone who cannot open it asks for access' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { page?: unknown; suggested?: unknown } | null
+    const data = event.data as { page?: unknown; suggested?: unknown; requested?: { by?: unknown; note?: unknown } } | null
     const id = data?.page
     if (typeof id !== 'string') return
-    if (typeof data?.suggested === 'string') await tellSuggested(ctx, id, data.suggested)
+    if (typeof data?.requested?.by === 'string') await tellAccessRequested(ctx, id, data.requested.by, typeof data.requested.note === 'string' ? data.requested.note : null)
+    else if (typeof data?.suggested === 'string') await tellSuggested(ctx, id, data.suggested)
     else await tellFollowers(ctx, id)
   },
 )
@@ -2647,11 +2657,13 @@ const automateTrigger = defineTrigger(
 
 const automationDue = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Runs an automation of a database every day or week at its time, as the app; sends a webhook or Slack message of an automation again when the address did not answer, three tries in all; and makes the row for a form answer from someone who may not add rows' },
+  { on: { timer: true }, as: 'app', description: 'Runs an automation of a database every day or week at its time, as the app; sends a webhook or Slack message of an automation again when the address did not answer, three tries in all; makes the row for a form answer from someone who may not add rows; mails form answer copies' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = (event.data ?? {}) as { automation?: unknown; key?: unknown; response?: unknown; step?: unknown; attempt?: unknown; row?: unknown }
-    if (typeof data.response === 'string') await rowFromResponse(ctx, data.response)
+    const data = (event.data ?? {}) as { automation?: unknown; key?: unknown; response?: unknown; step?: unknown; attempt?: unknown; row?: unknown; copy?: unknown; form?: unknown; language?: unknown; copyCheck?: unknown }
+    if (typeof data.copy === 'string' && typeof data.form === 'string') await sendCopy(ctx, { row: data.copy, form: data.form, language: copyLanguage(data.language) })
+    else if (typeof data.copyCheck === 'string') await checkCopy(ctx, data.copyCheck)
+    else if (typeof data.response === 'string') await rowFromResponse(ctx, data.response)
     else if (typeof data.automation === 'string' && typeof data.key === 'string' && typeof data.step === 'number' && typeof data.attempt === 'number') await retryHook(ctx, { automation: data.automation, step: data.step, key: data.key, attempt: data.attempt, row: typeof data.row === 'string' ? data.row : null })
     else if (typeof data.automation === 'string' && typeof data.key === 'string') await runDue(ctx, data.automation, data.key)
   },
@@ -2699,10 +2711,10 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring pages below a page, emptying a deleted property or option and its files, converting values, copying a database or property, sharing rows by rules, reminders of dated rows, linking rows back' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as the person who started it, with work too large for one action: deleting or restoring pages below a page, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
@@ -2713,6 +2725,7 @@ const continueWork = defineTrigger(
     else if (data?.reminding) await remindRows(ctx, data.reminding)
     else if (data?.keepingRules) await keepRulesBelow(ctx, data.keepingRules)
     else if (data?.pairing) await continuePairing(ctx, data.pairing)
+    else if (data?.takingDown) await takeDownMembers(ctx, data.takingDown)
   },
 )
 

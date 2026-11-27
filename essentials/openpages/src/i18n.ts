@@ -4,6 +4,7 @@ import { sharingWords } from './i18n-sharing'
 import { moreWords } from './i18n-more'
 import { formulaWords } from '../shared/formula-words'
 import { recordWords } from './i18n-records'
+import { dbWords } from './i18n-db11'
 
 const en = {
   ...databaseWords.en,
@@ -11,6 +12,7 @@ const en = {
   ...moreWords.en,
   ...formulaWords.en,
   ...recordWords.en,
+  ...dbWords.en,
   home: 'Pages',
   homeSubtitle: 'The spaces and pages of your workspace',
   searchPages: 'Search pages',
@@ -1271,6 +1273,7 @@ const de: Strings = {
   ...moreWords.de,
   ...formulaWords.de,
   ...recordWords.de,
+  ...dbWords.de,
   home: 'Seiten',
   homeSubtitle: 'Die Bereiche und Seiten deines Workspace',
   searchPages: 'Seiten durchsuchen',
@@ -2529,6 +2532,7 @@ const nb: Strings = {
   ...moreWords.nb,
   ...formulaWords.nb,
   ...recordWords.nb,
+  ...dbWords.nb,
   home: 'Sider',
   homeSubtitle: 'Områdene og sidene i arbeidsområdet ditt',
   searchPages: 'Søk i sider',
@@ -3787,6 +3791,7 @@ const pl: Strings = {
   ...moreWords.pl,
   ...formulaWords.pl,
   ...recordWords.pl,
+  ...dbWords.pl,
   home: 'Strony',
   homeSubtitle: 'Przestrzenie i strony twojego obszaru roboczego',
   searchPages: 'Szukaj stron',

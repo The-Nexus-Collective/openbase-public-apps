@@ -5,18 +5,21 @@ import app from '../../openbase.app'
 import type { PublicPagesResult } from '../../server/index'
 import type { SiteState } from '../../server/site'
 import { fill, useDate, useStrings } from '../i18n'
+import { useConfirm } from '../shared'
 
 export function PublishedAdminPage() {
   const t = useStrings()
   const navigate = useNavigate()
+  const { dialog, confirm } = useConfirm(t)
   const date = useDate()
   const people = usePeople(app)
   const overview = useReadAction<PublicPagesResult>(app, 'publicPages', {}, { collections: ['publications', 'published', 'forms', 'linkShares'] })
   const rules = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] })
   const unpublish = useAction(app, 'unpublishPage')
   const save = useAction(app, 'setPublishSettings')
-  const exporting = useReadAction<{ membersExport: boolean; admin: boolean }>(app, 'exportSettings', {}, { collections: ['settings'] })
+  const exporting = useReadAction<{ membersExport: boolean; accessRequests: boolean; admin: boolean }>(app, 'exportSettings', {}, { collections: ['settings'] })
   const saveExport = useAction(app, 'setExportSettings')
+  const saveRequests = useAction(app, 'setAccessRequests')
   const site = useReadAction<SiteState>(app, 'site', {}, { collections: ['site'] })
   const setDomain = useAction(app, 'setSiteDomain')
   const checkDomain = useAction(app, 'checkSiteDomain')
@@ -37,12 +40,14 @@ export function PublishedAdminPage() {
   }
   return (
     <Page title={t.publicPages} subtitle={t.publicPagesHint} onRefresh={overview.refresh}>
+      {dialog}
       {error ? <Banner tone="danger">{error}</Banner> : null}
       {overview.error ? <Banner tone="danger">{t.adminsOnly}</Banner> : null}
       {rules.data?.admin ? (
         <Section>
-          <Switch label={t.membersPublish} description={t.membersPublishHint} checked={rules.data.membersPublish} onChange={(on) => void run(() => save.run({ membersPublish: on }))} />
+          <Switch label={t.membersPublish} description={t.membersPublishHint} checked={rules.data.membersPublish} onChange={(on) => (on ? void run(() => save.run({ membersPublish: true })) : confirm({ text: t.membersPublishOffConfirm, confirm: t.membersPublishOff, danger: true, run: () => run(() => save.run({ membersPublish: false })) }))} />
           {exporting.data?.admin ? <Switch label={t.membersExport} description={t.membersExportHint} checked={exporting.data.membersExport} onChange={(on) => void run(() => saveExport.run({ membersExport: on }))} /> : null}
+          {exporting.data?.admin ? <Switch label={t.accessRequests} description={t.accessRequestsHint} checked={exporting.data.accessRequests} onChange={(on) => void run(() => saveRequests.run({ accessRequests: on }))} /> : null}
         </Section>
       ) : null}
       {site.data?.admin ? (

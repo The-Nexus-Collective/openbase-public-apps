@@ -90,7 +90,7 @@ describe('changing a property type', () => {
     const [contact, size] = ['Contact', 'Size'].map((name) => properties.find((p) => p.name === name)!)
     await Promise.all([
       expect(employee.action<Property>('changeProperty', { database: db, property: contact!.id, type: 'phone' })).resolves.toMatchObject({ type: 'phone' }),
-      expect(employee.action('changeProperty', { database: db, property: size!.id, type: 'person' })).rejects.toThrow(),
+      expect(employee.action('changeProperty', { database: db, property: size!.id, type: 'files' })).rejects.toThrow(),
     ])
   })
 })

@@ -64,7 +64,8 @@ import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layout
 import { DashboardLayout } from './dashboard'
 import { DataSourcesDialog } from './data-sources'
 import { RowAccessDialog } from './row-access'
-import { columnWraps, descriptionDraft, subItemLines, wrapToggle } from './row-extras'
+import { PeekRow } from './peek-comments'
+import { columnWraps, descriptionDraft, headerChoice, headerEntries, subItemLines, wrapToggle } from './row-extras'
 import { calculationOf, displayChoice, displayMenu, formatCalc, GROUPABLE, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
@@ -77,6 +78,7 @@ import { ComputedDialog, editsComputed } from './computed-edit'
 import { FormulaEditor } from './formula-editor'
 import { RepeatFields, repeatTrigger, type Repeating } from './repeat-template'
 import { MoveRowsDialog } from './move-rows'
+import { formulaProblemText, isFormulaErrorCode, type FormulaParams } from '../../shared/formula-words'
 import { computedNumberText, dateText, hasDateLook, hasNumberLook, numberFormat, shapeText, type DateValue } from '../../shared/property-look'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
@@ -160,7 +162,7 @@ function stampText(v: unknown): string | null {
   if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return null
   return new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
-const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
+const isError = (v: unknown): v is { error: string; code?: unknown; params?: FormulaParams } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
 export const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox', dashboard: 'chart' }
 type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart' | 'form' | 'feed' | 'dashboard'
 const ROW_DRAG = 'openpages-row'
@@ -198,11 +200,11 @@ function linkedTitles(v: unknown, linked: Linked): string[] {
   return (Array.isArray(v) ? (v as string[]) : []).map((id) => linked[id]).filter((l): l is Linked[string] => !!l).map((l) => (l.icon ? `${l.icon} ${l.title}` : l.title))
 }
 
-const computedShown = (p: DatabaseProperty, v: unknown, locale?: string): string | null => (typeof v === 'number' ? (computedNumberText(p, v, locale) ?? computedText(v)) : computedText(v))
+const computedShown = (p: DatabaseProperty, v: unknown, t: Strings, locale?: string): string | null => (typeof v === 'number' ? (computedNumberText(p, v, locale) ?? computedText(v, t)) : computedText(v, t))
 
-function computedText(v: unknown): string | null {
+function computedText(v: unknown, t: Strings): string | null {
   if (v === null || v === undefined || v === false || v === '') return null
-  if (isError(v)) return `⚠ ${v.error}`
+  if (isError(v)) return `⚠ ${isFormulaErrorCode(v.code) ? formulaProblemText(t, { code: v.code, params: v.params ?? {} }) : v.error}`
   if (v === true) return '✓'
   return String(v)
 }
@@ -214,7 +216,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
   if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
   if (p.type === 'button') return null
-  if (computed(p)) return computedShown(p, v, locale)
+  if (computed(p)) return computedShown(p, v, t, locale)
   if (v === null || v === undefined) return null
   if (p.type === 'status' && p.settings?.checkbox) return statusDone(p, v) ? '☑' : '☐'
   if (single(p)) return (p.options ?? []).find((o) => o.id === v)?.label ?? null
@@ -260,7 +262,7 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
   if (p.type === 'status' && p.settings?.checkbox) return statusDone(p, v)
   if (looked(p)) return shownText(p, v, t, linked, locale) as string | null
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
-  if (computed(p)) return computedShown(p, v, locale)
+  if (computed(p)) return computedShown(p, v, t, locale)
   if (p.type === 'uniqueId') return idText(p, v)
   if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
@@ -664,7 +666,7 @@ export function RowProperties({ page, run, part, tab, onTab, onComment, threads 
     if (p.type === 'files') return <Property key={p.id} label={p.name} icon={icon} type="tag" readOnly value={filesOf(v).map(fileName)} />
     if (p.type === 'button' || p.type === 'verification') return null
     if (stamped(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={stampText(v) ?? undefined} />
-    if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={computedShown(p, v, locale) ?? undefined} />
+    if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={computedShown(p, v, t, locale) ?? undefined} />
     if (p.type === 'status' && p.settings?.checkbox) return <Property key={p.id} label={p.name} icon={icon} type="checkbox" value={statusDone(p, v) ? 'true' : 'false'} onChange={(x) => set(p.id, statusFromCheck(p, x === 'true'))} />
     if (single(p)) return <Property key={p.id} label={p.name} icon={icon} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
     if (p.type === 'multi') return <Property key={p.id} label={p.name} icon={icon} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
@@ -940,7 +942,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [prefixing, setPrefixing] = useState<{ id: string; prefix: string } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
-  const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
+  const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType; relation: string } | null>(null)
+  const [unmatched, setUnmatched] = useState<DatabaseProperty | null>(null)
   const [guarding, setGuarding] = useState<string | null>(null)
   const [setting, setSetting] = useState<string | null>(null)
   const [computing, setComputing] = useState<string | null>(null)
@@ -1165,15 +1168,22 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const columnMenu = (p: DatabaseProperty): MenuEntry[] => {
     const sorts = p.type === 'files' || p.type === 'button' || p.type === 'verification' ? [] : sortEntries
     return writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(hasSettings(p) ? [{ id: 'settings', label: t.propertySettings, icon: 'settings' as const }] : []), ...(editsComputed(p) ? [{ id: 'computed', label: p.type === 'formula' ? t.editFormula : t.editRollup, icon: 'edit' as const }] : []), ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) || p.type === 'person' || p.type === 'relation' ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, ...(ACCESS_TYPES.includes(p.type) ? [{ id: 'access', label: t.propertyAccess, icon: 'lock' as const }] : []), { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, ...(p.type === 'uniqueId' || p.type === 'verification' ? [] : [{ id: 'duplicate', label: t.duplicateProperty, icon: 'copy' as const }]), { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(hasSettings(p) ? [{ id: 'settings', label: t.propertySettings, icon: 'settings' as const }] : []), ...(editsComputed(p) ? [{ id: 'computed', label: p.type === 'formula' ? t.editFormula : t.editRollup, icon: 'edit' as const }] : []), ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...(p.unmatched ? [{ id: 'unmatched', label: fill(t.unmatchedValues, { n: p.unmatched.count }), icon: 'search' as const }] : []), ...sorts, ...(ACCESS_TYPES.includes(p.type) ? [{ id: 'access', label: t.propertyAccess, icon: 'lock' as const }] : []), { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, ...(p.type === 'uniqueId' || p.type === 'verification' ? [] : [{ id: 'duplicate', label: t.duplicateProperty, icon: 'copy' as const }]), { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sorts
   }
   const wrapEntry = (key: string): MenuEntry[] => (writable && view.id ? [{ id: 'wrap', label: t.wrapColumn, icon: 'text', checked: columnWraps(display, key) }] : [])
   const wrapOf = (key: string) => (display.wrapColumns && key in display.wrapColumns ? { wrap: display.wrapColumns[key] } : {})
-  const placed = [{ key: 'title', label: t.title, sortable: true, menu: [...sortEntries, ...wrapEntry('title')], calculation: calculationFor('title', 'title'), ...wrapOf('title') } as TableColumn, ...shown.map((p) => ({ ...column(p, editable(p), relationOptions[p.id]), menu: [...columnMenu(p), ...wrapEntry(p.id)], calculation: calculationFor(p.id, p.type), ...wrapOf(p.id) }))]
+  const headerOf = (key: string, type: PropertyType | 'title', calculation: TableColumn['calculation']): MenuEntry[] => (writable && view.id ? headerEntries(t, view, key, type, calculation) : [])
+  const titleCalc = calculationFor('title', 'title')
+  const placed = [{ key: 'title', label: t.title, sortable: true, menu: [...sortEntries, ...headerOf('title', 'title', titleCalc), ...wrapEntry('title')], calculation: titleCalc, ...wrapOf('title') } as TableColumn, ...shown.map((p) => {
+    const calculation = calculationFor(p.id, p.type)
+    return { ...column(p, editable(p), relationOptions[p.id]), menu: [...columnMenu(p), ...headerOf(p.id, p.type, calculation), ...wrapEntry(p.id)], calculation, ...wrapOf(p.id) }
+  })]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
     if (id === 'asc' || id === 'desc') return changeQuery({ sorts: [{ property: key, direction: id }] })
     if (id === 'wrap') return setDisplay(wrapToggle(display, key).display)
+    const header = headerChoice(id, key, view)
+    if (header) return changeView(header)
     const p = properties.find((x) => x.id === key)
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
@@ -1183,7 +1193,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     if (id === 'button') setButtoning({ id: p.id, draft: buttonDraft(p) })
     if (id === 'ai') setAiing({ id: p.id, on: true, instruction: p.ai?.instruction ?? '', auto: p.ai?.auto ?? false })
     if (id === 'ai-fill') fillAll(p)
-    if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type === 'person' || p.type === 'relation' ? 'text' : p.type })
+    if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type === 'person' || p.type === 'relation' ? 'text' : p.type, relation: '' })
+    if (id === 'unmatched') setUnmatched(p)
     if (id === 'access') setGuarding(p.id)
     if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '', addedGroup: 'todo' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
@@ -1215,7 +1226,10 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const newProperty = () => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count', prefix: '', button: buttonDraft(undefined), ai: { on: false, instruction: '', auto: false } })
   const saveType = async () => {
     if (!retyping || renameProperty.loading) return
-    await act(() => renameProperty.run({ database, property: retyping.id, type: retyping.type }))
+    await act(async () => {
+      const made = (await renameProperty.run({ database, property: retyping.id, type: retyping.type, ...(retyping.type === 'relation' ? { relation: retyping.relation } : {}) })) as DatabaseProperty
+      if (made.unmatched) setUnmatched(made)
+    })
     setRetyping(null)
   }
   const pageOptions = (tree.data?.nodes ?? []).filter((n) => n.kind !== 'database').map((n) => ({ value: n.id, label: n.title || t.untitled }))
@@ -1959,7 +1973,9 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
       >
         {peek ? (
           <Stack gap="md">
-            <RowProperties page={peek} run={act} />
+            <PeekRow key={peek} page={peek} run={act}>
+              {(commenting) => <RowProperties page={peek} run={act} {...commenting} />}
+            </PeekRow>
             <EmptyRowHint page={peek} database={database} run={act} />
           </Stack>
         ) : null}
@@ -2203,16 +2219,49 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         actions={
           <>
             <Button onPress={() => setRetyping(null)}>{t.cancel}</Button>
-            <Button variant="primary" loading={renameProperty.loading} onPress={() => void saveType()}>
+            <Button variant="primary" loading={renameProperty.loading} disabled={retyping?.type === 'relation' && !retyping.relation} onPress={() => void saveType()}>
               {t.save}
             </Button>
           </>
         }
       >
         <Stack gap="sm">
-          <Select label={t.propertyType} value={retyping?.type ?? 'text'} options={CONVERTIBLE_TYPES.map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => retyping && setRetyping({ ...retyping, type: type as PropertyType })} />
+          <Select label={t.propertyType} value={retyping?.type ?? 'text'} options={CONVERTIBLE_TYPES.filter((type) => type !== properties.find((p) => p.id === retyping?.id)?.type).map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => retyping && setRetyping({ ...retyping, type: type as PropertyType })} />
+          {retyping?.type === 'relation' ? <Select label={t.relationTarget} value={retyping.relation || undefined} searchable options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))} onChange={(relation) => setRetyping({ ...retyping, relation })} /> : null}
+          {retyping?.type === 'person' ? <Text tone="muted">{t.changeIntoPeople}</Text> : retyping?.type === 'relation' ? <Text tone="muted">{t.changeIntoRelation}</Text> : null}
           {retyping && !(TEXTLIKE_TYPES.includes(retyping.type as (typeof TEXTLIKE_TYPES)[number]) && TEXTLIKE_TYPES.includes((properties.find((p) => p.id === retyping.id)?.type ?? 'text') as (typeof TEXTLIKE_TYPES)[number])) ? <Text tone="muted">{t.changeTypeDrops}</Text> : null}
         </Stack>
+      </Dialog>
+
+      <Dialog
+        open={unmatched !== null}
+        title={unmatched ? fill(t.unmatchedTitle, { name: unmatched.name }) : ''}
+        onClose={() => setUnmatched(null)}
+        actions={
+          <>
+            <Button onPress={() => setUnmatched(null)}>{t.close}</Button>
+            {writable && unmatched ? (
+              <Button
+                variant="primary"
+                onPress={() =>
+                  void act(async () => {
+                    await renameProperty.run({ database, property: unmatched.id, clearUnmatched: true })
+                    setUnmatched(null)
+                  })
+                }
+              >
+                {t.unmatchedDone}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {unmatched?.unmatched ? (
+          <Stack gap="sm">
+            <Text>{fill(unmatched.type === 'relation' ? t.unmatchedRows : t.unmatchedPeople, { n: unmatched.unmatched.count })}</Text>
+            <Text tone="muted">{unmatched.unmatched.values.join(', ')}</Text>
+          </Stack>
+        ) : null}
       </Dialog>
 
       <Dialog

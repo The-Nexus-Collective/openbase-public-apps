@@ -475,10 +475,13 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   export work them out for the rows they read, as the reader. A formula is a
   small language the server parses itself (`server/formula.ts`): numbers,
   text, true and false, dates; `+ - * / %`, comparisons, `and`, `or`, `not`;
-  `if`, `concat`, `length`, `lower`, `upper`, `contains`, `round`, `floor`,
+  `if`, `ifs`, `concat`, `length`, `substring`, `toNumber`, `lower`, `upper`, `contains`, `round`, `floor`,
   `ceil`, `abs`, `min`, `max`, `now`, `today`, `dateAdd`, `dateBetween`,
   `format`, `empty`, and `prop("Name")`. As in Notion's Formulas 2.0 it has
-  lists (`[1, 2]`, a multi-select reads as the list of its labels) with `at`,
+  lists (`[1, 2]`; a multi-select reads as the list of its labels, a person
+  property as the list of names, a relation as the list of its pages, whose
+  properties other than formulas and rollups `current.prop("Name")` reads;
+  a list counts as its length where a number is needed) with `at`,
   `first`, `last`, `slice`, `concat`, `sort`, `reverse`, `join`, `unique`,
   `includes`, `flat`, `sum` and `map`, `filter`, `find`, `findIndex`, `some`,
   `every` over `current` and `index`; `let` and `lets` (at most 10 names);
@@ -496,7 +499,10 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   `YYYY-MM-DD` or as a full time with `Z` or an offset, are mistakes. It is checked when saved (names
   that exist, no loop through other formulas); renaming a property rewrites
   `prop("…")` in every formula. A mistake when it is worked out shows as
-  `{ error }` in that cell only.
+  `{ error, code, params }` in that cell only. Every mistake has a code
+  (`server/formula-error.ts`) that the screens show in the person's language
+  (`formulaErrors` in `shared/formula-words.ts`); a refused save carries it as
+  an issue `formula:[code, params]`, and `error` and the message stay English.
 - A rollup names a relation of the database, a property of the linked
   database (or its title) and a calculation: count, count values, count
   unique, count empty, count not empty, percent empty, percent not empty,
@@ -714,6 +720,15 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   Visitors' rows are made by the app at once. People reading the database
   without changing it see the form to fill in; the questions read live names
   and options when the person may read the database, else as saved.
+- A form that asks an email question may send each answer a copy
+  (`look.copy`). Once the row is made, a timer of `automationDue` mails it
+  as the app, so always from the shared mailbox an admin added OpenPages
+  to, to the address of the first email question, in the language of the
+  person answering (theirs as a member, the browser's as a visitor).
+  The mail service lets one address get 5 copies a day; later answers are
+  kept without one. Turning copies on sets a timer that checks a shared
+  mailbox may send; with mail off or none, the app turns copies off and
+  keeps why in `look.copyIssue`, which the form editor shows.
 - An inline database is a `database` block in a page naming a database
   inside that page. `/Database – inline` makes the database and the block.
   On the web the block is the live database, as on its own page: the canvas

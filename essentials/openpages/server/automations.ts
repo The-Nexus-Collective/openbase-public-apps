@@ -4,6 +4,8 @@ import { AUTOMATION_MODES, TRIGGER_MATCHES, type automations, type AutomationRul
 import { canWrite, editorOf, forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 import { addRow, rowById, rowValues, changeableDatabase, checkValues, cleanFilters, databaseById, matchingRows, rowMatches, schemaOf, setCells, valuesOf, withComputed, zoneOf, type RowValues, type ViewRow } from './database'
 import { isComputed } from './computed'
+import { FormulaError } from './formula-error'
+import { formulaProblemIn, formulaProblemKey } from '../shared/formula-words'
 import { dueAt } from './reminders'
 import { addressesOf, cleanMail, mailText, sendMail } from './mail'
 import { checkSourced, cleanVariables, filledText, sourcedValues, variablesOf, type Source } from './automation-values'
@@ -633,7 +635,9 @@ async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: stri
 }
 
 async function mark(ctx: Ctx, a: AutomationRecord, err: unknown): Promise<void> {
-  const error = err === null ? null : (err instanceof Error && err.message ? err.message : 'The automation stopped').slice(0, 500)
+  const found = formulaProblemIn(err)
+  const formula = err instanceof FormulaError ? err.key() : found ? formulaProblemKey(found) : null
+  const error = err === null ? null : (formula && formula.length <= 500 ? formula : (err instanceof Error && err.message ? err.message : 'The automation stopped').slice(0, 500))
   if (err !== null) console.error('openpages: an automation failed', a.id, err)
   await ctx.db.collection('automations').update(a.id, { lastRun: new Date().toISOString(), lastStatus: error === null ? 'done' : 'failed', lastError: error }).catch(() => null)
 }

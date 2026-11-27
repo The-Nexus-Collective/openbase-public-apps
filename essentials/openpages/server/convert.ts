@@ -1,14 +1,16 @@
 import { placeText } from '../shared/place'
-import type { DatabaseProperty, PropertyType, SelectChoice } from '../openbase.app'
+import type { DatabaseProperty, PropertyType, SelectChoice, Unmatched } from '../openbase.app'
 
-export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status'])
-export const CONVERTIBLE_FROM: ReadonlySet<PropertyType> = new Set<PropertyType>([...CONVERTIBLE, 'person', 'relation'])
+export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'place', 'status', 'person', 'relation'])
+export const CONVERTIBLE_FROM: ReadonlySet<PropertyType> = CONVERTIBLE
+export const LINKED: ReadonlySet<PropertyType> = new Set<PropertyType>(['person', 'relation'])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
 const URL = /^https?:\/\/\S+$/i
 const YES = /^(yes|true|1|✓|x|on|ja|tak)$/i
 const TEXT_MAX = 2_000
+const MISSED_KEPT = 20
 const LABEL_MAX = 100
 
 export type Target = { type: PropertyType; slot: string; options: SelectChoice[] }
@@ -129,4 +131,22 @@ export function converted(from: DatabaseProperty, cell: Record<string, unknown>,
   if (from.type === 'number' && to.type === 'checkbox') return typeof raw === 'number' && raw !== 0 ? { [to.slot]: true } : null
   const text = textOf(from, cell)
   return text === null ? null : fromText(to, text, addOption)
+}
+
+export const namesIn = (text: string | null): string[] => (text ? [...new Set(text.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean))] : [])
+
+export const isEmail = (v: string) => EMAIL.test(v) && v.length <= 254
+
+export function matchedIds(names: string[], found: ReadonlyMap<string, string>, max: number, missed: Unmatched): string[] {
+  const ids: string[] = []
+  for (const name of names) {
+    const id = found.get(name.toLowerCase())
+    if (id) {
+      if (!ids.includes(id) && ids.length < max) ids.push(id)
+      continue
+    }
+    missed.count += 1
+    if (missed.values.length < MISSED_KEPT && !missed.values.includes(name)) missed.values.push(name.slice(0, LABEL_MAX))
+  }
+  return ids
 }

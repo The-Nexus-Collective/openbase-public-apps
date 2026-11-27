@@ -14,8 +14,8 @@ describe('the formula editor', () => {
   })
 
   it('[S451] names the mistake of a formula while it is written', () => {
-    expect(previewFormula([PRICE], { id: null, name: 'Total' }, 'prop("Missing") * 2', LAMP)).toEqual({ error: 'No property named "Missing"' })
-    expect(previewFormula([PRICE], { id: null, name: 'Total' }, 'prop("Price") / 0', LAMP)).toEqual({ error: 'Division by zero' })
+    expect(previewFormula([PRICE], { id: null, name: 'Total' }, 'prop("Missing") * 2', LAMP)).toEqual({ error: 'No property named "Missing"', problem: { code: 'noProperty', params: { name: 'Missing' } } })
+    expect(previewFormula([PRICE], { id: null, name: 'Total' }, 'prop("Price") / 0', LAMP)).toEqual({ error: 'Division by zero', problem: { code: 'divisionByZero', params: {} } })
   })
 
   it('checks a formula without a row to show it for', () => {

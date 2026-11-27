@@ -1,4 +1,12 @@
 const en = {
+  noAccessTitle: 'No access to this page',
+  noAccessHint: 'Ask the people with full access to share it with you. They see your name and your note.',
+  noAccessOff: 'Workspace admins turned access requests off. Ask someone who works on the page.',
+  noAccessNote: 'Note (optional)',
+  noAccessAsk: 'Request access',
+  noAccessSent: 'Request sent. You get access when someone shares the page with you.',
+  accessRequests: 'Allow page access requests',
+  accessRequestsHint: 'Members who cannot open a page may ask the people with full access to share it',
   inviteBox: 'E-mail, person or group',
   inviteBoxHint: 'Separate several e-mail addresses with commas.',
   inviteAs: 'Invite {email}',
@@ -23,6 +31,14 @@ const en = {
 export type SharingWords = typeof en
 
 const de: SharingWords = {
+  noAccessTitle: 'Kein Zugriff auf diese Seite',
+  noAccessHint: 'Bitte die Personen mit vollem Zugriff, die Seite mit dir zu teilen. Sie sehen deinen Namen und deine Notiz.',
+  noAccessOff: 'Admins des Arbeitsbereichs haben Zugriffsanfragen ausgeschaltet. Frag jemanden, der an der Seite arbeitet.',
+  noAccessNote: 'Notiz (optional)',
+  noAccessAsk: 'Zugriff anfragen',
+  noAccessSent: 'Anfrage gesendet. Du bekommst Zugriff, sobald jemand die Seite mit dir teilt.',
+  accessRequests: 'Zugriffsanfragen für Seiten erlauben',
+  accessRequestsHint: 'Mitglieder, die eine Seite nicht öffnen können, dürfen die Personen mit vollem Zugriff bitten, sie zu teilen',
   inviteBox: 'E-Mail, Person oder Gruppe',
   inviteBoxHint: 'Mehrere E-Mail-Adressen mit Kommas trennen.',
   inviteAs: '{email} einladen',
@@ -45,6 +61,14 @@ const de: SharingWords = {
 }
 
 const nb: SharingWords = {
+  noAccessTitle: 'Ingen tilgang til denne siden',
+  noAccessHint: 'Be personene med full tilgang om å dele den med deg. De ser navnet ditt og notatet ditt.',
+  noAccessOff: 'Administratorene av arbeidsområdet har slått av forespørsler om tilgang. Spør noen som jobber med siden.',
+  noAccessNote: 'Notat (valgfritt)',
+  noAccessAsk: 'Be om tilgang',
+  noAccessSent: 'Forespørselen er sendt. Du får tilgang når noen deler siden med deg.',
+  accessRequests: 'Tillat forespørsler om tilgang til sider',
+  accessRequestsHint: 'Medlemmer som ikke kan åpne en side, kan be personene med full tilgang om å dele den',
   inviteBox: 'E-post, person eller gruppe',
   inviteBoxHint: 'Skill flere e-postadresser med komma.',
   inviteAs: 'Inviter {email}',
@@ -67,6 +91,14 @@ const nb: SharingWords = {
 }
 
 const pl: SharingWords = {
+  noAccessTitle: 'Brak dostępu do tej strony',
+  noAccessHint: 'Poproś osoby z pełnym dostępem, aby ją Ci udostępniły. Zobaczą Twoje imię i notatkę.',
+  noAccessOff: 'Administratorzy obszaru roboczego wyłączyli prośby o dostęp. Zapytaj kogoś, kto pracuje nad tą stroną.',
+  noAccessNote: 'Notatka (opcjonalnie)',
+  noAccessAsk: 'Poproś o dostęp',
+  noAccessSent: 'Prośba wysłana. Dostaniesz dostęp, gdy ktoś udostępni Ci stronę.',
+  accessRequests: 'Zezwalaj na prośby o dostęp do stron',
+  accessRequestsHint: 'Członkowie, którzy nie mogą otworzyć strony, mogą poprosić osoby z pełnym dostępem o jej udostępnienie',
   inviteBox: 'E-mail, osoba lub grupa',
   inviteBoxHint: 'Kilka adresów e-mail oddziel przecinkami.',
   inviteAs: 'Zaproś {email}',
