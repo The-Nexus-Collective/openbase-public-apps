@@ -161,8 +161,9 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
     })) as { page: { id: string; path: string; status: string } }
     expect(generated.page.status).toBe('draft')
 
-    const baseUrl = (globalThis as { process?: { env?: Record<string, string> } }).process?.env?.OPENBASE_TEST_URL ?? ''
-    const draftHtmlRes = await fetch(new URL('/compare/shadow-it', baseUrl))
+    const base = ((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.OPENBASE_TEST_URL ?? '').replace(/\/?$/, '/')
+    const site = (path: string) => fetch(new URL(path.replace(/^\//, ''), base))
+    const draftHtmlRes = await site('/compare/shadow-it')
     expect(draftHtmlRes.status).toBe(404)
 
     await expect(emp.action('publishPage', { page: generated.page.id })).rejects.toThrow()
@@ -171,17 +172,17 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
     const pub = (await ed.action('publishPage', { page: generated.page.id })) as { id: string; path: string }
     expect(pub.path).toBe('/compare/shadow-it')
 
-    const liveHtmlRes = await fetch(new URL('/compare/shadow-it', baseUrl))
+    const liveHtmlRes = await site('/compare/shadow-it')
     expect(liveHtmlRes.status).toBe(200)
     const html = await liveHtmlRes.text()
     expect(html).toContain('Preventing Shadow IT While Empowering Domain Experts')
     expect(html).toContain('FAQPage')
 
-    const sitemapRes = await fetch(new URL('/sitemap.xml', baseUrl))
+    const sitemapRes = await site('/sitemap.xml')
     expect(sitemapRes.status).toBe(200)
     expect(await sitemapRes.text()).toContain('/compare/shadow-it')
 
-    const llmsRes = await fetch(new URL('/llms.txt', baseUrl))
+    const llmsRes = await site('/llms.txt')
     expect(llmsRes.status).toBe(200)
     expect(await llmsRes.text()).toContain('Preventing Shadow IT While Empowering Domain Experts')
 
