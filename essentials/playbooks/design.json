@@ -1,0 +1,769 @@
+{
+  "summary": "Playbooks is the strategic control plane of OpenGTM: strategists define target markets with their legal contact basis (opt-out with CAN-SPAM postal address, legitimate interest, or consent), ideal customer profiles, messaging angle hypotheses with proof-backed claims, channel budgets and weekly GTM council reviews. Holds market@1 and message@1 for Pipeline, Outreach, Signals, Rankings, Ads and Creators, and derives conversion rates from an append-only outcomes journal.",
+  "collections": {
+    "integrations": {
+      "label": "App permissions",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "workspace"
+          ]
+        },
+        "callers": {
+          "type": "apps",
+          "label": "Apps allowed to report outcomes"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Apps allowed to read playbooks in the background"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "markets": {
+      "label": "Markets",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Market name",
+          "maxLength": 160,
+          "search": true
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "label": "Market code",
+          "description": "Uppercase region or vertical key such as US, US-FINTECH, ES or DE.",
+          "maxLength": 24
+        },
+        "product": {
+          "type": "string",
+          "label": "Product or line",
+          "maxLength": 160,
+          "search": true
+        },
+        "language": {
+          "type": "string",
+          "required": true,
+          "label": "Primary language",
+          "maxLength": 16
+        },
+        "timeZone": {
+          "type": "string",
+          "label": "Time zone",
+          "maxLength": 60
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "maxLength": 8
+        },
+        "domain": {
+          "type": "string",
+          "label": "Market domain",
+          "description": "Optional regional domain such as openbase.de or es.openbase.one.",
+          "maxLength": 160
+        },
+        "parent": {
+          "type": "ref",
+          "label": "Parent market",
+          "collection": "markets"
+        },
+        "contactBasis": {
+          "type": "enum",
+          "required": true,
+          "label": "Legal contact basis",
+          "values": [
+            "opt_out",
+            "legitimate_interest",
+            "consent_required"
+          ]
+        },
+        "postalAddress": {
+          "type": "text",
+          "label": "Physical postal address",
+          "description": "Required for opt-out outbound markets (CAN-SPAM).",
+          "maxLength": 500
+        },
+        "icpSummary": {
+          "type": "text",
+          "label": "Ideal customer profile",
+          "maxLength": 2000,
+          "search": true
+        },
+        "slaMinutes": {
+          "type": "number",
+          "label": "Inbound SLA (minutes)",
+          "min": 1,
+          "max": 10080,
+          "integer": true
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "active",
+            "paused"
+          ]
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "active",
+        "transitions": {
+          "pause": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          },
+          "resume": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "code"
+        ]
+      ],
+      "custom": true,
+      "opens": "/markets/:id"
+    },
+    "messages": {
+      "label": "Messaging angles",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "required": true,
+          "label": "Market",
+          "collection": "markets"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Angle name",
+          "maxLength": 160,
+          "search": true
+        },
+        "hypothesis": {
+          "type": "text",
+          "required": true,
+          "label": "Core hypothesis",
+          "maxLength": 2000,
+          "search": true
+        },
+        "icp": {
+          "type": "text",
+          "label": "Target segment & persona",
+          "maxLength": 2000
+        },
+        "claims": {
+          "type": "text",
+          "label": "Proof-backed claims",
+          "maxLength": 4000
+        },
+        "objections": {
+          "type": "text",
+          "label": "Expected objections & rebuttals",
+          "maxLength": 4000
+        },
+        "avoidPhrases": {
+          "type": "text",
+          "label": "Phrases to avoid",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "testing",
+            "scaling",
+            "stopped"
+          ]
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "startTest": {
+            "from": [
+              "draft"
+            ],
+            "to": "testing",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          },
+          "scale": {
+            "from": [
+              "testing"
+            ],
+            "to": "scaling",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          },
+          "stop": {
+            "from": [
+              "draft",
+              "testing",
+              "scaling"
+            ],
+            "to": "stopped",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "market",
+          "name"
+        ]
+      ],
+      "custom": true,
+      "opens": "/messages/:id"
+    },
+    "outcomes": {
+      "label": "Channel outcomes",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "message": {
+          "type": "ref",
+          "required": true,
+          "label": "Messaging angle",
+          "collection": "messages"
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ]
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Outcome",
+          "values": [
+            "sent",
+            "replied",
+            "positive_reply",
+            "meeting_booked",
+            "bounced",
+            "unsubscribed",
+            "won"
+          ]
+        },
+        "units": {
+          "type": "number",
+          "required": true,
+          "label": "Units",
+          "min": -1,
+          "max": 1,
+          "integer": true
+        },
+        "note": {
+          "type": "string",
+          "label": "Note",
+          "maxLength": 500
+        }
+      },
+      "amounts": [
+        "units"
+      ]
+    },
+    "budgets": {
+      "label": "Channel budgets",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "required": true,
+          "label": "Market",
+          "collection": "markets"
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ]
+        },
+        "period": {
+          "type": "string",
+          "required": true,
+          "label": "Period",
+          "description": "Month or quarter key such as 2026-12 or 2027-Q1.",
+          "maxLength": 24
+        },
+        "plannedAmount": {
+          "type": "number",
+          "required": true,
+          "label": "Planned budget",
+          "min": 0
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "Currency",
+          "maxLength": 8
+        },
+        "notes": {
+          "type": "text",
+          "label": "Allocation notes",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "planned",
+            "approved",
+            "closed"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "planned",
+        "transitions": {
+          "approveBudget": {
+            "from": [
+              "planned"
+            ],
+            "to": "approved",
+            "by": [
+              "admin"
+            ]
+          },
+          "closeBudget": {
+            "from": [
+              "planned",
+              "approved"
+            ],
+            "to": "closed",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "market",
+          "channel",
+          "period"
+        ]
+      ]
+    },
+    "reviews": {
+      "label": "Weekly GTM council",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "week": {
+          "type": "string",
+          "required": true,
+          "label": "ISO week",
+          "description": "Week label such as 2026-W48.",
+          "maxLength": 20
+        },
+        "summary": {
+          "type": "text",
+          "required": true,
+          "label": "Performance summary",
+          "maxLength": 4000,
+          "search": true
+        },
+        "decisions": {
+          "type": "text",
+          "required": true,
+          "label": "Capital & playbook decisions",
+          "maxLength": 4000
+        },
+        "topMessage": {
+          "type": "ref",
+          "label": "Winning angle",
+          "collection": "messages"
+        },
+        "author": {
+          "type": "person",
+          "label": "Recorded by"
+        }
+      },
+      "unique": [
+        [
+          "week"
+        ]
+      ]
+    }
+  },
+  "roles": {
+    "strategist": {
+      "label": "Strategist",
+      "description": "Manages target markets, messaging experiments, channel budgets and weekly GTM council reviews.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "upsertMarket": {
+      "effect": "write",
+      "description": "Creates or updates a target market with its legal contact regime, ICP summary and response SLA."
+    },
+    "createMessage": {
+      "effect": "write",
+      "description": "Creates a messaging angle hypothesis for a target market with proof-backed claims and objection rebuttals."
+    },
+    "recordOutcome": {
+      "effect": "write",
+      "description": "Appends one channel outcome against a messaging angle in the outcomes journal."
+    },
+    "setBudget": {
+      "effect": "write",
+      "description": "Creates or updates a channel budget allocation for a market and period."
+    },
+    "logReview": {
+      "effect": "write",
+      "description": "Records the weekly GTM council review with capital allocation and messaging decisions."
+    },
+    "grantApps": {
+      "effect": "write",
+      "description": "Grants workspace GTM apps background read access to markets and angles and permission to report outcomes."
+    },
+    "cockpitSummary": {
+      "effect": "read",
+      "description": "Returns active markets, messaging conversion metrics derived from the outcomes journal and approved channel budgets."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "market@1": {
+        "collection": "markets",
+        "consumer": "Pipeline, Outreach, Signals, Rankings, Ads and Creators read target markets, languages and legal contact rules."
+      },
+      "message@1": {
+        "collection": "messages",
+        "consumer": "Outreach, Rankings, Ads and Creators draft channel assets from active messaging hypotheses and report outcomes."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Opt-out outbound markets must carry a physical postal address before activation, and only strategists or admins modify markets.",
+      "enforcedBy": [
+        "upsertMarket",
+        "markets.access",
+        "markets.lifecycle"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Messaging angles progress explicitly from draft through testing and scaling to stopped by strategists or admins.",
+      "enforcedBy": [
+        "createMessage",
+        "messages.lifecycle"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Channel conversion metrics are derived from append-only journal entries in outcomes rather than mutable counters.",
+      "enforcedBy": [
+        "recordOutcome",
+        "outcomes.journal",
+        "cockpitSummary"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only workspace admins may grant background reader and outcome caller permissions to other workspace apps.",
+      "enforcedBy": [
+        "grantApps",
+        "integrations.access"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Channel budgets require workspace admin approval before counting toward approved GTM capital.",
+      "enforcedBy": [
+        "setBudget",
+        "budgets.approveBudget",
+        "budgets.closeBudget"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Weekly GTM council reviews record capital and playbook decisions once per ISO week.",
+      "enforcedBy": [
+        "logReview",
+        "reviews.writes"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "upsertMarket"
+      ],
+      "expect": "allowed",
+      "given": "a strategist configures the US target market with opt_out contact basis",
+      "when": "upsertMarket is called without and then with a physical postal address",
+      "then": "the missing postal address is rejected and the complete US market is created as active"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "upsertMarket"
+      ],
+      "expect": "refused",
+      "given": "an employee without the strategist role",
+      "when": "they call upsertMarket",
+      "then": "the platform or action refuses the write with forbidden"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "markets.pause",
+        "markets.resume"
+      ],
+      "expect": "allowed",
+      "given": "an active market",
+      "when": "a strategist pauses and resumes the market",
+      "then": "the market moves to paused and back to active"
+    },
+    {
+      "id": "S7",
+      "rule": "R1",
+      "covers": [
+        "markets.pause",
+        "markets.resume"
+      ],
+      "expect": "refused",
+      "given": "an active or paused market and an employee without the strategist role",
+      "when": "the employee runs pause or resume",
+      "then": "both transitions are refused"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "createMessage",
+        "messages.startTest",
+        "messages.scale",
+        "messages.stop"
+      ],
+      "expect": "allowed",
+      "given": "an active market",
+      "when": "a strategist creates a draft messaging angle and runs startTest, scale and stop",
+      "then": "the angle moves cleanly through testing, scaling and stopped"
+    },
+    {
+      "id": "S8",
+      "rule": "R2",
+      "covers": [
+        "messages.startTest",
+        "messages.scale",
+        "messages.stop"
+      ],
+      "expect": "refused",
+      "given": "a messaging angle and an employee without the strategist role",
+      "when": "the employee attempts startTest, scale or stop",
+      "then": "every restricted transition is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "grantApps",
+        "recordOutcome",
+        "cockpitSummary"
+      ],
+      "expect": "allowed",
+      "given": "an admin grants a caller app outcome permissions on an active angle",
+      "when": "the caller app logs sent, positive_reply and meeting_booked entries via recordOutcome",
+      "then": "cockpitSummary derives 50% reply rate and 1 meeting from the outcomes journal"
+    },
+    {
+      "id": "S10",
+      "rule": "R4",
+      "covers": [
+        "grantApps"
+      ],
+      "expect": "refused",
+      "given": "an employee who is not a workspace admin",
+      "when": "they call grantApps",
+      "then": "the action refuses with forbidden"
+    },
+    {
+      "id": "S6",
+      "rule": "R5",
+      "covers": [
+        "setBudget",
+        "budgets.approveBudget",
+        "budgets.closeBudget"
+      ],
+      "expect": "allowed",
+      "given": "a strategist plans a monthly email budget",
+      "when": "an admin runs approveBudget and the strategist closes it",
+      "then": "approvedBudgetTotal reflects the approved budget and the budget closes cleanly"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "budgets.approveBudget",
+        "budgets.closeBudget"
+      ],
+      "expect": "refused",
+      "given": "a planned budget",
+      "when": "a non-admin attempts approveBudget or an employee attempts closeBudget",
+      "then": "the transitions are refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "covers": [
+        "logReview"
+      ],
+      "expect": "allowed",
+      "given": "weekly GTM results",
+      "when": "a strategist logs a weekly review for 2026-W48",
+      "then": "the review is persisted for that ISO week"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

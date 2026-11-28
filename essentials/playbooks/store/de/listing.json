@@ -1,0 +1,6 @@
+{
+  "name": "Playbooks",
+  "subtitle": "Märkte, Botschaften und GTM-Kapitalallokation",
+  "description": "Playbooks ist die strategische Zentrale von OpenGTM. Lege Zielmärkte, Rechtsgrundlagen (Opt-out, berechtigtes Interesse, Einwilligung), ICPs, Messaging-Hypothesen, Kanalbudgets und Entscheidungen des wöchentlichen GTM-Rats fest. Hält market@1 und message@1 für Pipeline, Outreach, Signals, Rankings, Ads und Creators.",
+  "releaseNotes": "Erste Version von Playbooks in OpenGTM mit market@1- und message@1-Verträgen, CAN-SPAM-Adressprüfung und Journal-basierter Botschafts-Auswertung."
+}

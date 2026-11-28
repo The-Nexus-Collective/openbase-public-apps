@@ -1,0 +1,6 @@
+{
+  "name": "Signals",
+  "subtitle": "TAM waterfall enrichment, buying signals and PLG intent",
+  "description": "Signals is the market, account and product-intent radar of OpenGTM. It enriches target accounts in batched waterfalls across firmographic APIs, live websites and Brain, monitors community, forum, hiring and champion job-change signals, captures self-serve PLG milestones and privacy-masked session-replay jump links via signed webhooks, and feeds scored accounts and social reply drafts straight into Pipeline.",
+  "releaseNotes": "Initial release of Signals in the OpenGTM suite with batched waterfall TAM enrichment, community/job/champion listening, PLG PQA & session-replay webhooks, OS statistics consent snippets, and record:account@1 / record:lead@1 surfaces."
+}

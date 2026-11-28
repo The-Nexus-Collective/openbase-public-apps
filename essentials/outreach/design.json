@@ -1,0 +1,1313 @@
+{
+  "summary": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM: it syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit, initiates OAuth and sends/polls directly over Gmail REST and Microsoft Graph HTTPS with zero AWS SES contact, grounds drafts in Playbooks, Pipeline and Brain, enforces CAN-SPAM postal addresses and RFC-8058 one-click unsubscribes, and attaches Outreach tabs to Lead and Account records.",
+  "collections": {
+    "providerConfig": {
+      "label": "InboxKit & transport configuration",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "workspace"
+          ]
+        },
+        "inboxkitBaseUrl": {
+          "type": "string",
+          "required": true,
+          "label": "InboxKit API base URL",
+          "maxLength": 300
+        },
+        "inboxkitWorkspaceId": {
+          "type": "string",
+          "label": "InboxKit workspace ID",
+          "maxLength": 160
+        },
+        "inboxkitApiKey": {
+          "type": "string",
+          "label": "InboxKit API key",
+          "sensitive": "personal",
+          "maxLength": 500
+        },
+        "eventsHookUrl": {
+          "type": "string",
+          "label": "InboxKit webhook URL",
+          "maxLength": 500
+        },
+        "unsubscribeHookUrl": {
+          "type": "string",
+          "label": "RFC-8058 unsubscribe webhook URL",
+          "maxLength": 500
+        },
+        "leadSyncCursor": {
+          "type": "string",
+          "label": "lead@1 changes cursor",
+          "maxLength": 300
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "domains": {
+      "label": "Outbound domains",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "hostname": {
+          "type": "string",
+          "required": true,
+          "label": "Domain hostname",
+          "maxLength": 253,
+          "search": true
+        },
+        "inboxkitDomainId": {
+          "type": "string",
+          "label": "InboxKit domain ID",
+          "maxLength": 120
+        },
+        "provider": {
+          "type": "enum",
+          "required": true,
+          "label": "Provider",
+          "values": [
+            "GOOGLE",
+            "MICROSOFT",
+            "AZURE"
+          ]
+        },
+        "forwardingUrl": {
+          "type": "string",
+          "label": "Root domain redirect URL",
+          "maxLength": 500
+        },
+        "spfPassed": {
+          "type": "boolean",
+          "label": "SPF verified"
+        },
+        "dkimPassed": {
+          "type": "boolean",
+          "label": "DKIM verified"
+        },
+        "dmarcPassed": {
+          "type": "boolean",
+          "label": "DMARC verified"
+        },
+        "healthScore": {
+          "type": "number",
+          "label": "InfraGuard health score",
+          "min": 0,
+          "max": 100
+        },
+        "quarantineReason": {
+          "type": "string",
+          "label": "Quarantine reason",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "provisioning",
+            "warming",
+            "ready",
+            "quarantined"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "provisioning",
+        "transitions": {
+          "startDomainWarmup": {
+            "from": [
+              "provisioning"
+            ],
+            "to": "warming",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "activateDomain": {
+            "from": [
+              "provisioning",
+              "warming"
+            ],
+            "to": "ready",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "quarantineDomain": {
+            "from": [
+              "provisioning",
+              "warming",
+              "ready"
+            ],
+            "to": "quarantined",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "recoverDomain": {
+            "from": [
+              "quarantined"
+            ],
+            "to": "warming",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "hostname"
+        ]
+      ]
+    },
+    "mailboxes": {
+      "label": "Sender mailboxes",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "address": {
+          "type": "string",
+          "required": true,
+          "label": "Sender address",
+          "maxLength": 254,
+          "search": true
+        },
+        "senderName": {
+          "type": "string",
+          "required": true,
+          "label": "Sender display name",
+          "maxLength": 160
+        },
+        "domain": {
+          "type": "ref",
+          "required": true,
+          "label": "Outbound domain",
+          "collection": "domains"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Account manager"
+        },
+        "provider": {
+          "type": "enum",
+          "required": true,
+          "label": "Provider",
+          "values": [
+            "GOOGLE",
+            "MICROSOFT",
+            "AZURE"
+          ]
+        },
+        "inboxkitMailboxId": {
+          "type": "string",
+          "label": "InboxKit mailbox ID",
+          "maxLength": 120
+        },
+        "dailySendCap": {
+          "type": "number",
+          "required": true,
+          "label": "Daily send cap",
+          "min": 1,
+          "max": 200,
+          "integer": true
+        },
+        "warmupScore": {
+          "type": "number",
+          "label": "Warmup score",
+          "min": 0,
+          "max": 100
+        },
+        "signature": {
+          "type": "text",
+          "label": "Plain-text signature",
+          "maxLength": 2000
+        },
+        "oauthStatus": {
+          "type": "enum",
+          "required": true,
+          "label": "Direct HTTPS OAuth status",
+          "values": [
+            "unconfigured",
+            "initiated",
+            "connected"
+          ]
+        },
+        "oauthClientId": {
+          "type": "string",
+          "label": "OAuth client ID",
+          "maxLength": 300
+        },
+        "oauthClientSecret": {
+          "type": "string",
+          "label": "OAuth client secret",
+          "sensitive": "personal",
+          "maxLength": 500
+        },
+        "oauthRefreshToken": {
+          "type": "string",
+          "label": "OAuth refresh token",
+          "sensitive": "personal",
+          "maxLength": 2000
+        },
+        "oauthTenantId": {
+          "type": "string",
+          "label": "Microsoft Entra tenant ID",
+          "maxLength": 160
+        },
+        "lastHistoryCursor": {
+          "type": "string",
+          "label": "Provider poll cursor",
+          "maxLength": 300
+        },
+        "quarantineReason": {
+          "type": "string",
+          "label": "Quarantine reason",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "warming",
+            "active",
+            "paused",
+            "quarantined"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "warming",
+        "transitions": {
+          "activateMailbox": {
+            "from": [
+              "warming"
+            ],
+            "to": "active",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "pauseMailbox": {
+            "from": [
+              "warming",
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "resumeMailbox": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "quarantineMailbox": {
+            "from": [
+              "warming",
+              "active",
+              "paused"
+            ],
+            "to": "quarantined",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "recoverMailbox": {
+            "from": [
+              "quarantined"
+            ],
+            "to": "warming",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "address"
+        ]
+      ]
+    },
+    "sequences": {
+      "label": "Sequences",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Sequence name",
+          "maxLength": 160,
+          "search": true
+        },
+        "market": {
+          "type": "string",
+          "required": true,
+          "label": "Market ref (market@1)",
+          "maxLength": 300
+        },
+        "message": {
+          "type": "string",
+          "label": "Messaging angle ref (message@1)",
+          "maxLength": 300
+        },
+        "stepCount": {
+          "type": "number",
+          "required": true,
+          "label": "Steps",
+          "min": 1,
+          "max": 6,
+          "integer": true
+        },
+        "stepGapDays": {
+          "type": "number",
+          "required": true,
+          "label": "Business days between steps",
+          "min": 1,
+          "max": 30,
+          "integer": true
+        },
+        "stepBriefs": {
+          "type": "text",
+          "required": true,
+          "label": "Step instructions & cadence brief",
+          "maxLength": 6000
+        },
+        "proposalKind": {
+          "type": "string",
+          "required": true,
+          "label": "Pipeline trust-policy kind",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "active",
+        "transitions": {
+          "pauseSequence": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:operator",
+              "admin"
+            ]
+          },
+          "resumeSequence": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:operator",
+              "admin"
+            ]
+          },
+          "archiveSequence": {
+            "from": [
+              "active",
+              "paused"
+            ],
+            "to": "archived",
+            "by": [
+              "role:operator",
+              "admin"
+            ]
+          }
+        }
+      },
+      "custom": true,
+      "opens": "/sequences/:id"
+    },
+    "enrollments": {
+      "label": "Enrollments",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "sequence": {
+          "type": "ref",
+          "required": true,
+          "label": "Sequence",
+          "collection": "sequences"
+        },
+        "leadRef": {
+          "type": "string",
+          "required": true,
+          "label": "Lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "accountRef": {
+          "type": "string",
+          "label": "Account ref (account@1)",
+          "maxLength": 300
+        },
+        "recipientAddress": {
+          "type": "string",
+          "required": true,
+          "label": "Recipient email",
+          "maxLength": 254,
+          "search": true
+        },
+        "recipientName": {
+          "type": "string",
+          "required": true,
+          "label": "Recipient name",
+          "maxLength": 160,
+          "search": true
+        },
+        "companyWebsite": {
+          "type": "string",
+          "label": "Company website",
+          "maxLength": 500
+        },
+        "mailbox": {
+          "type": "ref",
+          "required": true,
+          "label": "Assigned mailbox",
+          "collection": "mailboxes"
+        },
+        "currentStep": {
+          "type": "number",
+          "required": true,
+          "label": "Current step",
+          "min": 1,
+          "max": 10,
+          "integer": true
+        },
+        "lastProposalId": {
+          "type": "string",
+          "label": "Pipeline proposal ID",
+          "maxLength": 120
+        },
+        "lastSubject": {
+          "type": "string",
+          "label": "Latest draft subject",
+          "maxLength": 300
+        },
+        "lastBody": {
+          "type": "text",
+          "label": "Latest draft body",
+          "maxLength": 20000
+        },
+        "threadExternalId": {
+          "type": "string",
+          "label": "Provider thread ID",
+          "maxLength": 200
+        },
+        "stopReason": {
+          "type": "string",
+          "label": "Stop reason",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "enrolled",
+            "drafted",
+            "replied",
+            "completed",
+            "stopped"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "enrolled",
+        "transitions": {
+          "markDrafted": {
+            "from": [
+              "enrolled"
+            ],
+            "to": "drafted",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "advanceStep": {
+            "from": [
+              "drafted"
+            ],
+            "to": "enrolled",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "markReplied": {
+            "from": [
+              "enrolled",
+              "drafted"
+            ],
+            "to": "replied",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "completeEnrollment": {
+            "from": [
+              "enrolled",
+              "drafted"
+            ],
+            "to": "completed",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "stopEnrollment": {
+            "from": [
+              "enrolled",
+              "drafted"
+            ],
+            "to": "stopped",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "sequence",
+          "leadRef"
+        ]
+      ]
+    },
+    "sendLog": {
+      "label": "Send & reply journal",
+      "kind": "journal",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "mailbox": {
+          "type": "ref",
+          "required": true,
+          "label": "Mailbox",
+          "collection": "mailboxes"
+        },
+        "enrollment": {
+          "type": "ref",
+          "label": "Enrollment",
+          "collection": "enrollments"
+        },
+        "leadRef": {
+          "type": "string",
+          "required": true,
+          "label": "Lead ref",
+          "maxLength": 300
+        },
+        "recipientAddress": {
+          "type": "string",
+          "required": true,
+          "label": "Recipient address",
+          "maxLength": 254
+        },
+        "direction": {
+          "type": "enum",
+          "required": true,
+          "label": "Direction",
+          "values": [
+            "outbound",
+            "inbound"
+          ]
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Event kind",
+          "values": [
+            "sent",
+            "replied",
+            "positive_reply",
+            "ooo",
+            "bounced",
+            "unsubscribed"
+          ]
+        },
+        "units": {
+          "type": "number",
+          "required": true,
+          "label": "Units",
+          "min": -1,
+          "max": 1,
+          "integer": true
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "maxLength": 300
+        },
+        "externalMessageId": {
+          "type": "string",
+          "label": "Provider message ID",
+          "maxLength": 200
+        },
+        "threadId": {
+          "type": "string",
+          "label": "Provider thread ID",
+          "maxLength": 200
+        },
+        "excerpt": {
+          "type": "text",
+          "label": "Message excerpt",
+          "maxLength": 2000
+        }
+      },
+      "amounts": [
+        "units"
+      ]
+    },
+    "warmMessages": {
+      "label": "Warm workspace emails",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:operator",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "leadRef": {
+          "type": "string",
+          "required": true,
+          "label": "Lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "recipientAddress": {
+          "type": "string",
+          "required": true,
+          "label": "Recipient email",
+          "maxLength": 254,
+          "search": true
+        },
+        "recipientName": {
+          "type": "string",
+          "required": true,
+          "label": "Recipient name",
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "required": true,
+          "label": "Subject",
+          "maxLength": 300
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "label": "Plain-text body",
+          "maxLength": 20000
+        },
+        "externalMessageId": {
+          "type": "string",
+          "label": "Sent message ID",
+          "maxLength": 200
+        },
+        "blockReason": {
+          "type": "string",
+          "label": "Block reason",
+          "maxLength": 400
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "queued",
+            "sent",
+            "blocked"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "queued",
+        "transitions": {
+          "markWarmSent": {
+            "from": [
+              "queued"
+            ],
+            "to": "sent",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "blockWarmMessage": {
+            "from": [
+              "queued"
+            ],
+            "to": "blocked",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "escalations": {
+      "label": "Knowledge-gap escalations",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:operator",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "leadRef": {
+          "type": "string",
+          "required": true,
+          "label": "Lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "recipientAddress": {
+          "type": "string",
+          "required": true,
+          "label": "Prospect email",
+          "maxLength": 254,
+          "search": true
+        },
+        "recipientName": {
+          "type": "string",
+          "required": true,
+          "label": "Prospect name",
+          "maxLength": 160
+        },
+        "question": {
+          "type": "text",
+          "required": true,
+          "label": "Unanswered prospect question",
+          "maxLength": 1000,
+          "search": true
+        },
+        "inboundExcerpt": {
+          "type": "text",
+          "label": "Original reply excerpt",
+          "maxLength": 2000
+        },
+        "answer": {
+          "type": "text",
+          "label": "Approved answer contributed to Brain",
+          "maxLength": 4000
+        },
+        "knowledgeRef": {
+          "type": "string",
+          "label": "Brain page ref (knowledge@1)",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "open",
+            "answered",
+            "dismissed"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "open",
+        "transitions": {
+          "markEscalationAnswered": {
+            "from": [
+              "open"
+            ],
+            "to": "answered",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          },
+          "dismissEscalation": {
+            "from": [
+              "open"
+            ],
+            "to": "dismissed",
+            "by": [
+              "role:operator",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "roles": {
+    "operator": {
+      "label": "Outreach Operator",
+      "description": "Manages InboxKit mailbox pools, sequences, enrollments, drafts and reply triage.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "assignMailbox": {
+      "effect": "write",
+      "description": "Assigns a sender mailbox to an Account Manager with daily send cap, display name and plain-text signature."
+    },
+    "configureInboxKit": {
+      "effect": "write",
+      "description": "Configures InboxKit API credentials, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph, and provisions webhook endpoints."
+    },
+    "createSequence": {
+      "effect": "write",
+      "description": "Creates a multi-step 1:1 outreach sequence bound to a Playbooks market and messaging angle."
+    },
+    "draftStep": {
+      "effect": "write",
+      "description": "Researches the prospect account, grounds claims in Playbooks and Brain, drafts a 1:1 email with CAN-SPAM footer and proposes it to Pipeline."
+    },
+    "enrollLead": {
+      "effect": "write",
+      "description": "Checks suppression and market contact regime, selects a healthy mailbox from the AM pool, and enrolls a lead into a sequence."
+    },
+    "handleWebhook": {
+      "effect": "write",
+      "description": "Handles InboxKit InfraGuard health webhooks and RFC-8058 One-Click Unsubscribe callbacks."
+    },
+    "initiateMailboxOAuth": {
+      "effect": "write",
+      "description": "Initiates InboxKit Google Client-ID allowlisting or Microsoft consent and stores OAuth refresh credentials for direct HTTPS transport."
+    },
+    "pollReplies": {
+      "effect": "write",
+      "description": "Polls connected Gmail and Microsoft Graph mailboxes over HTTPS for replies and bounces, halting sequences and updating Pipeline and Playbooks."
+    },
+    "poolOverview": {
+      "effect": "read",
+      "description": "Returns InboxKit domain and mailbox pool health, remaining daily send capacity and journal-derived reply metrics."
+    },
+    "queueWarmEmail": {
+      "effect": "write",
+      "description": "Queues a 1:1 warm workspace mailbox email for an opt-in, inbound or customer lead (never cold opt_out)."
+    },
+    "recordEnrollmentsView": {
+      "effect": "read",
+      "description": "Returns sequences, active enrollments and send/reply history for a lead@1 or account@1 record extension surface."
+    },
+    "resolveEscalation": {
+      "effect": "write",
+      "description": "Answers an escalated prospect product question, contributes the verified answer to Company Brain (knowledge@1) and proposes a reply in Pipeline."
+    },
+    "sendApprovedEmail": {
+      "effect": "write",
+      "description": "Sends an approved 1:1 draft directly via Gmail REST API or Microsoft Graph with RFC-8058 One-Click Unsubscribe headers, enforcing daily mailbox caps and final suppression checks."
+    },
+    "syncInboxKitPool": {
+      "effect": "write",
+      "description": "Synchronizes outbound domains, DNS verification, warmup scores and Google/Microsoft/Azure mailboxes from InboxKit REST API."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "market@1": {
+        "for": "Reads target market language, CAN-SPAM physical postal address and legal contact basis before creating sequences or enrolling leads."
+      },
+      "message@1": {
+        "for": "Grounds 1:1 drafts in active Playbooks messaging hypotheses and reports sent/reply outcomes back to Playbooks."
+      },
+      "account@1": {
+        "for": "Reads company domain, website and account context during 1:1 dossier drafting and renders the record:account@1 extension surface."
+      },
+      "lead@1": {
+        "for": "Checks workspace suppressions, submits drafts to the unified Pipeline approval queue, logs sent/reply/bounce touches and renders the record:lead@1 extension surface."
+      },
+      "knowledge@1": {
+        "for": "Searches verified product and company knowledge in Brain so outbound claims never hallucinate."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only workspace admins may configure InboxKit API credentials, request external HTTPS origins, or initiate/store mailbox OAuth tokens, and sensitive credentials are restricted from regular members.",
+      "enforcedBy": [
+        "configureInboxKit",
+        "initiateMailboxOAuth",
+        "providerConfig.access",
+        "mailboxes.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Outbound domains and Account Manager mailboxes sync from InboxKit, respect warmup and InfraGuard quarantine transitions, and restrict lifecycle changes to operators, admins or the app.",
+      "enforcedBy": [
+        "syncInboxKitPool",
+        "assignMailbox",
+        "domains.lifecycle",
+        "mailboxes.lifecycle",
+        "poolOverview"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Sequences require a valid Playbooks market (with physical postal address for opt-out markets), check Pipeline suppressions and consent regimes before enrollment, and expose enrollment state on lead@1 and account@1 surfaces.",
+      "enforcedBy": [
+        "createSequence",
+        "enrollLead",
+        "recordEnrollmentsView",
+        "sequences.lifecycle",
+        "enrollments.lifecycle"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Drafting grounds 1:1 copy in Playbooks, Brain and company website research, attaches CAN-SPAM postal address and RFC-8058 unsubscribe footer, submits to Pipeline queue, and sends via Gmail REST or Microsoft Graph within daily mailbox caps tracked in sendLog.",
+      "enforcedBy": [
+        "draftStep",
+        "sendApprovedEmail",
+        "sendLog.journal",
+        "enrollments.markDrafted",
+        "enrollments.advanceStep",
+        "enrollments.completeEnrollment"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Inbound replies, hard bounces, InfraGuard alerts and RFC-8058 one-click unsubscribes immediately halt active sequence enrollments, quarantine unhealthy domains/mailboxes, and propagate touches and suppressions to Pipeline.",
+      "enforcedBy": [
+        "pollReplies",
+        "handleWebhook",
+        "enrollments.markReplied",
+        "enrollments.stopEnrollment",
+        "domains.quarantineDomain",
+        "mailboxes.quarantineMailbox"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Unanswered prospect product questions escalate into open items whose resolution contributes verified knowledge back to Brain (knowledge@1) and proposes a reply, while warm opt-in follow-ups queue exclusively for non-cold leads.",
+      "enforcedBy": [
+        "pollReplies",
+        "resolveEscalation",
+        "queueWarmEmail",
+        "escalations.lifecycle",
+        "warmMessages.lifecycle"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "configureInboxKit",
+        "initiateMailboxOAuth"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin setting up US cold outbound via InboxKit",
+      "when": "they call configureInboxKit and initiateMailboxOAuth for Google and Microsoft mailboxes",
+      "then": "HTTPS origins and webhook URLs are provisioned and InboxKit OAuth initiation succeeds with connected credentials"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "configureInboxKit",
+        "initiateMailboxOAuth"
+      ],
+      "expect": "refused",
+      "given": "a non-admin user",
+      "when": "they attempt configureInboxKit or initiateMailboxOAuth",
+      "then": "both admin-only actions are refused with forbidden"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "syncInboxKitPool",
+        "assignMailbox",
+        "poolOverview",
+        "domains.startDomainWarmup",
+        "domains.activateDomain",
+        "domains.quarantineDomain",
+        "domains.recoverDomain",
+        "mailboxes.activateMailbox",
+        "mailboxes.pauseMailbox",
+        "mailboxes.resumeMailbox",
+        "mailboxes.quarantineMailbox",
+        "mailboxes.recoverMailbox"
+      ],
+      "expect": "allowed",
+      "given": "InboxKit returning US Google and Microsoft domains and mailboxes",
+      "when": "an operator syncs the pool, assigns an Account Manager, and transitions domains and mailboxes across warmup, active, paused, quarantined and recovered states",
+      "then": "domains and mailboxes sync cleanly and poolOverview reports remaining daily capacity"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "syncInboxKitPool",
+        "domains.startDomainWarmup",
+        "domains.activateDomain",
+        "domains.quarantineDomain",
+        "domains.recoverDomain",
+        "mailboxes.activateMailbox",
+        "mailboxes.pauseMailbox",
+        "mailboxes.resumeMailbox",
+        "mailboxes.quarantineMailbox",
+        "mailboxes.recoverMailbox"
+      ],
+      "expect": "refused",
+      "given": "an employee without the operator role",
+      "when": "they attempt syncInboxKitPool or any domain/mailbox lifecycle transition",
+      "then": "the action and every restricted transition are refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "createSequence",
+        "enrollLead",
+        "recordEnrollmentsView",
+        "sequences.pauseSequence",
+        "sequences.resumeSequence",
+        "sequences.archiveSequence"
+      ],
+      "expect": "allowed",
+      "given": "active US opt-out and DE consent_required markets in Playbooks and leads in Pipeline",
+      "when": "an operator creates a US sequence, enrolls an active US lead, checks recordEnrollmentsView, verifies suppressed/DE leads are refused, and pauses/resumes/archives a sequence",
+      "then": "compliant US leads enroll onto healthy AM mailboxes while suppressed or unconsented leads are blocked"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [
+        "createSequence",
+        "sequences.pauseSequence",
+        "sequences.resumeSequence",
+        "sequences.archiveSequence",
+        "enrollments.markDrafted",
+        "enrollments.advanceStep",
+        "enrollments.markReplied",
+        "enrollments.completeEnrollment",
+        "enrollments.stopEnrollment"
+      ],
+      "expect": "refused",
+      "given": "an employee without the operator role",
+      "when": "they attempt createSequence or any sequence or enrollment lifecycle transition",
+      "then": "every restricted write and transition is refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "draftStep",
+        "sendApprovedEmail",
+        "enrollments.markDrafted",
+        "enrollments.advanceStep",
+        "enrollments.completeEnrollment"
+      ],
+      "expect": "allowed",
+      "given": "an enrolled US lead on a 2-step sequence with connected Gmail and Microsoft Graph mailboxes",
+      "when": "draftStep researches and proposes to Pipeline, and sendApprovedEmail transmits step 1 (advancing to step 2) and step 2 (completing enrollment) while enforcing dailySendCap",
+      "then": "Gmail REST and Graph send RFC-2822/MIME messages with List-Unsubscribe-Post headers, log touches to lead@1 and outcomes to message@1, and enforce dailySendCap"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": [
+        "pollReplies",
+        "handleWebhook",
+        "enrollments.markReplied",
+        "enrollments.stopEnrollment"
+      ],
+      "expect": "allowed",
+      "given": "active enrollments receiving a positive Gmail reply, a Graph bounce, an RFC-8058 One-Click Unsubscribe webhook, an InfraGuard quarantine webhook, and a Pipeline lead@1 suppression feed event",
+      "when": "pollReplies, handleWebhook and the reconcileSuppressedLeads trigger run",
+      "then": "positive replies markReplied, bounces/unsubscribes call lead@1.suppress and stopEnrollment, InfraGuard quarantines the mailbox/domain, and lead@1 feed changes stop enrollments"
+    },
+    {
+      "id": "S9",
+      "rule": "R6",
+      "covers": [
+        "pollReplies",
+        "resolveEscalation",
+        "queueWarmEmail",
+        "escalations.markEscalationAnswered",
+        "escalations.dismissEscalation",
+        "warmMessages.markWarmSent",
+        "warmMessages.blockWarmMessage"
+      ],
+      "expect": "allowed",
+      "given": "an inbound reply containing an unanswered product question and an engaged opt-in lead",
+      "when": "pollReplies escalates the question, an operator calls resolveEscalation to teach Brain and queue a reply, and queues warm workspace follow-ups",
+      "then": "Brain receives knowledge@1.contribute, Pipeline receives lead@1.propose, cold leads are blocked from warm workspace mail, and engaged leads transition cleanly"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": [
+        "resolveEscalation",
+        "queueWarmEmail",
+        "escalations.markEscalationAnswered",
+        "escalations.dismissEscalation",
+        "warmMessages.markWarmSent",
+        "warmMessages.blockWarmMessage"
+      ],
+      "expect": "refused",
+      "given": "an employee without the operator role",
+      "when": "they attempt resolveEscalation, queueWarmEmail, or any escalation or warmMessages lifecycle transition",
+      "then": "every restricted action and transition is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

@@ -1,0 +1,1783 @@
+{
+  "summary": "Pipeline is the event-sourced revenue hub of OpenGTM (account@1, lead@1, deal@1): it deduplicates target accounts and contacts by corporate domain, derives scores from append-only signal, fact, touch and stage-velocity journals, enforces workspace suppressions and graduated trust policies (manual, 15m veto timer, daily-capped auto), runs AI call intelligence on OpenBase video rooms, and hosts Customer-Token Digital Deal Rooms.",
+  "collections": {
+    "integrations": {
+      "label": "App permissions",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "workspace"
+          ]
+        },
+        "callers": {
+          "type": "apps",
+          "label": "Apps allowed to ingest, touch, propose and suppress"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Apps allowed to read accounts, leads and deals in the background"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "policies": {
+      "label": "Trust policies",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "label": "Proposal kind",
+          "maxLength": 80
+        },
+        "trustLevel": {
+          "type": "enum",
+          "required": true,
+          "label": "Trust level",
+          "values": [
+            "manual",
+            "veto_15m",
+            "auto"
+          ]
+        },
+        "dailyCap": {
+          "type": "number",
+          "required": true,
+          "label": "Daily cap",
+          "min": 1,
+          "max": 5000,
+          "integer": true
+        }
+      },
+      "unique": [
+        [
+          "channel",
+          "kind"
+        ]
+      ]
+    },
+    "suppressions": {
+      "label": "Suppressions",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "targetKind": {
+          "type": "enum",
+          "required": true,
+          "label": "Target kind",
+          "values": [
+            "email",
+            "domain"
+          ]
+        },
+        "targetKey": {
+          "type": "string",
+          "required": true,
+          "label": "Normalized email or domain",
+          "maxLength": 254,
+          "search": true
+        },
+        "reason": {
+          "type": "enum",
+          "required": true,
+          "label": "Reason",
+          "values": [
+            "unsubscribe",
+            "hard_bounce",
+            "complaint",
+            "manual"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "label": "Note",
+          "maxLength": 500
+        }
+      },
+      "unique": [
+        [
+          "targetKey"
+        ]
+      ]
+    },
+    "accounts": {
+      "label": "Accounts",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Company name",
+          "maxLength": 200,
+          "search": true
+        },
+        "domain": {
+          "type": "string",
+          "required": true,
+          "label": "Domain",
+          "maxLength": 253,
+          "search": true
+        },
+        "website": {
+          "type": "string",
+          "label": "Website",
+          "maxLength": 500
+        },
+        "market": {
+          "type": "string",
+          "label": "Market ref",
+          "maxLength": 300
+        },
+        "owner": {
+          "type": "person",
+          "label": "Account owner"
+        },
+        "tier": {
+          "type": "enum",
+          "label": "Tier",
+          "values": [
+            "tier_1",
+            "tier_2",
+            "tier_3"
+          ]
+        },
+        "industry": {
+          "type": "string",
+          "label": "Industry",
+          "maxLength": 120,
+          "search": true
+        },
+        "employeeRange": {
+          "type": "string",
+          "label": "Employees",
+          "maxLength": 60
+        },
+        "country": {
+          "type": "string",
+          "label": "Country",
+          "maxLength": 10
+        },
+        "intentScore": {
+          "type": "number",
+          "label": "Derived intent score",
+          "min": -100,
+          "max": 1000
+        },
+        "summary": {
+          "type": "text",
+          "label": "Account dossier summary",
+          "maxLength": 2000,
+          "search": true
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "prospect",
+            "signaled",
+            "qualified",
+            "customer",
+            "disqualified"
+          ]
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "prospect",
+        "transitions": {
+          "markSignaled": {
+            "from": [
+              "prospect"
+            ],
+            "to": "signaled",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "qualifyAccount": {
+            "from": [
+              "prospect",
+              "signaled"
+            ],
+            "to": "qualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "promoteCustomer": {
+            "from": [
+              "prospect",
+              "signaled",
+              "qualified"
+            ],
+            "to": "customer",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "disqualifyAccount": {
+            "from": [
+              "prospect",
+              "signaled",
+              "qualified"
+            ],
+            "to": "disqualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "domain"
+        ]
+      ],
+      "custom": true,
+      "opens": "/accounts/:id"
+    },
+    "signals": {
+      "label": "Signals",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "account": {
+          "type": "ref",
+          "required": true,
+          "label": "Account",
+          "collection": "accounts"
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "label": "Signal kind",
+          "maxLength": 80
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "label": "Source",
+          "maxLength": 80
+        },
+        "weight": {
+          "type": "number",
+          "required": true,
+          "label": "Signal weight",
+          "min": -100,
+          "max": 100
+        },
+        "summary": {
+          "type": "text",
+          "required": true,
+          "label": "Summary",
+          "maxLength": 1000
+        },
+        "sourceUrl": {
+          "type": "string",
+          "label": "Source URL",
+          "maxLength": 500
+        }
+      },
+      "amounts": [
+        "weight"
+      ]
+    },
+    "facts": {
+      "label": "Enriched facts",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "account": {
+          "type": "ref",
+          "required": true,
+          "label": "Account",
+          "collection": "accounts"
+        },
+        "lead": {
+          "type": "ref",
+          "label": "Contact",
+          "collection": "leads"
+        },
+        "factKey": {
+          "type": "string",
+          "required": true,
+          "label": "Fact attribute",
+          "maxLength": 80
+        },
+        "factValue": {
+          "type": "text",
+          "required": true,
+          "label": "Fact value",
+          "maxLength": 1000,
+          "search": true
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "label": "Source",
+          "maxLength": 120
+        },
+        "confidence": {
+          "type": "number",
+          "required": true,
+          "label": "Confidence %",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "evidenceUrl": {
+          "type": "string",
+          "label": "Evidence URL",
+          "maxLength": 500
+        }
+      },
+      "amounts": [
+        "confidence"
+      ]
+    },
+    "leads": {
+      "label": "Leads",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "contactEmail": {
+          "type": "string",
+          "required": true,
+          "label": "Work email",
+          "maxLength": 254,
+          "search": true
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Full name",
+          "maxLength": 160,
+          "search": true
+        },
+        "account": {
+          "type": "ref",
+          "label": "Account",
+          "collection": "accounts"
+        },
+        "market": {
+          "type": "string",
+          "label": "Market ref",
+          "maxLength": 300
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "jobTitle": {
+          "type": "string",
+          "label": "Job title",
+          "maxLength": 160,
+          "search": true
+        },
+        "role": {
+          "type": "enum",
+          "label": "Buying role",
+          "values": [
+            "champion",
+            "decision_maker",
+            "technical",
+            "procurement",
+            "influencer",
+            "unknown"
+          ]
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "label": "LinkedIn URL",
+          "maxLength": 500
+        },
+        "stageType": {
+          "type": "enum",
+          "required": true,
+          "label": "Stage type",
+          "values": [
+            "open",
+            "ongoing",
+            "on_hold",
+            "won",
+            "lost"
+          ]
+        },
+        "score": {
+          "type": "number",
+          "label": "Derived score",
+          "min": -100,
+          "max": 1000
+        },
+        "scoreReasons": {
+          "type": "text",
+          "label": "Score explanation",
+          "maxLength": 1000
+        },
+        "responseDue": {
+          "type": "datetime",
+          "label": "SLA due"
+        },
+        "basis": {
+          "type": "enum",
+          "required": true,
+          "label": "Contact basis",
+          "values": [
+            "opt_out",
+            "legitimate_interest",
+            "consent",
+            "inbound",
+            "customer"
+          ]
+        },
+        "suppressionState": {
+          "type": "enum",
+          "required": true,
+          "label": "Suppression state",
+          "values": [
+            "active",
+            "suppressed"
+          ]
+        },
+        "clickId": {
+          "type": "string",
+          "label": "Ad click ID",
+          "maxLength": 200
+        },
+        "clickNetwork": {
+          "type": "string",
+          "label": "Ad network",
+          "maxLength": 40
+        },
+        "source": {
+          "type": "string",
+          "label": "First source",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "new",
+            "engaged",
+            "qualified",
+            "suppressed",
+            "closed"
+          ]
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "new",
+        "transitions": {
+          "engageLead": {
+            "from": [
+              "new"
+            ],
+            "to": "engaged",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "qualifyLead": {
+            "from": [
+              "new",
+              "engaged"
+            ],
+            "to": "qualified",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "suppressLead": {
+            "from": [
+              "new",
+              "engaged",
+              "qualified"
+            ],
+            "to": "suppressed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "closeLead": {
+            "from": [
+              "new",
+              "engaged",
+              "qualified"
+            ],
+            "to": "closed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "contactEmail"
+        ]
+      ],
+      "custom": true,
+      "opens": "/leads/:id"
+    },
+    "touches": {
+      "label": "Touches",
+      "kind": "journal",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "lead": {
+          "type": "ref",
+          "required": true,
+          "label": "Lead",
+          "collection": "leads"
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ]
+        },
+        "direction": {
+          "type": "enum",
+          "required": true,
+          "label": "Direction",
+          "values": [
+            "outbound",
+            "inbound"
+          ]
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Touch kind",
+          "values": [
+            "sent",
+            "replied",
+            "positive_reply",
+            "ooo",
+            "bounced",
+            "unsubscribed",
+            "meeting_booked",
+            "note"
+          ]
+        },
+        "points": {
+          "type": "number",
+          "required": true,
+          "label": "Score points",
+          "min": -100,
+          "max": 100,
+          "integer": true
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject",
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "text",
+          "required": true,
+          "label": "Summary",
+          "maxLength": 2000
+        },
+        "externalId": {
+          "type": "string",
+          "label": "External message id",
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "label": "Message ref",
+          "maxLength": 300
+        },
+        "actor": {
+          "type": "person",
+          "label": "Actor"
+        }
+      },
+      "amounts": [
+        "points"
+      ]
+    },
+    "stageHistory": {
+      "label": "Stage transitions",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "entityKind": {
+          "type": "enum",
+          "required": true,
+          "label": "Entity kind",
+          "values": [
+            "lead",
+            "deal"
+          ]
+        },
+        "entityRef": {
+          "type": "string",
+          "required": true,
+          "label": "Entity ID",
+          "maxLength": 120
+        },
+        "fromStage": {
+          "type": "string",
+          "required": true,
+          "label": "From stage",
+          "maxLength": 60
+        },
+        "toStage": {
+          "type": "string",
+          "required": true,
+          "label": "To stage",
+          "maxLength": 60
+        },
+        "dwellMinutes": {
+          "type": "number",
+          "required": true,
+          "label": "Dwell minutes",
+          "min": 0,
+          "integer": true
+        },
+        "note": {
+          "type": "string",
+          "label": "Transition note",
+          "maxLength": 400
+        }
+      },
+      "amounts": [
+        "dwellMinutes"
+      ]
+    },
+    "proposals": {
+      "label": "Approval queue",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "lead": {
+          "type": "ref",
+          "required": true,
+          "label": "Lead",
+          "collection": "leads"
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Channel",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "label": "Kind",
+          "maxLength": 80
+        },
+        "subject": {
+          "type": "string",
+          "label": "Proposed subject",
+          "maxLength": 300
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "label": "Proposed body",
+          "maxLength": 20000
+        },
+        "rationale": {
+          "type": "text",
+          "label": "Why now",
+          "maxLength": 1000
+        },
+        "senderAddress": {
+          "type": "string",
+          "label": "Sender mailbox address",
+          "maxLength": 254
+        },
+        "message": {
+          "type": "string",
+          "label": "Message ref",
+          "maxLength": 300
+        },
+        "assignee": {
+          "type": "person",
+          "label": "Assigned rep"
+        },
+        "vetoDeadline": {
+          "type": "datetime",
+          "label": "Auto-approve after"
+        },
+        "blockReason": {
+          "type": "string",
+          "label": "Policy or suppression note",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "pending",
+            "approved",
+            "rejected",
+            "executed",
+            "blocked"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "pending",
+        "transitions": {
+          "approveProposal": {
+            "from": [
+              "pending"
+            ],
+            "to": "approved",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "rejectProposal": {
+            "from": [
+              "pending",
+              "approved"
+            ],
+            "to": "rejected",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "markExecuted": {
+            "from": [
+              "approved"
+            ],
+            "to": "executed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "blockProposal": {
+            "from": [
+              "pending"
+            ],
+            "to": "blocked",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "deals": {
+      "label": "Deals",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Deal title",
+          "maxLength": 200,
+          "search": true
+        },
+        "account": {
+          "type": "ref",
+          "required": true,
+          "label": "Account",
+          "collection": "accounts"
+        },
+        "market": {
+          "type": "string",
+          "label": "Market ref",
+          "maxLength": 300
+        },
+        "owner": {
+          "type": "person",
+          "label": "Deal owner"
+        },
+        "amount": {
+          "type": "number",
+          "label": "Deal value",
+          "min": 0
+        },
+        "currency": {
+          "type": "string",
+          "label": "Currency",
+          "maxLength": 8
+        },
+        "stageType": {
+          "type": "enum",
+          "required": true,
+          "label": "Stage type",
+          "values": [
+            "open",
+            "ongoing",
+            "on_hold",
+            "won",
+            "lost"
+          ]
+        },
+        "closeDate": {
+          "type": "date",
+          "label": "Expected close"
+        },
+        "lostReason": {
+          "type": "string",
+          "label": "Lost reason",
+          "maxLength": 300
+        },
+        "dealRoomNotes": {
+          "type": "text",
+          "label": "Shared Deal Room brief",
+          "maxLength": 4000
+        },
+        "signatureStatus": {
+          "type": "enum",
+          "label": "Signature status",
+          "values": [
+            "not_started",
+            "ready_for_signature",
+            "buyer_requested",
+            "signed"
+          ]
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Stage",
+          "values": [
+            "discovery",
+            "proposal",
+            "negotiation",
+            "won",
+            "lost"
+          ]
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "discovery",
+        "transitions": {
+          "sendProposal": {
+            "from": [
+              "discovery"
+            ],
+            "to": "proposal",
+            "by": [
+              "role:rep",
+              "admin"
+            ]
+          },
+          "enterNegotiation": {
+            "from": [
+              "discovery",
+              "proposal"
+            ],
+            "to": "negotiation",
+            "by": [
+              "role:rep",
+              "admin"
+            ]
+          },
+          "markWon": {
+            "from": [
+              "discovery",
+              "proposal",
+              "negotiation"
+            ],
+            "to": "won",
+            "by": [
+              "role:rep",
+              "admin"
+            ]
+          },
+          "markLost": {
+            "from": [
+              "discovery",
+              "proposal",
+              "negotiation"
+            ],
+            "to": "lost",
+            "by": [
+              "role:rep",
+              "admin"
+            ]
+          }
+        }
+      },
+      "custom": true,
+      "opens": "/deals/:id"
+    },
+    "dealRooms": {
+      "label": "Deal Rooms",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "deal": {
+          "type": "ref",
+          "required": true,
+          "label": "Deal",
+          "collection": "deals"
+        },
+        "headline": {
+          "type": "string",
+          "required": true,
+          "label": "Headline",
+          "maxLength": 200
+        },
+        "brief": {
+          "type": "text",
+          "required": true,
+          "label": "Buyer-facing mutual action plan",
+          "maxLength": 8000
+        },
+        "commercialSummary": {
+          "type": "text",
+          "label": "Commercial options",
+          "maxLength": 4000
+        },
+        "securitySummary": {
+          "type": "text",
+          "label": "Security & architecture overview",
+          "maxLength": 4000
+        }
+      },
+      "opens": "/rooms/:id",
+      "links": true
+    },
+    "roomBuyers": {
+      "label": "Deal Room stakeholders",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "room": {
+          "type": "ref",
+          "required": true,
+          "label": "Deal Room",
+          "collection": "dealRooms"
+        },
+        "buyerName": {
+          "type": "string",
+          "required": true,
+          "label": "Stakeholder name",
+          "maxLength": 160,
+          "search": true
+        },
+        "buyerEmail": {
+          "type": "string",
+          "required": true,
+          "label": "Stakeholder email",
+          "maxLength": 254,
+          "search": true
+        },
+        "buyerRole": {
+          "type": "enum",
+          "required": true,
+          "label": "Stakeholder role",
+          "values": [
+            "champion",
+            "decision_maker",
+            "procurement",
+            "legal",
+            "evaluator"
+          ]
+        },
+        "lastResponse": {
+          "type": "text",
+          "label": "Latest stakeholder note",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Portal state",
+          "values": [
+            "invited",
+            "viewed",
+            "approved_scope"
+          ]
+        }
+      },
+      "unique": [
+        [
+          "room",
+          "buyerEmail"
+        ]
+      ]
+    },
+    "calls": {
+      "label": "Deal calls & briefings",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:rep",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "deal": {
+          "type": "ref",
+          "required": true,
+          "label": "Deal",
+          "collection": "deals"
+        },
+        "account": {
+          "type": "ref",
+          "required": true,
+          "label": "Account",
+          "collection": "accounts"
+        },
+        "callTitle": {
+          "type": "string",
+          "required": true,
+          "label": "Call title",
+          "maxLength": 200,
+          "search": true
+        },
+        "host": {
+          "type": "person",
+          "label": "Host"
+        },
+        "scheduledAt": {
+          "type": "datetime",
+          "label": "Scheduled start"
+        },
+        "guestUrl": {
+          "type": "string",
+          "label": "Guest join link",
+          "maxLength": 500
+        },
+        "recording": {
+          "type": "file",
+          "label": "Call recording",
+          "accept": [
+            "video/mp4",
+            "audio/*"
+          ],
+          "maxSizeMb": 2000
+        },
+        "transcript": {
+          "type": "file",
+          "label": "Call transcript",
+          "accept": [
+            "text/plain"
+          ],
+          "maxSizeMb": 50
+        },
+        "meddicSummary": {
+          "type": "text",
+          "label": "MEDDIC qualification summary",
+          "maxLength": 4000,
+          "search": true
+        },
+        "extractedObjections": {
+          "type": "text",
+          "label": "Surfaced objections",
+          "maxLength": 2000
+        },
+        "competitorsMentioned": {
+          "type": "string",
+          "label": "Competitors mentioned",
+          "maxLength": 500
+        },
+        "nextSteps": {
+          "type": "text",
+          "label": "Agreed next steps",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "scheduled",
+            "analyzed",
+            "cancelled"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "scheduled",
+        "transitions": {
+          "analyzeComplete": {
+            "from": [
+              "scheduled"
+            ],
+            "to": "analyzed",
+            "by": [
+              "role:rep",
+              "admin",
+              "app"
+            ]
+          },
+          "cancelCall": {
+            "from": [
+              "scheduled"
+            ],
+            "to": "cancelled",
+            "by": [
+              "role:rep",
+              "admin"
+            ]
+          }
+        }
+      },
+      "opens": "/calls/:id"
+    }
+  },
+  "roles": {
+    "rep": {
+      "label": "Account Executive",
+      "description": "Works accounts, leads, the approval queue, video calls and active deals.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "advanceDealStage": {
+      "effect": "write",
+      "description": "Advances a deal across discovery, proposal, negotiation, won or lost while recording stage dwell time."
+    },
+    "analyzeCallTranscript": {
+      "effect": "write",
+      "description": "Runs MEDDIC, objection, competitor and next-step AI intelligence on a deal call transcript and feeds objections to Brain."
+    },
+    "buyerOpenRoom": {
+      "effect": "write",
+      "description": "External buyer portal read/open of their assigned Digital Deal Room."
+    },
+    "buyerRespondRoom": {
+      "effect": "write",
+      "description": "External stakeholder posts mutual-action-plan feedback or requests contract signature."
+    },
+    "checkSuppression": {
+      "effect": "read",
+      "description": "Checks whether an email address or its domain is currently suppressed before any external send."
+    },
+    "createDealRoomLink": {
+      "effect": "write",
+      "description": "Creates or updates a Digital Deal Room for a deal and issues a revocable share link."
+    },
+    "decideProposal": {
+      "effect": "write",
+      "description": "Approves (with optional subject/body edits) or rejects a pending proposal in the unified queue."
+    },
+    "draftAccountBrief": {
+      "effect": "write",
+      "description": "Synthesizes an executive account dossier from signals, facts, touches and Company Brain knowledge."
+    },
+    "grantApps": {
+      "effect": "write",
+      "description": "Grants OpenGTM apps background read access to accounts, leads and deals and permission to invoke contract actions."
+    },
+    "importLeadsCsv": {
+      "effect": "write",
+      "description": "Imports newline-separated CSV rows (email,name,company,title,linkedinUrl) into Pipeline with dedupe and suppression checks."
+    },
+    "ingestLead": {
+      "effect": "write",
+      "description": "Normalizes email and company domain, enforces workspace suppressions and creates or updates the lead."
+    },
+    "inviteBuyerToRoom": {
+      "effect": "write",
+      "description": "Registers an external buying-committee stakeholder on a Digital Deal Room."
+    },
+    "issueBuyerRoomToken": {
+      "effect": "write",
+      "description": "Mints a 30-day customer portal session token for a Deal Room stakeholder."
+    },
+    "logTouch": {
+      "effect": "write",
+      "description": "Appends an outbound or inbound interaction to the touches journal and derives score and lead stage."
+    },
+    "myQueue": {
+      "effect": "read",
+      "description": "Returns pending proposals in the approval queue, hot signaled accounts, SLA watch and open deal pipeline metrics."
+    },
+    "openDeal": {
+      "effect": "write",
+      "description": "Opens a deal on an account and initializes stage velocity tracking."
+    },
+    "proposeTouch": {
+      "effect": "write",
+      "description": "Evaluates suppression, market legal regime and trust policy, then queues, approves or blocks a proposed outbound touch."
+    },
+    "recordFact": {
+      "effect": "write",
+      "description": "Appends a verified enrichment fact with provenance and confidence to the facts journal."
+    },
+    "scheduleDealCall": {
+      "effect": "write",
+      "description": "Schedules a live OpenBase video call on a deal with guest link, recording and automatic transcription."
+    },
+    "setPolicy": {
+      "effect": "write",
+      "description": "Configures the trust level (manual, veto_15m, auto) and daily cap for a channel and proposal kind."
+    },
+    "signalAccount": {
+      "effect": "write",
+      "description": "Appends a buying or product signal to the account journal and recalculates its derived intent score."
+    },
+    "suppressAddress": {
+      "effect": "write",
+      "description": "Adds an email address or domain to the workspace-wide suppression list and halts pending proposals."
+    },
+    "upsertAccount": {
+      "effect": "write",
+      "description": "Finds an account by normalized domain or creates it when none exists yet."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "account@1": {
+        "collection": "accounts",
+        "consumer": "Outreach, Signals, Rankings and Ads upsert target accounts, append buying signals and attach record extension tabs."
+      },
+      "lead@1": {
+        "collection": "leads",
+        "consumer": "Outreach, Signals, Ads and Creators ingest leads, check suppressions, propose outbound touches and log sent/reply events."
+      },
+      "deal@1": {
+        "collection": "deals",
+        "consumer": "Playbooks, Outreach, Ads and Creators attribute pipeline and closed-won revenue back to markets, angles and channels."
+      }
+    },
+    "asks": {
+      "market@1": {
+        "for": "Ingest and proposal evaluation read market SLA targets and enforce consent_required vs opt_out regimes."
+      },
+      "message@1": {
+        "for": "Outbound and inbound touches roll outcome events back to the Playbooks messaging hypothesis."
+      },
+      "knowledge@1": {
+        "for": "Account briefs search internal Brain pages and call intelligence contributes surfaced sales objections back to Brain."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Accounts deduplicate by normalized domain, derive intentScore from append-only signals, store verified facts in an append-only facts journal, synthesize AI dossiers, and restrict transitions to Account Executives, admins or authorized apps.",
+      "enforcedBy": [
+        "upsertAccount",
+        "signalAccount",
+        "recordFact",
+        "draftAccountBrief",
+        "accounts.access",
+        "accounts.lifecycle",
+        "signals.journal",
+        "facts.journal"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Leads normalize work email, attach to corporate domain accounts, compute SLA responseDue from market@1, derive score from append-only touches, support CSV batch import, and restrict lifecycle transitions to reps, admins or authorized apps.",
+      "enforcedBy": [
+        "ingestLead",
+        "importLeadsCsv",
+        "logTouch",
+        "leads.access",
+        "leads.lifecycle",
+        "touches.journal"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Workspace-wide email and domain suppressions block outbound proposals, trigger automatically on hard bounce or unsubscribe touches, and transition matching leads to suppressed while rejecting pending proposals.",
+      "enforcedBy": [
+        "suppressAddress",
+        "checkSuppression",
+        "proposeTouch",
+        "suppressions.writes",
+        "proposals.blockProposal"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Outbound proposals enforce market consent_required rules and graduated trust policies (manual queue, 15-minute veto timer auto-approval, and daily-capped auto approval), and only reps or admins may decide proposals.",
+      "enforcedBy": [
+        "proposeTouch",
+        "decideProposal",
+        "setPolicy",
+        "myQueue",
+        "proposals.lifecycle",
+        "policies.writes"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Deals progress across discovery, proposal, negotiation, won and lost while recording stage dwell minutes in stageHistory, and only reps or admins may open or transition deals.",
+      "enforcedBy": [
+        "openDeal",
+        "advanceDealStage",
+        "deals.lifecycle",
+        "deals.access",
+        "stageHistory.journal"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Only workspace admins may configure trust policies or grant companion GTM apps caller and reader permissions.",
+      "enforcedBy": [
+        "grantApps",
+        "setPolicy",
+        "integrations.access"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Digital Deal Rooms share via revocable links and Customer-Token stakeholder portals (inviteBuyerToRoom, issueBuyerRoomToken, buyerOpenRoom, buyerRespondRoom), while live Deal Calls extract MEDDIC and objection intelligence and feed reusable objections to Brain.",
+      "enforcedBy": [
+        "createDealRoomLink",
+        "inviteBuyerToRoom",
+        "issueBuyerRoomToken",
+        "buyerOpenRoom",
+        "buyerRespondRoom",
+        "scheduleDealCall",
+        "analyzeCallTranscript",
+        "calls.lifecycle"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "upsertAccount",
+        "signalAccount",
+        "recordFact",
+        "draftAccountBrief",
+        "accounts.markSignaled",
+        "accounts.qualifyAccount",
+        "accounts.promoteCustomer",
+        "accounts.disqualifyAccount"
+      ],
+      "expect": "allowed",
+      "given": "an Account Executive tracking target accounts",
+      "when": "they upsert acme-logistics.com, record verified facts, append signals across thresholds, draft an AI brief, promote to customer and disqualify a non-fit account",
+      "then": "accounts deduplicate, intentScore derives from signals, facts persist in journal, and transitions succeed"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "upsertAccount",
+        "accounts.markSignaled",
+        "accounts.qualifyAccount",
+        "accounts.promoteCustomer",
+        "accounts.disqualifyAccount"
+      ],
+      "expect": "refused",
+      "given": "an employee without the rep role",
+      "when": "they attempt upsertAccount or any account lifecycle transition",
+      "then": "the action and restricted transitions are refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "ingestLead",
+        "importLeadsCsv",
+        "logTouch",
+        "leads.engageLead",
+        "leads.qualifyLead",
+        "leads.closeLead"
+      ],
+      "expect": "allowed",
+      "given": "an Account Executive importing leads",
+      "when": "they ingest and CSV-import leads, log sent/replied/positive_reply touches, and close an inactive lead",
+      "then": "corporate domains attach to accounts, SLA responseDue is set, score derives from touches, and leads progress through engaged, qualified and closed"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "ingestLead",
+        "leads.engageLead",
+        "leads.qualifyLead",
+        "leads.suppressLead",
+        "leads.closeLead"
+      ],
+      "expect": "refused",
+      "given": "an employee without the rep role",
+      "when": "they attempt ingestLead or any lead lifecycle transition",
+      "then": "all writes and transitions are refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "suppressAddress",
+        "checkSuppression",
+        "proposeTouch",
+        "leads.suppressLead",
+        "proposals.blockProposal"
+      ],
+      "expect": "allowed",
+      "given": "an active lead with a pending proposal and a bounced lead",
+      "when": "suppressAddress or a bounced logTouch runs and proposeTouch is attempted afterwards",
+      "then": "checkSuppression returns true, leads transition to suppressed, pending proposals reject, and new proposals block"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": [
+        "proposeTouch",
+        "decideProposal",
+        "setPolicy",
+        "myQueue",
+        "proposals.approveProposal",
+        "proposals.rejectProposal",
+        "proposals.markExecuted"
+      ],
+      "expect": "allowed",
+      "given": "manual, veto_15m and daily-capped auto policies",
+      "when": "Outreach proposes touches, an AE decides in myQueue, the vetoWindowExpired timer fires, and auto policy approves within dailyCap",
+      "then": "consent_required markets block opt_out touches, veto_15m auto-approves on timer expiry, and auto respects dailyCap"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "decideProposal",
+        "proposals.approveProposal",
+        "proposals.rejectProposal",
+        "proposals.markExecuted",
+        "proposals.blockProposal"
+      ],
+      "expect": "refused",
+      "given": "a queued proposal and an employee without the rep role",
+      "when": "the employee attempts decideProposal or direct proposal transitions",
+      "then": "every restricted decision and transition is refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": [
+        "openDeal",
+        "advanceDealStage",
+        "deals.sendProposal",
+        "deals.enterNegotiation",
+        "deals.markWon",
+        "deals.markLost"
+      ],
+      "expect": "allowed",
+      "given": "a qualified account",
+      "when": "an AE opens deals and advances stages to won and lost",
+      "then": "stageHistory records dwell minutes and won/open pipeline metrics update"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "openDeal",
+        "deals.sendProposal",
+        "deals.enterNegotiation",
+        "deals.markWon",
+        "deals.markLost"
+      ],
+      "expect": "refused",
+      "given": "an open deal and an employee without the rep role",
+      "when": "the employee attempts openDeal or any deal stage transition",
+      "then": "the action and every deal transition are refused"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": [
+        "grantApps"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin connecting Outreach to Pipeline",
+      "when": "the admin calls grantApps with Outreach in callers and readers",
+      "then": "Outreach can read accounts and leads and invoke contract actions"
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "covers": [
+        "grantApps",
+        "setPolicy"
+      ],
+      "expect": "refused",
+      "given": "a non-admin user",
+      "when": "they attempt grantApps or setPolicy",
+      "then": "both admin-only actions are refused with forbidden"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [
+        "createDealRoomLink",
+        "inviteBuyerToRoom",
+        "issueBuyerRoomToken",
+        "buyerOpenRoom",
+        "buyerRespondRoom",
+        "scheduleDealCall",
+        "analyzeCallTranscript",
+        "calls.analyzeComplete",
+        "calls.cancelCall"
+      ],
+      "expect": "allowed",
+      "given": "an active enterprise deal",
+      "when": "an AE opens a Deal Room, issues a buyer customer token, the buyer approves scope, and the AE schedules and analyzes a Deal Call",
+      "then": "the buyer portal updates signatureStatus to buyer_requested, signals append, MEDDIC analysis completes and objections contribute to Brain"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [
+        "calls.analyzeComplete",
+        "calls.cancelCall"
+      ],
+      "expect": "refused",
+      "given": "a scheduled deal call and an employee without the rep role",
+      "when": "the employee attempts call lifecycle transitions",
+      "then": "both restricted call transitions are refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

@@ -1,0 +1,37 @@
+{
+  "slug": "gtm",
+  "apps": [
+    "playbooks",
+    "pipeline",
+    "outreach",
+    "signals",
+    "rankings",
+    "ads",
+    "creators"
+  ],
+  "icon": "layers",
+  "color": "purple",
+  "category": "sales",
+  "store": {
+    "en": {
+      "name": "OpenGTM",
+      "subtitle": "Strategy, pipeline, outreach, signals, SEO, ads & creators",
+      "description": "OpenGTM unites Go-to-Market on shared contracts (`market@1`, `message@1`, `account@1`, `lead@1`, `deal@1`, `page@1`, `knowledge@1`). Playbooks sets markets, legal bases, messaging and budgets; Pipeline runs accounts, leads, journals, suppressions, approvals, AI calls and Deal Rooms; Outreach sends warm and InboxKit 1:1 mail; Signals tracks TAM, intent and PLG hooks; Rankings powers SEO, GEO/AEO pages and calculators; Ads syncs SHA-256 ABM; Creators runs partner portals."
+    },
+    "de": {
+      "name": "OpenGTM",
+      "subtitle": "Strategie, Pipeline, Outreach, Signale, SEO, Ads & Creator",
+      "description": "OpenGTM vereint Go-to-Market auf gemeinsamen Verträgen (`market@1`, `message@1`, `account@1`, `lead@1`, `deal@1`, `page@1`, `knowledge@1`). Playbooks steuert Märkte, Rechtsgrundlagen, Botschaften und Budgets; Pipeline bündelt Accounts, Leads, Journale, Sperrlisten, Freigaben, KI-Calls und Deal Rooms; Outreach sendet warme Postfächer und InboxKit; Signals liefert TAM-, Intent- und PLG-Hooks; Rankings deckt SEO, GEO/AEO und Rechner ab; Ads nutzt SHA-256-ABM; Creators bietet Partnerportale."
+    },
+    "pl": {
+      "name": "OpenGTM",
+      "subtitle": "Strategia, lejek, outreach, sygnały, SEO, reklamy i twórcy",
+      "description": "OpenGTM łączy Go-to-Market na wspólnych kontraktach OpenBase (`market@1`, `message@1`, `account@1`, `lead@1`, `deal@1`, `page@1`, `knowledge@1`). Playbooks określa rynki, podstawy prawne, hipotezy i budżety; Pipeline prowadzi konta, leady, dzienniki, wykluczenia, akceptacje, rozmowy AI i Deal Roomy; Outreach obsługuje ciepłe skrzynki i InboxKit; Signals zbiera TAM, intencje i PLG; Rankings wspiera SEO, GEO/AEO i kalkulatory; Ads synchronizuje ABM SHA-256; Creators daje portal twórców."
+    },
+    "nb": {
+      "name": "OpenGTM",
+      "subtitle": "Strategi, pipeline, outreach, signaler, SEO, annonser & UGC",
+      "description": "OpenGTM samler Go-to-Market på delte OpenBase-kontrakter (`market@1`, `message@1`, `account@1`, `lead@1`, `deal@1`, `page@1`, `knowledge@1`). Playbooks styrer markeder, grunnlag, budskap og budsjetter; Pipeline samler kontoer, leads, logger, blokkering, godkjenning, KI-samtaler og Deal Rooms; Outreach sender varm e-post og InboxKit; Signals sporer TAM, intensjon og PLG-hooks; Rankings dekker SEO, GEO/AEO-sider og kalkulatorer; Ads kjører SHA-256 ABM; Creators gir ekstern skaperportal."
+    }
+  }
+}

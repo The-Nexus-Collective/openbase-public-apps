@@ -1,0 +1,6 @@
+{
+  "name": "Outreach",
+  "subtitle": "Sekwencje e-mail 1:1, pule skrzynek i dostarczalność",
+  "description": "Outreach to izolowany silnik wysyłki e-mail 1:1 w pakiecie OpenGTM. Synchronizuje domeny i skrzynki Google, Microsoft oraz Azure z InboxKit, wysyła wiadomości i odbiera odpowiedzi bezpośrednio przez Gmail REST i Microsoft Graph po HTTPS bez użycia AWS SES, opiera szkice na Playbooks, Pipeline i Brain, wymusza zgodność z CAN-SPAM i RFC-8058 oraz dodaje zakładkę Outreach do rekordów leadów i kont.",
+  "releaseNotes": "Pierwsze wydanie Outreach w pakiecie OpenGTM z integracją InboxKit, bezpośrednim transportem Gmail/Graph HTTPS, wypisami RFC-8058, kwarantanną InfraGuard i rozszerzeniami rekordów."
+}

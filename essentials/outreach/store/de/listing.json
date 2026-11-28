@@ -1,0 +1,6 @@
+{
+  "name": "Outreach",
+  "subtitle": "1:1-E-Mail-Outreach, Postfach-Pools und Schutzregeln",
+  "description": "Outreach ist die isolierte 1:1-Cold- und Warm-E-Mail-Engine von OpenGTM. Die App synchronisiert Google-, Microsoft- und Azure-Domains sowie Postfach-Pools über InboxKit, versendet und prüft Antworten direkt per Gmail REST und Microsoft Graph über HTTPS ohne jegliche AWS-SES-Berührung, verankert jeden Entwurf in Playbooks, Pipeline und Brain, setzt CAN-SPAM-Postadressen sowie RFC-8058-One-Click-Unsubscribe durch und erweitert Lead- und Account-Seiten direkt.",
+  "releaseNotes": "Erstveröffentlichung von Outreach in der OpenGTM-Suite mit InboxKit-Anbindung, Path-A-Gmail/Graph-Transport, RFC-8058-Unsubscribe-Hooks, InfraGuard-Quarantäne und Record-Extensions."
+}

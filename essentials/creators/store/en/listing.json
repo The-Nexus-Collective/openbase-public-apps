@@ -1,0 +1,6 @@
+{
+  "name": "Creators",
+  "subtitle": "Creators, customer advocacy, external portal & UTM payouts",
+  "description": "Creators is the creator, affiliate and customer-advocacy engine of OpenGTM. It manages UGC creators, referral affiliates and delighted customer champions, provides an external passwordless Creator Portal (without consuming workspace seats), runs AI compliance and FTC/GDPR #ad disclosure reviews grounded in Company Brain truth, tracks usage-rights expiry windows, attributes referral UTM signups into Pipeline and logs flat-fee and commission payouts.",
+  "releaseNotes": "Initial release of Creators in the OpenGTM suite with external customer-token Creator Portal, Brain-grounded briefs, AI compliance & disclosure review, customer advocacy triggers on closed-won deals and referral payout ledger."
+}

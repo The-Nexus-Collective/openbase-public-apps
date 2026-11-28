@@ -1,0 +1,6 @@
+{
+  "name": "Pipeline",
+  "subtitle": "Accounts, leads, approval queue and Deal Rooms",
+  "description": "Pipeline is the shared revenue ledger of OpenGTM (`account@1`, `lead@1`, `deal@1`). It deduplicates target accounts and contacts by corporate domain, enforces a workspace-wide suppression list before any outbound touch is queued, scores accounts and leads transparently from append-only signal and touch journals, gives Account Executives one unified approval queue across channels, and opens revocable external Deal Rooms.",
+  "releaseNotes": "Initial release of Pipeline in the OpenGTM suite with account@1, lead@1 and deal@1 contracts, record extension tabs, workspace suppressions, unified approval queue and Deal Rooms."
+}

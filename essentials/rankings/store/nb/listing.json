@@ -1,0 +1,6 @@
+{
+  "name": "Rankings",
+  "subtitle": "SEO, AI-synlighet (GEO/AEO), sider og kalkulatorer",
+  "description": "Rankings er modulen for organisk søk og synlighet i AI-svarmotorer (GEO/AEO) i OpenGTM. Den måler siteringer av merkevaren og konkurrenter, gjør reelle kundespørsmål og Brain-kunnskap om til serverrenderte sider med JSON-LD FAQ, /sitemap.xml og /llms.txt (holder page@1), reviderer nettadresser og oppretter interaktive ROI-kalkulatorer med egne kodebrønner.",
+  "releaseNotes": "Første utgave av Rankings i OpenGTM-pakken med SEO/GEO-siteringssporing, page@1-publisering, URL-revisjon og interaktive kalkulatorer."
+}

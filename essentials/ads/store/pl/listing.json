@@ -1,0 +1,6 @@
+{
+  "name": "Ads",
+  "subtitle": "Kampanie płatne, grupy ABM i konwersje offline ROAS",
+  "description": "Ads to moduł płatnego pozyskiwania i ABM w pakiecie OpenGTM. Zarządza kampaniami Google, LinkedIn, Meta i TikTok dla każdego rynku Playbooks, synchronizuje zahaszowane SHA-256 grupy odbiorców z Pipeline z wykluczeniem wypisanych kontaktów, generuje kreacje oparte na Brain, przechwytuje identyfikatory kliknięć i przesyła wygrane transakcje jako konwersje offline.",
+  "releaseNotes": "Pierwsze wydanie Ads w pakiecie OpenGTM z kampaniami wielosieciowymi, synchronizacją ABM SHA-256, laboratorium kreacji i konwersjami offline."
+}

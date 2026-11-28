@@ -1,0 +1,6 @@
+{
+  "name": "Pipeline",
+  "subtitle": "Kontoer, leads, godkjenningskø og Deal Rooms",
+  "description": "Pipeline er den felles salgs- og kundekjernen i OpenGTM (`account@1`, `lead@1`, `deal@1`). Den dedupliserer selskaper og kontakter etter domene, håndhever en felles blokkeringsliste før utgående meldinger legges i kø, beregner poeng transparent fra signal- og kontaktjournaler, samler utkast fra alle kanaler i én godkjenningskø og åpner tilbakekallbare eksterne Deal Rooms.",
+  "releaseNotes": "Første utgave av Pipeline i OpenGTM-pakken med account@1-, lead@1- og deal@1-kontrakter, utvidelsesfaner, felles blokkeringsliste, godkjenningskø og Deal Rooms."
+}

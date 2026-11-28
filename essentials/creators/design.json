@@ -1,0 +1,711 @@
+{
+  "summary": "Creator, affiliate and customer-advocacy engine of OpenGTM: manages UGC creators, referral affiliates and delighted customer champions, provides an external customer-token Creator Portal without consuming workspace seats, runs automated FTC/GDPR #ad disclosure and Company Brain compliance reviews on deliverables, tracks usage-rights expiry windows, attributes UTM referral signups into Pipeline and logs flat-fee and commission payouts in an immutable ledger.",
+  "collections": {
+    "portalConfig": {
+      "label": "Creator portal & referral configuration",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "referralBaseUrl": {
+          "type": "string",
+          "required": true,
+          "label": "Referral landing base URL",
+          "maxLength": 500
+        },
+        "defaultCommissionBps": {
+          "type": "number",
+          "required": true,
+          "label": "Default referral commission (bps)",
+          "min": 0,
+          "max": 5000,
+          "integer": true
+        },
+        "referralHookId": {
+          "type": "string",
+          "label": "Referral attribution webhook ID",
+          "maxLength": 120
+        },
+        "referralHookUrl": {
+          "type": "string",
+          "label": "Referral attribution webhook URL",
+          "maxLength": 500
+        }
+      }
+    },
+    "creators": {
+      "label": "Creators, affiliates & customer advocates",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Creator or advocate name",
+          "maxLength": 160,
+          "search": true
+        },
+        "email": {
+          "type": "string",
+          "required": true,
+          "label": "Email address",
+          "maxLength": 254,
+          "search": true
+        },
+        "handle": {
+          "type": "string",
+          "label": "Social handle / channel slug",
+          "maxLength": 120,
+          "search": true
+        },
+        "channel": {
+          "type": "enum",
+          "required": true,
+          "label": "Primary channel",
+          "values": [
+            "linkedin",
+            "youtube",
+            "tiktok",
+            "podcast",
+            "newsletter"
+          ]
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Partner type",
+          "values": [
+            "ugc_creator",
+            "affiliate",
+            "customer_advocate"
+          ]
+        },
+        "accountRef": {
+          "type": "string",
+          "label": "Pipeline customer account ref (account@1)",
+          "maxLength": 300
+        },
+        "referralCode": {
+          "type": "string",
+          "required": true,
+          "label": "Unique UTM / referral code",
+          "maxLength": 80,
+          "search": true
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "invited",
+            "active",
+            "paused",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "invited",
+        "transitions": {
+          "activateCreator": {
+            "from": [
+              "invited"
+            ],
+            "to": "active",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "pauseCreator": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "resumeCreator": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "archiveCreator": {
+            "from": [
+              "invited",
+              "active",
+              "paused"
+            ],
+            "to": "archived",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "email"
+        ],
+        [
+          "referralCode"
+        ]
+      ]
+    },
+    "briefs": {
+      "label": "Creator briefs & customer story invitations",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Brief title",
+          "maxLength": 200,
+          "search": true
+        },
+        "creator": {
+          "type": "ref",
+          "required": true,
+          "label": "Assigned creator",
+          "collection": "creators",
+          "onDelete": "restrict"
+        },
+        "market": {
+          "type": "string",
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "label": "Playbooks message ref (message@1)",
+          "maxLength": 200
+        },
+        "talkingPoints": {
+          "type": "text",
+          "required": true,
+          "label": "Brain-grounded talking points",
+          "maxLength": 3000
+        },
+        "prohibitedClaims": {
+          "type": "text",
+          "label": "Prohibited claims & compliance guardrails",
+          "maxLength": 2000
+        },
+        "payoutMinor": {
+          "type": "number",
+          "required": true,
+          "label": "Agreed flat fee (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "Currency",
+          "maxLength": 10
+        },
+        "rightsMonths": {
+          "type": "number",
+          "required": true,
+          "label": "Paid usage-rights window (months)",
+          "min": 1,
+          "max": 60,
+          "integer": true
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "open",
+            "submitted",
+            "approved",
+            "revision_requested",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "open",
+        "transitions": {
+          "markBriefSubmitted": {
+            "from": [
+              "open",
+              "revision_requested"
+            ],
+            "to": "submitted",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "approveBrief": {
+            "from": [
+              "submitted"
+            ],
+            "to": "approved",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "requestBriefRevision": {
+            "from": [
+              "submitted"
+            ],
+            "to": "revision_requested",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "archiveBrief": {
+            "from": [
+              "open",
+              "submitted",
+              "approved",
+              "revision_requested"
+            ],
+            "to": "archived",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "deliverables": {
+      "label": "Submitted creator deliverables & compliance checks",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "brief": {
+          "type": "ref",
+          "required": true,
+          "label": "Brief",
+          "collection": "briefs",
+          "onDelete": "restrict"
+        },
+        "creator": {
+          "type": "ref",
+          "required": true,
+          "label": "Creator",
+          "collection": "creators",
+          "onDelete": "restrict"
+        },
+        "assetUrl": {
+          "type": "string",
+          "required": true,
+          "label": "Video / draft post URL",
+          "maxLength": 500
+        },
+        "captionText": {
+          "type": "text",
+          "required": true,
+          "label": "Post caption & transcript excerpt",
+          "maxLength": 4000
+        },
+        "disclosureCheckPassed": {
+          "type": "boolean",
+          "required": true,
+          "label": "FTC / GDPR #ad disclosure present"
+        },
+        "aiComplianceScore": {
+          "type": "number",
+          "required": true,
+          "label": "AI brand-safety score",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "aiReviewNotes": {
+          "type": "text",
+          "label": "AI compliance review notes",
+          "maxLength": 2000
+        },
+        "rightsExpiresAt": {
+          "type": "datetime",
+          "label": "Usage rights expiration date"
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "submitted",
+            "approved",
+            "rejected"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "submitted",
+        "transitions": {
+          "approveDeliverable": {
+            "from": [
+              "submitted"
+            ],
+            "to": "approved",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          },
+          "rejectDeliverable": {
+            "from": [
+              "submitted"
+            ],
+            "to": "rejected",
+            "by": [
+              "role:partnerManager",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "payoutLedger": {
+      "label": "Creator fee & referral commission journal",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:partnerManager",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "creator": {
+          "type": "ref",
+          "required": true,
+          "label": "Creator",
+          "collection": "creators",
+          "onDelete": "restrict"
+        },
+        "brief": {
+          "type": "ref",
+          "label": "Associated brief",
+          "collection": "briefs",
+          "onDelete": "restrict"
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Payout kind",
+          "values": [
+            "flat_fee",
+            "commission"
+          ]
+        },
+        "amountMinor": {
+          "type": "number",
+          "required": true,
+          "label": "Amount (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "Currency",
+          "maxLength": 10
+        },
+        "leadRef": {
+          "type": "string",
+          "label": "Attributed Pipeline lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "note": {
+          "type": "string",
+          "label": "Ledger note",
+          "maxLength": 500
+        }
+      }
+    }
+  },
+  "roles": {
+    "partnerManager": {
+      "label": "Partner & Creator Manager",
+      "description": "Enrolls creators and customer advocates, issues briefs, approves deliverables and manages referral payouts.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "accountAdvocacyView": {
+      "effect": "read",
+      "description": "Returns customer advocates and case-study briefs linked to a Pipeline account@1 record."
+    },
+    "configureCreators": {
+      "effect": "write",
+      "description": "Configures the creator referral landing base URL, default commission rate and referral attribution webhook (admin only)."
+    },
+    "createCreatorBrief": {
+      "effect": "write",
+      "description": "Creates a creator brief or customer case-study invitation grounded in Playbooks messaging and Company Brain truth."
+    },
+    "creatorPortalView": {
+      "effect": "read",
+      "description": "Returns the authenticated external creator profile, referral tracking link, assigned briefs, deliverables and payout ledger."
+    },
+    "creatorSubmitDeliverable": {
+      "effect": "write",
+      "description": "Submits a creator video or post draft from the external Creator Portal and runs automated FTC/GDPR #ad disclosure and Company Brain compliance checks."
+    },
+    "creatorsOverview": {
+      "effect": "read",
+      "description": "Returns active creators and advocates, approved deliverables, active usage-rights count and total payouts."
+    },
+    "enrollCreator": {
+      "effect": "write",
+      "description": "Enrolls a UGC creator, referral affiliate or customer advocate with a unique referral UTM code."
+    },
+    "handleReferralWebhook": {
+      "effect": "write",
+      "description": "Captures referral UTM signups and partner conversions via signed webhook, attributes the lead in Pipeline and appends referral commission to payoutLedger."
+    },
+    "issueCreatorPortalToken": {
+      "effect": "write",
+      "description": "Mints a 30-day external Creator Portal session token without consuming a workspace member seat."
+    },
+    "reviewDeliverable": {
+      "effect": "write",
+      "description": "Approves or rejects a submitted creator deliverable, activates the usage-rights window, records flat-fee payout in payoutLedger and notifies the creator."
+    }
+  },
+  "contracts": {
+    "holds": {},
+    "asks": {
+      "market@1": {
+        "for": "Scopes creator briefs and customer case-study invitations to Playbooks markets."
+      },
+      "message@1": {
+        "for": "Grounds creator talking points in Playbooks messaging hypotheses and records approved creator outcomes."
+      },
+      "account@1": {
+        "for": "Links customer advocates to Pipeline accounts, records referral signals and powers the account advocacy surface."
+      },
+      "lead@1": {
+        "for": "Ingests referred UTM leads into Pipeline and identifies closed-won account champions for customer advocacy."
+      },
+      "deal@1": {
+        "for": "Listens to deal@1 won events so customer champions are invited into Creators as customer advocates automatically."
+      },
+      "knowledge@1": {
+        "for": "Grounds creator briefs and AI deliverable compliance reviews strictly in verified Company Brain truth."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only workspace admins may configure referral base URLs, default commissions and referral webhooks, while Partner Managers enroll creators, manage roster lifecycle states and mint server-vouched external portal tokens.",
+      "enforcedBy": [
+        "configureCreators",
+        "enrollCreator",
+        "issueCreatorPortalToken",
+        "portalConfig.access",
+        "creators.access",
+        "creators.lifecycle"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "External creators access their assigned briefs and submit deliverables only through valid customer-portal tokens, every deliverable is audited for #ad disclosure and Brain factual compliance, and Partner Managers approve or reject deliverables to activate usage-rights windows and append immutable flat-fee payouts.",
+      "enforcedBy": [
+        "createCreatorBrief",
+        "creatorPortalView",
+        "creatorSubmitDeliverable",
+        "reviewDeliverable",
+        "briefs.lifecycle",
+        "deliverables.lifecycle",
+        "payoutLedger.journal"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Signed referral webhooks attribute UTM signups into Pipeline and record commission payouts in payoutLedger, while closed-won deal@1 events automatically enroll the account champion as a customer advocate.",
+      "enforcedBy": [
+        "handleReferralWebhook",
+        "accountAdvocacyView",
+        "creatorsOverview",
+        "payoutLedger.journal"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "configureCreators",
+        "enrollCreator",
+        "issueCreatorPortalToken",
+        "creators.activateCreator",
+        "creators.pauseCreator",
+        "creators.resumeCreator",
+        "creators.archiveCreator"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin configuring referral webhooks, a Partner Manager enrolling creators and the server key minting a 30-day Creator Portal token",
+      "when": "configureCreators, enrollCreator, creator lifecycle transitions and issueCreatorPortalToken run",
+      "then": "portalConfig is saved with a signed webhook, creators transition cleanly across active/paused/archived states and a valid customer token is returned"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "configureCreators",
+        "enrollCreator",
+        "issueCreatorPortalToken",
+        "creators.activateCreator",
+        "creators.pauseCreator",
+        "creators.resumeCreator",
+        "creators.archiveCreator"
+      ],
+      "expect": "refused",
+      "given": "an employee without partnerManager privileges or a non-server caller attempting to mint a portal token",
+      "when": "they invoke configureCreators, enrollCreator, issueCreatorPortalToken or creator transitions",
+      "then": "every unauthorized call and invalid transition is refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "createCreatorBrief",
+        "creatorPortalView",
+        "creatorSubmitDeliverable",
+        "reviewDeliverable",
+        "briefs.markBriefSubmitted",
+        "briefs.approveBrief",
+        "briefs.requestBriefRevision",
+        "briefs.archiveBrief",
+        "deliverables.approveDeliverable",
+        "deliverables.rejectDeliverable"
+      ],
+      "expect": "allowed",
+      "given": "a Partner Manager assigning Brain-grounded briefs and an external creator authenticated with their customer token",
+      "when": "the creator opens creatorPortalView, submits deliverables (one missing #ad rejected for revision, one compliant approved) and the Partner Manager reviews them",
+      "then": "AI compliance & #ad checks run, revision and approval transitions fire, usage-rights expiry is set and flat-fee payout is appended to payoutLedger"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "createCreatorBrief",
+        "creatorPortalView",
+        "creatorSubmitDeliverable",
+        "reviewDeliverable",
+        "briefs.markBriefSubmitted",
+        "briefs.approveBrief",
+        "briefs.requestBriefRevision",
+        "briefs.archiveBrief",
+        "deliverables.approveDeliverable",
+        "deliverables.rejectDeliverable"
+      ],
+      "expect": "refused",
+      "given": "a workspace member without a customer token calling portal actions or an employee without partnerManager role attempting brief/deliverable mutations or ledger deletion",
+      "when": "they invoke portal actions, restricted brief/deliverable actions, unauthorized transitions or payoutLedger deletion",
+      "then": "every unauthorized call, transition and journal deletion is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "handleReferralWebhook",
+        "accountAdvocacyView",
+        "creatorsOverview"
+      ],
+      "expect": "allowed",
+      "given": "a signed referral webhook payload with a creator UTM code and a closed-won deal@1 event on a Pipeline account with a champion",
+      "when": "handleReferralWebhook delivers the referral signup and deal@1 raises won",
+      "then": "the referred lead and commission are recorded, onDealWonAdvocacy invites the customer champion with a case-study brief, and accountAdvocacyView + creatorsOverview reflect both"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [
+        "handleReferralWebhook"
+      ],
+      "expect": "refused",
+      "given": "an authenticated user attempting to call handleReferralWebhook directly without a signed webhook token",
+      "when": "they invoke handleReferralWebhook",
+      "then": "the call is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

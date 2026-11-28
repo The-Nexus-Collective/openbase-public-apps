@@ -1,0 +1,679 @@
+{
+  "summary": "Organic SEO, AI answer-engine visibility (GEO/AEO), objection-to-page authority publishing (holding page@1 with server-rendered HTML, JSON-LD, /sitemap.xml and /llms.txt), live URL technical auditing and repos-backed interactive calculators for OpenGTM.",
+  "collections": {
+    "integrations": {
+      "label": "App permissions",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "workspace"
+          ]
+        },
+        "callers": {
+          "type": "apps",
+          "label": "Apps allowed to draft and publish SEO/GEO pages via page@1"
+        },
+        "brandDomain": {
+          "type": "string",
+          "label": "Primary brand domain tracked in SEO & GEO citations",
+          "maxLength": 253
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "visibilityPrompts": {
+      "label": "SEO & GEO visibility prompts",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "query": {
+          "type": "string",
+          "required": true,
+          "label": "Keyword or AI buyer prompt",
+          "maxLength": 300,
+          "search": true
+        },
+        "market": {
+          "type": "string",
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "label": "Playbooks message ref (message@1)",
+          "maxLength": 200
+        },
+        "targetDomain": {
+          "type": "string",
+          "required": true,
+          "label": "Target domain to measure",
+          "maxLength": 253
+        },
+        "latestOrganicRank": {
+          "type": "number",
+          "label": "Latest organic position (0 = unranked)",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "latestAiCited": {
+          "type": "boolean",
+          "label": "Cited in AI answer synthesis"
+        },
+        "lastCheckedAt": {
+          "type": "datetime",
+          "label": "Last checked at"
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "active",
+        "transitions": {
+          "pausePrompt": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          },
+          "resumePrompt": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          },
+          "archivePrompt": {
+            "from": [
+              "active",
+              "paused"
+            ],
+            "to": "archived",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "citationLogs": {
+      "label": "Visibility & citation journal",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "prompt": {
+          "type": "ref",
+          "required": true,
+          "label": "Tracked prompt",
+          "collection": "visibilityPrompts",
+          "onDelete": "restrict"
+        },
+        "organicRank": {
+          "type": "number",
+          "required": true,
+          "label": "Organic rank (0 = unranked)",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "aiCited": {
+          "type": "boolean",
+          "required": true,
+          "label": "Brand cited in AI answer"
+        },
+        "competitorsCited": {
+          "type": "string",
+          "label": "Competitor domains cited",
+          "maxLength": 500
+        },
+        "citedUrls": {
+          "type": "text",
+          "label": "Cited source URLs",
+          "maxLength": 2000
+        },
+        "answerExcerpt": {
+          "type": "text",
+          "label": "Synthesized answer excerpt",
+          "maxLength": 2000
+        }
+      }
+    },
+    "seoPages": {
+      "label": "SEO & GEO authority pages",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "visitors:listed",
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "path": {
+          "type": "string",
+          "required": true,
+          "label": "Public URL path",
+          "maxLength": 200,
+          "search": true
+        },
+        "language": {
+          "type": "string",
+          "required": true,
+          "label": "BCP-47 language",
+          "maxLength": 16
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Page title",
+          "maxLength": 200,
+          "search": true
+        },
+        "summary": {
+          "type": "text",
+          "label": "Meta & llms.txt summary",
+          "maxLength": 1000
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "label": "Structured Markdown/HTML content",
+          "maxLength": 40000
+        },
+        "faqJson": {
+          "type": "text",
+          "label": "JSON-LD FAQ items ([{ question, answer }])",
+          "maxLength": 20000
+        },
+        "sourceObjection": {
+          "type": "string",
+          "label": "Originating buyer objection",
+          "maxLength": 400
+        },
+        "market": {
+          "type": "string",
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "label": "Playbooks message ref (message@1)",
+          "maxLength": 200
+        },
+        "listed": {
+          "type": "boolean",
+          "label": "Listed for public visitors, sitemaps and AI crawlers"
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "published",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "publishSeoPage": {
+            "from": [
+              "draft"
+            ],
+            "to": "published",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          },
+          "archiveSeoPage": {
+            "from": [
+              "draft",
+              "published"
+            ],
+            "to": "archived",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          },
+          "reopenSeoPage": {
+            "from": [
+              "archived"
+            ],
+            "to": "draft",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "path"
+        ]
+      ]
+    },
+    "urlAudits": {
+      "label": "Technical SEO & GEO URL audits",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "url": {
+          "type": "string",
+          "required": true,
+          "label": "Audited URL",
+          "maxLength": 500,
+          "search": true
+        },
+        "seoScore": {
+          "type": "number",
+          "required": true,
+          "label": "Technical SEO score",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "geoScore": {
+          "type": "number",
+          "required": true,
+          "label": "GEO / AI citation readiness score",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        },
+        "wordCount": {
+          "type": "number",
+          "label": "Extracted word count",
+          "min": 0,
+          "integer": true
+        },
+        "recommendations": {
+          "type": "text",
+          "required": true,
+          "label": "Prioritized technical & GEO recommendations",
+          "maxLength": 3000
+        }
+      }
+    },
+    "calculators": {
+      "label": "Interactive campaign calculators",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:editor",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Calculator name",
+          "maxLength": 160,
+          "search": true
+        },
+        "slug": {
+          "type": "string",
+          "required": true,
+          "label": "URL slug",
+          "maxLength": 80
+        },
+        "market": {
+          "type": "string",
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "formulaSummary": {
+          "type": "text",
+          "required": true,
+          "label": "Interactive ROI / sizing model specification",
+          "maxLength": 2000
+        },
+        "gitUrl": {
+          "type": "string",
+          "label": "Record repository Git URL",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "live",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "launchCalculator": {
+            "from": [
+              "draft"
+            ],
+            "to": "live",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          },
+          "archiveCalculator": {
+            "from": [
+              "draft",
+              "live"
+            ],
+            "to": "archived",
+            "by": [
+              "role:editor",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "slug"
+        ]
+      ],
+      "repos": true
+    }
+  },
+  "roles": {
+    "editor": {
+      "label": "SEO & Authority Editor",
+      "description": "Manages SEO/GEO prompts, objection-to-page drafts, live URL audits and interactive campaign calculators.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "auditUrl": {
+      "effect": "write",
+      "description": "Crawls a live URL via ctx.web.read and evaluates technical SEO metadata, heading hierarchy, factual density and GEO/AEO citation readiness."
+    },
+    "checkPromptVisibility": {
+      "effect": "write",
+      "description": "Checks live organic search results and synthesizes AI answer citations (GEO/AEO) for a tracked prompt, appending to citationLogs."
+    },
+    "configureRankings": {
+      "effect": "write",
+      "description": "Configures primary brand domain, AI-crawler hosting rules and apps permitted to call page@1 (admin only)."
+    },
+    "createCalculator": {
+      "effect": "write",
+      "description": "Creates an interactive ROI or sizing campaign calculator record with its own isolated OpenBase code repository (repos: true) and returns a coding-agent connection link."
+    },
+    "createVisibilityPrompt": {
+      "effect": "write",
+      "description": "Adds a target organic keyword or AI buyer prompt to track brand ranking and GEO/AEO citation share."
+    },
+    "draftPage": {
+      "effect": "write",
+      "description": "Creates or updates a structured SEO/GEO authority page draft (page@1.draft)."
+    },
+    "generateObjectionPage": {
+      "effect": "write",
+      "description": "Turns a recurring sales call or email objection into a Brain-grounded SEO/GEO comparison page with structured FAQ JSON-LD."
+    },
+    "publishPage": {
+      "effect": "write",
+      "description": "Publishes a draft SEO/GEO page so search crawlers, /sitemap.xml, /llms.txt and visitors read it (page@1.publish)."
+    },
+    "rankingsOverview": {
+      "effect": "read",
+      "description": "Returns organic SEO rank metrics, GEO/AEO citation share, published page@1 count and active campaign calculators."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "page@1": {
+        "collection": "seoPages",
+        "consumer": "Playbooks, Pipeline and OpenWebsite draft and publish SEO and GEO/AEO comparison and authority pages with server-rendered HTML, JSON-LD, /sitemap.xml and /llms.txt."
+      }
+    },
+    "asks": {
+      "market@1": {
+        "for": "Associates tracked prompts, authority pages and calculators with Playbooks markets and locales."
+      },
+      "message@1": {
+        "for": "Aligns authority pages with Playbooks messaging hypotheses and reports published web outcomes."
+      },
+      "account@1": {
+        "for": "Links account-specific authority content and comparison pages with Pipeline target accounts."
+      },
+      "knowledge@1": {
+        "for": "Grounds objection-to-page comparison articles and FAQ schemas strictly in verified Company Brain knowledge."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only workspace admins may configure primary brand domains, AI-crawler hosting settings and allowed page@1 caller apps, while Editors track organic & GEO/AEO visibility prompts and append immutable citationLogs.",
+      "enforcedBy": [
+        "configureRankings",
+        "createVisibilityPrompt",
+        "checkPromptVisibility",
+        "integrations.access",
+        "visibilityPrompts.lifecycle",
+        "citationLogs.journal"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Rankings holds page@1 on seoPages: unpublished drafts stay hidden from visitors (visitors:listed), while published pages render server-side HTML, JSON-LD FAQPage/Article schema, /sitemap.xml and /llms.txt for Editors and permitted caller apps.",
+      "enforcedBy": [
+        "draftPage",
+        "publishPage",
+        "generateObjectionPage",
+        "seoPages.access",
+        "seoPages.lifecycle"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Live URL technical & GEO audits append to urlAudits, and interactive campaign calculators provision isolated record Git repositories (repos: true) managed only by Editors or admins.",
+      "enforcedBy": [
+        "auditUrl",
+        "createCalculator",
+        "rankingsOverview",
+        "urlAudits.journal",
+        "calculators.lifecycle"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "configureRankings",
+        "createVisibilityPrompt",
+        "checkPromptVisibility",
+        "visibilityPrompts.pausePrompt",
+        "visibilityPrompts.resumePrompt",
+        "visibilityPrompts.archivePrompt"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin configuring the brand domain and AI crawlers and an Editor tracking buyer prompts",
+      "when": "configureRankings, createVisibilityPrompt, checkPromptVisibility and prompt transitions run",
+      "then": "organic rank and AI citations are logged to citationLogs and prompt lifecycle transitions succeed"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "configureRankings",
+        "createVisibilityPrompt",
+        "checkPromptVisibility",
+        "visibilityPrompts.pausePrompt",
+        "visibilityPrompts.resumePrompt",
+        "visibilityPrompts.archivePrompt"
+      ],
+      "expect": "refused",
+      "given": "an employee without the editor or admin role",
+      "when": "they attempt configureRankings, createVisibilityPrompt, checkPromptVisibility or any visibilityPrompts transition",
+      "then": "every restricted action and transition is refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "draftPage",
+        "publishPage",
+        "generateObjectionPage",
+        "seoPages.publishSeoPage",
+        "seoPages.archiveSeoPage",
+        "seoPages.reopenSeoPage"
+      ],
+      "expect": "allowed",
+      "given": "verified Brain knowledge and a permitted companion caller app",
+      "when": "an Editor generates and publishes an objection page and the companion app calls page@1.draft and page@1.publish",
+      "then": "drafts return 404 to visitors, published pages serve HTML + FAQPage JSON-LD + /sitemap.xml + /llms.txt, and archive/reopen transitions work"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "draftPage",
+        "publishPage",
+        "generateObjectionPage",
+        "seoPages.publishSeoPage",
+        "seoPages.archiveSeoPage",
+        "seoPages.reopenSeoPage"
+      ],
+      "expect": "refused",
+      "given": "an employee without the editor role",
+      "when": "they attempt generateObjectionPage, draftPage, publishPage or any seoPages lifecycle transition",
+      "then": "every restricted action and transition is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "auditUrl",
+        "createCalculator",
+        "rankingsOverview",
+        "calculators.launchCalculator",
+        "calculators.archiveCalculator"
+      ],
+      "expect": "allowed",
+      "given": "an Editor auditing a public URL and building an interactive ROI calculator",
+      "when": "they call auditUrl, createCalculator, launchCalculator, rankingsOverview and archiveCalculator",
+      "then": "SEO/GEO scores are logged, an isolated record Git repository and coding-agent link are provisioned, and overview metrics reflect live state"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [
+        "auditUrl",
+        "createCalculator",
+        "calculators.launchCalculator",
+        "calculators.archiveCalculator"
+      ],
+      "expect": "refused",
+      "given": "an employee without the editor role",
+      "when": "they attempt auditUrl, createCalculator or any calculators lifecycle transition",
+      "then": "every restricted action and transition is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

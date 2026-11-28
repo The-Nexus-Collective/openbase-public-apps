@@ -1,0 +1,6 @@
+{
+  "name": "Ads",
+  "subtitle": "Betalt søk og sosiale annonser, ABM og offline ROAS",
+  "description": "Ads er modulen for betalt synlighet og ABM i OpenGTM. Den styrer kampanjer på Google, LinkedIn, Meta og TikTok per marked, synkroniserer SHA-256-hashede ABM-målgrupper fra Pipeline uten blokkerte kontakter, lager Brain-forankrede annonsevarianter, fanger klikk-ID-er via webhooks og sender vunnede avtaler tilbake som offline-konverteringer.",
+  "releaseNotes": "Første utgave av Ads i OpenGTM-pakken med flernettverkskampanjer, SHA-256 ABM-synk, annonseverksted og offline-konverteringer."
+}

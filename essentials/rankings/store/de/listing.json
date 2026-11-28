@@ -1,0 +1,6 @@
+{
+  "name": "Rankings",
+  "subtitle": "SEO, KI-Sichtbarkeit (GEO/AEO), Vergleichsseiten und Rechner",
+  "description": "Rankings ist das SEO- und GEO/AEO-Autoritätsmodul von OpenGTM. Die App verfolgt Marken- und Wettbewerbszitate in Suchmaschinen und KI-Antwortsystemen, verwandelt echte Kundeneinwände und Brain-Wissen in servergerenderte Vergleichsseiten inklusive JSON-LD-FAQ, /sitemap.xml und /llms.txt (hält page@1), prüft Live-URLs technisch und stellt interaktive ROI-Rechner über eigene Code-Repositories bereit.",
+  "releaseNotes": "Erstveröffentlichung von Rankings in der OpenGTM-Suite mit SEO- & GEO/AEO-Zitattracking, page@1-Publishing, Live-URL-Auditor und interaktiven Rechner-Repositories."
+}

@@ -1,0 +1,791 @@
+{
+  "summary": "Multi-network B2B paid search and social campaigns (Google, LinkedIn, Meta, TikTok) scoped to Playbooks markets, privacy-hashed SHA-256 ABM audience sync from Pipeline with automatic suppression exclusion, Brain-grounded creative variants, click-ID webhook capture, and automatic offline conversion revenue upload when deal@1 closes as won.",
+  "collections": {
+    "networkConfig": {
+      "label": "Ad network credentials & webhooks",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "role:buyer",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "network": {
+          "type": "enum",
+          "required": true,
+          "label": "Ad network",
+          "values": [
+            "google",
+            "linkedin",
+            "meta",
+            "tiktok"
+          ]
+        },
+        "apiEndpointUrl": {
+          "type": "string",
+          "required": true,
+          "label": "Network API base URL",
+          "maxLength": 500
+        },
+        "customerAccountId": {
+          "type": "string",
+          "required": true,
+          "label": "Ad account / customer ID",
+          "maxLength": 160
+        },
+        "apiToken": {
+          "type": "string",
+          "label": "OAuth / developer API token",
+          "sensitive": "personal",
+          "maxLength": 1000
+        },
+        "clickHookId": {
+          "type": "string",
+          "label": "Click capture webhook ID",
+          "maxLength": 120
+        },
+        "clickHookUrl": {
+          "type": "string",
+          "label": "Click capture webhook URL",
+          "maxLength": 500
+        }
+      },
+      "unique": [
+        [
+          "network"
+        ]
+      ]
+    },
+    "campaigns": {
+      "label": "Paid ad campaigns",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Campaign name",
+          "maxLength": 180,
+          "search": true
+        },
+        "network": {
+          "type": "enum",
+          "required": true,
+          "label": "Network",
+          "values": [
+            "google",
+            "linkedin",
+            "meta",
+            "tiktok"
+          ]
+        },
+        "market": {
+          "type": "string",
+          "required": true,
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "message": {
+          "type": "string",
+          "label": "Playbooks message ref (message@1)",
+          "maxLength": 200
+        },
+        "dailyBudgetMinor": {
+          "type": "number",
+          "required": true,
+          "label": "Daily budget (minor units)",
+          "min": 100,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "ISO currency",
+          "maxLength": 10
+        },
+        "externalCampaignId": {
+          "type": "string",
+          "label": "External network campaign ID",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "active",
+            "paused",
+            "ended"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "launchCampaign": {
+            "from": [
+              "draft"
+            ],
+            "to": "active",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "pauseCampaign": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "resumeCampaign": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "endCampaign": {
+            "from": [
+              "draft",
+              "active",
+              "paused"
+            ],
+            "to": "ended",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "abmAudiences": {
+      "label": "Privacy-hashed ABM audiences",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Audience name",
+          "maxLength": 180,
+          "search": true
+        },
+        "network": {
+          "type": "enum",
+          "required": true,
+          "label": "Target network",
+          "values": [
+            "google",
+            "linkedin",
+            "meta",
+            "tiktok"
+          ]
+        },
+        "market": {
+          "type": "string",
+          "label": "Playbooks market ref (market@1)",
+          "maxLength": 200
+        },
+        "tierFilter": {
+          "type": "enum",
+          "label": "Account tier filter",
+          "values": [
+            "tier_1",
+            "tier_2",
+            "tier_3"
+          ]
+        },
+        "hashedMemberCount": {
+          "type": "number",
+          "label": "SHA-256 hashed members synced",
+          "min": 0,
+          "integer": true
+        },
+        "excludedSuppressedCount": {
+          "type": "number",
+          "label": "Suppressed leads excluded",
+          "min": 0,
+          "integer": true
+        },
+        "externalAudienceId": {
+          "type": "string",
+          "label": "Network matched-audience ID",
+          "maxLength": 160
+        },
+        "lastSyncedAt": {
+          "type": "datetime",
+          "label": "Last synced at"
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "active",
+        "transitions": {
+          "pauseAudience": {
+            "from": [
+              "active"
+            ],
+            "to": "paused",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "resumeAudience": {
+            "from": [
+              "paused"
+            ],
+            "to": "active",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "archiveAudience": {
+            "from": [
+              "active",
+              "paused"
+            ],
+            "to": "archived",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "creatives": {
+      "label": "Ad creative variants",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "campaign": {
+          "type": "ref",
+          "required": true,
+          "label": "Campaign",
+          "collection": "campaigns",
+          "onDelete": "restrict"
+        },
+        "message": {
+          "type": "string",
+          "label": "Playbooks message ref (message@1)",
+          "maxLength": 200
+        },
+        "headline": {
+          "type": "string",
+          "required": true,
+          "label": "Ad headline",
+          "maxLength": 160,
+          "search": true
+        },
+        "primaryText": {
+          "type": "text",
+          "required": true,
+          "label": "Primary ad copy",
+          "maxLength": 2000
+        },
+        "callToAction": {
+          "type": "string",
+          "required": true,
+          "label": "Call to action",
+          "maxLength": 60
+        },
+        "landingUrl": {
+          "type": "string",
+          "label": "Destination URL",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "approved",
+            "live",
+            "retired"
+          ]
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "approveCreative": {
+            "from": [
+              "draft"
+            ],
+            "to": "approved",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "activateCreative": {
+            "from": [
+              "approved"
+            ],
+            "to": "live",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          },
+          "retireCreative": {
+            "from": [
+              "draft",
+              "approved",
+              "live"
+            ],
+            "to": "retired",
+            "by": [
+              "role:buyer",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "spendJournal": {
+      "label": "Ad spend & performance journal",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "campaign": {
+          "type": "ref",
+          "required": true,
+          "label": "Campaign",
+          "collection": "campaigns",
+          "onDelete": "restrict"
+        },
+        "impressions": {
+          "type": "number",
+          "required": true,
+          "label": "Impressions",
+          "min": 0,
+          "integer": true
+        },
+        "clicks": {
+          "type": "number",
+          "required": true,
+          "label": "Clicks",
+          "min": 0,
+          "integer": true
+        },
+        "spendMinor": {
+          "type": "number",
+          "required": true,
+          "label": "Spend (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "Currency",
+          "maxLength": 10
+        },
+        "conversionsCount": {
+          "type": "number",
+          "required": true,
+          "label": "Conversions",
+          "min": 0,
+          "integer": true
+        }
+      }
+    },
+    "offlineConversions": {
+      "label": "Offline conversion uploads journal",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:buyer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "network": {
+          "type": "enum",
+          "required": true,
+          "label": "Ad network",
+          "values": [
+            "google",
+            "linkedin",
+            "meta",
+            "tiktok"
+          ]
+        },
+        "clickId": {
+          "type": "string",
+          "required": true,
+          "label": "Click ID (gclid / li_fat_id / fbclid / ttclid)",
+          "maxLength": 200,
+          "search": true
+        },
+        "dealRef": {
+          "type": "string",
+          "label": "Pipeline deal ref (deal@1)",
+          "maxLength": 300
+        },
+        "accountRef": {
+          "type": "string",
+          "label": "Pipeline account ref (account@1)",
+          "maxLength": 300
+        },
+        "leadRef": {
+          "type": "string",
+          "label": "Pipeline lead ref (lead@1)",
+          "maxLength": 300
+        },
+        "conversionStage": {
+          "type": "enum",
+          "required": true,
+          "label": "Conversion stage",
+          "values": [
+            "click_captured",
+            "meeting",
+            "won"
+          ]
+        },
+        "valueMinor": {
+          "type": "number",
+          "required": true,
+          "label": "Attributed value (minor units)",
+          "min": 0,
+          "integer": true
+        },
+        "currency": {
+          "type": "string",
+          "required": true,
+          "label": "Currency",
+          "maxLength": 10
+        },
+        "externalReceiptId": {
+          "type": "string",
+          "label": "Network conversion receipt ID",
+          "maxLength": 160
+        }
+      }
+    }
+  },
+  "roles": {
+    "buyer": {
+      "label": "Media Buyer",
+      "description": "Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.",
+      "default": "manager"
+    }
+  },
+  "actions": {
+    "accountAdsView": {
+      "effect": "read",
+      "description": "Returns attributed paid clicks and uploaded offline revenue conversions for an account@1 record extension surface."
+    },
+    "adsOverview": {
+      "effect": "read",
+      "description": "Returns active campaigns, total ad spend, SHA-256 ABM audience reach, offline closed-won revenue and ROAS."
+    },
+    "configureAdNetwork": {
+      "effect": "write",
+      "description": "Configures Google, LinkedIn, Meta or TikTok ad network credentials, requests HTTPS origins and provisions click-ID capture webhooks (admin only)."
+    },
+    "createCampaign": {
+      "effect": "write",
+      "description": "Creates a paid search or paid social campaign scoped to a Playbooks market and messaging hypothesis."
+    },
+    "generateAdCreatives": {
+      "effect": "write",
+      "description": "Generates structured ad creative variants grounded strictly in Playbooks messaging hypotheses and Company Brain proof."
+    },
+    "handleClickWebhook": {
+      "effect": "write",
+      "description": "Captures paid ad landing-page submissions carrying gclid, li_fat_id, fbclid or ttclid, ingests the lead into Pipeline with click attribution and logs the click."
+    },
+    "recordCampaignMetrics": {
+      "effect": "write",
+      "description": "Appends daily impressions, clicks, spend and conversions to spendJournal and updates Playbooks message outcomes."
+    },
+    "syncAbmAudience": {
+      "effect": "write",
+      "description": "Builds or refreshes a SHA-256 privacy-hashed ABM audience from Pipeline accounts and leads, excluding globally suppressed contacts and syncing to the ad network."
+    },
+    "uploadOfflineConversion": {
+      "effect": "write",
+      "description": "Uploads an attributed meeting or closed-won deal value with its gclid / li_fat_id / fbclid / ttclid back to the ad network so bidding optimizes on real revenue."
+    }
+  },
+  "contracts": {
+    "holds": {},
+    "asks": {
+      "market@1": {
+        "for": "Scopes every paid campaign and ABM audience to a Playbooks market and currency."
+      },
+      "message@1": {
+        "for": "Grounds paid creative variants in Playbooks messaging hypotheses and records conversion outcomes."
+      },
+      "account@1": {
+        "for": "Syncs target account domains into SHA-256 matched ABM audiences, records paid click signals and renders the account ads attribution surface."
+      },
+      "lead@1": {
+        "for": "Syncs non-suppressed lead emails as SHA-256 hashes and ingests paid landing-page conversions with gclid / li_fat_id / fbclid / ttclid attribution."
+      },
+      "deal@1": {
+        "for": "Listens to deal@1 won events so closed-won revenue is uploaded back to the originating ad network automatically."
+      },
+      "knowledge@1": {
+        "for": "Grounds AI ad creative copy strictly in verified Company Brain proof."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only workspace admins may configure ad network API credentials and click-capture webhooks, while Media Buyers manage campaigns, Brain-grounded creatives and spendJournal entries.",
+      "enforcedBy": [
+        "configureAdNetwork",
+        "createCampaign",
+        "generateAdCreatives",
+        "recordCampaignMetrics",
+        "networkConfig.access",
+        "campaigns.lifecycle",
+        "creatives.lifecycle",
+        "spendJournal.journal"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "ABM audience sync hashes normalized emails and domains with SHA-256 before outbound sync and strictly excludes leads that are globally suppressed in Pipeline.",
+      "enforcedBy": [
+        "syncAbmAudience",
+        "abmAudiences.access",
+        "abmAudiences.lifecycle"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Paid landing-page click IDs are captured via signed webhooks, offline conversions are stored in an append-only journal, and closed-won deal@1 events automatically upload attributed revenue back to the originating ad network.",
+      "enforcedBy": [
+        "handleClickWebhook",
+        "uploadOfflineConversion",
+        "accountAdsView",
+        "adsOverview",
+        "offlineConversions.journal"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "configureAdNetwork"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin configuring Google and LinkedIn ad network API endpoints and tokens",
+      "when": "they run configureAdNetwork",
+      "then": "HTTPS origins are requested, click-ID capture webhooks are provisioned and networkConfig is persisted"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "configureAdNetwork"
+      ],
+      "expect": "refused",
+      "given": "a Media Buyer or general employee without workspace admin privileges",
+      "when": "they attempt configureAdNetwork",
+      "then": "the action is refused with 403"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "createCampaign",
+        "generateAdCreatives",
+        "recordCampaignMetrics",
+        "campaigns.launchCampaign",
+        "campaigns.pauseCampaign",
+        "campaigns.resumeCampaign",
+        "campaigns.endCampaign",
+        "creatives.approveCreative",
+        "creatives.activateCreative",
+        "creatives.retireCreative"
+      ],
+      "expect": "allowed",
+      "given": "a Media Buyer running a campaign grounded in market@1, message@1 and Company Brain knowledge",
+      "when": "they create a campaign, generate creative variants, run lifecycle transitions and record spend metrics",
+      "then": "creatives and campaigns transition cleanly, spendJournal records immutable metrics and message@1 records the outcome"
+    },
+    {
+      "id": "S4",
+      "rule": "R1",
+      "covers": [
+        "createCampaign",
+        "generateAdCreatives",
+        "recordCampaignMetrics",
+        "campaigns.launchCampaign",
+        "campaigns.pauseCampaign",
+        "campaigns.resumeCampaign",
+        "campaigns.endCampaign",
+        "creatives.approveCreative",
+        "creatives.activateCreative",
+        "creatives.retireCreative"
+      ],
+      "expect": "refused",
+      "given": "an employee without the buyer role or a campaign/creative already in a final state",
+      "when": "they attempt campaign/creative mutations, terminal transitions or spendJournal deletion",
+      "then": "every unauthorized mutation, invalid transition and journal deletion is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R2",
+      "covers": [
+        "syncAbmAudience",
+        "abmAudiences.pauseAudience",
+        "abmAudiences.resumeAudience",
+        "abmAudiences.archiveAudience"
+      ],
+      "expect": "allowed",
+      "given": "a Media Buyer syncing Tier-1 Pipeline accounts and leads including a suppressed opt-out contact",
+      "when": "they run syncAbmAudience and transition the ABM audience through pauseAudience, resumeAudience and archiveAudience",
+      "then": "suppressed leads are excluded, only 64-hex SHA-256 digests are synced to the network and audience transitions succeed"
+    },
+    {
+      "id": "S6",
+      "rule": "R2",
+      "covers": [
+        "syncAbmAudience",
+        "abmAudiences.pauseAudience",
+        "abmAudiences.resumeAudience",
+        "abmAudiences.archiveAudience"
+      ],
+      "expect": "refused",
+      "given": "an employee without the buyer role or an archived ABM audience",
+      "when": "they attempt syncAbmAudience or transitions on abmAudiences",
+      "then": "the action and transitions are refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R3",
+      "covers": [
+        "handleClickWebhook",
+        "uploadOfflineConversion",
+        "accountAdsView",
+        "adsOverview"
+      ],
+      "expect": "allowed",
+      "given": "a paid landing-page conversion webhook carrying a gclid followed by a deal@1 won event",
+      "when": "the webhook delivers the click, deal@1 raises won and a Media Buyer uploads an offline conversion and reads ROAS views",
+      "then": "Pipeline records the attributed lead and signal, onDealWon uploads the closed-won value to Google Ads and ROAS overview reflects verified revenue"
+    },
+    {
+      "id": "S8",
+      "rule": "R3",
+      "covers": [
+        "handleClickWebhook",
+        "uploadOfflineConversion"
+      ],
+      "expect": "refused",
+      "given": "a direct authenticated call to handleClickWebhook or an employee without buyer role calling uploadOfflineConversion",
+      "when": "they invoke handleClickWebhook without a signed hook token or uploadOfflineConversion without buyer privileges",
+      "then": "both calls are refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

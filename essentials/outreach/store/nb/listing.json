@@ -1,0 +1,6 @@
+{
+  "name": "Outreach",
+  "subtitle": "1:1 e-postutsendelse, postbokser og leveringsvern",
+  "description": "Outreach er den isolerte 1:1 e-postmotoren i OpenGTM. Den synkroniserer Google-, Microsoft- og Azure-domener og postbokser fra InboxKit, sender og henter svar direkte via Gmail REST og Microsoft Graph over HTTPS helt adskilt fra AWS SES, forankrer hvert utkast i Playbooks, Pipeline og Brain, håndhever CAN-SPAM-adresse og RFC-8058 ett-klikks avmelding og legger til Outreach-faner på leads og kontoer.",
+  "releaseNotes": "Første utgave av Outreach i OpenGTM-pakken med InboxKit-kontrollplan, direkte Gmail/Graph HTTPS-transport, RFC-8058-avmelding, InfraGuard-karantene og postutvidelser."
+}

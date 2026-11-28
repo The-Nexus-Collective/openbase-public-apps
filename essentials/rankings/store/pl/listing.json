@@ -1,0 +1,6 @@
+{
+  "name": "Rankings",
+  "subtitle": "SEO, widoczność AI (GEO/AEO), strony i kalkulatory",
+  "description": "Rankings to moduł widoczności organicznej SEO oraz cytowań w silnikach odpowiedzi AI (GEO/AEO) w pakiecie OpenGTM. Śledzi obecność marki i konkurencji, przekształca obiekcje klientów i wiedzę z Brain w strony renderowane po stronie serwera z JSON-LD FAQ, /sitemap.xml i /llms.txt (kontrakt page@1), audytuje adresy URL i tworzy interaktywne kalkulatory ROI z własnymi repozytoriami kodu.",
+  "releaseNotes": "Pierwsze wydanie Rankings w pakiecie OpenGTM ze śledzeniem cytowań SEO/GEO, publikacją page@1, audytorem URL i interaktywnymi kalkulatorami."
+}

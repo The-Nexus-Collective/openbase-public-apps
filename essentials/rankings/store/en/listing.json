@@ -1,0 +1,6 @@
+{
+  "name": "Rankings",
+  "subtitle": "SEO, AI citation visibility (GEO/AEO), pages and calculators",
+  "description": "Rankings is the organic search and AI answer-engine authority module of OpenGTM. It tracks brand and competitor citations across SEO and GEO/AEO prompts, turns real buyer objections and Brain knowledge into server-rendered comparison pages with JSON-LD FAQ schema, /sitemap.xml and /llms.txt (holding page@1), audits live URLs for technical and AI-crawler readiness, and provisions interactive ROI calculators via per-record code repositories.",
+  "releaseNotes": "Initial release of Rankings in the OpenGTM suite with SEO + GEO/AEO citation tracking, page@1 server-rendered HTML/JSON-LD/sitemap/llms.txt publishing, live URL auditing and repos-backed interactive calculators."
+}

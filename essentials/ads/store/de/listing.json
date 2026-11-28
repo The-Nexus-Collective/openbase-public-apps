@@ -1,0 +1,6 @@
+{
+  "name": "Ads",
+  "subtitle": "Paid Search & Social, ABM-Audiences und Offline-ROAS",
+  "description": "Ads ist die Paid-Acquisition- und ABM-Engine von OpenGTM. Die App steuert Google-, LinkedIn-, Meta- und TikTok-Kampagnen pro Markt, synchronisiert SHA-256-gehashte ABM-Zielgruppen aus Pipeline unter Ausschluss gesperrter Kontakte, erstellt Brain-fundierte Anzeigenvarianten, erfasst Klick-IDs per Webhook und meldet gewonnene Deals als Offline-Conversions zurück.",
+  "releaseNotes": "Erstveröffentlichung von Ads in der OpenGTM-Suite mit Multi-Netzwerk-Kampagnen, SHA-256-ABM-Sync, Creative Lab, Klick-ID-Webhooks und Offline-Conversion-Upload."
+}

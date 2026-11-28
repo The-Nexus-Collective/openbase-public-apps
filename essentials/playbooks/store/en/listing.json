@@ -1,0 +1,6 @@
+{
+  "name": "Playbooks",
+  "subtitle": "Markets, messaging angles and GTM capital allocation",
+  "description": "Playbooks is the strategic brain of OpenGTM. Define target markets, legal contact bases (opt-out, legitimate interest, consent), ICPs, messaging hypotheses, channel budgets and weekly GTM council decisions. Holds market@1 and message@1 so Pipeline, Outreach, Signals, Rankings, Ads and Creators work from one shared source of truth.",
+  "releaseNotes": "Initial release of Playbooks in the OpenGTM suite with market@1 and message@1 contracts, CAN-SPAM postal address checks and outcome-based messaging metrics."
+}

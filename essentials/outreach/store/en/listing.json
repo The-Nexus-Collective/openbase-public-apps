@@ -1,0 +1,6 @@
+{
+  "name": "Outreach",
+  "subtitle": "1:1 email outreach, mailbox pools and guardrails",
+  "description": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM. It syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit, initiates OAuth and sends/polls directly over Gmail REST and Microsoft Graph HTTPS with zero AWS SES exposure, grounds every draft in Playbooks, Pipeline and Brain, enforces CAN-SPAM postal addresses and RFC-8058 one-click unsubscribes, and adds Outreach tabs directly onto Lead and Account records.",
+  "releaseNotes": "Initial release of Outreach in the OpenGTM suite with InboxKit REST control plane, Path A Gmail/Graph HTTPS transport, RFC-8058 unsubscribe hooks, InfraGuard quarantine and record:lead@1 / record:account@1 surfaces."
+}
