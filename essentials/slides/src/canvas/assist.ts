@@ -40,6 +40,11 @@ export class SlideAssist {
     return [this.slides ? `${this.slides} slides.` : '', this.selection ? `They are on slide ${this.selection.slide}.` : ''].filter(Boolean).join(' ')
   }
 
+  /** The slide they are on, and whether nothing on it is selected. */
+  current(): { slide: number; idle: boolean } | null {
+    return this.selection ? { slide: this.selection.slide, idle: this.selection.target.kind === 'slide' } : null
+  }
+
   async refresh(): Promise<void> {
     const read = await this.api()?.readContent()
     if (read?.ok) this.slides = read.slides.length

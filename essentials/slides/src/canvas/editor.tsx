@@ -12,6 +12,7 @@ import { SharedReplica } from './agent/replica'
 import { SlideAgent } from './agent/tools'
 import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
+import { slideKeys } from './slide-keys'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
@@ -110,6 +111,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }, [document])
   const assist = useMemo(() => new SlideAssist(() => api.current, agent, () => shared.current), [agent])
   const plugins = useMemo(() => [assist.plugin], [assist])
+  const onKeys = useMemo(() => slideKeys(() => api.current, assist), [assist])
 
   useEffect(() => {
     if (!ready) return
@@ -186,7 +188,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
 
   if (!faces) return null
   const editor = (
-    <div style={COLUMN}>
+    <div style={COLUMN} onKeyDownCapture={onKeys}>
       <PptxEditor
         style={FILL}
         file={file}

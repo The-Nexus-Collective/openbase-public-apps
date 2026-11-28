@@ -1,9 +1,9 @@
 import { f } from '@openbase/app-sdk'
-import { createWorker, defineAction, OpenBaseError } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, OpenBaseError, type BrandClient } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { create, fileName, open, settled, type Saved, type Source } from './files'
 import { readSlides, replaceText, setNotes } from './pptx'
-import { writePptx } from './write-pptx'
+import { writePptx, type DeckBrand } from './write-pptx'
 
 const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the presentation in the drive (from listPresentations, createPresentation, the open dialog, or the open editor page /edit/<id>)' })
 const document = f.document({ formats: ['pptx'], label: 'Document', description: 'A grant for a presentation another app holds, as the shell or the assistant hands it over; instead of file' })
@@ -20,8 +20,20 @@ function current(opened: { version: number | null; name: string }, expected: num
   }
 }
 
+/** Where the shell opens a presentation of the drive, for the person to follow from the chat. */
+const linkTo = (file: string) => `/files/open?drive=${encodeURIComponent(file)}`
+
 const result = (saved: Saved) =>
-  saved.status === 'saved' ? { status: 'saved' as const, file: saved.file, version: saved.version } : { status: 'approval_required' as const, approvalId: saved.approvalId, reason: saved.reason }
+  saved.status === 'saved'
+    ? { status: 'saved' as const, file: saved.file, version: saved.version, link: linkTo(saved.file) }
+    : { status: 'approval_required' as const, approvalId: saved.approvalId, reason: saved.reason }
+
+/** The workspace brand for a new deck; a deck in the house style when the brand cannot be read. */
+async function deckBrand(ctx: { brand: BrandClient }): Promise<DeckBrand | null> {
+  const [brand, logo] = await Promise.all([ctx.brand.get().catch(() => null), ctx.brand.logo().catch(() => null)])
+  if (!brand && !logo) return null
+  return { colors: brand?.colors ?? null, fonts: brand?.fonts ?? null, logo }
+}
 
 const listPresentations = defineAction(
   app,
@@ -46,6 +58,7 @@ const listPresentations = defineAction(
         place: typeof e.folder === 'string' ? (places.get(e.folder) ?? null) : null,
         size: Number(e.size ?? 0),
         version: e.version,
+        link: e.href ?? linkTo(e.id),
         updatedAt: e.updatedAt,
         createdBy: e.createdBy,
       })),
@@ -57,19 +70,20 @@ const createPresentation = defineAction(
   app,
   {
     description:
-      'Creates a new 16:9 PowerPoint presentation in the drive: a title slide with title and subtitle, then one slide per outline heading (# Slide title, - points indented by two spaces per level, > speaker notes)',
+      'Creates a new 16:9 PowerPoint presentation in the drive in the workspace brand (colours, fonts, logo of the brand kit): a title slide with title and subtitle, then one slide per outline heading (# Slide title, - points indented by two spaces per level, > speaker notes). A tag after a heading picks its layout: [section] a divider in the brand colour (also any heading without points), [columns] two columns split by a --- line, [statement] one big sentence (the first point) with a line under it, [quote] a quote (first point) and who said it; otherwise title and points. Mix layouts so the deck has rhythm. Returns link, the address that opens the deck',
     effect: 'write',
     input: {
       title: f.string({ required: true, maxLength: 180, label: 'Title', description: 'Title of the title slide; becomes the file name' }),
       subtitle: f.string({ maxLength: 500, label: 'Subtitle', description: 'Line under the title on the title slide' }),
-      outline: f.text({ maxLength: 100_000, label: 'Outline', description: 'The slides after the title slide, as # headings with - points and > notes' }),
+      outline: f.text({ maxLength: 100_000, label: 'Outline', description: 'The slides after the title slide, as # headings (with an optional [section], [columns], [statement] or [quote] tag) with - points and > notes' }),
       folder: f.string({ maxLength: 100, label: 'Folder', description: 'Id of a drive folder; without it the file goes to the person’s own files' }),
     },
   },
   async (input, ctx) => {
     const title = input.title.trim()
     if (!title) throw new OpenBaseError(400, 'invalid_input', 'title is empty')
-    const made = writePptx({ title, ...(input.subtitle ? { subtitle: input.subtitle } : {}), outline: input.outline ?? '' })
+    const brand = await deckBrand(ctx)
+    const made = writePptx({ title, ...(input.subtitle ? { subtitle: input.subtitle } : {}), outline: input.outline ?? '', brand })
     const notes = made.notes.flatMap((text, i) => (text ? [{ slide: i + 1, text }] : []))
     const bytes = notes.length ? await setNotes(made.bytes, notes) : made.bytes
     const name = fileName(title)
@@ -158,7 +172,7 @@ const renamePresentation = defineAction(
     if (!entry || entry.type !== 'file' || entry.format !== 'pptx') throw new OpenBaseError(404, 'not_found', 'No such presentation in your drive, or you may not read it')
     const name = fileName(input.name)
     const outcome = settled(await ctx.drive.command('files.renameFile', { file: input.file, name }))
-    return outcome.status === 'ok' ? { status: 'saved' as const, file: input.file, name } : { status: 'approval_required' as const, approvalId: outcome.approvalId, reason: outcome.reason }
+    return outcome.status === 'ok' ? { status: 'saved' as const, file: input.file, name, link: linkTo(input.file) } : { status: 'approval_required' as const, approvalId: outcome.approvalId, reason: outcome.reason }
   },
 )
 
