@@ -163,8 +163,10 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
 
     const base = ((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.OPENBASE_TEST_URL ?? '').replace(/\/?$/, '/')
     const site = (path: string) => fetch(new URL(path.replace(/^\//, ''), base))
-    const draftHtmlRes = await site('/compare/shadow-it')
-    expect(draftHtmlRes.status).toBe(404)
+    // A draft's path falls through to the app shell on the platform and to 404 locally: either way none of its content is public.
+    expect(await (await site('/compare/shadow-it')).text()).not.toContain('Preventing Shadow IT While Empowering Domain Experts')
+    expect(await (await site('/sitemap.xml')).text()).not.toContain('/compare/shadow-it')
+    expect(await (await site('/llms.txt')).text()).not.toContain('Preventing Shadow IT While Empowering Domain Experts')
 
     await expect(emp.action('publishPage', { page: generated.page.id })).rejects.toThrow()
     await expect(emp.collection('seoPages').transition(generated.page.id, 'publishSeoPage')).rejects.toThrow()
