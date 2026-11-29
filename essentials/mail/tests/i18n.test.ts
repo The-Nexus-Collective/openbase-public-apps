@@ -40,7 +40,7 @@ describe('i18n', () => {
   })
 
   it.each(['de', 'pl', 'nb'])('every %s text that takes a number or a name keeps its place for it', (locale) => {
-    const keys = ['position', 'toWho', 'stops', 'nights', 'hoursMinutes', 'minutesOnly'] as const
+    const keys = ['position', 'toWho', 'stops', 'nights', 'hoursMinutes', 'minutesOnly', 'olderMessages'] as const
     shell.locale = 'en'
     const english = useT()
     shell.locale = locale

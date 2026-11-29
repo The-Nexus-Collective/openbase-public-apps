@@ -186,6 +186,13 @@ const de = {
   holidaysName: 'Feiertage',
   event: 'Termin',
   ordinals: 'ersten,zweiten,dritten,vierten,fünften',
+  durationLabel: 'Dauer',
+  dur15m: '15 Min.',
+  dur30m: '30 Min.',
+  dur45m: '45 Min.',
+  dur1h: '1 Std.',
+  dur90m: '90 Min.',
+  conflictCount: '{n} Konflikte',
 }
 
 type Key = keyof typeof de
@@ -376,6 +383,13 @@ const en: Record<Key, string> = {
   holidaysName: 'Holidays',
   event: 'Event',
   ordinals: 'first,second,third,fourth,fifth',
+  durationLabel: 'Duration',
+  dur15m: '15m',
+  dur30m: '30m',
+  dur45m: '45m',
+  dur1h: '1h',
+  dur90m: '90m',
+  conflictCount: '{n} conflicts',
 }
 
 const pl: Record<Key, string> = {
@@ -564,6 +578,13 @@ const pl: Record<Key, string> = {
   holidaysName: 'Święta',
   event: 'Wydarzenie',
   ordinals: '1,2,3,4,5',
+  durationLabel: 'Czas trwania',
+  dur15m: '15 min',
+  dur30m: '30 min',
+  dur45m: '45 min',
+  dur1h: '1 godz.',
+  dur90m: '90 min',
+  conflictCount: 'Konflikty: {n}',
 }
 
 const nb: Record<Key, string> = {
@@ -752,6 +773,13 @@ const nb: Record<Key, string> = {
   holidaysName: 'Helligdager',
   event: 'Avtale',
   ordinals: 'første,andre,tredje,fjerde,femte',
+  durationLabel: 'Varighet',
+  dur15m: '15m',
+  dur30m: '30m',
+  dur45m: '45m',
+  dur1h: '1t',
+  dur90m: '90m',
+  conflictCount: '{n} konflikter',
 }
 
 const dictionaries: Record<Language, Record<Key, string>> = { en, de, pl, nb }

@@ -31,6 +31,14 @@
           ],
           "label": "List density"
         },
+        "readingPane": {
+          "type": "enum",
+          "values": [
+            "split",
+            "list"
+          ],
+          "label": "Reading layout"
+        },
         "detectBookings": {
           "type": "boolean",
           "label": "Recognise bookings in mail with AI"

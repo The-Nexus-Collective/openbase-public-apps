@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, Divider, Form, List, ListItem, Select, SegmentedControl, Stack, Switch, Text, TextField, Toggle, Toolbar } from '@openbase/app-sdk/ui'
+import { Banner, Badge, Button, Dialog, Divider, Form, List, ListItem, Select, SegmentedControl, Stack, Switch, Text, TextField, Toggle, Toolbar } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Busy, CalendarSummary, EventDetail, EventInput, Occurrence, Repeat, Suggestion } from '../../shared/calendar'
 import { addDays, DAY_CODES, dayString, fmt, fromLocal, localInput, nthOfMonth, parseDay, rruleOf, type CalendarLook, type Prefs } from '../cal'
@@ -359,6 +359,15 @@ export function EventEditor({ request, calendars, looks, prefs, i18n, onClose }:
 
   const fbItems = new Map((fb.data?.items ?? []).map((x) => [x.address, x.busy]))
   const timeF = fmt(locale).time
+  const durationMinutes = !d.allDay ? Math.round(lengthMs / 60_000) : 0
+  const conflicts = !d.allDay && fb.data ? d.guests.filter((g) => overlaps(fbItems.get(g.address), d.start, d.end)).length : 0
+  const durationPresets = [
+    { minutes: 15, label: t('dur15m') },
+    { minutes: 30, label: t('dur30m') },
+    { minutes: 45, label: t('dur45m') },
+    { minutes: 60, label: t('dur1h') },
+    { minutes: 90, label: t('dur90m') },
+  ]
 
   return (
     <>
@@ -366,6 +375,7 @@ export function EventEditor({ request, calendars, looks, prefs, i18n, onClose }:
         open
         title={request.mode === 'edit' ? t('edit') : t('newEvent')}
         size="lg"
+        header={conflicts > 0 ? <Badge tone="warning">{t('conflictCount', { n: conflicts })}</Badge> : undefined}
         onClose={onClose}
         actions={
           <>
@@ -387,6 +397,21 @@ export function EventEditor({ request, calendars, looks, prefs, i18n, onClose }:
             {!d.allDay ? <TextField label={t('endTime')} type="time" step="900" value={endLocal.time} disabled={readOnly} onChange={setEndTime} /> : null}
             <TextField label={t('end')} type="date" value={endLocal.date} min={start.date} disabled={readOnly} onChange={setEndDate} />
           </Stack>
+          {!d.allDay && !readOnly ? (
+            <Stack direction="horizontal" gap="xs" align="center" wrap>
+              <Text size="xs" tone="muted">{t('durationLabel')}</Text>
+              {durationPresets.map((p) => (
+                <Button
+                  key={p.minutes}
+                  size="sm"
+                  variant={durationMinutes === p.minutes ? 'primary' : 'secondary'}
+                  onPress={() => change({ end: new Date(new Date(d.start).getTime() + p.minutes * 60_000).toISOString() })}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </Stack>
+          ) : null}
           <Stack direction="horizontal" gap="md" wrap align="center">
             <Switch label={t('allDay')} checked={d.allDay} disabled={readOnly} onChange={setAllDay} />
             <Select

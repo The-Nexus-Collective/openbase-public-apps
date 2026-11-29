@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Page, Section, SegmentedControl, Select, Stack, Switch, Text, TextField, RichTextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Page, RichTextField, Section, SegmentedControl, Select, Stack, Switch, Text, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import appDef from '../../openbase.app'
 import type { Account, MessagePage, Summary } from '../../shared/mail'
 import { useT } from '../i18n'
 import { DEFAULT_SETTINGS, applyPatches, folderName, useFolder, useOverview, useSearchMail, useSettings, useStarred, useStoreVersion, FOLDER_ICON } from '../mail'
 import { Composer } from '../components/compose'
+import type { Target } from '../components/reader'
 import { MailScreen, MessageScreen, NoMailbox } from './screen'
 
-function useOlder(folder: string | null, first: { next: number | null }, unread: boolean) {
+function useOlder(folder: string | null, first: { next: number | null }, unread: boolean, query: string) {
   const messages = useAction<MessagePage>(appDef, 'messages')
   const [older, setOlder] = useState<Summary[]>([])
   const [next, setNext] = useState<number | null>(null)
@@ -16,30 +17,38 @@ function useOlder(folder: string | null, first: { next: number | null }, unread:
   useEffect(() => {
     setOlder([])
     setNext(null)
-  }, [folder, unread])
+  }, [folder, unread, query])
   const cursor = older.length ? next : first.next
   const loadMore = useCallback(async () => {
     if (!folder || !cursor) return
-    const page = await messages.run({ folder, before: cursor, ...(unread ? { unread: true } : {}) })
+    const page = await messages.run({ folder, before: cursor, ...(unread ? { unread: true } : {}), ...(query ? { query } : {}) })
     setOlder((o) => [...o, ...page.items.filter((s) => !o.some((x) => x.uid === s.uid))])
     setNext(page.next)
-  }, [folder, cursor, unread, messages])
+  }, [folder, cursor, unread, query, messages])
   return { older: applyPatches(older), next: cursor, loadMore, loading: messages.loading }
 }
 
-function FolderScreen({ account, accounts, folderId }: { account: Account; accounts: Account[]; folderId: string }) {
+function FolderScreen({ account, accounts, folderId, initialTarget = null }: { account: Account; accounts: Account[]; folderId: string; initialTarget?: Target | null }) {
   const { t } = useT()
   const folder = account.folders.find((x) => x.id === folderId)
   const [view, setView] = useState('all')
+  const [searchText, setSearchText] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQuery(searchText.trim()), 260)
+    return () => clearTimeout(id)
+  }, [searchText])
+
   const unread = view === 'unread'
-  const first = useFolder(folderId, { unread })
-  const { older, next, loadMore, loading } = useOlder(folderId, first, unread)
+  const first = useFolder(folderId, { unread, ...(debouncedQuery ? { query: debouncedQuery } : {}) })
+  const { older, next, loadMore, loading } = useOlder(folderId, first, unread, debouncedQuery)
   const items = [...first.items, ...older.filter((s) => !first.items.some((x) => x.uid === s.uid))]
   const role = folder?.role ?? 'other'
-  const empty =
-    role === 'inbox'
-      ? { title: unread ? t('noUnread') : t('emptyInbox'), description: unread ? t('noUnreadText') : t('emptyInboxText'), icon: 'check' }
-      : { title: t('emptyFolder'), description: t('emptyFolderText'), icon: FOLDER_ICON[role] }
+  const empty = debouncedQuery
+    ? { title: t('emptySearch'), description: t('emptySearchText'), icon: 'search' }
+    : role === 'inbox'
+    ? { title: unread ? t('noUnread') : t('emptyInbox'), description: unread ? t('noUnreadText') : t('emptyInboxText'), icon: 'check' }
+    : { title: t('emptyFolder'), description: t('emptyFolderText'), icon: FOLDER_ICON[role] }
   const title = folder ? folderName(folder, t) : t('inbox')
   const unseen = folder?.unseen ?? 0
   const subtitle = account.kind === 'shared' ? account.name : unseen && (role === 'inbox' || role === 'other') ? `${unseen} ${t('unreadCount')}` : undefined
@@ -47,6 +56,7 @@ function FolderScreen({ account, accounts, folderId }: { account: Account; accou
     <MailScreen
       title={title}
       subtitle={subtitle}
+      count={unseen && (role === 'inbox' || role === 'other') ? unseen : undefined}
       icon={FOLDER_ICON[role]}
       account={account}
       accounts={accounts}
@@ -56,9 +66,19 @@ function FolderScreen({ account, accounts, folderId }: { account: Account; accou
       next={next}
       onLoadMore={() => void loadMore()}
       empty={empty}
-      views={role === 'inbox' || role === 'other' ? [{ value: 'all', label: t('all') }, { value: 'unread', label: t('unread'), count: unseen || undefined }] : undefined}
+      views={
+        role === 'inbox' || role === 'other'
+          ? [
+              { value: 'all', label: t('all'), icon: 'inbox' },
+              { value: 'unread', label: t('unread'), icon: 'mail', count: unseen || undefined },
+            ]
+          : undefined
+      }
       view={role === 'inbox' || role === 'other' ? view : undefined}
       onViewChange={setView}
+      search={searchText}
+      onSearchChange={setSearchText}
+      initialTarget={initialTarget}
     />
   )
 }
@@ -80,12 +100,17 @@ export function FolderPage({ params }: { params: Record<string, string> }) {
 
 export function MessageLinkPage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
+  const { formFactor } = useShellContext()
+  const { settings } = useSettings()
   const { accounts, primary, loading, error } = useOverview()
   const id = decodeURIComponent(params.folder ?? '')
   const uid = Number(params.uid)
   const account = accounts.find((a) => a.folders.some((x) => x.id === id))
   const folder = account?.folders.find((x) => x.id === id)
   if (!account || !folder || !Number.isInteger(uid)) return <NoMailbox loading={loading} error={error} />
+  if (formFactor !== 'phone' && settings.readingPane === 'split') {
+    return <FolderScreen account={account} accounts={accounts} folderId={id} initialTarget={{ mailbox: id, uid }} />
+  }
   const back = account.id === primary?.id && folder.role === 'inbox' ? '/' : `/f/${encodeURIComponent(id)}`
   return <MessageScreen key={`${id}:${uid}`} account={account} accounts={accounts} folderId={id} uid={uid} title={folderName(folder, t)} back={back} />
 }
@@ -133,7 +158,7 @@ export function SearchPage() {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   useEffect(() => {
-    const id = setTimeout(() => setQuery(text), 350)
+    const id = setTimeout(() => setQuery(text), 300)
     return () => clearTimeout(id)
   }, [text])
   const account = accounts.find((a) => a.id === accountId) ?? primary ?? undefined
@@ -151,13 +176,10 @@ export function SearchPage() {
       loading={found.loading}
       error={found.error}
       next={null}
+      search={text}
+      onSearchChange={setText}
       empty={searching ? { title: t('emptySearch'), description: t('emptySearchText'), icon: 'search' } : { title: t('search'), description: t('searchHint'), icon: 'search' }}
-      header={
-        <Stack gap="sm">
-          <TextField label={t('search')} placeholder={t('searchPlaceholder')} value={text} onChange={setText} />
-          <AccountPicker accounts={accounts} value={account.id} onChange={setAccountId} />
-        </Stack>
-      }
+      header={<AccountPicker accounts={accounts} value={account.id} onChange={setAccountId} />}
     />
   )
 }
@@ -186,15 +208,35 @@ export function SettingsPage() {
   return (
     <Page title={t('settings')} icon="settings" actions={<Button variant="ghost" icon="arrow-left" onPress={() => navigate('/')}>{t('inbox')}</Button>}>
       {error ? <Banner tone="danger" title={t('error')}>{error}</Banner> : null}
+      <Section title={t('readingLayout')} description={t('readingLayoutHint')}>
+        <SegmentedControl
+          label={t('readingLayout')}
+          value={settings.readingPane}
+          options={[
+            { value: 'split', label: t('splitReading') },
+            { value: 'list', label: t('fullWidthList') },
+          ]}
+          onChange={(v) => void apply({ readingPane: v === 'list' ? 'list' : 'split' })}
+        />
+      </Section>
+      <Section title={t('density')}>
+        <Switch label={t('compact')} checked={settings.density === 'compact'} onChange={(on) => void apply({ density: on ? 'compact' : 'comfortable' })} />
+      </Section>
       <Section title={t('signature')} description={t('signatureHint')}>
         <Stack gap="sm">
-          <RichTextField label={t('signature')} value={value} minRows={4} disabled={loading || !userId} onChange={(v) => { setSignature(v); setSaved(false) }} />
-          <Stack direction="horizontal" gap="sm" align="center">
-            <Button variant="primary" disabled={loading || !userId || signature === null || signature === settings.signature} onPress={() => void apply({ signature: value }).then(() => setSignature(null))}>
-              {t('save')}
-            </Button>
-            {saved && signature === null ? <Text size="sm" tone="muted">{t('saved')}</Text> : null}
-          </Stack>
+          <RichTextFieldWithSave
+            label={t('signature')}
+            value={value}
+            disabled={loading || !userId}
+            canSave={Boolean(!loading && userId && signature !== null && signature !== settings.signature)}
+            saveLabel={t('save')}
+            savedLabel={saved && signature === null ? t('saved') : null}
+            onChange={(v) => {
+              setSignature(v)
+              setSaved(false)
+            }}
+            onSave={() => void apply({ signature: value }).then(() => setSignature(null))}
+          />
         </Stack>
       </Section>
       <Section title={t('undoSend')} description={t('undoSendHint')}>
@@ -208,9 +250,6 @@ export function SettingsPage() {
       <Section title={t('bookingsSetting')} description={t('bookingsSettingHint')}>
         <Switch label={t('bookingsSwitch')} checked={settings.detectBookings} onChange={(on) => void apply({ detectBookings: on })} />
       </Section>
-      <Section title={t('density')}>
-        <Switch label={t('compact')} checked={settings.density === 'compact'} onChange={(on) => void apply({ density: on ? 'compact' : 'comfortable' })} />
-      </Section>
       <Section title={t('accounts')} description={t('accountsHint')}>
         <Stack gap="xs">
           {accounts.map((a) => (
@@ -220,5 +259,37 @@ export function SettingsPage() {
       </Section>
       <Composer accounts={accounts} i18n={i18n} />
     </Page>
+  )
+}
+
+function RichTextFieldWithSave({
+  label,
+  value,
+  disabled,
+  canSave,
+  saveLabel,
+  savedLabel,
+  onChange,
+  onSave,
+}: {
+  label: string
+  value: string
+  disabled: boolean
+  canSave: boolean
+  saveLabel: string
+  savedLabel: string | null
+  onChange: (v: string) => void
+  onSave: () => void
+}) {
+  return (
+    <Stack gap="sm">
+      <RichTextField label={label} value={value} minRows={4} disabled={disabled} onChange={onChange} />
+      <Stack direction="horizontal" gap="sm" align="center">
+        <Button variant="primary" disabled={!canSave} onPress={onSave}>
+          {saveLabel}
+        </Button>
+        {savedLabel ? <Text size="sm" tone="muted">{savedLabel}</Text> : null}
+      </Stack>
+    </Stack>
   )
 }

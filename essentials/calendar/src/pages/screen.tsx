@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Canvas, Checkbox, Command, EmptyState, List, ListItem, Menu, Page, Popover, Stack, Text, TextField, Toolbar, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Button, Canvas, Checkbox, Command, EmptyState, List, ListItem, Menu, Page, Popover, Stack, Text, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import type { GridMessage, GridProps } from '../canvas/main'
 import type { GridEvent } from '../canvas/grid-model'
 import type { Holiday, Occurrence } from '../../shared/calendar'
-import { addDays, daysOf, findOccurrence, fmt, parseDay, rangeTitle, refreshAll, step, today, useCalendarLooks, useEvents, useOverview, usePrefs, type CalendarLook, type View } from '../cal'
+import { addDays, addMonths, daysOf, findOccurrence, fmt, parseDay, rangeTitle, refreshAll, startOfMonth, startOfWeek, step, today, useCalendarLooks, useEvents, useOverview, usePrefs, type CalendarLook, type Prefs, type View } from '../cal'
 import { useT, type T } from '../i18n'
 import { ScopeDialog, useEventActions } from '../components/actions'
 import { EventDetails } from '../components/details'
@@ -31,7 +31,22 @@ function toGrid(e: Occurrence, look: CalendarLook | undefined): GridEvent {
 }
 
 function holidayEvent(h: Holiday): GridEvent {
-  return { key: `holiday:${h.date}`, title: h.name, start: h.date, end: addDays(h.date, 1), allDay: true, color: HOLIDAY_COLOR, location: '', response: null, cancelled: false, editable: false, recurring: false, transparent: true, video: false, info: true }
+  return {
+    key: `holiday:${h.date}`,
+    title: h.name,
+    start: h.date,
+    end: addDays(h.date, 1),
+    allDay: true,
+    color: HOLIDAY_COLOR,
+    location: '',
+    response: null,
+    cancelled: false,
+    editable: false,
+    recurring: false,
+    transparent: true,
+    video: false,
+    info: true,
+  }
 }
 
 function viewLabel(v: View, t: T['t']) {
@@ -179,33 +194,69 @@ export function CalendarScreen({ params }: { params: Record<string, string> }) {
   const selectedEvent = findOccurrence(events.items, selected)
   const noCalendars = !overview.loading && overview.data && calendars.length === 0
 
+  const navControls = (
+    <Stack direction="horizontal" gap="xs" align="center">
+      <Button variant="secondary" size="sm" onPress={goToday}>
+        {t('today')}
+      </Button>
+      <Button variant="ghost" size="sm" icon="chevron-left" label={t('previous')} onPress={() => go(-1)} />
+      <Button variant="ghost" size="sm" icon="chevron-right" label={t('next')} onPress={() => go(1)} />
+      {phone ? null : (
+        <Popover icon="calendar" label={t('goToDate')} size="sm" variant="ghost" open={jump} onOpenChange={setJump} width="md">
+          <MiniMonthPicker
+            anchor={anchor}
+            weekStart={prefs.weekStart}
+            i18n={i18n}
+            onPick={(d) => {
+              setDirection(d > anchor ? 1 : d < anchor ? -1 : 0)
+              setAnchor(d)
+              setJump(false)
+            }}
+          />
+        </Popover>
+      )}
+      <Popover icon="layers" label={t('myCalendars')} size="sm" variant="ghost" width="sm">
+        <Stack gap="sm">
+          {calendars.map((c) => (
+            <Checkbox key={c.id} label={c.own ? c.name : `${c.name} · ${c.accountName}`} checked={!looks.get(c.id)?.hidden} onChange={(on) => void setLook(c.id, { hidden: !on })} />
+          ))}
+          <Checkbox label={t('holidaysName')} checked disabled />
+          <Button variant="ghost" size="sm" icon="settings" onPress={() => navigate('/settings')}>
+            {t('settings')}
+          </Button>
+        </Stack>
+      </Popover>
+      <Button variant="primary" size="sm" icon="add" disabled={!writableCalendar} onPress={createNow}>
+        {t('create')}
+      </Button>
+      {phone ? null : (
+        <Menu
+          icon="more"
+          size="sm"
+          variant="ghost"
+          items={[
+            { id: 'refresh', label: t('refresh'), icon: 'refresh' },
+            { id: 'settings', label: t('settings'), icon: 'settings' },
+          ]}
+          onSelect={(id) => {
+            if (id === 'refresh') void refreshAll()
+            if (id === 'settings') navigate('/settings')
+          }}
+        />
+      )}
+    </Stack>
+  )
+
   return (
     <Page
       width="full"
+      bar={!phone}
       title={rangeTitle(view === 'schedule' ? 'day' : view, view === 'schedule' ? [anchor] : days, locale)}
       views={(['day', '3day', 'week', 'month', 'schedule'] as View[]).map((v) => ({ value: v, label: viewLabel(v, t) }))}
       view={view}
       onViewChange={(v) => setView(v as View)}
       onRefresh={phone || view === 'schedule' ? refreshAll : undefined}
-      actions={
-        <>
-          <Button variant="primary" icon="add" disabled={!writableCalendar} onPress={createNow}>
-            {t('create')}
-          </Button>
-          {phone ? null : (
-            <Menu
-              items={[
-                { id: 'refresh', label: t('refresh'), icon: 'refresh' },
-                { id: 'settings', label: t('settings'), icon: 'settings' },
-              ]}
-              onSelect={(id) => {
-                if (id === 'refresh') void refreshAll()
-                if (id === 'settings') navigate('/settings')
-              }}
-            />
-          )}
-        </>
-      }
+      actions={navControls}
     >
       <Command label={t('keyToday')} shortcut="T" group={t('shortcuts')} onRun={goToday} />
       <Command label={t('keyCreate')} shortcut="C" group={t('shortcuts')} onRun={createNow} />
@@ -216,34 +267,10 @@ export function CalendarScreen({ params }: { params: Record<string, string> }) {
         <Command key={k} label={viewLabel(v, t)} shortcut={k.toUpperCase()} group={t('shortcuts')} onRun={() => setView(v)} />
       ))}
 
-      <Toolbar label={t('appName')}>
-        <Button variant="secondary" size="sm" onPress={goToday}>
-          {t('today')}
-        </Button>
-        <Button variant="ghost" size="sm" icon="chevron-left" label={t('previous')} onPress={() => go(-1)} />
-        <Button variant="ghost" size="sm" icon="chevron-right" label={t('next')} onPress={() => go(1)} />
-        {phone ? null : (
-          <Popover icon="calendar" label={t('goToDate')} size="sm" variant="ghost" open={jump} onOpenChange={setJump} width="sm">
-            <JumpTo anchor={anchor} i18n={i18n} onPick={(d) => { setDirection(d > anchor ? 1 : -1); setAnchor(d); setJump(false) }} />
-          </Popover>
-        )}
-        <Popover icon="layers" label={t('myCalendars')} size="sm" variant="ghost" width="sm">
-          <Stack gap="sm">
-            {calendars.map((c) => (
-              <Checkbox key={c.id} label={c.own ? c.name : `${c.name} · ${c.accountName}`} checked={!looks.get(c.id)?.hidden} onChange={(on) => void setLook(c.id, { hidden: !on })} />
-            ))}
-            <Checkbox label={t('holidaysName')} checked disabled />
-            <Button variant="ghost" size="sm" icon="settings" onPress={() => navigate('/settings')}>
-              {t('settings')}
-            </Button>
-          </Stack>
-        </Popover>
-      </Toolbar>
-
       {noCalendars ? (
         <EmptyState icon="calendar" title={t('noCalendar')} description={t('noCalendarText')} />
       ) : gridProps ? (
-        <Canvas<GridProps, GridMessage> entry="grid" fill label={t('appName')} props={gridProps} onMessage={onMessage} />
+        <Canvas<GridProps, GridMessage> entry="grid" bare fill label={t('appName')} props={gridProps} onMessage={onMessage} />
       ) : (
         <Schedule
           from={anchor}
@@ -298,15 +325,72 @@ function dayOf(iso: string): string {
   return Number.isNaN(d.getTime()) ? today() : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function JumpTo({ anchor, i18n, onPick }: { anchor: string; i18n: T; onPick: (day: string) => void }) {
-  const [value, setValue] = useState(anchor)
-  useEffect(() => setValue(anchor), [anchor])
+function MiniMonthPicker({
+  anchor,
+  weekStart,
+  i18n,
+  onPick,
+}: {
+  anchor: string
+  weekStart: Prefs['weekStart']
+  i18n: T
+  onPick: (day: string) => void
+}) {
+  const { t, locale } = i18n
+  const [cursor, setCursor] = useState(() => startOfMonth(anchor))
+  useEffect(() => {
+    setCursor(startOfMonth(anchor))
+  }, [anchor])
+
+  const f = fmt(locale)
+  const narrowDay = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'narrow' }), [locale])
+  const todayStr = today()
+  const monthPrefix = cursor.slice(0, 7)
+  const cells = useMemo(() => {
+    const first = startOfWeek(startOfMonth(cursor), weekStart)
+    return Array.from({ length: 42 }, (_, i) => addDays(first, i))
+  }, [cursor, weekStart])
+  const headers = useMemo(() => cells.slice(0, 7).map((d) => narrowDay.format(parseDay(d))), [cells, narrowDay])
+
   return (
     <Stack gap="sm">
-      <TextField label={i18n.t('date')} type="date" value={value} onChange={setValue} />
-      <Button variant="primary" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(value)} onPress={() => onPick(value)}>
-        {i18n.t('go')}
-      </Button>
+      <Stack direction="horizontal" gap="xs" align="center" justify="between">
+        <Text size="sm" weight="semibold">{f.monthYear.format(parseDay(cursor))}</Text>
+        <Stack direction="horizontal" gap="none" align="center">
+          <Button variant="ghost" size="sm" icon="chevron-left" label={t('previous')} onPress={() => setCursor((c) => startOfMonth(addMonths(c, -1)))} />
+          <Button variant="ghost" size="sm" onPress={() => onPick(todayStr)}>{t('today')}</Button>
+          <Button variant="ghost" size="sm" icon="chevron-right" label={t('next')} onPress={() => setCursor((c) => startOfMonth(addMonths(c, 1)))} />
+        </Stack>
+      </Stack>
+      <Stack gap="xs">
+        <Stack direction="horizontal" gap="xs" justify="between">
+          {headers.map((h, i) => (
+            <Text key={i} size="xs" tone="muted">{h}</Text>
+          ))}
+        </Stack>
+        {Array.from({ length: 6 }, (_, weekIdx) => {
+          const rowDays = cells.slice(weekIdx * 7, weekIdx * 7 + 7)
+          return (
+            <Stack key={rowDays[0]} direction="horizontal" gap="xs" justify="between">
+              {rowDays.map((d) => {
+                const inMonth = d.startsWith(monthPrefix)
+                const isSelected = d === anchor
+                const isToday = d === todayStr
+                return (
+                  <Button
+                    key={d}
+                    size="sm"
+                    variant={isSelected ? 'primary' : isToday ? 'secondary' : 'ghost'}
+                    onPress={() => onPick(d)}
+                  >
+                    {inMonth ? String(parseDay(d).getDate()) : `${parseDay(d).getDate()}`}
+                  </Button>
+                )
+              })}
+            </Stack>
+          )
+        })}
+      </Stack>
     </Stack>
   )
 }

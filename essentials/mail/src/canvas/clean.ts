@@ -34,7 +34,8 @@ export function splitText(text: string): { main: string; quoted: string } {
 
 export type Cleaned = { html: string; quoted: string; blocked: number; designed: boolean }
 
-export function cleanHtml(html: string): Cleaned {
+export function cleanHtml(html: string, options: { allowRemoteImages?: boolean } = {}): Cleaned {
+  const allowRemote = options.allowRemoteImages === true
   let blocked = 0
   DOMPurify.removeAllHooks()
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -45,7 +46,13 @@ export function cleanHtml(html: string): Cleaned {
     }
     if (el.tagName === 'IMG') {
       const src = el.getAttribute('src') ?? ''
-      if (!/^data:image\//i.test(src)) {
+      if (/^data:image\//i.test(src)) {
+        // Inline data URI images are always safe to display.
+      } else if (allowRemote && /^https?:\/\//i.test(src)) {
+        el.setAttribute('referrerpolicy', 'no-referrer')
+        el.setAttribute('loading', 'lazy')
+        el.removeAttribute('srcset')
+      } else {
         blocked++
         el.setAttribute('data-blocked', src ? 'remote' : 'none')
         el.removeAttribute('src')
@@ -53,7 +60,7 @@ export function cleanHtml(html: string): Cleaned {
       }
     }
     const style = el.getAttribute('style')
-    if (style && /url\s*\(/i.test(style)) {
+    if (style && /url\s*\(/i.test(style) && !allowRemote) {
       el.setAttribute('style', style.replace(/url\s*\([^)]*\)/gi, 'none'))
       blocked++
     }
@@ -62,12 +69,15 @@ export function cleanHtml(html: string): Cleaned {
     WHOLE_DOCUMENT: false,
     FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'link', 'meta', 'base'],
     FORBID_ATTR: ['onerror', 'onload', 'onclick'],
-    ADD_ATTR: ['data-blocked'],
+    ADD_ATTR: ['data-blocked', 'referrerpolicy', 'loading'],
   })
   DOMPurify.removeAllHooks()
   const doc = new DOMParser().parseFromString(`<div id="root">${clean}</div>`, 'text/html')
   const root = doc.getElementById('root')!
-  for (const el of Array.from(root.querySelectorAll('style'))) el.textContent = (el.textContent ?? '').replace(/url\s*\([^)]*\)/gi, 'none').replace(/@import[^;]+;/gi, '')
+  for (const el of Array.from(root.querySelectorAll('style'))) {
+    const css = (el.textContent ?? '').replace(/@import[^;]+;/gi, '')
+    el.textContent = allowRemote ? css : css.replace(/url\s*\([^)]*\)/gi, 'none')
+  }
   const quote = root.querySelector('.gmail_quote, .gmail_extra, blockquote[type="cite"], #appendonsend, div[id^="divRplyFwdMsg"], .moz-cite-prefix, .yahoo_quoted') ?? trailingQuote(root)
   let quoted = ''
   if (quote && quote.parentNode && root.textContent && (root.textContent.trim().length - (quote.textContent ?? '').trim().length) > 0) {

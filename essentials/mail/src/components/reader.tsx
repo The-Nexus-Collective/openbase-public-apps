@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
+import { useAction, useClient } from '@openbase/app-sdk/react'
 import {
   Avatar,
   Badge,
@@ -10,13 +10,14 @@ import {
   Dialog,
   Divider,
   FilePreview,
-  List,
-  ListItem,
+  Grid,
+  Icon,
   Menu,
   Page,
   Stack,
   Text,
   notify,
+  saveFileDialog,
   usePageOnTop,
   useShellContext,
   type MenuEntry,
@@ -25,12 +26,48 @@ import type { FileRef } from '@openbase/app-sdk'
 import appDef from '../../openbase.app'
 import { normalizeSubject, type Account, type Invitation, type Message, type Summary } from '../../shared/mail'
 import type { T } from '../i18n'
-import { fileSize, keyOf, longDate, messageDate, openCompose, personName, refreshAll, replySubject, shortDate, subjectOf, useMailActions, useMessage, useThread } from '../mail'
+import { fileSize, folderName, keyOf, longDate, messageDate, openCompose, personName, refreshAll, replySubject, shortDate, subjectOf, useMailActions, useMessage, useThread } from '../mail'
 import { BookingCard } from './bookings'
 import { MailBody } from './body'
 import { itemMenu, useItemActions } from './mail-list'
 
-type Target = { mailbox: string; uid: number }
+export type Target = { mailbox: string; uid: number }
+
+export type ThreadBlock = { type: 'open'; s: Summary } | { type: 'folded'; items: Summary[] }
+
+/**
+ * Chronological Mailflare-style thread partitioning:
+ * keeps the first message open for context, folds intermediate read messages
+ * into a single disclosure pill, and keeps unread + latest messages open.
+ */
+export function partitionThread(conversation: Summary[], openKeys: ReadonlySet<string>): ThreadBlock[] {
+  if (conversation.length <= 2) return conversation.map((s) => ({ type: 'open', s }))
+  const lastIndex = conversation.length - 1
+  const blocks: ThreadBlock[] = []
+  for (let i = 0; i < conversation.length; i++) {
+    const s = conversation[i]!
+    const expanded = i === 0 || i === lastIndex || !s.seen || openKeys.has(keyOf(s))
+    if (expanded) {
+      blocks.push({ type: 'open', s })
+    } else {
+      const prev = blocks[blocks.length - 1]
+      if (prev?.type === 'folded') prev.items.push(s)
+      else blocks.push({ type: 'folded', items: [s] })
+    }
+  }
+  return blocks
+}
+
+function attachmentIcon(mediaType: string, name: string): string {
+  const lower = `${mediaType} ${name}`.toLowerCase()
+  if (/^image\//.test(mediaType) || /\.(png|jpe?g|gif|webp|svg|avif)$/.test(lower)) return 'image'
+  if (/^video\//.test(mediaType) || /\.(mp4|mov|webm|mkv)$/.test(lower)) return 'video'
+  if (/spreadsheet|excel|csv|\.(xlsx?|csv|ods)$/.test(lower)) return 'sheet'
+  if (/presentation|powerpoint|\.(pptx?|odp|key)$/.test(lower)) return 'presentation'
+  if (/pdf|word|document|\.(pdf|docx?|odt|rtf|txt|md)$/.test(lower)) return 'document'
+  if (/json|xml|javascript|typescript|html|\.(json|xml|yaml|yml|ts|js|py|sql)$/.test(lower)) return 'code'
+  return 'paperclip'
+}
 
 function replyRecipients(m: Message, account: Account | undefined, all: boolean) {
   const mine = new Set((account?.addresses ?? []).map((a) => a.toLowerCase()))
@@ -69,16 +106,34 @@ function InvitationCard({ m, i18n }: { m: Message & { invitation: Invitation }; 
   const respond = useAction<{ partstat: string }>(appDef, 'respond')
   const inv = m.invitation
   const [answer, setAnswer] = useState(inv.partstat)
-  const when = inv.start ? (inv.allDay ? `${new Date(inv.start).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${t('allDay')}` : `${longDate(inv.start, locale)}${inv.end ? ` – ${new Date(inv.end).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}` : ''}`) : ''
+  const when = inv.start
+    ? inv.allDay
+      ? `${new Date(inv.start).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${t('allDay')}`
+      : `${longDate(inv.start, locale)}${inv.end ? ` – ${new Date(inv.end).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}` : ''}`
+    : ''
+
   async function reply(value: 'ACCEPTED' | 'TENTATIVE' | 'DECLINED') {
+    const prev = answer
+    setAnswer(value)
     try {
       const r = await respond.run({ mailbox: m.mailbox, uid: m.uid, answer: value })
       setAnswer(r.partstat)
-      void notify({ message: t('answerSent'), tone: 'success' })
+      const previousAnswer = prev === 'ACCEPTED' || prev === 'TENTATIVE' || prev === 'DECLINED' ? prev : null
+      const res = await notify({
+        message: t('answerSent'),
+        tone: 'success',
+        ...(previousAnswer && previousAnswer !== value ? { action: t('undo') } : {}),
+      })
+      if (res === 'action' && previousAnswer) {
+        setAnswer(previousAnswer)
+        await respond.run({ mailbox: m.mailbox, uid: m.uid, answer: previousAnswer }).catch(() => undefined)
+      }
     } catch (err) {
+      setAnswer(prev)
       void notify({ message: `${t('error')}: ${err instanceof Error ? err.message : String(err)}`, tone: 'danger' })
     }
   }
+
   const said = answer === 'ACCEPTED' ? t('youAccepted') : answer === 'TENTATIVE' ? t('youTentative') : answer === 'DECLINED' ? t('youDeclined') : null
   return (
     <Card padding="md">
@@ -111,11 +166,14 @@ function InvitationCard({ m, i18n }: { m: Message & { invitation: Invitation }; 
 
 function Attachments({ m, i18n }: { m: Message; i18n: T }) {
   const { t } = i18n
+  const client = useClient(appDef)
   const open = useAction<{ file: FileRef; record: string }>(appDef, 'openAttachment')
   const [preview, setPreview] = useState<{ file: FileRef; record: string } | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
+  const [saving, setSaving] = useState<number | null>(null)
   const visible = m.attachments.filter((a) => !(m.invitation && /calendar|ics/i.test(`${a.mediaType} ${a.name}`)))
   if (!visible.length) return null
+
   async function show(index: number) {
     setBusy(index)
     try {
@@ -127,15 +185,85 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
       setBusy(null)
     }
   }
+
+  async function saveAttachment(index: number, fallbackName: string, fallbackType: string) {
+    const target = await saveFileDialog({ name: fallbackName })
+    if (!target) return
+    setSaving(index)
+    try {
+      const r = await open.run({ mailbox: m.mailbox, uid: m.uid, index })
+      const bytes = await client.files.download(r.file.id)
+      await client.files.save(new Blob([bytes], { type: r.file.contentType || fallbackType || 'application/octet-stream' }), target)
+      void notify({ message: t('savedToDrive'), tone: 'success' })
+    } catch (err) {
+      void notify({ message: `${t('error')}: ${err instanceof Error ? err.message : String(err)}`, tone: 'danger' })
+    } finally {
+      setSaving(null)
+    }
+  }
+
   return (
     <Stack gap="xs">
-      <Text size="sm" tone="muted">{`${visible.length} ${t('attachments')}`}</Text>
-      <List>
-        {visible.map((a) => (
-          <ListItem key={a.index} icon={/^image\//.test(a.mediaType) ? 'image' : 'paperclip'} title={a.name || `#${a.index + 1}`} meta={busy === a.index ? t('loading') : fileSize(a.size)} onPress={() => void show(a.index)} />
-        ))}
-      </List>
-      <Dialog open={preview !== null} title={preview?.file.name ?? ''} size="lg" onClose={() => setPreview(null)} actions={<Button onPress={() => setPreview(null)}>{t('close')}</Button>}>
+      <Text size="xs" weight="medium" tone="muted">{`${visible.length} ${t('attachments')}`}</Text>
+      <Grid columns={2} phoneColumns={1} gap="sm">
+        {visible.map((a) => {
+          const name = a.name || `#${a.index + 1}`
+          const icon = attachmentIcon(a.mediaType, name)
+          return (
+            <Card key={a.index} padding="sm">
+              <Stack direction="horizontal" gap="sm" align="center" justify="between">
+                <Stack direction="horizontal" gap="sm" align="center" grow>
+                  <Icon name={icon} tone="muted" />
+                  <Stack gap="none" grow>
+                    <Text size="sm" weight="medium" truncate>{name}</Text>
+                    <Text size="xs" tone="muted">{busy === a.index || saving === a.index ? t('loading') : fileSize(a.size)}</Text>
+                  </Stack>
+                </Stack>
+                <Stack direction="horizontal" gap="none" align="center">
+                  <Button variant="ghost" size="sm" icon="eye" label={t('open')} disabled={busy === a.index} onPress={() => void show(a.index)} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="folder"
+                    label={t('saveToDrive')}
+                    disabled={saving === a.index}
+                    onPress={() => void saveAttachment(a.index, name, a.mediaType)}
+                  />
+                </Stack>
+              </Stack>
+            </Card>
+          )
+        })}
+      </Grid>
+      <Dialog
+        open={preview !== null}
+        title={preview?.file.name ?? ''}
+        size="lg"
+        onClose={() => setPreview(null)}
+        actions={
+          <Stack direction="horizontal" gap="sm">
+            {preview ? (
+              <Button
+                variant="secondary"
+                icon="folder"
+                onPress={() => {
+                  const current = preview
+                  void (async () => {
+                    const target = await saveFileDialog({ name: current.file.name })
+                    if (!target) return
+                    const bytes = await client.files.download(current.file.id)
+                    await client.files.save(new Blob([bytes], { type: current.file.contentType || 'application/octet-stream' }), target)
+                    void notify({ message: t('savedToDrive'), tone: 'success' })
+                  })()
+                }}
+              >
+                {t('saveToDrive')}
+              </Button>
+            ) : null}
+            <Button onPress={() => setPreview(null)}>{t('close')}</Button>
+          </Stack>
+        }
+      >
         {preview ? <FilePreview collection="files" record={preview.record} field="file" file={preview.file} /> : null}
       </Dialog>
     </Stack>
@@ -194,12 +322,14 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
         </Stack>
       </Stack>
       {details ? (
-        <Stack gap="xs">
-          <Text size="sm" tone="muted">{`${t('from')}: ${m.from.map((p) => (p.name ? `${p.name} <${p.address}>` : p.address)).join(', ')}`}</Text>
-          <Text size="sm" tone="muted">{`${t('to')}: ${m.to.map((p) => p.address).join(', ')}`}</Text>
-          {m.cc.length ? <Text size="sm" tone="muted">{`${t('cc')}: ${m.cc.map((p) => p.address).join(', ')}`}</Text> : null}
-          <Text size="sm" tone="muted">{longDate(m.date, locale)}</Text>
-        </Stack>
+        <Card padding="sm">
+          <Stack gap="xs">
+            <Text size="sm" tone="muted">{`${t('from')}: ${m.from.map((p) => (p.name ? `${p.name} <${p.address}>` : p.address)).join(', ')}`}</Text>
+            <Text size="sm" tone="muted">{`${t('to')}: ${m.to.map((p) => p.address).join(', ')}`}</Text>
+            {m.cc.length ? <Text size="sm" tone="muted">{`${t('cc')}: ${m.cc.map((p) => p.address).join(', ')}`}</Text> : null}
+            <Text size="sm" tone="muted">{longDate(m.date, locale)}</Text>
+          </Stack>
+        </Card>
       ) : null}
       {m.invitation ? <InvitationCard m={m as Message & { invitation: Invitation }} i18n={i18n} /> : <BookingCard target={target} i18n={i18n} />}
       <MailBody html={m.html} text={m.text} i18n={i18n} onMailto={(address) => openCompose({ account: m.account, to: [{ name: '', address }], mode: 'new' })} />
@@ -210,8 +340,19 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
 
 export type Nav = { older?: () => void; newer?: () => void; position?: string }
 
-export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone, children }: { target: Target; account: Account | undefined; i18n: T; title: string; nav: Nav; onClose: () => void; onDone: () => void; children?: ReactNode }) {
-  const { t, locale } = i18n
+type ReaderCoreProps = {
+  target: Target
+  account: Account | undefined
+  i18n: T
+  nav: Nav
+  embedded?: boolean
+  onClose: () => void
+  onDone: () => void
+  children?: ReactNode
+}
+
+function ReaderCore({ target, account, i18n, nav, embedded = false, onClose, onDone, children }: ReaderCoreProps) {
+  const { t } = i18n
   const { formFactor } = useShellContext()
   const phone = formFactor === 'phone'
   const onTop = usePageOnTop()
@@ -219,13 +360,13 @@ export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone,
   const { data: main } = useMessage(target)
   const actions = useMailActions(t)
   const run = useItemActions(account, i18n)
-  const [open, setOpen] = useState<string[]>([])
+  const [openKeys, setOpenKeys] = useState<string[]>([])
   const marked = useRef<string | null>(null)
 
   const self: Summary | undefined = items.find((s) => s.mailbox === target.mailbox && s.uid === target.uid) ?? (main ?? undefined)
 
   useEffect(() => {
-    setOpen([])
+    setOpenKeys([])
   }, [target.mailbox, target.uid])
 
   useEffect(() => {
@@ -239,29 +380,24 @@ export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone,
     if (all.length) void actions.markRead(all, true)
   }, [onTop, main, target, items, actions])
 
-  const navButtons = (
-    <Stack direction="horizontal" gap="xs" align="center">
-      {nav.position ? <Text tone="muted" size="sm">{nav.position}</Text> : null}
-      <Button variant="ghost" icon="chevron-left" label={t('newer')} disabled={!nav.newer} onPress={() => nav.newer?.()} />
-      <Button variant="ghost" icon="chevron-right" label={t('older')} disabled={!nav.older} onPress={() => nav.older?.()} />
-    </Stack>
-  )
-
   if (!self) {
     return (
-      <Page title={phone ? undefined : title} width="wide" actions={phone ? undefined : navButtons}>
-        <Text tone="muted">{t('loading')}</Text>
-        {children}
-      </Page>
+      <Card padding="lg">
+        <Stack gap="sm">
+          <Text tone="muted">{t('loading')}</Text>
+          {children}
+        </Stack>
+      </Card>
     )
   }
 
   const current = self
-  const last = items.length ? items[items.length - 1]! : current
   const conversation = items.length ? items : [current]
+  const latestTarget = conversation[conversation.length - 1] ?? current
   const role = account?.folders.find((x) => x.id === current.mailbox)?.role
   const canArchive = role !== 'archive' && role !== 'drafts'
   const canSpam = role !== 'junk' && role !== 'drafts' && role !== 'sent'
+  const moveTargets = (account?.folders ?? []).filter((x) => x.id !== current.mailbox && x.role !== 'drafts' && x.role !== 'trash')
 
   async function act(id: string) {
     if (id === 'older') return nav.older?.()
@@ -276,8 +412,8 @@ export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone,
     await run(id, scope)
   }
 
-  const shown = new Set(phone ? ['archive', 'delete', 'unread', 'read'] : [])
-  const menu: MenuEntry[] = [
+  const shown = new Set(['archive', 'delete', 'unread', 'read', 'star', 'unstar', 'spam', 'move'])
+  const overflow: MenuEntry[] = [
     ...itemMenu(current, account, t).filter((e) => !('id' in e) || !shown.has(e.id)),
     ...(phone
       ? ([
@@ -287,80 +423,103 @@ export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone,
         ] as MenuEntry[])
       : []),
   ]
-  const tools = (
-    <Stack direction="horizontal" gap="none" align="center">
-      {phone ? null : <Button variant="ghost" size="sm" icon="arrow-left" label={t('back')} onPress={onClose} />}
-      {canArchive ? <Button variant="ghost" size="sm" icon="archive" label={t('archiveAction')} onPress={() => void act('archive')} /> : null}
-      {canSpam && !phone ? <Button variant="ghost" size="sm" icon="filter" label={t('spam')} onPress={() => void act('spam')} /> : null}
-      <Button variant="ghost" size="sm" icon="trash" label={t('deleteAction')} onPress={() => void act('delete')} />
-      <Button variant="ghost" size="sm" icon="eye-off" label={t('markUnread')} onPress={() => void act('unread')} />
-      <Menu icon="more" variant="ghost" size="sm" items={menu} onSelect={(id) => void act(id)} />
+
+  const toolbar = (
+    <Stack direction="horizontal" gap="xs" align="center" justify="between" wrap>
+      <Stack direction="horizontal" gap="none" align="center">
+        {!phone && !embedded ? <Button variant="ghost" size="sm" icon="arrow-left" label={t('back')} onPress={onClose} /> : null}
+        {canArchive ? <Button variant="ghost" size="sm" icon="archive" label={t('archiveAction')} onPress={() => void act('archive')} /> : null}
+        {canSpam && !phone ? <Button variant="ghost" size="sm" icon="filter" label={t('spam')} onPress={() => void act('spam')} /> : null}
+        <Button variant="ghost" size="sm" icon="trash" label={t('deleteAction')} onPress={() => void act('delete')} />
+        <Button variant="ghost" size="sm" icon="eye-off" label={t('markUnread')} onPress={() => void act('unread')} />
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={current.flagged ? 'star-filled' : 'star'}
+          label={current.flagged ? t('unstar') : t('star')}
+          onPress={() => void act(current.flagged ? 'unstar' : 'star')}
+        />
+        {moveTargets.length && !phone ? (
+          <Menu
+            icon="folder"
+            tooltip={t('moveTo')}
+            variant="ghost"
+            size="sm"
+            items={moveTargets.map((x) => ({ id: `move:${x.id}`, label: folderName(x, t), icon: 'folder' }))}
+            onSelect={(id) => void act(id)}
+          />
+        ) : null}
+        {overflow.some((e) => 'id' in e) ? <Menu icon="more" variant="ghost" size="sm" items={overflow} onSelect={(id) => void act(id)} /> : null}
+      </Stack>
+      {!phone ? (
+        <Stack direction="horizontal" gap="none" align="center">
+          {nav.position ? <Text tone="muted" size="xs" numeric>{nav.position}</Text> : null}
+          <Button variant="ghost" size="sm" icon="chevron-left" label={t('newer')} disabled={!nav.newer} onPress={() => nav.newer?.()} />
+          <Button variant="ghost" size="sm" icon="chevron-right" label={t('older')} disabled={!nav.older} onPress={() => nav.older?.()} />
+          {embedded ? <Button variant="ghost" size="sm" icon="x" label={t('close')} onPress={onClose} /> : null}
+        </Stack>
+      ) : null}
     </Stack>
   )
 
-  const blocks: ({ type: 'open'; s: Summary } | { type: 'folded'; items: Summary[] })[] = []
-  for (const s of [...conversation].reverse()) {
-    const key = keyOf(s)
-    if (key === keyOf(last) || open.includes(key) || conversation.length === 1) blocks.push({ type: 'open', s })
-    else {
-      const prev = blocks[blocks.length - 1]
-      if (prev?.type === 'folded') prev.items.push(s)
-      else blocks.push({ type: 'folded', items: [s] })
-    }
-  }
+  const blocks = partitionThread(conversation, new Set(openKeys))
+  const replyMessage = main && keyOf(main) === keyOf(latestTarget) ? main : main
 
   return (
-    <Page title={phone ? undefined : title} width="wide" actions={phone ? tools : navButtons} onRefresh={() => refreshAll()}>
-      <Stack gap="md">
-        {phone ? null : tools}
-        <Stack direction="horizontal" gap="sm" align="start" justify="between">
-          <Stack direction="horizontal" gap="sm" align="center" wrap grow>
-            <Text size="xl">{normalizeSubject((thread ?? current).subject) || t('noSubject')}</Text>
-            {current.labels.map((l) => (
-              <Badge key={l}>{l}</Badge>
-            ))}
-          </Stack>
-          <Button variant="ghost" size="sm" icon={current.flagged ? 'star-filled' : 'star'} label={current.flagged ? t('unstar') : t('star')} onPress={() => void act(current.flagged ? 'unstar' : 'star')} />
-        </Stack>
-        <Card padding={phone ? 'md' : 'lg'}>
-          <Stack gap={phone ? 'sm' : 'lg'}>
-            {blocks.map((b, i) => (
-              <Stack key={b.type === 'open' ? keyOf(b.s) : `folded-${keyOf(b.items[0]!)}`} gap={phone ? 'sm' : 'lg'}>
-                {i > 0 ? <Divider /> : null}
-                {b.type === 'open' ? (
-                  <MessageView target={b.s} account={account} i18n={i18n} />
-                ) : (
-                  <List>
-                    {b.items.map((s) => (
-                      <ListItem
-                        key={keyOf(s)}
-                        avatar={{ name: personName(s.from[0]) || '?' }}
-                        title={personName(s.from[0]) || t('unknownSender')}
-                        preview={s.preview}
-                        meta={shortDate(s.date, locale)}
-                        unread={!s.seen}
-                        onPress={() => setOpen([...open, keyOf(s)])}
-                      />
-                    ))}
-                  </List>
-                )}
-              </Stack>
-            ))}
-          </Stack>
-        </Card>
-        {main ? (
-          <Stack direction="horizontal" gap="sm" wrap>
-            <Button icon="reply" onPress={() => startReply(main, account, 'reply')}>{t('reply')}</Button>
-            {[...main.to, ...main.cc].length > 1 ? <Button icon="reply" onPress={() => startReply(main, account, 'replyAll')}>{t('replyAll')}</Button> : null}
-            <Button icon="arrow-right" onPress={() => startReply(main, account, 'forward')}>{t('forward')}</Button>
-          </Stack>
-        ) : null}
-      </Stack>
-      {main && onTop ? (
+    <Stack gap="md">
+      {phone ? null : (
         <>
-          <Command label={t('reply')} shortcut="R" group={t('conversation')} icon="reply" onRun={() => startReply(main, account, 'reply')} />
-          <Command label={t('replyAll')} shortcut="A" group={t('conversation')} icon="reply" onRun={() => startReply(main, account, 'replyAll')} />
-          <Command label={t('forward')} shortcut="F" group={t('conversation')} icon="arrow-right" onRun={() => startReply(main, account, 'forward')} />
+          {toolbar}
+          <Divider />
+        </>
+      )}
+      <Stack direction="horizontal" gap="sm" align="start" justify="between">
+        <Stack direction="horizontal" gap="sm" align="center" wrap grow>
+          <Text size="xl" weight="semibold">{normalizeSubject((thread ?? current).subject) || t('noSubject')}</Text>
+          {conversation.length > 1 ? <Badge>{String(conversation.length)}</Badge> : null}
+          {current.labels.map((l) => (
+            <Badge key={l} tone="info">{l}</Badge>
+          ))}
+        </Stack>
+      </Stack>
+      <Stack gap={phone ? 'md' : 'lg'}>
+        {blocks.map((b, i) => (
+          <Stack key={b.type === 'open' ? keyOf(b.s) : `folded-${keyOf(b.items[0]!)}`} gap={phone ? 'md' : 'lg'}>
+            {i > 0 ? <Divider /> : null}
+            {b.type === 'open' ? (
+              <MessageView target={b.s} account={account} i18n={i18n} />
+            ) : (
+              <Stack direction="horizontal" align="center">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="chevron-down"
+                  onPress={() => setOpenKeys((prev) => [...prev, ...b.items.map((x) => keyOf(x))])}
+                >
+                  {b.items.length === 1 ? t('olderMessage1') : t('olderMessages').replace('{n}', String(b.items.length))}
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+        ))}
+      </Stack>
+      {replyMessage ? (
+        <>
+          <Divider />
+          <Stack direction="horizontal" gap="sm" wrap>
+            <Button variant="secondary" icon="reply" onPress={() => startReply(replyMessage, account, 'reply')}>{t('reply')}</Button>
+            {[...replyMessage.to, ...replyMessage.cc].length > 1 ? (
+              <Button variant="secondary" icon="reply" onPress={() => startReply(replyMessage, account, 'replyAll')}>{t('replyAll')}</Button>
+            ) : null}
+            <Button variant="ghost" icon="arrow-right" onPress={() => startReply(replyMessage, account, 'forward')}>{t('forward')}</Button>
+          </Stack>
+        </>
+      ) : null}
+      {replyMessage && onTop ? (
+        <>
+          <Command label={t('reply')} shortcut="R" group={t('conversation')} icon="reply" onRun={() => startReply(replyMessage, account, 'reply')} />
+          <Command label={t('replyAll')} shortcut="A" group={t('conversation')} icon="reply" onRun={() => startReply(replyMessage, account, 'replyAll')} />
+          <Command label={t('forward')} shortcut="F" group={t('conversation')} icon="arrow-right" onRun={() => startReply(replyMessage, account, 'forward')} />
           <Command label={t('archiveAction')} shortcut="E" group={t('conversation')} icon="archive" onRun={() => void act('archive')} />
           <Command label={t('deleteAction')} shortcut="#" group={t('conversation')} icon="trash" onRun={() => void act('delete')} />
           <Command label={current.flagged ? t('unstar') : t('star')} shortcut="S" group={t('conversation')} icon="star" onRun={() => void act(current.flagged ? 'unstar' : 'star')} />
@@ -369,6 +528,39 @@ export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone,
         </>
       ) : null}
       {children}
+    </Stack>
+  )
+}
+
+/** Embedded thread reader inside Pane 2 of the 3-pane desktop split view. */
+export function ReaderPane(props: Omit<ReaderCoreProps, 'embedded'>) {
+  return (
+    <Card padding="lg">
+      <ReaderCore {...props} embedded />
+    </Card>
+  )
+}
+
+export function ReaderPage({ target, account, i18n, title, nav, onClose, onDone, children }: { target: Target; account: Account | undefined; i18n: T; title: string; nav: Nav; onClose: () => void; onDone: () => void; children?: ReactNode }) {
+  const { t } = i18n
+  const { formFactor } = useShellContext()
+  const phone = formFactor === 'phone'
+  const run = useItemActions(account, i18n)
+  const { data: main } = useMessage(target)
+
+  const phoneTools = phone && main ? (
+    <Stack direction="horizontal" gap="none" align="center">
+      <Button variant="ghost" size="sm" icon="archive" label={t('archiveAction')} onPress={() => { onDone(); void run('archive', [main]) }} />
+      <Button variant="ghost" size="sm" icon="trash" label={t('deleteAction')} onPress={() => { onDone(); void run('delete', [main]) }} />
+      <Menu icon="more" variant="ghost" size="sm" items={itemMenu(main, account, t)} onSelect={(id) => void run(id, [main])} />
+    </Stack>
+  ) : undefined
+
+  return (
+    <Page title={phone ? undefined : title} width="wide" actions={phoneTools} onRefresh={() => refreshAll()}>
+      <ReaderCore target={target} account={account} i18n={i18n} nav={nav} onClose={onClose} onDone={onDone}>
+        {children}
+      </ReaderCore>
     </Page>
   )
 }

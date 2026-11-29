@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { usePageOnTop } from '@openbase/app-sdk/ui'
+import { usePageOnTop, type NavAvatarColor } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { occurrenceKey, PALETTE, type CalendarSummary, type EventsPage, type Occurrence, type Repeat } from '../shared/calendar'
 import { addDays, dayString, parseDay } from './canvas/grid-model'
@@ -317,4 +317,39 @@ export function fromLocal(date: string, time: string): string {
   const d = parseDay(date)
   d.setHours(h ?? 0, m ?? 0, 0, 0)
   return d.toISOString()
+}
+
+const NAV_COLOR_REFS: readonly { name: NavAvatarColor; rgb: [number, number, number] }[] = [
+  { name: 'blue', rgb: [3, 155, 229] },
+  { name: 'indigo', rgb: [63, 81, 181] },
+  { name: 'teal', rgb: [13, 148, 136] },
+  { name: 'green', rgb: [11, 128, 67] },
+  { name: 'amber', rgb: [246, 191, 38] },
+  { name: 'orange', rgb: [244, 81, 30] },
+  { name: 'red', rgb: [213, 0, 0] },
+  { name: 'pink', rgb: [230, 124, 115] },
+  { name: 'violet', rgb: [142, 36, 170] },
+  { name: 'gray', rgb: [97, 97, 97] },
+]
+
+export function hexToNavColor(hex: string | null | undefined): NavAvatarColor {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '')
+  if (!m) return 'blue'
+  const n = Number.parseInt(m[1]!, 16)
+  const r = (n >> 16) & 255
+  const g = (n >> 8) & 255
+  const b = n & 255
+  let best: NavAvatarColor = 'blue'
+  let bestDist = Number.POSITIVE_INFINITY
+  for (const ref of NAV_COLOR_REFS) {
+    const dr = r - ref.rgb[0]
+    const dg = g - ref.rgb[1]
+    const db = b - ref.rgb[2]
+    const dist = dr * dr + dg * dg + db * db
+    if (dist < bestDist) {
+      bestDist = dist
+      best = ref.name
+    }
+  }
+  return best
 }

@@ -28,7 +28,7 @@ export function itemMenu(s: Summary, account: Account | undefined, t: T['t']): M
     { id: s.flagged ? 'unstar' : 'star', label: s.flagged ? t('unstar') : t('star'), icon: s.flagged ? 'star-filled' : 'star', shortcut: 'S' },
   ]
   if (role !== 'archive' && role !== 'drafts') entries.push({ id: 'archive', label: t('archiveAction'), icon: 'archive', shortcut: 'E', swipe: 'trailing' })
-  if (role === 'archive' || role === 'junk' || role === 'trash') entries.push({ id: 'inbox', label: t('moveToInbox'), icon: 'message' })
+  if (role === 'archive' || role === 'junk' || role === 'trash') entries.push({ id: 'inbox', label: t('moveToInbox'), icon: 'inbox' })
   if (targets.length) entries.push({ id: 'move', label: t('moveTo'), icon: 'move', items: targets.map((x) => ({ id: `move:${x.id}`, label: folderName(x, t) })) })
   if (role !== 'junk' && role !== 'drafts' && role !== 'sent') entries.push({ id: 'spam', label: t('spam'), icon: 'filter' })
   entries.push({ type: 'separator' })
@@ -57,7 +57,7 @@ function avatarOf(s: Summary, account: Account | undefined): Person | undefined 
   return sender && mine.has(sender.address.toLowerCase()) ? (s.to[0] ?? sender) : sender
 }
 
-const QUICK = ['archive', 'delete', 'read', 'unread']
+const QUICK = ['archive', 'delete', 'read', 'unread', 'star', 'unstar']
 
 export function useItemActions(account: Account | undefined, i18n: T) {
   const actions = useMailActions(i18n.t)
@@ -106,13 +106,13 @@ export function MailList(props: ListProps) {
           const unread = c.members.some((m) => !m.seen)
           const flagged = c.members.some((m) => m.flagged)
           const attached = c.members.some((m) => m.hasAttachments)
-          const lead = { ...s, seen: !unread }
+          const lead = { ...s, seen: !unread, flagged }
           const scope = (id: string) => (id === 'star' || id === 'unstar' ? [s] : c.members)
           return (
             <ListItem
               key={c.key}
               title={sendersLine(c, account, t)}
-              avatar={!desktop ? { name: personName(avatarOf(lead, account)) || '?' } : undefined}
+              avatar={{ name: personName(avatarOf(lead, account)) || '?' }}
               subtitle={`${subject}${labels}`}
               preview={compact ? '' : s.preview}
               meta={`${s.folder ? `${s.folder} · ` : ''}${shortDate(s.date, locale)}`}

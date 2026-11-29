@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { hexToNavColor } from '../src/cal'
 import { languageOf, textFor, titles, useT } from '../src/i18n'
 
 const shell = vi.hoisted(() => ({ locale: undefined as string | undefined }))
-vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => shell }))
+vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => shell, usePageOnTop: () => true }))
 
 describe('i18n', () => {
   it.each([
@@ -49,5 +50,27 @@ describe('filling in a text', () => {
 
   it('gives the text as it is when there is nothing to fill in', () => {
     expect(textFor('en')('more')).toBe('{n} more')
+  })
+
+  it('provides duration preset and conflict strings across en, de, pl, and nb', () => {
+    for (const lang of ['en', 'de', 'pl', 'nb'] as const) {
+      const t = textFor(lang)
+      expect(t('durationLabel').length).toBeGreaterThan(0)
+      expect(t('dur15m').length).toBeGreaterThan(0)
+      expect(t('dur30m').length).toBeGreaterThan(0)
+      expect(t('dur45m').length).toBeGreaterThan(0)
+      expect(t('dur1h').length).toBeGreaterThan(0)
+      expect(t('dur90m').length).toBeGreaterThan(0)
+      expect(t('conflictCount', { n: 2 })).toContain('2')
+    }
+  })
+
+  it('maps calendar palette hex colors to distinct NavAvatarColors', () => {
+    expect(hexToNavColor('#039be5')).toBe('blue')
+    expect(hexToNavColor('#0b8043')).toBe('green')
+    expect(hexToNavColor('#f4511e')).toBe('orange')
+    expect(hexToNavColor('#8e24aa')).toBe('violet')
+    expect(hexToNavColor('#616161')).toBe('gray')
+    expect(hexToNavColor(null)).toBe('blue')
   })
 })

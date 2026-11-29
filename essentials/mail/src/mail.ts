@@ -7,7 +7,7 @@ import type { Account, Folder, FolderRole, Message, MessagePage, Person, Summary
 import type { Key, T } from './i18n'
 
 export const FOLDER_ICON: Record<FolderRole, string> = {
-  inbox: 'message',
+  inbox: 'inbox',
   drafts: 'edit',
   sent: 'send',
   archive: 'archive',
@@ -149,9 +149,9 @@ export function applyPatches(items: Summary[]): Summary[] {
 
 /* ---------- Reading ---------- */
 
-export type Settings = { signature: string; undoSeconds: number; density: 'comfortable' | 'compact'; detectBookings: boolean }
+export type Settings = { signature: string; undoSeconds: number; density: 'comfortable' | 'compact'; readingPane: 'split' | 'list'; detectBookings: boolean }
 
-export const DEFAULT_SETTINGS: Settings = { signature: '', undoSeconds: 5, density: 'comfortable', detectBookings: true }
+export const DEFAULT_SETTINGS: Settings = { signature: '', undoSeconds: 5, density: 'comfortable', readingPane: 'split', detectBookings: true }
 
 export function useSettings() {
   const { user } = useMe(app)
@@ -161,6 +161,7 @@ export function useSettings() {
     signature: record?.signature ?? DEFAULT_SETTINGS.signature,
     undoSeconds: record?.undoSeconds ?? DEFAULT_SETTINGS.undoSeconds,
     density: record?.density ?? DEFAULT_SETTINGS.density,
+    readingPane: record?.readingPane ?? DEFAULT_SETTINGS.readingPane,
     detectBookings: record?.detectBookings ?? DEFAULT_SETTINGS.detectBookings,
   }
   async function save(patch: Partial<Settings>) {

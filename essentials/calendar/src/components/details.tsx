@@ -8,17 +8,47 @@ import { useEventActions } from './actions'
 import { describeRule, reminderLabel } from './editor'
 
 const STATUS_ICON: Record<PartStat, string> = { ACCEPTED: 'check', DECLINED: 'x', TENTATIVE: 'circle', 'NEEDS-ACTION': 'clock' }
+const LINK_RE = /\b(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]|mailto:[^\s<>"']+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/gi
 
 function statusText(p: PartStat, t: T['t']) {
   return p === 'ACCEPTED' ? t('accepted') : p === 'DECLINED' ? t('declined') : p === 'TENTATIVE' ? t('tentative') : t('pending')
 }
 
+function LinkifiedLine({ line }: { line: string }) {
+  if (!line) return <Text>{'\u00a0'}</Text>
+  const parts: { kind: 'text' | 'link'; text: string; href?: string }[] = []
+  let last = 0
+  for (const m of line.matchAll(LINK_RE)) {
+    const raw = m[0]
+    const at = m.index ?? 0
+    if (at > last) parts.push({ kind: 'text', text: line.slice(last, at) })
+    const href = /^https?:|^mailto:/i.test(raw) ? raw : `mailto:${raw}`
+    parts.push({ kind: 'link', text: raw, href })
+    last = at + raw.length
+  }
+  if (last < line.length) parts.push({ kind: 'text', text: line.slice(last) })
+  if (parts.length === 1 && parts[0]?.kind === 'text') return <Text>{line}</Text>
+  return (
+    <Stack direction="horizontal" gap="xs" wrap align="baseline">
+      {parts.map((p, idx) =>
+        p.kind === 'link' && p.href ? (
+          <Link key={idx} href={p.href}>
+            {p.text}
+          </Link>
+        ) : (
+          <Text key={idx}>{p.text}</Text>
+        ),
+      )}
+    </Stack>
+  )
+}
+
 function Lines({ text }: { text: string }) {
   const lines = text.split(/\r?\n/)
   return (
-    <Stack gap="none">
+    <Stack gap="xs">
       {lines.map((l, i) => (
-        <Text key={i}>{l || '\u00a0'}</Text>
+        <LinkifiedLine key={i} line={l} />
       ))}
     </Stack>
   )
@@ -64,12 +94,22 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
     .join(' · ')
   const total = event.guests.length + (event.organizer ? 1 : 0)
 
+  const headerBadge = event.cancelled ? (
+    <Badge tone="danger">{t('declined')}</Badge>
+  ) : event.response === 'NEEDS-ACTION' ? (
+    <Badge tone="warning">{t('pending')}</Badge>
+  ) : event.response === 'ACCEPTED' ? (
+    <Badge tone="success">{t('accepted')}</Badge>
+  ) : null
+
   return (
     <Dialog
       open
       side="right"
+      modal={false}
       title={event.title || t('noTitle')}
       description={whenText(event, locale)}
+      header={headerBadge}
       onClose={onClose}
       actions={
         <>
@@ -103,7 +143,6 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
             {describeRule(d.rrule, d.seriesStart, locale, t)}
           </Text>
         ) : null}
-        {event.cancelled ? <Badge tone="danger">{t('declined')}</Badge> : null}
         {joinPath || guestLink ? (
           <Stack gap="xs">
             <Stack direction="horizontal" gap="sm" wrap align="center">
@@ -126,7 +165,7 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
         {event.location ? (
           <Stack direction="horizontal" gap="sm" align="start">
             <Text tone="muted">{t('location')}</Text>
-            <Text>{event.location}</Text>
+            {/^https?:\/\//i.test(event.location.trim()) ? <Link href={event.location.trim()}>{event.location}</Link> : <Text>{event.location}</Text>}
           </Stack>
         ) : null}
         {event.response ? (
@@ -155,7 +194,16 @@ export function EventDetails({ event, calendars, i18n, onClose, onEdit, onDuplic
             <List>
               {event.organizer ? <ListItem title={d?.organizerName || event.organizer} subtitle={`${event.organizer} · ${t('organizer')}`} icon="user" marker="check" markerLabel={t('accepted')} /> : null}
               {event.guests.map((g) => (
-                <ListItem key={g.address} title={g.name || g.address} subtitle={[g.name ? g.address : '', g.optional ? t('optional') : ''].filter(Boolean).join(' · ') || undefined} meta={statusText(g.partstat, t)} icon={g.room ? 'layout' : 'user'} marker={STATUS_ICON[g.partstat]} markerLabel={statusText(g.partstat, t)} quiet={g.partstat === 'DECLINED'} />
+                <ListItem
+                  key={g.address}
+                  title={g.name || g.address}
+                  subtitle={[g.name ? g.address : '', g.optional ? t('optional') : ''].filter(Boolean).join(' · ') || undefined}
+                  meta={statusText(g.partstat, t)}
+                  icon={g.room ? 'layout' : 'user'}
+                  marker={STATUS_ICON[g.partstat]}
+                  markerLabel={statusText(g.partstat, t)}
+                  quiet={g.partstat === 'DECLINED'}
+                />
               ))}
             </List>
           </Stack>

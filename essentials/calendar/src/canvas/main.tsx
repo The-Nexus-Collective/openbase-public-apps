@@ -35,91 +35,103 @@ export type GridMessage =
 const CSS = `
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { font: 13px/1.35 var(--ob-font, 'Google Sans', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif); color: var(--ob-foreground, #1f1f1f); background: var(--ob-background, #fff); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-.root { display: flex; flex-direction: column; height: 100vh; position: relative; outline: none; }
+body { font: 12.5px/1.35 var(--ob-font, 'Inter', 'Google Sans', Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif); color: var(--ob-foreground, #1f1f1f); background: var(--ob-background, #fff); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.root { display: flex; flex-direction: column; height: 100vh; position: relative; outline: none; border-radius: 10px; border: 1px solid var(--line); overflow: hidden; background: var(--ob-background, #fff); }
 .head { display: flex; flex: none; border-bottom: 1px solid var(--line); position: relative; z-index: 2; background: var(--ob-background, #fff); }
-.head.shadow { box-shadow: 0 2px 4px -2px rgba(0,0,0,.18); }
+.head.shadow { box-shadow: 0 3px 8px -4px rgba(0,0,0,.18); }
 .gutter { flex: none; width: var(--gutter); }
 .cols { flex: 1; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-width: 0; }
-.dayhead { display: flex; flex-direction: column; align-items: center; padding: 8px 0 6px; cursor: pointer; border-left: 1px solid transparent; }
-.dayhead .wd { font-size: 11px; font-weight: 500; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
-.dayhead .num { margin-top: 2px; font-size: 24px; line-height: 44px; width: 44px; height: 44px; border-radius: 50%; text-align: center; color: var(--ob-foreground, #3c4043); font-weight: 400; transition: background .15s; }
+.dayhead { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; cursor: pointer; border-left: 1px solid var(--line); }
+.dayhead .wd { font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
+.dayhead .num { font-size: 14px; font-weight: 600; line-height: 26px; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 999px; text-align: center; color: var(--ob-foreground, #3c4043); font-variant-numeric: tabular-nums; transition: background .15s; }
 .dayhead:hover .num { background: var(--hover); }
 .dayhead.today .wd { color: var(--accent); }
 .dayhead.today .num { background: var(--accent); color: var(--on-accent); }
-.compact .dayhead { padding: 6px 0 4px; }
-.compact .dayhead .num { font-size: 18px; width: 32px; height: 32px; line-height: 32px; }
-.compact .dayhead .wd { font-size: 10px; letter-spacing: .4px; }
+.compact .dayhead { flex-direction: column; gap: 2px; padding: 5px 0; }
+.compact .dayhead .num { font-size: 13px; min-width: 24px; height: 24px; line-height: 24px; }
+.compact .dayhead .wd { font-size: 10px; letter-spacing: .3px; }
 .allday { display: flex; position: relative; border-bottom: 1px solid var(--line); flex: none; z-index: 1; background: var(--ob-background, #fff); }
-.allday .gutter { font-size: 10px; color: var(--muted); display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px 8px 0 0; }
+.allday .gutter { font-size: 10px; font-weight: 500; color: var(--muted); display: flex; align-items: center; justify-content: flex-end; padding: 0 8px 0 0; }
 .allday .lanes { flex: 1; position: relative; min-width: 0; }
 .allday .cell { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
-.allday .toggle { position: absolute; left: 0; right: 0; bottom: 2px; font-size: 11px; color: var(--muted); text-align: center; cursor: pointer; }
+.allday .toggle { position: absolute; left: 0; right: 0; bottom: 2px; font-size: 11px; font-weight: 500; color: var(--muted); text-align: center; cursor: pointer; }
 .scroll { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
 .grid { position: relative; display: flex; }
 .hours { flex: none; width: var(--gutter); position: relative; }
-.hours span { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.hours span { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.hours .now-pill { position: absolute; right: 4px; transform: translateY(-50%); font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 5px; border-radius: 999px; background: #ea4335; color: #fff; z-index: 5; white-space: nowrap; }
 .days { flex: 1; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-width: 0; }
 .line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.half-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--half-line); pointer-events: none; }
 .col { position: relative; border-left: 1px solid var(--line); }
 .col.weekend { background: var(--weekend); }
-.ev { position: absolute; border-radius: 6px; padding: 2px 6px; overflow: hidden; cursor: pointer; font-size: 12px; line-height: 16px; color: var(--on); background: var(--c); box-shadow: 0 0 0 1px var(--ob-background, #fff); transition: box-shadow .12s, opacity .12s; touch-action: pan-y; }
-.ev:hover { z-index: 5; }
-.ev .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ev.tall .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-.ev .s { opacity: .92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ev.pending { background: var(--ob-background, #fff); color: var(--c); box-shadow: inset 0 0 0 1px var(--c), 0 0 0 1px var(--ob-background, #fff); }
-.ev.tentative { background: repeating-linear-gradient(-45deg, var(--c), var(--c) 6px, var(--c2) 6px, var(--c2) 12px); }
-.ev.declined { background: var(--ob-background, #fff); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 1px var(--ob-background, #fff); }
-.ev.declined .t { text-decoration: line-through; }
-.ev.cancelled .t { text-decoration: line-through; }
-.ev.past:not(.declined):not(.pending) { --c: var(--cpast); }
-.ev.selected { box-shadow: 0 0 0 2px var(--ob-background, #fff), 0 6px 14px rgba(0,0,0,.28); z-index: 6; }
-.ev.ghost { opacity: .9; box-shadow: 0 8px 18px rgba(0,0,0,.3); z-index: 8; pointer-events: none; }
-.ev.lifted { opacity: .35; }
-.ev.draft { background: var(--c); box-shadow: 0 6px 14px rgba(0,0,0,.28); z-index: 7; pointer-events: none; }
-.ev .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }
-.ev .grip::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 16px; margin-left: -8px; height: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity .12s; }
-.ev:hover .grip::after { opacity: .7; }
-.bar { position: absolute; height: 20px; border-radius: 4px; padding: 0 6px; font-size: 12px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--on); background: var(--c); cursor: pointer; font-weight: 500; touch-action: pan-y; }
-.bar.cont-l { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ev { position: absolute; border-radius: 6px; padding: 3px 6px 3px 9px; overflow: hidden; cursor: pointer; font-size: 11.5px; line-height: 15px; color: var(--ink); background: var(--csurf); border-left: 3.5px solid var(--c); box-shadow: 0 0 0 1px var(--ob-background, #fff); transition: box-shadow .12s, opacity .12s, transform .12s; touch-action: pan-y; }
+.ev:hover { z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.14), 0 0 0 1px var(--ob-background, #fff); }
+.ev .row1 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ev .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.ev.tall .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ev .vid { flex: none; width: 11px; height: 11px; opacity: .85; }
+.ev .s { opacity: .82; font-size: 11px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev.pending { background: var(--ob-background, #fff); color: var(--c); border: 1.5px dashed var(--c); border-left-width: 3.5px; }
+.ev.tentative { background: repeating-linear-gradient(-45deg, var(--csurf), var(--csurf) 6px, var(--csurf2) 6px, var(--csurf2) 12px); }
+.ev.declined { background: var(--ob-background, #fff); color: var(--muted); border: 1px solid var(--line); border-left: 3px solid var(--line); }
+.ev.declined .t, .ev.cancelled .t { text-decoration: line-through; }
+.ev.past:not(.declined):not(.pending):not(.selected) { opacity: .58; }
+.ev.selected { background: var(--c); color: var(--on); border-left-color: var(--on); box-shadow: 0 0 0 2px var(--ob-background, #fff), 0 6px 16px rgba(0,0,0,.26); z-index: 6; opacity: 1; }
+.ev.ghost { background: var(--c); color: var(--on); opacity: .92; box-shadow: 0 8px 20px rgba(0,0,0,.3); z-index: 8; pointer-events: none; }
+.ev.lifted { opacity: .3; }
+.ev.draft { background: var(--c); color: var(--on); box-shadow: 0 6px 14px rgba(0,0,0,.26); z-index: 7; pointer-events: none; }
+.ev .grip-top { position: absolute; left: 0; right: 0; top: 0; height: 7px; cursor: ns-resize; z-index: 2; }
+.ev .grip-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; z-index: 2; }
+.ev .grip-top::after, .ev .grip-bottom::after { content: ''; position: absolute; left: 50%; width: 16px; margin-left: -8px; height: 2px; border-radius: 1px; background: currentColor; opacity: 0; transition: opacity .12s; }
+.ev .grip-top::after { top: 2px; }
+.ev .grip-bottom::after { bottom: 2px; }
+.ev:hover .grip-top::after, .ev:hover .grip-bottom::after { opacity: .65; }
+.drag-pill { position: absolute; left: 4px; z-index: 12; pointer-events: none; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 6px; background: #1f2328; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.3); white-space: nowrap; }
+.bar { position: absolute; height: 20px; border-radius: 5px; padding: 0 6px 0 8px; font-size: 11.5px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); background: var(--csurf); border-left: 3px solid var(--c); cursor: pointer; font-weight: 600; touch-action: pan-y; }
+.bar.cont-l { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
 .bar.cont-r { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.bar.pending { background: var(--ob-background, #fff); color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
-.bar.declined { background: transparent; color: var(--muted); text-decoration: line-through; box-shadow: inset 0 0 0 1px var(--line); }
-.bar.info { background: var(--c); }
-.bar.selected { box-shadow: 0 4px 10px rgba(0,0,0,.28); }
-.bar.ghost { opacity: .85; z-index: 8; pointer-events: none; box-shadow: 0 6px 14px rgba(0,0,0,.3); }
-.dot { display: flex; align-items: center; gap: 4px; position: absolute; height: 20px; padding: 0 4px; border-radius: 4px; font-size: 12px; line-height: 20px; white-space: nowrap; overflow: hidden; cursor: pointer; color: var(--ob-foreground, #3c4043); touch-action: pan-y; }
+.bar.pending { background: var(--ob-background, #fff); color: var(--c); border: 1.5px dashed var(--c); }
+.bar.declined { background: transparent; color: var(--muted); text-decoration: line-through; border: 1px solid var(--line); }
+.bar.past:not(.declined):not(.pending):not(.selected) { opacity: .62; }
+.bar.info { background: var(--csurf); }
+.bar.selected, .bar.ghost { background: var(--c); color: var(--on); box-shadow: 0 4px 12px rgba(0,0,0,.26); opacity: 1; }
+.bar.ghost { z-index: 8; pointer-events: none; }
+.dot { display: flex; align-items: center; gap: 4px; position: absolute; height: 20px; padding: 0 4px; border-radius: 4px; font-size: 11.5px; line-height: 20px; white-space: nowrap; overflow: hidden; cursor: pointer; color: var(--ob-foreground, #3c4043); touch-action: pan-y; }
 .dot:hover { background: var(--hover); }
-.dot i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
-.dot.pending i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+.dot i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.dot.pending { border: 1px dashed var(--c); }
+.dot.pending i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.dot.past:not(.declined):not(.selected) { opacity: .6; }
 .dot.declined { color: var(--muted); text-decoration: line-through; }
-.dot b { font-weight: 400; color: var(--muted); }
+.dot b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
 .dot span { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.dot.selected { background: var(--hover); }
+.dot.selected { background: var(--hover); opacity: 1; }
 .now { position: absolute; left: -1px; right: 0; height: 2px; background: #ea4335; z-index: 4; pointer-events: none; }
-.now::before { content: ''; position: absolute; left: -6px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: #ea4335; }
+.now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ea4335; }
 .month { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.mhead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: none; }
-.mhead div { text-align: center; font-size: 11px; font-weight: 500; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); padding: 6px 0 2px; border-left: 1px solid var(--line); }
+.mhead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: none; border-bottom: 1px solid var(--line); }
+.mhead div { text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); padding: 6px 0; border-left: 1px solid var(--line); }
+.mhead div:first-child { border-left: 0; }
 .mweeks { flex: 1; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); min-height: 0; touch-action: pan-y; }
 .mweek { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); min-height: 0; }
-.mcell { border-left: 1px solid var(--line); padding-top: 4px; display: flex; justify-content: center; align-items: flex-start; }
-.mcell.other .mnum { color: var(--muted); }
+.mweek:last-child { border-bottom: 0; }
+.mcell { border-left: 1px solid var(--line); padding: 4px 6px 0; display: flex; justify-content: flex-end; align-items: flex-start; }
+.mcell:first-child { border-left: 0; }
+.mcell.other .mnum { color: var(--muted); opacity: .65; }
 .mcell.weekend { background: var(--weekend); }
-.mnum { font-size: 12px; font-weight: 500; min-width: 24px; height: 24px; line-height: 24px; padding: 0 4px; box-sizing: border-box; white-space: nowrap; text-align: center; border-radius: 12px; cursor: pointer; color: var(--ob-foreground, #3c4043); }
+.mnum { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; min-width: 24px; height: 24px; line-height: 24px; padding: 0 5px; box-sizing: border-box; white-space: nowrap; text-align: center; border-radius: 999px; cursor: pointer; color: var(--ob-foreground, #3c4043); }
 .mnum:hover { background: var(--hover); }
-.mcell.today .mnum { background: var(--accent); color: var(--on-accent); }
-.more { position: absolute; height: 18px; font-size: 12px; font-weight: 500; line-height: 18px; padding: 0 6px; color: var(--ob-foreground, #3c4043); border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; }
-.more:hover { background: var(--hover); }
+.mcell.today .mnum { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.more { position: absolute; height: 18px; font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 6px; color: var(--muted); border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.more:hover { background: var(--hover); color: var(--ob-foreground, #3c4043); }
 .compact .bar, .compact .dot { font-size: 11px; height: 17px; line-height: 17px; }
 .compact .mnum { font-size: 11px; min-width: 20px; height: 20px; line-height: 20px; padding: 0 3px; border-radius: 10px; }
 .compact .more { font-size: 10px; height: 15px; line-height: 15px; padding: 0 2px; }
-.slide-1 { animation: slideL .22s ease-out; }
-.slide1 { animation: slideR .22s ease-out; }
-@keyframes slideR { from { transform: translateX(24px); opacity: .3; } to { transform: none; opacity: 1; } }
-@keyframes slideL { from { transform: translateX(-24px); opacity: .3; } to { transform: none; opacity: 1; } }
-.tip { position: absolute; z-index: 9; pointer-events: none; font-size: 11px; font-weight: 500; padding: 2px 6px; border-radius: 4px; background: #3c4043; color: #fff; white-space: nowrap; }
+.slide-1 { animation: slideL .2s ease-out; }
+.slide1 { animation: slideR .2s ease-out; }
+@keyframes slideR { from { transform: translateX(18px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes slideL { from { transform: translateX(-18px); opacity: .4; } to { transform: none; opacity: 1; } }
 `
 
 type Theme = { dark: boolean }
@@ -145,8 +157,15 @@ function mix(hex: string, other: string, share: number): string {
 }
 
 function colorVars(color: string, theme: Theme): CSSProperties {
-  const bg = theme.dark ? '#1f1f1f' : '#ffffff'
-  return { ['--c' as string]: color, ['--c2' as string]: mix(color, bg, 0.35), ['--cpast' as string]: mix(color, bg, theme.dark ? 0.45 : 0.4), ['--on' as string]: onColor(color) } as CSSProperties
+  const bg = theme.dark ? '#18181b' : '#ffffff'
+  const inkTarget = theme.dark ? '#f4f4f5' : '#111827'
+  return {
+    ['--c' as string]: color,
+    ['--csurf' as string]: mix(color, bg, theme.dark ? 0.72 : 0.84),
+    ['--csurf2' as string]: mix(color, bg, theme.dark ? 0.82 : 0.91),
+    ['--ink' as string]: mix(color, inkTarget, theme.dark ? 0.65 : 0.42),
+    ['--on' as string]: onColor(color),
+  } as CSSProperties
 }
 
 function useFormats(locale: string) {
@@ -178,10 +197,11 @@ type Drag =
   | { kind: 'createDays'; from: number; to: number }
   | { kind: 'move'; event: GridEvent; grabOffset: number; day: number; minute: number; moved: boolean; allDay: boolean; originDay: number }
   | { kind: 'resize'; event: GridEvent; day: number; end: number }
+  | { kind: 'resizeStart'; event: GridEvent; day: number; start: number }
   | { kind: 'moveDays'; event: GridEvent; grabDay: number; day: number; moved: boolean }
 
-const HOUR_DESKTOP = 48
-const HOUR_PHONE = 52
+const HOUR_DESKTOP = 44
+const HOUR_PHONE = 48
 const LONG_PRESS = 380
 const SWIPE = 64
 
@@ -229,6 +249,15 @@ function minutesToDate(day: string, minutes: number): Date {
   return d
 }
 
+function VideoGlyph() {
+  return (
+    <svg className="vid" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="1.5" y="3.5" width="9" height="9" rx="2" />
+      <path d="m10.5 7 4-2.2v6.4l-4-2.2" />
+    </svg>
+  )
+}
+
 function Grid({ props, emit, context }: CanvasComponentProps<GridProps, GridMessage>) {
   useKeys(emit)
   if (!props) return <style>{CSS}</style>
@@ -239,12 +268,13 @@ function rootVars(dark: boolean, n: number, gutter: number): CSSProperties {
   return {
     ['--n' as string]: n,
     ['--gutter' as string]: `${gutter}px`,
-    ['--line' as string]: dark ? '#3c4043' : '#dadce0',
-    ['--muted' as string]: dark ? '#9aa0a6' : '#70757a',
-    ['--hover' as string]: dark ? 'rgba(255,255,255,.08)' : 'rgba(60,64,67,.08)',
+    ['--line' as string]: dark ? 'rgba(255,255,255,.09)' : 'rgba(15,23,42,.08)',
+    ['--half-line' as string]: dark ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.035)',
+    ['--muted' as string]: dark ? '#9aa0a6' : '#64748b',
+    ['--hover' as string]: dark ? 'rgba(255,255,255,.08)' : 'rgba(15,23,42,.06)',
     ['--accent' as string]: dark ? '#8ab4f8' : '#1a73e8',
     ['--on-accent' as string]: dark ? '#062e6f' : '#fff',
-    ['--weekend' as string]: dark ? 'rgba(255,255,255,.02)' : 'rgba(60,64,67,.025)',
+    ['--weekend' as string]: dark ? 'rgba(255,255,255,.018)' : 'rgba(15,23,42,.018)',
   } as CSSProperties
 }
 
@@ -260,8 +290,7 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
   const size = useSize(rootRef)
   const compact = size.width < 640
   const hour = compact ? HOUR_PHONE : HOUR_DESKTOP
-  const gutter = compact ? 44 : 64
-  const theme = { dark }
+  const gutter = compact ? 44 : 60
   const days = props.days
   const n = days.length
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -278,8 +307,12 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
     if (!el) return
     const todayIndex = days.indexOf(props.today)
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
-    const first = props.events.filter((e) => !spansDays(e)).map((e) => startOf(e)).filter((d) => days.includes(dayString(d))).map((d) => d.getHours() * 60 + d.getMinutes())
-    const earliest = Math.min(...first, 8 * 60) - 30
+    const first = props.events
+      .filter((e) => !spansDays(e))
+      .map((e) => startOf(e))
+      .filter((d) => days.includes(dayString(d)))
+      .map((d) => d.getHours() * 60 + d.getMinutes())
+    const earliest = Math.min(...first, 7 * 60 + 30) - 15
     const visible = (el.clientHeight / hour) * 60
     const target = todayIndex >= 0 ? (nowMin - earliest < visible - 60 ? Math.min(earliest, nowMin - 90) : nowMin - visible / 3) : earliest
     el.scrollTop = Math.max(0, (target / 60) * hour)
@@ -296,9 +329,31 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
   const maxLanes = compact ? 2 : 3
   const shownLanes = expanded ? lanes : lanes > maxLanes ? maxLanes - 1 : lanes
   const hiddenPerDay = days.map((_, i) => allDayBars.filter((b) => b.lane >= shownLanes && b.from <= i && b.to >= i).length)
-  const draftAllDay = props.draft?.allDay ? bars([{ key: '__draft', title: props.labels.noTitle, start: props.draft.start, end: props.draft.end, allDay: true, color: props.draft.color, location: '', response: null, cancelled: false, editable: false, recurring: false, transparent: false, video: false }], days, () => true)[0] : null
+  const draftAllDay = props.draft?.allDay
+    ? bars(
+        [
+          {
+            key: '__draft',
+            title: props.labels.noTitle,
+            start: props.draft.start,
+            end: props.draft.end,
+            allDay: true,
+            color: props.draft.color,
+            location: '',
+            response: null,
+            cancelled: false,
+            editable: false,
+            recurring: false,
+            transparent: false,
+            video: false,
+          },
+        ],
+        days,
+        () => true,
+      )[0]
+    : null
   const dragDays = drag?.kind === 'createDays' ? { from: Math.min(drag.from, drag.to), to: Math.max(drag.from, drag.to) } : null
-  const alldayHeight = Math.max(28, (Math.max(shownLanes, draftAllDay || dragDays ? Math.max(1, shownLanes) : 0) + (lanes > shownLanes || expanded ? 1 : 0)) * 22 + 8)
+  const alldayHeight = Math.max(26, (Math.max(shownLanes, draftAllDay || dragDays ? Math.max(1, shownLanes) : 0) + (lanes > shownLanes || expanded ? 1 : 0)) * 22 + 6)
 
   const pointToSlot = useCallback(
     (clientX: number, clientY: number) => {
@@ -367,8 +422,7 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
     const cur = dragRef.current
     if (!cur) return
     if (cur.kind === 'create') {
-      const { day, minute } = pointToSlot(e.clientX, e.clientY)
-      void day
+      const { minute } = pointToSlot(e.clientX, e.clientY)
       setD({ ...cur, to: snap(minute, 15) })
     } else if (cur.kind === 'move') {
       const { day, minute } = pointToSlot(e.clientX, e.clientY)
@@ -376,6 +430,9 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
     } else if (cur.kind === 'resize') {
       const { minute } = pointToSlot(e.clientX, e.clientY)
       setD({ ...cur, end: snap(minute, 15) })
+    } else if (cur.kind === 'resizeStart') {
+      const { minute } = pointToSlot(e.clientX, e.clientY)
+      setD({ ...cur, start: Math.max(0, snap(minute, 15)) })
     } else if (cur.kind === 'createDays') {
       setD({ ...cur, to: pointToDay(e.clientX) })
     } else if (cur.kind === 'moveDays') {
@@ -431,6 +488,12 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
       const end = minutesToDate(days[d.day]!, Math.max(d.end, (start.getTime() - parseDay(days[d.day]!).getTime()) / 60_000 + 15))
       if (end.getTime() === endOf(d.event).getTime()) return
       emit({ type: 'change', key: d.event.key, start: start.toISOString(), end: end.toISOString(), allDay: false })
+    } else if (d.kind === 'resizeStart') {
+      const end = endOf(d.event)
+      const endMin = (end.getTime() - parseDay(days[d.day]!).getTime()) / 60_000
+      const start = minutesToDate(days[d.day]!, Math.min(d.start, endMin - 15))
+      if (start.getTime() === startOf(d.event).getTime()) return
+      emit({ type: 'change', key: d.event.key, start: start.toISOString(), end: end.toISOString(), allDay: false })
     } else if (d.kind === 'moveDays') {
       if (!d.moved || d.day === d.grabDay) {
         if (!d.moved) emit({ type: 'open', key: d.event.key })
@@ -449,11 +512,17 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
     begin(
       e,
       () => setD({ kind: 'create', day, from, to: from + 15, allDay: false }),
-      () => emit({ type: 'create', start: minutesToDate(days[day]!, Math.floor(minute / 30) * 30).toISOString(), end: minutesToDate(days[day]!, Math.floor(minute / 30) * 30 + props.duration).toISOString(), allDay: false }),
+      () =>
+        emit({
+          type: 'create',
+          start: minutesToDate(days[day]!, Math.floor(minute / 30) * 30).toISOString(),
+          end: minutesToDate(days[day]!, Math.floor(minute / 30) * 30 + props.duration).toISOString(),
+          allDay: false,
+        }),
     )
   }
 
-  const onEventDown = (e: ReactPointerEvent, ev: GridEvent, segTop: number, resize: boolean) => {
+  const onEventDown = (e: ReactPointerEvent, ev: GridEvent, edge: 'move' | 'top' | 'bottom') => {
     e.stopPropagation()
     if (!ev.editable) {
       begin(e, () => undefined, () => emit({ type: 'open', key: ev.key }))
@@ -461,12 +530,16 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
     }
     const { day, minute } = pointToSlot(e.clientX, e.clientY)
     const evStartMin = (startOf(ev).getTime() - parseDay(days[day]!).getTime()) / 60_000
+    const evEndMin = (endOf(ev).getTime() - parseDay(days[day]!).getTime()) / 60_000
     begin(
       e,
-      () => (resize ? setD({ kind: 'resize', event: ev, day, end: (endOf(ev).getTime() - parseDay(days[day]!).getTime()) / 60_000 }) : setD({ kind: 'move', event: ev, grabOffset: minute - evStartMin, day, minute: evStartMin, moved: false, allDay: false, originDay: day })),
+      () => {
+        if (edge === 'bottom') setD({ kind: 'resize', event: ev, day, end: evEndMin })
+        else if (edge === 'top') setD({ kind: 'resizeStart', event: ev, day, start: Math.max(0, evStartMin) })
+        else setD({ kind: 'move', event: ev, grabOffset: minute - evStartMin, day, minute: evStartMin, moved: false, allDay: false, originDay: day })
+      },
       () => emit({ type: 'open', key: ev.key }),
     )
-    void segTop
   }
 
   const onAllDayDown = (e: ReactPointerEvent) => {
@@ -490,7 +563,8 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
   }
 
   const todayIndex = days.indexOf(props.today)
-  const nowMinutes = new Date(now).getHours() * 60 + new Date(now).getMinutes()
+  const nowDate = new Date(now)
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes()
   const slide = props.direction ? `slide${props.direction}` : ''
 
   const ghost = (() => {
@@ -508,11 +582,49 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
       const top = Math.max(0, (startOf(drag.event).getTime() - parseDay(days[drag.day]!).getTime()) / 60_000)
       return { day: drag.day, top, bottom: Math.max(top + 15, drag.end), color: drag.event.color, title: drag.event.title || props.labels.noTitle, key: drag.event.key }
     }
+    if (drag.kind === 'resizeStart') {
+      const bottom = Math.min(1440, (endOf(drag.event).getTime() - parseDay(days[drag.day]!).getTime()) / 60_000)
+      const top = Math.max(0, Math.min(bottom - 15, drag.start))
+      return { day: drag.day, top, bottom, color: drag.event.color, title: drag.event.title || props.labels.noTitle, key: drag.event.key }
+    }
     return null
   })()
-  const liftedKey = drag && (drag.kind === 'move' ? (drag.moved ? drag.event.key : null) : drag.kind === 'resize' ? drag.event.key : drag.kind === 'moveDays' && drag.moved ? drag.event.key : null)
 
-  const draftTimed = props.draft && !props.draft.allDay ? segments([{ key: '__draft', title: props.labels.noTitle, start: props.draft.start, end: props.draft.end, allDay: false, color: props.draft.color, location: '', response: null, cancelled: false, editable: false, recurring: false, transparent: false, video: false }], days) : []
+  const liftedKey =
+    drag &&
+    (drag.kind === 'move'
+      ? drag.moved
+        ? drag.event.key
+        : null
+      : drag.kind === 'resize' || drag.kind === 'resizeStart'
+      ? drag.event.key
+      : drag.kind === 'moveDays' && drag.moved
+      ? drag.event.key
+      : null)
+
+  const draftTimed =
+    props.draft && !props.draft.allDay
+      ? segments(
+          [
+            {
+              key: '__draft',
+              title: props.labels.noTitle,
+              start: props.draft.start,
+              end: props.draft.end,
+              allDay: false,
+              color: props.draft.color,
+              location: '',
+              response: null,
+              cancelled: false,
+              editable: false,
+              recurring: false,
+              transparent: false,
+              video: false,
+            },
+          ],
+          days,
+        )
+      : []
 
   return (
     <div ref={rootRef} className={`root ${compact ? 'compact' : ''}`} style={rootVars(dark, n, gutter)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
@@ -523,7 +635,13 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
           {days.map((d) => {
             const date = parseDay(d)
             return (
-              <div key={d} className={`dayhead ${d === props.today ? 'today' : ''}`} onClick={() => emit({ type: 'showDay', date: d })} role="button" aria-label={date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}>
+              <div
+                key={d}
+                className={`dayhead ${d === props.today ? 'today' : ''}`}
+                onClick={() => emit({ type: 'showDay', date: d })}
+                role="button"
+                aria-label={date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+              >
                 <span className="wd">{(compact && n > 3 ? f.weekdayNarrow : f.weekday).format(date).replace('.', '')}</span>
                 <span className="num">{f.dayNum.format(date)}</span>
               </div>
@@ -545,7 +663,7 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
                 <div
                   key={b.event.key}
                   className={`${classes(b.event, now, ['bar'])} ${b.startsBefore ? 'cont-l' : ''} ${b.endsAfter ? 'cont-r' : ''} ${b.event.info ? 'info' : ''} ${props.selected === b.event.key ? 'selected' : ''} ${shift ? 'ghost' : ''}`}
-                  style={{ ...colorVars(b.event.color, { dark }), left: `calc(${((b.from + shift) / n) * 100}% + 2px)`, width: `calc(${((b.to - b.from + 1) / n) * 100}% - 5px)`, top: 4 + b.lane * 22 }}
+                  style={{ ...colorVars(b.event.color, { dark }), left: `calc(${((b.from + shift) / n) * 100}% + 2px)`, width: `calc(${((b.to - b.from + 1) / n) * 100}% - 5px)`, top: 3 + b.lane * 22 }}
                   onPointerDown={(e) => onBarDown(e, b.event)}
                   title={b.event.title}
                 >
@@ -554,12 +672,12 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
               )
             })}
           {draftAllDay ? (
-            <div className="bar ghost" style={{ ...colorVars(draftAllDay.event.color, { dark }), left: `calc(${(draftAllDay.from / n) * 100}% + 2px)`, width: `calc(${((draftAllDay.to - draftAllDay.from + 1) / n) * 100}% - 5px)`, top: 4 + shownLanes * 22 }}>
+            <div className="bar ghost" style={{ ...colorVars(draftAllDay.event.color, { dark }), left: `calc(${(draftAllDay.from / n) * 100}% + 2px)`, width: `calc(${((draftAllDay.to - draftAllDay.from + 1) / n) * 100}% - 5px)`, top: 3 + shownLanes * 22 }}>
               {props.labels.noTitle}
             </div>
           ) : null}
           {dragDays ? (
-            <div className="bar ghost" style={{ ...colorVars(props.draft?.color ?? '#039be5', { dark }), left: `calc(${(dragDays.from / n) * 100}% + 2px)`, width: `calc(${((dragDays.to - dragDays.from + 1) / n) * 100}% - 5px)`, top: 4 + shownLanes * 22 }}>
+            <div className="bar ghost" style={{ ...colorVars(props.draft?.color ?? '#039be5', { dark }), left: `calc(${(dragDays.from / n) * 100}% + 2px)`, width: `calc(${((dragDays.to - dragDays.from + 1) / n) * 100}% - 5px)`, top: 3 + shownLanes * 22 }}>
               {props.labels.noTitle}
             </div>
           ) : null}
@@ -582,10 +700,18 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
                 {f.hour.format(minutesToDate(props.today, (h + 1) * 60))}
               </span>
             ))}
+            {todayIndex >= 0 && !compact ? (
+              <div className="now-pill" style={{ top: (nowMinutes / 60) * hour }}>
+                {f.time.format(nowDate)}
+              </div>
+            ) : null}
           </div>
           <div ref={daysRef} className={`days ${slide}`} key={`d${days[0]}`} onPointerDown={onGridDown}>
             {Array.from({ length: 24 }, (_, h) => (
               <div key={h} className="line" style={{ top: h * hour }} />
+            ))}
+            {Array.from({ length: 24 }, (_, h) => (
+              <div key={`half-${h}`} className="half-line" style={{ top: (h + 0.5) * hour }} />
             ))}
             {days.map((d, i) => {
               const weekday = parseDay(d).getDay()
@@ -596,47 +722,66 @@ function TimeGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: G
                     const height = Math.max(((p.bottom - p.top) / 60) * hour - 2, 18)
                     const width = (p.span / p.columns) * 100
                     const left = (p.column / p.columns) * 100
-                    const short = p.bottom - p.top < 45
+                    const short = p.bottom - p.top < 42
                     const ev = p.event
                     const s = startOf(ev)
                     const en = endOf(ev)
                     return (
                       <div
                         key={`${ev.key}:${i}`}
-                        className={`${classes(ev, now, ['ev'])} ${height > 60 ? 'tall' : ''} ${props.selected === ev.key ? 'selected' : ''} ${liftedKey === ev.key ? 'lifted' : ''}`}
-                        style={{ ...colorVars(ev.color, { dark }), top, height, left: `calc(${left}% + 1px)`, width: `calc(${p.columns > 1 && p.column + p.span < p.columns ? Math.min(width * 1.7, 100 - left) : width}% - ${p.columns > 1 ? 3 : 8}px)`, zIndex: 1 + p.column }}
-                        onPointerDown={(e) => onEventDown(e, ev, p.top, false)}
+                        className={`${classes(ev, now, ['ev'])} ${height > 56 ? 'tall' : ''} ${props.selected === ev.key ? 'selected' : ''} ${liftedKey === ev.key ? 'lifted' : ''}`}
+                        style={{
+                          ...colorVars(ev.color, { dark }),
+                          top,
+                          height,
+                          left: `calc(${left}% + 2px)`,
+                          width: `calc(${p.columns > 1 && p.column + p.span < p.columns ? Math.min(width * 1.7, 100 - left) : width}% - ${p.columns > 1 ? 4 : 6}px)`,
+                          zIndex: 1 + p.column,
+                        }}
+                        onPointerDown={(e) => onEventDown(e, ev, 'move')}
                         title={`${ev.title}\n${timeLabel(f, s, en)}${ev.location ? `\n${ev.location}` : ''}`}
                       >
+                        {ev.editable && !p.startsBefore ? <div className="grip-top" onPointerDown={(e) => onEventDown(e, ev, 'top')} /> : null}
                         {short ? (
-                          <div className="t">
-                            {ev.title || props.labels.noTitle}
-                            <span style={{ fontWeight: 400 }}>, {f.time.format(s)}</span>
+                          <div className="row1">
+                            <div className="t">
+                              {ev.title || props.labels.noTitle}
+                              <span style={{ fontWeight: 400 }}>, {f.time.format(s)}</span>
+                            </div>
+                            {ev.video ? <VideoGlyph /> : null}
                           </div>
                         ) : (
                           <>
-                            <div className="t">{ev.title || props.labels.noTitle}</div>
+                            <div className="row1">
+                              <div className="t">{ev.title || props.labels.noTitle}</div>
+                              {ev.video ? <VideoGlyph /> : null}
+                            </div>
                             <div className="s">{timeLabel(f, s, en)}</div>
-                            {ev.location && height > 52 ? <div className="s">{ev.location}</div> : null}
+                            {ev.location && height > 48 ? <div className="s">{ev.location}</div> : null}
                           </>
                         )}
-                        {ev.editable && !p.endsAfter ? <div className="grip" onPointerDown={(e) => onEventDown(e, ev, p.top, true)} /> : null}
+                        {ev.editable && !p.endsAfter ? <div className="grip-bottom" onPointerDown={(e) => onEventDown(e, ev, 'bottom')} /> : null}
                       </div>
                     )
                   })}
                   {draftTimed
                     .filter((s) => s.day === i)
                     .map((s) => (
-                      <div key="draft" className="ev draft" style={{ ...colorVars(s.event.color, { dark }), top: (s.top / 60) * hour, height: Math.max(((s.bottom - s.top) / 60) * hour - 2, 18), left: 1, width: 'calc(100% - 8px)' }}>
+                      <div key="draft" className="ev draft" style={{ ...colorVars(s.event.color, { dark }), top: (s.top / 60) * hour, height: Math.max(((s.bottom - s.top) / 60) * hour - 2, 18), left: 2, width: 'calc(100% - 6px)' }}>
                         <div className="t">{props.labels.noTitle}</div>
                         <div className="s">{timeLabel(f, startOf(s.event), endOf(s.event))}</div>
                       </div>
                     ))}
                   {ghost && ghost.day === i ? (
-                    <div className="ev ghost" style={{ ...colorVars(ghost.color, { dark }), top: (ghost.top / 60) * hour, height: Math.max(((ghost.bottom - ghost.top) / 60) * hour - 2, 18), left: 1, width: 'calc(100% - 8px)' }}>
-                      <div className="t">{ghost.title}</div>
-                      <div className="s">{timeLabel(f, minutesToDate(d, ghost.top), minutesToDate(d, ghost.bottom))}</div>
-                    </div>
+                    <>
+                      <div className="drag-pill" style={{ top: Math.max(2, (ghost.top / 60) * hour - 24) }}>
+                        {timeLabel(f, minutesToDate(d, ghost.top), minutesToDate(d, ghost.bottom))}
+                      </div>
+                      <div className="ev ghost" style={{ ...colorVars(ghost.color, { dark }), top: (ghost.top / 60) * hour, height: Math.max(((ghost.bottom - ghost.top) / 60) * hour - 2, 18), left: 2, width: 'calc(100% - 6px)' }}>
+                        <div className="t">{ghost.title}</div>
+                        <div className="s">{timeLabel(f, minutesToDate(d, ghost.top), minutesToDate(d, ghost.bottom))}</div>
+                      </div>
+                    </>
                   ) : null}
                   {i === todayIndex ? <div className="now" style={{ top: (nowMinutes / 60) * hour }} /> : null}
                 </div>
@@ -659,10 +804,10 @@ function MonthGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: 
   const size = useSize(rootRef)
   const compact = size.width < 640
   const weeks = useMemo(() => Array.from({ length: Math.ceil(props.days.length / 7) }, (_, i) => props.days.slice(i * 7, i * 7 + 7)), [props.days])
-  const headH = 26
+  const headH = 28
   const rowH = (size.height - headH) / Math.max(1, weeks.length)
   const lane = compact ? 18 : 22
-  const numH = compact ? 26 : 32
+  const numH = compact ? 26 : 30
   const capacity = Math.max(1, Math.floor((rowH - numH - 4) / lane))
   const [drag, setDrag] = useState<{ event: GridEvent; from: string; to: string } | null>(null)
   const dragRef = useRef<typeof drag>(null)
@@ -821,7 +966,7 @@ function MonthGrid({ props, emit, locale, dark }: { props: GridProps; emit: (m: 
                 if (multi || ev.info)
                   return (
                     <div key={ev.key} className={`${classes(ev, now, ['bar'])} ${b.startsBefore ? 'cont-l' : ''} ${b.endsAfter ? 'cont-r' : ''} ${sel} ${lifted}`} style={style} onPointerDown={(e) => onItemDown(e, ev)} title={ev.title}>
-                      {ev.title || props.labels.noTitle}
+                      {b.event.title || props.labels.noTitle}
                     </div>
                   )
                 return (
