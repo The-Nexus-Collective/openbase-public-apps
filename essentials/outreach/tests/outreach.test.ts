@@ -292,6 +292,16 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       adm,
     )
 
+    const choices = (await adm.action('formChoices', {})) as {
+      markets: { value: string; label: string }[]
+      messages: { value: string; label: string; market: string | null }[]
+      leads: { value: string; label: string }[]
+    }
+    expect(choices.markets.map((m) => m.label).sort()).toEqual(['Germany', 'United States'])
+    expect(choices.messages).toEqual([{ value: messages.refs[0], label: 'Replace Fragmented Ops Stack', market: markets.refs[0] }])
+    expect(choices.leads.find((l) => l.value === leads.refs[0])?.label).toBe('Claire Bennett · claire@cascadefreight.com')
+    expect(choices.leads).toHaveLength(3)
+
     const kbPageUuid = '66666666-6666-4666-8666-666666666666'
     await fakeHolder(
       'knowledge@1',

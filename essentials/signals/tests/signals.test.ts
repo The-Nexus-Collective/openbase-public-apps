@@ -221,6 +221,9 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
       adm,
     )
 
+    const choices = (await ana.action('formChoices', {})) as { leads: { value: string; label: string }[] }
+    expect(choices.leads).toEqual([{ value: leads.refs[0], label: 'Elena Rostova · cto@orbitmanufacturing.com' }])
+
     await expect(
       emp.action('createListeningStream', { name: 'Blocked Stream', sourceKind: 'community', query: 'internal tools' }),
     ).rejects.toThrow()

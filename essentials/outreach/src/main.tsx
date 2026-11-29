@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
+  Banner,
   Button,
   Card,
   Chart,
@@ -16,6 +17,7 @@ import {
   notify,
   Page,
   Section,
+  Select,
   Stack,
   Stat,
   StateActions,
@@ -67,6 +69,36 @@ type RecordSurfaceData = {
   }[]
 }
 
+type FormChoices = {
+  markets: { value: string; label: string }[]
+  messages: { value: string; label: string; market: string | null }[]
+  leads: { value: string; label: string }[]
+}
+
+const BUNDLE_HINT = 'Playbooks and Pipeline come with the OpenGTM bundle in the App Store; install it there if they are missing from your workspace.'
+
+const APPROVAL_RULES = [
+  { value: 'cold_step_1', label: 'Cold outreach to new contacts' },
+  { value: 'follow_up', label: 'Follow-up to contacts who engaged' },
+  { value: 'customer', label: 'Existing customers' },
+]
+
+function useFormChoices() {
+  return useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
+}
+
+function LeadSelect({ choices, value, onChange }: { choices: FormChoices | null; value: string; onChange: (v: string) => void }) {
+  const leads = choices?.leads ?? []
+  if (choices && leads.length === 0) {
+    return (
+      <Banner tone="warning" title="No leads yet">
+        {`Leads live in Pipeline: add them there or let Signals find them, then pick one here. ${BUNDLE_HINT}`}
+      </Banner>
+    )
+  }
+  return <Select label="Lead" value={value} placeholder="Choose a Pipeline lead" searchable={leads.length > 12} onChange={onChange} options={leads} />
+}
+
 function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
   if (status === 'active' || status === 'ready' || status === 'replied' || status === 'completed') return 'success'
   if (status === 'warming' || status === 'enrolled' || status === 'drafted') return 'info'
@@ -105,6 +137,7 @@ function OverviewPage() {
   const [kbTitle, setKbTitle] = useState('')
   const [kbAnswer, setKbAnswer] = useState('')
   const [warmOpen, setWarmOpen] = useState(false)
+  const choices = useFormChoices()
   const [warmLeadRef, setWarmLeadRef] = useState('')
   const [warmSubject, setWarmSubject] = useState('')
   const [warmBody, setWarmBody] = useState('')
@@ -119,7 +152,14 @@ function OverviewPage() {
       onRefresh={snap.refresh}
       actions={
         <Stack direction="horizontal">
-          <Button variant="secondary" icon="mail" onPress={() => setWarmOpen(true)}>
+          <Button
+            variant="secondary"
+            icon="mail"
+            onPress={() => {
+              choices.refresh()
+              setWarmOpen(true)
+            }}
+          >
             Warm email
           </Button>
           <Button
@@ -223,7 +263,7 @@ function OverviewPage() {
 
         <Section title="Recent Outbound & Inbound Activity">
           {logs.items.length === 0 ? (
-            <EmptyState icon="mail" title="No emails sent or received yet" />
+            <EmptyState icon="mail" title="No emails sent or received yet" description="Connect mailboxes under Mailbox pool, create a sequence for a Playbooks market and enroll Pipeline leads; every send and reply shows up here." />
           ) : (
             <Table
               columns={[
@@ -259,10 +299,10 @@ function OverviewPage() {
           }}
         >
           <Stack>
-            <TextField label="Lead ref (lead@1:...)" value={warmLeadRef} onChange={setWarmLeadRef} placeholder="lead@1:..." required />
+            <LeadSelect choices={choices.data} value={warmLeadRef} onChange={setWarmLeadRef} />
             <TextField label="Subject" value={warmSubject} onChange={setWarmSubject} required />
             <TextField label="Message" multiline value={warmBody} onChange={setWarmBody} required />
-            <Button type="submit" variant="primary" loading={queueWarm.loading}>Send via workspace mailbox</Button>
+            <Button type="submit" variant="primary" disabled={!warmLeadRef} loading={queueWarm.loading}>Send via workspace mailbox</Button>
           </Stack>
         </Form>
       </Dialog>
@@ -275,6 +315,8 @@ function SequencesPage() {
   const navigate = useNavigate()
   const list = useCollection(app, 'sequences', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
   const create = useAction(app, 'createSequence')
+  const choices = useFormChoices()
+  const markets = choices.data?.markets ?? []
 
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -291,10 +333,28 @@ function SequencesPage() {
       subtitle={t.sequencesSub}
       icon="star"
       onRefresh={list.refresh}
-      actions={<Button variant="primary" onPress={() => setOpen(true)}>New sequence</Button>}
+      actions={
+        <Button
+          variant="primary"
+          onPress={() => {
+            choices.refresh()
+            setOpen(true)
+          }}
+        >
+          New sequence
+        </Button>
+      }
     >
       {!list.loading && list.items.length === 0 ? (
-        <EmptyState icon="star" title="No sequences yet" />
+        choices.data && markets.length === 0 ? (
+          <EmptyState
+            icon="star"
+            title="Start with a market in Playbooks"
+            description={`A sequence writes to one market with one messaging angle from Playbooks, so replies and meetings count towards that angle. Create a market there first. ${BUNDLE_HINT}`}
+          />
+        ) : (
+          <EmptyState icon="star" title="No sequences yet" description="Create a sequence for a Playbooks market, then enroll leads from Pipeline on its page." />
+        )
       ) : (
         <List>
           {list.items.map((s) => (
@@ -332,13 +392,38 @@ function SequencesPage() {
         >
           <Stack>
             <TextField label="Sequence name" value={name} onChange={setName} required />
-            <TextField label="Playbooks market ref (market@1:...)" value={market} onChange={setMarket} required />
-            <TextField label="Playbooks angle ref (message@1:...)" value={message} onChange={setMessage} />
+            {markets.length === 0 ? (
+              <Banner tone="warning" title="No market yet">
+                {`Create a market in Playbooks first; sequences are planned per market. ${BUNDLE_HINT}`}
+              </Banner>
+            ) : (
+              <>
+                <Select
+                  label="Market"
+                  value={market}
+                  placeholder="Choose a Playbooks market"
+                  searchable={markets.length > 12}
+                  onChange={(v) => {
+                    setMarket(v)
+                    setMessage('')
+                  }}
+                  options={markets}
+                />
+                <Select
+                  label="Messaging angle (optional)"
+                  value={message}
+                  placeholder="No specific angle"
+                  disabled={!market}
+                  onChange={setMessage}
+                  options={(choices.data?.messages ?? []).filter((m) => m.market === market).map((m) => ({ value: m.value, label: m.label }))}
+                />
+              </>
+            )}
             <TextField label="Steps (1-6)" value={stepCount} onChange={setStepCount} />
             <TextField label="Business days between steps" value={stepGapDays} onChange={setStepGapDays} />
-            <TextField label="Pipeline trust-policy kind" value={proposalKind} onChange={setProposalKind} />
+            <Select label="Approval rule in Pipeline" value={proposalKind} onChange={setProposalKind} options={APPROVAL_RULES} />
             <TextField label="Step instructions" value={stepBriefs} onChange={setStepBriefs} multiline required />
-            <Button type="submit" variant="primary">Create sequence</Button>
+            <Button type="submit" variant="primary" disabled={!market}>Create sequence</Button>
           </Stack>
         </Form>
       </Dialog>
@@ -356,6 +441,7 @@ function SequenceDetailPage() {
   const send = useAction(app, 'sendApprovedEmail')
 
   const [leadRef, setLeadRef] = useState('')
+  const choices = useFormChoices()
 
   const seq = seqList.items[0]
   if (!seq) return <Page title="Sequence" icon="star"><EmptyState icon="star" title="Sequence not found" /></Page>
@@ -376,15 +462,15 @@ function SequenceDetailPage() {
             }}
           >
             <Stack direction="horizontal">
-              <TextField label="Pipeline lead ref (lead@1:...)" value={leadRef} onChange={setLeadRef} required />
-              <Button type="submit" variant="primary">Enroll</Button>
+              <LeadSelect choices={choices.data} value={leadRef} onChange={setLeadRef} />
+              <Button type="submit" variant="primary" disabled={!leadRef}>Enroll</Button>
             </Stack>
           </Form>
         </Section>
 
         <Section title="Enrolled Contacts">
           {enrollments.items.length === 0 ? (
-            <EmptyState icon="users" title="No contacts enrolled yet" />
+            <EmptyState icon="users" title="No contacts enrolled yet" description="Pick a Pipeline lead above and enroll it; each step is drafted for that person and goes to the Pipeline approval queue before it is sent." />
           ) : (
             <Stack>
               {enrollments.items.map((e) => (
@@ -456,7 +542,7 @@ function PoolPage() {
       <Stack>
         <Section title="Outbound Domains (SPF / DKIM / DMARC / InfraGuard)">
           {domains.items.length === 0 ? (
-            <EmptyState icon="globe" title="No outbound domains synced yet" />
+            <EmptyState icon="globe" title="No outbound domains synced yet" description="Cold sequences send from separate domains so your main domain stays clean. An admin saves the InboxKit key on the InboxKit page, then Sync from InboxKit brings in its domains and mailboxes. 1:1 warm emails need none of this; they go from your workspace mailbox." />
           ) : (
             <List>
               {domains.items.map((d) => (
@@ -474,7 +560,7 @@ function PoolPage() {
 
         <Section title="Account Manager Mailboxes">
           {mailboxes.items.length === 0 ? (
-            <EmptyState icon="mail" title="No mailboxes synced yet" />
+            <EmptyState icon="mail" title="No mailboxes synced yet" description="Mailboxes arrive with Sync from InboxKit; each warms up before it sends, and its daily cap rises on its own." />
           ) : (
             <Stack>
               {mailboxes.items.map((m) => (
@@ -637,7 +723,7 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
 
       <Section title="Sequence Enrollments">
         {!data?.enrollments.length ? (
-          <EmptyState icon="send" title="Not enrolled in any sequence" />
+          <EmptyState icon="send" title="Not enrolled in any sequence" description="Enroll this lead on a sequence's page in Outreach." />
         ) : (
           <Stack>
             {data.enrollments.map((e) => (

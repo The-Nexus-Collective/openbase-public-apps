@@ -232,6 +232,19 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     ).rejects.toThrow()
 
     await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id] })
+    const access = (await adm.action('appAccessChoices', {})) as {
+      apps: { id: string; name: string; usesPipeline: boolean }[]
+      callers: string[]
+      readers: string[]
+      ungranted: { id: string }[]
+      proposalKinds: { kind: string; channels: string[] }[]
+    }
+    expect(access.callers).toEqual([TEST_APPS.caller.id])
+    expect(access.readers).toEqual([TEST_APPS.caller.id])
+    expect(access.ungranted.map((a) => a.id)).not.toContain(TEST_APPS.caller.id)
+    const kinds = access.proposalKinds.map((k) => k.kind)
+    expect(kinds).toEqual([...new Set(kinds)].sort())
+    expect(access.proposalKinds.every((k) => k.channels.length > 0)).toBe(true)
 
     const markets = await fakeHolder(
       'market@1',

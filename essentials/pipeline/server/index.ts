@@ -231,6 +231,45 @@ const grantApps = defineAction(
   },
 )
 
+const PIPELINE_CONTRACTS = ['account@1', 'lead@1', 'deal@1']
+
+const appAccessChoices = defineAction(
+  app,
+  {
+    effect: 'read',
+    description:
+      'Lists the workspace apps that may be allowed to read accounts, leads and deals and to send proposals, which of them use these contracts, the current grants, and the proposal kinds the approval queue has seen.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const [workspaceApps, integration, proposalRows, policyRows] = await Promise.all([
+      ctx.apps.list().catch(() => []),
+      ctx.db.collection('integrations').list({ where: { scope: 'workspace' }, limit: 1 }),
+      ctx.db.collection('proposals').list({ orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 }),
+      ctx.db.collection('policies').list({ limit: 200 }),
+    ])
+    const callers = integration[0]?.callers ?? []
+    const readers = integration[0]?.readers ?? []
+    const apps = workspaceApps
+      .map((a) => ({ id: a.id, name: a.name, usesPipeline: a.asks.some((k) => PIPELINE_CONTRACTS.includes(k)) }))
+      .sort((a, b) => Number(b.usesPipeline) - Number(a.usesPipeline) || a.name.localeCompare(b.name))
+    const ungranted = apps.filter((a) => a.usesPipeline && (!callers.includes(a.id) || !readers.includes(a.id)))
+    const kinds = new Map<string, string[]>()
+    for (const row of [...proposalRows, ...policyRows]) {
+      const channels = kinds.get(row.kind) ?? []
+      if (!channels.includes(row.channel)) channels.push(row.channel)
+      kinds.set(row.kind, channels)
+    }
+    return {
+      apps,
+      callers,
+      readers,
+      ungranted: ungranted.map((a) => ({ id: a.id, name: a.name })),
+      proposalKinds: [...kinds.entries()].map(([kind, channels]) => ({ kind, channels })).sort((a, b) => a.kind.localeCompare(b.kind)),
+    }
+  },
+)
+
 const setPolicy = defineAction(
   app,
   {
@@ -1584,6 +1623,7 @@ const callTranscribedTrigger = defineTrigger(
 export default createWorker(app, {
   actions: {
     grantApps,
+    appAccessChoices,
     setPolicy,
     upsertAccount,
     signalAccount,

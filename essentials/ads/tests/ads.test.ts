@@ -89,6 +89,15 @@ describe('Ads (Multi-Network Paid Campaigns, SHA-256 ABM Sync, Creatives & Offli
       adm,
     )
 
+    const choices = (await buy.action('formChoices', {})) as {
+      markets: { value: string; label: string; currency: string | null }[]
+      messages: { value: string; label: string; market: string | null }[]
+      hasAccounts: boolean
+    }
+    expect(choices.markets).toEqual([{ value: markets.refs[0], label: 'US Enterprise FinTech', currency: 'USD' }])
+    expect(choices.messages).toEqual([{ value: messages.refs[0], label: 'SOC2 Zero-Outbound Isolate Guarantee', market: markets.refs[0] }])
+    expect(choices.hasAccounts).toBe(false)
+
     await fakeHolder(
       'knowledge@1',
       {

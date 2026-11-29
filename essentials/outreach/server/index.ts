@@ -1310,6 +1310,36 @@ const recordEnrollmentsView = defineAction(
   },
 )
 
+async function listChoices(formats: unknown, format: string, limit = 100): Promise<Record<string, unknown>[]> {
+  const bridge = formats as { list: (format: string, query?: { limit?: number }) => Promise<{ items: Record<string, unknown>[] }> }
+  return (await bridge.list(format, { limit }).catch(() => ({ items: [] }))).items ?? []
+}
+
+const formChoices = defineAction(
+  app,
+  {
+    effect: 'read',
+    description: 'Lists the Playbooks markets and messaging angles and the Pipeline leads the forms offer, by name, so nobody types references.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const [markets, messages, leads] = await Promise.all([
+      listChoices(ctx.formats, 'market@1'),
+      listChoices(ctx.formats, 'message@1'),
+      listChoices(ctx.formats, 'lead@1'),
+    ])
+    return {
+      markets: markets.filter((m) => typeof m.ref === 'string').map((m) => ({ value: String(m.ref), label: String(m.name ?? m.code ?? 'Market') })),
+      messages: messages
+        .filter((m) => typeof m.ref === 'string')
+        .map((m) => ({ value: String(m.ref), label: String(m.name ?? 'Angle'), market: typeof m.market === 'string' ? m.market : null })),
+      leads: leads
+        .filter((l) => typeof l.ref === 'string' && l.suppressionState !== 'suppressed')
+        .map((l) => ({ value: String(l.ref), label: [l.name, l.email].filter((v) => typeof v === 'string' && v).join(' · ') || 'Lead' })),
+    }
+  },
+)
+
 const poolOverview = defineAction(
   app,
   {
@@ -1603,6 +1633,7 @@ export const actions = {
   handleWebhook,
   recordEnrollmentsView,
   poolOverview,
+  formChoices,
   queueWarmEmail,
   resolveEscalation,
 }

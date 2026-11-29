@@ -23,6 +23,19 @@ const en = {
   noMessages: 'No messaging angles yet',
   noBudgets: 'No channel budgets yet',
   noReviews: 'No weekly council notes yet',
+  startTitle: 'Your GTM system in 3 steps',
+  startMarket: 'Define your first market',
+  startMarketHint: 'Country, language, legal contact basis and response time. Every other GTM app plans and reports per market.',
+  startAngle: 'Write an angle for it',
+  startAngleHint: 'The promise and proof you want to test. Outreach, Ads, Rankings and Creators use it and report back what worked.',
+  startApps: 'Connect your GTM apps',
+  startAppsNone: 'Install Pipeline for accounts, leads and approvals, then Outreach, Signals, Ads, Rankings or Creators as you need them. The OpenGTM bundle in the App Store installs them together.',
+  startAppsPending: 'cannot read your markets and angles yet. Allow them once and they work with this playbook.',
+  startAppsDone: 'Connected:',
+  startAllow: 'Allow apps',
+  stepDone: 'Done',
+  stepNext: 'Next',
+  stepLater: 'Later',
 }
 
 const de: typeof en = {
@@ -48,6 +61,19 @@ const de: typeof en = {
   noMessages: 'Noch keine Botschaften angelegt',
   noBudgets: 'Noch keine Kanalbudgets angelegt',
   noReviews: 'Noch keine Wochenrats-Protokolle',
+  startTitle: 'Dein GTM-System in 3 Schritten',
+  startMarket: 'Ersten Markt festlegen',
+  startMarketHint: 'Land, Sprache, rechtliche Kontaktgrundlage und Antwortzeit. Alle anderen GTM-Apps planen und berichten pro Markt.',
+  startAngle: 'Eine Botschaft dafür schreiben',
+  startAngleHint: 'Das Versprechen und der Beleg, die du testen willst. Outreach, Ads, Rankings und Creators nutzen sie und melden zurück, was funktioniert hat.',
+  startApps: 'GTM-Apps verbinden',
+  startAppsNone: 'Installiere Pipeline für Accounts, Leads und Freigaben, dann je nach Bedarf Outreach, Signals, Ads, Rankings oder Creators. Das OpenGTM-Paket im App Store installiert alle zusammen.',
+  startAppsPending: 'können deine Märkte und Botschaften noch nicht lesen. Einmal erlauben, dann arbeiten sie mit diesem Playbook.',
+  startAppsDone: 'Verbunden:',
+  startAllow: 'Apps erlauben',
+  stepDone: 'Erledigt',
+  stepNext: 'Als Nächstes',
+  stepLater: 'Danach',
 }
 
 const pl: typeof en = {
@@ -73,6 +99,19 @@ const pl: typeof en = {
   noMessages: 'Brak przekazów',
   noBudgets: 'Brak budżetów',
   noReviews: 'Brak notatek z przeglądów',
+  startTitle: 'Twój system GTM w 3 krokach',
+  startMarket: 'Zdefiniuj pierwszy rynek',
+  startMarketHint: 'Kraj, język, podstawa prawna kontaktu i czas odpowiedzi. Każda inna aplikacja GTM planuje i raportuje według rynku.',
+  startAngle: 'Napisz dla niego przekaz',
+  startAngleHint: 'Obietnica i dowód, które chcesz przetestować. Outreach, Ads, Rankings i Creators korzystają z niego i raportują, co zadziałało.',
+  startApps: 'Połącz aplikacje GTM',
+  startAppsNone: 'Zainstaluj Pipeline dla firm, leadów i akceptacji, a potem w razie potrzeby Outreach, Signals, Ads, Rankings lub Creators. Pakiet OpenGTM w App Store instaluje je razem.',
+  startAppsPending: 'nie mogą jeszcze czytać Twoich rynków i przekazów. Zezwól raz, a będą działać z tym playbookiem.',
+  startAppsDone: 'Połączone:',
+  startAllow: 'Zezwól aplikacjom',
+  stepDone: 'Gotowe',
+  stepNext: 'Dalej',
+  stepLater: 'Później',
 }
 
 const nb: typeof en = {
@@ -98,6 +137,19 @@ const nb: typeof en = {
   noMessages: 'Ingen budskap ennå',
   noBudgets: 'Ingen kanalbudsjetter ennå',
   noReviews: 'Ingen ukerådsnotater ennå',
+  startTitle: 'GTM-systemet ditt i 3 steg',
+  startMarket: 'Definer ditt første marked',
+  startMarketHint: 'Land, språk, behandlingsgrunnlag og svarfrist. Alle andre GTM-apper planlegger og rapporterer per marked.',
+  startAngle: 'Skriv et budskap for det',
+  startAngleHint: 'Løftet og beviset du vil teste. Outreach, Ads, Rankings og Creators bruker det og melder tilbake hva som virket.',
+  startApps: 'Koble til GTM-appene',
+  startAppsNone: 'Installer Pipeline for kontoer, leads og godkjenninger, deretter Outreach, Signals, Ads, Rankings eller Creators etter behov. OpenGTM-pakken i App Store installerer dem samlet.',
+  startAppsPending: 'kan ikke lese markedene og budskapene dine ennå. Tillat dem én gang, så jobber de med denne playbooken.',
+  startAppsDone: 'Tilkoblet:',
+  startAllow: 'Tillat apper',
+  stepDone: 'Ferdig',
+  stepNext: 'Neste',
+  stepLater: 'Senere',
 }
 
 const ALL = { en, de, pl, nb } as const

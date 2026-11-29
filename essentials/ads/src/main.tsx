@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
+  Banner,
   Button,
   Card,
   Chart,
@@ -39,6 +40,18 @@ type OverviewData = {
   totalHashedReach: number
 }
 
+type FormChoices = {
+  markets: { value: string; label: string; currency: string | null }[]
+  messages: { value: string; label: string; market: string | null }[]
+  hasAccounts: boolean
+}
+
+const BUNDLE_HINT = 'Playbooks and Pipeline come with the OpenGTM bundle in the App Store; install it there if they are missing from your workspace.'
+
+function toMinor(major: string): number {
+  return Math.round((Number(major.replace(',', '.')) || 0) * 100)
+}
+
 function fmtMoney(minor: number, currency = 'USD'): string {
   return `${currency} ${(minor / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
 }
@@ -52,17 +65,20 @@ function CampaignsPage() {
   const createCamp = useAction(app, 'createCampaign')
   const genCreatives = useAction(app, 'generateAdCreatives')
   const logMetrics = useAction(app, 'recordCampaignMetrics')
+  const choices = useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
+  const markets = choices.data?.markets ?? []
 
   const [openCreate, setOpenCreate] = useState(false)
   const [name, setName] = useState('')
   const [network, setNetwork] = useState<(typeof AD_NETWORKS)[number]>('linkedin')
   const [market, setMarket] = useState('')
-  const [dailyBudgetMinor, setDailyBudgetMinor] = useState('25000')
+  const [message, setMessage] = useState('')
+  const [dailyBudget, setDailyBudget] = useState('250')
 
   const [metricsCampId, setMetricsCampId] = useState<string | null>(null)
   const [impressions, setImpressions] = useState('1000')
   const [clicks, setClicks] = useState('40')
-  const [spendMinor, setSpendMinor] = useState('18000')
+  const [spend, setSpend] = useState('180')
 
   const d = snap.data
 
@@ -80,7 +96,14 @@ function CampaignsPage() {
           <Button variant="secondary" icon="users" onPress={() => navigate('/audiences')}>
             ABM Audiences
           </Button>
-          <Button variant="primary" icon="add" onPress={() => setOpenCreate(true)}>
+          <Button
+            variant="primary"
+            icon="add"
+            onPress={() => {
+              choices.refresh()
+              setOpenCreate(true)
+            }}
+          >
             New Campaign
           </Button>
         </Stack>
@@ -115,7 +138,15 @@ function CampaignsPage() {
 
         <Section title="Campaigns by Market & Network">
           {campaigns.items.length === 0 ? (
-            <EmptyState icon="chart" title="No paid campaigns yet" description="Create a Google, LinkedIn, Meta or TikTok campaign tied to a Playbooks market." />
+            choices.data && markets.length === 0 ? (
+              <EmptyState
+                icon="chart"
+                title="Start with a market in Playbooks"
+                description={`Every campaign is scoped to a market and messaging angle from Playbooks, so its spend and wins roll up per market. Create a market there first. ${BUNDLE_HINT}`}
+              />
+            ) : (
+              <EmptyState icon="chart" title="No paid campaigns yet" description="Create a Google, LinkedIn, Meta or TikTok campaign for one of your Playbooks markets with New Campaign." />
+            )
           ) : (
             <Stack>
               <Table
@@ -167,7 +198,7 @@ function CampaignsPage() {
         <Form
           onSubmit={() => {
             void createCamp
-              .run({ name, network, market, dailyBudgetMinor: Number(dailyBudgetMinor) || 25000 })
+              .run({ name, network, market, ...(message ? { message } : {}), dailyBudgetMinor: toMinor(dailyBudget) || 25000 })
               .then(() => {
                 setOpenCreate(false)
                 setName('')
@@ -185,9 +216,35 @@ function CampaignsPage() {
               onChange={(v) => setNetwork(v as (typeof AD_NETWORKS)[number])}
               options={AD_NETWORKS.map((n) => ({ value: n, label: n.toUpperCase() }))}
             />
-            <TextField label="Playbooks market@1 ref" value={market} onChange={setMarket} placeholder="market@1:..." required />
-            <TextField label="Daily budget (cents)" value={dailyBudgetMinor} onChange={setDailyBudgetMinor} required />
-            <Button type="submit" variant="primary" loading={createCamp.loading}>Create campaign</Button>
+            {markets.length === 0 ? (
+              <Banner tone="warning" title="No market yet">
+                {`Create a market in Playbooks first; campaigns are planned per market. ${BUNDLE_HINT}`}
+              </Banner>
+            ) : (
+              <>
+                <Select
+                  label="Market"
+                  value={market}
+                  placeholder="Choose a Playbooks market"
+                  searchable={markets.length > 12}
+                  onChange={(v) => {
+                    setMarket(v)
+                    setMessage('')
+                  }}
+                  options={markets.map((m) => ({ value: m.value, label: m.label }))}
+                />
+                <Select
+                  label="Messaging angle (optional)"
+                  value={message}
+                  placeholder="No specific angle"
+                  disabled={!market}
+                  onChange={setMessage}
+                  options={(choices.data?.messages ?? []).filter((m) => m.market === market).map((m) => ({ value: m.value, label: m.label }))}
+                />
+              </>
+            )}
+            <TextField label={`Daily budget (${markets.find((m) => m.value === market)?.currency ?? 'USD'})`} value={dailyBudget} onChange={setDailyBudget} required />
+            <Button type="submit" variant="primary" disabled={!market} loading={createCamp.loading}>Create campaign</Button>
           </Stack>
         </Form>
       </Dialog>
@@ -201,7 +258,7 @@ function CampaignsPage() {
                 campaignId: metricsCampId,
                 impressions: Number(impressions) || 0,
                 clicks: Number(clicks) || 0,
-                spendMinor: Number(spendMinor) || 0,
+                spendMinor: toMinor(spend),
               })
               .then(() => {
                 setMetricsCampId(null)
@@ -213,7 +270,7 @@ function CampaignsPage() {
           <Stack>
             <TextField label="Impressions" value={impressions} onChange={setImpressions} required />
             <TextField label="Clicks" value={clicks} onChange={setClicks} required />
-            <TextField label="Spend (cents)" value={spendMinor} onChange={setSpendMinor} required />
+            <TextField label="Spend" value={spend} onChange={setSpend} required />
             <Button type="submit" variant="primary" loading={logMetrics.loading}>Append to spend journal</Button>
           </Stack>
         </Form>
@@ -226,6 +283,7 @@ function AudiencesPage() {
   const audiences = useCollection(app, 'abmAudiences', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 40 })
   const creatives = useCollection(app, 'creatives', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 40 })
   const syncAction = useAction(app, 'syncAbmAudience')
+  const choices = useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
 
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -242,7 +300,14 @@ function AudiencesPage() {
         void creatives.refresh()
       }}
       actions={
-        <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
+        <Button
+          variant="primary"
+          icon="add"
+          onPress={() => {
+            choices.refresh()
+            setOpen(true)
+          }}
+        >
           Sync ABM Segment
         </Button>
       }
@@ -250,7 +315,15 @@ function AudiencesPage() {
       <Stack gap="lg">
         <Section title="SHA-256 Matched ABM Audiences">
           {audiences.items.length === 0 ? (
-            <EmptyState icon="users" title="No ABM audiences synced yet" />
+            choices.data && !choices.data.hasAccounts ? (
+              <EmptyState
+                icon="users"
+                title="Audiences come from your Pipeline accounts"
+                description={`Add target accounts in Pipeline (or let Signals find them); then sync a segment here and only privacy-hashed domains and emails go to the ad network. ${BUNDLE_HINT}`}
+              />
+            ) : (
+              <EmptyState icon="users" title="No ABM audiences synced yet" description="Sync ABM Segment hashes the matching Pipeline accounts for one network; suppressed contacts are left out automatically." />
+            )
           ) : (
             audiences.items.map((a) => (
               <Card key={a.id}>
@@ -284,7 +357,7 @@ function AudiencesPage() {
 
         <Section title="Creative Lab Variants">
           {creatives.items.length === 0 ? (
-            <EmptyState icon="star" title="No creative variants generated yet" />
+            <EmptyState icon="star" title="No creative variants generated yet" description="Use Generate creatives on a campaign: variants are written from its Playbooks angle and proof in your Company Brain." />
           ) : (
             creatives.items.map((cr) => (
               <Card key={cr.id}>
@@ -325,7 +398,7 @@ function AudiencesPage() {
               label="Account tier filter"
               value={tierFilter}
               onChange={(v) => setTierFilter(v as (typeof ACCOUNT_TIERS)[number])}
-              options={ACCOUNT_TIERS.map((t) => ({ value: t, label: t }))}
+              options={ACCOUNT_TIERS.map((t) => ({ value: t, label: t.replace('tier_', 'Tier ') }))}
             />
             <Button type="submit" variant="primary" loading={syncAction.loading}>Hash & sync</Button>
           </Stack>
@@ -341,7 +414,7 @@ function ConversionsPage() {
   const [open, setOpen] = useState(false)
   const [network, setNetwork] = useState<(typeof AD_NETWORKS)[number]>('google')
   const [clickId, setClickId] = useState('')
-  const [valueMinor, setValueMinor] = useState('500000')
+  const [value, setValue] = useState('5000')
 
   return (
     <Page
@@ -357,7 +430,11 @@ function ConversionsPage() {
     >
       <Stack>
         {conversions.items.length === 0 ? (
-          <EmptyState icon="send" title="No click IDs or offline conversions logged yet" />
+          <EmptyState
+            icon="send"
+            title="No click IDs or offline conversions logged yet"
+            description="Connect a network under Networks: clicks then arrive through its webhook, and when the Pipeline deal of a clicked account is won the revenue is uploaded to the network on its own."
+          />
         ) : (
           <Table
             columns={[
@@ -385,7 +462,7 @@ function ConversionsPage() {
                 network,
                 clickId,
                 conversionStage: 'won',
-                valueMinor: Number(valueMinor) || 0,
+                valueMinor: toMinor(value),
               })
               .then(() => {
                 setOpen(false)
@@ -403,7 +480,7 @@ function ConversionsPage() {
               options={AD_NETWORKS.map((n) => ({ value: n, label: n.toUpperCase() }))}
             />
             <TextField label="Click ID (gclid / li_fat_id / fbclid / ttclid)" value={clickId} onChange={setClickId} required />
-            <TextField label="Attributed value (cents)" value={valueMinor} onChange={setValueMinor} required />
+            <TextField label="Attributed value" value={value} onChange={setValue} required />
             <Button type="submit" variant="primary" loading={uploadConv.loading}>Upload to network</Button>
           </Stack>
         </Form>

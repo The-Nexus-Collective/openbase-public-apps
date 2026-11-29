@@ -678,6 +678,31 @@ const adsOverview = defineAction(
   },
 )
 
+const formChoices = defineAction(
+  app,
+  {
+    effect: 'read',
+    description: 'Lists the Playbooks markets and messaging angles a campaign can be scoped to, by name, and whether accounts exist in Pipeline yet.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const [markets, messages, accounts] = await Promise.all([
+      listContract(ctx.formats, 'market@1', 100).catch(() => []),
+      listContract(ctx.formats, 'message@1', 100).catch(() => []),
+      listContract(ctx.formats, 'account@1', 1).catch(() => []),
+    ])
+    return {
+      markets: markets
+        .filter((m) => typeof m.ref === 'string')
+        .map((m) => ({ value: String(m.ref), label: String(m.name ?? m.code ?? 'Market'), currency: typeof m.currency === 'string' ? m.currency : null })),
+      messages: messages
+        .filter((m) => typeof m.ref === 'string')
+        .map((m) => ({ value: String(m.ref), label: String(m.name ?? 'Angle'), market: typeof m.market === 'string' ? m.market : null })),
+      hasAccounts: accounts.length > 0,
+    }
+  },
+)
+
 const onDealWon = defineTrigger(
   app,
   {
@@ -731,6 +756,7 @@ export const actions = {
   handleClickWebhook,
   accountAdsView,
   adsOverview,
+  formChoices,
 }
 
 export const triggers = {

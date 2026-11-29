@@ -151,7 +151,9 @@ describe('Playbooks (market@1 & message@1)', () => {
     const summary = (await mgr.action('cockpitSummary', { marketCode: 'US-EAST' })) as {
       angles: { id: string; sent: number; replied: number; positiveReplies: number; meetings: number; replyRatePct: number; recommendation: string }[]
       recommendations: { angleId: string; action: string }[]
+      grants: { callers: string[]; readers: string[] }
     }
+    expect(summary.grants).toEqual({ callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id] })
     const stat = summary.angles.find((a) => a.id === message.id)
     expect(stat).toMatchObject({
       sent: 2,

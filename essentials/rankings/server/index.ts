@@ -628,6 +628,26 @@ export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   return { status: 200, head, body }
 })
 
+const formChoices = defineAction(
+  app,
+  {
+    effect: 'read',
+    description: 'Lists the Playbooks markets and messaging angles an authority page can be written for, by name, so nobody types references.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const bridge = ctx.formats as unknown as { list: (format: string, query?: { limit?: number }) => Promise<{ items: Record<string, unknown>[] }> }
+    const read = async (format: string) => (await bridge.list(format, { limit: 100 }).catch(() => ({ items: [] }))).items ?? []
+    const [markets, messages] = await Promise.all([read('market@1'), read('message@1')])
+    return {
+      markets: markets.filter((m) => typeof m.ref === 'string').map((m) => ({ value: String(m.ref), label: String(m.name ?? m.code ?? 'Market') })),
+      messages: messages
+        .filter((m) => typeof m.ref === 'string')
+        .map((m) => ({ value: String(m.ref), label: String(m.name ?? 'Angle'), market: typeof m.market === 'string' ? m.market : null })),
+    }
+  },
+)
+
 export const actions = {
   configureRankings,
   createVisibilityPrompt,
@@ -638,6 +658,7 @@ export const actions = {
   auditUrl,
   createCalculator,
   rankingsOverview,
+  formChoices,
 }
 
 export const triggers = {

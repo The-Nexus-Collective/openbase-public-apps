@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
+  Banner,
   Button,
   Card,
   Chart,
@@ -32,6 +33,10 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app, { ACCOUNT_TIERS, STREAM_SOURCES } from '../openbase.app'
+
+const BUNDLE_HINT = 'Pipeline comes with the OpenGTM bundle in the App Store; install it there if it is missing from your workspace.'
+
+const humanize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ')
 
 type OverviewData = {
   configured: boolean
@@ -77,6 +82,8 @@ function RadarPage() {
   const [categoryFilter, setCategoryFilter] = useState('')
   const [replyEventId, setReplyEventId] = useState<string | null>(null)
   const [replyLeadRef, setReplyLeadRef] = useState('')
+  const choices = useReadAction<{ leads: { value: string; label: string }[] }>(app, 'formChoices', {}, { collections: [] })
+  const leads = choices.data?.leads ?? []
   const [replyBody, setReplyBody] = useState('')
 
   const events = useCollection(app, 'signalEvents', {
@@ -177,6 +184,7 @@ function RadarPage() {
                           variant="secondary"
                           icon="send"
                           onPress={() => {
+                            choices.refresh()
                             setReplyEventId(ev.id)
                             setReplyLeadRef(ev.leadRef ?? '')
                             setReplyBody(ev.draftReply ?? '')
@@ -207,7 +215,13 @@ function RadarPage() {
           }}
         >
           <Stack>
-            <TextField label="Target lead@1 ref" value={replyLeadRef} onChange={setReplyLeadRef} required />
+            {choices.data && leads.length === 0 ? (
+              <Banner tone="warning" title="No leads yet">
+                {`Replies are proposed for a Pipeline lead, so they land in its approval queue and history. Promote an enriched account to Pipeline first. ${BUNDLE_HINT}`}
+              </Banner>
+            ) : (
+              <Select label="Lead" value={replyLeadRef} placeholder="Choose a Pipeline lead" searchable={leads.length > 12} onChange={setReplyLeadRef} options={leads} />
+            )}
             <TextField label="Helpful response" multiline value={replyBody} onChange={setReplyBody} required />
             <Button type="submit" variant="primary" loading={proposeReply.loading}>Queue in Pipeline</Button>
           </Stack>
@@ -325,7 +339,7 @@ function TamWaterfallPage() {
               label="Target tier"
               value={tier}
               onChange={(v) => setTier(v as (typeof ACCOUNT_TIERS)[number])}
-              options={ACCOUNT_TIERS.map((t) => ({ value: t, label: t }))}
+              options={ACCOUNT_TIERS.map((t) => ({ value: t, label: humanize(t) }))}
             />
             <TextField label="Former champion name (optional)" value={championName} onChange={setChampionName} />
             <TextField label="Former champion new email (optional)" value={championEmail} onChange={setChampionEmail} />
@@ -362,7 +376,7 @@ function StreamsPage() {
     >
       <Stack>
         {streams.items.length === 0 ? (
-          <EmptyState icon="search" title="No listening streams configured" />
+          <EmptyState icon="search" title="No listening streams configured" description="A stream watches communities, social posts, job boards, news or reviews for a search phrase and turns matching posts into account signals for Pipeline." />
         ) : (
           streams.items.map((s) => (
             <Card key={s.id}>
@@ -417,7 +431,7 @@ function StreamsPage() {
               label="Source kind"
               value={sourceKind}
               onChange={(v) => setSourceKind(v as (typeof STREAM_SOURCES)[number])}
-              options={STREAM_SOURCES.map((s) => ({ value: s, label: s }))}
+              options={STREAM_SOURCES.map((s) => ({ value: s, label: humanize(s) }))}
             />
             <TextField label="Web/community search query" value={query} onChange={setQuery} required />
             <Button type="submit" variant="primary" loading={createStream.loading}>Create stream</Button>
@@ -515,7 +529,7 @@ function RecordSignalsSurface({ object }: { object: SurfaceObject }) {
 
       <Section title="Signals & Session Replay Jump Points">
         {!d?.events?.length ? (
-          <EmptyState icon="eye" title="No signals recorded for this record yet" />
+          <EmptyState icon="eye" title="No signals recorded for this record yet" description="Signals appear here once a listening stream, a product webhook or enrichment matches this account." />
         ) : (
           <List>
             {d.events.map((ev) => (

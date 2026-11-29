@@ -28,6 +28,12 @@ import {
 } from '@openbase/app-sdk/ui'
 import app, { CREATOR_CHANNELS, CREATOR_KINDS } from '../openbase.app'
 
+const KIND_LABELS: Record<(typeof CREATOR_KINDS)[number], string> = {
+  ugc_creator: 'Content creator',
+  affiliate: 'Referral affiliate',
+  customer_advocate: 'Customer advocate',
+}
+
 type OverviewData = {
   activeCreatorsCount: number
   advocatesCount: number
@@ -72,7 +78,7 @@ function CreatorPortalShell() {
 
         <Section title="Assigned Briefs">
           {(p?.briefs ?? []).length === 0 ? (
-            <EmptyState icon="file" title="No briefs assigned yet" />
+            <EmptyState icon="file" title="No briefs assigned yet" description="Your partner team sends you briefs here. Each one says what to make, what to avoid and what it pays." />
           ) : (
             (p?.briefs ?? []).map((b) => (
               <Card key={b.id}>
@@ -139,7 +145,7 @@ function RosterPage() {
 
   const [briefCreatorId, setBriefCreatorId] = useState<string | null>(null)
   const [briefTitle, setBriefTitle] = useState('')
-  const [payoutMinor, setPayoutMinor] = useState('150000')
+  const [payout, setPayout] = useState('1500')
 
   if (me.user?.customer) {
     return <CreatorPortalShell />
@@ -177,14 +183,14 @@ function RosterPage() {
 
         <Section title="Creator & Advocate Roster">
           {roster.items.length === 0 ? (
-            <EmptyState icon="users" title="No creators or customer advocates enrolled yet" />
+            <EmptyState icon="users" title="No creators or customer advocates enrolled yet" description="Enroll a creator, an affiliate or a customer champion, then send a brief. Customer champions are also suggested on their own when a Pipeline deal is won. Admins set the referral landing page and commission under Settings first." />
           ) : (
             roster.items.map((c) => (
               <Card key={c.id}>
                 <Stack direction="horizontal" justify="between" align="center">
                   <Stack>
                     <Text weight="semibold">{`${c.name} · ${c.channel.toUpperCase()}`}</Text>
-                    <Text tone="muted" size="sm">{`${c.kind} · UTM: ${c.referralCode}`}</Text>
+                    <Text tone="muted" size="sm">{`${KIND_LABELS[c.kind] ?? c.kind} · referral code ${c.referralCode}`}</Text>
                   </Stack>
                   <Stack direction="horizontal">
                     <Button variant="secondary" icon="file" onPress={() => setBriefCreatorId(c.id)}>
@@ -227,7 +233,7 @@ function RosterPage() {
               label="Partner type"
               value={kind}
               onChange={(v) => setKind(v as (typeof CREATOR_KINDS)[number])}
-              options={CREATOR_KINDS.map((k) => ({ value: k, label: k }))}
+              options={CREATOR_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))}
             />
             <Button type="submit" variant="primary" loading={enroll.loading}>Enroll partner</Button>
           </Stack>
@@ -242,7 +248,7 @@ function RosterPage() {
               .run({
                 creatorId: briefCreatorId,
                 title: briefTitle,
-                payoutMinor: Number(payoutMinor) || 0,
+                payoutMinor: Math.round((Number(payout.replace(',', '.')) || 0) * 100),
               })
               .then(() => {
                 setBriefCreatorId(null)
@@ -253,7 +259,7 @@ function RosterPage() {
         >
           <Stack>
             <TextField label="Brief title" value={briefTitle} onChange={setBriefTitle} required />
-            <TextField label="Flat fee (cents)" value={payoutMinor} onChange={setPayoutMinor} required />
+            <TextField label="Flat fee" value={payout} onChange={setPayout} required />
             <Button type="submit" variant="primary" loading={createBrief.loading}>Assign brief</Button>
           </Stack>
         </Form>
@@ -280,7 +286,7 @@ function DeliverablesPage() {
       <Stack gap="lg">
         <Section title="Submitted Deliverables">
           {deliverables.items.length === 0 ? (
-            <EmptyState icon="check" title="No deliverables submitted yet" />
+            <EmptyState icon="check" title="No deliverables submitted yet" description="Creators submit drafts in their portal; each one is checked for the #ad label and against the brief before you review it here." />
           ) : (
             deliverables.items.map((del) => (
               <Card key={del.id}>
@@ -362,7 +368,7 @@ function PayoutsPage() {
     <Page title="Payout & Commission Ledger" subtitle="Immutable flat-fee deliverable payouts and referral UTM commissions" icon="gift">
       <Stack>
         {ledger.items.length === 0 ? (
-          <EmptyState icon="gift" title="No payouts or commissions recorded yet" />
+          <EmptyState icon="gift" title="No payouts or commissions recorded yet" description="Approved deliverables and referred deals that are won in Pipeline add their fee or commission here." />
         ) : (
           <Table
             columns={[
@@ -388,12 +394,12 @@ function SettingsPage() {
   const cfgs = useCollection(app, 'portalConfig', { limit: 1 })
   const configure = useAction(app, 'configureCreators')
   const [referralBaseUrl, setReferralBaseUrl] = useState('https://openbase.one/try')
-  const [commissionBps, setCommissionBps] = useState('1000')
+  const [commissionPercent, setCommissionPercent] = useState('10')
 
   const cfg = cfgs.items[0]
 
   return (
-    <Page title="Portal & Referral Settings" subtitle="Referral landing URL, default commission bps & UTM webhook" icon="settings">
+    <Page title="Portal & Referral Settings" subtitle="Referral landing page, default commission and the referral webhook" icon="settings">
       <Stack gap="lg">
         {cfg ? (
           <Card>
@@ -412,7 +418,7 @@ function SettingsPage() {
                 void configure
                   .run({
                     referralBaseUrl,
-                    defaultCommissionBps: Number(commissionBps) || 1000,
+                    defaultCommissionBps: Math.round((Number(commissionPercent.replace(',', '.')) || 10) * 100),
                   })
                   .then(() => {
                     void cfgs.refresh()
@@ -422,7 +428,7 @@ function SettingsPage() {
             >
               <Stack>
                 <TextField label="Referral landing base URL" value={referralBaseUrl} onChange={setReferralBaseUrl} required />
-                <TextField label="Default referral commission (bps, 1000 = 10%)" value={commissionBps} onChange={setCommissionBps} required />
+                <TextField label="Default referral commission (%)" value={commissionPercent} onChange={setCommissionPercent} required />
                 <Button type="submit" variant="primary" loading={configure.loading}>Save & provision webhook</Button>
               </Stack>
             </Form>
@@ -444,7 +450,7 @@ function AccountAdvocacySurface({ object }: { object: SurfaceObject }) {
   return (
     <Section title="Customer Advocates & Case-Study Champions">
       {items.length === 0 ? (
-        <EmptyState icon="star" title="No customer advocates enrolled for this account yet" />
+        <EmptyState icon="star" title="No customer advocates enrolled for this account yet" description="When a deal for this account is won, its champion is suggested as an advocate in Creators." />
       ) : (
         <List>
           {items.map((a) => (

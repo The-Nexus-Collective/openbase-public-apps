@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
   AuditLog,
   Badge,
@@ -58,6 +58,53 @@ type CockpitData = {
   approvedBudgetTotal: number
   plannedBudgetTotal: number
   installedApps: { id: string; name: string; asks?: string[] }[]
+  grants: { callers: string[]; readers: string[] }
+}
+
+const usesPlaybooks = (a: { asks?: string[] }) => a.asks?.some((k) => k === 'market@1' || k === 'message@1') ?? false
+
+function StartCard({ data, onChanged }: { data: CockpitData; onChanged: () => void }) {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const me = useMe(app)
+  const grantApps = useAction(app, 'grantApps')
+  const gtmApps = data.installedApps.filter(usesPlaybooks)
+  const pending = gtmApps.filter((a) => !data.grants.readers.includes(a.id) || !data.grants.callers.includes(a.id))
+  const steps = [data.markets.length > 0, data.angles.length > 0, gtmApps.length > 0 && pending.length === 0]
+  if (steps.every(Boolean)) return null
+  const firstOpen = steps.indexOf(false)
+  const meta = (i: number) => (steps[i] ? t.stepDone : i === firstOpen ? t.stepNext : t.stepLater)
+  const icon = (i: number, open: string) => (steps[i] ? 'check' : open)
+  const names = (apps: { name: string }[]) => apps.map((a) => a.name).join(', ')
+  const appsHint =
+    gtmApps.length === 0 ? t.startAppsNone : pending.length > 0 ? `${names(pending)} ${t.startAppsPending}` : `${t.startAppsDone} ${names(gtmApps)}`
+  const allow = () => {
+    const ids = pending.map((a) => a.id)
+    const merge = (current: string[]) => [...new Set([...current, ...ids])]
+    void grantApps.run({ callers: merge(data.grants.callers), readers: merge(data.grants.readers) }).then(() => {
+      void notify(t.saved)
+      onChanged()
+    })
+  }
+  return (
+    <Card>
+      <Stack>
+        <Text weight="semibold">{t.startTitle}</Text>
+        <List>
+          <ListItem icon={icon(0, 'globe')} title={`1 · ${t.startMarket}`} subtitle={t.startMarketHint} meta={meta(0)} onPress={() => navigate('/markets')} />
+          <ListItem icon={icon(1, 'star')} title={`2 · ${t.startAngle}`} subtitle={t.startAngleHint} meta={meta(1)} onPress={() => navigate('/messages')} />
+          <ListItem icon={icon(2, 'layers')} title={`3 · ${t.startApps}`} subtitle={appsHint} meta={meta(2)} />
+        </List>
+        {pending.length > 0 && me.user?.role === 'admin' ? (
+          <Stack direction="horizontal">
+            <Button variant="primary" icon="check" loading={grantApps.loading} onPress={allow}>
+              {t.startAllow}
+            </Button>
+          </Stack>
+        ) : null}
+      </Stack>
+    </Card>
+  )
 }
 
 const STATUS_TONES = {
@@ -78,7 +125,7 @@ function statusTone(status: string): 'neutral' | 'info' | 'success' | 'warning' 
 
 function CockpitWidget({ marketCode }: { marketCode?: string | null }) {
   const summary = useReadAction<CockpitData>(app, 'cockpitSummary', marketCode ? { marketCode } : {}, {
-    collections: ['markets', 'messages', 'outcomes', 'budgets'],
+    collections: ['markets', 'messages', 'outcomes', 'budgets', 'integrations'],
   })
   const data = summary.data
   if (!data) return null
@@ -122,6 +169,7 @@ function CockpitPage() {
   return (
     <Page title={t.cockpit} subtitle={t.cockpitSub} icon="chart" width="wide" onRefresh={summary.refresh}>
       <Stack>
+        {data ? <StartCard data={data} onChanged={summary.refresh} /> : null}
         <Grid columns={4}>
           <Stat label={t.markets} value={String(activeMarkets)} />
           <Stat label={t.messages} value={String(liveAngles)} />
@@ -171,7 +219,7 @@ function CockpitPage() {
 
         <Section title={t.markets}>
           {(data?.markets.length ?? 0) === 0 ? (
-            <EmptyState icon="globe" title={t.noMarkets} />
+            <EmptyState icon="globe" title={t.noMarkets} description={t.startMarketHint} />
           ) : (
             <List>
               {(data?.markets ?? []).map((m) => (
@@ -190,7 +238,7 @@ function CockpitPage() {
 
         <Section title={t.messages}>
           {(data?.angles.length ?? 0) === 0 ? (
-            <EmptyState icon="star" title={t.noMessages} />
+            <EmptyState icon="star" title={t.noMessages} description={t.startAngleHint} />
           ) : (
             <List>
               {(data?.angles ?? []).map((a) => (
@@ -288,7 +336,7 @@ function MarketsPage() {
         </FilterBar>
 
         {!list.loading && filtered.length === 0 ? (
-          <EmptyState icon="globe" title={t.noMarkets} />
+          <EmptyState icon="globe" title={t.noMarkets} description={t.startMarketHint} />
         ) : (
           <Table
             onRowPress={(id) => navigate(`/markets/${id}`)}
@@ -488,7 +536,7 @@ function MessagesPage() {
         </FilterBar>
 
         {!list.loading && filtered.length === 0 ? (
-          <EmptyState icon="star" title={t.noMessages} />
+          <EmptyState icon="star" title={t.noMessages} description={t.startAngleHint} />
         ) : (
           <Table
             onRowPress={(id) => navigate(`/messages/${id}`)}
@@ -633,9 +681,7 @@ function CouncilPage() {
 
   const marketById = new Map(markets.items.map((m) => [m.id, m.code]))
   const totalBudget = budgets.items.reduce((s, b) => s + b.plannedAmount, 0)
-  const candidateIds = (summary.data?.installedApps ?? [])
-    .filter((a) => a.asks?.some((k) => k === 'market@1' || k === 'message@1'))
-    .map((a) => a.id)
+  const candidateIds = (summary.data?.installedApps ?? []).filter(usesPlaybooks).map((a) => a.id)
 
   return (
     <Page

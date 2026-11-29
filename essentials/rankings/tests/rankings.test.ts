@@ -114,6 +114,11 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
       adm,
     )
 
+    expect(await ed.action('formChoices', {})).toEqual({
+      markets: [{ value: markets.refs[0], label: 'United States' }],
+      messages: [{ value: messages.refs[0], label: 'Domain Experts Build, IT Governs', market: markets.refs[0] }],
+    })
+
     await adm.action('configureRankings', {
       brandDomain: 'openbase.example',
       allowedCallerAppIds: [TEST_APPS.caller.id],

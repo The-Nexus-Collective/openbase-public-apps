@@ -273,12 +273,13 @@ const cockpitSummary = defineAction(
   },
   async (input, ctx) => {
     const codeFilter = input.marketCode?.trim().toUpperCase()
-    const [marketList, messageList, outcomeList, budgetList, appList] = await Promise.all([
+    const [marketList, messageList, outcomeList, budgetList, appList, integrationList] = await Promise.all([
       ctx.db.collection('markets').list({ ...(codeFilter ? { where: { code: codeFilter } } : {}), limit: 100 }),
       ctx.db.collection('messages').list({ limit: 200 }),
       ctx.db.collection('outcomes').list({ limit: 1_000 }),
       ctx.db.collection('budgets').list({ limit: 200 }),
       ctx.apps.list(),
+      ctx.db.collection('integrations').list({ where: { scope: 'workspace' }, limit: 1 }),
     ])
     const marketIds = new Set(marketList.map((m) => m.id))
     const filteredMessages = messageList.filter((m) => marketIds.has(m.market))
@@ -347,6 +348,7 @@ const cockpitSummary = defineAction(
       approvedBudgetTotal,
       plannedBudgetTotal,
       installedApps: appList.map((a) => ({ id: a.id, name: a.name, asks: a.asks })),
+      grants: { callers: integrationList[0]?.callers ?? [], readers: integrationList[0]?.readers ?? [] },
       _widget: widget('cockpit', { marketCode: codeFilter ?? null }),
     }
   },

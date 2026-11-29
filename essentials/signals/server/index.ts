@@ -960,6 +960,24 @@ const scheduledStreamScan = defineTrigger(
   },
 )
 
+const formChoices = defineAction(
+  app,
+  {
+    effect: 'read',
+    description: 'Lists the Pipeline leads a reply can be proposed for, by name, so nobody types references.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const bridge = ctx.formats as unknown as { list: (format: string, query?: { limit?: number }) => Promise<{ items: Record<string, unknown>[] }> }
+    const leads = (await bridge.list('lead@1', { limit: 100 }).catch(() => ({ items: [] }))).items ?? []
+    return {
+      leads: leads
+        .filter((l) => typeof l.ref === 'string' && l.suppressionState !== 'suppressed')
+        .map((l) => ({ value: String(l.ref), label: [l.name, l.email].filter((v) => typeof v === 'string' && v).join(' · ') || 'Lead' })),
+    }
+  },
+)
+
 export const actions = {
   configureSignals,
   createListeningStream,
@@ -970,6 +988,7 @@ export const actions = {
   handleSignalWebhook,
   accountSignalsView,
   signalsOverview,
+  formChoices,
 }
 
 export const triggers = {

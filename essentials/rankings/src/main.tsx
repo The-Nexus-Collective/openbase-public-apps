@@ -16,6 +16,7 @@ import {
   Properties,
   Property,
   Section,
+  Select,
   Stack,
   Stat,
   StateActions,
@@ -25,6 +26,34 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+
+type FormChoices = {
+  markets: { value: string; label: string }[]
+  messages: { value: string; label: string; market: string | null }[]
+}
+
+const LANGUAGES = [
+  { value: 'en', label: 'English' },
+  { value: 'de', label: 'German' },
+  { value: 'fr', label: 'French' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'it', label: 'Italian' },
+  { value: 'nl', label: 'Dutch' },
+  { value: 'pl', label: 'Polish' },
+  { value: 'nb', label: 'Norwegian' },
+  { value: 'sv', label: 'Swedish' },
+  { value: 'da', label: 'Danish' },
+]
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+}
 
 type OverviewData = {
   trackedPromptsCount: number
@@ -209,6 +238,11 @@ function AuthorityPagesPage() {
   const [objection, setObjection] = useState('')
   const [path, setPath] = useState('')
   const [language, setLanguage] = useState('en')
+  const [market, setMarket] = useState('')
+  const [message, setMessage] = useState('')
+  const [pathTouched, setPathTouched] = useState(false)
+  const choices = useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
+  const markets = choices.data?.markets ?? []
   const [manualTitle, setManualTitle] = useState('')
   const [manualBody, setManualBody] = useState('')
 
@@ -223,7 +257,14 @@ function AuthorityPagesPage() {
           <Button variant="secondary" icon="add" onPress={() => setOpenManual(true)}>
             Manual Draft
           </Button>
-          <Button variant="primary" icon="star" onPress={() => setOpenGen(true)}>
+          <Button
+            variant="primary"
+            icon="star"
+            onPress={() => {
+              choices.refresh()
+              setOpenGen(true)
+            }}
+          >
             Objection to Page
           </Button>
         </Stack>
@@ -231,7 +272,7 @@ function AuthorityPagesPage() {
     >
       <Stack gap="lg">
         {pagesList.items.length === 0 ? (
-          <EmptyState icon="file" title="No authority pages yet" description="Turn recurring call/email objections into server-rendered SEO & GEO pages." />
+          <EmptyState icon="file" title="No authority pages yet" description="Turn questions buyers keep asking in calls and emails into public answer pages with Objection to Page: the answer is written from your Company Brain, and published pages appear in your sitemap and llms.txt for search and AI engines." />
         ) : (
           <Stack>
             <Table
@@ -284,19 +325,59 @@ function AuthorityPagesPage() {
       <Dialog open={openGen} title="Generate authority page from buyer objection" onClose={() => setOpenGen(false)}>
         <Form
           onSubmit={() => {
-            void generateFromObjection.run({ objection, path, language }).then(() => {
+            void generateFromObjection.run({ objection, path, language, ...(market ? { market } : {}), ...(message ? { message } : {}) }).then(() => {
               setOpenGen(false)
               setObjection('')
               setPath('')
+              setPathTouched(false)
               void pagesList.refresh()
               void notify('Brain-grounded authority page drafted')
             })
           }}
         >
           <Stack>
-            <TextField label="Buyer objection / question" value={objection} onChange={setObjection} required />
-            <TextField label="URL path" value={path} onChange={setPath} placeholder="/compare/shadow-it-governance" required />
-            <TextField label="Language" value={language} onChange={setLanguage} required />
+            <TextField
+              label="Buyer objection / question"
+              value={objection}
+              onChange={(v) => {
+                setObjection(v)
+                if (!pathTouched) setPath(v.trim() ? `/answers/${slugify(v)}` : '')
+              }}
+              required
+            />
+            <TextField
+              label="Page address"
+              value={path}
+              onChange={(v) => {
+                setPath(v)
+                setPathTouched(true)
+              }}
+              placeholder="/answers/how-do-you-prevent-shadow-it"
+              required
+            />
+            <Select label="Language" value={language} onChange={setLanguage} options={LANGUAGES} />
+            {markets.length > 0 ? (
+              <>
+                <Select
+                  label="Market (optional)"
+                  value={market}
+                  placeholder="All markets"
+                  onChange={(v) => {
+                    setMarket(v)
+                    setMessage('')
+                  }}
+                  options={markets}
+                />
+                <Select
+                  label="Messaging angle (optional)"
+                  value={message}
+                  placeholder="No specific angle"
+                  disabled={!market}
+                  onChange={setMessage}
+                  options={(choices.data?.messages ?? []).filter((m) => m.market === market).map((m) => ({ value: m.value, label: m.label }))}
+                />
+              </>
+            ) : null}
             <Button type="submit" variant="primary" loading={generateFromObjection.loading}>Generate from Brain</Button>
           </Stack>
         </Form>
@@ -315,8 +396,8 @@ function AuthorityPagesPage() {
           }}
         >
           <Stack>
-            <TextField label="URL path" value={path} onChange={setPath} placeholder="/guides/architecture" required />
-            <TextField label="Language" value={language} onChange={setLanguage} required />
+            <TextField label="Page address" value={path} onChange={setPath} placeholder="/guides/architecture" required />
+            <Select label="Language" value={language} onChange={setLanguage} options={LANGUAGES} />
             <TextField label="Title" value={manualTitle} onChange={setManualTitle} required />
             <TextField label="Markdown content" multiline value={manualBody} onChange={setManualBody} required />
             <Button type="submit" variant="primary" loading={draftAction.loading}>Save draft</Button>
@@ -354,7 +435,7 @@ function AuditorPage() {
 
         <Section title="Recent Audits">
           {audits.items.length === 0 ? (
-            <EmptyState icon="globe" title="No URLs audited yet" />
+            <EmptyState icon="globe" title="No URLs audited yet" description="Paste any public page above, yours or a competitor's: the audit scores it for search engines and for AI answer engines and lists what to fix first." />
           ) : (
             <Stack>
               {audits.items.map((a) => (
@@ -384,6 +465,7 @@ function CalculatorsPage() {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
+  const [slugTouched, setSlugTouched] = useState(false)
   const [formulaSummary, setFormulaSummary] = useState('')
   const [connectUrl, setConnectUrl] = useState<string | null>(null)
 
@@ -410,7 +492,7 @@ function CalculatorsPage() {
         ) : null}
 
         {calcs.items.length === 0 ? (
-          <EmptyState icon="code" title="No interactive calculators created yet" />
+          <EmptyState icon="code" title="No interactive calculators created yet" description="Describe what a buyer enters and what the calculator works out; it gets its own repository that you or an AI builder fill, and a page to embed in campaigns." />
         ) : (
           calcs.items.map((c) => (
             <Card key={c.id}>
@@ -436,6 +518,7 @@ function CalculatorsPage() {
               setOpen(false)
               setName('')
               setSlug('')
+              setSlugTouched(false)
               setFormulaSummary('')
               void calcs.refresh()
               void notify('Calculator & Git repository provisioned')
@@ -443,8 +526,26 @@ function CalculatorsPage() {
           }}
         >
           <Stack>
-            <TextField label="Calculator name" value={name} onChange={setName} placeholder="SaaS Consolidation ROI Calculator" required />
-            <TextField label="Slug" value={slug} onChange={setSlug} placeholder="consolidation-roi" required />
+            <TextField
+              label="Calculator name"
+              value={name}
+              onChange={(v) => {
+                setName(v)
+                if (!slugTouched) setSlug(slugify(v))
+              }}
+              placeholder="SaaS Consolidation ROI Calculator"
+              required
+            />
+            <TextField
+              label="Short name in its address"
+              value={slug}
+              onChange={(v) => {
+                setSlug(v)
+                setSlugTouched(true)
+              }}
+              placeholder="consolidation-roi"
+              required
+            />
             <TextField label="Formula & inputs specification" multiline value={formulaSummary} onChange={setFormulaSummary} required />
             <Button type="submit" variant="primary" loading={createCalc.loading}>Create calculator & repo</Button>
           </Stack>

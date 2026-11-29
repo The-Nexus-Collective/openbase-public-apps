@@ -4,6 +4,7 @@ import {
   AuditLog,
   Badge,
   Banner,
+  Checkbox,
   Board,
   Button,
   Card,
@@ -45,6 +46,59 @@ import app, {
   SUPPRESSION_REASONS,
   TRUST_LEVELS,
 } from '../openbase.app'
+
+type AppAccessChoices = {
+  apps: { id: string; name: string; usesPipeline: boolean }[]
+  callers: string[]
+  readers: string[]
+  ungranted: { id: string; name: string }[]
+  proposalKinds: { kind: string; channels: string[] }[]
+}
+
+const humanize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ')
+
+const TRUST_LABELS: Record<string, string> = {
+  manual: 'Always ask me',
+  veto_15m: 'Send after 15 minutes unless someone stops it',
+  auto: 'Send right away',
+}
+
+const OTHER_KIND = '__other'
+
+function useAppAccess() {
+  return useReadAction<AppAccessChoices>(app, 'appAccessChoices', {}, { collections: ['integrations', 'proposals', 'policies'] })
+}
+
+function GrantBanner() {
+  const access = useAppAccess()
+  const grant = useAction(app, 'grantApps')
+  const missing = access.data?.ungranted ?? []
+  if (missing.length === 0 || !access.data) return null
+  const names = missing.map((a) => a.name).join(', ')
+  return (
+    <Banner tone="warning" title={`${names} cannot work with your accounts and leads yet`}>
+      <Stack>
+        <Text>
+          {`These apps use Pipeline's accounts, leads and deals: they read them in the background and send their drafts to this queue for approval. Allow them once and they work together.`}
+        </Text>
+        <Button
+          variant="primary"
+          loading={grant.loading}
+          onPress={() => {
+            const ids = missing.map((a) => a.id)
+            const merge = (current: string[]) => [...new Set([...current, ...ids])]
+            void grant.run({ callers: merge(access.data!.callers), readers: merge(access.data!.readers) }).then(() => {
+              access.refresh()
+              void notify(`${names} can now work with Pipeline`)
+            })
+          }}
+        >
+          {`Allow ${missing.length === 1 ? names : 'all'}`}
+        </Button>
+      </Stack>
+    </Banner>
+  )
+}
 import { ACCOUNT_TIERS, BUYING_ROLES, LEAD_BASES, MESSAGE_CHANNELS } from '../shared/contracts'
 import { titles, useStrings } from './i18n'
 
@@ -199,6 +253,7 @@ function QueuePage() {
   return (
     <Page title={t.queue} subtitle={t.queueSub} icon="inbox" onRefresh={summary.refresh}>
       <Stack gap="lg">
+        {me.user?.role === 'admin' ? <GrantBanner /> : null}
         <Grid columns={4}>
           <Stat
             label="Pending approvals"
@@ -400,7 +455,13 @@ function DealsPage() {
         </Button>
       }
     >
-      {view === 'board' ? (
+      {view !== 'calls' && !deals.loading && deals.items.length === 0 ? (
+        <EmptyState
+          icon="kanban"
+          title="No deals yet"
+          description="Open a deal for an account with New deal. Won deals report revenue back to Playbooks, Ads and Creators, so every channel sees what it actually earned."
+        />
+      ) : view === 'board' ? (
         <Board
           columns={boardColumns}
           onCardPress={(id) => navigate(`/deals/${id}`)}
@@ -532,7 +593,13 @@ function AccountsAndLeadsPage() {
         )
       }
     >
-      {view === 'accounts' ? (
+      {!accounts.loading && !leads.loading && accounts.items.length === 0 && leads.items.length === 0 ? (
+        <EmptyState
+          icon="building"
+          title="No accounts or leads yet"
+          description="Add target companies and contacts here, import a CSV, or let Signals find accounts and Outreach, Ads and Creators bring in leads. Each account can belong to a Playbooks market, so every app plans and reports per market."
+        />
+      ) : view === 'accounts' ? (
         <Stack>
           <FilterBar>
             <Filter
@@ -542,7 +609,7 @@ function AccountsAndLeadsPage() {
               onChange={(v) => setTierFilter(typeof v === 'string' ? v : '')}
               options={[
                 { value: '', label: 'All tiers' },
-                ...ACCOUNT_TIERS.map((tr) => ({ value: tr, label: tr })),
+                ...ACCOUNT_TIERS.map((tr) => ({ value: tr, label: humanize(tr) })),
               ]}
             />
           </FilterBar>
@@ -672,23 +739,25 @@ function GuardrailsPage() {
   const [view, setView] = useState<'policies' | 'suppressions' | 'integrations'>('policies')
 
   const [channel, setChannel] = useState<(typeof MESSAGE_CHANNELS)[number]>('email')
-  const [kind, setKind] = useState('cold_intro')
+  const access = useAppAccess()
+  const knownKinds = access.data?.proposalKinds ?? []
+  const [kindChoice, setKindChoice] = useState('')
+  const [customKind, setCustomKind] = useState('')
+  const kind = kindChoice === OTHER_KIND || knownKinds.length === 0 ? customKind.trim() : kindChoice
+  const [callers, setCallers] = useState<string[]>([])
+  const [readers, setReaders] = useState<string[]>([])
   const [trustLevel, setTrustLevel] = useState<(typeof TRUST_LEVELS)[number]>('manual')
   const [dailyCap, setDailyCap] = useState('50')
 
   const [supTarget, setSupTarget] = useState('')
   const [supReason, setSupReason] = useState<(typeof SUPPRESSION_REASONS)[number]>('manual')
 
-  const currentInt = integrations.items[0]
-  const [callersRaw, setCallersRaw] = useState('')
-  const [readersRaw, setReadersRaw] = useState('')
-
   useEffect(() => {
-    if (currentInt) {
-      setCallersRaw((currentInt.callers ?? []).join(', '))
-      setReadersRaw((currentInt.readers ?? []).join(', '))
+    if (access.data) {
+      setCallers(access.data.callers)
+      setReaders(access.data.readers)
     }
-  }, [currentInt?.id])
+  }, [access.data])
 
   return (
     <Page
@@ -721,18 +790,37 @@ function GuardrailsPage() {
                       label="Channel"
                       value={channel}
                       onChange={(v) => setChannel(v as (typeof MESSAGE_CHANNELS)[number])}
-                      options={MESSAGE_CHANNELS.map((c) => ({ value: c, label: c }))}
+                      options={MESSAGE_CHANNELS.map((c) => ({ value: c, label: humanize(c) }))}
                     />
-                    <TextField label="Proposal kind" value={kind} onChange={setKind} />
+                    {knownKinds.length > 0 ? (
+                      <Select
+                        label="Kind of draft"
+                        value={kindChoice}
+                        placeholder="Choose what the rule covers"
+                        onChange={setKindChoice}
+                        options={[
+                          ...knownKinds.map((k) => ({ value: k.kind, label: `${humanize(k.kind)} (${k.channels.map(humanize).join(', ')})` })),
+                          { value: OTHER_KIND, label: 'Another kind…' },
+                        ]}
+                      />
+                    ) : null}
+                    {knownKinds.length === 0 || kindChoice === OTHER_KIND ? (
+                      <TextField label="Kind of draft" value={customKind} onChange={setCustomKind} placeholder="cold_step_1" />
+                    ) : null}
                     <Select
                       label="Trust level"
                       value={trustLevel}
                       onChange={(v) => setTrustLevel(v as (typeof TRUST_LEVELS)[number])}
-                      options={TRUST_LEVELS.map((tl) => ({ value: tl, label: tl }))}
+                      options={TRUST_LEVELS.map((tl) => ({ value: tl, label: TRUST_LABELS[tl] ?? humanize(tl) }))}
                     />
                     <TextField label="Daily cap" value={dailyCap} onChange={setDailyCap} />
                   </Grid>
-                  <Button type="submit" variant="primary" loading={savePolicy.loading}>
+                  {knownKinds.length === 0 ? (
+                    <Text tone="muted" size="sm">
+                      The kinds Outreach, Signals and other apps send appear here as a choice once their first draft reaches the queue.
+                    </Text>
+                  ) : null}
+                  <Button type="submit" variant="primary" disabled={!kind} loading={savePolicy.loading}>
                     Save policy
                   </Button>
                 </Stack>
@@ -751,7 +839,7 @@ function GuardrailsPage() {
               id: p.id,
               channel: p.channel,
               kind: p.kind,
-              trustLevel: p.trustLevel,
+              trustLevel: TRUST_LABELS[p.trustLevel] ?? p.trustLevel,
               dailyCap: p.dailyCap,
             }))}
           />
@@ -782,7 +870,7 @@ function GuardrailsPage() {
                     label="Reason"
                     value={supReason}
                     onChange={(v) => setSupReason(v as (typeof SUPPRESSION_REASONS)[number])}
-                    options={SUPPRESSION_REASONS.map((r) => ({ value: r, label: r }))}
+                    options={SUPPRESSION_REASONS.map((r) => ({ value: r, label: humanize(r) }))}
                   />
                   <Button type="submit" variant="danger" icon="lock" loading={suppressAddress.loading}>
                     Suppress globally
@@ -810,20 +898,41 @@ function GuardrailsPage() {
         </Stack>
       ) : (
         <Card>
-          <Section title="Authorized OpenGTM Companion Apps">
+          <Section title="Apps that work with your accounts, leads and deals">
             <Form
               onSubmit={() => {
-                const callers = callersRaw.split(',').map((s) => s.trim()).filter(Boolean)
-                const readers = readersRaw.split(',').map((s) => s.trim()).filter(Boolean)
                 void saveIntegrations.run({ callers, readers }).then(() => {
-                  void notify('Companion app permissions updated')
+                  void notify('App permissions updated')
                   void integrations.refresh()
+                  access.refresh()
                 })
               }}
             >
               <Stack>
-                <TextField label="Allowed action callers (comma-separated app IDs)" value={callersRaw} onChange={setCallersRaw} placeholder="outreach, signals, ads, creators, rankings" />
-                <TextField label="Allowed background readers (comma-separated app IDs)" value={readersRaw} onChange={setReadersRaw} placeholder="outreach, signals, ads, creators, playbooks" />
+                {(access.data?.apps ?? []).length === 0 ? (
+                  <Text tone="muted">No other apps are installed yet. Apps from the OpenGTM bundle, such as Outreach, Signals and Ads, appear here once installed.</Text>
+                ) : (
+                  (access.data?.apps ?? []).map((a) => (
+                    <Stack key={a.id} direction="horizontal" justify="between" align="center">
+                      <Stack>
+                        <Text weight="semibold">{a.name}</Text>
+                        {a.usesPipeline ? <Text tone="muted" size="sm">Uses Pipeline accounts, leads or deals</Text> : null}
+                      </Stack>
+                      <Stack direction="horizontal">
+                        <Checkbox
+                          label="Read in the background"
+                          checked={readers.includes(a.id)}
+                          onChange={(on) => setReaders((cur) => (on ? [...new Set([...cur, a.id])] : cur.filter((x) => x !== a.id)))}
+                        />
+                        <Checkbox
+                          label="Send drafts and updates"
+                          checked={callers.includes(a.id)}
+                          onChange={(on) => setCallers((cur) => (on ? [...new Set([...cur, a.id])] : cur.filter((x) => x !== a.id)))}
+                        />
+                      </Stack>
+                    </Stack>
+                  ))
+                )}
                 <Button type="submit" variant="primary" loading={saveIntegrations.loading}>
                   Save permissions
                 </Button>
