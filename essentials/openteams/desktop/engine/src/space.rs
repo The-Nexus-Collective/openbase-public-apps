@@ -2161,10 +2161,27 @@ impl Space {
             return;
         }
         c.read_sent = Some(last.id.clone());
-        let group = format!("channel:{}", c.key.channel);
-        let input = json!({ "channel": c.key.channel, "message": last.id });
-        self.act("read", input);
+        let (channel, message) = (c.key.channel.clone(), last.id.clone());
+        self.send_read(&channel, &message);
+    }
+
+    /// Reads a conversation up to its newest message: the open one's, or the newest this
+    /// computer kept of one that is not open.
+    pub fn mark_read(&mut self, channel: &str) {
+        let open = self.main.as_ref().filter(|c| c.key.channel == channel).and_then(|c| c.messages.last()).map(|m| m.id.clone());
+        let Some(message) = open.or_else(|| self.kept(|s| s.newest(&self.tenant, channel, None, 1)).pop().map(|m| m.id)) else {
+            return;
+        };
+        if let Some(c) = self.main.as_mut().filter(|c| c.key.channel == channel) {
+            c.read_sent = Some(message.clone());
+        }
+        self.send_read(channel, &message);
+    }
+
+    fn send_read(&mut self, channel: &str, message: &str) {
+        self.act("read", json!({ "channel": channel, "message": message }));
         // Reading a conversation reads its notifications on every device, as on the web.
+        let group = format!("channel:{channel}");
         if self.activity.as_ref().is_none_or(|a| a.items.iter().any(|n| n.read_at.is_none() && n.group.as_deref() == Some(group.as_str()))) {
             self.read_notices(json!({ "group": group }));
         }

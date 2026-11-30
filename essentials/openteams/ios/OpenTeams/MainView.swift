@@ -397,7 +397,7 @@ private struct AddRow: View {
     }
 }
 
-/// Shortcuts above the lists: catching up opens the next unread conversation.
+/// Shortcuts above the lists: catching up goes through the unread conversations one by one.
 private struct QuickTiles: View {
     @Environment(AppModel.self) private var model
     @Binding var sheet: Sheet?
@@ -410,7 +410,7 @@ private struct QuickTiles: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 Tile(icon: "tray.full", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
-                    if let first = unread.first { open(first.id) }
+                    model.catchingUp = true
                 }
                 Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
                     if let first = mentioned.first { open(first.id) }

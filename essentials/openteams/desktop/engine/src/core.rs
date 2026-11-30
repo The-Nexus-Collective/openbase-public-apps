@@ -69,6 +69,9 @@ pub enum Command {
     Workspace(String),
     Focused(bool),
     Open(String),
+    /// Opens a conversation without reading it.
+    Peek(String),
+    MarkRead(String),
     OpenThread(String),
     CloseThread,
     /// Back to the place the main pane showed before.
@@ -1163,6 +1166,11 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
             space.open_channel(&id);
             space.assistant_make_room(false);
         }
+        Command::Peek(id) => {
+            space.open_channel(&id);
+            space.at_bottom(false, false);
+        }
+        Command::MarkRead(id) => space.mark_read(&id),
         Command::OpenThread(id) => {
             space.open_thread(&id, None);
             space.assistant_make_room(true);

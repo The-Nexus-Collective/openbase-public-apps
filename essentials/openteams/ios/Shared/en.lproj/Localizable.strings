@@ -290,3 +290,22 @@
 "Remove admin" = "Remove admin";
 "Remove from channel" = "Remove from channel";
 "Nobody found" = "Nobody found";
+
+/* Catch up */
+"Keep unread" = "Keep unread";
+"Mark as read" = "Mark as read";
+"Undo" = "Undo";
+"You’re all caught up" = "You’re all caught up";
+"Nothing new to read." = "Nothing new to read.";
+"%@ left|one" = "%@ left";
+"%@ left|few" = "%@ left";
+"%@ left|other" = "%@ left";
+"%@ mentions|one" = "%@ mention";
+"%@ mentions|few" = "%@ mentions";
+"%@ mentions|other" = "%@ mentions";
+"%@ conversations|one" = "%@ conversation";
+"%@ conversations|few" = "%@ conversations";
+"%@ conversations|other" = "%@ conversations";
+"%@ conversations stay unread for later.|one" = "%@ conversation stays unread for later.";
+"%@ conversations stay unread for later.|few" = "%@ conversations stay unread for later.";
+"%@ conversations stay unread for later.|other" = "%@ conversations stay unread for later.";

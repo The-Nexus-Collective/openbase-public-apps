@@ -374,6 +374,18 @@ impl Engine {
         self.send(Command::Open(channel));
     }
 
+    /// Opens a conversation to look at what is new in it without reading it, as Slack's Catch
+    /// up does: it stays unread until [`Engine::mark_read`], or until the list showing it says
+    /// its newest message is in view ([`Engine::set_at_bottom`]).
+    pub fn peek(&self, channel: String) {
+        self.send(Command::Peek(channel));
+    }
+
+    /// Reads a conversation up to its newest message, whether it is open or not.
+    pub fn mark_read(&self, channel: String) {
+        self.send(Command::MarkRead(channel));
+    }
+
     /// Shows what the main pane showed before: the conversation or the chat with the assistant
     /// the person came from. Each workspace keeps its own way back; see `SidebarView` for
     /// whether there is one.

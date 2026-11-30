@@ -290,3 +290,22 @@
 "Remove admin" = "Kein Admin mehr";
 "Remove from channel" = "Aus dem Kanal entfernen";
 "Nobody found" = "Niemand gefunden";
+
+/* Catch up */
+"Keep unread" = "Ungelesen lassen";
+"Mark as read" = "Als gelesen markieren";
+"Undo" = "Rückgängig";
+"You’re all caught up" = "Du bist auf dem neuesten Stand";
+"Nothing new to read." = "Nichts Neues zu lesen.";
+"%@ left|one" = "noch %@";
+"%@ left|few" = "noch %@";
+"%@ left|other" = "noch %@";
+"%@ mentions|one" = "%@ Erwähnung";
+"%@ mentions|few" = "%@ Erwähnungen";
+"%@ mentions|other" = "%@ Erwähnungen";
+"%@ conversations|one" = "%@ Unterhaltung";
+"%@ conversations|few" = "%@ Unterhaltungen";
+"%@ conversations|other" = "%@ Unterhaltungen";
+"%@ conversations stay unread for later.|one" = "%@ Unterhaltung bleibt für später ungelesen.";
+"%@ conversations stay unread for later.|few" = "%@ Unterhaltungen bleiben für später ungelesen.";
+"%@ conversations stay unread for later.|other" = "%@ Unterhaltungen bleiben für später ungelesen.";

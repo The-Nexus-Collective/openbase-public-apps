@@ -447,6 +447,28 @@ fn the_activity_opens_a_notification_and_reads_them_all() {
 }
 
 #[test]
+fn a_peeked_conversation_stays_unread_until_it_is_marked_read() {
+    let (engine, rx) = demo();
+    engine.set_focused(true);
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    let unread = |e: &Engine, id: &str| e.sidebar().sections.iter().flat_map(|s| &s.rows).find(|r| r.id == id).map(|r| r.unread);
+    assert_eq!(unread(&engine, "c-zufall"), Some(9));
+
+    engine.peek("c-zufall".into());
+    until(&engine, &rx, "#zufall", |e| e.conversation().filter(|c| c.channel == "c-zufall" && c.fresh && !c.messages.is_empty()));
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(unread(&engine, "c-zufall"), Some(9), "looking at it does not read it");
+
+    engine.peek("d-ben".into());
+    until(&engine, &rx, "Ben's conversation", |e| e.conversation().filter(|c| c.channel == "d-ben" && c.fresh));
+    engine.mark_read("c-zufall".into());
+    until(&engine, &rx, "#zufall read while closed", |e| (unread(e, "c-zufall") == Some(0)).then_some(()));
+    assert_eq!(unread(&engine, "d-ben"), Some(2), "the open one is still unread");
+    engine.mark_read("d-ben".into());
+    until(&engine, &rx, "Ben's conversation read", |e| (unread(e, "d-ben") == Some(0)).then_some(()));
+}
+
+#[test]
 fn a_file_put_into_the_composer_goes_with_the_message() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

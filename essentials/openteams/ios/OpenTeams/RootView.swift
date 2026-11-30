@@ -52,7 +52,10 @@ struct RootView: View {
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
+        .fullScreenCover(isPresented: $model.catchingUp) { CatchUpScreen().environment(model) }
         .fullScreenCover(isPresented: $call.open) { CallScreen().environment(model).environment(call) }
+        // A call answered while catching up (on the phone's call screen) takes the screen.
+        .onChange(of: call.open) { _, open in if open { model.catchingUp = false } }
         .task { Tour.run(model) }
         .onAppear {
             appearance.apply()

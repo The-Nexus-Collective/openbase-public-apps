@@ -36,6 +36,8 @@ final class AppModel {
     var profile: ProfileView?
     /// "Set status" is open.
     var editingStatus = false
+    /// Catch up's stack of unread conversations is open.
+    var catchingUp = false
     var notice: String?
     @ObservationIgnored var noticeSerial = 0
     /// A message from another conversation, shown at the top while the app is in front.

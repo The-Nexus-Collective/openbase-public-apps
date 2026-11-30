@@ -290,3 +290,22 @@
 "Remove admin" = "Fjern som administrator";
 "Remove from channel" = "Fjern fra kanalen";
 "Nobody found" = "Fant ingen";
+
+/* Catch up */
+"Keep unread" = "Behold ulest";
+"Mark as read" = "Merk som lest";
+"Undo" = "Angre";
+"You’re all caught up" = "Du er à jour";
+"Nothing new to read." = "Ingenting nytt å lese.";
+"%@ left|one" = "%@ igjen";
+"%@ left|few" = "%@ igjen";
+"%@ left|other" = "%@ igjen";
+"%@ mentions|one" = "%@ omtale";
+"%@ mentions|few" = "%@ omtaler";
+"%@ mentions|other" = "%@ omtaler";
+"%@ conversations|one" = "%@ samtale";
+"%@ conversations|few" = "%@ samtaler";
+"%@ conversations|other" = "%@ samtaler";
+"%@ conversations stay unread for later.|one" = "%@ samtale forblir ulest til senere.";
+"%@ conversations stay unread for later.|few" = "%@ samtaler forblir uleste til senere.";
+"%@ conversations stay unread for later.|other" = "%@ samtaler forblir uleste til senere.";

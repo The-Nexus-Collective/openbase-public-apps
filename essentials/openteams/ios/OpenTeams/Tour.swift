@@ -28,6 +28,15 @@ enum Tour {
                 try? await Task.sleep(for: .seconds(0.6))
             }
 
+            model.catchingUp = true
+            try? await Task.sleep(for: .seconds(2))
+            shot("01c-catch-up", folder)
+            NotificationCenter.default.post(name: .tourCatchUp, object: nil)
+            try? await Task.sleep(for: .seconds(2))
+            shot("01d-catch-up-next", folder)
+            model.catchingUp = false
+            try? await Task.sleep(for: .seconds(1))
+
             model.engine.open(channel: "c-produkt")
             model.show(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(2.5))

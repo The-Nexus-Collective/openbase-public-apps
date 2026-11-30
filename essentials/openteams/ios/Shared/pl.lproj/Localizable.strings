@@ -290,3 +290,22 @@
 "Remove admin" = "Odbierz uprawnienia administratora";
 "Remove from channel" = "Usuń z kanału";
 "Nobody found" = "Nikogo nie znaleziono";
+
+/* Catch up */
+"Keep unread" = "Zostaw nieprzeczytane";
+"Mark as read" = "Oznacz jako przeczytane";
+"Undo" = "Cofnij";
+"You’re all caught up" = "Jesteś na bieżąco";
+"Nothing new to read." = "Nic nowego do przeczytania.";
+"%@ left|one" = "%@ do przejrzenia";
+"%@ left|few" = "%@ do przejrzenia";
+"%@ left|other" = "%@ do przejrzenia";
+"%@ mentions|one" = "%@ wzmianka";
+"%@ mentions|few" = "%@ wzmianki";
+"%@ mentions|other" = "%@ wzmianek";
+"%@ conversations|one" = "%@ rozmowa";
+"%@ conversations|few" = "%@ rozmowy";
+"%@ conversations|other" = "%@ rozmów";
+"%@ conversations stay unread for later.|one" = "%@ rozmowa zostaje nieprzeczytana na później.";
+"%@ conversations stay unread for later.|few" = "%@ rozmowy zostają nieprzeczytane na później.";
+"%@ conversations stay unread for later.|other" = "%@ rozmów zostaje nieprzeczytanych na później.";
