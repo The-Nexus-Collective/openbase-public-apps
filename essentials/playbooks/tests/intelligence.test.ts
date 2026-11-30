@@ -60,8 +60,11 @@ async function liveAngle(mgr: ReturnType<typeof manager>, marketId: string, name
   return message.id
 }
 
+// Published test runs reach the runtime through a relay that takes 16 calls at a time, so outcomes go in small batches.
 async function record(client: ReturnType<typeof manager>, message: string, kind: string, times: number) {
-  await Promise.all(Array.from({ length: times }, () => client.action('recordOutcome', { message, channel: 'email', kind })))
+  for (let done = 0; done < times; done += 8) {
+    await Promise.all(Array.from({ length: Math.min(8, times - done) }, () => client.action('recordOutcome', { message, channel: 'email', kind })))
+  }
 }
 
 describe('Product intelligence', () => {
