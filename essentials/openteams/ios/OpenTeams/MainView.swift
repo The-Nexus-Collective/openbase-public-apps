@@ -7,11 +7,11 @@ enum Sheet: String, Identifiable {
 }
 
 enum PhoneTab: Hashable {
-    case home, direct, activity, you, search
+    case home, direct, activity, search
 }
 
 /// The conversations: on an iPad beside the open one, on an iPhone in tabs (home, direct
-/// messages, activity, the person, search), each with its own stack, the way Slack's app is laid out. The
+/// messages, activity, search), each with its own stack, the way Slack's app is laid out. The
 /// workspaces slide in from the leading edge on both.
 struct MainView: View {
     @Environment(AppModel.self) private var model
@@ -126,9 +126,6 @@ struct PhoneLayout: View {
                 }
             }
             .badge(Int(model.activity.unread))
-            Tab(L("You"), systemImage: "person.crop.circle", value: PhoneTab.you) {
-                NavigationStack { YouView() }
-            }
             Tab(value: PhoneTab.search, role: .search) {
                 SearchSheet(inTab: true, active: tab == .search)
             }
@@ -190,7 +187,7 @@ struct PhoneLayout: View {
         case .direct: if directPath.last != route { directPath.append(route) }
         case .activity: if activityPath.last != route { activityPath.append(route) }
         case .home: if homePath.last != route { homePath.append(route) }
-        case .you, .search:
+        case .search:
             tab = .direct
             directPath = [route]
         }
@@ -222,7 +219,7 @@ struct PhoneLayout: View {
             if activityPath.last != id { activityPath = [id] }
         case .home:
             if homePath.last != id { homePath = [id] }
-        case .you, .search:
+        case .search:
             tab = .home
             if homePath.last != id { homePath = [id] }
         }
@@ -899,79 +896,6 @@ private struct NoticeRow: View {
         }
         .buttonStyle(RowPress())
         .accessibilityLabel(notice.unread ? L("Unread: %@", notice.title) : notice.title)
-    }
-}
-
-// MARK: You
-
-struct YouView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List {
-            if let me = model.account.person {
-                Section {
-                    HStack(spacing: 14) {
-                        Avatar(person: me, size: 56)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(me.name)
-                                StatusEmoji(person: me)
-                            }
-                            .font(.title3.weight(.semibold))
-                            HStack(spacing: 6) {
-                                let busy = model.account.online && model.account.status?.busy == true
-                                Circle().fill(busy ? Color.red : model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)
-                                Text(busy ? L("Busy") : model.account.online ? L("Active") : L("Offline")).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-            Section(L("Workspaces")) {
-                ForEach(model.account.workspaces, id: \.id) { w in
-                    Button {
-                        Haptics.pick()
-                        model.engine.selectWorkspace(id: w.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            WorkspaceTile(workspace: w, size: 32)
-                            Text(w.name).foregroundStyle(.primary)
-                            Spacer()
-                            if w.attention > 0 { Badge(count: w.attention) }
-                            if w.id == model.account.current {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accentColor)
-                            }
-                        }
-                    }
-                }
-            }
-            Section {
-                Button { model.editingStatus = true } label: { StatusButtonLabel() }
-                Button { openNotificationSettings() } label: {
-                    HStack {
-                        NotificationSettingsLabel()
-                        Spacer()
-                        Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                }
-                AppearancePicker()
-            }
-            if !model.demo {
-                Section {
-                    Button(role: .destructive) { model.engine.signOut() } label: {
-                        Label(L("Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
-                    }
-                }
-            }
-            Section {
-            } footer: {
-                Text("OpenTeams \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .navigationTitle(L("You"))
     }
 }
 
