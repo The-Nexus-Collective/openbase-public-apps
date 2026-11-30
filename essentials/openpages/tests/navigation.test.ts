@@ -211,12 +211,11 @@ describe('the sidebar', () => {
     onNavigation({ type: 'menu', path: '/pages/c', entry: 'move' })
     await settle()
     expect(h.calls).toEqual([
-      { name: 'createPage', input: { parent: 'a', title: 'Untitled', inBody: true } },
+      { name: 'createPage', input: { parent: 'a', title: 'Untitled', inBody: true, ready: true } },
       { name: 'favorite', input: { page: 'c', on: true } },
       { name: 'favorite', input: { page: 'b', on: false } },
       { name: 'duplicatePage', input: { id: 'c', title: 'C (copy)', children: true } },
       { name: 'archivePage', input: { id: 'c' } },
-      { name: 'openPage', input: { id: 'made' } },
     ])
     expect(h.navigations).toEqual(['/pages/c', '/pages/made'])
   })
@@ -264,8 +263,7 @@ describe('the sidebar', () => {
     madeNow.clear()
     await addInside('own', true)
     expect(h.calls).toEqual([
-      { name: 'createPage', input: { parent: 'own', title: 'Untitled', inBody: true } },
-      { name: 'openPage', input: { id: 'made' } },
+      { name: 'createPage', input: { parent: 'own', title: 'Untitled', inBody: true, ready: true } },
     ])
     expect(h.navigations).toEqual(['/pages/made'])
     expect(useNavigation()!.sections!.find((s) => s.id === 'private')!.add!.path).not.toBe(before.path)

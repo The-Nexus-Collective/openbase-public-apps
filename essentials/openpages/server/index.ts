@@ -486,19 +486,20 @@ const addToBrainAction = defineAction(
 const createPageAction = defineAction(
   app,
   {
-    description: 'Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it. `inBody` asks for a Page block for it in the page it sits in, added the next time that page opens in the editor.',
+    description: 'Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it. `inBody` asks for a Page block for it in the page it sits in, added the next time that page opens in the editor. `ready` also writes its empty content, so the editor can open it at once.',
     effect: 'write',
-    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), inBody: f.boolean() },
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), inBody: f.boolean(), ready: f.boolean() },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
-    const made = await newPage(ctx, { parent: input.parent, title })
-    await quietly(() => followNew(ctx, made.id, ctx.user.id))
-    if (input.inBody === true) {
+    const blank = await newPage(ctx, { parent: input.parent, title })
+    const made = input.ready === true ? await ensureContent(ctx, blank).catch(() => blank) : blank
+    const place = async () => {
       const parent = await pageById(ctx, input.parent)
       if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
     }
+    await Promise.all([quietly(() => followNew(ctx, made.id, ctx.user.id)), input.inBody === true ? place() : null])
     return made
   },
 )

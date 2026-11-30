@@ -272,8 +272,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [cloudFiles, setCloudFiles] = useState<CloudCard[]>([])
   const askedCloud = useRef(new Set<string>())
   const askedCards = useRef(new Set<string>())
-  const loadTree = useAction<TreeResult>(app, 'tree')
-  const [tree, setTree] = useState<TreeResult | null>(null)
+  const treeRead = useReadAction<TreeResult>(app, 'tree', {}, { collections: ['pages', 'views'] })
+  const tree = treeRead.data
   const [versions, setVersions] = useState<FileVersion[] | null>(null)
   const [restoring, setRestoring] = useState<{ page: string; file: FileRef; at: number } | null>(null)
   const [writable, setWritable] = useState(false)
@@ -320,14 +320,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setAiAsk(null)
     setAiInsert(null)
   }, [id])
-
-  useEffect(() => {
-    let live = true
-    void client.action<TreeResult>('tree', {}).then((res) => live && setTree(res), () => {})
-    return () => {
-      live = false
-    }
-  }, [id, moving !== undefined])
 
   useEffect(() => {
     if (panel !== 'history' || reads || !content) return
@@ -615,7 +607,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           const created = await createPage.run({ parent: page.id, title })
           if (body.trim()) await edit.run({ id: created.id, body })
           setTurned({ block, page: created.id, title })
-          void loadTree.run({}).then(setTree, () => {})
+          void treeRead.refresh()
         } catch (err) {
           void notify(errorText(err, t))
         }
@@ -631,7 +623,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         try {
           const created = await createPage.run({ parent: page.id, title: t.untitled })
           setMade({ block, page: created.id, title: t.untitled })
-          void loadTree.run({}).then(setTree, () => {})
+          void treeRead.refresh()
         } catch (err) {
           setFailed((now) => [...now, block])
           void notify(errorText(err, t))
@@ -653,7 +645,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       const made = await createPage.run({ parent, title })
       setMentioned({ key, mentions: [{ type: 'pageMention', slug: made.slug, label: title }] })
       setPageIn(null)
-      void loadTree.run({}).then(setTree, () => {})
+      void treeRead.refresh()
     } catch (err) {
       void notify(errorText(err, t))
     }

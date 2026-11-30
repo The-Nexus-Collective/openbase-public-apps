@@ -28,7 +28,7 @@ const nav: {
   own: string | null
   favorites: Set<string>
   web: Set<string>
-  calls: Record<'setShortcuts' | 'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'duplicateDatabase' | 'createDatabase' | 'turnIntoSpace', Run> | null
+  calls: Record<'setShortcuts' | 'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'duplicateDatabase' | 'createDatabase' | 'turnIntoSpace', Run> | null
   request: { id: string; kind: Request; listener: ((id: string) => void) | null }
   layout: NavigationLayout | null
   views: Map<string, SidebarView>
@@ -111,7 +111,6 @@ export function useNavigation(): AppNavigation | null {
   const shortcuts = useReadAction<{ keys: string[] }>(app, 'shortcuts', member ? {} : null, { collections: ['shortcuts'] }).data?.keys
   const setShortcuts = useAction(app, 'setShortcuts')
   const createPage = useAction(app, 'createPage')
-  const openPage = useAction(app, 'openPage')
   const movePage = useAction(app, 'movePage')
   const favorite = useAction(app, 'favorite')
   const archivePage = useAction(app, 'archivePage')
@@ -124,7 +123,7 @@ export function useNavigation(): AppNavigation | null {
   nav.views = new Map(views.map((v) => [VIEW + v.id, v]))
   nav.navigate = useNavigate()
   nav.quickKeys = shortcuts ?? []
-  nav.calls = { setShortcuts: setShortcuts.run, createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, duplicateDatabase: duplicateDatabase.run, createDatabase: createDatabase.run, turnIntoSpace: turnIntoSpace.run }
+  nav.calls = { setShortcuts: setShortcuts.run, createPage: createPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, duplicateDatabase: duplicateDatabase.run, createDatabase: createDatabase.run, turnIntoSpace: turnIntoSpace.run }
   if (!member || !tree) return null
 
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
@@ -281,10 +280,9 @@ export async function addInside(parent: string, replace = false): Promise<boolea
   if (!calls || !t) return false
   let ok = false
   await attempt(async () => {
-    const made = (await calls.createPage({ parent, title: t.untitled, inBody: true })) as { id: string }
+    const made = (await calls.createPage({ parent, title: t.untitled, inBody: true, ready: true })) as { id: string }
     ok = true
     added += 1
-    await calls.openPage({ id: made.id }).catch(() => null)
     madeNow.add(made.id)
     if (nav.web.has(parent)) void notify({ message: t.webPlaceNew, tone: 'warning' })
     navigate?.(`/pages/${made.id}`, { replace })

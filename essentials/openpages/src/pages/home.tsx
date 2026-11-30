@@ -143,7 +143,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
 
   const create = async () => {
     if (!creating || !creating.title.trim()) return
-    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.type === 'open' ? creating.access : 'none', type: creating.type, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title })
+    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.type === 'open' ? creating.access : 'none', type: creating.type, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title, ready: true })
     try {
       const { id } = await made
       setCreating(null)

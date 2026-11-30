@@ -47,6 +47,24 @@ describe('a page in the editor', () => {
     expect(await employee.files.versions({ collection: 'pages', id: fresh.id, field: 'content' })).toHaveLength(1)
   })
 
+  it('makes a page ready for the editor when it is made, if asked', async () => {
+    const { company } = await employee.action<Entered>('enter', {})
+    const made = await employee.action<Made & { content?: { id: string } | null }>('createPage', { parent: company, title: 'Ready Rota', ready: true })
+    const page = await employee.collection('pages').get(made.id)
+    expect(page?.content?.id).toBe(made.content?.id)
+    const started = JSON.parse(await (await employee.files.download(page!.content!.id)).text())
+    expect(started).toMatchObject({ v: 1, blocks: [{ type: 'paragraph', content: [] }] })
+    expect((await employee.action<Opened>('openPage', { id: made.id })).content?.id).toBe(page?.content?.id)
+  })
+
+  it('marks a ready page made inside another page as waiting for its Page block', async () => {
+    const { own } = await employee.action<Entered>('enter', {})
+    const parent = (await employee.action<Made>('createPage', { parent: own, title: 'Ready Parent' })).id
+    const made = await employee.action<Made>('createPage', { parent, title: 'Ready Child', inBody: true, ready: true })
+    const page = await employee.collection('pages').get(made.id)
+    expect(page).toMatchObject({ unplaced: true, content: { contentType: 'application/json' } })
+  })
+
   const viewOnly = prepared(async () => {
     const ids = await sharedNote()
     const gone = await employee.action<Made>('createPage', { parent: ids.own, title: 'Old Shift Notes' })

@@ -67,7 +67,7 @@ export function useEditorExtras(page: ExtrasPage | null) {
       return true
     }
     if (m.type === 'newPage') {
-      void createPage.run({ parent: m.parent ?? id, title: wordsFor(locale).untitled }).then((made) => navigate(`/pages/${made.id}`), fail)
+      void createPage.run({ parent: m.parent ?? id, title: wordsFor(locale).untitled, ready: true }).then((made) => navigate(`/pages/${made.id}`), fail)
       return true
     }
     if (m.type === 'newSubpage') {
