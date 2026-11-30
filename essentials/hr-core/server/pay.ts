@@ -1,0 +1,338 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f, type Money } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { addDays, inEffect } from '../shared/dates'
+import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
+import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, yearlyOf, type PayInterval } from '../shared/pay'
+import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, requireAnyHr, requireHrOf, today, trimmed, type Ctx, type HrScope, type Rec } from './model'
+
+/** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
+export type PayReaders = { account: string | null; payHr: string[]; payManagers: string[] }
+
+type Lookups = { account: (employee: string) => Promise<string | null>; managerOf: (employee: string) => Promise<string | null> }
+
+/**
+ * Accounts of the managers who read an employment's pay: none, the line
+ * manager, or everyone above in the reporting line, as its legal entity says;
+ * nobody once the employment has ended, as managers see only running ones.
+ * The walk up stops where the reader may read no further.
+ */
+export async function payManagersOf(e: Pick<Rec<'employments'>, 'manager' | 'state'>, setting: PayForManagers | null | undefined, look: Lookups): Promise<string[]> {
+  if (!setting || setting === 'none' || e.state === 'left' || !e.manager) return []
+  const out = new Set<string>()
+  const seen = new Set<string>()
+  let next: string | null = e.manager
+  while (next && !seen.has(next) && seen.size < 20) {
+    seen.add(next)
+    const account = await look.account(next)
+    if (account) out.add(account)
+    if (setting === 'line') break
+    next = await look.managerOf(next)
+  }
+  return [...out].sort()
+}
+
+/** Lookups for the walk up the reporting line, read as the caller. */
+function lookupsOf(ctx: Ctx): Lookups {
+  return {
+    account: async (employee) => (await ctx.db.collection('employees').get(employee))?.account ?? null,
+    managerOf: async (employee) => {
+      const running = (await listAll(ctx, 'employments', { employee })).filter((x) => x.state !== 'left').sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
+      return running?.manager ?? null
+    },
+  }
+}
+
+/** Whether the caller reads this employment's pay as one of its managers. */
+export async function managerSees(ctx: Ctx, e: Rec<'employments'>): Promise<boolean> {
+  const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+  return (await payManagersOf(e, entity?.payForManagers, lookupsOf(ctx))).includes(ctx.user.id)
+}
+
+/** Writes the readers of one employment's pay onto its records, read as the app so the whole reporting line is seen. */
+export async function refreshPayOf(ctx: Ctx, employment: string): Promise<void> {
+  const e = await ctx.db.collection('employments').get(employment)
+  if (e) await refreshPayReaders(ctx, new Map([[e.id, await readersOf(ctx, e)]]))
+}
+
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/** Writes the readers onto every pay record of these employments where they changed. */
+export async function refreshPayReaders(ctx: Ctx, readers: ReadonlyMap<string, PayReaders>): Promise<void> {
+  for (const name of ['payEntries', 'payComponents'] as const) {
+    for (const r of await listAll(ctx, name)) {
+      const want = r.employment ? readers.get(r.employment) : undefined
+      if (!want) continue
+      const patch: Partial<PayReaders> = {}
+      if ((r.account ?? null) !== want.account) patch.account = want.account
+      if (!same([...(r.payHr ?? [])].sort(), want.payHr)) patch.payHr = want.payHr
+      if (!same([...(r.payManagers ?? [])].sort(), want.payManagers)) patch.payManagers = want.payManagers
+      if (Object.keys(patch).length) await ctx.db.collection(name).update(r.id, patch)
+    }
+  }
+}
+
+/**
+ * Pay goes with the small record and with the person, also when HR who may
+ * not read pay reduces or deletes them, so the app does it: the pay of a
+ * reduced person's employments, and entries whose employment was deleted.
+ * Otherwise a new or changed account of the person is written onto their pay.
+ */
+export async function followPerson(ctx: Ctx, employee: string): Promise<void> {
+  const person = await ctx.db.collection('employees').get(employee)
+  if (!person) return
+  const ids = (await listAll(ctx, 'employments', { employee })).map((e) => e.id)
+  if (!ids.length) return
+  for (const name of ['payEntries', 'payComponents'] as const) {
+    for (const r of await listAll(ctx, name, { employment: { in: ids.slice(0, 50) } })) {
+      if (person.reducedOn) await ctx.db.collection(name).delete(r.id)
+      else if ((r.account ?? null) !== (person.account ?? null)) await ctx.db.collection(name).update(r.id, { account: person.account ?? null })
+    }
+  }
+}
+
+export async function dropOrphanPay(ctx: Ctx): Promise<void> {
+  for (const name of ['payEntries', 'payComponents'] as const) for (const r of await listAll(ctx, name, { employment: null })) await ctx.db.collection(name).delete(r.id)
+}
+
+/** The readers of an employment's pay as of now, for a record written before the next refresh. */
+async function readersOf(ctx: Ctx, e: Rec<'employments'>): Promise<PayReaders> {
+  const [person, teams, entity] = await Promise.all([ctx.db.collection('employees').get(e.employee), listAll(ctx, 'hrTeams'), ctx.db.collection('legalEntities').get(e.legalEntity)])
+  const withPay = teams.filter((t) => t.pay)
+  const places = await ownPlaces(ctx, withPay.filter((t) => (t.own ?? []).length).flatMap((t) => [...(t.people ?? [])]))
+  const payHr = new Set(withPay.flatMap((t) => [...(t.people ?? [])].filter((m) => covers(t, e, (t.own ?? []).length ? (places.get(m) ?? null) : null))))
+  return { account: person?.account ?? null, payHr: [...payHr].sort().slice(0, 200), payManagers: await payManagersOf(e, entity?.payForManagers, lookupsOf(ctx)) }
+}
+
+async function payEmployment(ctx: Ctx, id: string): Promise<{ scope: HrScope; e: Rec<'employments'> }> {
+  const scope = await requireAnyHr(ctx)
+  const e = await ctx.db.collection('employments').get(id)
+  if (!e) throw notFound('Employment')
+  requireHrOf(scope, e, 'pay')
+  return { scope, e }
+}
+
+function withinEmployment(e: Rec<'employments'>, date: string, field: string): void {
+  if (date < e.startDate || (e.exitDate && date > e.exitDate)) throw invalid('The date lies outside the employment', [`${field}: between ${e.startDate} and ${e.exitDate ?? 'its end'}`])
+}
+
+function checkMoney(m: Money, field: string): Money {
+  const issues = [amountIssue(m.amount, field), CURRENCY.test(m.currency) ? null : `${field}: currency is its three-letter ISO code, e.g. EUR`].filter((x): x is string => Boolean(x))
+  if (issues.length) throw invalid('The amount is not right', issues)
+  return { amount: Number(m.amount).toFixed(2), currency: m.currency }
+}
+
+/** The currency pay is entered in by default: the location's, else the legal entity's, else EUR. */
+async function currencyOf(ctx: Ctx, e: Rec<'employments'>): Promise<string> {
+  const location = e.location ? await ctx.db.collection('locations').get(e.location) : null
+  if (location?.currency) return location.currency
+  const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+  return entity?.currency ?? 'EUR'
+}
+
+export const setPay = defineAction(
+  app,
+  {
+    title: 'Change base pay',
+    description:
+      'Sets an employment’s base pay from a date on, as a dated entry: a monthly salary (with the salaries a year, 12 to 15), a yearly salary or an hourly wage, gross, with a reason (hire, raise, promotion, pay-scale, working-time, correction, other). The first entry’s reason defaults to hire. An entry from the same date today or before is replaced, which corrects it; a second one ahead is refused. HR with the pay right. Returns the entry.',
+    effect: 'write',
+    api: true,
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      validFrom: f.date({ required: true, label: 'From', description: 'YYYY-MM-DD, within the employment.' }),
+      amount: f.money({ required: true, label: 'Amount', description: 'Gross per interval, e.g. { "amount": "4250.00", "currency": "EUR" }.' }),
+      interval: f.enum(PAY_INTERVALS, { required: true, label: 'Per', description: 'month or year for a salary, hour for an hourly wage.' }),
+      paymentsPerYear: f.number({ min: MIN_PAYMENTS, max: MAX_PAYMENTS, integer: true, label: 'Salaries a year', description: `Monthly salary only; default ${MIN_PAYMENTS}.` }),
+      reason: f.enum(PAY_REASONS, { label: 'Reason' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+    },
+  },
+  async (input, ctx) => {
+    const { e } = await payEmployment(ctx, input.employment)
+    withinEmployment(e, input.validFrom, 'validFrom')
+    const amount = checkMoney(input.amount, 'amount')
+    if (input.interval !== 'month' && input.paymentsPerYear) throw invalid('Salaries a year are for a monthly salary only', ['paymentsPerYear: leave it out for a yearly salary or an hourly wage'])
+    const entries = await listAll(ctx, 'payEntries', { employment: e.id })
+    const refusal = sameDayRefusal(entries, input.validFrom, today())
+    if (refusal) throw conflict(refusal)
+    const place = placeEntry(entries, input.validFrom)
+    const values = {
+      amount,
+      interval: input.interval,
+      paymentsPerYear: input.interval === 'month' ? (input.paymentsPerYear ?? MIN_PAYMENTS) : null,
+      reason: input.reason ?? (place.replaces ? (place.replaces.reason ?? null) : place.before ? null : 'hire'),
+      note: trimmed(input.note) ?? null,
+      ...(await readersOf(ctx, e)),
+    }
+    const { results } = await ctx.db.atomic({
+      operations: [
+        ...(place.before && !place.replaces && place.before.validTo !== addDays(input.validFrom, -1)
+          ? [{ op: 'update' as const, collection: 'payEntries' as const, id: place.before.id, patch: { validTo: addDays(input.validFrom, -1) }, expectedVersion: place.before.version }]
+          : []),
+        place.replaces
+          ? { op: 'update' as const, collection: 'payEntries' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
+          : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom: input.validFrom, validTo: place.validTo, ...values } },
+      ],
+    })
+    return results[results.length - 1] as unknown as Rec<'payEntries'>
+  },
+)
+
+export const removePay = defineAction(
+  app,
+  {
+    title: 'Cancel planned base pay',
+    description: 'Removes a base pay entry that has not started yet (it starts after today); the entry before it then runs on. Entries that started stay; correct them with setPay from the same date. HR with the pay right.',
+    effect: 'write',
+    api: true,
+    input: { entry: f.ref('payEntries', { required: true, label: 'Base pay entry' }) },
+  },
+  async (input, ctx) => {
+    const entry = await ctx.db.collection('payEntries').get(input.entry)
+    if (!entry?.employment) throw notFound('Base pay entry')
+    await payEmployment(ctx, entry.employment)
+    if (entry.validFrom <= today()) throw conflict('This base pay has started and stays; correct it with a new entry from the same date')
+    const entries = await listAll(ctx, 'payEntries', { employment: entry.employment })
+    const before = entries.filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
+    await ctx.db.atomic({
+      operations: [
+        ...(before ? [{ op: 'update' as const, collection: 'payEntries' as const, id: before.id, patch: { validTo: entry.validTo ?? null }, expectedVersion: before.version }] : []),
+        { op: 'delete', collection: 'payEntries', id: entry.id, expectedVersion: entry.version },
+      ],
+    })
+    return { removed: entry.id }
+  },
+)
+
+export const savePayComponent = defineAction(
+  app,
+  {
+    title: 'Save a pay component',
+    description:
+      'Adds a part of pay beyond the base to an employment, or changes one when `component` is given: an allowance, a benefit in kind or a company car (its taxable value) paid monthly or yearly from `validFrom` until `validTo` (empty: until further notice), or a bonus, a commission or a special payment paid once on `validFrom`. Gross amounts. Fields left out keep their value when changing. HR with the pay right. Returns the component.',
+    effect: 'write',
+    api: true,
+    input: {
+      component: f.ref('payComponents', { label: 'Component', description: 'The component to change; empty adds one.' }),
+      employment: f.ref('employments', { label: 'Employment', description: 'Required when adding.' }),
+      kind: f.enum(COMPONENT_KINDS, { label: 'Kind' }),
+      name: f.string({ maxLength: 100, label: 'Name' }),
+      amount: f.money({ label: 'Amount' }),
+      recurrence: f.enum(RECURRENCES, { label: 'Paid', description: 'monthly, yearly or once.' }),
+      validFrom: f.date({ label: 'From', description: 'For a one-time payment the day it is paid; within the employment.' }),
+      validTo: f.date({ label: 'Until', description: 'Recurring components only; null: until further notice.' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+    },
+  },
+  async (input, ctx) => {
+    const have = input.component ? await ctx.db.collection('payComponents').get(input.component) : null
+    if (input.component && !have) throw notFound('Pay component')
+    const employment = have?.employment ?? input.employment
+    if (!employment) throw invalid('Name the employment', ['employment: required when adding a component'])
+    if (have && input.employment && input.employment !== have.employment) throw invalid('A component stays with its employment', ['employment: add a new component instead'])
+    const { e } = await payEmployment(ctx, employment)
+    const kind = input.kind ?? have?.kind
+    const recurrence = input.recurrence ?? have?.recurrence
+    const validFrom = input.validFrom ?? have?.validFrom
+    const rawAmount = input.amount ?? have?.amount
+    const missing = [!kind && 'kind', !recurrence && 'recurrence', !validFrom && 'validFrom', !rawAmount && 'amount'].filter((x): x is string => Boolean(x))
+    if (missing.length) throw invalid('Some values are missing', missing.map((m) => `${m}: required`))
+    const amount = checkMoney(rawAmount!, 'amount')
+    withinEmployment(e, validFrom!, 'validFrom')
+    const validTo = recurrence === 'once' ? null : input.validTo !== undefined ? input.validTo : (have?.validTo ?? null)
+    if (recurrence === 'once' && input.validTo) throw invalid('A one-time payment has no end', ['validTo: leave it out for a one-time payment'])
+    if (validTo && validTo < validFrom!) throw invalid('The end lies before the start', ['validTo: on or after validFrom'])
+    const values = {
+      kind: kind!,
+      name: input.name !== undefined ? trimmed(input.name) : (have?.name ?? null),
+      amount,
+      recurrence: recurrence!,
+      validFrom: validFrom!,
+      validTo,
+      note: input.note !== undefined ? trimmed(input.note) : (have?.note ?? null),
+      ...(await readersOf(ctx, e)),
+    }
+    if (have) return ctx.db.collection('payComponents').update(have.id, values)
+    return ctx.db.collection('payComponents').insert({ employment: e.id, ...values })
+  },
+)
+
+export const removePayComponent = defineAction(
+  app,
+  {
+    title: 'Remove a pay component',
+    description: 'Deletes a pay component entered by mistake; the record’s history keeps it. To end a recurring component, set its validTo instead. HR with the pay right.',
+    effect: 'write',
+    api: true,
+    input: { component: f.ref('payComponents', { required: true, label: 'Component' }) },
+  },
+  async (input, ctx) => {
+    const have = await ctx.db.collection('payComponents').get(input.component)
+    if (!have?.employment) throw notFound('Pay component')
+    await payEmployment(ctx, have.employment)
+    await ctx.db.collection('payComponents').delete(have.id)
+    return { removed: have.id }
+  },
+)
+
+type PayInfo = { amount: Money; interval: PayInterval; paymentsPerYear?: number | null }
+
+export const personPay = defineAction(
+  app,
+  {
+    description:
+      'The pay of one person, for the person themself, HR with the pay right and the managers their legal entity lets read it: per employment (newest first) the base pay entries (newest first) with the yearly figure and the change against the entry before in percent, the base pay valid today, the recurring components and one-time payments, what recurring components add up to a year, whether the caller may change it (HR with the pay right only), which managers see it (none, line, chain), and the currency pay is entered in by default (location, else legal entity, else EUR). Others are refused.',
+    effect: 'read',
+    api: true,
+    input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const [employments, scope] = await Promise.all([listAll(ctx, 'employments', { employee: person.id }), hrScope(ctx)])
+    const self = Boolean(person.account) && person.account === ctx.user.id
+    const asManager = new Set<string>()
+    if (!self) for (const e of employments) if (!hrOf(scope, e, 'pay') && (await managerSees(ctx, e))) asManager.add(e.id)
+    const canRead = self || asManager.size > 0 || employments.some((e) => hrOf(scope, e, 'pay'))
+    if (!canRead) throw forbidden('Only the person and HR with the pay right see pay here, and only HR with the pay right changes it')
+    const ids = employments.filter((e) => self || asManager.has(e.id) || hrOf(scope, e, 'pay')).map((e) => e.id).slice(0, 50)
+    const [entries, components, times] = ids.length
+      ? await Promise.all([listAll(ctx, 'payEntries', { employment: { in: ids } }), listAll(ctx, 'payComponents', { employment: { in: ids } }), listAll(ctx, 'workingTimes', { employment: { in: ids } })])
+      : [[], [], []]
+    const day = today()
+    const out = []
+    const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l]))
+    for (const e of [...employments].filter((x) => ids.includes(x.id)).sort((a, b) => b.startDate.localeCompare(a.startDate))) {
+      const mine = entries.filter((x) => x.employment === e.id).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+      const work = times.filter((w) => w.employment === e.id)
+      const hoursOn = (date: string) => inEffect(work, date)?.weeklyHours ?? null
+      const shaped = mine.map((x, i) => ({
+        ...x,
+        yearly: yearlyOf(x as PayInfo, hoursOn(x.validFrom)),
+        changePercent: changePercent(i ? (mine[i - 1] as PayInfo) : null, x as PayInfo),
+      }))
+      const own = components.filter((c) => c.employment === e.id)
+      const recurring = own.filter((c) => c.recurrence !== 'once').sort((a, b) => b.validFrom.localeCompare(a.validFrom))
+      const current = inEffect(mine, day) ?? null
+      const running = recurring.filter((c) => c.validFrom <= day && (!c.validTo || c.validTo >= day))
+      const currencies = new Set(running.map((c) => c.amount.currency))
+      out.push({
+        id: e.id,
+        startDate: e.startDate,
+        exitDate: e.exitDate ?? null,
+        legalEntity: e.legalEntity,
+        jobTitle: e.jobTitle ?? null,
+        canEdit: hrOf(scope, e, 'pay'),
+        managersSee: entities.get(e.legalEntity)?.payForManagers ?? 'none',
+        currency: await currencyOf(ctx, e),
+        current: current ? { ...current, yearly: yearlyOf(current as PayInfo, hoursOn(day)) } : null,
+        entries: shaped.reverse(),
+        recurring,
+        oneTime: own.filter((c) => c.recurrence === 'once').sort((a, b) => b.validFrom.localeCompare(a.validFrom)),
+        recurringYearly: currencies.size === 1 ? { amount: running.reduce((s, c) => s + componentYearly(c), 0).toFixed(2), currency: [...currencies][0]! } : null,
+      })
+    }
+    return { self, employments: out }
+  },
+)

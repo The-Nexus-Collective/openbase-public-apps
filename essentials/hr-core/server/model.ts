@@ -1,0 +1,228 @@
+import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { APP_ACTOR_ID, type RecordOf, type Where } from '@openbase/app-sdk'
+import type app from '../openbase.app'
+import { inEffect, todayIn } from '../shared/dates'
+import { DEFAULT_FULL_TIME, ownId } from '../shared/hr'
+
+export type Collections = (typeof app)['collections']
+export type Ctx = ActionContext<Collections>
+export type Rec<K extends keyof Collections> = RecordOf<Collections[K]>
+
+export const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
+export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
+export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
+export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
+
+export const today = () => todayIn('Europe/Berlin')
+
+/** Every record of a collection the caller may read, page by page. */
+export async function listAll<K extends keyof Collections & string>(ctx: Ctx, name: K, where?: Where): Promise<Rec<K>[]> {
+  const out: Rec<K>[] = []
+  for (let offset = 0; ; offset += 500) {
+    const page = (await ctx.db.collection(name).list({ ...(where ? { where } : {}), limit: 500, offset })) as Rec<K>[]
+    out.push(...page)
+    if (page.length < 500) return out
+  }
+}
+
+export async function isHr(ctx: Ctx): Promise<boolean> {
+  const me = await ctx.access.me()
+  return me.isAdmin || me.roles.includes('hr')
+}
+
+export async function requireHr(ctx: Ctx): Promise<void> {
+  if (!(await isHr(ctx))) throw forbidden('Only HR changes this: workspace admins and people with the HR role of HR Core')
+}
+
+/** What an HR team may do beyond people, employments, organisation and working time. */
+export type HrRight = 'exits' | 'personalDetails' | 'deletion' | 'notes' | 'export' | 'pay'
+export const HR_RIGHTS: readonly HrRight[] = ['exits', 'personalDetails', 'deletion', 'notes', 'export', 'pay']
+
+/** Where an employment is and what it is: what an HR team's coverage is checked against. */
+export type Place = { legalEntity: string; location?: string | null; team?: string | null; relationship?: string | null }
+
+/**
+ * Whether an HR team covers an employment: the whole company, its legal
+ * entity, its location or its team (sub-teams included, `teamsCovered`), and
+ * when the team names relationships, only those.
+ */
+export function covers(team: Pick<Rec<'hrTeams'>, 'everywhere' | 'legalEntities' | 'locations' | 'teamsCovered' | 'relationships' | 'own'>, at: Place, mine?: Place | null): boolean {
+  const own = team.own ?? []
+  const where =
+    Boolean(team.everywhere) ||
+    (team.legalEntities ?? []).includes(at.legalEntity) ||
+    (Boolean(at.location) && (team.locations ?? []).includes(at.location!)) ||
+    (Boolean(at.team) && (team.teamsCovered ?? []).includes(at.team!)) ||
+    // Each member's own legal entity, location or team, from their own running employment.
+    (Boolean(mine) &&
+      ((own.includes('legalEntity') && at.legalEntity === mine!.legalEntity) ||
+        (own.includes('location') && Boolean(at.location) && at.location === mine!.location) ||
+        (own.includes('team') && Boolean(at.team) && at.team === mine!.team)))
+  const only = team.relationships ?? []
+  return where && (!only.length || (Boolean(at.relationship) && only.includes(at.relationship!)))
+}
+
+/** The place of a member's own running employment, which `own` coverage compares with; null without one. */
+export function placeOf(employments: readonly Pick<Rec<'employments'>, 'legalEntity' | 'location' | 'team' | 'state' | 'startDate'>[]): Place | null {
+  const running = employments.filter((e) => e.state !== 'left').sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
+  return running ? { legalEntity: running.legalEntity, location: running.location ?? null, team: running.team ?? null } : null
+}
+
+/** Each account's own place, for HR teams that cover their members' own legal entity, location or team. */
+export async function ownPlaces(ctx: Ctx, accounts: readonly string[]): Promise<Map<string, Place | null>> {
+  const out = new Map<string, Place | null>()
+  for (const account of new Set(accounts)) {
+    const [person] = await ctx.db.collection('employees').list({ where: { account }, limit: 1 })
+    out.set(account, person ? placeOf(await listAll(ctx, 'employments', { employee: person.id })) : null)
+  }
+  return out
+}
+
+/**
+ * Who the caller is HR for: everything (workspace admins and the HR role), or
+ * what the HR teams they belong to cover, with those teams' rights. The store
+ * enforces the same through `teamHr`, `exitHr` and `privateHr` on each
+ * record; this lets actions refuse early and in plain words.
+ */
+export type HrScope = { all: boolean; teams: readonly Rec<'hrTeams'>[]; mine?: Place | null }
+
+export async function hrScope(ctx: Ctx): Promise<HrScope> {
+  if (await isHr(ctx)) return { all: true, teams: [] }
+  const teams = (await listAll(ctx, 'hrTeams')).filter((t) => (t.people ?? []).includes(ctx.user.id))
+  const mine = teams.some((t) => (t.own ?? []).length) ? ((await ownPlaces(ctx, [ctx.user.id])).get(ctx.user.id) ?? null) : null
+  return { all: false, teams, mine }
+}
+
+export const isAnyHr = (scope: HrScope) => scope.all || scope.teams.length > 0
+
+/** HR of an employment, with a right when one is named. */
+export const hrOf = (scope: HrScope, at: Place, right?: HrRight) => scope.all || scope.teams.some((t) => covers(t, at, scope.mine) && (!right || Boolean(t[right])))
+
+/** Whether the caller holds a right anywhere, e.g. to list people due for deletion. */
+export const hasRight = (scope: HrScope, right: HrRight) => scope.all || scope.teams.some((t) => Boolean(t[right]))
+
+const NOT_HR_OF = 'Only HR of this person changes this: workspace admins, people with the HR role of HR Core, and HR teams that cover them'
+const RIGHT: Record<HrRight, string> = {
+  exits: 'Only HR with the exits right records or takes back an exit here',
+  personalDetails: 'Only the person and HR with the personal-details right see and change personal details here',
+  deletion: 'Only HR with the deletion right deletes or reduces people here',
+  notes: 'Only HR with the notes right reads and writes HR’s notes here',
+  export: 'Only HR with the export right exports people and reports',
+  pay: 'Only the person and HR with the pay right see pay here, and only HR with the pay right changes it',
+}
+
+export async function requireAnyHr(ctx: Ctx): Promise<HrScope> {
+  const scope = await hrScope(ctx)
+  if (!isAnyHr(scope)) throw forbidden('Only HR changes this: workspace admins, people with the HR role of HR Core, and members of an HR team')
+  return scope
+}
+
+export function requireHrOf(scope: HrScope, at: Place, right?: HrRight): void {
+  if (!hrOf(scope, at, right)) throw forbidden(right ? RIGHT[right] : NOT_HR_OF)
+}
+
+/** HR of a person: of any employment they have, or had, with a right when one is named. */
+export async function hrOfPerson(ctx: Ctx, scope: HrScope, employee: string, right?: HrRight): Promise<boolean> {
+  if (scope.all) return true
+  if (!scope.teams.length) return false
+  const employments = await listAll(ctx, 'employments', { employee })
+  return employments.some((e) => hrOf(scope, e, right))
+}
+
+export async function requireHrOfPerson(ctx: Ctx, employee: string, right?: HrRight): Promise<HrScope> {
+  const scope = await requireAnyHr(ctx)
+  if (!(await hrOfPerson(ctx, scope, employee, right))) throw forbidden(right ? RIGHT[right] : NOT_HR_OF)
+  return scope
+}
+
+/**
+ * The people of the HR teams the caller can see that cover these employments:
+ * all of them, those with the exits right and those with the personal-details
+ * right. New records carry them at once, so an HR team may write what it just
+ * made; the app's refresh then names every covering team.
+ */
+export async function teamMembers(ctx: Ctx, at: readonly Place[]): Promise<{ team: string[]; exits: string[]; private: string[]; notes: string[] }> {
+  const all = await listAll(ctx, 'hrTeams')
+  const places = await ownPlaces(ctx, all.filter((t) => (t.own ?? []).length).flatMap((t) => [...(t.people ?? [])]))
+  // Per member: a team covers a place for all its people, or through `own` for the members whose own place matches.
+  const covering = all.flatMap((t) => (t.people ?? []).filter((m) => at.some((p) => covers(t, p, places.get(m)))).map((m) => ({ t, m })))
+  const of = (keep: (t: Rec<'hrTeams'>) => boolean) => [...new Set(covering.filter(({ t }) => keep(t)).map(({ m }) => m))].sort().slice(0, 200)
+  return { team: of(() => true), exits: of((t) => Boolean(t.exits)), private: of((t) => Boolean(t.personalDetails)), notes: of((t) => Boolean(t.notes)) }
+}
+
+/** A record named by its id or, from a contract call, by its ref; refused when it is not here or not readable. */
+export async function existing<K extends keyof Collections & string>(ctx: Ctx, name: K, value: string, what: string): Promise<Rec<K>> {
+  const id = ownId(value)
+  const rec = id ? ((await ctx.db.collection(name).get(id)) as Rec<K> | null) : null
+  if (!rec) throw invalid(`${what} not found`, [`${what}: pass the id of a ${what} of HR Core`])
+  return rec
+}
+
+export async function optional<K extends keyof Collections & string>(ctx: Ctx, name: K, value: string | null | undefined, what: string): Promise<Rec<K> | null> {
+  return value ? existing(ctx, name, value, what) : null
+}
+
+const DEFAULT_ENTITY: Record<string, string> = { de: 'Unternehmen', pl: 'Firma', nb: 'Selskap' }
+
+/**
+ * The legal entity new employments belong to when none is named: the oldest
+ * one, or a new one when the workspace has none yet, named in the language of
+ * the person hiring and in the country of the workspace's calendar.
+ */
+export async function defaultLegalEntity(ctx: Ctx): Promise<Rec<'legalEntities'>> {
+  const [first] = await ctx.db.collection('legalEntities').list({ orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1 })
+  if (first) return first
+  const settings = await ctx.calendar.settings().catch(() => null)
+  const person = ctx.user.id === APP_ACTOR_ID ? null : await ctx.people.get(ctx.user.id).catch(() => null)
+  const name = DEFAULT_ENTITY[person?.locale ?? ''] ?? 'Company'
+  const country = settings && /^[A-Z]{2}$/.test(settings.country) ? settings.country : 'DE'
+  return ctx.db.collection('legalEntities').insert({ name, country })
+}
+
+/** `undefined` keeps a value, `null` clears it: the fields an update changes. */
+export function patchOf<T extends Record<string, unknown>, K extends keyof T & string>(input: T, keys: readonly K[]): Partial<Pick<T, K>> {
+  const out: Partial<Pick<T, K>> = {}
+  for (const k of keys) if (input[k] !== undefined) out[k] = input[k]
+  return out
+}
+
+export function trimmed(value: string | null | undefined): string | null {
+  const v = value?.trim()
+  return v ? v : null
+}
+
+/**
+ * A cost centre given for an employment, a change or a team. Each legal entity
+ * keeps its own list, plus the cost centres for every legal entity; while the
+ * list that applies is empty, any text goes. A team belongs to no legal
+ * entity, so only the cost centres for every legal entity apply to it.
+ */
+export async function checkCostCenter(ctx: Ctx, code: string | null | undefined, legalEntity: string | null = null): Promise<void> {
+  if (!code) return
+  const shared = await ctx.db.collection('costCenters').list({ where: { legalEntity: null }, limit: 500 })
+  const own = legalEntity ? await ctx.db.collection('costCenters').list({ where: { legalEntity }, limit: 500 }) : []
+  const scope = [...shared, ...own]
+  if (!scope.length || scope.some((c) => c.code === code)) return
+  const [elsewhere] = await ctx.db.collection('costCenters').list({ where: { code }, limit: 1 })
+  if (elsewhere) throw invalid(`The cost centre ${code} belongs to another legal entity`, ['costCenter: one of this legal entity'])
+  throw invalid(`The cost centre ${code} is not in the list`, ['costCenter: one of the cost centres in Settings'])
+}
+
+/** The full-time week an employment's working time is measured against on a day: its location's, else its legal entity's, else 40. */
+export async function fullTimeFor(ctx: Ctx, employment: Rec<'employments'>, date: string): Promise<number> {
+  const org = inEffect(await listAll(ctx, 'orgAssignments', { employment: employment.id }), date)
+  const locationId = org ? (org.location ?? null) : (employment.location ?? null)
+  const location = locationId ? await ctx.db.collection('locations').get(locationId) : null
+  if (location?.fullTimeHours) return location.fullTimeHours
+  const entity = await ctx.db.collection('legalEntities').get(employment.legalEntity)
+  return entity?.fullTimeHours ?? DEFAULT_FULL_TIME
+}
+
+/** The next free personnel number of a legal entity that numbers automatically, or null when it does not. */
+export async function nextPersonnelNumber(ctx: Ctx, entity: Rec<'legalEntities'>): Promise<{ number: string; next: number } | null> {
+  if (!entity.nextPersonnelNumber) return null
+  let n = entity.nextPersonnelNumber
+  // Numbers HR typed by hand are skipped, so no number is given twice.
+  while ((await ctx.db.collection('employments').count({ legalEntity: entity.id, personnelNumber: String(n) })) > 0) n++
+  return { number: String(n), next: n + 1 }
+}

@@ -1,0 +1,1085 @@
+# Domain
+
+Status: confirmed.
+
+HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. HR Core also holds legal entities, teams, locations with their holiday calendar and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back before their end, end fixed terms by themselves and remind HR and managers ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; locations can switch off holidays; HR exports the people list and reduces or deletes former people after the retention period; the main actions, a person’s days and the organisation are callable with an API key. Org changes may be temporary, legal entities can be dissolved, and HR gets the list of severely disabled people. The people list can be a table with saved views; company days repeat by weekday or Easter rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders about people’s dates, changes several people at once and splits costs across cost centres; the org chart shows people or teams with open positions, a spotlight, pictures and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. No import or signing yet.
+
+## Rules
+
+- **R1** A person and each of their employments are separate records. A rehire, a move to another legal entity of the group or a change of relationship after the start is a new employment of the same person, linked to the one before.
+  - Enforced by: hire, updateEmployment
+- **R2** An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand.
+  - Enforced by: employments.lifecycle, endEmployment, takeBackExit
+- **R3** A person's state is derived from all their employments: joining while only future ones exist, active while one runs, departing while every running one is leaving, former when none is left. A move within the group keeps the person active; a rehire makes a former person joining again.
+  - Enforced by: employees.lifecycle
+- **R4** The end, the last working day, the contract end and the probation end are never before the start; the last working day is not after the end, and notice is not received after it.
+  - Enforced by: hire, updateEmployment, endEmployment
+- **R5** Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager.
+  - Enforced by: assign
+- **R6** Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.
+  - Enforced by: setWorkingTime, plannedHours
+- **R7** Company days change a day for one location or all: a share of 0 closes it, 0.5 is a half day such as 24 December, 1 a normal working day, also on a public holiday that does not apply at the location. A company day wins over a public holiday; one per date and locations.
+  - Enforced by: saveCompanyDay, plannedHours
+- **R8** HR, which is the workspace admins and the people with the HR role, reads and changes all master data. Nobody else changes any.
+  - Enforced by: employees.access, employments.access, hire, assign
+- **R9** A person reads their own person record, employments, org entries and working time, and reads and changes their own personal details.
+  - Enforced by: employees.access, personalDetails.access, savePersonalDetails
+- **R10** A manager reads the person records of everyone who reports to them, directly or further down, and the employments of theirs that run, with their org entries and working time, through the managers HR Core keeps; never earlier employments, never their personal details.
+  - Enforced by: employees.managers, employees.access, employments.viewers, employments.access, personalDetails.access
+- **R11** Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.
+  - Enforced by: personalDetails.access
+- **R12** An Openbase account belongs to at most one person record.
+  - Enforced by: employees.unique(account), hire
+- **R13** A personnel number is unique within its legal entity.
+  - Enforced by: employments.unique(legalEntity,personnelNumber)
+- **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
+  - Enforced by: hire, employments.legalEntity
+- **R15** Teams, locations and legal entities still named by an employment, a planned change, a company day, a location or another team are not deleted, and a team never sits inside itself.
+  - Enforced by: deleteTeam, deleteLocation, deleteLegalEntity, saveTeam
+- **R16** A location's public holidays come from the OS calendar (ADR 0042) for its calendar: a country (DE) or a country and region (DE-BY, GB-SCT, …), with substitute days where the country moves a holiday off the weekend; the calendar belongs to the location's country. Without a location the legal entity's country counts.
+  - Enforced by: saveLocation, publicHolidays, holidayRegions, plannedHours
+- **R17** Entries that took effect stay; they are corrected by a new entry from the same date. Only planned entries, starting after today, can be removed.
+  - Enforced by: removeAssignment, removeWorkingTime
+- **R18** Working-time templates prefill working time; changing or deleting a template leaves working time already set as it is.
+  - Enforced by: saveTemplate, deleteTemplate, setWorkingTime
+- **R19** Other apps hire through employment@1 with refs of the contracts HR Core holds; a ref that names no record here is refused.
+  - Enforced by: hire
+- **R20** A company day can repeat every year on the same date, from the year of its date on. One for the location wins over one for all locations, so a local holiday stays; within each, a day for that one date wins over a yearly one, so a single year can differ. One yearly day per day of the year and locations.
+  - Enforced by: saveCompanyDay, plannedHours
+- **R21** A location has an address and may name the legal entity that runs it; a shared office names none.
+  - Enforced by: saveLocation, deleteLegalEntity
+- **R22** Two employments of one person with one legal entity never run on the same day: a change of relationship within the same legal entity ends the old employment before the new one starts.
+  - Enforced by: hire, updateEmployment, endEmployment
+- **R23** An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero.
+  - Enforced by: endEmployment, employments.exitType, employments.access, plannedHours
+- **R24** An exit can be taken back until its end has passed; then it is a rehire. The end of a fixed term is taken back by moving the contract end (an extension) or clearing it (a permanent contract).
+  - Enforced by: takeBackExit, updateEmployment, employments.stay
+- **R25** A fixed-term contract ends by itself: two weeks before its end HR Core records the exit, unless another exit is recorded. Moving the end later while the employment runs is an extension: it counts, and the recorded exit goes. HR and the manager are told eight weeks and two weeks before the end, and four weeks before probation ends.
+  - Enforced by: updateEmployment, employments.contractExtensions
+- **R26** Probation is passed once it is over without an exit inside it, and ended when the employment ends on or before its last day. HR may correct the outcome.
+  - Enforced by: endEmployment, updateEmployment, employments.probationOutcome
+- **R27** A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint.
+  - Enforced by: hire, updateEmployment, employments.fixedTermWithReason
+- **R28** FTE is the weekly hours of a working-time entry against the full-time week that applied when it was set: the location's, else the legal entity's, else 40.
+  - Enforced by: setWorkingTime, hire, workingTimes.fte, legalEntities.fullTimeHours, locations.fullTimeHours
+- **R29** A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.
+  - Enforced by: hire, legalEntities.nextPersonnelNumber
+- **R30** Each legal entity may keep a list of cost centres, plus cost centres for every legal entity. Once the list that applies has entries, a cost centre given there must be one of them; while it is empty, any text goes. Job titles form a list HR picks from; other titles stay possible.
+  - Enforced by: hire, assign, saveTeam, saveCostCenter, saveJobTitle
+- **R31** A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.
+  - Enforced by: assign, hire, employees.managers
+- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG).
+  - Enforced by: hire, updateEmployment
+- **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out.
+  - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree
+- **R34** A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.
+  - Enforced by: updatePerson, savePersonalDetails, removePersonalChange, personalChanges.applied
+- **R35** Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR.
+  - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
+- **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when.
+  - Enforced by: directory.access, updatePerson, listPeople
+- **R37** Each working-time entry carries the statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules.
+  - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave
+- **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
+  - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
+- **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first.
+  - Enforced by: retentionOverview, reducePerson, deletePerson, legalEntities.retentionYears
+- **R40** Managers see how a report works here (dates, team, job, working time), not the terms of the contract: seniority date, objective reason and extensions of a fixed term, and the collective agreement are for the person and HR only, on every way of reading.
+  - Enforced by: employments.seniorityDate, employments.fixedTermWithReason, employments.contractExtensions, employments.collectiveAgreement
+- **R41** Besides HR of the workspace, HR teams are HR for part of the company: the legal entities and locations they cover, or all of it. Their people read and change only the people, employments, working time and notes of those, hire only there, and lose access as soon as they leave the team or a person leaves what it covers; settings stay with HR of the workspace.
+  - Enforced by: hrTeams.people, employments.teamHr, employees.teamHr, hire, updateEmployment, saveHrTeam
+- **R42** A move to another legal entity or relationship without a day in between keeps the seniority date, unless HR gives another one; after a gap seniority starts again.
+  - Enforced by: hire
+- **R43** HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it.
+  - Enforced by: listPeople
+- **R44** HR notes about a person are read and written only by HR of that person, never by the person or their managers, and go when the record is reduced or deleted.
+  - Enforced by: addNote, removeNote, notes.access, reducePerson
+- **R45** A person is told when HR changes their name, employment, org entry, working time or personal details; not when they change something themself. The notice names the kind of change, never a value.
+  - Enforced by: updatePerson, updateEmployment, assign, setWorkingTime, savePersonalDetails
+- **R46** The person and their HR get a copy of everything HR Core keeps about the person (GDPR Art. 15); HR's notes only for HR.
+  - Enforced by: personData
+- **R47** A person entered by mistake can be deleted only while none of their employments has started; afterwards the retention period decides.
+  - Enforced by: removeHire
+- **R48** At most one working-time template is the default, and a hire without a template gets it. The org chart names a relationship other than employee, such as managing director.
+  - Enforced by: saveTemplate, hire, directory.relationship
+- **R49** Workspace admins add fields of their own to people, employments and personal details without changing HR Core. HR Core shows them where the admin placed them, HR and the person change them where they change the record, and each field keeps its own readers and writers.
+  - Enforced by: personOverview, listPeople
+- **R50** Values of added fields are part of a person’s data: the copy under GDPR Art. 15 carries them, and reducing a former person to the small record clears them, sensitive ones from the history too.
+  - Enforced by: personData, reducePerson
+- **R51** Exits, personal details and deletion are rights of their own. Only HR with the exits right records or takes back an exit and reads why and how someone left; only HR with the personal-details right reads and changes private details, health data and address changes; only HR with the deletion right deletes a hire or reduces and deletes former people, and that right needs the personal-details right.
+  - Enforced by: employments.exitHr, personalDetails.privateHr, endEmployment, takeBackExit, savePersonalDetails, removeHire, reducePerson, deletePerson, saveHrTeam
+- **R52** A work email names one person and is kept in lower case; phone numbers are kept in international format, so other apps can reach the person by them.
+  - Enforced by: employees.unique(workEmail), hire, updatePerson, savePersonalDetails
+- **R53** An org change may be temporary: with an end date, the values it changed go back the day after, the rest stays as planned. Where someone works (at the location, hybrid, remote) is part of the dated entry.
+  - Enforced by: assign, orgAssignments.workMode, employments.workMode
+- **R54** A dissolved legal entity hires nobody from the day it is dissolved; its people and their history stay. Legal entities and locations carry a currency as its ISO code.
+  - Enforced by: hire, saveLegalEntity, saveLocation
+- **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
+  - Enforced by: saveTeam, listPeople
+- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied.
+  - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime
+- **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
+  - Enforced by: personOverview, orgData, disabilityList
+- **R58** Everyone keeps their own views of the people list (filters, sort, list or table, columns); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one is the default.
+  - Enforced by: saveView, deleteView
+- **R59** A yearly company day repeats on the same date, on the nth weekday of a month or a number of days from Easter Sunday, from the year of its date up to its last year.
+  - Enforced by: saveCompanyDay, personDays
+- **R60** A location may name its coordinates, so apps that check where people clock in can find it.
+  - Enforced by: saveLocation, orgData
+- **R61** A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year.
+  - Enforced by: saveReminder, listReminders, deleteReminder
+- **R62** Reminders about a birthday or a work permit are set up and seen only by HR with the personal-details right; the manager and people named hear of a birthday only once the person shares it, of a work permit never.
+  - Enforced by: saveReminder, listReminders, reminders.hr
+- **R63** Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.
+  - Enforced by: saveReminder
+- **R64** A change of several people at once is checked for everyone first: when one of them cannot be changed (outside the employment, ended, not covered by the HR team), nobody is.
+  - Enforced by: bulkAssign, bulkWorkingTime
+- **R65** Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre.
+  - Enforced by: assign, bulkAssign, costShares.share
+- **R66** Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders.
+  - Enforced by: orgChart, savePlaceholder, deletePlaceholder, employees.hiddenInOrgChart
+- **R67** HR plans changes of teams from a day after today; they take effect on that day and never put a team inside itself. Only HR of the whole company sees the org chart of another day.
+  - Enforced by: planTeamChange, cancelTeamChange, orgChart
+- **R68** A working-time model may repeat over up to eight weeks, counted from the week its working time starts; hours a week, days a week, FTE and statutory leave follow the average week.
+  - Enforced by: setWorkingTime, saveTemplate, personDays, workingTimeWeeks.week
+- **R69** A location in any country the OS calendar knows gets that country’s public holidays and, where it has them, its region’s; a calendar belongs to the location’s country, and a country the OS does not know has no holidays: they are entered as company days.
+  - Enforced by: saveLocation, publicHolidays, holidayRegions
+- **R70** An HR team may cover teams with the teams inside them, and may be only for some relationships, e.g. apprentices; a team made inside one it covers comes under it at once.
+  - Enforced by: saveHrTeam, saveTeam, hrTeams.teamsCovered
+- **R71** Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list.
+  - Enforced by: addNote, disabilityList, notes.teamHr
+- **R72** An HR team may cover each member’s own legal entity, location or team, as their own running employment has it; a member who moves covers their new place and leaves the old one.
+  - Enforced by: saveHrTeam, hrTeams.own, employees.teamHr
+- **R73** A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.
+  - Enforced by: saveTeam, orgData
+- **R74** A dated org or working-time entry on a day that already has one corrects it when the day is today or before; a second one on a day ahead is refused, and HR cancels the planned one first (Q30).
+  - Enforced by: assign, bulkAssign, setWorkingTime, bulkWorkingTime
+- **R75** Only HR of the workspace lets other apps read people, employments and teams as themselves; HR Core names those apps on every such record, and they read only what the contracts share, never sensitive fields or the contract terms.
+  - Enforced by: saveReaderApps, readerApps, employees.readerApps, employments.readerApps, teams.readerApps
+- **R76** HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet.
+  - Enforced by: sendTeamsToWorkspace, workspaceTeams, importWorkspaceTeams, teamKeeping.writes
+- **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents.
+  - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access
+- **R78** A document is read by HR of the person and, as its category says, by the person and by their managers; a health category only by HR with the personal-details right and never by managers. HR Core names them on the document and renames them when the category, the person’s account, their managers or the HR teams change, so the platform enforces it.
+  - Enforced by: personnelDocuments.access, personnelDocuments.readers, personnelDocuments.hr, personnelFile
+- **R79** HR of the person files documents; the person adds documents only to categories that let them upload, and deletes those they added only until HR has reviewed them. Each document keeps the SHA-256 of its file, and the file never changes: a new file is a new document. Every change and deletion stays in the revision-safe history.
+  - Enforced by: addDocument, updateDocument, removeDocument, personnelDocuments.sha256
+- **R80** The person is told when a document they can see is added, unless HR says not to; never its title. HR may ask the person to confirm reading it; only the person confirms, and HR sees who has not yet.
+  - Enforced by: addDocument, updateDocument, acknowledgeDocument, documentList
+- **R81** A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted.
+  - Enforced by: documentsDue, deleteDueDocuments, removeDocument
+- **R82** When HR reduces a former person to the small record, their documents go unless kept or still within a longer period of their category; a person with a kept document is not deleted for good.
+  - Enforced by: reducePerson, deletePerson
+- **R83** HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once.
+  - Enforced by: documentList, personnelFile
+- **R84** The copy of a person’s data lists the documents of their file the caller reads, with title, category, date, file name and SHA-256, not the files.
+  - Enforced by: personData
+- **R85** A document may carry a valid-until date, never before its own date. Its readers (HR who see it, and the person and managers when the category shows it to them) are reminded once the category’s notice days before it (60 unless the category says otherwise) and once the day after it. A later document of the same person and category that is valid longer renews it: it reminds nobody and is not listed as expiring. People who left are not reminded.
+  - Enforced by: addDocument, updateDocument, documentList, personnelDocuments.validUntil, documentCategories.expiryNoticeDays
+- **R86** HR of the person is told when the person adds a document to their own file and reviews it: accepted, it can then be changed or deleted only by HR; not accepted, it is deleted and the person reads HR’s reason. Only documents the person added are reviewed, each once.
+  - Enforced by: addDocument, reviewDocument, removeDocument, documentList, personnelDocuments.reviewedAt
+- **R87** Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled.
+  - Enforced by: setPay, removePay, payEntries.validFrom
+- **R88** A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52. A change in percent is shown only against an entry with the same interval and currency.
+  - Enforced by: personPay, payEntries.interval
+- **R89** Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; no app as itself. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.
+  - Enforced by: personPay, personOverview, setPay, hrTeams.pay, payEntries.payHr, payComponents.payHr, payEntries.payManagers
+- **R90** Pay components are paid monthly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. The recurring ones running today are added up for a year when they share one currency.
+  - Enforced by: savePayComponent, removePayComponent, personPay, payComponents.recurrence
+- **R91** Pay goes with the small record and with the person, also when HR who reduces or deletes them may not read pay: HR Core itself deletes it.
+  - Enforced by: reducePerson, removeHire, deletePerson, payEntries.employment
+- **R92** Each legal entity decides which managers read the pay of its people: none (the default), the line manager, or everyone above in the reporting line. They read only, and only while the employment runs.
+  - Enforced by: saveLegalEntity, legalEntities.payForManagers, personPay, payEntries.payManagers
+
+## Scenarios
+
+Tests name the scenario they prove, e.g. `it('[S1] …')`.
+
+### S1 (R14)
+
+- Given a workspace without people or legal entities
+- When HR adds Ada, who started last month
+- Then Ada, her employment and a default legal entity exist, both Ada and the employment are active, and her job title is the first org entry
+- Covers: hire, employments.start, employees.activate
+
+### S2 (R2)
+
+- Given Grace signed to start next month
+- When HR hires her
+- Then the employment is hired and Grace is joining until her first day
+- Covers: hire
+
+### S3 (R2)
+
+- Given Alan works since spring
+- When HR records his last day next month, then moves it into the past
+- Then the employment is leaving and Alan departing, then left and former, and the ended employment no longer changes
+- Covers: endEmployment, employments.leave, employments.end, employees.depart, employees.release
+
+### S4 (R3)
+
+- Given Edsger left last year
+- When HR hires him again from next week
+- Then a new employment follows the old one and Edsger is joining again
+- Covers: hire, employees.rehire, personOverview
+
+### S5 (R3)
+
+- Given Barbara works for Acme and moves to Acme Services GmbH at the end of the month
+- When HR records her last day at Acme and hires her at the GmbH from the next day
+- Then Barbara stays active throughout; only her employments change
+- Covers: hire, endEmployment, saveLegalEntity
+
+### S6 (R4) - refused
+
+- Given Kurt starts in ten days
+- When HR enters a last day, a probation end or an exit before that, or hires without naming anyone
+- Then each is refused with what does not fit
+- Covers: hire, endEmployment, updateEmployment
+
+### S7 (R5)
+
+- Given Linus works as a developer
+- When HR moves him to the Platform team as lead developer from today, plans him as architect in ten days, then cancels that and corrects an entry from the same date
+- Then the employment shows lead developer at once, the planned change shows as planned until it is cancelled, and a same-day entry replaces the earlier one
+- Covers: assign, removeAssignment, personOverview
+
+### S8 (R2) - refused
+
+- Given an employment that starts next month
+- When HR tries to start, end or otherwise move it, or its person, by hand
+- Then every transition is refused; only HR Core moves states from the dates
+- Covers: employments.start, employments.leave, employments.end, employments.stay, employees.activate, employees.depart, employees.release, employees.rehire
+
+### S9 (R12) - refused
+
+- Given Margaret's person record has her Openbase account
+- When HR hires someone else with the same account
+- Then it is refused
+- Covers: hire
+
+### S10 (R13) - refused
+
+- Given Ken has personnel number P-17 at the default legal entity
+- When HR hires Dennis with P-17 at the same entity, and then at another one
+- Then the first is refused, the second goes through
+- Covers: hire, saveLegalEntity
+
+### S11 (R6)
+
+- Given Anita works part time, four hours Monday to Friday, flexitime
+- When HR asks for her planned hours on a Tuesday and a Saturday, then raises Mondays to eight hours from July
+- Then four and none, and from July eight on Mondays; the earlier entry ends the day before
+- Covers: setWorkingTime, plannedHours
+
+### S12 (R16)
+
+- Given Konrad works in Munich (DE-BY), Melitta in Berlin (DE-BE), both eight hours a day
+- When they ask for Corpus Christi and Good Friday
+- Then Konrad has no planned hours on Corpus Christi, Melitta eight; both have none on Good Friday; a move to Berlin counts from its date
+- Covers: plannedHours, publicHolidays, saveLocation, assign
+
+### S13 (R7)
+
+- Given Lise works eight hours a day in Munich
+- When HR makes 24 December a half day, 31 December a closed day and a Bavarian holiday a working day in Munich, changes and deletes one
+- Then she has four, none and eight planned hours; a second company day on the same date for all locations is refused; changes count at once
+- Covers: saveCompanyDay, deleteCompanyDay, plannedHours
+
+### S14 (R6)
+
+- Given Emmy is employed from March to June
+- When planned hours are asked before any working time is set, before the start and after the exit
+- Then none, with the reasons no-working-time and not-employed
+- Covers: plannedHours, setWorkingTime
+
+### S15 (R18)
+
+- Given a template Full time 40 h with 30 leave days
+- When HR hires Carl with it, shortens Fridays in the template and deletes it later
+- Then Carl's first working time has 40 hours and 30 days and stays so; a new entry from the changed template has 36 hours
+- Covers: saveTemplate, deleteTemplate, hire, setWorkingTime
+
+### S16 (R17)
+
+- Given Sophie has a working time and one planned from next month
+- When HR cancels the planned one
+- Then only the running working time is left, open-ended again
+- Covers: removeWorkingTime
+
+### S17 (R17) - refused
+
+- Given an org entry and a working time that took effect
+- When HR tries to remove them
+- Then both are refused; they are corrected with a new entry from the same date
+- Covers: removeWorkingTime, removeAssignment
+
+### S18 (R9)
+
+- Given the employee has a person record with their account
+- When they open HR Core, their own record and add their private address
+- Then they see themself with employments and working time, their personal details, and their address is saved
+- Covers: listPeople, personOverview, savePersonalDetails, plannedHours
+
+### S19 (R10)
+
+- Given the colleague reports to the employee, who reports to the manager
+- When the manager opens HR Core and the colleague's record
+- Then the manager sees all three, the colleague's employment and working time, but no personal details; the employee sees the colleague but not the manager
+- Covers: listPeople, personOverview, plannedHours
+
+### S20 (R11) - refused
+
+- Given the employee's private phone is stored
+- When the manager reads or changes their personal details, the colleague opens the manager's record, a member lists people
+- Then the manager sees none and may not change them, the colleague is refused, the member sees nobody else
+- Covers: personOverview, savePersonalDetails, plannedHours, listPeople
+
+### S21 (R8) - refused
+
+- Given people without the HR role
+- When they hire, plan changes, change people, record exits, set working time, create teams or write records directly
+- Then everything is refused
+- Covers: hire, assign, updatePerson, endEmployment, setWorkingTime, saveTeam
+
+### S22 (R1)
+
+- Given Fran starts in five days
+- When HR corrects her name, work email, personnel number, relationship and start
+- Then the changes are saved, the first org entry moves with the start, and an invalid email is refused
+- Covers: updatePerson, updateEmployment
+
+### S23 (R15)
+
+- Given HR sets up its teams
+- When HR creates Engineering with a cost centre, Mobile inside it with a lead, renames Mobile and deletes an unused team
+- Then the teams nest, members read them but cannot change them, and the unused team is gone
+- Covers: saveTeam, deleteTeam
+
+### S24 (R15) - refused
+
+- Given a team inside another, used by an employment with its location and legal entity, and a legal entity running a location
+- When HR puts the top team inside the lower one, or deletes the team, location or either legal entity
+- Then each is refused
+- Covers: saveTeam, deleteTeam, deleteLocation, deleteLegalEntity
+
+### S25 (R21)
+
+- Given HR adds a location in Leipzig with the Saxon calendar and a Polish legal entity
+- When HR renames it, gives it an address and the Polish entity as the one running it, then makes it a shared office, and deletes both
+- Then calendar, country and address are kept, the time zone defaults to Europe/Berlin, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted
+- Covers: saveLocation, deleteLocation, saveLegalEntity, deleteLegalEntity
+
+### S26 (R16) - refused
+
+- Given HR enters a location
+- When the calendar is unknown, belongs to another country, the time zone is unknown or a country is no code
+- Then it is refused
+- Covers: saveLocation, saveLegalEntity
+
+### S28 (R2)
+
+- Given an employment starting on 1 March, one with a planned change on that day and one whose last day is 28 February
+- When the daily schedule runs on 28 February and on 1 March
+- Then nothing moves on 28 February; on 1 March the first starts with its new manager, the change takes effect, the third has left and its person is former; a second run changes nothing
+- Covers: employments.start, employments.end, employees.activate, employees.release
+
+### S30 (R1) - refused
+
+- Given Radia started as a working student
+- When HR changes her relationship to employee or moves her start into the future
+- Then both are refused; a new employment as employee goes through
+- Covers: updateEmployment, hire
+
+### S31 (R8)
+
+- Given a member without the HR role
+- When an admin gives them the HR role and they hire Joan, and the role is taken back
+- Then the hire goes through while they hold the role and is refused afterwards
+- Covers: hire, listPeople
+
+### S32 (R19)
+
+- Given Applicant management hires through employment@1 and passes refs of a team and a legal entity
+- When HR Core runs the hire
+- Then the employment names that team and legal entity; a malformed ref is refused
+- Covers: hire
+
+### S33 (R20)
+
+- Given Emmy works eight hours a day in Nuremberg
+- When HR makes 24 December a half day there every year from 2026, closes 24 December 2027 there, closes 24 December 2031 for all locations, tries a second yearly 24 December, then makes the first one a one-off
+- Then Emmy has eight hours on 24 December 2025, four from 2026 on, none in 2027, four in 2031; the second yearly day is refused; after the change only 2026 keeps four
+- Covers: saveCompanyDay, plannedHours
+
+### S34 (R14)
+
+- Given Vienna is run by Acme Austria GmbH and a coworking space by no legal entity
+- When HR hires Lise in Vienna, Fritz in Vienna at Acme Deutschland GmbH and Otto in the coworking space, naming no legal entity for Lise and Otto
+- Then Lise belongs to Acme Austria, Fritz to Acme Deutschland, Otto to the default legal entity
+- Covers: hire, saveLocation, saveLegalEntity
+
+### S35 (R22)
+
+- Given Hedy works for the main company with a fixed term ending in 100 days
+- When HR hires her again at the same company from day 50, then from day 101, then moves the first contract's end to day 150
+- Then the hire from day 50 is refused, the one from day 101 is made, the later contract end is refused
+- Covers: hire, updateEmployment
+
+### S36 (R23)
+
+- Given Katherine reports to a manager and resigns: she ends in 60 days, works her last day in 20 days, and HR notes the reason and that it is regretted
+- When HR records the exit and the manager opens her employment
+- Then HR sees every detail; the manager sees the end and the last working day but not the type, notice date, reason or regretted; her planned hours after the last working day are zero, released
+- Covers: endEmployment, plannedHours
+
+### S37 (R24)
+
+- Given Mary resigned with an end in 30 days
+- When HR takes the exit back, then tries again, and tries the same for Dorothy, whose employment ended
+- Then Mary's employment is active again and her exit details are gone; the second try and Dorothy's are refused
+- Covers: takeBackExit, endEmployment, employments.stay
+
+### S38 (R25)
+
+- Given Annie's fixed term ends in 10 days; Christine's in 100 days
+- When HR Core runs, then HR moves Annie's contract end out by 200 days
+- Then Annie's employment is leaving with the end of her fixed term as exit, which cannot be taken back as an exit; after the extension it is active again with one extension; Christine's has no exit yet
+- Covers: hire, updateEmployment, takeBackExit
+
+### S39 (R26)
+
+- Given Margaret's probation ended 20 days ago; Frances is in probation for another 80 days
+- When HR Core runs, HR records Frances' dismissal in 20 days, then takes it back
+- Then Margaret passed probation; Frances' probation ended, and is open again after the exit is taken back
+- Covers: endEmployment, takeBackExit
+
+### S40 (R27)
+
+- Given Radia gets a fixed term over two years without objective reason, Shafi the same with one, and Adele, who worked here before, a new fixed term
+- When HR hires them
+- Then Radia's hire warns about the two years, Shafi's warns about nothing, Adele's warns about the earlier employment and her page shows it
+- Covers: hire, personOverview
+
+### S41 (R25)
+
+- Given Jean reports to a manager; her fixed term ends in 10 days and her probation in 5
+- When the daily run goes, twice
+- Then HR and the manager each get one reminder about the contract end and one about probation, and no more on the second run
+- Covers: hire, employments.leave
+
+### S43 (R27)
+
+- Given Notice is received on several days by people with different lengths of service, some in probation
+- When HR records the exit
+- Then the earliest end shown follows § 622 BGB: two weeks in probation, four weeks to the 15th or month end, one to seven months to month end for notice by the employer after two to twenty years
+- Covers: endEmployment
+
+### S44 (R28)
+
+- Given A legal entity has a 40-hour week, its Munich location a 38-hour week
+- When HR hires Lise in Munich half time, then sets her to 40 hours, and sets Emmy at the entity to 30 hours
+- Then Lise's FTE is 0.53, then 1.05; Emmy's is 0.75
+- Covers: setWorkingTime, hire, saveLocation, saveLegalEntity
+
+### S45 (R29)
+
+- Given A legal entity numbers from 1001
+- When HR hires Ada without a number, Bea with 1002 by hand, then Cid without a number, and Dan at an entity that numbers by hand
+- Then Ada gets 1001, Bea 1002, Cid 1003, the counter is at 1004; Dan has no number
+- Covers: hire, saveLegalEntity
+
+### S46 (R30)
+
+- Given A legal entity keeps one cost centre, another legal entity a different one
+- When HR hires Hedy with the first, plans changes to an unknown and to the other entity's cost centre, and hires someone at an entity without a list with any text
+- Then Hedy's cost centre is kept, both changes are refused, any text goes where there is no list; a cost centre is in the list once; once removed from the list the cost centre can no longer be chosen there
+- Covers: hire, assign, saveCostCenter, deleteCostCenter
+
+### S47 (R30)
+
+- Given HR keeps a list of job titles
+- When HR adds a title, adds it again, renames it and removes it
+- Then the second is refused, the rename sticks, the title is gone
+- Covers: saveJobTitle, deleteJobTitle
+
+### S48 (R31)
+
+- Given Finance is a department; Mary works there with a dotted-line manager, a collective agreement and a job description
+- When the dotted-line manager looks her up, then HR removes the dotted line
+- Then the dotted-line manager sees her, and no longer after the change; her employment keeps agreement and description
+- Covers: saveTeam, hire, assign
+
+### S49 (R33)
+
+- Given An employee keeps their gender, nationality, a structured address, a work permit and a disability
+- When they save them, their manager looks, and they give a nationality that is no country code
+- Then they see their details, the manager sees none, the bad nationality is refused
+- Covers: savePersonalDetails
+
+### S50 (R34)
+
+- Given Marie marries: Curie from yesterday, a double name next month, and a move to Paris in ten days
+- When HR enters the changes, cancels the move and tries to cancel the applied name
+- Then her name is Curie now, the double name and the move wait; the move is cancelled, the applied change stays
+- Covers: updatePerson, savePersonalDetails, removePersonalChange
+
+### S51 (R33)
+
+- Given Chien-Shiung's work permit runs out in 60 days and she reports to a manager
+- When the daily run goes
+- Then HR is told once, the manager is not
+- Covers: savePersonalDetails
+
+### S52 (R32)
+
+- Given Mary works under a collective agreement with a job description
+- When HR changes the agreement and clears the description
+- Then the employment keeps the new agreement and no description
+- Covers: updateEmployment
+
+### S53 (R10)
+
+- Given Rosalind left a year ago and is back under the same manager
+- When the manager and HR look at her
+- Then the manager sees only the employment that runs now, HR sees both
+- Covers: personOverview, hire
+
+### S54 (R35)
+
+- Given An employee agrees to show their birthday, later withdraws, and HR tries to agree for them
+- When a colleague looks at the birthdays
+- Then the colleague sees day and month while the consent lasts, then nothing; HR's attempt is refused
+- Covers: savePersonalDetails
+
+### S55 (R36)
+
+- Given A CEO, a CTO below, a developer below the CTO, someone whose manager is hidden, and two people who name each other
+- When the org chart is drawn
+- Then the developer sits under the CTO under the CEO, the one with a hidden manager starts a branch, the loop is cut
+- Covers: listPeople
+
+### S56 (R36)
+
+- Given Barbara works in Research under a manager
+- When a colleague without any HR rights looks at the directory, HR changes how she is called, then she leaves
+- Then the colleague sees her name, job title, team and manager but not her person record; the new name shows; after she left her entry is gone
+- Covers: hire, updatePerson, endEmployment
+
+### S57 (R37)
+
+- Given Ida works four days a week
+- When HR sets her working time
+- Then the entry carries 16 statutory leave days; six days give 24, five 20
+- Covers: setWorkingTime
+
+### S58 (R38)
+
+- Given Erlangen switched off Epiphany; Passau took the Bavarian calendar, Erlangen changed to it later and deleted Assumption Day
+- When planned hours are asked for 6 January and 15 August 2025 and HR tries to switch off a holiday the calendar does not have
+- Then Erlangen works eight hours on both days, Passau has a holiday and a closed company day; each location got Assumption Day once; the unknown holiday is refused; the holiday list marks Epiphany as off in Erlangen
+- Covers: saveLocation, plannedHours, publicHolidays
+
+### S59 (R39)
+
+- Given Someone left on 30 June 2025
+- When the dates are checked against the retention period
+- Then the record is kept until the end of 2028, may be reduced from 2029, deleted from 2036; a five-year period moves the first step
+- Covers: retentionOverview
+
+### S60 (R39)
+
+- Given Jo left ten days ago, Mia five years ago, Olga twelve years ago
+- When HR reduces and deletes
+- Then Jo is refused; Mia keeps name and employment periods without personal details or exit reason; Olga is gone with her employments
+- Covers: reducePerson, deletePerson, retentionOverview
+
+### S61 (R40)
+
+- Given Dev's employment counts from an earlier date and falls under TV-L
+- When Dev's manager and Dev open the employment
+- Then the manager sees it without seniority date and collective agreement and cannot set them; Dev sees both
+- Covers: updateEmployment, personOverview
+
+### S62 (R41)
+
+- Given The HR team “HR Tochter” of Mo covers Tochter GmbH, which numbers hires from 7001; Schwester GmbH has no team
+- When Mo lists people, changes Ida of Tochter GmbH, hires Nia there and tries Otto, a hire at Schwester GmbH and widening the team
+- Then Mo sees and changes Ida, Nia gets 7002, Otto stays invisible and the other hire and the change of the team are refused
+- Covers: hire, updateEmployment, listPeople, saveHrTeam
+
+### S63 (R41)
+
+- Given Mo is in the HR team of Kurz GmbH, which employs Kai
+- When HR of the workspace takes Mo out of the team and then deletes the team
+- Then Mo no longer reads Kai or Kai’s employment and cannot change it
+- Covers: saveHrTeam, deleteHrTeam, updateEmployment
+
+### S64 (R42)
+
+- Given Sina worked at the main GmbH from two years ago until yesterday; Ole left a month ago
+- When both start at the subsidiary today
+- Then Sina counts from two years ago, Ole from today
+- Covers: hire
+
+### S65 (R48)
+
+- Given Gesa is hired as managing director with the job title CEO
+- When a member opens the org chart
+- Then Gesa shows as CEO and managing director
+- Covers: hire
+
+### S66 (R43)
+
+- Given Ida was hired without working time, number, location or manager
+- When HR and then a manager list people
+- Then HR sees all four gaps until filled; the manager sees none
+- Covers: listPeople, setWorkingTime, updateEmployment
+
+### S67 (R44)
+
+- Given HR notes that Dev asked for a bike lease
+- When Dev and Dev's manager look for it
+- Then neither reads it; HR sees it on Dev's page and deletes it
+- Covers: addNote, removeNote, personOverview
+
+### S68 (R45)
+
+- Given Dev has an Openbase account
+- When HR plans new working time for Dev, then Dev changes their phone number
+- Then Dev is told once, about the working time
+- Covers: setWorkingTime, savePersonalDetails
+
+### S69 (R46)
+
+- Given HR keeps a note about Dev
+- When Dev, HR and Dev's manager ask for a copy of Dev's data
+- Then Dev gets everything but the note, HR everything, the manager is refused
+- Covers: personData, addNote
+
+### S70 (R47)
+
+- Given a hire was entered twice, starting in three weeks; another started yesterday
+- When HR deletes both
+- Then the first is gone, also from the directory; the second is refused
+- Covers: removeHire
+
+### S71 (R48)
+
+- Given Full time 40 h is the default template and Sitz GmbH has its registered office
+- When HR hires Dora on 15 January with six months probation and no template
+- Then Dora gets 40 h and probation until 14 July; making another template the default clears the first
+- Covers: hire, saveTemplate, saveLegalEntity
+
+### S72 (R49)
+
+- Given The admin added a forklift licence to people, a pay scale group to employments and a T-shirt size to personal details
+- When HR enters B, E9 and L for Kai
+- Then Kai’s page and the people list show them, a filter on licence B finds Kai, and a value outside the choices is refused
+- Covers: personOverview, listPeople
+
+### S73 (R49)
+
+- Given Only HR reads the pay scale group
+- When The colleague opens their own employment and fills in their T-shirt size
+- Then The pay group stays hidden from them, the size is saved, and their forklift licence stays HR’s to change
+- Covers: savePersonalDetails
+
+### S74 (R50)
+
+- Given Ole left years ago with a forklift licence, allergies (health) and a pay group
+- When HR makes a copy of his data and then reduces him to the small record
+- Then The copy has all three; after reducing none is left, and the allergies are gone from the history too
+- Covers: personData, reducePerson
+
+### S75 (R41)
+
+- Given Mo’s HR team covers the München location; Hein works in Hamburg
+- When Mo lists people, changes Mia in München, hires there and in Hamburg, and Mia moves to Hamburg
+- Then Mo sees and changes Mia, hires in München only, never sees Hein, and loses Mia once she moved
+- Covers: listPeople, hire, assign
+
+### S76 (R51)
+
+- Given Mo’s HR team covers Rechte GmbH without the exits and personal-details rights
+- When Mo opens Rita, tries her personal details and records her exit
+- Then Mo sees no private details and cannot record the exit or read its reason; once the team has both rights Mo reads both and takes the exit back
+- Covers: personOverview, savePersonalDetails, endEmployment, takeBackExit
+
+### S77 (R51)
+
+- Given Dora was hired twice at Lösch GmbH by mistake; Mo’s HR team covers it without the deletion right
+- When HR asks for deletion without personal details, Mo deletes Dora, then the team gets both rights
+- Then The team without personal details is refused, Mo is refused at first and then deletes Dora
+- Covers: saveHrTeam, removeHire
+
+### S78 (R52) - refused
+
+- Given Ada is hired with ADA.LOVELACE@EXAMPLE.COM and a London phone
+- When HR hires someone else with the same address, enters a work phone without country code and adds her title and birth name
+- Then Her address is kept in lower case, the second hire and the phone are refused, title and birth details are saved
+- Covers: hire, updatePerson, savePersonalDetails
+
+### S79 (R53)
+
+- Given Tom works as a developer at the location
+- When HR makes him acting team lead, working hybrid, until a date
+- Then The employment shows the acting role now and the day after the end he is a developer at the location again
+- Covers: assign
+
+### S80 (R54)
+
+- Given Alt GmbH is dissolved from today
+- When HR hires into it from tomorrow and enters currencies
+- Then The hire is refused, one before the day works, and currencies are kept as EUR and CHF; Euro is refused
+- Covers: hire, saveLegalEntity, saveLocation
+
+### S81 (R55)
+
+- Given Finanzen (FIN) has Lea as lead, Dirk as deputy and Buchhaltung inside it
+- When HR looks for the people of Finanzen
+- Then Bea of Buchhaltung is found
+- Covers: saveTeam, listPeople
+
+### S82 (R56)
+
+- Given Tara works five days of 8 hours in München
+- When An app asks for her days from 21 to 27 December
+- Then Christmas is a holiday with 0 hours, Sunday a day off, the working days 8 hours; more than a year is refused
+- Covers: setWorkingTime, personDays
+
+### S83 (R57)
+
+- Given Ein and Zwei report to Bo
+- When HR opens Bo’s and Ein’s pages and a member reads the organisation
+- Then Bo’s page lists both reports, Ein’s names Zwei as peer, and the member gets the legal entities
+- Covers: personOverview, orgData
+
+### S84 (R57)
+
+- Given Sven has a degree of disability of 60
+- When HR and a member ask for the list of severely disabled people
+- Then HR gets Sven with degree 60, the member is refused
+- Covers: disabilityList
+
+### S85 (R58)
+
+- Given The colleague saved a table view “Remote”
+- When Another person tries to change or delete it, the colleague tries to share it, and HR makes two views the default one after the other
+- Then Only the colleague and HR change it, sharing is refused for the colleague, and only the second view stays the default
+- Covers: saveView, deleteView
+
+### S86 (R59)
+
+- Given The Christmas party closes München on the first Friday of December, in 2026 and 2027
+- When An app asks for Rega’s days in early December 2026
+- Then Friday 4 December is a company day with no hours, Thursday a working day; the rule without month and weekday is refused
+- Covers: saveCompanyDay, personDays
+
+### S87 (R60)
+
+- Given The Marienplatz office is at 48.1374, 11.5755
+- When HR saves it and a member reads the organisation
+- Then The member gets the coordinates; a latitude of 123 is refused
+- Covers: saveLocation, orgData
+
+### S88 (R61)
+
+- Given Rhea’s manager is Bert; HR sets up “Prepare the extension” two days before a date
+- When The daily run comes twice
+- Then Bert and HR are told once; a reminder to nobody is refused; HR marks it done
+- Covers: saveReminder, listReminders, deleteReminder
+
+### S89 (R62)
+
+- Given Bea’s birthday is in three days and she does not share it; an HR team covers her without the personal-details right
+- When The team sets up a birthday reminder, HR sets one up to HR and the manager
+- Then The team is refused and does not see HR’s reminder; HR is told, the manager is not
+- Covers: saveReminder, listReminders
+
+### S90 (R63)
+
+- Given Jo started three years ago today
+- When An HR team tries a reminder for everyone, HR sets one on each work anniversary to the manager
+- Then The team is refused; Jo’s manager hears of three years at the company
+- Covers: saveReminder, listReminders
+
+### S91 (R64)
+
+- Given Ada and Bo work here, Cy starts in a month
+- When HR moves all three into Platform from today, then only Ada and Bo
+- Then The first is refused and changes nobody; the second gives both the team and the job title
+- Covers: bulkAssign
+
+### S92 (R64)
+
+- Given Dee and Eli started on different days
+- When HR gives both a cost centre and a 30-hour template from each start, and an HR team includes someone it does not cover
+- Then Both have them from their own start; the team is refused and changes nobody
+- Covers: bulkAssign, bulkWorkingTime
+
+### S93 (R65)
+
+- Given Gil works for two cost centres
+- When HR splits 60 and 30, then 40 and 60, then gives one cost centre
+- Then The first is refused; the second makes the 60 % one the cost centre; the third ends the split
+- Covers: assign
+
+### S94 (R66)
+
+- Given The CFO reports to a board member HR took out of the chart; a controller position is open under the CFO
+- When The chart is drawn by people and by teams
+- Then The CFO shows under the CEO with the developer and the open position below; Finance counts its people
+- Covers: orgChart
+
+### S95 (R66)
+
+- Given Bert is taken out of the chart and a Senior Developer position is open under him
+- When A member reads the chart and tries to add a card or see another day
+- Then They see the location, Bert marked hidden and the position; adding and the other day are refused
+- Covers: orgChart, savePlaceholder, deletePlaceholder, updatePerson
+
+### S96 (R67)
+
+- Given Field Sales moves under Sales in ten days and Mo joins it in twenty
+- When HR plans it, tries a change for today and a loop, cancels another plan and looks at today and day 25
+- Then Today is unchanged, day 25 shows the new tree and Mo in it; today and the loop are refused; the daily run applies what is due and leaves a loop waiting
+- Covers: planTeamChange, cancelTeamChange, orgChart
+
+### S97 (R68)
+
+- Given An early and late shift template: 40 hours, then 24
+- When Sina is hired with it on Monday 3 March 2025
+- Then Her working time is 32 hours a week; Wednesday the 5th has 8 hours, the 12th 4.8; a week of 30-hour days is refused
+- Covers: saveTemplate, hire, personDays
+
+### S98 (R69)
+
+- Given Offices in Vienna and elsewhere in Europe
+- When HR saves Vienna with the Austrian calendar without 8 December, and a German office with it
+- Then Vienna has Austria’s holidays with 8 December off; the German one is refused; Christmas 2021 in England has its substitute days on 27 and 28 December; the regions of Great Britain are listed
+- Covers: saveLocation, publicHolidays, holidayRegions
+
+### S99 (R70)
+
+- Given An HR team covers the department Werk for apprentices
+- When An apprentice and a worker join its sub-team, the team tries to hire a worker there, HR makes a team inside
+- Then The team sees the apprentice, not the worker; hiring the worker is refused; the new team is covered at once
+- Covers: saveHrTeam, saveTeam, hire
+
+### S100 (R71)
+
+- Given An HR team with the personal-details right but neither notes nor export
+- When It tries to write a note and export the disability list; then HR gives it both rights
+- Then First refused and the note unseen; then it reads and writes notes and exports
+- Covers: addNote, personOverview, disabilityList, listPeople
+
+### S101 (R72)
+
+- Given The member works at Nord; an HR team covers each member’s own location
+- When Nele joins at Nord and Sven at Süd, the member tries to hire at Süd, then moves to Süd
+- Then The member sees and changes Nele, not Sven, and may not hire at Süd; after the move they see Sven and no longer Nele
+- Covers: saveHrTeam, assign, hire, updateEmployment
+
+### S102 (R73)
+
+- Given Lea, Cora and Dirk work here
+- When HR makes them lead, co-lead and deputy lead of a team
+- Then Every member reads all three in the organisation
+- Covers: saveTeam, orgData
+
+### S103 (R74)
+
+- Given Quin has an org entry five days ago and one planned in ten days
+- When HR enters the past day again, and the planned day again for org values and working time
+- Then The past entry is corrected in place; the planned day is refused, also in a bulk change
+- Covers: assign, bulkAssign, setWorkingTime
+
+### S104 (R75)
+
+- Given The Test App asks for people of the company
+- When A member tries to grant it, HR names an app that is not in the workspace, then HR grants the Test App
+- Then The member and the unknown app are refused; the person, employment and team HR makes next name the Test App
+- Covers: saveReaderApps, readerApps, hire, saveTeam
+
+### S105 (R76)
+
+- Given Finance has the team Accounting inside it; Ada works in Accounting under Bo, who leads Finance with a dotted line to Cy; Dee has no account, Eli left and Fay’s account is no member
+- When HR Core works out the workspace’s teams
+- Then Finance holds Ada and Bo, Accounting holds Ada, Bo leads Finance, Ada reports to Bo only, and Dee, Eli and Fay appear nowhere
+- Covers: sendTeamsToWorkspace
+
+### S106 (R76)
+
+- Given A department with a team inside it, led by the manager
+- When A member tries to send the teams or read how they stand, then HR sends them
+- Then The member is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) with the teams and the lead among the people
+- Covers: sendTeamsToWorkspace, workspaceTeams, saveTeam
+
+### S107 (R76)
+
+- Given The workspace lists a department HR Core sent, a retired one, one of its own named like an HR Core team, and one HR Core does not have
+- When A member tries to take them over, and HR Core works out what to take over
+- Then The member is refused; only the department HR Core does not have is taken over, once, by name
+- Covers: importWorkspaceTeams, workspaceTeams
+
+### S108 (R77)
+
+- Given A workspace with people and no document yet
+- When HR opens a person’s file and files a contract
+- Then The system categories exist; the document keeps the SHA-256 of its bytes
+- Covers: personnelFile, addDocument
+
+### S109 (R78)
+
+- Given A person, their manager and documents in a category the person sees, one only managers see and one only HR sees
+- When Each reads, then HR shows the hidden category to the person and moves a document to the managers’ category
+- Then Each reads exactly what the category allows, and the change applies at once
+- Covers: personnelFile, saveDocumentCategory, updateDocument
+
+### S110 (R79)
+
+- Given Categories that let the person upload and one that does not
+- When The person adds documents and deletes one of their own and one HR added
+- Then Only the upload category takes theirs; they delete only their own
+- Covers: addDocument, removeDocument
+
+### S111 (R78)
+
+- Given An HR team for one legal entity without the personal-details right, a manager, and a health category that would let managers see
+- When They read a sick note and a letter, then the team gets the right
+- Then The manager never reads it; the team reads the letter, and the sick note only with the right
+- Covers: addDocument, personnelFile
+
+### S112 (R80)
+
+- Given A person and a document they see
+- When HR files it asking to confirm reading, the person confirms, HR files another without telling them
+- Then The person is told once; HR sees them waiting until they confirm; nobody else confirms; the second sends no notice
+- Covers: addDocument, acknowledgeDocument, documentList
+
+### S113 (R81)
+
+- Given A category keeping documents one year from the document’s year, with an old, a kept and a new document
+- When HR with the deletion right lists and deletes what is due
+- Then Only the old one is due and deleted; the kept one is refused deletion
+- Covers: documentsDue, deleteDueDocuments, removeDocument
+
+### S114 (R82)
+
+- Given A former person past the retention period with a plain, a longer-kept and a kept document, and one ten years gone with a kept document
+- When HR reduces the first and tries to delete the second
+- Then The plain document goes, the others stay; the deletion is refused until the document is no longer kept
+- Covers: reducePerson, deletePerson
+
+### S115 (R77)
+
+- Given Categories in use, unused, a system one and a health one
+- When A member and HR try to add, delete, archive and let managers see health data
+- Then Only HR changes them; one in use and a system one are archived, not deleted; an archived one takes nothing new; health data never goes to managers
+- Covers: saveDocumentCategory, deleteDocumentCategory, documentCategoryList
+
+### S116 (R84)
+
+- Given A person with documents they see and one only HR sees
+- When The person and HR get a copy of the person’s data
+- Then The person’s copy lists only what they see; HR’s lists more
+- Covers: personData
+
+### S117 (R83)
+
+- Given Documents of two people in two categories
+- When HR lists documents by category and by a word of the title
+- Then Each list holds exactly the matching documents with the person’s name; a member who is not HR is refused
+- Covers: documentList
+
+### S118 (R85)
+
+- Given Documents of a person in a category shown to them: one valid until in 60 days, one that expired yesterday, and one that expired yesterday but was renewed by a later document of the same category
+- When The daily run goes twice, and HR lists the expiring documents
+- Then The person is reminded once about the first two and not about the renewed one; the list holds the first two; a valid-until date before the document’s date is refused
+- Covers: addDocument, documentList, documentCategoryList
+
+### S119 (R85)
+
+- Given A category that reminds 10 days ahead and a document in it valid until in 60 days
+- When The daily run goes and HR changes the date to in 5 days
+- Then First no reminder and not expiring; after the change it is listed as expiring
+- Covers: saveDocumentCategory, updateDocument
+
+### S120 (R86)
+
+- Given A person adds a document to a category that lets them upload
+- When HR lists the documents to review and accepts it
+- Then It is listed to review until accepted; afterwards the person can no longer delete it, and a second review or the review of a document HR filed is refused
+- Covers: addDocument, reviewDocument, personnelFile, removeDocument
+
+### S121 (R86)
+
+- Given A person adds a document HR does not accept
+- When HR rejects it without a reason, then with one
+- Then Without a reason it is refused; with one the document is deleted and the person is told, with the reason
+- Covers: reviewDocument
+
+### S122 (R87)
+
+- Given A person hired with a monthly salary of 13 salaries a year
+- When HR enters a raise, corrects it on the same day, plans another and cancels it
+- Then The first entry ends the day before the raise, the correction replaces the raise, a second planned entry on one day is refused, a started entry cannot be cancelled
+- Covers: setPay, removePay
+
+### S123 (R88)
+
+- Given A part-timer of 20 hours a week paid by the hour
+- When HR reads their pay, then changes it to a yearly salary in another currency
+- Then The year is the wage times 20 times 52; the yearly salary counts as it is and shows no change in percent; wrong amounts, dates and salaries a year are refused
+- Covers: personPay, setPay
+
+### S124 (R89)
+
+- Given A person with pay, their manager, and an HR team without the pay right
+- When Each of them reads the pay, then the HR team gets the pay right
+- Then The person reads their own pay and its change in the timeline; the manager and the HR team read nothing and change nothing; with the right the HR team reads and changes it
+- Covers: personPay, personOverview, saveHrTeam
+
+### S125 (R90)
+
+- Given A job ticket every month, an allowance every year, one that ended and a bonus
+- When HR reads the pay, changes the ticket and removes the bonus
+- Then Recurring ones running today add up for a year; a one-time payment with an end or a day outside the employment is refused
+- Covers: savePayComponent, removePayComponent
+
+### S126 (R91)
+
+- Given A hire entered by mistake with base pay and a component
+- When HR with the deletion right but without the pay right deletes the hire
+- Then The pay is gone too
+- Covers: removeHire
+
+### S127 (R91)
+
+- Given A former person with pay, past the retention period
+- When HR reduces them to the small record
+- Then Their base pay and components are deleted; the employment stays
+- Covers: reducePerson
+
+### S128 (R92)
+
+- Given A legal entity whose people report to a manager, two levels deep
+- When HR sets it to the line manager, then everyone above, then none
+- Then First the line manager reads the pay of the level below only, then of both levels including entries added later, then of nobody; a manager never changes pay
+- Covers: saveLegalEntity, personPay
+
+## Shared data
+
+- Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving
+- Holds **employment@1** in employments, for Payroll preparation, Leave, benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
+- Holds **legal-entity@1** in legalEntities, for Payroll preparation and Analytics, per company of the group
+- Holds **team@1** in teams, for Analytics, Approvals and org charts
+- Holds **location@1** in locations, for Leave, Time tracking and Shift planning, for the public holidays of a place
+- Holds **working-time@1** in workingTimes, for Leave, Time tracking, Shift planning and Analytics (FTE, past months included)
+- Holds **org-assignment@1** in orgAssignments, for HR Analytics: who was in which team, location and job on a past day, and what changed in a timeframe
+- Holds **compensation@1** in payEntries, for HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning
+- Keeps **personalDetails** to itself: Date of birth, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).
+- Keeps **companyDays** to itself: Company days only shape plannedHours, which HR Core answers itself.
+- Keeps **workingTimeTemplates** to itself: Templates only prefill working time inside HR Core.

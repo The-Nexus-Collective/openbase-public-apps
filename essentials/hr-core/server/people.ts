@@ -1,0 +1,1016 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { addDays, addMonths, inEffect } from '../shared/dates'
+import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
+import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
+import { changePercent } from '../shared/pay'
+import { managerSees } from './pay'
+import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
+import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
+import { storedWeeks } from './time'
+import { tellPerson } from './tell'
+
+const REF_HELP = 'The record’s id, or its ref from a contract call.'
+const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
+const date = (label: string, description?: string) => f.date({ label, ...(description ? { description } : {}) })
+
+function datesIssues(d: { startDate: string; exitDate?: string | null; contractEndDate?: string | null; probationEndDate?: string | null }): string[] {
+  const issues: string[] = []
+  for (const k of ['exitDate', 'contractEndDate', 'probationEndDate'] as const) {
+    const v = d[k]
+    if (v && v < d.startDate) issues.push(`${k}: must not be before startDate (${d.startDate})`)
+  }
+  return issues
+}
+
+function checkEmail(value: string | null | undefined): void {
+  if (value && !EMAIL.test(value)) throw invalid('That is no email address', ['workEmail: expected an address such as ada@example.com'])
+}
+
+/** A work email in lower case, refused when it already names another person. */
+async function workEmailOf(ctx: Ctx, value: string | null | undefined, except?: string): Promise<string | null> {
+  const email = trimmed(value)?.toLowerCase() ?? null
+  checkEmail(email)
+  if (!email) return null
+  const [other] = await ctx.db.collection('employees').list({ where: { workEmail: email }, limit: 1 })
+  if (other && other.id !== except) throw conflict(`This work email already belongs to ${other.firstName} ${other.lastName}`)
+  return email
+}
+
+/** A phone number in international format, e.g. +49 30 1234567, so other apps can call or text it. */
+export function checkPhone(field: string, value: string | null | undefined): string | null {
+  const phone = trimmed(value)
+  if (phone && !PHONE.test(phone)) throw invalid('Give the phone number in international format', [`${field}: e.g. +49 30 1234567`])
+  return phone
+}
+
+async function checkAccountFree(ctx: Ctx, account: string | null | undefined, except?: string): Promise<void> {
+  if (!account) return
+  const [other] = await ctx.db.collection('employees').list({ where: { account }, limit: 1 })
+  if (other && other.id !== except) throw conflict(`This account already belongs to ${other.firstName} ${other.lastName}`)
+}
+
+/** Two employments of one person with one legal entity never run on the same day. */
+async function checkNoOverlap(ctx: Ctx, next: { id?: string; employee: string; legalEntity: string; startDate: string; exitDate?: string | null; contractEndDate?: string | null }): Promise<void> {
+  const others = await listAll(ctx, 'employments', { employee: next.employee })
+  const clash = others.find((o) => o.id !== next.id && o.legalEntity === next.legalEntity && overlap(o, next))
+  if (clash) {
+    throw conflict(`This person already has an employment with this legal entity from ${clash.startDate}${clash.exitDate ?? clash.contractEndDate ? ` to ${clash.exitDate ?? clash.contractEndDate}` : ''}: end that one first, or start this one after it`)
+  }
+}
+
+/** A change to an employment: `null` clears a field. */
+type EmploymentPatch = { [K in keyof Rec<'employments'>]?: Rec<'employments'>[K] | null }
+const asPatch = (p: EmploymentPatch) => p as Partial<Rec<'employments'>>
+
+async function warningsOf(
+  ctx: Ctx,
+  e: { id?: string; employee: string; legalEntity: string; startDate: string; contractEndDate?: string | null; fixedTermWithReason?: boolean | null; contractExtensions?: number | null },
+): Promise<FixedTermWarning[]> {
+  if (!e.contractEndDate || e.fixedTermWithReason) return []
+  return fixedTermWarnings(e, await listAll(ctx, 'employments', { employee: e.employee }))
+}
+
+async function requireRunning(ctx: Ctx, id: string): Promise<Rec<'employments'>> {
+  const e = await ctx.db.collection('employments').get(id)
+  if (!e) throw notFound('Employment')
+  if (e.state === 'left') throw conflict('This employment has ended and no longer changes')
+  return e
+}
+
+export const hire = defineAction(
+  app,
+  {
+    title: 'Hire',
+    description:
+      'Hires someone: an employment from startDate and, for someone new, the person. Give either `employee` (someone HR Core knows: a rehire, a move to another legal entity, a new relationship) or `firstName` and `lastName`, never both. Without `legalEntity` the location’s, else the default one. Refused when the person already has an employment with that legal entity on one of these days. A move without a gap keeps the seniority date. Team, manager, location, job title and cost centre become the first org entry, a `template` (default: the default template; null for none) the first working time. Returns the employment `id`, the person `employee` and `warnings` about a fixed term without an objective reason (over-two-years, over-three-extensions, earlier-employment).',
+    effect: 'write',
+    api: true,
+    input: {
+      employee: f.ref('employees', { label: 'Person', description: 'A person HR Core already knows (from listPeople).' }),
+      firstName: f.string({ maxLength: 100, label: 'First name' }),
+      lastName: f.string({ maxLength: 100, label: 'Last name' }),
+      displayName: f.string({ maxLength: 200, label: 'Called' }),
+      workEmail: f.string({ maxLength: 320, label: 'Work email', description: 'Unique; stored in lower case.' }),
+      workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'International format, e.g. +49 30 1234567.' }),
+      account: f.person({ label: 'Openbase account', description: 'The person’s account in the workspace, when they have one.' }),
+      legalEntity: ref('Legal entity', 'The legal entity employing the person; default: the one running the location, else the workspace’s default legal entity'),
+      personnelNumber: f.string({ maxLength: 40, label: 'Personnel number', description: 'Unique within the legal entity.' }),
+      relationship: f.enum(RELATIONSHIPS, { label: 'Relationship', description: 'Default: employee.' }),
+      startDate: f.date({ required: true, label: 'Start', description: 'First working day, YYYY-MM-DD.' }),
+      seniorityDate: date('Counts from', 'Seniority date, when it differs from the start.'),
+      probationEndDate: date('Probation ends'),
+      probationMonths: f.number({ min: 1, max: 6, integer: true, label: 'Probation (months)', description: 'Instead of probationEndDate: the probation ends the day before the same date that many months after the start.' }),
+      contractEndDate: date('Contract ends', 'For fixed-term contracts.'),
+      fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG).' }),
+      exitDate: date('Ends', 'When the end is already known.'),
+      previous: ref('Follows', 'The employment of the same person this one follows; default: their latest one'),
+      team: ref('Team', 'The team'),
+      manager: ref('Manager', 'The person the new employee reports to'),
+      location: ref('Location', 'The location'),
+      workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
+      jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+      costCenter: f.string({ maxLength: 40, label: 'Cost centre' }),
+      dottedLineManager: ref('Dotted-line manager', 'A second manager who sees the person like the line manager'),
+      jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
+      collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
+      template: f.ref('workingTimeTemplates', { label: 'Working time', description: 'A working-time template for the first working time.' }),
+    },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    if (Boolean(input.employee) === Boolean(trimmed(input.lastName))) {
+      throw invalid('Name the person: either employee (someone HR Core knows) or firstName and lastName (someone new)', ['give exactly one of employee, lastName'])
+    }
+    if (input.probationMonths && input.probationEndDate) throw invalid('Give the probation as an end date or in months, not both', ['probationMonths: leave out with probationEndDate'])
+    const probationEndDate = input.probationEndDate ?? (input.probationMonths ? addDays(addMonths(input.startDate, input.probationMonths), -1) : null)
+    const issues = datesIssues({ ...input, probationEndDate })
+    if (issues.length) throw invalid('The dates do not fit together', issues)
+    let person: Rec<'employees'> | null = null
+    if (input.employee) {
+      person = await ctx.db.collection('employees').get(input.employee)
+      if (!person) throw notFound('Person')
+    } else {
+      if (!trimmed(input.firstName)) throw invalid('A new person needs a first name', ['firstName: required with lastName'])
+      await workEmailOf(ctx, input.workEmail)
+      checkPhone('workPhone', input.workPhone)
+      await checkAccountFree(ctx, input.account)
+    }
+    const team = await optional(ctx, 'teams', input.team, 'team')
+    const manager = await optional(ctx, 'employees', input.manager, 'manager')
+    if (manager && person && manager.id === person.id) throw invalid('Nobody is their own manager')
+    const dotted = await optional(ctx, 'employees', input.dottedLineManager, 'dotted-line manager')
+    if (dotted && person && dotted.id === person.id) throw invalid('Nobody is their own manager')
+    const location = await optional(ctx, 'locations', input.location, 'location')
+    const legalEntity = input.legalEntity
+      ? await existing(ctx, 'legalEntities', input.legalEntity, 'legal entity')
+      : ((location?.legalEntity ? await ctx.db.collection('legalEntities').get(location.legalEntity) : null) ?? (await defaultLegalEntity(ctx)))
+    const place = { legalEntity: legalEntity.id, location: location?.id ?? null, team: team?.id ?? null, relationship: input.relationship ?? 'employee' }
+    requireHrOf(scope, place)
+    if (legalEntity.dissolvedOn && input.startDate >= legalEntity.dissolvedOn) throw conflict(`${legalEntity.name} is dissolved from ${legalEntity.dissolvedOn}: nobody is hired into it`)
+    const covering = await teamMembers(ctx, [place])
+    const template = input.template
+      ? await ctx.db.collection('workingTimeTemplates').get(input.template)
+      : input.template === undefined
+        ? ((await ctx.db.collection('workingTimeTemplates').list({ where: { isDefault: true }, limit: 1 }))[0] ?? null)
+        : null
+    if (input.template && !template) throw notFound('Working-time template')
+    let previous: Rec<'employments'> | null = null
+    if (person) {
+      if (input.previous) {
+        previous = await existing(ctx, 'employments', input.previous, 'previous employment')
+        if (previous.employee !== person.id) throw invalid('The previous employment belongs to someone else')
+      } else {
+        const earlier = await listAll(ctx, 'employments', { employee: person.id })
+        previous = [...earlier].sort((a, b) => b.startDate.localeCompare(a.startDate))[0] ?? null
+      }
+    } else if (input.previous) throw invalid('A new person has no previous employment', ['previous: only with employee'])
+
+    if (person) await checkNoOverlap(ctx, { employee: person.id, legalEntity: legalEntity.id, startDate: input.startDate, exitDate: input.exitDate ?? null, contractEndDate: input.contractEndDate ?? null })
+    const costCenter = trimmed(input.costCenter) ?? team?.costCenter ?? null
+    await checkCostCenter(ctx, costCenter, legalEntity.id)
+    // HR of one legal entity may not change it; HR Core numbers their hires right after, as the app.
+    const numbering = trimmed(input.personnelNumber) || !scope.all ? null : await nextPersonnelNumber(ctx, legalEntity)
+    const fullTime = (location?.fullTimeHours ?? legalEntity.fullTimeHours) || null
+
+    const employment = {
+      legalEntity: legalEntity.id,
+      personnelNumber: trimmed(input.personnelNumber) ?? numbering?.number ?? null,
+      relationship: input.relationship ?? 'employee',
+      startDate: input.startDate,
+      // A move without a gap (to another legal entity, a new relationship) keeps the seniority unless HR gives another date.
+      seniorityDate: input.seniorityDate !== undefined ? input.seniorityDate : previous && previous.exitDate === addDays(input.startDate, -1) ? (previous.seniorityDate ?? previous.startDate) : null,
+      probationEndDate,
+      contractEndDate: input.contractEndDate ?? null,
+      fixedTermWithReason: input.contractEndDate ? (input.fixedTermWithReason ?? false) : null,
+      contractExtensions: input.contractEndDate ? 0 : null,
+      exitDate: input.exitDate ?? null,
+      previous: previous?.id ?? null,
+      team: team?.id ?? null,
+      manager: manager?.id ?? null,
+      location: location?.id ?? null,
+      workMode: input.workMode ?? null,
+      jobTitle: trimmed(input.jobTitle),
+      costCenter,
+      dottedLineManager: dotted?.id ?? null,
+      jobDescription: trimmed(input.jobDescription),
+      collectiveAgreement: trimmed(input.collectiveAgreement),
+      // Set here, not only by the trigger: an HR team may write the new records only once its people are named on them.
+      teamHr: covering.team,
+      exitHr: covering.exits,
+      account: person ? (person.account ?? null) : (input.account ?? null),
+    }
+    const templateWeeks = template ? await storedWeeks(ctx, { template: template.id }) : []
+    const who = person ? person.id : { result: 'person' }
+    const { results } = await ctx.db.atomic({
+      operations: [
+        ...(person
+          ? []
+          : [
+              {
+                op: 'insert' as const,
+                collection: 'employees' as const,
+                as: 'person',
+                data: { firstName: trimmed(input.firstName)!, lastName: trimmed(input.lastName)!, displayName: trimmed(input.displayName), workEmail: trimmed(input.workEmail)?.toLowerCase() ?? null, workPhone: trimmed(input.workPhone), account: input.account ?? null, teamHr: covering.team },
+              },
+            ]),
+        { op: 'insert', collection: 'employments', as: 'employment', data: { ...employment, employee: who } },
+        {
+          op: 'insert',
+          collection: 'orgAssignments',
+          data: {
+            employment: { result: 'employment' },
+            validFrom: input.startDate,
+            team: employment.team,
+            manager: employment.manager,
+            location: employment.location,
+            workMode: employment.workMode,
+            jobTitle: employment.jobTitle,
+            costCenter: employment.costCenter,
+            dottedLineManager: employment.dottedLineManager,
+          },
+        },
+        ...(numbering ? [{ op: 'update' as const, collection: 'legalEntities' as const, id: legalEntity.id, patch: { nextPersonnelNumber: numbering.next }, expectedVersion: legalEntity.version }] : []),
+        ...(template
+          ? [
+              {
+                op: 'insert' as const,
+                collection: 'workingTimes' as const,
+                as: 'time',
+                data: {
+                  employment: { result: 'employment' },
+                  validFrom: input.startDate,
+                  template: template.id,
+                  model: template.name,
+                  kind: template.kind,
+                  hoursMon: template.hoursMon ?? 0,
+                  hoursTue: template.hoursTue ?? 0,
+                  hoursWed: template.hoursWed ?? 0,
+                  hoursThu: template.hoursThu ?? 0,
+                  hoursFri: template.hoursFri ?? 0,
+                  hoursSat: template.hoursSat ?? 0,
+                  hoursSun: template.hoursSun ?? 0,
+                  weeks: templateWeeks.length + 1,
+                  rotationFrom: templateWeeks.length ? input.startDate : null,
+                  ...weekFigures(weeksOf(template, templateWeeks)),
+                  fullTimeHours: fullTime,
+                  fte: fteOf(weekFigures(weeksOf(template, templateWeeks)).weeklyHours, fullTime),
+                  leaveEntitlement: template.leaveEntitlement ?? null,
+                },
+              },
+              ...templateWeeks.map((w, i) => ({ op: 'insert' as const, collection: 'workingTimeWeeks' as const, data: { workingTime: { result: 'time' }, week: i + 2, ...w } })),
+            ]
+          : []),
+      ],
+    })
+    const made = results[person ? 0 : 1] as { id: string }
+    const personId = person ? person.id : (results[0] as { id: string }).id
+    const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
+    return { id: made.id, employee: personId, warnings }
+  },
+)
+
+function weekOf(t: Partial<Record<'hoursMon' | 'hoursTue' | 'hoursWed' | 'hoursThu' | 'hoursFri' | 'hoursSat' | 'hoursSun', number | null>>): number {
+  const sum = (t.hoursMon ?? 0) + (t.hoursTue ?? 0) + (t.hoursWed ?? 0) + (t.hoursThu ?? 0) + (t.hoursFri ?? 0) + (t.hoursSat ?? 0) + (t.hoursSun ?? 0)
+  return Math.round(sum * 100) / 100
+}
+
+export const updatePerson = defineAction(
+  app,
+  {
+    title: 'Change person',
+    description:
+      'Changes a person’s name, title, how they are called, their work email and phone, the Openbase account linked to them or whether their card shows in the org chart. With `validFrom` a new first or last name is a change from that date (e.g. after a marriage): kept in the history, and applied on its day when it lies ahead. Without it the name is corrected. Fields left out keep their value; null clears an optional one. Returns the person.',
+    effect: 'write',
+    api: true,
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      firstName: f.string({ maxLength: 100, label: 'First name' }),
+      lastName: f.string({ maxLength: 100, label: 'Last name' }),
+      validFrom: f.date({ label: 'From', description: 'For a change of name from a date; leave out to correct.' }),
+      displayName: f.string({ maxLength: 200, label: 'Called' }),
+      workEmail: f.string({ maxLength: 320, label: 'Work email', description: 'Unique; stored in lower case.' }),
+      workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'International format, e.g. +49 30 1234567.' }),
+      title: f.string({ maxLength: 40, label: 'Title', description: 'Academic title before the name, e.g. Dr.' }),
+      account: f.person({ label: 'Openbase account' }),
+      hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'true takes the card out of the org chart; their reports show under their manager.' }),
+    },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    await requireHrOfPerson(ctx, person.id)
+    if (input.firstName !== undefined && !trimmed(input.firstName)) throw invalid('The first name cannot be empty')
+    if (input.lastName !== undefined && !trimmed(input.lastName)) throw invalid('The last name cannot be empty')
+    const workEmail = input.workEmail === undefined ? undefined : await workEmailOf(ctx, input.workEmail, person.id)
+    const workPhone = input.workPhone === undefined ? undefined : checkPhone('workPhone', input.workPhone)
+    if (input.account !== undefined) await checkAccountFree(ctx, input.account, person.id)
+    const contact = { ...(workEmail !== undefined ? { workEmail } : {}), ...(workPhone !== undefined ? { workPhone } : {}), ...(input.title !== undefined ? { title: trimmed(input.title) } : {}), ...(input.hiddenInOrgChart !== undefined ? { hiddenInOrgChart: Boolean(input.hiddenInOrgChart) } : {}) }
+    if (input.validFrom && (input.firstName !== undefined || input.lastName !== undefined)) {
+      const change = await ctx.db.collection('personalChanges').insert({
+        employee: person.id,
+        person: person.account ?? null,
+        teamHr: [...(person.teamHr ?? [])],
+        kind: 'name',
+        validFrom: input.validFrom,
+        applied: false,
+        firstName: trimmed(input.firstName) ?? person.firstName,
+        lastName: trimmed(input.lastName) ?? person.lastName,
+      })
+      if (input.validFrom <= today()) await applyPersonalChange(ctx, change)
+      const rest: Record<string, unknown> = { ...patchOf(input, ['displayName', 'account']), ...contact }
+      if ('displayName' in rest) rest.displayName = trimmed(rest.displayName as string | null)
+      const result = Object.keys(rest).length ? await ctx.db.collection('employees').update(person.id, rest as Partial<Rec<'employees'>>) : ((await ctx.db.collection('employees').get(person.id)) ?? person)
+      await tellPerson(ctx, person.id, 'person', `person:${change.id}`)
+      return result
+    }
+    const patch: Record<string, unknown> = { ...patchOf(input, ['firstName', 'lastName', 'displayName', 'account']), ...contact }
+    for (const k of ['firstName', 'lastName', 'displayName'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
+    const updated = await ctx.db.collection('employees').update(person.id, patch as Partial<Rec<'employees'>>)
+    if (input.account !== undefined && input.account !== person.account) {
+      const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
+      if (details) await ctx.db.collection('personalDetails').update(details.id, { person: input.account ?? null })
+      await refreshManagers(ctx)
+    }
+    await tellPerson(ctx, person.id, 'person', `person:${person.id}:${updated.version}`)
+    return updated
+  },
+)
+
+export const updateEmployment = defineAction(
+  app,
+  {
+    title: 'Change employment',
+    description:
+      'Corrects an employment’s personnel number, relationship, start, seniority date, probation end, probation outcome or contract end, whether a fixed term has an objective reason, its job description and collective agreement. The start moves into the future and the relationship changes only before the employment started; afterwards a change of relationship is a new employment (hire with employee). A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Exits go through endEmployment, team or manager changes through assign. Fields left out keep their value; null clears an optional one. Returns the employment and its `warnings`.',
+    effect: 'write',
+    api: true,
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      personnelNumber: f.string({ maxLength: 40, label: 'Personnel number' }),
+      relationship: f.enum(RELATIONSHIPS, { label: 'Relationship' }),
+      startDate: f.date({ label: 'Start' }),
+      seniorityDate: date('Counts from'),
+      probationEndDate: date('Probation ends'),
+      probationOutcome: f.enum(PROBATION_OUTCOMES, { label: 'Probation' }),
+      contractEndDate: date('Contract ends'),
+      fixedTermWithReason: f.boolean({ label: 'Objective reason' }),
+      jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
+      collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
+    },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    const e = await requireRunning(ctx, input.employment)
+    requireHrOf(scope, e)
+    const now = today()
+    const started = e.state !== 'hired'
+    if (input.relationship && input.relationship !== e.relationship && started) {
+      throw conflict('The employment has started: a change of relationship is a new employment of the same person (hire with employee)')
+    }
+    if (input.startDate && input.startDate !== e.startDate && started && input.startDate > now) {
+      throw conflict('The employment has started already; its start can only move to a day that has come')
+    }
+    const startDate = input.startDate ?? e.startDate
+    const next = { startDate, exitDate: e.exitDate, contractEndDate: input.contractEndDate === undefined ? e.contractEndDate : input.contractEndDate, probationEndDate: input.probationEndDate === undefined ? e.probationEndDate : input.probationEndDate }
+    const issues = datesIssues(next)
+    if (issues.length) throw invalid('The dates do not fit together', issues)
+    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'jobDescription', 'collectiveAgreement'])
+    for (const k of ['personnelNumber', 'jobDescription', 'collectiveAgreement'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
+    const end = next.contractEndDate ?? null
+    if (end !== (e.contractEndDate ?? null)) {
+      const autoExit = e.exitType === 'fixed-term-end' && e.exitDate === e.contractEndDate
+      if (e.exitDate && !autoExit && end) throw conflict('An exit is recorded for this employment: take it back before changing the contract end')
+      if (started && e.contractEndDate && end && end > e.contractEndDate) patch.contractExtensions = (e.contractExtensions ?? 0) + 1
+      if (end && e.fixedTermWithReason == null && input.fixedTermWithReason === undefined) patch.fixedTermWithReason = false
+      // The exit HR Core recorded for the old end goes with it: an extended or open-ended contract no longer ends then.
+      if (autoExit) Object.assign(patch, CLEARED_EXIT, e.probationOutcome === 'ended' ? { probationOutcome: null } : {})
+    }
+    if (input.probationEndDate !== undefined && input.probationOutcome === undefined && input.probationEndDate !== e.probationEndDate) patch.probationOutcome = null
+    await checkNoOverlap(ctx, { id: e.id, employee: e.employee, legalEntity: e.legalEntity, startDate, exitDate: 'exitDate' in patch ? patch.exitDate : e.exitDate, contractEndDate: end })
+    const updated = await ctx.db.collection('employments').update(e.id, asPatch(patch))
+    if (startDate !== e.startDate) {
+      // The first dated entries started with the employment; they move with it.
+      for (const name of ['orgAssignments', 'workingTimes'] as const) {
+        const entries = await listAll(ctx, name, { employment: e.id })
+        const first = [...entries].sort((a, b) => a.validFrom.localeCompare(b.validFrom))[0]
+        const second = entries.find((x) => x !== first && first && x.validFrom > first.validFrom)
+        if (first && first.validFrom === e.startDate && (!second || startDate < second.validFrom)) await ctx.db.collection(name).update(first.id, { validFrom: startDate })
+      }
+    }
+    await tellPerson(ctx, e.employee, 'employment', `employment:${e.id}:${updated.version}`)
+    return { ...updated, warnings: await warningsOf(ctx, updated) }
+  },
+)
+
+const CLEARED_EXIT = { exitDate: null, lastWorkingDay: null, exitType: null, noticeReceivedOn: null, exitReason: null, regretted: null } as const
+
+export const endEmployment = defineAction(
+  app,
+  {
+    title: 'Record exit',
+    description:
+      'Records an exit: the day the employment ends, how it ends (exitType) and, for HR only, when notice was received, the reason and whether it is regretted. lastWorkingDay is the last day worked when it is earlier, e.g. when released from work until the end. The employment is leaving until its end and left the day after; a day in the past ends it at once. Calling it again changes the exit until the end has passed; takeBackExit removes it. An exit on or before the end of probation marks probation as ended. Returns the employment.',
+    effect: 'write',
+    api: true,
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      exitDate: f.date({ required: true, label: 'Ends', description: 'The last day of the employment, YYYY-MM-DD, not before the start.' }),
+      exitType: f.enum(EXIT_TYPES, { required: true, label: 'Exit type' }),
+      lastWorkingDay: date('Last working day', 'When it is before the end.'),
+      noticeReceivedOn: date('Notice received'),
+      exitReason: f.string({ maxLength: 200, label: 'Exit reason' }),
+      regretted: f.boolean({ label: 'Regretted' }),
+    },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    const e = await requireRunning(ctx, input.employment)
+    requireHrOf(scope, e, 'exits')
+    const issues: string[] = []
+    if (input.exitDate < e.startDate) issues.push(`exitDate: not before ${e.startDate}`)
+    if (input.lastWorkingDay && (input.lastWorkingDay > input.exitDate || input.lastWorkingDay < e.startDate)) issues.push(`lastWorkingDay: between ${e.startDate} and ${input.exitDate}`)
+    if (input.noticeReceivedOn && input.noticeReceivedOn > input.exitDate) issues.push(`noticeReceivedOn: not after ${input.exitDate}`)
+    if (issues.length) throw invalid('The dates of the exit do not fit together', issues)
+    await checkNoOverlap(ctx, { id: e.id, employee: e.employee, legalEntity: e.legalEntity, startDate: e.startDate, exitDate: input.exitDate, contractEndDate: e.contractEndDate })
+    const exit = {
+      exitDate: input.exitDate,
+      exitType: input.exitType,
+      lastWorkingDay: input.lastWorkingDay && input.lastWorkingDay < input.exitDate ? input.lastWorkingDay : null,
+      noticeReceivedOn: input.noticeReceivedOn ?? null,
+      exitReason: trimmed(input.exitReason),
+      regretted: input.regretted ?? null,
+    }
+    const outcome = probationOutcome({ ...e, ...exit }, today())
+    return ctx.db.collection('employments').update(e.id, asPatch({ ...exit, ...(outcome === 'ended' || e.probationOutcome === 'ended' ? { probationOutcome: outcome } : {}) }))
+  },
+)
+
+export const takeBackExit = defineAction(
+  app,
+  {
+    title: 'Take back exit',
+    description:
+      'Takes back a recorded exit before the employment has ended, e.g. a resignation withdrawn with the employer’s consent: the exit and its details are cleared and the employment runs on (active again, which raises `started` on employment@1 once more). After the end it is a rehire instead (hire with employee). The history keeps the exit. Returns the employment.',
+    effect: 'write',
+    api: true,
+    input: { employment: f.ref('employments', { required: true, label: 'Employment' }) },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    const e = await requireRunning(ctx, input.employment)
+    requireHrOf(scope, e, 'exits')
+    if (!e.exitDate) throw conflict('No exit is recorded for this employment')
+    if (e.exitDate < today()) throw conflict('The employment has ended: hire the person again instead')
+    if (e.exitType === 'fixed-term-end' && e.contractEndDate === e.exitDate) {
+      throw conflict('This exit follows the end of the fixed term: move the contract end (an extension) or clear it (a permanent contract) instead')
+    }
+    const patch: EmploymentPatch = { ...CLEARED_EXIT }
+    if (e.probationOutcome === 'ended') patch.probationOutcome = null
+    return ctx.db.collection('employments').update(e.id, asPatch(patch))
+  },
+)
+
+const ORG_KEYS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'costCenter', 'dottedLineManager'] as const
+
+type OrgValues = { [K in (typeof ORG_KEYS)[number]]: NonNullable<Rec<'orgAssignments'>[K]> | null }
+
+/** Writes the org values from a date as one dated entry: it replaces an entry of the same date, else it ends the one before. */
+async function writeEntry(ctx: Ctx, e: Rec<'employments'>, validFrom: string, values: OrgValues): Promise<Rec<'orgAssignments'>> {
+  const entries = await listAll(ctx, 'orgAssignments', { employment: e.id })
+  const place = placeEntry(entries, validFrom)
+  const operations = [
+    ...(place.before && !place.replaces && place.before.validTo !== addDays(validFrom, -1)
+      ? [{ op: 'update' as const, collection: 'orgAssignments' as const, id: place.before.id, patch: { validTo: addDays(validFrom, -1) }, expectedVersion: place.before.version }]
+      : []),
+    place.replaces
+      ? { op: 'update' as const, collection: 'orgAssignments' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
+      : { op: 'insert' as const, collection: 'orgAssignments' as const, data: { employment: e.id, validFrom, validTo: place.validTo, ...values } },
+  ]
+  const { results } = await ctx.db.atomic({ operations })
+  return results[results.length - 1] as unknown as Rec<'orgAssignments'>
+}
+
+type OrgInput = {
+  validFrom: string
+  until?: string | null
+  team?: string | null
+  manager?: string | null
+  location?: string | null
+  workMode?: (typeof WORK_MODES)[number] | null
+  jobTitle?: string | null
+  costCenter?: string | null
+  costShares?: Record<string, number> | null
+  dottedLineManager?: string | null
+}
+
+/** Why an org change cannot be written for this employment, or null when it can. */
+function orgDateIssue(e: Rec<'employments'>, validFrom: string, until?: string | null): string | null {
+  if (validFrom < e.startDate || (e.exitDate && validFrom > e.exitDate)) return `validFrom: between ${e.startDate} and ${e.exitDate ?? 'its end'}`
+  if (until && until < validFrom) return 'until: on or after validFrom'
+  return null
+}
+
+/** The org values given, checked and as ids; `undefined` keeps a value. `split` is the cost centre split: undefined keeps it, null ends it. */
+async function orgValuesOf(ctx: Ctx, e: Rec<'employments'>, input: Omit<OrgInput, 'validFrom' | 'until'>): Promise<{ values: Partial<OrgValues>; split: CostShare[] | null | undefined }> {
+  const team = input.team === undefined ? undefined : await optional(ctx, 'teams', input.team, 'team')
+  const manager = input.manager === undefined ? undefined : await optional(ctx, 'employees', input.manager, 'manager')
+  if (manager && manager.id === e.employee) throw invalid('Nobody is their own manager')
+  const dotted = input.dottedLineManager === undefined ? undefined : await optional(ctx, 'employees', input.dottedLineManager, 'dotted-line manager')
+  if (dotted && dotted.id === e.employee) throw invalid('Nobody is their own manager')
+  if (input.costCenter !== undefined) await checkCostCenter(ctx, trimmed(input.costCenter), e.legalEntity)
+  // A split names its cost centres with their shares; the largest is the cost centre. A cost centre alone ends a split.
+  const given = sharesOf(input.costShares)
+  const split = given.length ? given : input.costShares !== undefined || input.costCenter !== undefined ? null : undefined
+  if (split) {
+    const issues = splitIssues(split)
+    if (issues.length) throw invalid('The cost centre split does not add up', issues)
+    for (const c of split) await checkCostCenter(ctx, c.code, e.legalEntity)
+  }
+  const location = input.location === undefined ? undefined : await optional(ctx, 'locations', input.location, 'location')
+  const values = {
+    ...(team !== undefined ? { team: team?.id ?? null } : {}),
+    ...(manager !== undefined ? { manager: manager?.id ?? null } : {}),
+    ...(location !== undefined ? { location: location?.id ?? null } : {}),
+    ...(input.workMode !== undefined ? { workMode: input.workMode ?? null } : {}),
+    ...(input.jobTitle !== undefined ? { jobTitle: trimmed(input.jobTitle) } : {}),
+    ...(input.costCenter !== undefined ? { costCenter: trimmed(input.costCenter) } : {}),
+    ...(split ? { costCenter: mainCostCenter(split) } : {}),
+    ...(dotted !== undefined ? { dottedLineManager: dotted?.id ?? null } : {}),
+  }
+  return { values, split }
+}
+
+/** The cost centre split of an org entry, or none. */
+export async function sharesOfEntry(ctx: Ctx, entry: string | null | undefined): Promise<CostShare[]> {
+  if (!entry) return []
+  return (await listAll(ctx, 'costShares', { assignment: entry })).map((c) => ({ code: c.code, share: c.share }))
+}
+
+/** Replaces the cost centre split of an org entry. */
+export async function setShares(ctx: Ctx, entry: string, shares: readonly CostShare[]): Promise<void> {
+  const old = await listAll(ctx, 'costShares', { assignment: entry })
+  if (!old.length && !shares.length) return
+  await ctx.db.atomic({
+    operations: [
+      ...old.map((c) => ({ op: 'delete' as const, collection: 'costShares' as const, id: c.id, expectedVersion: c.version })),
+      ...shares.map((c) => ({ op: 'insert' as const, collection: 'costShares' as const, data: { assignment: entry, code: c.code, share: c.share } })),
+    ],
+  })
+}
+
+/** Writes an org change of one employment from a date, temporary with `until`, and applies it when it takes effect today or before. */
+async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, until: string | null | undefined, given: Partial<OrgValues>, split?: CostShare[] | null): Promise<Rec<'orgAssignments'>> {
+  const back = until && (!e.exitDate || until < e.exitDate) ? addDays(until, 1) : null
+  const entries = await listAll(ctx, 'orgAssignments', { employment: e.id })
+  const base = inEffect(entries, validFrom)
+  const valuesOn = (entry: Rec<'orgAssignments'> | null | undefined) => Object.fromEntries(ORG_KEYS.map((k) => [k, entry?.[k] ?? null])) as OrgValues
+  // What goes back after a temporary change: the values the change replaced, the rest as planned for that day.
+  const returning = back ? { ...valuesOn(inEffect(entries, back)), ...Object.fromEntries(Object.keys(given).map((k) => [k, valuesOn(base)[k as keyof OrgValues]])) } : null
+  const baseShares = await sharesOfEntry(ctx, base?.id)
+  const backShares = back ? (split !== undefined ? baseShares : await sharesOfEntry(ctx, inEffect(entries, back)?.id)) : []
+  const entry = await writeEntry(ctx, e, validFrom, { ...valuesOn(base), ...given })
+  await setShares(ctx, entry.id, split === undefined ? baseShares : (split ?? []))
+  if (back && returning) {
+    const after = await writeEntry(ctx, e, back, returning as OrgValues)
+    await setShares(ctx, after.id, backShares)
+  }
+  if (validFrom <= today()) await applyAssignments(ctx, [e], today())
+  await tellPerson(ctx, e.employee, 'org', `org:${entry.id}:${entry.version}`)
+  return entry
+}
+
+const orgInputs = {
+  team: ref('Team', 'The new team'),
+  manager: ref('Manager', 'The new manager (a person of HR Core)'),
+  location: ref('Location', 'The new location'),
+  workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
+  jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+  costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'One of the list in Settings once there is one.' }),
+  costShares: f.json<Record<string, number>>({ label: 'Cost centre split', description: 'Costs across 2 to 10 cost centres: share in percent by code, e.g. { "4100": 60, "4200": 40 }, adding up to 100; the largest becomes costCenter. null or {} ends a split, as costCenter alone does.' }),
+  dottedLineManager: ref('Dotted-line manager', 'A second manager (a person of HR Core) who sees the person like the line manager'),
+}
+
+export const assign = defineAction(
+  app,
+  {
+    title: 'Plan org change',
+    description:
+      'Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre (or a split across several) from a date on, as a dated entry: a date today or in the past takes effect at once, a future one on that day. Fields left out keep the value valid on that date; null clears one. With `until`, the change is temporary (a secondment, an acting lead): the day after, the values changed go back. An entry from the same date today or before is replaced, which is how past entries are corrected; a second one ahead is refused (cancel the planned one). Returns the entry.',
+    effect: 'write',
+    api: true,
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      validFrom: f.date({ required: true, label: 'From', description: 'YYYY-MM-DD, within the employment.' }),
+      until: f.date({ label: 'Until', description: 'Last day of a temporary change; the day after, the changed values go back.' }),
+      ...orgInputs,
+    },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    const e = await requireRunning(ctx, input.employment)
+    requireHrOf(scope, e)
+    const issue = orgDateIssue(e, input.validFrom, input.until)
+    if (issue) throw invalid(issue.startsWith('until') ? 'A temporary change ends after it starts' : 'The date lies outside the employment', [issue])
+    const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, today())
+    if (refusal) throw conflict(refusal)
+    const { values, split } = await orgValuesOf(ctx, e, input)
+    return planOrgChange(ctx, e, input.validFrom, input.until, values, split)
+  },
+)
+
+const MAX_BULK = 200
+
+/** The running employments of a bulk change, all checked before anything is written: HR of each, and the date within each. */
+async function bulkTargets(ctx: Ctx, ids: readonly string[], dateOf: (e: Rec<'employments'>) => string, until?: string | null): Promise<Rec<'employments'>[]> {
+  const unique = [...new Set(ids)]
+  if (!unique.length) throw invalid('Choose the people to change', ['employments: at least one'])
+  if (unique.length > MAX_BULK) throw invalid(`At most ${MAX_BULK} people at a time`, [`employments: at most ${MAX_BULK}`])
+  const scope = await requireAnyHr(ctx)
+  const out: Rec<'employments'>[] = []
+  const issues: string[] = []
+  for (const id of unique) {
+    const e = await ctx.db.collection('employments').get(id)
+    if (!e) throw notFound('Employment')
+    requireHrOf(scope, e)
+    if (e.state === 'left') {
+      issues.push(`${id}: this employment has ended`)
+      continue
+    }
+    const issue = orgDateIssue(e, dateOf(e), until)
+    if (issue) issues.push(`${id}: ${issue}`)
+    const refusal = issue ? null : sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), dateOf(e), today())
+    if (refusal) issues.push(`${id}: ${refusal}`)
+    out.push(e)
+  }
+  if (issues.length) throw invalid('Some of these people cannot be changed this way; nothing was changed', issues.slice(0, 50))
+  return out
+}
+
+export const bulkAssign = defineAction(
+  app,
+  {
+    title: 'Change org values of several people',
+    description:
+      'Changes the team, manager, dotted-line manager, location, work mode, job title or cost centre of up to 200 running employments at once, as assign does for one: from a date, or with `fromStart` back to each one’s start (to correct values entered wrong from the beginning), temporary with `until`. Everything is checked first; when one employment cannot be changed nothing is. Returns how many changed.',
+    effect: 'write',
+    api: true,
+    input: {
+      employments: f.refs('employments', { required: true, label: 'Employments' }),
+      validFrom: f.date({ label: 'From', description: 'YYYY-MM-DD; or fromStart.' }),
+      fromStart: f.boolean({ label: 'From each start', description: 'Each employment from its own start date.' }),
+      until: f.date({ label: 'Until', description: 'Last day of a temporary change.' }),
+      ...orgInputs,
+    },
+  },
+  async (input, ctx) => {
+    if (!input.fromStart && !input.validFrom) throw invalid('Say from when', ['validFrom: a date, or fromStart'])
+    const dateOf = (e: Rec<'employments'>) => (input.fromStart ? e.startDate : input.validFrom!)
+    const targets = await bulkTargets(ctx, input.employments, dateOf, input.until)
+    const { employments: _ids, validFrom: _from, fromStart: _start, until: _until, ...values } = input
+    if (!Object.values(values).some((v) => v !== undefined)) throw invalid('Say what changes', ['team, manager, location, workMode, jobTitle, costCenter, costShares or dottedLineManager'])
+    const planned: [Rec<'employments'>, Awaited<ReturnType<typeof orgValuesOf>>][] = []
+    for (const e of targets) planned.push([e, await orgValuesOf(ctx, e, values)])
+    for (const [e, { values: given, split }] of planned) await planOrgChange(ctx, e, dateOf(e), input.until, given, split)
+    return { changed: planned.length }
+  },
+)
+
+export const removeAssignment = defineAction(
+  app,
+  {
+    title: 'Cancel planned org change',
+    description: 'Removes an org assignment that has not taken effect yet (it starts after today); the entry before it then runs on. Entries that took effect stay; correct them with assign from the same date.',
+    effect: 'write',
+    input: { entry: f.ref('orgAssignments', { required: true, label: 'Org assignment' }) },
+  },
+  async (input, ctx) => {
+    const scope = await requireAnyHr(ctx)
+    const entry = await ctx.db.collection('orgAssignments').get(input.entry)
+    if (!entry) throw notFound('Org assignment')
+    const of = await ctx.db.collection('employments').get(entry.employment)
+    if (!of) throw notFound('Employment')
+    requireHrOf(scope, of)
+    if (entry.validFrom <= today()) throw conflict('This change has taken effect and stays; correct it with a new change from the same date')
+    const entries = await listAll(ctx, 'orgAssignments', { employment: entry.employment })
+    const before = [...entries].filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
+    await setShares(ctx, entry.id, [])
+    await ctx.db.atomic({
+      operations: [
+        ...(before ? [{ op: 'update' as const, collection: 'orgAssignments' as const, id: before.id, patch: { validTo: entry.validTo ?? null }, expectedVersion: before.version }] : []),
+        { op: 'delete', collection: 'orgAssignments', id: entry.id, expectedVersion: entry.version },
+      ],
+    })
+    return { removed: entry.id }
+  },
+)
+
+const ADDRESS = ['privateAddress', 'privatePostalCode', 'privateCity', 'privateCountry'] as const
+const TEXTS = ['privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'birthName', 'birthPlace', ...ADDRESS] as const
+
+export const savePersonalDetails = defineAction(
+  app,
+  {
+    title: 'Save personal details',
+    description:
+      'Saves a person’s private details: date of birth, gender, nationality, private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details.',
+    effect: 'write',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      dateOfBirth: f.date({ label: 'Date of birth' }),
+      birthName: f.string({ maxLength: 100, label: 'Birth name' }),
+      birthPlace: f.string({ maxLength: 100, label: 'Place of birth' }),
+      birthCountry: f.string({ maxLength: 2, label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
+      gender: f.enum(GENDERS, { label: 'Gender' }),
+      nationality: f.string({ maxLength: 2, label: 'Nationality', description: 'ISO country code, e.g. DE.' }),
+      privateAddress: f.text({ maxLength: 500, label: 'Street', description: 'Street and number.' }),
+      privatePostalCode: f.string({ maxLength: 20, label: 'Postal code' }),
+      privateCity: f.string({ maxLength: 100, label: 'City' }),
+      privateCountry: f.string({ maxLength: 2, label: 'Country', description: 'ISO country code, e.g. DE.' }),
+      validFrom: f.date({ label: 'Moves on', description: 'For a new address from a date; leave out to correct the address.' }),
+      privateEmail: f.string({ maxLength: 320, label: 'Private email' }),
+      privatePhone: f.string({ maxLength: 40, label: 'Private phone' }),
+      emergencyContact: f.text({ maxLength: 500, label: 'Emergency contact', description: 'Name, relation and phone number.' }),
+      workPermit: f.string({ maxLength: 200, label: 'Work permit' }),
+      workPermitValidUntil: f.date({ label: 'Work permit valid until' }),
+      disabilityDegree: f.number({ min: 20, max: 100, label: 'Degree of disability' }),
+      disabilityEqualStatus: f.boolean({ label: 'Equal status' }),
+      disabilityValidUntil: f.date({ label: 'Disability valid until' }),
+      shareBirthday: f.boolean({ label: 'Share birthday', description: 'Colleagues see day and month. Only the person turns it on; HR may turn it off.' }),
+    },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const self = Boolean(person.account) && person.account === ctx.user.id
+    if (!self && !(await hrOfPerson(ctx, await hrScope(ctx), person.id, 'personalDetails'))) throw forbidden('Only the person themself and HR with the personal-details right change personal details')
+    if (input.dateOfBirth && (input.dateOfBirth > today() || input.dateOfBirth < '1900-01-01')) throw invalid('That date of birth cannot be right', ['dateOfBirth: between 1900-01-01 and today'])
+    if (input.privateEmail && !EMAIL.test(input.privateEmail)) throw invalid('That is no email address', ['privateEmail: expected an address such as ada@example.com'])
+    if (input.shareBirthday && !self) throw forbidden('Only the person themself agrees to share their birthday')
+    checkPhone('privatePhone', input.privatePhone)
+    for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) {
+      const v = trimmed(input[k])?.toUpperCase()
+      if (v && !COUNTRY.test(v)) throw invalid('A country is its two-letter ISO code', [`${k}: e.g. DE, AT, PL`])
+    }
+    const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'birthPlace', 'birthCountry', ...ADDRESS])
+    for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
+    for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
+    const [found] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
+    const allowed = (await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))).private
+    const current = found ?? (await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed }))
+    const moving = input.validFrom && ADDRESS.some((k) => k in patch)
+    if (moving) {
+      const value = (k: (typeof ADDRESS)[number]) => (k in patch ? (patch[k] as string | null) : ((current[k] as string | null | undefined) ?? null))
+      const change = await ctx.db.collection('personalChanges').insert({
+        employee: person.id,
+        person: person.account ?? null,
+        teamHr: allowed,
+        kind: 'address',
+        validFrom: input.validFrom!,
+        applied: false,
+        street: value('privateAddress'),
+        postalCode: value('privatePostalCode'),
+        city: value('privateCity'),
+        country: value('privateCountry'),
+      })
+      for (const k of ADDRESS) delete patch[k]
+      if (input.validFrom! <= today()) await applyPersonalChange(ctx, change)
+    }
+    if (!Object.keys(patch).length) return (await ctx.db.collection('personalDetails').get(current.id)) ?? current
+    const saved = await ctx.db.collection('personalDetails').update(current.id, patch as Partial<Rec<'personalDetails'>>)
+    if (!self) await tellPerson(ctx, person.id, 'details', `details:${saved.id}:${saved.version}`)
+    return saved
+  },
+)
+
+export const removePersonalChange = defineAction(
+  app,
+  {
+    title: 'Cancel planned personal change',
+    description: 'Removes a change of name or address that has not been applied yet. Changes already applied stay in the history. HR, and for an address the person themself.',
+    effect: 'write',
+    input: { change: f.ref('personalChanges', { required: true, label: 'Change' }) },
+  },
+  async (input, ctx) => {
+    const change = await ctx.db.collection('personalChanges').get(input.change)
+    if (!change) throw notFound('Change')
+    const self = Boolean(change.person) && change.person === ctx.user.id
+    if (!(await hrOfPerson(ctx, await hrScope(ctx), change.employee, change.kind === 'address' ? 'personalDetails' : undefined)) && !(self && change.kind === 'address')) {
+      throw forbidden('Only HR, and for an address the person themself, cancel a planned change')
+    }
+    if (change.applied) throw conflict('This change has been applied and stays in the history')
+    await ctx.db.collection('personalChanges').delete(change.id)
+    return { removed: change.id }
+  },
+)
+
+type Names = { teams: Map<string, string>; locations: Map<string, string>; entities: Map<string, string> }
+
+async function names(ctx: Ctx): Promise<Names> {
+  const [teams, locations, entities] = await Promise.all([listAll(ctx, 'teams'), listAll(ctx, 'locations'), listAll(ctx, 'legalEntities')])
+  return {
+    teams: new Map(teams.map((t) => [t.id, t.name])),
+    locations: new Map(locations.map((l) => [l.id, l.name])),
+    entities: new Map(entities.map((l) => [l.id, l.name])),
+  }
+}
+
+const RANK: Record<string, number> = { active: 0, leaving: 1, hired: 2, left: 3 }
+
+/** The employment that describes a person now: a running one first, the latest start among equals. */
+export function currentOf(employments: readonly Rec<'employments'>[]): Rec<'employments'> | null {
+  return [...employments].sort((a, b) => (RANK[a.state] ?? 9) - (RANK[b.state] ?? 9) || b.startDate.localeCompare(a.startDate))[0] ?? null
+}
+
+/** The values of fields the workspace added (`$key`), as the caller may read them. */
+export function customOf(r: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  return r ? Object.fromEntries(Object.entries(r).filter(([k, v]) => k.startsWith('$') && v !== null && v !== undefined)) : {}
+}
+
+export const nameOf = (p: { firstName: string; lastName: string; displayName?: string | null }) => p.displayName?.trim() || `${p.firstName} ${p.lastName}`
+
+/** A team and every team inside it, however deep. */
+function withSubTeams(all: readonly Rec<'teams'>[], root: string): Set<string> {
+  const out = new Set([root])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const t of all) if (t.parent && out.has(t.parent) && !out.has(t.id)) (out.add(t.id), (grew = true))
+  }
+  return out
+}
+
+export const listPeople = defineAction(
+  app,
+  {
+    description:
+      'Lists the people the caller may see (HR: everyone, or the people of the legal entities naming them; a manager: their reports; anyone: themself), sorted by last name, with their state, current job title, team, location, legal entity, start, manager (a person id) and, for HR, `issues`: data still missing (noWorkingTime, noPersonnelNumber, noLocation, noManager). `custom`: values of fields the workspace added to the person and the current employment. Filters: words of the name, email, job title or personnel number (`query`), `team`, `location` and `state`; former people only with state former or `includeFormer`. `mine` is the caller’s own person record, if any.',
+    effect: 'read',
+    api: true,
+    input: {
+      query: f.string({ maxLength: 200, label: 'Search' }),
+      team: f.ref('teams', { label: 'Team', description: 'Includes the teams inside it.' }),
+      location: f.ref('locations', { label: 'Location' }),
+      state: f.enum(EMPLOYEE_STATES, { label: 'State' }),
+      includeFormer: f.boolean({ label: 'Include former people' }),
+    },
+  },
+  async (input, ctx) => {
+    const [people, employments, n, scope] = await Promise.all([listAll(ctx, 'employees'), listAll(ctx, 'employments'), names(ctx), hrScope(ctx)])
+    // Missing data is HR's to fix, so only HR is told; nobody else reads all working times anyway.
+    const timed = isAnyHr(scope) ? new Set((await listAll(ctx, 'workingTimes')).map((w) => w.employment)) : new Set<string>()
+    const byPerson = new Map<string, Rec<'employments'>[]>()
+    for (const e of employments) byPerson.set(e.employee, [...(byPerson.get(e.employee) ?? []), e])
+    const words = (input.query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const teams = input.team ? withSubTeams(await listAll(ctx, 'teams'), input.team) : null
+    const rows = people.flatMap((p) => {
+      const current = currentOf(byPerson.get(p.id) ?? [])
+      if (input.state ? p.state !== input.state : p.state === 'former' && !input.includeFormer) return []
+      if (teams && !(current?.team && teams.has(current.team))) return []
+      if (input.location && current?.location !== input.location) return []
+      const hay = [p.firstName, p.lastName, p.displayName, p.workEmail, current?.jobTitle, current?.personnelNumber].filter(Boolean).join(' ').toLowerCase()
+      if (!words.every((w) => hay.includes(w))) return []
+      return [
+        {
+          id: p.id,
+          name: nameOf(p),
+          firstName: p.firstName,
+          lastName: p.lastName,
+          account: p.account ?? null,
+          workEmail: p.workEmail ?? null,
+          state: p.state,
+          employment: current?.id ?? null,
+          employmentState: current?.state ?? null,
+          jobTitle: current?.jobTitle ?? null,
+          team: current?.team ?? null,
+          teamName: current?.team ? (n.teams.get(current.team) ?? null) : null,
+          location: current?.location ?? null,
+          locationName: current?.location ? (n.locations.get(current.location) ?? null) : null,
+          legalEntityName: current ? (n.entities.get(current.legalEntity) ?? null) : null,
+          startDate: current?.startDate ?? null,
+          since: current ? (current.seniorityDate ?? current.startDate) : null,
+          exitDate: current?.exitDate ?? null,
+          manager: current?.manager ?? null,
+          issues: current && current.state !== 'left' && hrOf(scope, current) ? issuesOf(current, timed.has(current.id)) : [],
+          custom: { person: customOf(p), employment: customOf(current) },
+        },
+      ]
+    })
+    rows.sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName))
+    const mine = people.find((p) => p.account === ctx.user.id)?.id ?? null
+    // hrLimits: where HR teams may hire (the legal entities and locations they cover); null for HR of the whole company.
+    const whole = scope.all || scope.teams.some((t) => t.everywhere)
+    const ownOf = (t: Rec<'hrTeams'>, k: 'legalEntity' | 'location' | 'team') => (t.own ?? []).includes(k) && Boolean(scope.mine?.[k])
+    const hrLimits = whole
+      ? null
+      : {
+          legalEntities: [...new Set(scope.teams.flatMap((t) => [...(t.legalEntities ?? []), ...(ownOf(t, 'legalEntity') ? [scope.mine!.legalEntity] : [])]))],
+          locations: [...new Set(scope.teams.flatMap((t) => [...(t.locations ?? []), ...(ownOf(t, 'location') ? [scope.mine!.location!] : [])]))],
+          teams: [...new Set(scope.teams.flatMap((t) => [...(t.teamsCovered ?? []), ...(ownOf(t, 'team') ? [scope.mine!.team!] : [])]))],
+        }
+    return { people: rows, total: rows.length, mine, hr: isAnyHr(scope), hrLimits, canDelete: hasRight(scope, 'deletion'), canPrivate: hasRight(scope, 'personalDetails'), canExport: hasRight(scope, 'export') }
+  },
+)
+
+export const personOverview = defineAction(
+  app,
+  {
+    description:
+      'Everything about one person the caller may see: the person, each employment (newest first) with its dated org assignments and working times, the personal details for the person themself and HR (null for others), whether the caller sees their pay and the base pay changes that took effect (day, change in percent, reason; for the person and HR with the pay right), the people reporting to them and their peers (same manager), and the time zone of their location. Names of teams, locations, legal entities and managers are filled in.',
+    effect: 'read',
+    api: true,
+    input: { employee: f.ref('employees', { required: true, label: 'Person' }) },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    const [employments, n, scope] = await Promise.all([listAll(ctx, 'employments', { employee: person.id }), names(ctx), hrScope(ctx)])
+    const hr = scope.all || employments.some((e) => hrOf(scope, e))
+    const privateRight = scope.all || employments.some((e) => hrOf(scope, e, 'personalDetails'))
+    const ids = employments.map((e) => e.id)
+    const [assignments, times] = ids.length
+      ? await Promise.all([listAll(ctx, 'orgAssignments', { employment: { in: ids.slice(0, 50) } }), listAll(ctx, 'workingTimes', { employment: { in: ids.slice(0, 50) } })])
+      : [[], []]
+    // The cost centre split of the entry each employment has today.
+    const nowIds = employments.map((e) => inEffect(assignments.filter((a) => a.employment === e.id), today())?.id).filter((x): x is string => Boolean(x))
+    const shares = nowIds.length ? await listAll(ctx, 'costShares', { assignment: { in: nowIds } }) : []
+    const managerIds = [
+      ...new Set([...employments.flatMap((e) => [e.manager, e.dottedLineManager]), ...assignments.flatMap((a) => [a.manager, a.dottedLineManager])].filter((m): m is string => Boolean(m))),
+    ]
+    const managers = new Map<string, string | null>()
+    for (const id of managerIds) {
+      const m = await ctx.db.collection('employees').get(id)
+      managers.set(id, m ? nameOf(m) : null)
+    }
+    const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
+    const named = (x: { team?: string | null; location?: string | null; manager?: string | null; dottedLineManager?: string | null }) => ({
+      teamName: x.team ? (n.teams.get(x.team) ?? null) : null,
+      locationName: x.location ? (n.locations.get(x.location) ?? null) : null,
+      managerName: x.manager ? (managers.get(x.manager) ?? null) : null,
+      dottedLineManagerName: x.dottedLineManager ? (managers.get(x.dottedLineManager) ?? null) : null,
+    })
+    const self = Boolean(person.account) && person.account === ctx.user.id
+    const canNotes = scope.all || employments.some((e) => hrOf(scope, e, 'notes'))
+    const [changes, notes] = await Promise.all([hr || self ? listAll(ctx, 'personalChanges', { employee: person.id }) : [], hr && canNotes ? listAll(ctx, 'notes', { employee: person.id }) : []])
+    const canDelete = scope.all || employments.some((e) => hrOf(scope, e, 'deletion'))
+    const payVisible = self || employments.some((e) => hrOf(scope, e, 'pay')) || (await someAsync(employments, (e) => managerSees(ctx, e)))
+    const payChanges = payVisible && ids.length ? payChangesOf(await listAll(ctx, 'payEntries', { employment: { in: ids.slice(0, 50) } })) : []
+    const running = currentOf(employments.filter((e) => e.state !== 'left'))
+    const directory = await listAll(ctx, 'directory')
+    const card = (d: Rec<'directory'>) => ({ id: d.employee ?? null, name: d.name, jobTitle: d.jobTitle ?? null, account: d.account ?? null })
+    const reports = directory.filter((d) => d.manager === person.id && d.employee).map(card)
+    const peers = running?.manager ? directory.filter((d) => d.manager === running.manager && d.employee && d.employee !== person.id).map(card) : []
+    const place = running?.location ? await ctx.db.collection('locations').get(running.location) : null
+    return {
+      person: { ...person, name: nameOf(person) },
+      hr,
+      self,
+      current: currentOf(employments)?.id ?? null,
+      employments: [...employments]
+        .sort((a, b) => b.startDate.localeCompare(a.startDate))
+        .map((e) => ({
+          ...e,
+          ...named(e),
+          legalEntityName: n.entities.get(e.legalEntity) ?? null,
+          assignments: assignments
+            .filter((a) => a.employment === e.id)
+            .sort((a, b) => b.validFrom.localeCompare(a.validFrom))
+            .map((a) => ({ ...a, ...named(a) })),
+          workingTimes: times.filter((w) => w.employment === e.id).sort((a, b) => b.validFrom.localeCompare(a.validFrom)),
+          costShares: shares.filter((c) => c.assignment === inEffect(assignments.filter((a) => a.employment === e.id), today())?.id).map((c) => ({ code: c.code, share: c.share })),
+          hr: hrOf(scope, e),
+          exits: hrOf(scope, e, 'exits'),
+          warnings: hrOf(scope, e) && e.state !== 'left' ? fixedTermWarnings(e, employments) : [],
+        })),
+      details: details ?? null,
+      detailsVisible: privateRight || self,
+      payVisible,
+      payChanges,
+      canDelete,
+      canNotes: hr && canNotes,
+      reports: reports.slice(0, 50),
+      peers: peers.slice(0, 50),
+      timeZone: place?.timeZone ?? null,
+      changes: [...changes].sort((a, b) => b.validFrom.localeCompare(a.validFrom)),
+      notes: [...notes].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+    }
+  },
+)
+
+/** Base pay changes that took effect, for the timeline: the day, the change in percent where it compares, and the reason. */
+function payChangesOf(entries: readonly Rec<'payEntries'>[]): { date: string; percent: number | null; reason: string | null }[] {
+  const out: { date: string; percent: number | null; reason: string | null }[] = []
+  const day = today()
+  for (const id of new Set(entries.map((x) => x.employment))) {
+    const mine = entries.filter((x) => x.employment === id).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+    mine.forEach((x, i) => {
+      if (i && x.validFrom <= day) out.push({ date: x.validFrom, percent: changePercent(mine[i - 1]!, x), reason: x.reason ?? null })
+    })
+  }
+  return out
+}
+
+async function someAsync<T>(items: readonly T[], test: (item: T) => Promise<boolean>): Promise<boolean> {
+  for (const item of items) if (await test(item)) return true
+  return false
+}

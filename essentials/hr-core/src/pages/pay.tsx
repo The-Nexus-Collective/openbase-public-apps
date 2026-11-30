@@ -1,0 +1,301 @@
+import { useEffect, useState } from 'react'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Text, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
+import { attempt, formatDate, formatMoney, formatPercent, todayLocal, type Rec } from '../hr'
+import { useT, type T } from '../i18n'
+
+type Money = { amount: string; currency: string }
+type Entry = Rec<'payEntries'> & { yearly: Money | null; changePercent: number | null }
+type Component = Rec<'payComponents'>
+type EmploymentPay = {
+  id: string
+  startDate: string
+  exitDate: string | null
+  jobTitle: string | null
+  canEdit: boolean
+  managersSee: PayForManagers
+  currency: string
+  current: (Rec<'payEntries'> & { yearly: Money | null }) | null
+  entries: Entry[]
+  recurring: Component[]
+  oneTime: Component[]
+  recurringYearly: Money | null
+}
+type PersonPayData = { self: boolean; employments: EmploymentPay[] }
+
+const PAY_COLLECTIONS = ['payEntries', 'payComponents', 'employments', 'workingTimes', 'locations', 'legalEntities'] as const
+
+function span(from: string, to: string | null | undefined, locale: string, t: T): string {
+  return to ? `${formatDate(from, locale)} – ${formatDate(to, locale)}` : t('fromDate', { date: formatDate(from, locale) })
+}
+
+export function perInterval(m: Money, interval: PayInterval, locale: string, t: T): string {
+  return t(`pay_per_${interval}`, { amount: formatMoney(m, locale) })
+}
+
+export function PersonPay({ employee }: { employee: string }) {
+  const { t, locale } = useT()
+  const { data, loading } = useReadAction<PersonPayData>(app, 'personPay', { employee }, { collections: PAY_COLLECTIONS })
+  const [chosen, setChosen] = useState('')
+  const [dialog, setDialog] = useState<null | { kind: 'base' } | { kind: 'component'; once: boolean; component: Component | null }>(null)
+  const removeEntry = useAction(app, 'removePay')
+  const removeComponent = useAction(app, 'removePayComponent')
+  if (loading && !data) return <Skeleton lines={6} />
+  if (!data?.employments.length) return <EmptyState icon="briefcase" title={t('noEmployment')} />
+  const employment = data.employments.find((e) => e.id === chosen) ?? data.employments[0]!
+  const today = todayLocal()
+  const componentItem = (c: Component) => (
+    <ListItem
+      key={c.id}
+      icon={c.recurrence === 'once' ? 'gift' : 'refresh'}
+      title={[c.name || t(`pay_kind_${c.kind}`), c.recurrence === 'once' ? formatMoney(c.amount, locale) : t(`pay_every_${c.recurrence}`, { amount: formatMoney(c.amount, locale) })].join(' · ')}
+      subtitle={[c.name ? t(`pay_kind_${c.kind}`) : null, c.recurrence === 'once' ? t('pay_paidOn', { date: formatDate(c.validFrom, locale) }) : span(c.validFrom, c.validTo, locale, t)].filter(Boolean).join(' · ')}
+      preview={c.note ?? undefined}
+      menu={
+        employment.canEdit
+          ? [
+              { id: 'edit', label: t('edit'), icon: 'edit' },
+              { id: 'remove', label: t('pay_remove'), icon: 'trash', tone: 'danger' },
+            ]
+          : undefined
+      }
+      onMenuSelect={(id) => (id === 'edit' ? setDialog({ kind: 'component', once: c.recurrence === 'once', component: c }) : void attempt(() => removeComponent.run({ component: c.id })))}
+    />
+  )
+  return (
+    <Stack gap="lg">
+      <Text tone="muted">{data.self && !employment.canEdit ? t(`pay_ownHint_${employment.managersSee}`) : t(`pay_hrHint_${employment.managersSee}`)}</Text>
+      {data.employments.length > 1 ? (
+        <Select
+          label={t('employment')}
+          value={employment.id}
+          options={data.employments.map((e) => ({ value: e.id, label: [e.jobTitle, span(e.startDate, e.exitDate, locale, t)].filter(Boolean).join(' · ') }))}
+          onChange={setChosen}
+        />
+      ) : null}
+      <Section
+        title={t('pay_base')}
+        description={t('pay_baseHint')}
+        actions={employment.canEdit ? <Button icon="edit" onPress={() => setDialog({ kind: 'base' })}>{t('pay_change')}</Button> : undefined}
+      >
+        {employment.current ? (
+          <Stack direction="horizontal" gap="lg" wrap>
+            <Stat label={t(`pay_interval_${employment.current.interval}`)} value={formatMoney(employment.current.amount, locale)} hint={employment.current.interval === 'month' ? t('pay_salaries', { n: employment.current.paymentsPerYear ?? MIN_PAYMENTS }) : undefined} />
+            {employment.current.yearly ? <Stat label={t('pay_yearly')} value={formatMoney(employment.current.yearly, locale)} /> : null}
+            {employment.recurringYearly ? <Stat label={t('pay_recurringYearly')} value={formatMoney(employment.recurringYearly, locale)} /> : null}
+          </Stack>
+        ) : null}
+        {employment.entries.length ? (
+          <List>
+            {employment.entries.map((x) => (
+              <ListItem
+                key={x.id}
+                icon={x.validFrom > today ? 'clock' : 'history'}
+                title={[span(x.validFrom, x.validTo, locale, t), perInterval(x.amount, x.interval, locale, t)].join(' · ')}
+                subtitle={[
+                  x.reason ? t(`pay_reason_${x.reason}`) : null,
+                  x.changePercent !== null ? t('pay_vsBefore', { p: formatPercent(x.changePercent, locale) }) : null,
+                  x.interval === 'month' ? t('pay_salaries', { n: x.paymentsPerYear ?? MIN_PAYMENTS }) : null,
+                  x.yearly ? t('pay_yearlyValue', { amount: formatMoney(x.yearly, locale) }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                preview={x.note ?? undefined}
+                meta={x.validFrom > today ? t('planned') : undefined}
+                menu={employment.canEdit && x.validFrom > today ? [{ id: 'remove', label: t('cancelChange'), icon: 'trash', tone: 'danger' }] : undefined}
+                onMenuSelect={() => void attempt(() => removeEntry.run({ entry: x.id }))}
+              />
+            ))}
+          </List>
+        ) : (
+          <Banner tone="info" title={t('pay_none')}>
+            {employment.canEdit ? t('pay_noneHint') : t('pay_noneAsk')}
+          </Banner>
+        )}
+      </Section>
+      <Section
+        title={t('pay_recurring')}
+        description={t('pay_recurringHint')}
+        actions={employment.canEdit ? <Button icon="add" onPress={() => setDialog({ kind: 'component', once: false, component: null })}>{t('pay_addComponent')}</Button> : undefined}
+      >
+        {employment.recurring.length ? <List>{employment.recurring.map(componentItem)}</List> : <Text tone="muted">{t('pay_noRecurring')}</Text>}
+      </Section>
+      <Section
+        title={t('pay_oneTime')}
+        description={t('pay_oneTimeHint')}
+        actions={employment.canEdit ? <Button icon="add" onPress={() => setDialog({ kind: 'component', once: true, component: null })}>{t('pay_addPayment')}</Button> : undefined}
+      >
+        {employment.oneTime.length ? <List>{employment.oneTime.map(componentItem)}</List> : <Text tone="muted">{t('pay_noOneTime')}</Text>}
+      </Section>
+      {employment.canEdit ? (
+        <>
+          <BasePayDialog open={dialog?.kind === 'base'} employment={employment} onClose={() => setDialog(null)} />
+          <ComponentDialog
+            open={dialog?.kind === 'component'}
+            once={dialog?.kind === 'component' ? dialog.once : false}
+            component={dialog?.kind === 'component' ? dialog.component : null}
+            employment={employment}
+            onClose={() => setDialog(null)}
+          />
+        </>
+      ) : null}
+    </Stack>
+  )
+}
+
+/** "4.250,50" or "4250.5" as the amount the actions take, "4250.50"; null when it is no positive amount. */
+function amountOf(text: string): string | null {
+  const clean = text.trim().replace(/\s/g, '')
+  const normal = clean.includes(',') && !clean.includes('.') ? clean.replace(',', '.') : clean.replace(/,/g, '')
+  const n = Number(normal)
+  return normal && Number.isFinite(n) && n > 0 ? n.toFixed(2) : null
+}
+
+function BasePayDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentPay; onClose: () => void }) {
+  const { t } = useT()
+  const setPay = useAction(app, 'setPay')
+  const [validFrom, setValidFrom] = useState('')
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState('')
+  const [interval, setInterval] = useState<PayInterval>('month')
+  const [payments, setPayments] = useState(String(MIN_PAYMENTS))
+  const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    if (!open) return
+    const now = employment.current
+    setValidFrom(todayLocal())
+    setAmount('')
+    setCurrency(now?.amount.currency ?? employment.currency)
+    setInterval(now?.interval ?? 'month')
+    setPayments(String(now?.paymentsPerYear ?? MIN_PAYMENTS))
+    setReason(employment.entries.length ? 'raise' : 'hire')
+    setNote('')
+  }, [open])
+  const value = amountOf(amount)
+  async function submit() {
+    if (!value) return
+    const ok = await attempt(() =>
+      setPay.run({
+        employment: employment.id,
+        validFrom,
+        amount: { amount: value, currency: currency.trim().toUpperCase() },
+        interval,
+        ...(interval === 'month' ? { paymentsPerYear: Number(payments) } : {}),
+        ...(reason ? { reason: reason as PayReason } : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open={open}
+      title={t('pay_change')}
+      description={t('pay_changeHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={!validFrom || !value || !/^[A-Za-z]{3}$/.test(currency.trim())} loading={setPay.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} required />
+          <Select label={t('pay_kindOfPay')} value={interval} options={PAY_INTERVALS.map((i) => ({ value: i, label: t(`pay_interval_${i}`) }))} onChange={(v) => setInterval(v as PayInterval)} />
+          <TextField label={t('pay_amount')} description={t('pay_amountHint')} value={amount} onChange={setAmount} required error={amount && !value ? t('pay_amountInvalid') : undefined} />
+          <TextField label={t('currency')} value={currency} onChange={setCurrency} required />
+          {interval === 'month' ? (
+            <TextField label={t('pay_paymentsPerYear')} description={t('pay_paymentsHint')} type="number" min={String(MIN_PAYMENTS)} max={String(MAX_PAYMENTS)} step="1" value={payments} onChange={setPayments} />
+          ) : null}
+          <Select label={t('pay_reason')} value={reason} placeholder={t('none')} options={PAY_REASONS.map((r) => ({ value: r, label: t(`pay_reason_${r}`) }))} onChange={setReason} />
+          <TextField label={t('pay_note')} multiline value={note} onChange={setNote} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+const ONCE_KINDS: readonly ComponentKind[] = ['bonus', 'commission', 'special-payment', 'other']
+const RECURRING_KINDS: readonly ComponentKind[] = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'other']
+
+function ComponentDialog({ open, once, component, employment, onClose }: { open: boolean; once: boolean; component: Component | null; employment: EmploymentPay; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'savePayComponent')
+  const [kind, setKind] = useState<ComponentKind>(once ? 'bonus' : 'allowance')
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState('')
+  const [recurrence, setRecurrence] = useState<Recurrence>(once ? 'once' : 'monthly')
+  const [validFrom, setValidFrom] = useState('')
+  const [validTo, setValidTo] = useState('')
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    if (!open) return
+    setKind(component?.kind ?? (once ? 'bonus' : 'allowance'))
+    setName(component?.name ?? '')
+    setAmount(component ? component.amount.amount : '')
+    setCurrency(component?.amount.currency ?? employment.current?.amount.currency ?? employment.currency)
+    setRecurrence(component?.recurrence ?? (once ? 'once' : 'monthly'))
+    setValidFrom(component?.validFrom ?? todayLocal())
+    setValidTo(component?.validTo ?? '')
+    setNote(component?.note ?? '')
+  }, [open])
+  const value = amountOf(amount)
+  const isOnce = recurrence === 'once'
+  async function submit() {
+    if (!value) return
+    const ok = await attempt(() =>
+      save.run({
+        ...(component ? { component: component.id } : { employment: employment.id }),
+        kind,
+        name: name.trim() || null,
+        amount: { amount: value, currency: currency.trim().toUpperCase() },
+        recurrence,
+        validFrom,
+        ...(isOnce ? {} : { validTo: validTo || null }),
+        note: note.trim() || null,
+      }),
+    )
+    if (ok) onClose()
+  }
+  const kinds = isOnce ? ONCE_KINDS : RECURRING_KINDS
+  return (
+    <Dialog
+      open={open}
+      title={component ? t(isOnce ? 'pay_editPayment' : 'pay_editComponent') : t(isOnce ? 'pay_addPayment' : 'pay_addComponent')}
+      description={isOnce ? t('pay_oneTimeHint') : t('pay_recurringHint')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" type="submit" disabled={!validFrom || !value || !/^[A-Za-z]{3}$/.test(currency.trim()) || (!isOnce && Boolean(validTo) && validTo < validFrom)} loading={save.loading}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <Select label={t('kind')} value={kind} options={kinds.map((k) => ({ value: k, label: t(`pay_kind_${k}`) }))} onChange={(v) => setKind(v as ComponentKind)} />
+          <TextField label={t('name')} description={t('pay_nameHint')} value={name} onChange={setName} />
+          <TextField label={t('pay_amount')} description={kind === 'benefit' || kind === 'company-car' ? t('pay_taxableHint') : t('pay_amountHint')} value={amount} onChange={setAmount} required error={amount && !value ? t('pay_amountInvalid') : undefined} />
+          <TextField label={t('currency')} value={currency} onChange={setCurrency} required />
+          {!isOnce ? (
+            <Select label={t('pay_paid')} value={recurrence} options={RECURRENCES.filter((r) => r !== 'once').map((r) => ({ value: r, label: t(`pay_recurrence_${r}`) }))} onChange={(v) => setRecurrence(v as Recurrence)} />
+          ) : null}
+          <TextField label={isOnce ? t('pay_paidOnLabel') : t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} required />
+          {!isOnce ? <TextField label={t('pay_until')} description={t('pay_untilHint')} type="date" value={validTo} onChange={setValidTo} /> : null}
+          <TextField label={t('pay_note')} multiline value={note} onChange={setNote} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+

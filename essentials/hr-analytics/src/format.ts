@@ -1,0 +1,111 @@
+import type { Money } from '@openbase/app-sdk'
+import type { ChangeKind, ChangeValue, Dimension, PayValue } from '../shared/analytics'
+import type { Key, T } from './i18n'
+
+const camel = (value: string) => value.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())
+
+const KNOWN_EXITS = ['resignation', 'dismissal', 'mutual-agreement', 'fixed-term-end', 'retirement', 'death', 'new-employment', 'unknown']
+const KNOWN_RELATIONSHIPS = ['employee', 'managing-director', 'apprentice', 'intern', 'working-student', 'contractor']
+const KNOWN_MODES = ['office', 'hybrid', 'remote']
+const KNOWN_REASONS = ['hire', 'raise', 'promotion', 'pay-scale', 'working-time', 'correction', 'other']
+
+/** HR Core may add values to its lists; one this version does not know shows as HR Core wrote it. */
+export function exitLabel(t: T, value: string | null | undefined): string {
+  const v = value ?? 'unknown'
+  return KNOWN_EXITS.includes(v) ? t(`exit_${camel(v)}` as Key) : v
+}
+
+export function relationshipLabel(t: T, value: string | null | undefined): string {
+  if (!value) return t('none')
+  return KNOWN_RELATIONSHIPS.includes(value) ? t(`rel_${camel(value)}` as Key) : value
+}
+
+export function modeLabel(t: T, value: string | null | undefined): string {
+  if (!value) return t('none')
+  return KNOWN_MODES.includes(value) ? t(`mode_${value}` as Key) : value
+}
+
+export function reasonLabel(t: T, value: string | null | undefined): string {
+  if (!value) return ''
+  return KNOWN_REASONS.includes(value) ? t(`reason_${camel(value)}` as Key) : value
+}
+
+/** A base pay as recorded: the amount with its interval, and for a monthly salary paid more than twelve times how often. */
+export function payLabel(t: T, locale: string, pay: PayValue): string {
+  const amount = numbers(locale).money(pay.amount)
+  if (pay.interval === 'month') return pay.paymentsPerYear && pay.paymentsPerYear !== 12 ? t('payPerMonthTimes', { amount, n: numbers(locale).n(pay.paymentsPerYear) }) : t('payPerMonth', { amount })
+  if (pay.interval === 'year') return t('payPerYear', { amount })
+  if (pay.interval === 'hour') return t('payPerHour', { amount })
+  return `${amount} (${pay.interval})`
+}
+
+export const dimensionLabel = (t: T, d: Dimension) => t(d)
+
+export const changeLabel = (t: T, kind: ChangeKind) => t(`change_${kind}` as Key)
+
+/** A value of one dimension as people read it: a name HR Core keeps, a translated value, or "None". */
+export function valueLabel(t: T, dimension: Dimension, key: string | null, label: string | null): string {
+  if (!key) return t('none')
+  if (dimension === 'relationship') return relationshipLabel(t, key)
+  if (dimension === 'workMode') return modeLabel(t, key)
+  return label ?? key
+}
+
+type ChangeRow = { kind: ChangeKind; from: ChangeValue | null; to: ChangeValue | null }
+
+/** One side of a change as people read it: for working time the FTE and weekly hours, for pay the amount and interval, else the value of what changed. */
+export function describeChange(t: T, locale: string, row: ChangeRow, side: 'from' | 'to'): string {
+  const v = row[side]
+  if (!v) return ''
+  if (row.kind === 'workingTime') {
+    if (v.key === null) return t('none')
+    const f = numbers(locale)
+    const fte = f.n(Number(v.key))
+    return v.label === null ? t('fteOnly', { fte }) : t('fteHours', { fte, hours: f.n(Number(v.label)) })
+  }
+  if (row.kind === 'pay') return v.pay ? payLabel(t, locale, v.pay) : t('none')
+  const dimension: Dimension = row.kind === 'hired' || row.kind === 'left' ? 'legalEntity' : row.kind
+  return valueLabel(t, dimension, v.key, v.label)
+}
+
+export function numbers(locale: string) {
+  const plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+  const one = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
+  const change = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const month = new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit', timeZone: 'UTC' })
+  return {
+    n: (v: number) => plain.format(v),
+    one: (v: number) => one.format(v),
+    percent: (v: number) => percent.format(v),
+    /** A change given in percent (5.5 for 5.5 %), with its sign. */
+    change: (v: number) => change.format(v / 100),
+    money: (v: Money) => money(locale, v),
+    day: (v: string) => day.format(new Date(`${v}T00:00:00Z`)),
+    month: (v: string) => month.format(new Date(`${v}-01T00:00:00Z`)),
+  }
+}
+
+const currencies = new Map<string, Intl.NumberFormat | null>()
+
+/** An amount in its currency in the person's language; a currency code Intl does not know shows after the number. */
+function money(locale: string, v: Money): string {
+  const key = `${locale}|${v.currency}`
+  if (!currencies.has(key)) {
+    try {
+      currencies.set(key, new Intl.NumberFormat(locale, { style: 'currency', currency: v.currency }))
+    } catch {
+      currencies.set(key, null)
+    }
+  }
+  const format = currencies.get(key)
+  const n = Number(v.amount)
+  return format ? format.format(n) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n)} ${v.currency}`
+}
+
+/** Today in the person's own time zone, as `YYYY-MM-DD`. */
+export function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}

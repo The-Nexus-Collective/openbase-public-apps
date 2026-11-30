@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest'
+import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+
+type Money = { amount: string; currency: string }
+type Entry = { id: string; validFrom: string; validTo: string | null; amount: Money; interval: string; paymentsPerYear: number | null; reason: string | null }
+type Component = { id: string; kind: string; recurrence: string; validFrom: string; validTo: string | null; amount: Money }
+type EmploymentPay = {
+  id: string
+  canEdit: boolean
+  currency: string
+  current: (Entry & { yearly: Money | null }) | null
+  entries: (Entry & { yearly: Money | null; changePercent: number | null })[]
+  recurring: Component[]
+  oneTime: Component[]
+  recurringYearly: Money | null
+}
+type PersonPay = { self: boolean; employments: EmploymentPay[] }
+type Overview = { payVisible: boolean; payChanges: { date: string; percent: number | null; reason: string | null }[] }
+
+const eur = (amount: string): Money => ({ amount, currency: 'EUR' })
+const payOf = (employee: string, client = hr) => client.action<PersonPay>('personPay', { employee })
+const member = as('member')
+
+describe('pay', () => {
+  it('[S122] base pay is dated: the first entry is the hire, a raise closes it, the same day is corrected and a second one ahead refused', async () => {
+    const made = await hire({ firstName: 'Grete', lastName: unique('Gehalt'), startDate: day(-200) })
+    const first = await hr.action<Entry>('setPay', { employment: made.id, validFrom: day(-200), amount: eur('4000'), interval: 'month', paymentsPerYear: 13 })
+    expect(first).toMatchObject({ amount: eur('4000.00'), interval: 'month', paymentsPerYear: 13, reason: 'hire' })
+    expect(first.validTo ?? null).toBeNull()
+    const raise = await hr.action<Entry>('setPay', { employment: made.id, validFrom: day(-20), amount: eur('4200'), interval: 'month', paymentsPerYear: 13, reason: 'raise' })
+    expect((await hr.collection('payEntries').get(first.id))?.validTo).toBe(day(-21))
+    const corrected = await hr.action<Entry>('setPay', { employment: made.id, validFrom: day(-20), amount: eur('4260'), interval: 'month', paymentsPerYear: 13 })
+    expect(corrected).toMatchObject({ id: raise.id, amount: eur('4260.00'), reason: 'raise' })
+
+    const pay = (await payOf(made.employee)).employments[0]!
+    expect(pay.current).toMatchObject({ amount: eur('4260.00'), yearly: eur('55380.00') })
+    expect(pay.entries.map((e) => [e.validFrom, e.changePercent])).toEqual([
+      [day(-20), 6.5],
+      [day(-200), null],
+    ])
+
+    const planned = await hr.action<Entry>('setPay', { employment: made.id, validFrom: day(40), amount: eur('4500'), interval: 'month', reason: 'promotion' })
+    expect(planned.paymentsPerYear).toBe(12)
+    await expect(hr.action('setPay', { employment: made.id, validFrom: day(40), amount: eur('4600'), interval: 'month' })).rejects.toMatchObject({ status: 409 })
+    await expect(hr.action('removePay', { entry: raise.id })).rejects.toMatchObject({ status: 409 })
+    await hr.action('removePay', { entry: planned.id })
+    expect((await hr.collection('payEntries').get(raise.id))?.validTo ?? null).toBeNull()
+  })
+
+  it('[S123] a yearly figure for each kind of pay; the hourly wage counts the weekly hours; wrong values are refused', async () => {
+    const made = await hire({ firstName: 'Hanno', lastName: unique('Stunde'), startDate: day(-100) })
+    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-100), ...week(4) })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-100), amount: eur('15.50'), interval: 'hour' })
+    expect((await payOf(made.employee)).employments[0]!.current?.yearly).toEqual(eur('16120.00'))
+    await hr.action('setPay', { employment: made.id, validFrom: day(-10), amount: { amount: '52000', currency: 'CHF' }, interval: 'year', reason: 'promotion' })
+    const pay = (await payOf(made.employee)).employments[0]!
+    expect(pay.current?.yearly).toEqual({ amount: '52000.00', currency: 'CHF' })
+    expect(pay.entries[0]!.changePercent).toBeNull()
+
+    await expect(hr.action('setPay', { employment: made.id, validFrom: day(-5), amount: eur('20'), interval: 'hour', paymentsPerYear: 13 })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('setPay', { employment: made.id, validFrom: day(-5), amount: eur('-1'), interval: 'month' })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('setPay', { employment: made.id, validFrom: day(-150), amount: eur('3000'), interval: 'month' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('[S124] the person and HR with the pay right read pay; managers and HR without it do not', async () => {
+    const self = await personOf('employee')
+    const start = (await hr.collection('employments').get(self.id))!.startDate
+    await hr.action('setPay', { employment: self.id, validFrom: start, amount: eur('3800'), interval: 'month' })
+    await hr.action('setPay', { employment: self.id, validFrom: day(-30), amount: eur('3990'), interval: 'month', reason: 'raise' })
+    await settle()
+
+    const own = await payOf(self.employee, as('employee'))
+    expect(own).toMatchObject({ self: true })
+    expect(own.employments[0]).toMatchObject({ canEdit: false, current: { amount: eur('3990.00') } })
+    const overview = await as('employee').action<Overview>('personOverview', { employee: self.employee })
+    expect(overview.payVisible).toBe(true)
+    expect(overview.payChanges).toContainEqual({ date: day(-30), percent: 5, reason: 'raise' })
+    await expect(as('employee').action('setPay', { employment: self.id, validFrom: day(-1), amount: eur('9999'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
+
+    const boss = await personOf('manager')
+    const report = await hire({ firstName: 'Rita', lastName: unique('Report'), manager: boss.employee, startDate: day(-90) })
+    await hr.action('setPay', { employment: report.id, validFrom: day(-90), amount: eur('3600'), interval: 'month' })
+    await settle()
+    const lead = as('manager')
+    expect(await lead.collection('employments').get(report.id)).not.toBeNull()
+    expect(await lead.collection('payEntries').list({ where: { employment: report.id } })).toEqual([])
+    await expect(payOf(report.employee, lead)).rejects.toMatchObject({ status: 403 })
+    expect(await lead.action<Overview>('personOverview', { employee: report.employee })).toMatchObject({ payVisible: false, payChanges: [] })
+
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Lohn GmbH'), currency: 'EUR' })
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Lohn'), people: [people.member.id], legalEntities: [entity.id] })
+    try {
+      const made = await hire({ firstName: 'Paula', lastName: unique('Pay'), legalEntity: entity.id, startDate: day(-60) })
+      await hr.action('setPay', { employment: made.id, validFrom: day(-60), amount: eur('5000'), interval: 'month' })
+      await settle()
+      expect(await member.collection('employments').get(made.id)).not.toBeNull()
+      expect(await member.collection('payEntries').list({ where: { employment: made.id } })).toEqual([])
+      await expect(member.action('setPay', { employment: made.id, validFrom: day(-1), amount: eur('5100'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
+
+      await hr.action('saveHrTeam', { team: team.id, pay: true })
+      await settle()
+      expect((await member.collection('payEntries').list({ where: { employment: made.id } })).length).toBe(1)
+      await member.action('setPay', { employment: made.id, validFrom: day(-1), amount: eur('5100'), interval: 'month', reason: 'raise' })
+      expect((await payOf(made.employee, member)).employments[0]).toMatchObject({ canEdit: true, currency: 'EUR' })
+    } finally {
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settle()
+    }
+  })
+
+  it('[S128] a legal entity lets the line manager or everyone above read the pay of its people, read only; off again, nobody', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Offen GmbH'), payForManagers: 'line' })
+    const boss = await personOf('manager')
+    const mid = await hire({ firstName: 'Mila', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-100) })
+    const low = await hire({ firstName: 'Lars', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) })
+    for (const e of [mid, low]) await hr.action('setPay', { employment: e.id, validFrom: day(-100), amount: eur('4000'), interval: 'month' })
+    await settle()
+    const lead = as('manager')
+    expect((await payOf(mid.employee, lead)).employments[0]).toMatchObject({ canEdit: false, managersSee: 'line', current: { amount: eur('4000.00') } })
+    expect((await lead.action<Overview>('personOverview', { employee: mid.employee })).payVisible).toBe(true)
+    await expect(payOf(low.employee, lead)).rejects.toMatchObject({ status: 403 })
+    await expect(lead.action('setPay', { employment: mid.id, validFrom: day(-1), amount: eur('9000'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
+
+    await hr.action('saveLegalEntity', { legalEntity: entity.id, payForManagers: 'chain' })
+    await settle()
+    expect((await payOf(low.employee, lead)).employments[0]?.current?.amount).toEqual(eur('4000.00'))
+    await hr.action('setPay', { employment: low.id, validFrom: day(-10), amount: eur('4100'), interval: 'month', reason: 'raise' })
+    await settle()
+    expect((await lead.collection('payEntries').list({ where: { employment: low.id } })).length).toBe(2)
+
+    await hr.action('saveLegalEntity', { legalEntity: entity.id, payForManagers: 'none' })
+    await settle()
+    await expect(payOf(mid.employee, lead)).rejects.toMatchObject({ status: 403 })
+    expect(await lead.collection('payEntries').list({ where: { employment: mid.id } })).toEqual([])
+  })
+
+  it('[S125] recurring components and one-time payments: dates checked, a year of recurring ones summed, removed by HR', async () => {
+    const made = await hire({ firstName: 'Bodo', lastName: unique('Bonus'), startDate: day(-300) })
+    const ticket = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'benefit', name: 'Job ticket', amount: eur('49'), recurrence: 'monthly', validFrom: day(-300) })
+    await hr.action('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('600'), recurrence: 'yearly', validFrom: day(-300) })
+    const ended = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('100'), recurrence: 'monthly', validFrom: day(-300), validTo: day(-100) })
+    const bonus = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'bonus', name: 'Bonus 2026', amount: eur('2500'), recurrence: 'once', validFrom: day(-5) })
+    expect(bonus.validTo ?? null).toBeNull()
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'bonus', amount: eur('1'), recurrence: 'once', validFrom: day(-5), validTo: day(5) })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePayComponent', { component: ticket.id, validTo: day(-400) })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'bonus', amount: eur('1'), recurrence: 'once', validFrom: day(-400) })).rejects.toMatchObject({ status: 400 })
+
+    const pay = (await payOf(made.employee)).employments[0]!
+    expect(pay.recurring.map((c) => c.id).sort()).toEqual(expect.arrayContaining([ticket.id, ended.id]))
+    expect(pay.oneTime.map((c) => c.id)).toEqual([bonus.id])
+    expect(pay.recurringYearly).toEqual(eur('1188.00'))
+
+    await hr.action('savePayComponent', { component: ticket.id, amount: eur('58') })
+    expect((await payOf(made.employee)).employments[0]!.recurringYearly).toEqual(eur('1296.00'))
+    await hr.action('removePayComponent', { component: bonus.id })
+    expect((await payOf(made.employee)).employments[0]!.oneTime).toEqual([])
+  })
+
+  it('[S126] pay goes with a hire deleted by mistake, also when HR who deletes may not read pay', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Irrtum GmbH') })
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Löschen'), people: [people.member.id], legalEntities: [entity.id], personalDetails: true, deletion: true })
+    try {
+      const made = await hire({ firstName: 'Ira', lastName: unique('Irrtum'), legalEntity: entity.id, startDate: day(30) })
+      const entry = await hr.action<Entry>('setPay', { employment: made.id, validFrom: day(30), amount: eur('3000'), interval: 'month' })
+      const part = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'allowance', amount: eur('50'), recurrence: 'monthly', validFrom: day(30) })
+      await settle()
+      await member.action('removeHire', { employee: made.employee })
+      await settle()
+      expect(await hr.collection('payEntries').get(entry.id)).toBeNull()
+      expect(await hr.collection('payComponents').get(part.id)).toBeNull()
+    } finally {
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settle()
+    }
+  })
+
+  it('[S127] reducing a former person to the small record deletes their pay', async () => {
+    const old = await hire({ firstName: 'Olga', lastName: unique('Alt'), startDate: day(-2600) })
+    await hr.action('setPay', { employment: old.id, validFrom: day(-2600), amount: eur('3500'), interval: 'month' })
+    await hr.action('savePayComponent', { employment: old.id, kind: 'bonus', amount: eur('1000'), recurrence: 'once', validFrom: day(-2500) })
+    await hr.action('endEmployment', { employment: old.id, exitDate: day(-1900), exitType: 'resignation' })
+    await settle()
+    await hr.action('reducePerson', { employee: old.employee })
+    await settle()
+    expect(await hr.collection('payEntries').list({ where: { employment: old.id } })).toEqual([])
+    expect(await hr.collection('payComponents').list({ where: { employment: old.id } })).toEqual([])
+    expect(await hr.collection('employments').get(old.id)).not.toBeNull()
+  })
+})

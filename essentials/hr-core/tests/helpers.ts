@@ -1,0 +1,48 @@
+import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+import { addDays, todayIn } from '../shared/dates'
+
+/** Every test file shares one environment: names carry a run-unique suffix, and each persona's account links to one person at most. */
+export const hr = createTestClient(app)
+export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
+export const people = TEST_PEOPLE
+
+export const today = todayIn('Europe/Berlin')
+export const day = (offset: number) => addDays(today, offset)
+
+let n = 0
+const run = Date.now().toString(36)
+export const unique = (word: string) => `${word} ${run}${++n}`
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}
+
+export type Hired = { id: string; employee: string }
+
+export async function hire(input: Record<string, unknown>): Promise<Hired> {
+  const made = await hr.action<Hired>('hire', { relationship: 'employee', ...input })
+  await settle()
+  return made
+}
+
+export async function stateOf(employment: string): Promise<{ employment: string | undefined; person: string | undefined }> {
+  const e = await hr.collection('employments').get(employment)
+  const p = e ? await hr.collection('employees').get(e.employee) : null
+  return { employment: e?.state, person: p?.state }
+}
+
+/** The person record of a persona's account, hired once per run of the whole suite. */
+export async function personOf(persona: TestPersona, extra: Record<string, unknown> = {}): Promise<Hired> {
+  const account = TEST_PEOPLE[persona].id
+  const [p] = await hr.collection('employees').list({ where: { account }, limit: 1 })
+  if (p) {
+    const [e] = await hr.collection('employments').list({ where: { employee: p.id }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 1 })
+    return { id: e!.id, employee: p.id }
+  }
+  const [first, ...rest] = TEST_PEOPLE[persona].name.split(' ')
+  return hire({ firstName: first, lastName: rest.join(' '), account, startDate: day(-400), ...extra })
+}
+
+export const week = (h: number, weekend = 0) => ({ hoursMon: h, hoursTue: h, hoursWed: h, hoursThu: h, hoursFri: h, hoursSat: weekend, hoursSun: weekend })

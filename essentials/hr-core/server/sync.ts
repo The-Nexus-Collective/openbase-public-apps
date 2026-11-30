@@ -1,0 +1,513 @@
+import { inEffect } from '../shared/dates'
+import { dueReminders, fixedTermExit, probationOutcome, type ReminderKind } from '../shared/exits'
+import { employeeSteps, employeeTarget, employmentSteps, employmentTarget, managerChains, type EmployeeState, type EmploymentState } from '../shared/hr'
+import { addDays } from '../shared/dates'
+import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
+import { hrOfDocument, readersOf, writeAccess } from './documents'
+import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
+import { covers, listAll, nextPersonnelNumber, placeOf, type Ctx, type Rec } from './model'
+import { sendWorkspaceTeams } from './workspace-teams'
+
+/**
+ * What HR Core derives instead of letting anyone set it: the states of
+ * employments and persons from the dates, the employment's current org values
+ * from its dated entries, and each person's managers from the reporting lines.
+ * The record triggers and the daily schedule run it as the app, the only one
+ * allowed to run the state transitions.
+ */
+
+const ORG_FIELDS = ['team', 'manager', 'location', 'workMode', 'jobTitle', 'costCenter', 'dottedLineManager'] as const
+
+/**
+ * What the dates decide by themselves: the exit of a fixed term about to run
+ * out, and the outcome of a probation that is over. HR may change both.
+ */
+export async function settleDates(ctx: Ctx, employment: Rec<'employments'>, today: string): Promise<Rec<'employments'>> {
+  const patch: Partial<Rec<'employments'>> = {}
+  const exit = fixedTermExit(employment, today)
+  if (exit) Object.assign(patch, exit)
+  const outcome = employment.probationOutcome ? null : probationOutcome({ ...employment, ...patch }, today)
+  if (outcome) patch.probationOutcome = outcome
+  return Object.keys(patch).length ? ctx.db.collection('employments').update(employment.id, patch) : employment
+}
+
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((m, i) => m === b[i])
+
+/** Moves an employment to the state its dates call for. */
+export async function syncEmployment(ctx: Ctx, employment: Rec<'employments'>, today: string): Promise<Rec<'employments'>> {
+  let e = employment
+  for (const step of employmentSteps(e.state as EmploymentState, employmentTarget(e, today))) {
+    // A left employment is final and never changes again, so its managers lose sight of it on the way there.
+    if (step === 'end') {
+      const person = await ctx.db.collection('employees').get(e.employee)
+      const own = person?.account ? [person.account] : []
+      if (!same(own, [...(e.viewers ?? [])].sort())) e = await ctx.db.collection('employments').update(e.id, { viewers: own })
+    }
+    e = await ctx.db.collection('employments').transition(e.id, step)
+  }
+  return e
+}
+
+/** Moves a person to the state their employments call for. */
+export async function syncEmployee(ctx: Ctx, person: Rec<'employees'>, employments: readonly Rec<'employments'>[]): Promise<void> {
+  const target = employeeTarget(person.state as EmployeeState, employments.map((e) => e.state as EmploymentState))
+  for (const step of employeeSteps(person.state as EmployeeState, target)) await ctx.db.collection('employees').transition(person.id, step)
+}
+
+/** Copies the org assignment valid today onto each running employment where it differs. */
+export async function applyAssignments(ctx: Ctx, employments: readonly Rec<'employments'>[], today: string): Promise<number> {
+  const running = employments.filter((e) => e.state !== 'left')
+  if (!running.length) return 0
+  const entries = running.length === 1 ? await listAll(ctx, 'orgAssignments', { employment: running[0]!.id }) : await listAll(ctx, 'orgAssignments')
+  const byEmployment = new Map<string, Rec<'orgAssignments'>[]>()
+  for (const a of entries) byEmployment.set(a.employment, [...(byEmployment.get(a.employment) ?? []), a])
+  let changed = 0
+  for (const e of running) {
+    const current = inEffect(byEmployment.get(e.id) ?? [], today)
+    if (!current) continue
+    const patch: Record<string, unknown> = {}
+    for (const k of ORG_FIELDS) if ((current[k] ?? null) !== (e[k] ?? null)) patch[k] = current[k] ?? null
+    if (!Object.keys(patch).length) continue
+    await ctx.db.collection('employments').update(e.id, patch as Partial<Rec<'employments'>>)
+    changed++
+  }
+  return changed
+}
+
+/**
+ * Writes everyone's manager chain where it changed, so managers read their
+ * reports, and who may read each employment: the person always, their
+ * managers only while it runs. Returns how many people changed.
+ */
+export async function refreshManagers(ctx: Ctx): Promise<number> {
+  const people = await listAll(ctx, 'employees')
+  const all = await listAll(ctx, 'employments')
+  const chains = managerChains(
+    people,
+    all.filter((e) => e.state !== 'left'),
+  )
+  let changed = 0
+  for (const p of people) {
+    const next = (chains.get(p.id) ?? []).slice(0, 200)
+    if (same(next, [...(p.managers ?? [])].sort())) continue
+    await ctx.db.collection('employees').update(p.id, { managers: next })
+    changed++
+  }
+  const byId = new Map(people.map((p) => [p.id, p]))
+  for (const e of all) {
+    if (e.state === 'left') continue
+    const person = byId.get(e.employee)
+    const chain = chains.get(e.employee) ?? []
+    const next = [...new Set([...(person?.account ? [person.account] : []), ...chain])].sort().slice(0, 200)
+    if (same(next, [...(e.viewers ?? [])].sort())) continue
+    await ctx.db.collection('employments').update(e.id, { viewers: next })
+  }
+  await refreshTeamHr(ctx, people, all)
+  await refreshDirectory(ctx, people, all)
+  await sendWorkspaceTeams(ctx)
+  return changed
+}
+
+/**
+ * Names on each record the HR teams that cover it, so the store enforces
+ * them: an employment gets the members of the teams covering its legal entity
+ * or location (`teamHr`) and those with the exits right (`exitHr`); a person
+ * and their notes get the teams of every employment they have or had, so a
+ * former person stays with the HR that keeps their file; personal details get
+ * the members with the personal-details right (`privateHr`), and a planned
+ * change all of them for a name, only those for an address; notes only the
+ * members with the notes right, a reminder all of them, and for a private
+ * date like personal details. Documents of the personnel file get theirs
+ * from their category: health data like personal details, the rest like the
+ * person, and as readers the person and managers the category allows.
+ */
+export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[]): Promise<void> {
+  const [persons, all, teams, details, changes, notes, reminders, documents, categories] = await Promise.all([
+    people ?? listAll(ctx, 'employees'),
+    employments ?? listAll(ctx, 'employments'),
+    listAll(ctx, 'hrTeams'),
+    listAll(ctx, 'personalDetails'),
+    listAll(ctx, 'personalChanges'),
+    listAll(ctx, 'notes'),
+    listAll(ctx, 'reminders'),
+    listAll(ctx, 'personnelDocuments'),
+    listAll(ctx, 'documentCategories'),
+  ])
+  const readers = await grantedApps(ctx)
+  // Members of teams that cover their own place: each one's own running employment.
+  const byAccount = new Map(persons.filter((p) => p.account).map((p) => [p.account!, p.id]))
+  const byId = new Map(persons.map((p) => [p.id, p]))
+  const mineOf = (account: string) => {
+    const person = byAccount.get(account)
+    return person ? placeOf(all.filter((x) => x.employee === person)) : null
+  }
+  const members = (e: Rec<'employments'>, right?: 'exits' | 'personalDetails' | 'notes' | 'pay') =>
+    teams.filter((t) => !right || t[right]).flatMap((t) => [...(t.people ?? [])].filter((m) => covers(t, e, (t.own ?? []).length ? mineOf(m) : null)))
+  const list = (ids: Iterable<string>) => [...new Set(ids)].sort().slice(0, 200)
+  const accounts = new Map(persons.map((p) => [p.id, p.account ?? null]))
+  const ofPerson = new Map<string, { team: string[]; private: string[]; notes: string[] }>()
+  const payReaders = new Map<string, PayReaders>()
+  const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l]))
+  const runningOf = new Map<string, Rec<'employments'>>()
+  for (const x of [...all].filter((y) => y.state !== 'left').sort((a, b) => a.startDate.localeCompare(b.startDate))) runningOf.set(x.employee, x)
+  const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managerOf: async (employee: string) => runningOf.get(employee)?.manager ?? null }
+  for (const e of all) {
+    const team = list(members(e))
+    const exits = list(members(e, 'exits'))
+    const mine = ofPerson.get(e.employee) ?? { team: [], private: [], notes: [] }
+    ofPerson.set(e.employee, { team: [...mine.team, ...team], private: [...mine.private, ...members(e, 'personalDetails')], notes: [...mine.notes, ...members(e, 'notes')] })
+    const account = accounts.get(e.employee) ?? null
+    const patch: { teamHr?: string[]; exitHr?: string[]; account?: string | null; readerApps?: string[] } = {}
+    if (!same(team, [...(e.teamHr ?? [])].sort())) patch.teamHr = team
+    if (!same(readers, [...(e.readerApps ?? [])].sort())) patch.readerApps = readers
+    if (!same(exits, [...(e.exitHr ?? [])].sort())) patch.exitHr = exits
+    if ((e.account ?? null) !== account) patch.account = account
+    if (Object.keys(patch).length) await ctx.db.collection('employments').update(e.id, patch as Partial<Rec<'employments'>>)
+    payReaders.set(e.id, { account, payHr: list(members(e, 'pay')), payManagers: await payManagersOf(e, entities.get(e.legalEntity)?.payForManagers, chain) })
+  }
+  await refreshPayReaders(ctx, payReaders)
+  const teamOf = (employee: string) => list(ofPerson.get(employee)?.team ?? [])
+  const privateOf = (employee: string) => list(ofPerson.get(employee)?.private ?? [])
+  const notesOf = (employee: string) => list(ofPerson.get(employee)?.notes ?? [])
+  for (const p of persons) {
+    const next = teamOf(p.id)
+    const patch = { ...(same(next, [...(p.teamHr ?? [])].sort()) ? {} : { teamHr: next }), ...(same(readers, [...(p.readerApps ?? [])].sort()) ? {} : { readerApps: readers }) }
+    if (Object.keys(patch).length) await ctx.db.collection('employees').update(p.id, patch)
+  }
+  for (const t of await listAll(ctx, 'teams')) {
+    if (!same(readers, [...(t.readerApps ?? [])].sort())) await ctx.db.collection('teams').update(t.id, { readerApps: readers })
+  }
+  for (const d of details) {
+    const next = privateOf(d.employee)
+    if (!same(next, [...(d.privateHr ?? [])].sort())) await ctx.db.collection('personalDetails').update(d.id, { privateHr: next })
+  }
+  for (const c of changes) {
+    const next = c.kind === 'name' ? teamOf(c.employee) : privateOf(c.employee)
+    if (!same(next, [...(c.teamHr ?? [])].sort())) await ctx.db.collection('personalChanges').update(c.id, { teamHr: next })
+  }
+  for (const n of notes) {
+    const next = notesOf(n.employee)
+    if (!same(next, [...(n.teamHr ?? [])].sort())) await ctx.db.collection('notes').update(n.id, { teamHr: next })
+  }
+  const categoryById = new Map(categories.map((c) => [c.id, c]))
+  const personById = new Map(persons.map((p) => [p.id, p]))
+  for (const d of documents) {
+    const category = categoryById.get(d.category)
+    const person = personById.get(d.employee)
+    if (!category || !person) continue
+    await writeAccess(ctx, d, readersOf(category, person), hrOfDocument(category, { team: teamOf(d.employee), private: privateOf(d.employee) }))
+  }
+  for (const r of reminders) {
+    if (!r.employee) continue
+    const next = PRIVATE_DATES.includes(r.about as ReminderDate) ? privateOf(r.employee) : teamOf(r.employee)
+    if (!same(next, [...(r.hr ?? [])].sort())) await ctx.db.collection('reminders').update(r.id, { hr: next })
+  }
+}
+
+const RANK: Record<string, number> = { active: 0, leaving: 1, hired: 2, left: 3 }
+
+/**
+ * Writes the directory everyone reads: one entry per person who works here
+ * (not former), with the job title, team and manager of their current
+ * employment. Entries of people who left go.
+ */
+export async function refreshDirectory(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[]): Promise<void> {
+  const persons = people ?? (await listAll(ctx, 'employees'))
+  const all = employments ?? (await listAll(ctx, 'employments'))
+  const byPerson = new Map<string, Rec<'employments'>[]>()
+  for (const e of all) byPerson.set(e.employee, [...(byPerson.get(e.employee) ?? []), e])
+  const entries = await listAll(ctx, 'directory')
+  const existing = new Map(entries.map((d) => [d.employee, d]))
+  const wanted = new Set<string>()
+  for (const p of persons) {
+    if (p.state === 'former') continue
+    const current = [...(byPerson.get(p.id) ?? [])].sort((a, b) => (RANK[a.state] ?? 9) - (RANK[b.state] ?? 9) || b.startDate.localeCompare(a.startDate))[0]
+    const next = {
+      account: p.account ?? null,
+      name: p.displayName?.trim() || `${p.firstName} ${p.lastName}`,
+      jobTitle: current?.jobTitle ?? null,
+      team: current?.team ?? null,
+      manager: current?.manager ?? null,
+      relationship: current?.relationship ?? null,
+      location: current?.location ?? null,
+      hidden: Boolean(p.hiddenInOrgChart),
+    }
+    wanted.add(p.id)
+    const have = existing.get(p.id)
+    if (!have) {
+      // Several triggers refresh at once after one change; the one that inserts second updates instead.
+      try {
+        await ctx.db.collection('directory').insert({ employee: p.id, ...next })
+      } catch (err) {
+        const [now] = await ctx.db.collection('directory').list({ where: { employee: p.id }, limit: 1 })
+        if (!now) throw err
+        await ctx.db.collection('directory').update(now.id, next)
+      }
+      continue
+    }
+    const differs = (Object.keys(next) as (keyof typeof next)[]).some((k) => (have[k] ?? null) !== next[k])
+    if (differs) await ctx.db.collection('directory').update(have.id, next)
+  }
+  for (const d of entries) {
+    if (d.employee && wanted.has(d.employee)) continue
+    // Another run may have removed it already.
+    await ctx.db.collection('directory').delete(d.id).catch(async (err: unknown) => {
+      if (await ctx.db.collection('directory').get(d.id)) throw err
+    })
+  }
+}
+
+/** After one employment changed: its state, its person's state and the reporting lines. */
+export async function afterEmploymentChange(ctx: Ctx, id: string, today: string): Promise<void> {
+  const found = await ctx.db.collection('employments').get(id)
+  if (!found) return
+  const e = await settleDates(ctx, await numberEmployment(ctx, found), today)
+  await syncEmployment(ctx, e, today)
+  const person = await ctx.db.collection('employees').get(e.employee)
+  if (person) await syncEmployee(ctx, person, await listAll(ctx, 'employments', { employee: person.id }))
+  await refreshManagers(ctx)
+}
+
+/**
+ * Gives a hire without a personnel number the next one of its legal entity,
+ * when that numbers automatically. Hires by HR of the whole workspace are
+ * numbered in the same write; the HR of one legal entity may not change the
+ * legal entity, so their hires are numbered here, as the app.
+ */
+export async function numberEmployment(ctx: Ctx, e: Rec<'employments'>): Promise<Rec<'employments'>> {
+  if (e.personnelNumber || e.state === 'left') return e
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+    const numbering = entity ? await nextPersonnelNumber(ctx, entity) : null
+    if (!entity || !numbering) return e
+    try {
+      const { results } = await ctx.db.atomic({
+        operations: [
+          { op: 'update', collection: 'legalEntities', id: entity.id, patch: { nextPersonnelNumber: numbering.next }, expectedVersion: entity.version },
+          { op: 'update', collection: 'employments', id: e.id, patch: { personnelNumber: numbering.number }, expectedVersion: e.version },
+        ],
+      })
+      return results[1] as unknown as Rec<'employments'>
+    } catch (err) {
+      // Another hire took the number meanwhile: read again and take the next one.
+      const fresh = await ctx.db.collection('employments').get(e.id)
+      if (!fresh || fresh.personnelNumber) return fresh ?? e
+      e = fresh
+      if (attempt === 2) throw err
+    }
+  }
+  return e
+}
+
+export type DailyResult = { assignments: number; employments: number; people: number; managers: number }
+
+/** The daily run: entries that take effect today, states whose dates came, and the reporting lines. */
+export async function runDaily(ctx: Ctx, today: string): Promise<DailyResult> {
+  const all = await listAll(ctx, 'employments')
+  const assignments = await applyAssignments(ctx, all, today)
+  let moved = 0
+  const after: Rec<'employments'>[] = []
+  for (const found of all) {
+    const e = found.state === 'left' ? found : await settleDates(ctx, found, today)
+    const target = employmentTarget(e, today)
+    if (e.state === 'left' || target === e.state) {
+      after.push(e)
+      continue
+    }
+    after.push(await syncEmployment(ctx, e, today))
+    moved++
+  }
+  const byPerson = new Map<string, Rec<'employments'>[]>()
+  for (const e of after) byPerson.set(e.employee, [...(byPerson.get(e.employee) ?? []), e])
+  let people = 0
+  for (const p of await listAll(ctx, 'employees')) {
+    const target = employeeTarget(p.state as EmployeeState, (byPerson.get(p.id) ?? []).map((e) => e.state as EmploymentState))
+    if (target === p.state) continue
+    await syncEmployee(ctx, p, byPerson.get(p.id) ?? [])
+    people++
+  }
+  return { assignments, employments: moved, people, managers: await refreshManagers(ctx) }
+}
+
+const REMINDER_TEXT: Record<ReminderKind, Record<'en' | 'de' | 'pl' | 'nb', (name: string, date: string) => string>> = {
+  'contract-end-8w': {
+    en: (n, d) => `${n}: fixed-term contract ends on ${d}`,
+    de: (n, d) => `${n}: Befristung endet am ${d}`,
+    pl: (n, d) => `${n}: umowa na czas określony kończy się ${d}`,
+    nb: (n, d) => `${n}: midlertidig kontrakt slutter ${d}`,
+  },
+  'contract-end-2w': {
+    en: (n, d) => `${n}: fixed-term contract ends on ${d}, without an extension the employment ends then`,
+    de: (n, d) => `${n}: Befristung endet am ${d}, ohne Verlängerung endet dann die Beschäftigung`,
+    pl: (n, d) => `${n}: umowa na czas określony kończy się ${d}, bez przedłużenia zatrudnienie wtedy się kończy`,
+    nb: (n, d) => `${n}: midlertidig kontrakt slutter ${d}, uten forlengelse slutter arbeidsforholdet da`,
+  },
+  'probation-4w': {
+    en: (n, d) => `${n}: probation ends on ${d}`,
+    de: (n, d) => `${n}: Probezeit endet am ${d}`,
+    pl: (n, d) => `${n}: okres próbny kończy się ${d}`,
+    nb: (n, d) => `${n}: prøvetiden slutter ${d}`,
+  },
+}
+
+/** HR: the holders of the hr role and the workspace admins, who hold it by default. */
+async function hrPeople(ctx: Ctx): Promise<string[]> {
+  const [holders, everyone] = await Promise.all([ctx.access.members('hr'), ctx.people.list()])
+  return [...new Set([...holders.map((h) => h.userId), ...everyone.filter((p) => p.role === 'admin').map((p) => p.id)])]
+}
+
+/**
+ * Tells HR and the manager ahead of a fixed term's end and of the end of
+ * probation. The key names the date, so each reminder reaches a person once and
+ * a moved date is told again; a run that missed a day catches up.
+ */
+export async function sendReminders(ctx: Ctx, today: string): Promise<number> {
+  const running = await listAll(ctx, 'employments', { state: { in: ['hired', 'active', 'leaving'] } })
+  const due = running.flatMap((e) => dueReminders(e, today).map((r) => ({ e, ...r })))
+  if (!due.length) return 0
+  const hr = await hrPeople(ctx)
+  let sent = 0
+  for (const { e, kind, date, key } of due) {
+    const person = await ctx.db.collection('employees').get(e.employee)
+    if (!person) continue
+    const manager = e.manager ? await ctx.db.collection('employees').get(e.manager) : null
+    const to = [...new Set([...hr, ...(e.teamHr ?? []), ...(manager?.account ? [manager.account] : [])])].filter((id) => id !== person.account)
+    if (!to.length) continue
+    const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
+    const text = REMINDER_TEXT[kind]
+    await ctx.notify({
+      to,
+      record: { collection: 'employments', id: e.id },
+      title: text.en(name, date),
+      translations: { de: { title: text.de(name, date) }, pl: { title: text.pl(name, date) }, nb: { title: text.nb(name, date) } },
+      path: `/people/${e.employee}`,
+      key,
+      group: `employment:${e.id}`,
+    })
+    sent++
+  }
+  return sent
+}
+
+/** Applies a change of name or address to the person or their personal details, and marks it applied. */
+export async function applyPersonalChange(ctx: Ctx, change: Rec<'personalChanges'>): Promise<void> {
+  if (change.kind === 'name') {
+    await ctx.db.collection('employees').update(change.employee, {
+      ...(change.firstName ? { firstName: change.firstName } : {}),
+      ...(change.lastName ? { lastName: change.lastName } : {}),
+    })
+  } else {
+    const address = { privateAddress: change.street ?? null, privatePostalCode: change.postalCode ?? null, privateCity: change.city ?? null, privateCountry: change.country ?? null }
+    const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: change.employee }, limit: 1 })
+    if (details) await ctx.db.collection('personalDetails').update(details.id, address as Partial<Rec<'personalDetails'>>)
+    else await ctx.db.collection('personalDetails').insert({ employee: change.employee, person: change.person ?? null, ...address })
+  }
+  await ctx.db.collection('personalChanges').update(change.id, { applied: true })
+}
+
+/** The daily run applies the changes of name and address whose day has come, oldest first. */
+export async function applyPersonalChanges(ctx: Ctx, today: string): Promise<number> {
+  const due = (await listAll(ctx, 'personalChanges', { applied: false })).filter((c) => c.validFrom <= today).sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+  for (const c of due) await applyPersonalChange(ctx, c)
+  return due.length
+}
+
+const PERMIT_DAYS = 90
+
+const PERMIT_TEXT: Record<'en' | 'de' | 'pl' | 'nb', (name: string, date: string) => string> = {
+  en: (n, d) => `${n}: work permit valid until ${d}`,
+  de: (n, d) => `${n}: Arbeitserlaubnis gültig bis ${d}`,
+  pl: (n, d) => `${n}: zezwolenie na pracę ważne do ${d}`,
+  nb: (n, d) => `${n}: arbeidstillatelse gyldig til ${d}`,
+}
+
+/** Tells HR, and only HR, three months before a work permit of someone still employed runs out. */
+export async function sendPermitReminders(ctx: Ctx, today: string): Promise<number> {
+  const details = (await listAll(ctx, 'personalDetails')).filter((d) => d.workPermitValidUntil && today >= addDays(d.workPermitValidUntil, -PERMIT_DAYS) && today <= d.workPermitValidUntil)
+  if (!details.length) return 0
+  const hr = await hrPeople(ctx)
+  let sent = 0
+  for (const d of details) {
+    const person = await ctx.db.collection('employees').get(d.employee)
+    if (!person || person.state === 'former') continue
+    const to = [...new Set([...hr, ...(d.privateHr ?? [])])].filter((id) => id !== person.account)
+    if (!to.length) continue
+    const name = person.displayName?.trim() || `${person.firstName} ${person.lastName}`
+    const date = d.workPermitValidUntil!
+    await ctx.notify({
+      to,
+      record: { collection: 'personalDetails', id: d.id },
+      title: PERMIT_TEXT.en(name, date),
+      translations: { de: { title: PERMIT_TEXT.de(name, date) }, pl: { title: PERMIT_TEXT.pl(name, date) }, nb: { title: PERMIT_TEXT.nb(name, date) } },
+      path: `/people/${d.employee}`,
+      key: `work-permit-3m:${d.id}:${date}`,
+      group: `person:${d.employee}`,
+    })
+    sent++
+  }
+  return sent
+}
+
+/**
+ * Keeps the birthday colleagues may see in step with the person's consent:
+ * day and month while they agreed, have an account and still work here;
+ * removed otherwise.
+ */
+export async function syncBirthday(ctx: Ctx, details: Rec<'personalDetails'>): Promise<void> {
+  const person = await ctx.db.collection('employees').get(details.employee)
+  const account = person?.account ?? null
+  const shown = Boolean(details.shareBirthday && details.dateOfBirth && account && person && person.state !== 'former')
+  const [current] = account ? await ctx.db.collection('birthdays').list({ where: { person: account }, limit: 1 }) : []
+  if (!shown) {
+    if (current) await ctx.db.collection('birthdays').delete(current.id)
+    return
+  }
+  const monthDay = details.dateOfBirth!.slice(5)
+  if (current) {
+    if (current.monthDay !== monthDay) await ctx.db.collection('birthdays').update(current.id, { monthDay })
+  } else await ctx.db.collection('birthdays').insert({ person: account!, monthDay })
+}
+
+/** The daily run takes away the birthdays of people who left or withdrew their consent. */
+export async function refreshBirthdays(ctx: Ctx): Promise<void> {
+  const shown = await listAll(ctx, 'birthdays')
+  if (!shown.length) return
+  const details = await listAll(ctx, 'personalDetails', { shareBirthday: true })
+  for (const d of details) await syncBirthday(ctx, d)
+  const kept = new Set(details.map((d) => d.person).filter(Boolean))
+  for (const b of shown) if (!kept.has(b.person)) await ctx.db.collection('birthdays').delete(b.id)
+}
+
+/** Names on each HR team the teams it covers: the ones chosen and every team inside them, as the tree stands now. */
+export async function refreshCoveredTeams(ctx: Ctx): Promise<number> {
+  const [hrTeams, teams] = await Promise.all([listAll(ctx, 'hrTeams'), listAll(ctx, 'teams')])
+  let changed = 0
+  for (const h of hrTeams) {
+    const next = [...coveredTeams(teams, h.teams ?? [])].sort().slice(0, 500)
+    if (same(next, [...(h.teamsCovered ?? [])].sort())) continue
+    await ctx.db.collection('hrTeams').update(h.id, { teamsCovered: next })
+    changed++
+  }
+  return changed
+}
+
+/** The teams chosen and every team inside them. */
+export function coveredTeams(teams: readonly { id: string; parent?: string | null }[], chosen: readonly string[]): Set<string> {
+  const out = new Set(chosen.filter((id) => teams.some((t) => t.id === id)))
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const t of teams) {
+      if (t.parent && out.has(t.parent) && !out.has(t.id)) {
+        out.add(t.id)
+        grew = true
+      }
+    }
+  }
+  return out
+}
+
+/** The apps HR lets read people, employments and teams as themselves, sorted. */
+export async function grantedApps(ctx: Ctx): Promise<string[]> {
+  const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
+  return [...(grant?.apps ?? [])].sort()
+}

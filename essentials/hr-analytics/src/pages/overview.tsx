@@ -1,0 +1,103 @@
+import { useState } from 'react'
+import { useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Chart, EmptyState, Grid, Page, Section, Skeleton, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Filter, overview } from '../../shared/analytics'
+import { isDate } from '../../shared/dates'
+import { Filters, filterInput } from '../filters'
+import { localToday, numbers, relationshipLabel, valueLabel } from '../format'
+import { useT } from '../i18n'
+
+type Overview = ReturnType<typeof overview> & { readable: number }
+
+export function OverviewPage() {
+  const { t, locale } = useT()
+  const f = numbers(locale)
+  const [date, setDate] = useState(localToday())
+  const [filter, setFilter] = useState<Filter>({})
+  const { data, loading, error, refresh } = useReadAction<Overview>(app, 'analyticsOverview', { date, ...filterInput(filter) }, { collections: [] })
+  const day = <TextField type="date" size="sm" label={t('asOf')} value={date} onChange={(v) => isDate(v) && setDate(v)} />
+  const refreshButton = <Button variant="ghost" icon="refresh" label={t('refresh')} onPress={() => void refresh()} />
+
+  if (loading && !data) {
+    return (
+      <Page title={t('overview')} actions={refreshButton}>
+        <Skeleton lines={8} />
+      </Page>
+    )
+  }
+  if (error && !data) {
+    return (
+      <Page title={t('overview')} actions={refreshButton}>
+        <Banner tone="danger">{t('loadFailed')}</Banner>
+      </Page>
+    )
+  }
+  if (!data || data.readable === 0) {
+    return (
+      <Page title={t('overview')}>
+        <EmptyState icon="chart" title={t('nothingToSee')} description={t('nothingToSeeHint')} />
+      </Page>
+    )
+  }
+  const months = data.months.map((m) => f.month(m.month))
+  return (
+    <Page title={t('overview')} actions={refreshButton} onRefresh={refresh}>
+      <Filters value={filter} onChange={setFilter} actions={day} />
+      <Grid columns={4} phoneColumns={2}>
+        <Stat label={t('headcount')} value={f.n(data.headcount)} />
+        <Stat label={t('fte')} value={f.n(data.fte)} />
+        <Stat label={t('hires12')} value={f.n(data.hires)} />
+        <Stat label={t('exits12')} value={f.n(data.exits)} />
+        <Stat label={t('turnover12')} value={f.percent(data.turnover)} />
+        <Stat label={t('tenure')} value={t('yearsValue', { n: f.one(data.averageTenureYears) })} />
+        <Stat label={t('joiningSoon')} value={f.n(data.joining)} />
+        <Stat label={t('leavingSoon')} value={f.n(data.leaving)} />
+      </Grid>
+      {data.withoutFte ? <Text tone="muted">{t('withoutFte', { n: data.withoutFte })}</Text> : null}
+      <Section title={t('overTime')}>
+        <Chart
+          type="line"
+          x={months}
+          series={[
+            { name: t('headcount'), values: data.months.map((m) => m.headcount) },
+            { name: t('fte'), values: data.months.map((m) => m.fte) },
+          ]}
+          label={t('overTime')}
+        />
+      </Section>
+      <Section title={t('movesOverTime')}>
+        <Chart
+          type="bar"
+          x={months}
+          series={[
+            { name: t('hires'), values: data.months.map((m) => m.hires) },
+            { name: t('exits'), values: data.months.map((m) => m.exits) },
+          ]}
+          label={t('movesOverTime')}
+        />
+      </Section>
+      <Grid columns={2}>
+        <Section title={t('byTeam')}>
+          <Table
+            columns={[
+              { key: 'group', label: t('team') },
+              { key: 'headcount', label: t('headcount'), align: 'end' },
+              { key: 'fte', label: t('fte'), align: 'end' },
+            ]}
+            rows={data.byTeam.map((g) => ({ id: g.key || 'none', group: valueLabel(t, 'team', g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte) }))}
+          />
+        </Section>
+        <Section title={t('byRelationship')}>
+          <Table
+            columns={[
+              { key: 'group', label: t('relationship') },
+              { key: 'headcount', label: t('headcount'), align: 'end' },
+            ]}
+            rows={data.byRelationship.map((g) => ({ id: g.key || 'none', group: relationshipLabel(t, g.key), headcount: f.n(g.headcount) }))}
+          />
+        </Section>
+      </Grid>
+    </Page>
+  )
+}

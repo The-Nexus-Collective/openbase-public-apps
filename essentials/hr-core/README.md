@@ -1,0 +1,143 @@
+# HR Core
+
+The people of a company and the base of the HR suite ([ADR 0007](../../docs/adr/0007-hr-core-contracts.md)):
+persons, their employments with legal entities, dated org changes, teams,
+locations with their public holidays, working time and personal details.
+Add-on apps (Leave, Time tracking, Payroll preparation, Analytics, …) read
+these through shared contracts instead of copying them.
+
+HR Core is an official OpenBase.one app that workspaces install from the App
+Store, marked experimental there. `design.json` holds its collections,
+actions, rules and scenarios.
+
+## Contracts it defines and holds
+
+| Contract | Collection | What |
+|---|---|---|
+| `employee@1` | `employees` | The person: legal name, called name, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. |
+| `employment@1` | `employments` | One working relationship with one legal entity; the values of the org entry valid today, and the exit type (sensitive: only HR with the exits right reads it). States hired → active → leaving → left (final), from the start and exit dates. Action `hire`; without a legal entity it takes the one running the location, else the default one. |
+| `legal-entity@1` | `legalEntities` | The companies of the group; a default one is created with the first person. |
+| `team@1` | `teams` | Nested teams with lead and cost centre. |
+| `location@1` | `locations` | Address (street, postal code, city, country), the legal entity running it (`legal-entity@1`, none for a shared office), public holiday calendar of the OS (`DE`, `DE-BY`, `GB-SCT`, …) and time zone. |
+| `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Action `plannedHours(employment, date)`. |
+| `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
+| `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right and the managers the legal entity lets read it; no app as itself. Defined with its first reader, HR Analytics. |
+
+Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
+`f.ref()` to the collection holding that contract (ADR 0016).
+
+## Inside HR Core only
+
+- `orgAssignments` (shared as `org-assignment@1`): dated team, manager, location, job title and cost centre.
+  The one valid today is copied onto the employment. `costShares` split an
+  entry's costs across cost centres in percent.
+- `personalDetails`: date of birth, private address, email and phone,
+  emergency contact. Only the person and HR read them; never in a contract.
+- `companyDays` (closed, half or working days, per location or all, once or
+  every year by date, weekday or Easter rule) and `workingTimeTemplates`;
+  `templateWeeks` and `workingTimeWeeks` hold week 2 and on of a model that
+  repeats over several weeks.
+- `reminders`: what HR wants to be reminded of about a person, or everyone.
+- `chartPlaceholders` (open positions and placeholders in the org chart) and
+  `teamChanges` (a restructuring planned from a date).
+
+## How it keeps itself current
+
+States are never set by hand: only the app runs the transitions. Record
+triggers on employments move an employment and its person as soon as dates
+change, and keep each person's `managers` (everyone above them in the
+reporting lines), which lets managers read their reports. A daily schedule
+(00:15, Europe/Berlin) applies org entries that take effect, starts and ends
+employments on their dates and derives the persons' states. It also applies
+planned team changes and sends the reminders that are due.
+
+HR Core can keep the workspace's departments (ADR 0045, `keepsTeams`).
+After every change of a team, an employment's team or manager, or an
+account, and once a day, `server/workspace-teams.ts` sends every team with
+the accounts of the people working in it or in a team inside it, its leads,
+and each person's line manager (`shared/kept-teams.ts`). Until a workspace
+admin chooses HR Core under Admin → Departments the OS refuses, and HR sees
+that in Settings. An unchanged set is sent only by the daily run.
+
+Public holidays come from the OS calendar (ADR 0042, `server/holidays.ts`):
+a location's calendar is a country (`DE`) or a country and region
+(`DE-BY`, `GB-SCT`) of the OS catalog, asked once per year for a range of
+days. HR Core keeps only what a location makes of them: holidays it switches
+off by English name, and company days. Assumption Day, which the OS keeps
+only for Bavarian municipalities, comes to a Bavarian location as a yearly
+closed company day (Q29). A company day wins over a public holiday; one
+for the location wins over one for all, and a day for one date over a yearly
+one, so a single year can differ.
+
+## Screens
+
+A person's page shows everything about their only employment in the
+overview; the Employments tab appears from the second one on (a rehire, a
+move to another legal entity). People show with the picture of their linked
+Openbase account, which the OS keeps; HR Core stores no photos. The org chart
+is drawn in a canvas (`src/canvas/chart.tsx`): by people or teams, with a
+spotlight on one line, saved as a picture; its address keeps the view.
+Other apps of the suite add their own tabs to the person page (ADR 0010);
+HR Core draws them after its own and learns nothing about them. The same
+apps add their navigation under HR Core's pages (ADR 0040), so the suite
+reads as one app.
+
+## Access
+
+The `hr` role (workspace admins hold it by default) reads and changes
+everything, through described actions only. A person reads their own records
+through their account; managers read their reports' person records,
+employments, org entries and working time through `managers`.
+
+## Personnel file
+
+Each person has a file of documents (`personnelDocuments`) in categories
+(`documentCategories`). The category decides who besides HR reads a document:
+the person (not at all, read, or also upload their own), their managers, and
+for health data only HR with the personal-details right. HR Core writes those
+readers onto each document (`readers`, `hr`) and rewrites them when the
+category, the account, the managers or the HR teams change. Each document
+keeps the SHA-256 of its file; the collection is revision-safe, so changes and
+deletions stay provable. HR may ask the person to confirm reading. A category
+may keep its documents for a period of its own, counted from the exit year or
+the document's year; HR with the deletion right deletes what is due, and a
+document kept for a legal dispute holds back the deletion of the person. The
+person and HR download a whole file as one ZIP.
+
+A document may carry a valid-until date (a work permit, a first-aid
+certificate). Its readers are reminded the category's notice days before it
+(60 by default) and the day after it, unless a later document of the same
+person and category is valid longer. A document the person adds to their own
+file waits for HR's review: HR is told, accepts it (then only HR changes or
+deletes it) or deletes it with a reason the person reads. Changing, deleting,
+confirming and reviewing documents are API actions; adding and downloading
+are not, because API keys reach no files. Signing comes through
+`signature-request@1` (ADR 0015).
+
+## Pay
+
+Base pay is a dated entry per employment (`payEntries`, shared as
+`compensation@1`): a monthly salary with 12 to 15 salaries a year, a yearly
+salary or an hourly wage, gross, with a reason. A year of it is a monthly
+salary times its salaries, a yearly one as it is, or an hourly wage times the
+weekly hours of that day times 52. Pay components (`payComponents`) are
+allowances, benefits in kind and a company car paid monthly or yearly, or a
+bonus, commission or special payment paid once. Only the person, HR of the
+workspace and HR teams with the pay right read pay, and no app reads it as
+itself. Each legal entity decides whether managers read the pay of its people
+too (`payForManagers`): nobody (the default), the line manager, or everyone
+above in the reporting line, read only and while the employment runs. HR Core
+writes the readers onto each record (`account`, `payHr`, `payManagers`) and deletes pay with the small record and with the
+person itself, since HR who reduces or deletes may not read it. The person
+page shows a Pay tab and base pay changes in the timeline. Salary bands and
+raise rounds belong to a later planning app, which will write through an
+`adjust` action (ADR 0007 §7).
+
+## Next
+
+Bulk import (ADR 0014), sending documents to sign
+(ADR 0015), `personal-details@1` with its first reader,
+and a history right
+for HR teams (needs a platform piece).
+
+It speaks English, German, Polish and Norwegian.

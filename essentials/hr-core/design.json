@@ -1,0 +1,5401 @@
+{
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. HR Core also holds legal entities, teams, locations with their holiday calendar and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back before their end, end fixed terms by themselves and remind HR and managers ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; locations can switch off holidays; HR exports the people list and reduces or deletes former people after the retention period; the main actions, a person’s days and the organisation are callable with an API key. Org changes may be temporary, legal entities can be dissolved, and HR gets the list of severely disabled people. The people list can be a table with saved views; company days repeat by weekday or Easter rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders about people’s dates, changes several people at once and splits costs across cost centres; the org chart shows people or teams with open positions, a spotlight, pictures and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. No import or signing yet.",
+  "collections": {
+    "employees": {
+      "label": "People",
+      "classification": "personal",
+      "opens": "/people/:id",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:teamHr",
+          "field:account",
+          "field:managers",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "account"
+        ],
+        [
+          "workEmail"
+        ]
+      ],
+      "fields": {
+        "title": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Title",
+          "description": "Academic title before the name, e.g. Dr."
+        },
+        "firstName": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "First name"
+        },
+        "lastName": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "Last name"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Called",
+          "description": "How the person is called at work, when it differs from first and last name."
+        },
+        "account": {
+          "type": "person",
+          "label": "Openbase account",
+          "description": "The person’s own account in the workspace; one person record per account."
+        },
+        "workEmail": {
+          "type": "string",
+          "maxLength": 320,
+          "search": true,
+          "label": "Work email",
+          "description": "Unique, in lower case."
+        },
+        "workPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Work phone",
+          "description": "In international format, e.g. +49 30 1234567."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "joining",
+            "active",
+            "departing",
+            "former"
+          ],
+          "required": true,
+          "label": "State",
+          "description": "joining, active, departing or former; derived from the person’s employments."
+        },
+        "managers": {
+          "type": "people",
+          "label": "Managers",
+          "description": "Accounts of everyone above the person in the reporting lines of their running employments; kept by HR Core."
+        },
+        "reducedOn": {
+          "type": "date",
+          "label": "Reduced on",
+          "description": "When the record of a former person was reduced to name, employment periods and personnel number."
+        },
+        "hiddenInOrgChart": {
+          "type": "boolean",
+          "label": "Hidden in the org chart",
+          "description": "e.g. a supervisory board member or an external adviser; their reports show under their manager."
+        },
+        "teamHr": {
+          "type": "people",
+          "label": "HR of this person",
+          "description": "Members of the HR teams that cover this person; kept by HR Core."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "joining",
+        "transitions": {
+          "activate": {
+            "from": [
+              "joining",
+              "departing"
+            ],
+            "to": "active",
+            "label": "Starts working",
+            "by": [
+              "app"
+            ]
+          },
+          "depart": {
+            "from": [
+              "joining",
+              "active"
+            ],
+            "to": "departing",
+            "label": "Is leaving",
+            "by": [
+              "app"
+            ]
+          },
+          "release": {
+            "from": [
+              "joining",
+              "active",
+              "departing"
+            ],
+            "to": "former",
+            "label": "Has left",
+            "by": [
+              "app"
+            ]
+          },
+          "rehire": {
+            "from": [
+              "former"
+            ],
+            "to": "joining",
+            "label": "Rehired",
+            "by": [
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "legalEntities": {
+      "label": "Legal entities",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "ISO code, e.g. DE."
+        },
+        "legalForm": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Legal form",
+          "description": "e.g. GmbH, AG, UG."
+        },
+        "registerNumber": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Commercial register",
+          "description": "Court and number, e.g. Amtsgericht München HRB 123456."
+        },
+        "street": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Street",
+          "description": "Street and number of the registered office, as the written statement of terms names the employer."
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Postal code"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "City"
+        },
+        "fullTimeHours": {
+          "type": "number",
+          "min": 1,
+          "max": 80,
+          "label": "Full time",
+          "description": "Hours a week of a full-time job, the base of FTE; default 40."
+        },
+        "nextPersonnelNumber": {
+          "type": "number",
+          "min": 1,
+          "max": 999999999,
+          "label": "Next personnel number",
+          "description": "When set, a hire without a personnel number gets the next free one from here; numbers are never given twice."
+        },
+        "retentionYears": {
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "integer": true,
+          "label": "Keep after exit (years)",
+          "description": "Years after the end of the exit year before HR Core offers to reduce a person to the small record; default 3."
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 3,
+          "label": "Currency",
+          "description": "ISO 4217, e.g. EUR; the default of its locations."
+        },
+        "dissolvedOn": {
+          "type": "date",
+          "label": "Dissolved on",
+          "description": "From this day nobody is hired into it; its people and their history stay."
+        },
+        "payForManagers": {
+          "type": "enum",
+          "values": [
+            "none",
+            "line",
+            "chain"
+          ],
+          "label": "Managers see pay",
+          "description": "none (default), line: the line manager, chain: everyone above in the reporting line; read only, while the employment runs."
+        }
+      }
+    },
+    "hrTeams": {
+      "label": "HR teams",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:people"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Name",
+          "description": "e.g. HR Munich or Payroll Austria."
+        },
+        "people": {
+          "type": "people",
+          "label": "People",
+          "description": "The HR people of this team."
+        },
+        "everywhere": {
+          "type": "boolean",
+          "label": "Whole company",
+          "description": "Covers every person, whatever their legal entity or location."
+        },
+        "legalEntities": {
+          "type": "refs",
+          "collection": "legalEntities",
+          "onDelete": "remove",
+          "label": "Legal entities",
+          "description": "Covers the people employed by these."
+        },
+        "locations": {
+          "type": "refs",
+          "collection": "locations",
+          "onDelete": "remove",
+          "label": "Locations",
+          "description": "Covers the people working at these."
+        },
+        "teams": {
+          "type": "refs",
+          "collection": "teams",
+          "onDelete": "remove",
+          "label": "Teams",
+          "description": "Covers the people in these teams and the teams inside them."
+        },
+        "teamsCovered": {
+          "type": "refs",
+          "collection": "teams",
+          "onDelete": "remove",
+          "label": "Teams covered",
+          "description": "The teams named and every team inside them; kept by HR Core."
+        },
+        "own": {
+          "type": "json",
+          "label": "Each member’s own",
+          "description": "legalEntity, location and/or team: each member also covers the people of their own legal entity, location or team, e.g. HR at every office for its own office."
+        },
+        "relationships": {
+          "type": "json",
+          "label": "Only for",
+          "description": "Of the people covered, only these relationships, e.g. apprentice and intern; empty: all."
+        },
+        "exits": {
+          "type": "boolean",
+          "label": "Exits",
+          "description": "Record and take back exits, and read why and how someone left."
+        },
+        "personalDetails": {
+          "type": "boolean",
+          "label": "Personal details",
+          "description": "Read and change private details, health data and address changes."
+        },
+        "deletion": {
+          "type": "boolean",
+          "label": "Deletion",
+          "description": "Delete hires entered by mistake and reduce or delete former people; needs the personal-details right."
+        },
+        "notes": {
+          "type": "boolean",
+          "label": "Notes",
+          "description": "Read and write HR’s notes about the people covered."
+        },
+        "export": {
+          "type": "boolean",
+          "label": "Export",
+          "description": "Export the people list and reports as files."
+        },
+        "pay": {
+          "type": "boolean",
+          "label": "Pay",
+          "description": "Read and change base pay, pay components and one-time payments of the people covered."
+        }
+      }
+    },
+    "peopleViews": {
+      "label": "People views",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:owner"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Name"
+        },
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Made by"
+        },
+        "shared": {
+          "type": "boolean",
+          "label": "For everyone",
+          "description": "Everyone sees it under views; only HR shares one."
+        },
+        "isDefault": {
+          "type": "boolean",
+          "label": "Default",
+          "description": "Opens first for everyone who has not chosen another view; one at most."
+        },
+        "state": {
+          "type": "json",
+          "label": "View",
+          "description": "Filters, sort, layout and columns, as the people list keeps them."
+        }
+      }
+    },
+    "costCenters": {
+      "label": "Cost centres",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "code"
+        ]
+      ],
+      "fields": {
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "search": true,
+          "label": "Code",
+          "description": "As payroll and accounting know it, e.g. 4100."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "label": "Legal entity",
+          "description": "Empty: every legal entity."
+        }
+      }
+    },
+    "jobTitles": {
+      "label": "Job titles",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "name"
+        ]
+      ],
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Job title"
+        }
+      }
+    },
+    "teams": {
+      "label": "Teams",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "department",
+            "team"
+          ],
+          "label": "Kind",
+          "description": "department or team; reports group by department."
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "teams",
+          "label": "Part of",
+          "description": "The team this one belongs to."
+        },
+        "lead": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Lead"
+        },
+        "coLead": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Co-lead",
+          "description": "Leads the team together with the lead."
+        },
+        "deputyLead": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Deputy lead",
+          "description": "Stands in for the lead, e.g. while they are away."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 20,
+          "search": true,
+          "label": "Code",
+          "description": "Short code, e.g. FIN or OPS-2."
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Description"
+        },
+        "costCenter": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Cost centre"
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        }
+      }
+    },
+    "locations": {
+      "label": "Locations",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "street": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Street",
+          "description": "Street and number."
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Postal code"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100,
+          "search": true,
+          "label": "City"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "label": "Country",
+          "description": "ISO code, e.g. DE."
+        },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "label": "Legal entity",
+          "description": "The company of the group that runs the location; empty for a shared office."
+        },
+        "holidayCalendar": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Public holidays",
+          "description": "A country of the OS calendar for its nationwide holidays (DE), or a country and region (DE-BY for Bavaria)."
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Time zone",
+          "description": "IANA name, e.g. Europe/Berlin."
+        },
+        "fullTimeHours": {
+          "type": "number",
+          "min": 1,
+          "max": 80,
+          "label": "Full time",
+          "description": "Hours a week of a full-time job here, when it differs from the legal entity’s."
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 3,
+          "label": "Currency",
+          "description": "ISO 4217, e.g. CHF, when it differs from the legal entity’s."
+        },
+        "latitude": {
+          "type": "number",
+          "min": -90,
+          "max": 90,
+          "label": "Latitude",
+          "description": "Of the entrance, e.g. 48.1374; for apps that check where people clock in."
+        },
+        "longitude": {
+          "type": "number",
+          "min": -180,
+          "max": 180,
+          "label": "Longitude",
+          "description": "e.g. 11.5755."
+        },
+        "holidayExceptions": {
+          "type": "json",
+          "label": "Not a holiday here",
+          "description": "Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it."
+        }
+      }
+    },
+    "employments": {
+      "label": "Employments",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:teamHr",
+          "field:viewers",
+          "field:readerApps"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ],
+        "sensitive": [
+          "role:hr",
+          "app",
+          "field:exitHr"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "legalEntity",
+          "personnelNumber"
+        ]
+      ],
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "required": true,
+          "label": "Legal entity"
+        },
+        "personnelNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "search": true,
+          "label": "Personnel number",
+          "description": "Unique within the legal entity."
+        },
+        "relationship": {
+          "type": "enum",
+          "values": [
+            "employee",
+            "managing-director",
+            "apprentice",
+            "intern",
+            "working-student",
+            "contractor"
+          ],
+          "required": true,
+          "label": "Relationship"
+        },
+        "startDate": {
+          "type": "date",
+          "required": true,
+          "label": "Start"
+        },
+        "seniorityDate": {
+          "type": "date",
+          "label": "Counts from",
+          "description": "Seniority date, when it differs from the start.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
+        "probationEndDate": {
+          "type": "date",
+          "label": "Probation ends"
+        },
+        "probationOutcome": {
+          "type": "enum",
+          "values": [
+            "passed",
+            "ended"
+          ],
+          "label": "Probation",
+          "description": "passed, or ended by an exit within it; set by HR Core when probation is over, HR may correct it."
+        },
+        "contractEndDate": {
+          "type": "date",
+          "label": "Contract ends",
+          "description": "For fixed-term contracts. Without an extension the employment ends then; HR Core records that exit two weeks before."
+        },
+        "fixedTermWithReason": {
+          "type": "boolean",
+          "label": "Objective reason",
+          "description": "The fixed term has an objective reason (§ 14 (1) TzBfG); without one HR Core warns about the limits of § 14 (2).",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
+        "contractExtensions": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "label": "Extensions",
+          "description": "How often the contract end moved later while the employment ran.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
+        "exitDate": {
+          "type": "date",
+          "label": "Ends",
+          "description": "The last day of the employment, set when someone leaves; the employment is leaving until then and left the day after."
+        },
+        "lastWorkingDay": {
+          "type": "date",
+          "label": "Last working day",
+          "description": "When it is before the end, e.g. while released from work until the contract ends; empty means the end."
+        },
+        "exitType": {
+          "type": "enum",
+          "values": [
+            "resignation",
+            "dismissal",
+            "mutual-agreement",
+            "fixed-term-end",
+            "retirement",
+            "death",
+            "new-employment"
+          ],
+          "label": "Exit type",
+          "sensitive": "personal"
+        },
+        "noticeReceivedOn": {
+          "type": "date",
+          "label": "Notice received",
+          "sensitive": "personal"
+        },
+        "exitReason": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Exit reason",
+          "sensitive": "personal"
+        },
+        "regretted": {
+          "type": "boolean",
+          "label": "Regretted",
+          "description": "The company would have liked the person to stay.",
+          "sensitive": "personal"
+        },
+        "previous": {
+          "type": "ref",
+          "collection": "employments",
+          "onDelete": "nullify",
+          "label": "Follows",
+          "description": "The employment of the same person this one follows."
+        },
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "label": "Team"
+        },
+        "manager": {
+          "type": "ref",
+          "collection": "employees",
+          "label": "Manager"
+        },
+        "location": {
+          "type": "ref",
+          "collection": "locations",
+          "label": "Location"
+        },
+        "workMode": {
+          "type": "enum",
+          "values": [
+            "office",
+            "hybrid",
+            "remote"
+          ],
+          "label": "Works",
+          "description": "office, hybrid or remote; from the org assignment valid today."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Job title"
+        },
+        "costCenter": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Cost centre",
+          "description": "With costs split across cost centres (costShares of the org entry), the one with the largest share."
+        },
+        "dottedLineManager": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Dotted-line manager",
+          "description": "A second manager who sees the person like the line manager and approves nothing by default."
+        },
+        "jobDescription": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Job description",
+          "description": "What the person does, as the written statement of terms (NachwG) names it."
+        },
+        "collectiveAgreement": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Collective agreement",
+          "description": "The collective or works agreement that applies, if any.",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account"
+            ]
+          }
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "hired",
+            "active",
+            "leaving",
+            "left"
+          ],
+          "required": true,
+          "label": "State",
+          "description": "hired, active, leaving or left; follows the start and exit dates."
+        },
+        "viewers": {
+          "type": "people",
+          "label": "Visible to",
+          "description": "The person, and while the employment runs their managers; kept by HR Core."
+        },
+        "account": {
+          "type": "person",
+          "label": "Account of the person",
+          "description": "The Openbase account of the person employed; kept by HR Core."
+        },
+        "teamHr": {
+          "type": "people",
+          "label": "HR of this employment",
+          "description": "Members of the HR teams that cover this employment; kept by HR Core."
+        },
+        "exitHr": {
+          "type": "people",
+          "label": "HR for exits",
+          "description": "Members of the HR teams covering this employment that have the exits right; kept by HR Core."
+        },
+        "readerApps": {
+          "type": "apps",
+          "label": "Apps that read",
+          "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "hired",
+        "transitions": {
+          "start": {
+            "from": [
+              "hired"
+            ],
+            "to": "active",
+            "label": "Started",
+            "by": [
+              "app"
+            ]
+          },
+          "leave": {
+            "from": [
+              "hired",
+              "active"
+            ],
+            "to": "leaving",
+            "label": "Exit recorded",
+            "by": [
+              "app"
+            ]
+          },
+          "end": {
+            "from": [
+              "leaving"
+            ],
+            "to": "left",
+            "label": "Left",
+            "by": [
+              "app"
+            ]
+          },
+          "stay": {
+            "from": [
+              "leaving"
+            ],
+            "to": "active",
+            "label": "Exit taken back",
+            "by": [
+              "app"
+            ]
+          }
+        }
+      }
+    },
+    "orgAssignments": {
+      "label": "Org assignments",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ],
+        "inherit": [
+          "employment"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ],
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "required": true,
+          "label": "Employment"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Until"
+        },
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "label": "Team"
+        },
+        "manager": {
+          "type": "ref",
+          "collection": "employees",
+          "label": "Manager"
+        },
+        "location": {
+          "type": "ref",
+          "collection": "locations",
+          "label": "Location"
+        },
+        "workMode": {
+          "type": "enum",
+          "values": [
+            "office",
+            "hybrid",
+            "remote"
+          ],
+          "label": "Works",
+          "description": "office, hybrid or remote."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Job title"
+        },
+        "costCenter": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Cost centre",
+          "description": "With costs split across cost centres (costShares), the one with the largest share."
+        },
+        "dottedLineManager": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Dotted-line manager"
+        }
+      }
+    },
+    "workingTimeTemplates": {
+      "label": "Working-time templates",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Name",
+          "description": "e.g. Full time 40 h or Part time 20 h."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "fixed",
+            "flexible",
+            "trust-based",
+            "shift"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "hoursMon": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Monday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursTue": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Tuesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursWed": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Wednesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursThu": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Thursday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursFri": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Friday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSat": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Saturday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSun": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Sunday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "weeks": {
+          "type": "number",
+          "min": 1,
+          "max": 8,
+          "integer": true,
+          "label": "Weeks",
+          "description": "How many weeks the model repeats over, e.g. 2 for an early and a late week; week 1 is the weekday fields, the others are templateWeeks."
+        },
+        "leaveEntitlement": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Leave days a year"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "label": "Default",
+          "description": "Proposed when hiring; a hire without a template gets this one. At most one template is the default."
+        }
+      }
+    },
+    "workingTimes": {
+      "label": "Working time",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ],
+        "inherit": [
+          "employment"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ],
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "required": true,
+          "label": "Employment"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Until"
+        },
+        "template": {
+          "type": "ref",
+          "collection": "workingTimeTemplates",
+          "onDelete": "nullify",
+          "label": "From template"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Model",
+          "description": "Name of the working-time model, e.g. Full time 40 h."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "fixed",
+            "flexible",
+            "trust-based",
+            "shift"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "hoursMon": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Monday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursTue": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Tuesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursWed": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Wednesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursThu": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Thursday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursFri": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Friday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSat": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Saturday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSun": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Sunday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "weeks": {
+          "type": "number",
+          "min": 1,
+          "max": 8,
+          "integer": true,
+          "label": "Weeks",
+          "description": "How many weeks the model repeats over; week 1 is the weekday fields, the others are workingTimeWeeks."
+        },
+        "rotationFrom": {
+          "type": "date",
+          "label": "Week 1 from",
+          "description": "The week (Monday to Sunday) of this day is week 1 of the pattern; default: the start of this entry."
+        },
+        "weeklyHours": {
+          "type": "number",
+          "min": 0,
+          "max": 168,
+          "label": "Hours a week",
+          "description": "Averaged over the weeks of a repeating model."
+        },
+        "daysPerWeek": {
+          "type": "number",
+          "min": 0,
+          "max": 7,
+          "label": "Days a week",
+          "description": "Days with hours, averaged over the weeks of a repeating model; the base for prorating leave."
+        },
+        "fullTimeHours": {
+          "type": "number",
+          "min": 1,
+          "max": 80,
+          "label": "Full time",
+          "description": "The full-time week this entry was set against: the location’s, else the legal entity’s, else 40."
+        },
+        "fte": {
+          "type": "number",
+          "min": 0,
+          "max": 5,
+          "label": "FTE",
+          "description": "Hours a week ÷ full time, to two decimals."
+        },
+        "statutoryLeave": {
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "label": "Statutory leave days",
+          "description": "The minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Leave applies its own expiry rules to this part."
+        },
+        "leaveEntitlement": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Leave days a year"
+        }
+      }
+    },
+    "payEntries": {
+      "label": "Base pay",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:account",
+          "role:hr",
+          "app",
+          "field:payHr",
+          "field:payManagers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:payHr"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "employment",
+          "validFrom"
+        ]
+      ],
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "onDelete": "nullify",
+          "label": "Employment"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Until"
+        },
+        "amount": {
+          "type": "money",
+          "required": true,
+          "label": "Amount",
+          "description": "Gross, per interval."
+        },
+        "interval": {
+          "type": "enum",
+          "values": [
+            "month",
+            "year",
+            "hour"
+          ],
+          "required": true,
+          "label": "Per",
+          "description": "month or year for a salary, hour for an hourly wage."
+        },
+        "paymentsPerYear": {
+          "type": "number",
+          "min": 12,
+          "max": 15,
+          "integer": true,
+          "label": "Salaries a year",
+          "description": "For a monthly salary: 12, or more with a 13th or 14th month salary."
+        },
+        "reason": {
+          "type": "enum",
+          "values": [
+            "hire",
+            "raise",
+            "promotion",
+            "pay-scale",
+            "working-time",
+            "correction",
+            "other"
+          ],
+          "label": "Reason"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        },
+        "account": {
+          "type": "person",
+          "label": "Account of the person",
+          "description": "The person’s Openbase account, so they read their own pay; kept by HR Core."
+        },
+        "payHr": {
+          "type": "people",
+          "label": "HR with pay",
+          "description": "Members of the HR teams covering this person that have the pay right; kept by HR Core."
+        },
+        "payManagers": {
+          "type": "people",
+          "label": "Managers who see pay",
+          "description": "The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core."
+        }
+      }
+    },
+    "payComponents": {
+      "label": "Pay components",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:account",
+          "role:hr",
+          "app",
+          "field:payHr",
+          "field:payManagers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:payHr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "onDelete": "nullify",
+          "label": "Employment"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "allowance",
+            "benefit",
+            "company-car",
+            "bonus",
+            "commission",
+            "special-payment",
+            "other"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Name",
+          "description": "e.g. Job ticket or Christmas bonus 2026."
+        },
+        "amount": {
+          "type": "money",
+          "required": true,
+          "label": "Amount",
+          "description": "Gross; for a benefit in kind or a company car its taxable value."
+        },
+        "recurrence": {
+          "type": "enum",
+          "values": [
+            "monthly",
+            "yearly",
+            "once"
+          ],
+          "required": true,
+          "label": "Paid",
+          "description": "monthly, yearly or once."
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From",
+          "description": "For a one-time payment the day it is paid."
+        },
+        "validTo": {
+          "type": "date",
+          "label": "Until",
+          "description": "The last month or year a recurring component is paid; empty: until further notice."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        },
+        "account": {
+          "type": "person",
+          "label": "Account of the person",
+          "description": "The person’s Openbase account, so they read their own pay; kept by HR Core."
+        },
+        "payHr": {
+          "type": "people",
+          "label": "HR with pay",
+          "description": "Members of the HR teams covering this person that have the pay right; kept by HR Core."
+        },
+        "payManagers": {
+          "type": "people",
+          "label": "Managers who see pay",
+          "description": "The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core."
+        }
+      }
+    },
+    "companyDays": {
+      "label": "Company days",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Date"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Name"
+        },
+        "workShare": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 1,
+          "label": "Share worked",
+          "description": "0: closed, 0.5: a half day, 1: a normal working day (also on a public holiday)."
+        },
+        "location": {
+          "type": "ref",
+          "collection": "locations",
+          "label": "Location",
+          "description": "Empty: every location."
+        },
+        "yearly": {
+          "type": "boolean",
+          "label": "Every year",
+          "description": "Repeats every year from the year of its date on: on the same date, e.g. 24 December, or by `rule`."
+        },
+        "rule": {
+          "type": "enum",
+          "values": [
+            "weekday",
+            "easter"
+          ],
+          "label": "Repeats as",
+          "description": "weekday: the nth weekday of a month (e.g. the first Friday of December); easter: days from Easter Sunday (e.g. -2 for Good Friday). Empty: the same date."
+        },
+        "month": {
+          "type": "number",
+          "min": 1,
+          "max": 12,
+          "integer": true,
+          "label": "Month",
+          "description": "For rule weekday."
+        },
+        "weekday": {
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "integer": true,
+          "label": "Weekday",
+          "description": "For rule weekday: 0 Sunday to 6 Saturday."
+        },
+        "nth": {
+          "type": "number",
+          "min": -1,
+          "max": 5,
+          "integer": true,
+          "label": "Which",
+          "description": "For rule weekday: 1 to 5, or -1 for the last."
+        },
+        "easterOffset": {
+          "type": "number",
+          "min": -70,
+          "max": 70,
+          "integer": true,
+          "label": "Days from Easter",
+          "description": "For rule easter."
+        },
+        "lastYear": {
+          "type": "number",
+          "min": 1990,
+          "max": 2200,
+          "integer": true,
+          "label": "Last year",
+          "description": "A repeating day ends after this year."
+        }
+      }
+    },
+    "personalDetails": {
+      "label": "Personal details",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:privateHr"
+        ],
+        "write": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:privateHr"
+        ],
+        "sensitive": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:privateHr"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "employee"
+        ]
+      ],
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "person": {
+          "type": "person",
+          "label": "Account",
+          "description": "The person’s account, so they read and change their own details."
+        },
+        "dateOfBirth": {
+          "type": "date",
+          "sensitive": "personal",
+          "label": "Date of birth"
+        },
+        "birthName": {
+          "type": "string",
+          "maxLength": 100,
+          "sensitive": "personal",
+          "label": "Birth name"
+        },
+        "birthPlace": {
+          "type": "string",
+          "maxLength": 100,
+          "sensitive": "personal",
+          "label": "Place of birth"
+        },
+        "birthCountry": {
+          "type": "string",
+          "maxLength": 2,
+          "sensitive": "personal",
+          "label": "Country of birth",
+          "description": "ISO country code, e.g. DE."
+        },
+        "gender": {
+          "type": "enum",
+          "values": [
+            "female",
+            "male",
+            "diverse",
+            "not-stated"
+          ],
+          "sensitive": "personal",
+          "label": "Gender",
+          "description": "female, male, diverse or not stated."
+        },
+        "nationality": {
+          "type": "string",
+          "maxLength": 2,
+          "sensitive": "personal",
+          "label": "Nationality",
+          "description": "ISO country code, e.g. DE."
+        },
+        "privateAddress": {
+          "type": "text",
+          "maxLength": 500,
+          "sensitive": "personal",
+          "label": "Street",
+          "description": "Street and number of the private address."
+        },
+        "privatePostalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "sensitive": "personal",
+          "label": "Postal code"
+        },
+        "privateCity": {
+          "type": "string",
+          "maxLength": 100,
+          "sensitive": "personal",
+          "label": "City"
+        },
+        "privateCountry": {
+          "type": "string",
+          "maxLength": 2,
+          "sensitive": "personal",
+          "label": "Country",
+          "description": "ISO country code, e.g. DE."
+        },
+        "privateEmail": {
+          "type": "string",
+          "maxLength": 320,
+          "sensitive": "personal",
+          "label": "Private email"
+        },
+        "privatePhone": {
+          "type": "string",
+          "maxLength": 40,
+          "sensitive": "personal",
+          "label": "Private phone"
+        },
+        "emergencyContact": {
+          "type": "text",
+          "maxLength": 500,
+          "sensitive": "personal",
+          "label": "Emergency contact",
+          "description": "Name, relation and phone number."
+        },
+        "workPermit": {
+          "type": "string",
+          "maxLength": 200,
+          "sensitive": "personal",
+          "label": "Work permit",
+          "description": "Kind of residence or work permit, for people who need one."
+        },
+        "workPermitValidUntil": {
+          "type": "date",
+          "sensitive": "personal",
+          "label": "Work permit valid until",
+          "description": "HR is reminded three months before."
+        },
+        "disabilityDegree": {
+          "type": "number",
+          "min": 20,
+          "max": 100,
+          "sensitive": "health",
+          "label": "Degree of disability",
+          "description": "GdB, 20 to 100; 50 or more is a severe disability."
+        },
+        "disabilityEqualStatus": {
+          "type": "boolean",
+          "sensitive": "health",
+          "label": "Equal status",
+          "description": "Treated as severely disabled by decision of the employment agency (§ 2 (3) SGB IX)."
+        },
+        "disabilityValidUntil": {
+          "type": "date",
+          "sensitive": "health",
+          "label": "Disability valid until"
+        },
+        "shareBirthday": {
+          "type": "boolean",
+          "label": "Share birthday",
+          "description": "The person agrees that colleagues see day and month of their birthday; only the person turns it on."
+        },
+        "privateHr": {
+          "type": "people",
+          "label": "HR with personal details",
+          "description": "Members of the HR teams covering this person that have the personal-details right; kept by HR Core."
+        }
+      }
+    },
+    "personalChanges": {
+      "label": "Personal changes",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ],
+        "write": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ],
+        "sensitive": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "person": {
+          "type": "person",
+          "label": "Account"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "name",
+            "address"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "name or address."
+        },
+        "teamHr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "For a name all HR teams of the person, for an address only those with the personal-details right; kept by HR Core."
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "applied": {
+          "type": "boolean",
+          "label": "Applied",
+          "description": "Set when HR Core applied it on its day."
+        },
+        "firstName": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "First name"
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Last name"
+        },
+        "street": {
+          "type": "text",
+          "maxLength": 500,
+          "sensitive": "personal",
+          "label": "Street"
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 20,
+          "sensitive": "personal",
+          "label": "Postal code"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100,
+          "sensitive": "personal",
+          "label": "City"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 2,
+          "sensitive": "personal",
+          "label": "Country"
+        }
+      }
+    },
+    "birthdays": {
+      "label": "Birthdays",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "monthDay": {
+          "type": "string",
+          "required": true,
+          "maxLength": 5,
+          "label": "Day",
+          "description": "MM-DD, without the year."
+        }
+      }
+    },
+    "directory": {
+      "label": "Directory",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "unique": [
+        [
+          "employee"
+        ]
+      ],
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Person"
+        },
+        "account": {
+          "type": "person",
+          "label": "Openbase account"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Job title"
+        },
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "label": "Team"
+        },
+        "manager": {
+          "type": "ref",
+          "collection": "employees",
+          "label": "Manager"
+        },
+        "relationship": {
+          "type": "enum",
+          "values": [
+            "employee",
+            "managing-director",
+            "apprentice",
+            "intern",
+            "working-student",
+            "contractor"
+          ],
+          "label": "Relationship",
+          "description": "Shown in the org chart when it is not employee, e.g. managing director."
+        },
+        "location": {
+          "type": "ref",
+          "collection": "locations",
+          "label": "Location",
+          "description": "Where the person works, for the org chart’s filter."
+        },
+        "hidden": {
+          "type": "boolean",
+          "label": "Hidden in the org chart",
+          "description": "HR took the card out of the org chart; their reports show under their manager."
+        }
+      }
+    },
+    "notes": {
+      "label": "HR notes",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:teamHr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "maxLength": 4000,
+          "label": "Note"
+        },
+        "teamHr": {
+          "type": "people",
+          "label": "HR of this person",
+          "description": "Members of the HR teams that cover this person; kept by HR Core."
+        }
+      }
+    },
+    "reminders": {
+      "label": "Reminders",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "label": "Person",
+          "description": "Empty: everyone who works here; only HR of the whole company sets those up."
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Reminder",
+          "description": "What to do, e.g. Prepare the contract extension."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        },
+        "about": {
+          "type": "enum",
+          "values": [
+            "date",
+            "birthday",
+            "anniversary",
+            "start",
+            "contractEnd",
+            "lastDay",
+            "probationEnd",
+            "workPermit",
+            "field"
+          ],
+          "required": true,
+          "label": "Date",
+          "description": "date: a fixed date; else a date of the person: birthday, anniversary, start, contractEnd, lastDay, probationEnd, workPermit or field (an added date field)."
+        },
+        "date": {
+          "type": "date",
+          "label": "On",
+          "description": "For about date."
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Date field",
+          "description": "For about field: the key of a date field the workspace added to people or employments."
+        },
+        "daysBefore": {
+          "type": "number",
+          "min": -365,
+          "max": 365,
+          "integer": true,
+          "label": "Days before",
+          "description": "Sent this many days before the date; negative after it, 0 on the day."
+        },
+        "yearly": {
+          "type": "boolean",
+          "label": "Every year",
+          "description": "Birthdays and anniversaries always come every year; a fixed date or a date field may too."
+        },
+        "toHr": {
+          "type": "boolean",
+          "label": "HR",
+          "description": "HR of the person."
+        },
+        "toManager": {
+          "type": "boolean",
+          "label": "Manager"
+        },
+        "toPerson": {
+          "type": "boolean",
+          "label": "The person"
+        },
+        "people": {
+          "type": "people",
+          "label": "Also to"
+        },
+        "doneOn": {
+          "type": "date",
+          "label": "Done",
+          "description": "A reminder marked done is not sent again."
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "Members of the HR teams covering the person, only those with the personal-details right for private dates; kept by HR Core."
+        }
+      }
+    },
+    "chartPlaceholders": {
+      "label": "Org chart placeholders",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Title",
+          "description": "e.g. Senior Developer or Supervisory board."
+        },
+        "open": {
+          "type": "boolean",
+          "label": "Open position",
+          "description": "Someone is wanted for it; otherwise a placeholder."
+        },
+        "manager": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Reports to"
+        },
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "onDelete": "nullify",
+          "label": "Team"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Note"
+        }
+      }
+    },
+    "teamChanges": {
+      "label": "Planned team changes",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "required": true,
+          "label": "Team"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Name"
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "teams",
+          "onDelete": "nullify",
+          "label": "Part of"
+        },
+        "lead": {
+          "type": "ref",
+          "collection": "employees",
+          "onDelete": "nullify",
+          "label": "Lead"
+        },
+        "applied": {
+          "type": "boolean",
+          "label": "Applied",
+          "description": "Set when the daily run applied it on its day."
+        }
+      },
+      "unique": [
+        [
+          "team",
+          "validFrom"
+        ]
+      ]
+    },
+    "templateWeeks": {
+      "label": "Template weeks",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "template": {
+          "type": "ref",
+          "collection": "workingTimeTemplates",
+          "required": true,
+          "label": "Template"
+        },
+        "week": {
+          "type": "number",
+          "required": true,
+          "min": 2,
+          "max": 8,
+          "integer": true,
+          "label": "Week"
+        },
+        "hoursMon": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Monday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursTue": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Tuesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursWed": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Wednesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursThu": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Thursday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursFri": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Friday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSat": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Saturday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSun": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Sunday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        }
+      },
+      "unique": [
+        [
+          "template",
+          "week"
+        ]
+      ]
+    },
+    "workingTimeWeeks": {
+      "label": "Working-time weeks",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ],
+        "inherit": [
+          "workingTime"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "workingTime": {
+          "type": "ref",
+          "collection": "workingTimes",
+          "required": true,
+          "label": "Working time"
+        },
+        "week": {
+          "type": "number",
+          "required": true,
+          "min": 2,
+          "max": 8,
+          "integer": true,
+          "label": "Week"
+        },
+        "hoursMon": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Monday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursTue": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Tuesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursWed": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Wednesday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursThu": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Thursday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursFri": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Friday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSat": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Saturday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        },
+        "hoursSun": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Sunday",
+          "description": "Target hours on this weekday, e.g. 8 or 4.5."
+        }
+      },
+      "unique": [
+        [
+          "workingTime",
+          "week"
+        ]
+      ]
+    },
+    "costShares": {
+      "label": "Cost centre shares",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ],
+        "inherit": [
+          "assignment"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "assignment": {
+          "type": "ref",
+          "collection": "orgAssignments",
+          "required": true,
+          "label": "Org entry"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "label": "Cost centre"
+        },
+        "share": {
+          "type": "number",
+          "required": true,
+          "min": 0.01,
+          "max": 100,
+          "label": "Share",
+          "description": "Percent of the costs, up to two decimals."
+        }
+      },
+      "unique": [
+        [
+          "assignment",
+          "code"
+        ]
+      ]
+    },
+    "readerGrants": {
+      "label": "Apps that read people",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "label": "Apps",
+          "description": "Up to 20 apps of the workspace."
+        }
+      }
+    },
+    "teamKeeping": {
+      "label": "Workspace departments",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "status": {
+          "type": "enum",
+          "values": [
+            "applied",
+            "held",
+            "proposed",
+            "notChosen",
+            "failed"
+          ],
+          "required": true,
+          "label": "Status",
+          "description": "applied, held (waits for an admin), proposed (an admin reviews the handover), notChosen or failed."
+        },
+        "sentAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Sent"
+        },
+        "fingerprint": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Fingerprint",
+          "description": "Of the set sent, so an unchanged one is not sent again."
+        },
+        "teams": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Teams"
+        },
+        "people": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "People"
+        },
+        "managers": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Reporting lines"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it failed"
+        }
+      }
+    },
+    "documentCategories": {
+      "label": "Document categories",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "system"
+        ]
+      ],
+      "fields": {
+        "system": {
+          "type": "enum",
+          "values": [
+            "contract",
+            "reference",
+            "payroll",
+            "identity",
+            "qualification",
+            "health",
+            "correspondence",
+            "other"
+          ],
+          "label": "System category"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Name"
+        },
+        "person": {
+          "type": "enum",
+          "values": [
+            "none",
+            "read",
+            "upload"
+          ],
+          "required": true,
+          "label": "The person"
+        },
+        "managers": {
+          "type": "boolean",
+          "label": "Managers see them"
+        },
+        "health": {
+          "type": "boolean",
+          "label": "Health data"
+        },
+        "retentionYears": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 10,
+          "label": "Keep for (years)"
+        },
+        "retentionFrom": {
+          "type": "enum",
+          "values": [
+            "exit",
+            "document"
+          ],
+          "label": "Counted from"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived"
+        },
+        "position": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 1000,
+          "label": "Order"
+        },
+        "expiryNoticeDays": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 365,
+          "label": "Remind before expiry (days)"
+        }
+      }
+    },
+    "personnelDocuments": {
+      "label": "Personnel file",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:hr",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:hr",
+          "field:addedBy",
+          "field:readers"
+        ]
+      },
+      "guarantees": {
+        "revision": true
+      },
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "category": {
+          "type": "ref",
+          "collection": "documentCategories",
+          "required": true,
+          "label": "Category"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Title"
+        },
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Date"
+        },
+        "comment": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Comment"
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "label": "File"
+        },
+        "sha256": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "SHA-256 of the file"
+        },
+        "addedBy": {
+          "type": "person",
+          "label": "Added by"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "hr",
+            "person",
+            "app"
+          ],
+          "required": true,
+          "label": "From"
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "label": "Confirm reading"
+        },
+        "acknowledgedAt": {
+          "type": "datetime",
+          "label": "Read on"
+        },
+        "keep": {
+          "type": "boolean",
+          "label": "Keep"
+        },
+        "keepReason": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Why it is kept"
+        },
+        "validUntil": {
+          "type": "date",
+          "label": "Valid until"
+        },
+        "reviewedAt": {
+          "type": "datetime",
+          "label": "Reviewed on"
+        },
+        "reviewedBy": {
+          "type": "person",
+          "label": "Reviewed by"
+        },
+        "readers": {
+          "type": "people",
+          "label": "Who reads it besides HR"
+        },
+        "hr": {
+          "type": "people",
+          "label": "HR who see it"
+        }
+      }
+    }
+  },
+  "roles": {
+    "hr": {
+      "label": "HR",
+      "description": "Reads and changes all people, employments, working time and personal details, of every legal entity. HR of only one company is named on that legal entity instead.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "hire": {
+      "effect": "write",
+      "description": "Hires someone: an employment from startDate and, for someone new, the person. Without legalEntity the location’s, else the default one. Refused when the person already has an employment with that legal entity on these days. Org values become the first org entry, a template (default: the default one) the first working time. A move without a gap keeps the seniority date; probation may be given in months. Returns the employment, the person and fixed-term warnings."
+    },
+    "updatePerson": {
+      "effect": "write",
+      "description": "Changes a person’s name, title, how they are called, their work email (unique, lower case), work phone or the linked Openbase account. With validFrom a new first or last name is a change from that date (e.g. after a marriage): kept in the history and applied on its day. Without it the name is corrected. Returns the person."
+    },
+    "updateEmployment": {
+      "effect": "write",
+      "description": "Corrects an employment’s personnel number, relationship, start, seniority date, probation end, probation outcome or contract end, and whether a fixed term has an objective reason. A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Returns the employment and its warnings."
+    },
+    "endEmployment": {
+      "effect": "write",
+      "description": "Records an exit: the day the employment ends, how it ends and, for HR with the exits right only, when notice was received, the reason and whether it is regretted; a last working day when it is earlier. The employment is leaving until its end and left the day after. Calling it again changes the exit until the end has passed. An exit on or before the end of probation marks probation as ended. Returns the employment."
+    },
+    "takeBackExit": {
+      "effect": "write",
+      "description": "Takes back a recorded exit before the employment has ended, e.g. a resignation withdrawn with the employer’s consent: the exit and its details are cleared and the employment runs on. After the end it is a rehire instead. The end of a fixed term is taken back by moving or clearing the contract end. Returns the employment."
+    },
+    "assign": {
+      "effect": "write",
+      "description": "Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre, or splits the costs across cost centres in percent, from a date on as a dated entry: today or before at once, later on that day. Left out keeps the value; null clears it. With until the change is temporary. An entry of the same date today or before is replaced, which corrects it; a second one ahead is refused."
+    },
+    "removeAssignment": {
+      "effect": "write",
+      "description": "Removes an org assignment that has not taken effect yet (it starts after today); the entry before it then runs on. Entries that took effect stay; correct them with assign from the same date."
+    },
+    "savePersonalDetails": {
+      "effect": "write",
+      "description": "Saves a person’s private details: date of birth, gender, nationality, private address, email and phone, emergency contact, work permit, a disability, and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person; never shared. With validFrom a new address is a move from that date, applied on its day. Returns the details."
+    },
+    "removePersonalChange": {
+      "effect": "write",
+      "description": "Removes a change of name or address that has not been applied yet; applied ones stay in the history. HR, and for an address the person themself."
+    },
+    "listPeople": {
+      "effect": "read",
+      "description": "Lists the people the caller may see (HR: everyone, or the people their HR teams cover; a manager: their reports; anyone: themself), sorted by last name, with state, current job title, team, location, legal entity, start and manager. Filters: words of the name, email, job title or personnel number, team, location and state; former people only with state former or includeFormer. For HR, the data a running employment still misses. `custom`: values of fields the workspace added."
+    },
+    "personOverview": {
+      "effect": "read",
+      "description": "Everything about one person the caller may see: the person, each employment (newest first) with its dated org assignments and working times, and the personal details for the person themself and HR (null for others). Names of teams, locations, legal entities and managers are filled in; whether the caller sees pay, and the base pay changes for the timeline."
+    },
+    "setWorkingTime": {
+      "effect": "write",
+      "description": "Sets an employment’s working time from a date on as a dated entry: hours per weekday, repeating over up to eight weeks, kind and leave days a year. FTE, days a week and statutory leave follow the average week. A template fills in what is left out. An entry of the same date today or before is replaced, which corrects it; a second one ahead is refused."
+    },
+    "removeWorkingTime": {
+      "effect": "write",
+      "description": "Removes a working-time entry that has not started yet (it starts after today); the entry before it then runs on. Entries that started stay; correct them with setWorkingTime from the same date."
+    },
+    "plannedHours": {
+      "effect": "read",
+      "description": "The target hours of one employment on one day: the working time valid that day, with the public holidays of the location valid that day and the company days applied (a company day wins over a public holiday). reason says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time."
+    },
+    "publicHolidays": {
+      "effect": "read",
+      "description": "The public holidays of a holiday calendar in a year, by date, as the OS calendar keeps them (ADR 0042): the name in the caller’s language, the English name as key, substitute days marked. With location, the holidays that location switched off are marked off: true. Calendars: a country (DE) or a country and region (DE-BY). Also callable with an API key."
+    },
+    "holidayRegions": {
+      "effect": "read",
+      "description": "The countries the OS calendar knows public holidays for, with their names in the caller’s language and the years covered; for the countries asked, their regions, to choose a location’s calendar. Also callable with an API key."
+    },
+    "saveTemplate": {
+      "effect": "write",
+      "description": "Creates or changes a working-time template: name, kind, hours per weekday and the further weeks of a repeating model, leave days a year, whether it is the default. Templates prefill working time; changing one changes no working time already set."
+    },
+    "deleteTemplate": {
+      "effect": "write",
+      "description": "Deletes a working-time template. Working time set from it stays as it is."
+    },
+    "saveCompanyDay": {
+      "effect": "write",
+      "description": "Creates or changes a company day: a date on which the company works a share of the normal hours, for one location or all, once or yearly up to a last year: on the same date, on the nth weekday of a month (e.g. the first Friday of December) or days from Easter. Share 0 closes the day, 0.5 is a half day. One day per date and locations."
+    },
+    "deleteCompanyDay": {
+      "effect": "write",
+      "description": "Deletes a company day; that date counts as a normal day again."
+    },
+    "saveTeam": {
+      "effect": "write",
+      "description": "Creates a team, or changes one: name, kind (department or team), the team it belongs to, its lead and cost centre. A team never sits inside itself. Returns the team."
+    },
+    "deleteTeam": {
+      "effect": "write",
+      "description": "Deletes a team that no employment, planned change or other team names any more."
+    },
+    "saveLocation": {
+      "effect": "write",
+      "description": "Creates a location, or changes one: name, address, the legal entity running it (none for a shared office), public holiday calendar, holidays of that calendar that do not apply here, time zone and, when it differs from the legal entity, the full-time week. Returns the location."
+    },
+    "deleteLocation": {
+      "effect": "write",
+      "description": "Deletes a location that no employment, planned change or company day names any more."
+    },
+    "saveLegalEntity": {
+      "effect": "write",
+      "description": "Creates a legal entity of the group, or changes one: name, country, the full-time week (the base of FTE; default 40), the next personnel number for automatic numbering, how many years after the exit year former people are kept in full (default 3), legal form, commercial register, registered office, and which managers read the pay of its people (none, line, chain). HR of the workspace only. Returns the legal entity."
+    },
+    "deleteLegalEntity": {
+      "effect": "write",
+      "description": "Deletes a legal entity no employment belongs to and no location names."
+    },
+    "saveCostCenter": {
+      "effect": "write",
+      "description": "Adds a cost centre to the list, or changes one: code, name and the legal entity it belongs to (none: every legal entity). Once a legal entity has cost centres, every cost centre given there must be one of them. Returns the cost centre."
+    },
+    "deleteCostCenter": {
+      "effect": "write",
+      "description": "Removes a cost centre from the list; records that name it keep the code."
+    },
+    "saveJobTitle": {
+      "effect": "write",
+      "description": "Adds a job title to the list HR picks from when hiring or planning a change, or renames one. People keep the title they have. Returns the job title."
+    },
+    "deleteJobTitle": {
+      "effect": "write",
+      "description": "Removes a job title from the list; people keep the title they have."
+    },
+    "retentionOverview": {
+      "effect": "read",
+      "description": "Former people whose data may be reduced or deleted now: the last day worked, from when the record may be reduced to name, employment periods and personnel number (after the legal entity's retention period after the exit year), and from when it may be deleted (10 years after the exit year). HR with the deletion right, for the people they cover."
+    },
+    "reducePerson": {
+      "effect": "write",
+      "description": "Once the retention period has passed: deletes a former person's personal details, changes of name and address and shared birthday, erases why and how they left, and removes work email, display name and account link. Name, employment periods and personnel numbers stay. HR with the deletion right; refused before then."
+    },
+    "deletePerson": {
+      "effect": "write",
+      "description": "Ten years after the end of the year a person left: deletes the person and everything HR Core keeps about them. HR with the deletion right; refused before then."
+    },
+    "addNote": {
+      "effect": "write",
+      "description": "Adds a note about a person: a conversation, an agreement, something to keep in mind. Only HR of the person with the notes right reads notes, never the person or their managers."
+    },
+    "removeNote": {
+      "effect": "write",
+      "description": "Deletes an HR note. HR of the person only."
+    },
+    "personData": {
+      "effect": "read",
+      "description": "A copy of everything HR Core keeps about one person, for a request under GDPR Art. 15: the person, employments with dated org entries and working times, personal details, changes of name and address, and for HR also the notes. HR of the person and the person themself."
+    },
+    "removeHire": {
+      "effect": "write",
+      "description": "Deletes a person entered by mistake and everything about them while none of their employments has started. Refused once one started; then the retention period decides. HR of the person with the deletion right."
+    },
+    "saveHrTeam": {
+      "effect": "write",
+      "description": "Creates or changes an HR team: its people, what it covers (the whole company, legal entities, locations and/or teams with the teams inside them, or each member’s own legal entity, location or team; if wanted only for some relationships) and its rights beyond people, employments, organisation and working time: exits, personal details, deletion (needs personal details), notes and export. HR of the workspace only; the pay right gives base pay, components and one-time payments."
+    },
+    "deleteHrTeam": {
+      "effect": "write",
+      "description": "Deletes an HR team; its people lose the access it gave them. HR of the workspace only."
+    },
+    "personDays": {
+      "effect": "read",
+      "description": "The target hours of one employment for every day of a range of up to 366 days, as plannedHours answers them: hours, scheduled hours and why (working, day-off, holiday with its name, company day, released, not employed, no working time), with the total. For leave, time and planning apps."
+    },
+    "orgData": {
+      "effect": "read",
+      "description": "The organisation for other systems: legal entities (country, currency, full-time week, dissolved), locations (address, legal entity, holiday calendar, time zone, currency), teams (kind, parent, lead, deputy, code, cost centre), cost centres and job titles. Every member reads it."
+    },
+    "disabilityList": {
+      "effect": "read",
+      "description": "People with a degree of disability of 50 or more, or equal status, employed in a year: name, personnel number, legal entity, degree, equal status, valid until and their employment within the year, for the notice under § 163 SGB IX. HR with the personal-details right only."
+    },
+    "saveView": {
+      "effect": "write",
+      "description": "Saves how someone looks at the people list (filters, sort, list or table, columns) under a name, or changes the view given. A view is its maker’s; HR may share one with everyone and make one the default for everyone who has not chosen another."
+    },
+    "deleteView": {
+      "effect": "write",
+      "description": "Deletes a saved view of the people list: one’s own, or for HR a shared one."
+    },
+    "saveReminder": {
+      "effect": "write",
+      "description": "Creates or changes a reminder: on a date, or days before or after a date of the person (birthday, work anniversary, start, end of a fixed term, last day, end of probation, work permit, an added date field), to HR, the manager, the person or named people, once per date; birthdays and anniversaries yearly. Without a person it applies to everyone (HR of the whole company only). Marks it done or open again."
+    },
+    "deleteReminder": {
+      "effect": "write",
+      "description": "Deletes a reminder HR set up; the ones HR Core sends by itself stay."
+    },
+    "listReminders": {
+      "effect": "read",
+      "description": "The reminders about a person with when each comes next: their own, the ones for everyone, and the ones HR Core sends by itself; private dates only for HR with the personal-details right. Without a person: the reminders for everyone."
+    },
+    "bulkAssign": {
+      "effect": "write",
+      "description": "Changes team, manager, dotted-line manager, location, work mode, job title or cost centre of up to 200 running employments at once, from a date or back to each start, temporary with until. Everything is checked first; when one cannot be changed, nothing is."
+    },
+    "bulkWorkingTime": {
+      "effect": "write",
+      "description": "Gives up to 200 employments the working time of a template from a date or from each start. Everything is checked first; when one cannot take it, nothing changes."
+    },
+    "orgChart": {
+      "effect": "read",
+      "description": "The org chart: everyone who works here with name, job title, team, location and manager, the teams with parent and lead, open positions and placeholders. Every member reads it for today; HR of the whole company also for another day, with the dated entries and planned team changes of that day."
+    },
+    "savePlaceholder": {
+      "effect": "write",
+      "description": "Adds or changes an open position or placeholder in the org chart: title, open position or not, whom it reports to, team, note. HR only."
+    },
+    "deletePlaceholder": {
+      "effect": "write",
+      "description": "Takes an open position or placeholder out of the org chart. HR only."
+    },
+    "planTeamChange": {
+      "effect": "write",
+      "description": "Plans a restructuring from a day after today: a team’s name, the team it belongs to and its lead then. The daily run applies it on its day; a team never ends up inside itself. HR only."
+    },
+    "cancelTeamChange": {
+      "effect": "write",
+      "description": "Removes a planned team change that has not taken effect. HR only."
+    },
+    "readerApps": {
+      "effect": "read",
+      "description": "The apps HR lets read people, employments and teams as themselves, and every app of the workspace with the contracts it asks for. HR of the workspace only."
+    },
+    "saveReaderApps": {
+      "effect": "write",
+      "description": "Sets which other apps read people, employments and teams as themselves, e.g. Approvals finding a person’s manager (up to 20). They read only what the contracts share: never sensitive fields or the contract terms. HR of the workspace only."
+    },
+    "workspaceTeams": {
+      "effect": "read",
+      "description": "Whether the workspace’s departments follow HR Core: what became of the last write (applied, held for an admin, proposed during the handover, notChosen, failed), when, with how many teams, people and reporting lines, and the workspace’s teams HR Core does not have yet. HR only."
+    },
+    "sendTeamsToWorkspace": {
+      "effect": "write",
+      "description": "Sends HR Core’s teams with their members, leads and reporting lines to the workspace now, e.g. right after an admin chose HR Core to keep the departments. Returns what became of it. HR only."
+    },
+    "importWorkspaceTeams": {
+      "effect": "write",
+      "description": "Adds the workspace’s departments HR Core does not have yet as departments of HR Core, by name, so the handover keeps them; who belongs to them is set in HR Core afterwards. HR only."
+    },
+    "documentCategoryList": {
+      "effect": "read",
+      "description": "The categories of the personnel file in their order, with who besides HR sees their documents, whether they are health data and how long they are kept."
+    },
+    "personnelFile": {
+      "effect": "read",
+      "description": "The documents of one person the caller may read, with their categories, whether the caller may add to each and whether they manage the file."
+    },
+    "addDocument": {
+      "effect": "write",
+      "description": "Files an uploaded file into a person’s file under a category and keeps the SHA-256 of its bytes. HR of the person, or the person in categories that let them upload; tells the person about a document they see."
+    },
+    "updateDocument": {
+      "effect": "write",
+      "description": "Changes title, date, comment, valid-until date or category, asks the person to confirm reading, or keeps a document beyond its retention period. The file never changes."
+    },
+    "removeDocument": {
+      "effect": "write",
+      "description": "Deletes a document; HR of the person, or the person for one they added. Refused while it is kept."
+    },
+    "acknowledgeDocument": {
+      "effect": "write",
+      "description": "The person confirms they read a document HR asked them to."
+    },
+    "reviewDocument": {
+      "effect": "write",
+      "description": "HR accepts a document the person added, or deletes it with a reason the person reads."
+    },
+    "documentList": {
+      "effect": "read",
+      "description": "The documents across the files the caller manages as HR, filtered by category, person, title, timeframe or waiting for confirmation."
+    },
+    "documentsDue": {
+      "effect": "read",
+      "description": "Documents whose category’s own retention period has passed, unless kept; HR with the deletion right."
+    },
+    "deleteDueDocuments": {
+      "effect": "write",
+      "description": "Deletes documents whose retention period has passed; each must still be due and not kept."
+    },
+    "saveDocumentCategory": {
+      "effect": "write",
+      "description": "Adds or changes a category: name, what the person may do, managers, health data, retention, archived and order. HR of the whole company."
+    },
+    "deleteDocumentCategory": {
+      "effect": "write",
+      "description": "Deletes a category HR added that holds no documents; others are archived."
+    },
+    "setPay": {
+      "effect": "write",
+      "description": "Sets an employment’s base pay from a date on as a dated entry: a monthly salary with 12 to 15 salaries a year, a yearly salary or an hourly wage, gross, with a reason; the first entry is the hire. The same day today or before is corrected, a second one ahead refused. HR with the pay right."
+    },
+    "removePay": {
+      "effect": "write",
+      "description": "Cancels a base pay entry that has not started; the one before runs on. HR with the pay right."
+    },
+    "savePayComponent": {
+      "effect": "write",
+      "description": "Adds or changes a pay component: an allowance, benefit in kind or company car paid monthly or yearly from a date until an end, or a bonus, commission or special payment paid once on a day. Within the employment. HR with the pay right."
+    },
+    "removePayComponent": {
+      "effect": "write",
+      "description": "Deletes a pay component entered by mistake. HR with the pay right."
+    },
+    "personPay": {
+      "effect": "read",
+      "description": "A person’s pay for themself, HR with the pay right and the managers their legal entity lets read it: per employment the base pay entries with the yearly figure and the change in percent, the one valid today, recurring components and one-time payments, and what recurring ones add up to a year."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "employee@1": {
+        "collection": "employees",
+        "consumer": "IT, onboarding, accounts and news apps that react to people joining and leaving"
+      },
+      "employment@1": {
+        "collection": "employments",
+        "consumer": "Payroll preparation, Leave, benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it"
+      },
+      "legal-entity@1": {
+        "collection": "legalEntities",
+        "consumer": "Payroll preparation and Analytics, per company of the group"
+      },
+      "team@1": {
+        "collection": "teams",
+        "consumer": "Analytics, Approvals and org charts"
+      },
+      "location@1": {
+        "collection": "locations",
+        "consumer": "Leave, Time tracking and Shift planning, for the public holidays of a place"
+      },
+      "working-time@1": {
+        "collection": "workingTimes",
+        "consumer": "Leave, Time tracking, Shift planning and Analytics (FTE, past months included)"
+      },
+      "org-assignment@1": {
+        "collection": "orgAssignments",
+        "consumer": "HR Analytics: who was in which team, location and job on a past day, and what changed in a timeframe"
+      },
+      "compensation@1": {
+        "collection": "payEntries",
+        "consumer": "HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning"
+      }
+    },
+    "keeps": {
+      "personalDetails": "Date of birth, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).",
+      "companyDays": "Company days only shape plannedHours, which HR Core answers itself.",
+      "workingTimeTemplates": "Templates only prefill working time inside HR Core."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person and each of their employments are separate records. A rehire, a move to another legal entity of the group or a change of relationship after the start is a new employment of the same person, linked to the one before.",
+      "enforcedBy": [
+        "hire",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand.",
+      "enforcedBy": [
+        "employments.lifecycle",
+        "endEmployment",
+        "takeBackExit"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A person's state is derived from all their employments: joining while only future ones exist, active while one runs, departing while every running one is leaving, former when none is left. A move within the group keeps the person active; a rehire makes a former person joining again.",
+      "enforcedBy": [
+        "employees.lifecycle"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The end, the last working day, the contract end and the probation end are never before the start; the last working day is not after the end, and notice is not received after it.",
+      "enforcedBy": [
+        "hire",
+        "updateEmployment",
+        "endEmployment"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Team, manager, location, job title and cost centre are dated entries. The employment shows the entry valid today; a future entry takes effect on its day; an entry from the same date corrects the earlier one; nobody is their own manager.",
+      "enforcedBy": [
+        "assign"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.",
+      "enforcedBy": [
+        "setWorkingTime",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Company days change a day for one location or all: a share of 0 closes it, 0.5 is a half day such as 24 December, 1 a normal working day, also on a public holiday that does not apply at the location. A company day wins over a public holiday; one per date and locations.",
+      "enforcedBy": [
+        "saveCompanyDay",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "HR, which is the workspace admins and the people with the HR role, reads and changes all master data. Nobody else changes any.",
+      "enforcedBy": [
+        "employees.access",
+        "employments.access",
+        "hire",
+        "assign"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A person reads their own person record, employments, org entries and working time, and reads and changes their own personal details.",
+      "enforcedBy": [
+        "employees.access",
+        "personalDetails.access",
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A manager reads the person records of everyone who reports to them, directly or further down, and the employments of theirs that run, with their org entries and working time, through the managers HR Core keeps; never earlier employments, never their personal details.",
+      "enforcedBy": [
+        "employees.managers",
+        "employees.access",
+        "employments.viewers",
+        "employments.access",
+        "personalDetails.access"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.",
+      "enforcedBy": [
+        "personalDetails.access"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "An Openbase account belongs to at most one person record.",
+      "enforcedBy": [
+        "employees.unique(account)",
+        "hire"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A personnel number is unique within its legal entity.",
+      "enforcedBy": [
+        "employments.unique(legalEntity,personnelNumber)"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.",
+      "enforcedBy": [
+        "hire",
+        "employments.legalEntity"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Teams, locations and legal entities still named by an employment, a planned change, a company day, a location or another team are not deleted, and a team never sits inside itself.",
+      "enforcedBy": [
+        "deleteTeam",
+        "deleteLocation",
+        "deleteLegalEntity",
+        "saveTeam"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "A location's public holidays come from the OS calendar (ADR 0042) for its calendar: a country (DE) or a country and region (DE-BY, GB-SCT, …), with substitute days where the country moves a holiday off the weekend; the calendar belongs to the location's country. Without a location the legal entity's country counts.",
+      "enforcedBy": [
+        "saveLocation",
+        "publicHolidays",
+        "holidayRegions",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Entries that took effect stay; they are corrected by a new entry from the same date. Only planned entries, starting after today, can be removed.",
+      "enforcedBy": [
+        "removeAssignment",
+        "removeWorkingTime"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Working-time templates prefill working time; changing or deleting a template leaves working time already set as it is.",
+      "enforcedBy": [
+        "saveTemplate",
+        "deleteTemplate",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Other apps hire through employment@1 with refs of the contracts HR Core holds; a ref that names no record here is refused.",
+      "enforcedBy": [
+        "hire"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "A company day can repeat every year on the same date, from the year of its date on. One for the location wins over one for all locations, so a local holiday stays; within each, a day for that one date wins over a yearly one, so a single year can differ. One yearly day per day of the year and locations.",
+      "enforcedBy": [
+        "saveCompanyDay",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "A location has an address and may name the legal entity that runs it; a shared office names none.",
+      "enforcedBy": [
+        "saveLocation",
+        "deleteLegalEntity"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Two employments of one person with one legal entity never run on the same day: a change of relationship within the same legal entity ends the old employment before the new one starts.",
+      "enforcedBy": [
+        "hire",
+        "updateEmployment",
+        "endEmployment"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "An exit records how the employment ends: resignation, dismissal by the employer, mutual agreement, end of fixed term, retirement, death or a move to a new employment. Only HR sees the exit type, when notice was received, the reason and whether it is regretted; managers and the person see the end and the last working day. After the last working day and until the end, the planned hours are zero.",
+      "enforcedBy": [
+        "endEmployment",
+        "employments.exitType",
+        "employments.access",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "An exit can be taken back until its end has passed; then it is a rehire. The end of a fixed term is taken back by moving the contract end (an extension) or clearing it (a permanent contract).",
+      "enforcedBy": [
+        "takeBackExit",
+        "updateEmployment",
+        "employments.stay"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "A fixed-term contract ends by itself: two weeks before its end HR Core records the exit, unless another exit is recorded. Moving the end later while the employment runs is an extension: it counts, and the recorded exit goes. HR and the manager are told eight weeks and two weeks before the end, and four weeks before probation ends.",
+      "enforcedBy": [
+        "updateEmployment",
+        "employments.contractExtensions"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "Probation is passed once it is over without an exit inside it, and ended when the employment ends on or before its last day. HR may correct the outcome.",
+      "enforcedBy": [
+        "endEmployment",
+        "updateEmployment",
+        "employments.probationOutcome"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "A fixed term without an objective reason is checked, not refused: HR is warned when it runs over two years in all, is extended more than three times, or follows an earlier employment with the same legal entity (§ 14 (2) TzBfG). When notice is given, HR sees the earliest end under § 622 BGB as a hint.",
+      "enforcedBy": [
+        "hire",
+        "updateEmployment",
+        "employments.fixedTermWithReason"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "FTE is the weekly hours of a working-time entry against the full-time week that applied when it was set: the location's, else the legal entity's, else 40.",
+      "enforcedBy": [
+        "setWorkingTime",
+        "hire",
+        "workingTimes.fte",
+        "legalEntities.fullTimeHours",
+        "locations.fullTimeHours"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.",
+      "enforcedBy": [
+        "hire",
+        "legalEntities.nextPersonnelNumber"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "Each legal entity may keep a list of cost centres, plus cost centres for every legal entity. Once the list that applies has entries, a cost centre given there must be one of them; while it is empty, any text goes. Job titles form a list HR picks from; other titles stay possible.",
+      "enforcedBy": [
+        "hire",
+        "assign",
+        "saveTeam",
+        "saveCostCenter",
+        "saveJobTitle"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.",
+      "enforcedBy": [
+        "assign",
+        "hire",
+        "employees.managers"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG).",
+      "enforcedBy": [
+        "hire",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out.",
+      "enforcedBy": [
+        "savePersonalDetails",
+        "personalDetails.access",
+        "personalDetails.disabilityDegree"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.",
+      "enforcedBy": [
+        "updatePerson",
+        "savePersonalDetails",
+        "removePersonalChange",
+        "personalChanges.applied"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR.",
+      "enforcedBy": [
+        "savePersonalDetails",
+        "birthdays.access",
+        "personalDetails.shareBirthday"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when.",
+      "enforcedBy": [
+        "directory.access",
+        "updatePerson",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "Each working-time entry carries the statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules.",
+      "enforcedBy": [
+        "setWorkingTime",
+        "hire",
+        "workingTimes.statutoryLeave"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).",
+      "enforcedBy": [
+        "saveLocation",
+        "plannedHours",
+        "publicHolidays",
+        "locations.holidayExceptions"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first.",
+      "enforcedBy": [
+        "retentionOverview",
+        "reducePerson",
+        "deletePerson",
+        "legalEntities.retentionYears"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Managers see how a report works here (dates, team, job, working time), not the terms of the contract: seniority date, objective reason and extensions of a fixed term, and the collective agreement are for the person and HR only, on every way of reading.",
+      "enforcedBy": [
+        "employments.seniorityDate",
+        "employments.fixedTermWithReason",
+        "employments.contractExtensions",
+        "employments.collectiveAgreement"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "Besides HR of the workspace, HR teams are HR for part of the company: the legal entities and locations they cover, or all of it. Their people read and change only the people, employments, working time and notes of those, hire only there, and lose access as soon as they leave the team or a person leaves what it covers; settings stay with HR of the workspace.",
+      "enforcedBy": [
+        "hrTeams.people",
+        "employments.teamHr",
+        "employees.teamHr",
+        "hire",
+        "updateEmployment",
+        "saveHrTeam"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "A move to another legal entity or relationship without a day in between keeps the seniority date, unless HR gives another one; after a gap seniority starts again.",
+      "enforcedBy": [
+        "hire"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "HR sees which running employments still miss working time, personnel number, location or manager (not needed for a managing director); nobody else sees it.",
+      "enforcedBy": [
+        "listPeople"
+      ]
+    },
+    {
+      "id": "R44",
+      "text": "HR notes about a person are read and written only by HR of that person, never by the person or their managers, and go when the record is reduced or deleted.",
+      "enforcedBy": [
+        "addNote",
+        "removeNote",
+        "notes.access",
+        "reducePerson"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "A person is told when HR changes their name, employment, org entry, working time or personal details; not when they change something themself. The notice names the kind of change, never a value.",
+      "enforcedBy": [
+        "updatePerson",
+        "updateEmployment",
+        "assign",
+        "setWorkingTime",
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "R46",
+      "text": "The person and their HR get a copy of everything HR Core keeps about the person (GDPR Art. 15); HR's notes only for HR.",
+      "enforcedBy": [
+        "personData"
+      ]
+    },
+    {
+      "id": "R47",
+      "text": "A person entered by mistake can be deleted only while none of their employments has started; afterwards the retention period decides.",
+      "enforcedBy": [
+        "removeHire"
+      ]
+    },
+    {
+      "id": "R48",
+      "text": "At most one working-time template is the default, and a hire without a template gets it. The org chart names a relationship other than employee, such as managing director.",
+      "enforcedBy": [
+        "saveTemplate",
+        "hire",
+        "directory.relationship"
+      ]
+    },
+    {
+      "id": "R49",
+      "text": "Workspace admins add fields of their own to people, employments and personal details without changing HR Core. HR Core shows them where the admin placed them, HR and the person change them where they change the record, and each field keeps its own readers and writers.",
+      "enforcedBy": [
+        "personOverview",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "R50",
+      "text": "Values of added fields are part of a person’s data: the copy under GDPR Art. 15 carries them, and reducing a former person to the small record clears them, sensitive ones from the history too.",
+      "enforcedBy": [
+        "personData",
+        "reducePerson"
+      ]
+    },
+    {
+      "id": "R51",
+      "text": "Exits, personal details and deletion are rights of their own. Only HR with the exits right records or takes back an exit and reads why and how someone left; only HR with the personal-details right reads and changes private details, health data and address changes; only HR with the deletion right deletes a hire or reduces and deletes former people, and that right needs the personal-details right.",
+      "enforcedBy": [
+        "employments.exitHr",
+        "personalDetails.privateHr",
+        "endEmployment",
+        "takeBackExit",
+        "savePersonalDetails",
+        "removeHire",
+        "reducePerson",
+        "deletePerson",
+        "saveHrTeam"
+      ]
+    },
+    {
+      "id": "R52",
+      "text": "A work email names one person and is kept in lower case; phone numbers are kept in international format, so other apps can reach the person by them.",
+      "enforcedBy": [
+        "employees.unique(workEmail)",
+        "hire",
+        "updatePerson",
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "R53",
+      "text": "An org change may be temporary: with an end date, the values it changed go back the day after, the rest stays as planned. Where someone works (at the location, hybrid, remote) is part of the dated entry.",
+      "enforcedBy": [
+        "assign",
+        "orgAssignments.workMode",
+        "employments.workMode"
+      ]
+    },
+    {
+      "id": "R54",
+      "text": "A dissolved legal entity hires nobody from the day it is dissolved; its people and their history stay. Legal entities and locations carry a currency as its ISO code.",
+      "enforcedBy": [
+        "hire",
+        "saveLegalEntity",
+        "saveLocation"
+      ]
+    },
+    {
+      "id": "R55",
+      "text": "A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.",
+      "enforcedBy": [
+        "saveTeam",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "R56",
+      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied.",
+      "enforcedBy": [
+        "workingTimes.daysPerWeek",
+        "personDays",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "R57",
+      "text": "The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.",
+      "enforcedBy": [
+        "personOverview",
+        "orgData",
+        "disabilityList"
+      ]
+    },
+    {
+      "id": "R58",
+      "text": "Everyone keeps their own views of the people list (filters, sort, list or table, columns); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one is the default.",
+      "enforcedBy": [
+        "saveView",
+        "deleteView"
+      ]
+    },
+    {
+      "id": "R59",
+      "text": "A yearly company day repeats on the same date, on the nth weekday of a month or a number of days from Easter Sunday, from the year of its date up to its last year.",
+      "enforcedBy": [
+        "saveCompanyDay",
+        "personDays"
+      ]
+    },
+    {
+      "id": "R60",
+      "text": "A location may name its coordinates, so apps that check where people clock in can find it.",
+      "enforcedBy": [
+        "saveLocation",
+        "orgData"
+      ]
+    },
+    {
+      "id": "R61",
+      "text": "A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year.",
+      "enforcedBy": [
+        "saveReminder",
+        "listReminders",
+        "deleteReminder"
+      ]
+    },
+    {
+      "id": "R62",
+      "text": "Reminders about a birthday or a work permit are set up and seen only by HR with the personal-details right; the manager and people named hear of a birthday only once the person shares it, of a work permit never.",
+      "enforcedBy": [
+        "saveReminder",
+        "listReminders",
+        "reminders.hr"
+      ]
+    },
+    {
+      "id": "R63",
+      "text": "Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.",
+      "enforcedBy": [
+        "saveReminder"
+      ]
+    },
+    {
+      "id": "R64",
+      "text": "A change of several people at once is checked for everyone first: when one of them cannot be changed (outside the employment, ended, not covered by the HR team), nobody is.",
+      "enforcedBy": [
+        "bulkAssign",
+        "bulkWorkingTime"
+      ]
+    },
+    {
+      "id": "R65",
+      "text": "Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre.",
+      "enforcedBy": [
+        "assign",
+        "bulkAssign",
+        "costShares.share"
+      ]
+    },
+    {
+      "id": "R66",
+      "text": "Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders.",
+      "enforcedBy": [
+        "orgChart",
+        "savePlaceholder",
+        "deletePlaceholder",
+        "employees.hiddenInOrgChart"
+      ]
+    },
+    {
+      "id": "R67",
+      "text": "HR plans changes of teams from a day after today; they take effect on that day and never put a team inside itself. Only HR of the whole company sees the org chart of another day.",
+      "enforcedBy": [
+        "planTeamChange",
+        "cancelTeamChange",
+        "orgChart"
+      ]
+    },
+    {
+      "id": "R68",
+      "text": "A working-time model may repeat over up to eight weeks, counted from the week its working time starts; hours a week, days a week, FTE and statutory leave follow the average week.",
+      "enforcedBy": [
+        "setWorkingTime",
+        "saveTemplate",
+        "personDays",
+        "workingTimeWeeks.week"
+      ]
+    },
+    {
+      "id": "R69",
+      "text": "A location in any country the OS calendar knows gets that country’s public holidays and, where it has them, its region’s; a calendar belongs to the location’s country, and a country the OS does not know has no holidays: they are entered as company days.",
+      "enforcedBy": [
+        "saveLocation",
+        "publicHolidays",
+        "holidayRegions"
+      ]
+    },
+    {
+      "id": "R70",
+      "text": "An HR team may cover teams with the teams inside them, and may be only for some relationships, e.g. apprentices; a team made inside one it covers comes under it at once.",
+      "enforcedBy": [
+        "saveHrTeam",
+        "saveTeam",
+        "hrTeams.teamsCovered"
+      ]
+    },
+    {
+      "id": "R71",
+      "text": "Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list.",
+      "enforcedBy": [
+        "addNote",
+        "disabilityList",
+        "notes.teamHr"
+      ]
+    },
+    {
+      "id": "R72",
+      "text": "An HR team may cover each member’s own legal entity, location or team, as their own running employment has it; a member who moves covers their new place and leaves the old one.",
+      "enforcedBy": [
+        "saveHrTeam",
+        "hrTeams.own",
+        "employees.teamHr"
+      ]
+    },
+    {
+      "id": "R73",
+      "text": "A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.",
+      "enforcedBy": [
+        "saveTeam",
+        "orgData"
+      ]
+    },
+    {
+      "id": "R74",
+      "text": "A dated org or working-time entry on a day that already has one corrects it when the day is today or before; a second one on a day ahead is refused, and HR cancels the planned one first (Q30).",
+      "enforcedBy": [
+        "assign",
+        "bulkAssign",
+        "setWorkingTime",
+        "bulkWorkingTime"
+      ]
+    },
+    {
+      "id": "R75",
+      "text": "Only HR of the workspace lets other apps read people, employments and teams as themselves; HR Core names those apps on every such record, and they read only what the contracts share, never sensitive fields or the contract terms.",
+      "enforcedBy": [
+        "saveReaderApps",
+        "readerApps",
+        "employees.readerApps",
+        "employments.readerApps",
+        "teams.readerApps"
+      ]
+    },
+    {
+      "id": "R76",
+      "text": "HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet.",
+      "enforcedBy": [
+        "sendTeamsToWorkspace",
+        "workspaceTeams",
+        "importWorkspaceTeams",
+        "teamKeeping.writes"
+      ]
+    },
+    {
+      "id": "R77",
+      "text": "Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents.",
+      "enforcedBy": [
+        "saveDocumentCategory",
+        "deleteDocumentCategory",
+        "documentCategoryList",
+        "documentCategories.access"
+      ]
+    },
+    {
+      "id": "R78",
+      "text": "A document is read by HR of the person and, as its category says, by the person and by their managers; a health category only by HR with the personal-details right and never by managers. HR Core names them on the document and renames them when the category, the person’s account, their managers or the HR teams change, so the platform enforces it.",
+      "enforcedBy": [
+        "personnelDocuments.access",
+        "personnelDocuments.readers",
+        "personnelDocuments.hr",
+        "personnelFile"
+      ]
+    },
+    {
+      "id": "R79",
+      "text": "HR of the person files documents; the person adds documents only to categories that let them upload, and deletes those they added only until HR has reviewed them. Each document keeps the SHA-256 of its file, and the file never changes: a new file is a new document. Every change and deletion stays in the revision-safe history.",
+      "enforcedBy": [
+        "addDocument",
+        "updateDocument",
+        "removeDocument",
+        "personnelDocuments.sha256"
+      ]
+    },
+    {
+      "id": "R80",
+      "text": "The person is told when a document they can see is added, unless HR says not to; never its title. HR may ask the person to confirm reading it; only the person confirms, and HR sees who has not yet.",
+      "enforcedBy": [
+        "addDocument",
+        "updateDocument",
+        "acknowledgeDocument",
+        "documentList"
+      ]
+    },
+    {
+      "id": "R81",
+      "text": "A category may keep its documents for a period of its own, counted from the end of the year the person left or of the document’s year. HR with the deletion right sees which documents are due and deletes them; a document marked keep (e.g. for a legal dispute) is never due and is not deleted.",
+      "enforcedBy": [
+        "documentsDue",
+        "deleteDueDocuments",
+        "removeDocument"
+      ]
+    },
+    {
+      "id": "R82",
+      "text": "When HR reduces a former person to the small record, their documents go unless kept or still within a longer period of their category; a person with a kept document is not deleted for good.",
+      "enforcedBy": [
+        "reducePerson",
+        "deletePerson"
+      ]
+    },
+    {
+      "id": "R83",
+      "text": "HR sees the documents of every file they manage in one list, filtered by category, title and timeframe, and those waiting for confirmation, for review or expiring; the person and HR download a whole file at once.",
+      "enforcedBy": [
+        "documentList",
+        "personnelFile"
+      ]
+    },
+    {
+      "id": "R84",
+      "text": "The copy of a person’s data lists the documents of their file the caller reads, with title, category, date, file name and SHA-256, not the files.",
+      "enforcedBy": [
+        "personData"
+      ]
+    },
+    {
+      "id": "R85",
+      "text": "A document may carry a valid-until date, never before its own date. Its readers (HR who see it, and the person and managers when the category shows it to them) are reminded once the category’s notice days before it (60 unless the category says otherwise) and once the day after it. A later document of the same person and category that is valid longer renews it: it reminds nobody and is not listed as expiring. People who left are not reminded.",
+      "enforcedBy": [
+        "addDocument",
+        "updateDocument",
+        "documentList",
+        "personnelDocuments.validUntil",
+        "documentCategories.expiryNoticeDays"
+      ]
+    },
+    {
+      "id": "R86",
+      "text": "HR of the person is told when the person adds a document to their own file and reviews it: accepted, it can then be changed or deleted only by HR; not accepted, it is deleted and the person reads HR’s reason. Only documents the person added are reviewed, each once.",
+      "enforcedBy": [
+        "addDocument",
+        "reviewDocument",
+        "removeDocument",
+        "documentList",
+        "personnelDocuments.reviewedAt"
+      ]
+    },
+    {
+      "id": "R87",
+      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled.",
+      "enforcedBy": [
+        "setPay",
+        "removePay",
+        "payEntries.validFrom"
+      ]
+    },
+    {
+      "id": "R88",
+      "text": "A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52. A change in percent is shown only against an entry with the same interval and currency.",
+      "enforcedBy": [
+        "personPay",
+        "payEntries.interval"
+      ]
+    },
+    {
+      "id": "R89",
+      "text": "Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1 and the timeline; no app as itself. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.",
+      "enforcedBy": [
+        "personPay",
+        "personOverview",
+        "setPay",
+        "hrTeams.pay",
+        "payEntries.payHr",
+        "payComponents.payHr",
+        "payEntries.payManagers"
+      ]
+    },
+    {
+      "id": "R90",
+      "text": "Pay components are paid monthly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. The recurring ones running today are added up for a year when they share one currency.",
+      "enforcedBy": [
+        "savePayComponent",
+        "removePayComponent",
+        "personPay",
+        "payComponents.recurrence"
+      ]
+    },
+    {
+      "id": "R91",
+      "text": "Pay goes with the small record and with the person, also when HR who reduces or deletes them may not read pay: HR Core itself deletes it.",
+      "enforcedBy": [
+        "reducePerson",
+        "removeHire",
+        "deletePerson",
+        "payEntries.employment"
+      ]
+    },
+    {
+      "id": "R92",
+      "text": "Each legal entity decides which managers read the pay of its people: none (the default), the line manager, or everyone above in the reporting line. They read only, and only while the employment runs.",
+      "enforcedBy": [
+        "saveLegalEntity",
+        "legalEntities.payForManagers",
+        "personPay",
+        "payEntries.payManagers"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R14",
+      "given": "a workspace without people or legal entities",
+      "when": "HR adds Ada, who started last month",
+      "then": "Ada, her employment and a default legal entity exist, both Ada and the employment are active, and her job title is the first org entry",
+      "covers": [
+        "hire",
+        "employments.start",
+        "employees.activate"
+      ]
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "given": "Grace signed to start next month",
+      "when": "HR hires her",
+      "then": "the employment is hired and Grace is joining until her first day",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "given": "Alan works since spring",
+      "when": "HR records his last day next month, then moves it into the past",
+      "then": "the employment is leaving and Alan departing, then left and former, and the ended employment no longer changes",
+      "covers": [
+        "endEmployment",
+        "employments.leave",
+        "employments.end",
+        "employees.depart",
+        "employees.release"
+      ]
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "given": "Edsger left last year",
+      "when": "HR hires him again from next week",
+      "then": "a new employment follows the old one and Edsger is joining again",
+      "covers": [
+        "hire",
+        "employees.rehire",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "given": "Barbara works for Acme and moves to Acme Services GmbH at the end of the month",
+      "when": "HR records her last day at Acme and hires her at the GmbH from the next day",
+      "then": "Barbara stays active throughout; only her employments change",
+      "covers": [
+        "hire",
+        "endEmployment",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "expect": "refused",
+      "given": "Kurt starts in ten days",
+      "when": "HR enters a last day, a probation end or an exit before that, or hires without naming anyone",
+      "then": "each is refused with what does not fit",
+      "covers": [
+        "hire",
+        "endEmployment",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "given": "Linus works as a developer",
+      "when": "HR moves him to the Platform team as lead developer from today, plans him as architect in ten days, then cancels that and corrects an entry from the same date",
+      "then": "the employment shows lead developer at once, the planned change shows as planned until it is cancelled, and a same-day entry replaces the earlier one",
+      "covers": [
+        "assign",
+        "removeAssignment",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S8",
+      "rule": "R2",
+      "expect": "refused",
+      "given": "an employment that starts next month",
+      "when": "HR tries to start, end or otherwise move it, or its person, by hand",
+      "then": "every transition is refused; only HR Core moves states from the dates",
+      "covers": [
+        "employments.start",
+        "employments.leave",
+        "employments.end",
+        "employments.stay",
+        "employees.activate",
+        "employees.depart",
+        "employees.release",
+        "employees.rehire"
+      ]
+    },
+    {
+      "id": "S9",
+      "rule": "R12",
+      "expect": "refused",
+      "given": "Margaret's person record has her Openbase account",
+      "when": "HR hires someone else with the same account",
+      "then": "it is refused",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S10",
+      "rule": "R13",
+      "expect": "refused",
+      "given": "Ken has personnel number P-17 at the default legal entity",
+      "when": "HR hires Dennis with P-17 at the same entity, and then at another one",
+      "then": "the first is refused, the second goes through",
+      "covers": [
+        "hire",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "given": "Anita works part time, four hours Monday to Friday, flexitime",
+      "when": "HR asks for her planned hours on a Tuesday and a Saturday, then raises Mondays to eight hours from July",
+      "then": "four and none, and from July eight on Mondays; the earlier entry ends the day before",
+      "covers": [
+        "setWorkingTime",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S12",
+      "rule": "R16",
+      "given": "Konrad works in Munich (DE-BY), Melitta in Berlin (DE-BE), both eight hours a day",
+      "when": "they ask for Corpus Christi and Good Friday",
+      "then": "Konrad has no planned hours on Corpus Christi, Melitta eight; both have none on Good Friday; a move to Berlin counts from its date",
+      "covers": [
+        "plannedHours",
+        "publicHolidays",
+        "saveLocation",
+        "assign"
+      ]
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "given": "Lise works eight hours a day in Munich",
+      "when": "HR makes 24 December a half day, 31 December a closed day and a Bavarian holiday a working day in Munich, changes and deletes one",
+      "then": "she has four, none and eight planned hours; a second company day on the same date for all locations is refused; changes count at once",
+      "covers": [
+        "saveCompanyDay",
+        "deleteCompanyDay",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S14",
+      "rule": "R6",
+      "given": "Emmy is employed from March to June",
+      "when": "planned hours are asked before any working time is set, before the start and after the exit",
+      "then": "none, with the reasons no-working-time and not-employed",
+      "covers": [
+        "plannedHours",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S15",
+      "rule": "R18",
+      "given": "a template Full time 40 h with 30 leave days",
+      "when": "HR hires Carl with it, shortens Fridays in the template and deletes it later",
+      "then": "Carl's first working time has 40 hours and 30 days and stays so; a new entry from the changed template has 36 hours",
+      "covers": [
+        "saveTemplate",
+        "deleteTemplate",
+        "hire",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S16",
+      "rule": "R17",
+      "given": "Sophie has a working time and one planned from next month",
+      "when": "HR cancels the planned one",
+      "then": "only the running working time is left, open-ended again",
+      "covers": [
+        "removeWorkingTime"
+      ]
+    },
+    {
+      "id": "S17",
+      "rule": "R17",
+      "expect": "refused",
+      "given": "an org entry and a working time that took effect",
+      "when": "HR tries to remove them",
+      "then": "both are refused; they are corrected with a new entry from the same date",
+      "covers": [
+        "removeWorkingTime",
+        "removeAssignment"
+      ]
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "given": "the employee has a person record with their account",
+      "when": "they open HR Core, their own record and add their private address",
+      "then": "they see themself with employments and working time, their personal details, and their address is saved",
+      "covers": [
+        "listPeople",
+        "personOverview",
+        "savePersonalDetails",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S19",
+      "rule": "R10",
+      "given": "the colleague reports to the employee, who reports to the manager",
+      "when": "the manager opens HR Core and the colleague's record",
+      "then": "the manager sees all three, the colleague's employment and working time, but no personal details; the employee sees the colleague but not the manager",
+      "covers": [
+        "listPeople",
+        "personOverview",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S20",
+      "rule": "R11",
+      "expect": "refused",
+      "given": "the employee's private phone is stored",
+      "when": "the manager reads or changes their personal details, the colleague opens the manager's record, a member lists people",
+      "then": "the manager sees none and may not change them, the colleague is refused, the member sees nobody else",
+      "covers": [
+        "personOverview",
+        "savePersonalDetails",
+        "plannedHours",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S21",
+      "rule": "R8",
+      "expect": "refused",
+      "given": "people without the HR role",
+      "when": "they hire, plan changes, change people, record exits, set working time, create teams or write records directly",
+      "then": "everything is refused",
+      "covers": [
+        "hire",
+        "assign",
+        "updatePerson",
+        "endEmployment",
+        "setWorkingTime",
+        "saveTeam"
+      ]
+    },
+    {
+      "id": "S22",
+      "rule": "R1",
+      "given": "Fran starts in five days",
+      "when": "HR corrects her name, work email, personnel number, relationship and start",
+      "then": "the changes are saved, the first org entry moves with the start, and an invalid email is refused",
+      "covers": [
+        "updatePerson",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S23",
+      "rule": "R15",
+      "given": "HR sets up its teams",
+      "when": "HR creates Engineering with a cost centre, Mobile inside it with a lead, renames Mobile and deletes an unused team",
+      "then": "the teams nest, members read them but cannot change them, and the unused team is gone",
+      "covers": [
+        "saveTeam",
+        "deleteTeam"
+      ]
+    },
+    {
+      "id": "S24",
+      "rule": "R15",
+      "expect": "refused",
+      "given": "a team inside another, used by an employment with its location and legal entity, and a legal entity running a location",
+      "when": "HR puts the top team inside the lower one, or deletes the team, location or either legal entity",
+      "then": "each is refused",
+      "covers": [
+        "saveTeam",
+        "deleteTeam",
+        "deleteLocation",
+        "deleteLegalEntity"
+      ]
+    },
+    {
+      "id": "S25",
+      "rule": "R21",
+      "given": "HR adds a location in Leipzig with the Saxon calendar and a Polish legal entity",
+      "when": "HR renames it, gives it an address and the Polish entity as the one running it, then makes it a shared office, and deletes both",
+      "then": "calendar, country and address are kept, the time zone defaults to Europe/Berlin, the running entity is set and cleared again, an unknown entity is refused, and unused ones are deleted",
+      "covers": [
+        "saveLocation",
+        "deleteLocation",
+        "saveLegalEntity",
+        "deleteLegalEntity"
+      ]
+    },
+    {
+      "id": "S26",
+      "rule": "R16",
+      "expect": "refused",
+      "given": "HR enters a location",
+      "when": "the calendar is unknown, belongs to another country, the time zone is unknown or a country is no code",
+      "then": "it is refused",
+      "covers": [
+        "saveLocation",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S28",
+      "rule": "R2",
+      "given": "an employment starting on 1 March, one with a planned change on that day and one whose last day is 28 February",
+      "when": "the daily schedule runs on 28 February and on 1 March",
+      "then": "nothing moves on 28 February; on 1 March the first starts with its new manager, the change takes effect, the third has left and its person is former; a second run changes nothing",
+      "covers": [
+        "employments.start",
+        "employments.end",
+        "employees.activate",
+        "employees.release"
+      ]
+    },
+    {
+      "id": "S30",
+      "rule": "R1",
+      "expect": "refused",
+      "given": "Radia started as a working student",
+      "when": "HR changes her relationship to employee or moves her start into the future",
+      "then": "both are refused; a new employment as employee goes through",
+      "covers": [
+        "updateEmployment",
+        "hire"
+      ]
+    },
+    {
+      "id": "S31",
+      "rule": "R8",
+      "given": "a member without the HR role",
+      "when": "an admin gives them the HR role and they hire Joan, and the role is taken back",
+      "then": "the hire goes through while they hold the role and is refused afterwards",
+      "covers": [
+        "hire",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S32",
+      "rule": "R19",
+      "given": "Applicant management hires through employment@1 and passes refs of a team and a legal entity",
+      "when": "HR Core runs the hire",
+      "then": "the employment names that team and legal entity; a malformed ref is refused",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S33",
+      "rule": "R20",
+      "given": "Emmy works eight hours a day in Nuremberg",
+      "when": "HR makes 24 December a half day there every year from 2026, closes 24 December 2027 there, closes 24 December 2031 for all locations, tries a second yearly 24 December, then makes the first one a one-off",
+      "then": "Emmy has eight hours on 24 December 2025, four from 2026 on, none in 2027, four in 2031; the second yearly day is refused; after the change only 2026 keeps four",
+      "covers": [
+        "saveCompanyDay",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S34",
+      "rule": "R14",
+      "given": "Vienna is run by Acme Austria GmbH and a coworking space by no legal entity",
+      "when": "HR hires Lise in Vienna, Fritz in Vienna at Acme Deutschland GmbH and Otto in the coworking space, naming no legal entity for Lise and Otto",
+      "then": "Lise belongs to Acme Austria, Fritz to Acme Deutschland, Otto to the default legal entity",
+      "covers": [
+        "hire",
+        "saveLocation",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S35",
+      "rule": "R22",
+      "given": "Hedy works for the main company with a fixed term ending in 100 days",
+      "when": "HR hires her again at the same company from day 50, then from day 101, then moves the first contract's end to day 150",
+      "then": "the hire from day 50 is refused, the one from day 101 is made, the later contract end is refused",
+      "covers": [
+        "hire",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S36",
+      "rule": "R23",
+      "given": "Katherine reports to a manager and resigns: she ends in 60 days, works her last day in 20 days, and HR notes the reason and that it is regretted",
+      "when": "HR records the exit and the manager opens her employment",
+      "then": "HR sees every detail; the manager sees the end and the last working day but not the type, notice date, reason or regretted; her planned hours after the last working day are zero, released",
+      "covers": [
+        "endEmployment",
+        "plannedHours"
+      ]
+    },
+    {
+      "id": "S37",
+      "rule": "R24",
+      "given": "Mary resigned with an end in 30 days",
+      "when": "HR takes the exit back, then tries again, and tries the same for Dorothy, whose employment ended",
+      "then": "Mary's employment is active again and her exit details are gone; the second try and Dorothy's are refused",
+      "covers": [
+        "takeBackExit",
+        "endEmployment",
+        "employments.stay"
+      ]
+    },
+    {
+      "id": "S38",
+      "rule": "R25",
+      "given": "Annie's fixed term ends in 10 days; Christine's in 100 days",
+      "when": "HR Core runs, then HR moves Annie's contract end out by 200 days",
+      "then": "Annie's employment is leaving with the end of her fixed term as exit, which cannot be taken back as an exit; after the extension it is active again with one extension; Christine's has no exit yet",
+      "covers": [
+        "hire",
+        "updateEmployment",
+        "takeBackExit"
+      ]
+    },
+    {
+      "id": "S39",
+      "rule": "R26",
+      "given": "Margaret's probation ended 20 days ago; Frances is in probation for another 80 days",
+      "when": "HR Core runs, HR records Frances' dismissal in 20 days, then takes it back",
+      "then": "Margaret passed probation; Frances' probation ended, and is open again after the exit is taken back",
+      "covers": [
+        "endEmployment",
+        "takeBackExit"
+      ]
+    },
+    {
+      "id": "S40",
+      "rule": "R27",
+      "given": "Radia gets a fixed term over two years without objective reason, Shafi the same with one, and Adele, who worked here before, a new fixed term",
+      "when": "HR hires them",
+      "then": "Radia's hire warns about the two years, Shafi's warns about nothing, Adele's warns about the earlier employment and her page shows it",
+      "covers": [
+        "hire",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S41",
+      "rule": "R25",
+      "given": "Jean reports to a manager; her fixed term ends in 10 days and her probation in 5",
+      "when": "the daily run goes, twice",
+      "then": "HR and the manager each get one reminder about the contract end and one about probation, and no more on the second run",
+      "covers": [
+        "hire",
+        "employments.leave"
+      ]
+    },
+    {
+      "id": "S43",
+      "rule": "R27",
+      "given": "Notice is received on several days by people with different lengths of service, some in probation",
+      "when": "HR records the exit",
+      "then": "the earliest end shown follows § 622 BGB: two weeks in probation, four weeks to the 15th or month end, one to seven months to month end for notice by the employer after two to twenty years",
+      "covers": [
+        "endEmployment"
+      ]
+    },
+    {
+      "id": "S44",
+      "rule": "R28",
+      "given": "A legal entity has a 40-hour week, its Munich location a 38-hour week",
+      "when": "HR hires Lise in Munich half time, then sets her to 40 hours, and sets Emmy at the entity to 30 hours",
+      "then": "Lise's FTE is 0.53, then 1.05; Emmy's is 0.75",
+      "covers": [
+        "setWorkingTime",
+        "hire",
+        "saveLocation",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S45",
+      "rule": "R29",
+      "given": "A legal entity numbers from 1001",
+      "when": "HR hires Ada without a number, Bea with 1002 by hand, then Cid without a number, and Dan at an entity that numbers by hand",
+      "then": "Ada gets 1001, Bea 1002, Cid 1003, the counter is at 1004; Dan has no number",
+      "covers": [
+        "hire",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S46",
+      "rule": "R30",
+      "given": "A legal entity keeps one cost centre, another legal entity a different one",
+      "when": "HR hires Hedy with the first, plans changes to an unknown and to the other entity's cost centre, and hires someone at an entity without a list with any text",
+      "then": "Hedy's cost centre is kept, both changes are refused, any text goes where there is no list; a cost centre is in the list once; once removed from the list the cost centre can no longer be chosen there",
+      "covers": [
+        "hire",
+        "assign",
+        "saveCostCenter",
+        "deleteCostCenter"
+      ]
+    },
+    {
+      "id": "S47",
+      "rule": "R30",
+      "given": "HR keeps a list of job titles",
+      "when": "HR adds a title, adds it again, renames it and removes it",
+      "then": "the second is refused, the rename sticks, the title is gone",
+      "covers": [
+        "saveJobTitle",
+        "deleteJobTitle"
+      ]
+    },
+    {
+      "id": "S48",
+      "rule": "R31",
+      "given": "Finance is a department; Mary works there with a dotted-line manager, a collective agreement and a job description",
+      "when": "the dotted-line manager looks her up, then HR removes the dotted line",
+      "then": "the dotted-line manager sees her, and no longer after the change; her employment keeps agreement and description",
+      "covers": [
+        "saveTeam",
+        "hire",
+        "assign"
+      ]
+    },
+    {
+      "id": "S49",
+      "rule": "R33",
+      "given": "An employee keeps their gender, nationality, a structured address, a work permit and a disability",
+      "when": "they save them, their manager looks, and they give a nationality that is no country code",
+      "then": "they see their details, the manager sees none, the bad nationality is refused",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S50",
+      "rule": "R34",
+      "given": "Marie marries: Curie from yesterday, a double name next month, and a move to Paris in ten days",
+      "when": "HR enters the changes, cancels the move and tries to cancel the applied name",
+      "then": "her name is Curie now, the double name and the move wait; the move is cancelled, the applied change stays",
+      "covers": [
+        "updatePerson",
+        "savePersonalDetails",
+        "removePersonalChange"
+      ]
+    },
+    {
+      "id": "S51",
+      "rule": "R33",
+      "given": "Chien-Shiung's work permit runs out in 60 days and she reports to a manager",
+      "when": "the daily run goes",
+      "then": "HR is told once, the manager is not",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S52",
+      "rule": "R32",
+      "given": "Mary works under a collective agreement with a job description",
+      "when": "HR changes the agreement and clears the description",
+      "then": "the employment keeps the new agreement and no description",
+      "covers": [
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S53",
+      "rule": "R10",
+      "given": "Rosalind left a year ago and is back under the same manager",
+      "when": "the manager and HR look at her",
+      "then": "the manager sees only the employment that runs now, HR sees both",
+      "covers": [
+        "personOverview",
+        "hire"
+      ]
+    },
+    {
+      "id": "S54",
+      "rule": "R35",
+      "given": "An employee agrees to show their birthday, later withdraws, and HR tries to agree for them",
+      "when": "a colleague looks at the birthdays",
+      "then": "the colleague sees day and month while the consent lasts, then nothing; HR's attempt is refused",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S55",
+      "rule": "R36",
+      "given": "A CEO, a CTO below, a developer below the CTO, someone whose manager is hidden, and two people who name each other",
+      "when": "the org chart is drawn",
+      "then": "the developer sits under the CTO under the CEO, the one with a hidden manager starts a branch, the loop is cut",
+      "covers": [
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S56",
+      "rule": "R36",
+      "given": "Barbara works in Research under a manager",
+      "when": "a colleague without any HR rights looks at the directory, HR changes how she is called, then she leaves",
+      "then": "the colleague sees her name, job title, team and manager but not her person record; the new name shows; after she left her entry is gone",
+      "covers": [
+        "hire",
+        "updatePerson",
+        "endEmployment"
+      ]
+    },
+    {
+      "id": "S57",
+      "rule": "R37",
+      "given": "Ida works four days a week",
+      "when": "HR sets her working time",
+      "then": "the entry carries 16 statutory leave days; six days give 24, five 20",
+      "covers": [
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S58",
+      "rule": "R38",
+      "given": "Erlangen switched off Epiphany; Passau took the Bavarian calendar, Erlangen changed to it later and deleted Assumption Day",
+      "when": "planned hours are asked for 6 January and 15 August 2025 and HR tries to switch off a holiday the calendar does not have",
+      "then": "Erlangen works eight hours on both days, Passau has a holiday and a closed company day; each location got Assumption Day once; the unknown holiday is refused; the holiday list marks Epiphany as off in Erlangen",
+      "covers": [
+        "saveLocation",
+        "plannedHours",
+        "publicHolidays"
+      ]
+    },
+    {
+      "id": "S59",
+      "rule": "R39",
+      "given": "Someone left on 30 June 2025",
+      "when": "the dates are checked against the retention period",
+      "then": "the record is kept until the end of 2028, may be reduced from 2029, deleted from 2036; a five-year period moves the first step",
+      "covers": [
+        "retentionOverview"
+      ]
+    },
+    {
+      "id": "S60",
+      "rule": "R39",
+      "given": "Jo left ten days ago, Mia five years ago, Olga twelve years ago",
+      "when": "HR reduces and deletes",
+      "then": "Jo is refused; Mia keeps name and employment periods without personal details or exit reason; Olga is gone with her employments",
+      "covers": [
+        "reducePerson",
+        "deletePerson",
+        "retentionOverview"
+      ]
+    },
+    {
+      "id": "S61",
+      "rule": "R40",
+      "given": "Dev's employment counts from an earlier date and falls under TV-L",
+      "when": "Dev's manager and Dev open the employment",
+      "then": "the manager sees it without seniority date and collective agreement and cannot set them; Dev sees both",
+      "covers": [
+        "updateEmployment",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S62",
+      "rule": "R41",
+      "given": "The HR team “HR Tochter” of Mo covers Tochter GmbH, which numbers hires from 7001; Schwester GmbH has no team",
+      "when": "Mo lists people, changes Ida of Tochter GmbH, hires Nia there and tries Otto, a hire at Schwester GmbH and widening the team",
+      "then": "Mo sees and changes Ida, Nia gets 7002, Otto stays invisible and the other hire and the change of the team are refused",
+      "covers": [
+        "hire",
+        "updateEmployment",
+        "listPeople",
+        "saveHrTeam"
+      ]
+    },
+    {
+      "id": "S63",
+      "rule": "R41",
+      "given": "Mo is in the HR team of Kurz GmbH, which employs Kai",
+      "when": "HR of the workspace takes Mo out of the team and then deletes the team",
+      "then": "Mo no longer reads Kai or Kai’s employment and cannot change it",
+      "covers": [
+        "saveHrTeam",
+        "deleteHrTeam",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S64",
+      "rule": "R42",
+      "given": "Sina worked at the main GmbH from two years ago until yesterday; Ole left a month ago",
+      "when": "both start at the subsidiary today",
+      "then": "Sina counts from two years ago, Ole from today",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S65",
+      "rule": "R48",
+      "given": "Gesa is hired as managing director with the job title CEO",
+      "when": "a member opens the org chart",
+      "then": "Gesa shows as CEO and managing director",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S66",
+      "rule": "R43",
+      "given": "Ida was hired without working time, number, location or manager",
+      "when": "HR and then a manager list people",
+      "then": "HR sees all four gaps until filled; the manager sees none",
+      "covers": [
+        "listPeople",
+        "setWorkingTime",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S67",
+      "rule": "R44",
+      "given": "HR notes that Dev asked for a bike lease",
+      "when": "Dev and Dev's manager look for it",
+      "then": "neither reads it; HR sees it on Dev's page and deletes it",
+      "covers": [
+        "addNote",
+        "removeNote",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S68",
+      "rule": "R45",
+      "given": "Dev has an Openbase account",
+      "when": "HR plans new working time for Dev, then Dev changes their phone number",
+      "then": "Dev is told once, about the working time",
+      "covers": [
+        "setWorkingTime",
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S69",
+      "rule": "R46",
+      "given": "HR keeps a note about Dev",
+      "when": "Dev, HR and Dev's manager ask for a copy of Dev's data",
+      "then": "Dev gets everything but the note, HR everything, the manager is refused",
+      "covers": [
+        "personData",
+        "addNote"
+      ]
+    },
+    {
+      "id": "S70",
+      "rule": "R47",
+      "given": "a hire was entered twice, starting in three weeks; another started yesterday",
+      "when": "HR deletes both",
+      "then": "the first is gone, also from the directory; the second is refused",
+      "covers": [
+        "removeHire"
+      ]
+    },
+    {
+      "id": "S71",
+      "rule": "R48",
+      "given": "Full time 40 h is the default template and Sitz GmbH has its registered office",
+      "when": "HR hires Dora on 15 January with six months probation and no template",
+      "then": "Dora gets 40 h and probation until 14 July; making another template the default clears the first",
+      "covers": [
+        "hire",
+        "saveTemplate",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S72",
+      "rule": "R49",
+      "given": "The admin added a forklift licence to people, a pay scale group to employments and a T-shirt size to personal details",
+      "when": "HR enters B, E9 and L for Kai",
+      "then": "Kai’s page and the people list show them, a filter on licence B finds Kai, and a value outside the choices is refused",
+      "covers": [
+        "personOverview",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S73",
+      "rule": "R49",
+      "given": "Only HR reads the pay scale group",
+      "when": "The colleague opens their own employment and fills in their T-shirt size",
+      "then": "The pay group stays hidden from them, the size is saved, and their forklift licence stays HR’s to change",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S74",
+      "rule": "R50",
+      "given": "Ole left years ago with a forklift licence, allergies (health) and a pay group",
+      "when": "HR makes a copy of his data and then reduces him to the small record",
+      "then": "The copy has all three; after reducing none is left, and the allergies are gone from the history too",
+      "covers": [
+        "personData",
+        "reducePerson"
+      ]
+    },
+    {
+      "id": "S75",
+      "rule": "R41",
+      "given": "Mo’s HR team covers the München location; Hein works in Hamburg",
+      "when": "Mo lists people, changes Mia in München, hires there and in Hamburg, and Mia moves to Hamburg",
+      "then": "Mo sees and changes Mia, hires in München only, never sees Hein, and loses Mia once she moved",
+      "covers": [
+        "listPeople",
+        "hire",
+        "assign"
+      ]
+    },
+    {
+      "id": "S76",
+      "rule": "R51",
+      "given": "Mo’s HR team covers Rechte GmbH without the exits and personal-details rights",
+      "when": "Mo opens Rita, tries her personal details and records her exit",
+      "then": "Mo sees no private details and cannot record the exit or read its reason; once the team has both rights Mo reads both and takes the exit back",
+      "covers": [
+        "personOverview",
+        "savePersonalDetails",
+        "endEmployment",
+        "takeBackExit"
+      ]
+    },
+    {
+      "id": "S77",
+      "rule": "R51",
+      "given": "Dora was hired twice at Lösch GmbH by mistake; Mo’s HR team covers it without the deletion right",
+      "when": "HR asks for deletion without personal details, Mo deletes Dora, then the team gets both rights",
+      "then": "The team without personal details is refused, Mo is refused at first and then deletes Dora",
+      "covers": [
+        "saveHrTeam",
+        "removeHire"
+      ]
+    },
+    {
+      "id": "S78",
+      "rule": "R52",
+      "expect": "refused",
+      "given": "Ada is hired with ADA.LOVELACE@EXAMPLE.COM and a London phone",
+      "when": "HR hires someone else with the same address, enters a work phone without country code and adds her title and birth name",
+      "then": "Her address is kept in lower case, the second hire and the phone are refused, title and birth details are saved",
+      "covers": [
+        "hire",
+        "updatePerson",
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S79",
+      "rule": "R53",
+      "given": "Tom works as a developer at the location",
+      "when": "HR makes him acting team lead, working hybrid, until a date",
+      "then": "The employment shows the acting role now and the day after the end he is a developer at the location again",
+      "covers": [
+        "assign"
+      ]
+    },
+    {
+      "id": "S80",
+      "rule": "R54",
+      "given": "Alt GmbH is dissolved from today",
+      "when": "HR hires into it from tomorrow and enters currencies",
+      "then": "The hire is refused, one before the day works, and currencies are kept as EUR and CHF; Euro is refused",
+      "covers": [
+        "hire",
+        "saveLegalEntity",
+        "saveLocation"
+      ]
+    },
+    {
+      "id": "S81",
+      "rule": "R55",
+      "given": "Finanzen (FIN) has Lea as lead, Dirk as deputy and Buchhaltung inside it",
+      "when": "HR looks for the people of Finanzen",
+      "then": "Bea of Buchhaltung is found",
+      "covers": [
+        "saveTeam",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S82",
+      "rule": "R56",
+      "given": "Tara works five days of 8 hours in München",
+      "when": "An app asks for her days from 21 to 27 December",
+      "then": "Christmas is a holiday with 0 hours, Sunday a day off, the working days 8 hours; more than a year is refused",
+      "covers": [
+        "setWorkingTime",
+        "personDays"
+      ]
+    },
+    {
+      "id": "S83",
+      "rule": "R57",
+      "given": "Ein and Zwei report to Bo",
+      "when": "HR opens Bo’s and Ein’s pages and a member reads the organisation",
+      "then": "Bo’s page lists both reports, Ein’s names Zwei as peer, and the member gets the legal entities",
+      "covers": [
+        "personOverview",
+        "orgData"
+      ]
+    },
+    {
+      "id": "S84",
+      "rule": "R57",
+      "given": "Sven has a degree of disability of 60",
+      "when": "HR and a member ask for the list of severely disabled people",
+      "then": "HR gets Sven with degree 60, the member is refused",
+      "covers": [
+        "disabilityList"
+      ]
+    },
+    {
+      "id": "S85",
+      "rule": "R58",
+      "given": "The colleague saved a table view “Remote”",
+      "when": "Another person tries to change or delete it, the colleague tries to share it, and HR makes two views the default one after the other",
+      "then": "Only the colleague and HR change it, sharing is refused for the colleague, and only the second view stays the default",
+      "covers": [
+        "saveView",
+        "deleteView"
+      ]
+    },
+    {
+      "id": "S86",
+      "rule": "R59",
+      "given": "The Christmas party closes München on the first Friday of December, in 2026 and 2027",
+      "when": "An app asks for Rega’s days in early December 2026",
+      "then": "Friday 4 December is a company day with no hours, Thursday a working day; the rule without month and weekday is refused",
+      "covers": [
+        "saveCompanyDay",
+        "personDays"
+      ]
+    },
+    {
+      "id": "S87",
+      "rule": "R60",
+      "given": "The Marienplatz office is at 48.1374, 11.5755",
+      "when": "HR saves it and a member reads the organisation",
+      "then": "The member gets the coordinates; a latitude of 123 is refused",
+      "covers": [
+        "saveLocation",
+        "orgData"
+      ]
+    },
+    {
+      "id": "S88",
+      "rule": "R61",
+      "given": "Rhea’s manager is Bert; HR sets up “Prepare the extension” two days before a date",
+      "when": "The daily run comes twice",
+      "then": "Bert and HR are told once; a reminder to nobody is refused; HR marks it done",
+      "covers": [
+        "saveReminder",
+        "listReminders",
+        "deleteReminder"
+      ]
+    },
+    {
+      "id": "S89",
+      "rule": "R62",
+      "given": "Bea’s birthday is in three days and she does not share it; an HR team covers her without the personal-details right",
+      "when": "The team sets up a birthday reminder, HR sets one up to HR and the manager",
+      "then": "The team is refused and does not see HR’s reminder; HR is told, the manager is not",
+      "covers": [
+        "saveReminder",
+        "listReminders"
+      ]
+    },
+    {
+      "id": "S90",
+      "rule": "R63",
+      "given": "Jo started three years ago today",
+      "when": "An HR team tries a reminder for everyone, HR sets one on each work anniversary to the manager",
+      "then": "The team is refused; Jo’s manager hears of three years at the company",
+      "covers": [
+        "saveReminder",
+        "listReminders"
+      ]
+    },
+    {
+      "id": "S91",
+      "rule": "R64",
+      "given": "Ada and Bo work here, Cy starts in a month",
+      "when": "HR moves all three into Platform from today, then only Ada and Bo",
+      "then": "The first is refused and changes nobody; the second gives both the team and the job title",
+      "covers": [
+        "bulkAssign"
+      ]
+    },
+    {
+      "id": "S92",
+      "rule": "R64",
+      "given": "Dee and Eli started on different days",
+      "when": "HR gives both a cost centre and a 30-hour template from each start, and an HR team includes someone it does not cover",
+      "then": "Both have them from their own start; the team is refused and changes nobody",
+      "covers": [
+        "bulkAssign",
+        "bulkWorkingTime"
+      ]
+    },
+    {
+      "id": "S93",
+      "rule": "R65",
+      "given": "Gil works for two cost centres",
+      "when": "HR splits 60 and 30, then 40 and 60, then gives one cost centre",
+      "then": "The first is refused; the second makes the 60 % one the cost centre; the third ends the split",
+      "covers": [
+        "assign"
+      ]
+    },
+    {
+      "id": "S94",
+      "rule": "R66",
+      "given": "The CFO reports to a board member HR took out of the chart; a controller position is open under the CFO",
+      "when": "The chart is drawn by people and by teams",
+      "then": "The CFO shows under the CEO with the developer and the open position below; Finance counts its people",
+      "covers": [
+        "orgChart"
+      ]
+    },
+    {
+      "id": "S95",
+      "rule": "R66",
+      "given": "Bert is taken out of the chart and a Senior Developer position is open under him",
+      "when": "A member reads the chart and tries to add a card or see another day",
+      "then": "They see the location, Bert marked hidden and the position; adding and the other day are refused",
+      "covers": [
+        "orgChart",
+        "savePlaceholder",
+        "deletePlaceholder",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "S96",
+      "rule": "R67",
+      "given": "Field Sales moves under Sales in ten days and Mo joins it in twenty",
+      "when": "HR plans it, tries a change for today and a loop, cancels another plan and looks at today and day 25",
+      "then": "Today is unchanged, day 25 shows the new tree and Mo in it; today and the loop are refused; the daily run applies what is due and leaves a loop waiting",
+      "covers": [
+        "planTeamChange",
+        "cancelTeamChange",
+        "orgChart"
+      ]
+    },
+    {
+      "id": "S97",
+      "rule": "R68",
+      "given": "An early and late shift template: 40 hours, then 24",
+      "when": "Sina is hired with it on Monday 3 March 2025",
+      "then": "Her working time is 32 hours a week; Wednesday the 5th has 8 hours, the 12th 4.8; a week of 30-hour days is refused",
+      "covers": [
+        "saveTemplate",
+        "hire",
+        "personDays"
+      ]
+    },
+    {
+      "id": "S98",
+      "rule": "R69",
+      "given": "Offices in Vienna and elsewhere in Europe",
+      "when": "HR saves Vienna with the Austrian calendar without 8 December, and a German office with it",
+      "then": "Vienna has Austria’s holidays with 8 December off; the German one is refused; Christmas 2021 in England has its substitute days on 27 and 28 December; the regions of Great Britain are listed",
+      "covers": [
+        "saveLocation",
+        "publicHolidays",
+        "holidayRegions"
+      ]
+    },
+    {
+      "id": "S99",
+      "rule": "R70",
+      "given": "An HR team covers the department Werk for apprentices",
+      "when": "An apprentice and a worker join its sub-team, the team tries to hire a worker there, HR makes a team inside",
+      "then": "The team sees the apprentice, not the worker; hiring the worker is refused; the new team is covered at once",
+      "covers": [
+        "saveHrTeam",
+        "saveTeam",
+        "hire"
+      ]
+    },
+    {
+      "id": "S100",
+      "rule": "R71",
+      "given": "An HR team with the personal-details right but neither notes nor export",
+      "when": "It tries to write a note and export the disability list; then HR gives it both rights",
+      "then": "First refused and the note unseen; then it reads and writes notes and exports",
+      "covers": [
+        "addNote",
+        "personOverview",
+        "disabilityList",
+        "listPeople"
+      ]
+    },
+    {
+      "id": "S101",
+      "rule": "R72",
+      "given": "The member works at Nord; an HR team covers each member’s own location",
+      "when": "Nele joins at Nord and Sven at Süd, the member tries to hire at Süd, then moves to Süd",
+      "then": "The member sees and changes Nele, not Sven, and may not hire at Süd; after the move they see Sven and no longer Nele",
+      "covers": [
+        "saveHrTeam",
+        "assign",
+        "hire",
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S102",
+      "rule": "R73",
+      "given": "Lea, Cora and Dirk work here",
+      "when": "HR makes them lead, co-lead and deputy lead of a team",
+      "then": "Every member reads all three in the organisation",
+      "covers": [
+        "saveTeam",
+        "orgData"
+      ]
+    },
+    {
+      "id": "S103",
+      "rule": "R74",
+      "given": "Quin has an org entry five days ago and one planned in ten days",
+      "when": "HR enters the past day again, and the planned day again for org values and working time",
+      "then": "The past entry is corrected in place; the planned day is refused, also in a bulk change",
+      "covers": [
+        "assign",
+        "bulkAssign",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S104",
+      "rule": "R75",
+      "given": "The Test App asks for people of the company",
+      "when": "A member tries to grant it, HR names an app that is not in the workspace, then HR grants the Test App",
+      "then": "The member and the unknown app are refused; the person, employment and team HR makes next name the Test App",
+      "covers": [
+        "saveReaderApps",
+        "readerApps",
+        "hire",
+        "saveTeam"
+      ]
+    },
+    {
+      "id": "S105",
+      "rule": "R76",
+      "given": "Finance has the team Accounting inside it; Ada works in Accounting under Bo, who leads Finance with a dotted line to Cy; Dee has no account, Eli left and Fay’s account is no member",
+      "when": "HR Core works out the workspace’s teams",
+      "then": "Finance holds Ada and Bo, Accounting holds Ada, Bo leads Finance, Ada reports to Bo only, and Dee, Eli and Fay appear nowhere",
+      "covers": [
+        "sendTeamsToWorkspace"
+      ]
+    },
+    {
+      "id": "S106",
+      "rule": "R76",
+      "given": "A department with a team inside it, led by the manager",
+      "when": "A member tries to send the teams or read how they stand, then HR sends them",
+      "then": "The member is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) with the teams and the lead among the people",
+      "covers": [
+        "sendTeamsToWorkspace",
+        "workspaceTeams",
+        "saveTeam"
+      ]
+    },
+    {
+      "id": "S107",
+      "rule": "R76",
+      "given": "The workspace lists a department HR Core sent, a retired one, one of its own named like an HR Core team, and one HR Core does not have",
+      "when": "A member tries to take them over, and HR Core works out what to take over",
+      "then": "The member is refused; only the department HR Core does not have is taken over, once, by name",
+      "covers": [
+        "importWorkspaceTeams",
+        "workspaceTeams"
+      ]
+    },
+    {
+      "id": "S108",
+      "rule": "R77",
+      "given": "A workspace with people and no document yet",
+      "when": "HR opens a person’s file and files a contract",
+      "then": "The system categories exist; the document keeps the SHA-256 of its bytes",
+      "covers": [
+        "personnelFile",
+        "addDocument"
+      ]
+    },
+    {
+      "id": "S109",
+      "rule": "R78",
+      "given": "A person, their manager and documents in a category the person sees, one only managers see and one only HR sees",
+      "when": "Each reads, then HR shows the hidden category to the person and moves a document to the managers’ category",
+      "then": "Each reads exactly what the category allows, and the change applies at once",
+      "covers": [
+        "personnelFile",
+        "saveDocumentCategory",
+        "updateDocument"
+      ]
+    },
+    {
+      "id": "S110",
+      "rule": "R79",
+      "given": "Categories that let the person upload and one that does not",
+      "when": "The person adds documents and deletes one of their own and one HR added",
+      "then": "Only the upload category takes theirs; they delete only their own",
+      "covers": [
+        "addDocument",
+        "removeDocument"
+      ]
+    },
+    {
+      "id": "S111",
+      "rule": "R78",
+      "given": "An HR team for one legal entity without the personal-details right, a manager, and a health category that would let managers see",
+      "when": "They read a sick note and a letter, then the team gets the right",
+      "then": "The manager never reads it; the team reads the letter, and the sick note only with the right",
+      "covers": [
+        "addDocument",
+        "personnelFile"
+      ]
+    },
+    {
+      "id": "S112",
+      "rule": "R80",
+      "given": "A person and a document they see",
+      "when": "HR files it asking to confirm reading, the person confirms, HR files another without telling them",
+      "then": "The person is told once; HR sees them waiting until they confirm; nobody else confirms; the second sends no notice",
+      "covers": [
+        "addDocument",
+        "acknowledgeDocument",
+        "documentList"
+      ]
+    },
+    {
+      "id": "S113",
+      "rule": "R81",
+      "given": "A category keeping documents one year from the document’s year, with an old, a kept and a new document",
+      "when": "HR with the deletion right lists and deletes what is due",
+      "then": "Only the old one is due and deleted; the kept one is refused deletion",
+      "covers": [
+        "documentsDue",
+        "deleteDueDocuments",
+        "removeDocument"
+      ]
+    },
+    {
+      "id": "S114",
+      "rule": "R82",
+      "given": "A former person past the retention period with a plain, a longer-kept and a kept document, and one ten years gone with a kept document",
+      "when": "HR reduces the first and tries to delete the second",
+      "then": "The plain document goes, the others stay; the deletion is refused until the document is no longer kept",
+      "covers": [
+        "reducePerson",
+        "deletePerson"
+      ]
+    },
+    {
+      "id": "S115",
+      "rule": "R77",
+      "given": "Categories in use, unused, a system one and a health one",
+      "when": "A member and HR try to add, delete, archive and let managers see health data",
+      "then": "Only HR changes them; one in use and a system one are archived, not deleted; an archived one takes nothing new; health data never goes to managers",
+      "covers": [
+        "saveDocumentCategory",
+        "deleteDocumentCategory",
+        "documentCategoryList"
+      ]
+    },
+    {
+      "id": "S116",
+      "rule": "R84",
+      "given": "A person with documents they see and one only HR sees",
+      "when": "The person and HR get a copy of the person’s data",
+      "then": "The person’s copy lists only what they see; HR’s lists more",
+      "covers": [
+        "personData"
+      ]
+    },
+    {
+      "id": "S117",
+      "rule": "R83",
+      "given": "Documents of two people in two categories",
+      "when": "HR lists documents by category and by a word of the title",
+      "then": "Each list holds exactly the matching documents with the person’s name; a member who is not HR is refused",
+      "covers": [
+        "documentList"
+      ]
+    },
+    {
+      "id": "S118",
+      "rule": "R85",
+      "given": "Documents of a person in a category shown to them: one valid until in 60 days, one that expired yesterday, and one that expired yesterday but was renewed by a later document of the same category",
+      "when": "The daily run goes twice, and HR lists the expiring documents",
+      "then": "The person is reminded once about the first two and not about the renewed one; the list holds the first two; a valid-until date before the document’s date is refused",
+      "covers": [
+        "addDocument",
+        "documentList",
+        "documentCategoryList"
+      ]
+    },
+    {
+      "id": "S119",
+      "rule": "R85",
+      "given": "A category that reminds 10 days ahead and a document in it valid until in 60 days",
+      "when": "The daily run goes and HR changes the date to in 5 days",
+      "then": "First no reminder and not expiring; after the change it is listed as expiring",
+      "covers": [
+        "saveDocumentCategory",
+        "updateDocument"
+      ]
+    },
+    {
+      "id": "S120",
+      "rule": "R86",
+      "given": "A person adds a document to a category that lets them upload",
+      "when": "HR lists the documents to review and accepts it",
+      "then": "It is listed to review until accepted; afterwards the person can no longer delete it, and a second review or the review of a document HR filed is refused",
+      "covers": [
+        "addDocument",
+        "reviewDocument",
+        "personnelFile",
+        "removeDocument"
+      ]
+    },
+    {
+      "id": "S121",
+      "rule": "R86",
+      "given": "A person adds a document HR does not accept",
+      "when": "HR rejects it without a reason, then with one",
+      "then": "Without a reason it is refused; with one the document is deleted and the person is told, with the reason",
+      "covers": [
+        "reviewDocument"
+      ]
+    },
+    {
+      "id": "S122",
+      "rule": "R87",
+      "given": "A person hired with a monthly salary of 13 salaries a year",
+      "when": "HR enters a raise, corrects it on the same day, plans another and cancels it",
+      "then": "The first entry ends the day before the raise, the correction replaces the raise, a second planned entry on one day is refused, a started entry cannot be cancelled",
+      "covers": [
+        "setPay",
+        "removePay"
+      ]
+    },
+    {
+      "id": "S123",
+      "rule": "R88",
+      "given": "A part-timer of 20 hours a week paid by the hour",
+      "when": "HR reads their pay, then changes it to a yearly salary in another currency",
+      "then": "The year is the wage times 20 times 52; the yearly salary counts as it is and shows no change in percent; wrong amounts, dates and salaries a year are refused",
+      "covers": [
+        "personPay",
+        "setPay"
+      ]
+    },
+    {
+      "id": "S124",
+      "rule": "R89",
+      "given": "A person with pay, their manager, and an HR team without the pay right",
+      "when": "Each of them reads the pay, then the HR team gets the pay right",
+      "then": "The person reads their own pay and its change in the timeline; the manager and the HR team read nothing and change nothing; with the right the HR team reads and changes it",
+      "covers": [
+        "personPay",
+        "personOverview",
+        "saveHrTeam"
+      ]
+    },
+    {
+      "id": "S125",
+      "rule": "R90",
+      "given": "A job ticket every month, an allowance every year, one that ended and a bonus",
+      "when": "HR reads the pay, changes the ticket and removes the bonus",
+      "then": "Recurring ones running today add up for a year; a one-time payment with an end or a day outside the employment is refused",
+      "covers": [
+        "savePayComponent",
+        "removePayComponent"
+      ]
+    },
+    {
+      "id": "S126",
+      "rule": "R91",
+      "given": "A hire entered by mistake with base pay and a component",
+      "when": "HR with the deletion right but without the pay right deletes the hire",
+      "then": "The pay is gone too",
+      "covers": [
+        "removeHire"
+      ]
+    },
+    {
+      "id": "S127",
+      "rule": "R91",
+      "given": "A former person with pay, past the retention period",
+      "when": "HR reduces them to the small record",
+      "then": "Their base pay and components are deleted; the employment stays",
+      "covers": [
+        "reducePerson"
+      ]
+    },
+    {
+      "id": "S128",
+      "rule": "R92",
+      "given": "A legal entity whose people report to a manager, two levels deep",
+      "when": "HR sets it to the line manager, then everyone above, then none",
+      "then": "First the line manager reads the pay of the level below only, then of both levels including entries added later, then of nobody; a manager never changes pay",
+      "covers": [
+        "saveLegalEntity",
+        "personPay"
+      ]
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

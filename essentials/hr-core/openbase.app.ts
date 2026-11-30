@@ -1,0 +1,886 @@
+import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { CONTRACTS } from './contract'
+import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
+import { REMINDER_DATES } from './shared/reminders'
+import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
+import { KEEPING_STATUSES } from './shared/kept-teams'
+import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
+import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+
+/** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
+const HR = ['role:hr', 'app'] as const
+
+/** HR of the whole workspace, and the members of the HR teams that cover a person (`teamHr`, kept by HR Core). */
+const TEAM_HR = [...HR, 'field:teamHr'] as const
+
+/** Private details: the person, HR of the workspace and HR teams with the personal-details right (`privateHr`, kept by HR Core). */
+const PRIVATE = ['field:person', ...HR, 'field:privateHr'] as const
+
+/** Terms of a contract the person and their HR read, managers not: they lead the work, not the contract. */
+const CONTRACT_TERMS = { read: [...TEAM_HR, 'field:account' as const] }
+
+/** Pay: the person, HR of the workspace, HR teams with the pay right (`payHr`) and, where the legal entity lets them, managers (`payManagers`); both kept by HR Core. */
+const PAY = ['field:account', ...HR, 'field:payHr', 'field:payManagers'] as const
+
+const teamHr = () => f.people({ label: 'HR of this person', description: 'Members of the HR teams that cover this person; kept by HR Core.' })
+const privateHr = () => f.people({ label: 'HR with personal details', description: 'Members of the HR teams covering this person that have the personal-details right; kept by HR Core.' })
+
+/**
+ * Other apps of the workspace that read people, employments and teams as
+ * themselves, e.g. Approvals finding a person's manager. HR of the workspace
+ * names them once (`readerGrants`); HR Core copies the list onto every record.
+ * Such an app reads only what the contracts share: never sensitive fields,
+ * never fields narrowed by field access such as the contract terms.
+ */
+const readerApps = () => f.apps({ label: 'Apps that read', description: 'Apps HR lets read this record as themselves; kept by HR Core from readerGrants.' })
+
+const hours = (label: string) => f.number({ min: 0, max: 24, label, description: 'Target hours on this weekday, e.g. 8 or 4.5.' })
+
+/**
+ * A person HR Core knows: the legal name and how they are called, their
+ * Openbase account once they have one, and the work address. States follow
+ * their employments; the daily schedule and the record triggers move them.
+ * `managers` is everyone above the person in the reporting lines, kept
+ * current by HR Core, so managers read their reports' records.
+ */
+export const employees = defineCollection({
+  label: 'People',
+  classification: 'personal',
+  opens: '/people/:id',
+  access: { read: [...TEAM_HR, 'field:account', 'field:managers', 'field:readerApps'], write: [...TEAM_HR] },
+  // Fields the company keeps on a person beyond these (a forklift licence, a first-aid course); the person page shows them under Person or Qualifications.
+  custom: { places: { qualifications: 'Qualifications' } },
+  // A work email names one person, so imports and other apps can find them by it; kept in lower case.
+  unique: [['account'], ['workEmail']],
+  fields: {
+    title: f.string({ maxLength: 40, label: 'Title', description: 'Academic title before the name, e.g. Dr.' }),
+    firstName: f.string({ required: true, maxLength: 100, search: true, label: 'First name' }),
+    lastName: f.string({ required: true, maxLength: 100, search: true, label: 'Last name' }),
+    displayName: f.string({ maxLength: 200, search: true, label: 'Called', description: 'How the person is called at work, when it differs from first and last name.' }),
+    account: f.person({ label: 'Openbase account', description: 'The person’s own account in the workspace; one person record per account.' }),
+    workEmail: f.string({ maxLength: 320, search: true, label: 'Work email', description: 'Unique, in lower case.' }),
+    workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'In international format, e.g. +49 30 1234567.' }),
+    state: f.enum(EMPLOYEE_STATES, { required: true, label: 'State', description: 'joining, active, departing or former; derived from the person’s employments.' }),
+    managers: f.people({ label: 'Managers', description: 'Accounts of everyone above the person in the reporting lines of their running employments; kept by HR Core.' }),
+    reducedOn: f.date({ label: 'Reduced on', description: 'When the record of a former person was reduced to name, employment periods and personnel number.' }),
+    hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'e.g. a supervisory board member or an external adviser; their reports show under their manager.' }),
+    teamHr: teamHr(),
+    readerApps: readerApps(),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'joining',
+    transitions: {
+      activate: { from: ['joining', 'departing'], to: 'active', label: 'Starts working', by: ['app'] },
+      depart: { from: ['joining', 'active'], to: 'departing', label: 'Is leaving', by: ['app'] },
+      release: { from: ['joining', 'active', 'departing'], to: 'former', label: 'Has left', by: ['app'] },
+      rehire: { from: ['former'], to: 'joining', label: 'Rehired', by: ['app'] },
+    },
+  },
+})
+
+/** Companies of the group people are employed by; every workspace has at least one. */
+export const legalEntities = defineCollection({
+  label: 'Legal entities',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
+    country: f.string({ maxLength: 2, label: 'Country', description: 'ISO code, e.g. DE.' }),
+    legalForm: f.string({ maxLength: 40, label: 'Legal form', description: 'e.g. GmbH, AG, UG.' }),
+    registerNumber: f.string({ maxLength: 60, label: 'Commercial register', description: 'Court and number, e.g. Amtsgericht München HRB 123456.' }),
+    street: f.string({ maxLength: 200, label: 'Street', description: 'Street and number of the registered office, as the written statement of terms names the employer.' }),
+    postalCode: f.string({ maxLength: 20, label: 'Postal code' }),
+    city: f.string({ maxLength: 100, label: 'City' }),
+    fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'Hours a week of a full-time job, the base of FTE; default 40.' }),
+    nextPersonnelNumber: f.number({ min: 1, max: 999999999, label: 'Next personnel number', description: 'When set, a hire without a personnel number gets the next free one from here; numbers are never given twice.' }),
+    retentionYears: f.number({ min: 1, max: 30, integer: true, label: 'Keep after exit (years)', description: 'Years after the end of the exit year before HR Core offers to reduce a person to the small record; default 3.' }),
+    currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. EUR; the default of its locations.' }),
+    dissolvedOn: f.date({ label: 'Dissolved on', description: 'From this day nobody is hired into it; its people and their history stay.' }),
+    payForManagers: f.enum(PAY_FOR_MANAGERS, { label: 'Managers see pay', description: 'none (default), line: the line manager, chain: everyone above in the reporting line; read only, while the employment runs.' }),
+  },
+})
+
+/** Cost centres people and teams are booked to; once there are any, a cost centre must be one of them. */
+export const costCenters = defineCollection({
+  label: 'Cost centres',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['code']],
+  fields: {
+    code: f.string({ required: true, maxLength: 40, search: true, label: 'Code', description: 'As payroll and accounting know it, e.g. 4100.' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Empty: every legal entity.' }),
+  },
+})
+
+/** Job titles HR offers when hiring or planning a change; free text stays possible. */
+export const jobTitles = defineCollection({
+  label: 'Job titles',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['name']],
+  fields: {
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Job title' }),
+  },
+})
+
+export const teams = defineCollection({
+  label: 'Teams',
+  classification: 'internal',
+  access: { read: ['members', 'app', 'field:readerApps'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
+    kind: f.enum(TEAM_KINDS, { label: 'Kind', description: 'department or team; reports group by department.' }),
+    parent: f.ref('teams', { label: 'Part of', description: 'The team this one belongs to.' }),
+    lead: f.ref('employees', { onDelete: 'nullify', label: 'Lead' }),
+    coLead: f.ref('employees', { onDelete: 'nullify', label: 'Co-lead', description: 'Leads the team together with the lead.' }),
+    deputyLead: f.ref('employees', { onDelete: 'nullify', label: 'Deputy lead', description: 'Stands in for the lead, e.g. while they are away.' }),
+    code: f.string({ maxLength: 20, search: true, label: 'Code', description: 'Short code, e.g. FIN or OPS-2.' }),
+    description: f.text({ maxLength: 1000, label: 'Description' }),
+    costCenter: f.string({ maxLength: 40, label: 'Cost centre' }),
+    readerApps: readerApps(),
+  },
+})
+
+/** Places people work at, with their address, public holiday calendar and the legal entity running them (none for a shared office). */
+export const locations = defineCollection({
+  label: 'Locations',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
+    street: f.string({ maxLength: 200, label: 'Street', description: 'Street and number.' }),
+    postalCode: f.string({ maxLength: 20, label: 'Postal code' }),
+    city: f.string({ maxLength: 100, search: true, label: 'City' }),
+    country: f.string({ maxLength: 2, label: 'Country', description: 'ISO code, e.g. DE.' }),
+    legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'The company of the group that runs the location; empty for a shared office.' }),
+    holidayCalendar: f.string({ maxLength: 40, label: 'Public holidays', description: 'A country of the OS calendar for its nationwide holidays (DE), or a country and region (DE-BY for Bavaria).' }),
+    timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'IANA name, e.g. Europe/Berlin.' }),
+    fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'Hours a week of a full-time job here, when it differs from the legal entity’s.' }),
+    currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. CHF, when it differs from the legal entity’s.' }),
+    latitude: f.number({ min: -90, max: 90, label: 'Latitude', description: 'Of the entrance, e.g. 48.1374; for apps that check where people clock in.' }),
+    longitude: f.number({ min: -180, max: 180, label: 'Longitude', description: 'e.g. 11.5755.' }),
+    holidayExceptions: f.json<string[]>({ label: 'Not a holiday here', description: 'Holidays of the calendar (by English name) that do not apply at this location, e.g. Corpus Christi in a Saxon municipality that does not keep it.' }),
+  },
+})
+
+/**
+ * One working relationship of a person with one legal entity. A rehire, a
+ * move to another legal entity or a change of relationship is a new
+ * employment linked to the one before. Team, manager, location, job title
+ * and cost centre are the values of the org assignment valid today. Why
+ * someone left, when notice came and whether it is regretted are for HR only:
+ * managers and the person see the last working day, never the reason.
+ */
+export const employments = defineCollection({
+  label: 'Employments',
+  classification: 'personal',
+  // Not inherited from the person: managers read only the employments that run, never past ones (data minimisation).
+  // Why and how someone leaves (the sensitive fields) is for HR with the exits right only.
+  access: { read: [...TEAM_HR, 'field:viewers', 'field:readerApps'], write: [...TEAM_HR], sensitive: [...HR, 'field:exitHr'] },
+  unique: [['legalEntity', 'personnelNumber']],
+  // Terms of one employment the company keeps beyond these (a pay scale group, a company car).
+  custom: true,
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    legalEntity: f.ref('legalEntities', { required: true, label: 'Legal entity' }),
+    personnelNumber: f.string({ maxLength: 40, search: true, label: 'Personnel number', description: 'Unique within the legal entity.' }),
+    relationship: f.enum(RELATIONSHIPS, { required: true, label: 'Relationship' }),
+    startDate: f.date({ required: true, label: 'Start' }),
+    seniorityDate: f.date({ label: 'Counts from', description: 'Seniority date, when it differs from the start.', access: CONTRACT_TERMS }),
+    probationEndDate: f.date({ label: 'Probation ends' }),
+    probationOutcome: f.enum(PROBATION_OUTCOMES, { label: 'Probation', description: 'passed, or ended by an exit within it; set by HR Core when probation is over, HR may correct it.' }),
+    contractEndDate: f.date({ label: 'Contract ends', description: 'For fixed-term contracts. Without an extension the employment ends then; HR Core records that exit two weeks before.' }),
+    fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG); without one HR Core warns about the limits of § 14 (2).', access: CONTRACT_TERMS }),
+    contractExtensions: f.number({ min: 0, max: 100, label: 'Extensions', description: 'How often the contract end moved later while the employment ran.', access: CONTRACT_TERMS }),
+    exitDate: f.date({ label: 'Ends', description: 'The last day of the employment, set when someone leaves; the employment is leaving until then and left the day after.' }),
+    lastWorkingDay: f.date({ label: 'Last working day', description: 'When it is before the end, e.g. while released from work until the contract ends; empty means the end.' }),
+    exitType: f.enum(EXIT_TYPES, { label: 'Exit type', sensitive: 'personal' }),
+    noticeReceivedOn: f.date({ label: 'Notice received', sensitive: 'personal' }),
+    exitReason: f.string({ maxLength: 200, label: 'Exit reason', sensitive: 'personal' }),
+    regretted: f.boolean({ label: 'Regretted', description: 'The company would have liked the person to stay.', sensitive: 'personal' }),
+    previous: f.ref('employments', { onDelete: 'nullify', label: 'Follows', description: 'The employment of the same person this one follows.' }),
+    team: f.ref('teams', { label: 'Team' }),
+    manager: f.ref('employees', { label: 'Manager' }),
+    location: f.ref('locations', { label: 'Location' }),
+    workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote; from the org assignment valid today.' }),
+    jobTitle: f.string({ maxLength: 200, search: true, label: 'Job title' }),
+    costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'With costs split across cost centres (costShares of the org entry), the one with the largest share.' }),
+    dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager', description: 'A second manager who sees the person like the line manager and approves nothing by default.' }),
+    jobDescription: f.text({ maxLength: 4000, label: 'Job description', description: 'What the person does, as the written statement of terms (NachwG) names it.' }),
+    collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement', description: 'The collective or works agreement that applies, if any.', access: CONTRACT_TERMS }),
+    state: f.enum(EMPLOYMENT_STATES, { required: true, label: 'State', description: 'hired, active, leaving or left; follows the start and exit dates.' }),
+    viewers: f.people({ label: 'Visible to', description: 'The person, and while the employment runs their managers; kept by HR Core.' }),
+    account: f.person({ label: 'Account of the person', description: 'The Openbase account of the person employed; kept by HR Core.' }),
+    teamHr: f.people({ label: 'HR of this employment', description: 'Members of the HR teams that cover this employment; kept by HR Core.' }),
+    exitHr: f.people({ label: 'HR for exits', description: 'Members of the HR teams covering this employment that have the exits right; kept by HR Core.' }),
+    readerApps: readerApps(),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'hired',
+    transitions: {
+      start: { from: ['hired'], to: 'active', label: 'Started', by: ['app'] },
+      leave: { from: ['hired', 'active'], to: 'leaving', label: 'Exit recorded', by: ['app'] },
+      end: { from: ['leaving'], to: 'left', label: 'Left', by: ['app'] },
+      stay: { from: ['leaving'], to: 'active', label: 'Exit taken back', by: ['app'] },
+    },
+    // No final state: nothing moves an employment out of left, and HR Core's actions refuse to change one, but erasure after the retention period must still reach it.
+  },
+})
+
+/**
+ * Dated org assignments: the team, manager, location, job title and cost
+ * centre of an employment from `validFrom`. The one valid today is copied
+ * onto the employment, on the day it takes effect.
+ */
+export const orgAssignments = defineCollection({
+  label: 'Org assignments',
+  classification: 'personal',
+  access: { read: [...HR], write: [...HR], inherit: ['employment'] },
+  unique: [['employment', 'validFrom']],
+  fields: {
+    employment: f.ref('employments', { required: true, label: 'Employment' }),
+    validFrom: f.date({ required: true, label: 'From' }),
+    validTo: f.date({ label: 'Until' }),
+    team: f.ref('teams', { label: 'Team' }),
+    manager: f.ref('employees', { label: 'Manager' }),
+    location: f.ref('locations', { label: 'Location' }),
+    workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
+    jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+    costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'With costs split across cost centres (costShares), the one with the largest share.' }),
+    dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager' }),
+  },
+})
+
+export const workingTimeTemplates = defineCollection({
+  label: 'Working-time templates',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 100, label: 'Name', description: 'e.g. Full time 40 h or Part time 20 h.' }),
+    kind: f.enum(WORKING_TIME_KINDS, { required: true, label: 'Kind' }),
+    hoursMon: hours('Monday'),
+    hoursTue: hours('Tuesday'),
+    hoursWed: hours('Wednesday'),
+    hoursThu: hours('Thursday'),
+    hoursFri: hours('Friday'),
+    hoursSat: hours('Saturday'),
+    hoursSun: hours('Sunday'),
+    weeks: f.number({ min: 1, max: 8, integer: true, label: 'Weeks', description: 'How many weeks the model repeats over, e.g. 2 for an early and a late week; week 1 is the weekday fields, the others are templateWeeks.' }),
+    leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
+    isDefault: f.boolean({ label: 'Default', description: 'Proposed when hiring; a hire without a template gets this one. At most one template is the default.' }),
+  },
+})
+
+/** Dated working time of an employment: hours per weekday from `validFrom`, repeating over several weeks when `weeks` says so, and the contractual leave days. */
+export const workingTimes = defineCollection({
+  label: 'Working time',
+  classification: 'personal',
+  access: { read: [...HR], write: [...HR], inherit: ['employment'] },
+  unique: [['employment', 'validFrom']],
+  fields: {
+    employment: f.ref('employments', { required: true, label: 'Employment' }),
+    validFrom: f.date({ required: true, label: 'From' }),
+    validTo: f.date({ label: 'Until' }),
+    template: f.ref('workingTimeTemplates', { onDelete: 'nullify', label: 'From template' }),
+    model: f.string({ maxLength: 100, label: 'Model', description: 'Name of the working-time model, e.g. Full time 40 h.' }),
+    kind: f.enum(WORKING_TIME_KINDS, { required: true, label: 'Kind' }),
+    hoursMon: hours('Monday'),
+    hoursTue: hours('Tuesday'),
+    hoursWed: hours('Wednesday'),
+    hoursThu: hours('Thursday'),
+    hoursFri: hours('Friday'),
+    hoursSat: hours('Saturday'),
+    hoursSun: hours('Sunday'),
+    weeks: f.number({ min: 1, max: 8, integer: true, label: 'Weeks', description: 'How many weeks the model repeats over; week 1 is the weekday fields, the others are workingTimeWeeks.' }),
+    rotationFrom: f.date({ label: 'Week 1 from', description: 'The week (Monday to Sunday) of this day is week 1 of the pattern; default: the start of this entry.' }),
+    weeklyHours: f.number({ min: 0, max: 168, label: 'Hours a week', description: 'Averaged over the weeks of a repeating model.' }),
+    daysPerWeek: f.number({ min: 0, max: 7, label: 'Days a week', description: 'Days with hours, averaged over the weeks of a repeating model; the base for prorating leave.' }),
+    fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'The full-time week this entry was set against: the location’s, else the legal entity’s, else 40.' }),
+    fte: f.number({ min: 0, max: 5, label: 'FTE', description: 'Hours a week ÷ full time, to two decimals.' }),
+    statutoryLeave: f.number({ min: 0, max: 30, label: 'Statutory leave days', description: 'The minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Leave applies its own expiry rules to this part.' }),
+    leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
+  },
+})
+
+const payHr = () => f.people({ label: 'HR with pay', description: 'Members of the HR teams covering this person that have the pay right; kept by HR Core.' })
+const payManagers = () => f.people({ label: 'Managers who see pay', description: 'The line manager, or everyone above, while the employment runs and its legal entity lets them; kept by HR Core.' })
+const payAccount = () => f.person({ label: 'Account of the person', description: 'The person’s Openbase account, so they read their own pay; kept by HR Core.' })
+
+/**
+ * Dated base pay of an employment (ADR 0007 §3): a monthly or yearly salary
+ * or an hourly wage from `validFrom`, until the next entry. Shared as
+ * `compensation@1`. The person and HR with the pay right read it, managers
+ * only as their legal entity says (`payForManagers`), and no app as itself.
+ */
+export const payEntries = defineCollection({
+  label: 'Base pay',
+  classification: 'personal',
+  access: { read: [...PAY], write: [...HR, 'field:payHr'] },
+  unique: [['employment', 'validFrom']],
+  fields: {
+    // Not required: deleting a person takes the link with them, also for HR who may not read pay, and HR Core drops the entry right after.
+    employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment' }),
+    validFrom: f.date({ required: true, label: 'From' }),
+    validTo: f.date({ label: 'Until' }),
+    amount: f.money({ required: true, label: 'Amount', description: 'Gross, per interval.' }),
+    interval: f.enum(PAY_INTERVALS, { required: true, label: 'Per', description: 'month or year for a salary, hour for an hourly wage.' }),
+    paymentsPerYear: f.number({ min: MIN_PAYMENTS, max: MAX_PAYMENTS, integer: true, label: 'Salaries a year', description: `For a monthly salary: ${MIN_PAYMENTS}, or more with a 13th or 14th month salary.` }),
+    reason: f.enum(PAY_REASONS, { label: 'Reason' }),
+    note: f.text({ maxLength: 1000, label: 'Note' }),
+    account: payAccount(),
+    payHr: payHr(),
+    payManagers: payManagers(),
+  },
+})
+
+/**
+ * Pay beyond the base: an allowance, a benefit in kind or a company car paid
+ * every month or year from `validFrom` (until `validTo`), or a bonus, a
+ * commission or a special payment paid once on `validFrom`. Read like the
+ * base pay; kept inside HR Core.
+ */
+export const payComponents = defineCollection({
+  label: 'Pay components',
+  classification: 'personal',
+  access: { read: [...PAY], write: [...HR, 'field:payHr'] },
+  fields: {
+    // Not required, like the base pay's: HR Core drops a component whose employment is gone.
+    employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment' }),
+    kind: f.enum(COMPONENT_KINDS, { required: true, label: 'Kind' }),
+    name: f.string({ maxLength: 100, label: 'Name', description: 'e.g. Job ticket or Christmas bonus 2026.' }),
+    amount: f.money({ required: true, label: 'Amount', description: 'Gross; for a benefit in kind or a company car its taxable value.' }),
+    recurrence: f.enum(RECURRENCES, { required: true, label: 'Paid', description: 'monthly, yearly or once.' }),
+    validFrom: f.date({ required: true, label: 'From', description: 'For a one-time payment the day it is paid.' }),
+    validTo: f.date({ label: 'Until', description: 'The last month or year a recurring component is paid; empty: until further notice.' }),
+    note: f.text({ maxLength: 1000, label: 'Note' }),
+    account: payAccount(),
+    payHr: payHr(),
+    payManagers: payManagers(),
+  },
+})
+
+/** Week 2 and on of a working-time template that repeats over several weeks. */
+export const templateWeeks = defineCollection({
+  label: 'Template weeks',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['template', 'week']],
+  fields: {
+    template: f.ref('workingTimeTemplates', { required: true, label: 'Template' }),
+    week: f.number({ required: true, min: 2, max: 8, integer: true, label: 'Week' }),
+    hoursMon: hours('Monday'),
+    hoursTue: hours('Tuesday'),
+    hoursWed: hours('Wednesday'),
+    hoursThu: hours('Thursday'),
+    hoursFri: hours('Friday'),
+    hoursSat: hours('Saturday'),
+    hoursSun: hours('Sunday'),
+  },
+})
+
+/** Week 2 and on of a working-time entry that repeats over several weeks; read and written like the entry. */
+export const workingTimeWeeks = defineCollection({
+  label: 'Working-time weeks',
+  classification: 'personal',
+  access: { read: [...HR], write: [...HR], inherit: ['workingTime'] },
+  unique: [['workingTime', 'week']],
+  fields: {
+    workingTime: f.ref('workingTimes', { required: true, label: 'Working time' }),
+    week: f.number({ required: true, min: 2, max: 8, integer: true, label: 'Week' }),
+    hoursMon: hours('Monday'),
+    hoursTue: hours('Tuesday'),
+    hoursWed: hours('Wednesday'),
+    hoursThu: hours('Thursday'),
+    hoursFri: hours('Friday'),
+    hoursSat: hours('Saturday'),
+    hoursSun: hours('Sunday'),
+  },
+})
+
+/**
+ * Costs of an org entry split across several cost centres: one share in
+ * percent each, together 100. The entry's cost centre is the one with the
+ * largest share. Read and written like the entry.
+ */
+export const costShares = defineCollection({
+  label: 'Cost centre shares',
+  classification: 'personal',
+  access: { read: [...HR], write: [...HR], inherit: ['assignment'] },
+  unique: [['assignment', 'code']],
+  fields: {
+    assignment: f.ref('orgAssignments', { required: true, label: 'Org entry' }),
+    code: f.string({ required: true, maxLength: 40, label: 'Cost centre' }),
+    share: f.number({ required: true, min: 0.01, max: 100, label: 'Share', description: 'Percent of the costs, up to two decimals.' }),
+  },
+})
+
+/**
+ * The company's own days: closed, a half day such as 24 December, or a
+ * working day on a public holiday that does not apply at a location. For one
+ * location, or for all when `location` is empty; once, or every year on the
+ * same date from the year of `date` on.
+ */
+export const companyDays = defineCollection({
+  label: 'Company days',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: {
+    date: f.date({ required: true, label: 'Date' }),
+    name: f.string({ required: true, maxLength: 200, label: 'Name' }),
+    workShare: f.number({ required: true, min: 0, max: 1, label: 'Share worked', description: '0: closed, 0.5: a half day, 1: a normal working day (also on a public holiday).' }),
+    location: f.ref('locations', { label: 'Location', description: 'Empty: every location.' }),
+    yearly: f.boolean({ label: 'Every year', description: 'Repeats every year from the year of its date on: on the same date, e.g. 24 December, or by `rule`.' }),
+    rule: f.enum(DAY_RULES, { label: 'Repeats as', description: 'weekday: the nth weekday of a month (e.g. the first Friday of December); easter: days from Easter Sunday (e.g. -2 for Good Friday). Empty: the same date.' }),
+    month: f.number({ min: 1, max: 12, integer: true, label: 'Month', description: 'For rule weekday.' }),
+    weekday: f.number({ min: 0, max: 6, integer: true, label: 'Weekday', description: 'For rule weekday: 0 Sunday to 6 Saturday.' }),
+    nth: f.number({ min: -1, max: 5, integer: true, label: 'Which', description: 'For rule weekday: 1 to 5, or -1 for the last.' }),
+    easterOffset: f.number({ min: -70, max: 70, integer: true, label: 'Days from Easter', description: 'For rule easter.' }),
+    lastYear: f.number({ min: 1990, max: 2200, integer: true, label: 'Last year', description: 'A repeating day ends after this year.' }),
+  },
+})
+
+/**
+ * Private details of a person, apart from every contract: only the person
+ * and HR read them. Never part of employee@1 (ADR 0007).
+ */
+export const personalDetails = defineCollection({
+  label: 'Personal details',
+  classification: 'personal',
+  // No owner: an owner would default to whoever creates the record, and HR creates it for people without an account yet.
+  // The app reads them too: its daily run applies planned address changes and reminds HR of expiring work permits.
+  access: { read: [...PRIVATE], write: [...PRIVATE], sensitive: [...PRIVATE] },
+  unique: [['employee']],
+  // Private details the company asks for beyond these (a T-shirt size, dietary needs); the person fills them in like the others.
+  custom: true,
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    person: f.person({ label: 'Account', description: 'The person’s account, so they read and change their own details.' }),
+    dateOfBirth: f.date({ sensitive: 'personal', label: 'Date of birth' }),
+    birthName: f.string({ maxLength: 100, sensitive: 'personal', label: 'Birth name' }),
+    birthPlace: f.string({ maxLength: 100, sensitive: 'personal', label: 'Place of birth' }),
+    birthCountry: f.string({ maxLength: 2, sensitive: 'personal', label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
+    gender: f.enum(GENDERS, { sensitive: 'personal', label: 'Gender', description: 'female, male, diverse or not stated.' }),
+    nationality: f.string({ maxLength: 2, sensitive: 'personal', label: 'Nationality', description: 'ISO country code, e.g. DE.' }),
+    privateAddress: f.text({ maxLength: 500, sensitive: 'personal', label: 'Street', description: 'Street and number of the private address.' }),
+    privatePostalCode: f.string({ maxLength: 20, sensitive: 'personal', label: 'Postal code' }),
+    privateCity: f.string({ maxLength: 100, sensitive: 'personal', label: 'City' }),
+    privateCountry: f.string({ maxLength: 2, sensitive: 'personal', label: 'Country', description: 'ISO country code, e.g. DE.' }),
+    privateEmail: f.string({ maxLength: 320, sensitive: 'personal', label: 'Private email' }),
+    privatePhone: f.string({ maxLength: 40, sensitive: 'personal', label: 'Private phone' }),
+    emergencyContact: f.text({ maxLength: 500, sensitive: 'personal', label: 'Emergency contact', description: 'Name, relation and phone number.' }),
+    workPermit: f.string({ maxLength: 200, sensitive: 'personal', label: 'Work permit', description: 'Kind of residence or work permit, for people who need one.' }),
+    workPermitValidUntil: f.date({ sensitive: 'personal', label: 'Work permit valid until', description: 'HR is reminded three months before.' }),
+    disabilityDegree: f.number({ min: 20, max: 100, sensitive: 'health', label: 'Degree of disability', description: 'GdB, 20 to 100; 50 or more is a severe disability.' }),
+    disabilityEqualStatus: f.boolean({ sensitive: 'health', label: 'Equal status', description: 'Treated as severely disabled by decision of the employment agency (§ 2 (3) SGB IX).' }),
+    disabilityValidUntil: f.date({ sensitive: 'health', label: 'Disability valid until' }),
+    shareBirthday: f.boolean({ label: 'Share birthday', description: 'The person agrees that colleagues see day and month of their birthday; only the person turns it on.' }),
+    privateHr: privateHr(),
+  },
+})
+
+/**
+ * The company directory everyone in the workspace reads, for the org chart:
+ * name, job title, team, location and manager of each person who works here,
+ * nothing else. HR Core writes it from people and employments. The name is copied
+ * because people without an Openbase account have no name in the OS; HR Core
+ * rewrites it whenever the person changes.
+ */
+export const directory = defineCollection({
+  label: 'Directory',
+  classification: 'personal',
+  access: { read: ['members', 'app'], write: ['app'] },
+  unique: [['employee']],
+  fields: {
+    // Not required: a person HR deletes takes the entry's link with them, and HR Core drops the entry right after.
+    employee: f.ref('employees', { onDelete: 'nullify', label: 'Person' }),
+    account: f.person({ label: 'Openbase account' }),
+    name: f.string({ required: true, maxLength: 200, search: true, label: 'Name' }),
+    jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+    team: f.ref('teams', { label: 'Team' }),
+    manager: f.ref('employees', { label: 'Manager' }),
+    relationship: f.enum(RELATIONSHIPS, { label: 'Relationship', description: 'Shown in the org chart when it is not employee, e.g. managing director.' }),
+    location: f.ref('locations', { label: 'Location', description: 'Where the person works, for the org chart’s filter.' }),
+    hidden: f.boolean({ label: 'Hidden in the org chart', description: 'HR took the card out of the org chart; their reports show under their manager.' }),
+  },
+})
+
+/**
+ * HR's notes about a person: a conversation, an agreement, something to keep
+ * in mind. HR only, never the person or their managers; deleted with the
+ * person or when HR reduces a former person to the small record.
+ */
+export const notes = defineCollection({
+  label: 'HR notes',
+  classification: 'personal',
+  access: { read: [...TEAM_HR], write: [...TEAM_HR] },
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    text: f.text({ required: true, maxLength: 4000, label: 'Note' }),
+    teamHr: teamHr(),
+  },
+})
+
+/**
+ * Kinds of documents in the personnel file. A category decides who besides
+ * HR sees its documents: the person (and whether they add their own), their
+ * managers, and for health data only HR with the personal-details right. It
+ * may keep its documents shorter or longer than the person's record.
+ * Everyone reads the categories, so the person sees what their file holds.
+ */
+export const documentCategories = defineCollection({
+  label: 'Document categories',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['system']],
+  fields: {
+    system: f.enum(SYSTEM_CATEGORIES, { label: 'System category', description: 'One of the categories every workspace starts with; empty for categories HR added.' }),
+    name: f.string({ maxLength: 100, label: 'Name', description: 'Empty for a system category shows its name in each person’s language.' }),
+    person: f.enum(PERSON_ACCESS, { required: true, label: 'The person', description: 'none: only HR (and managers when allowed); read: the person sees these documents in their file; upload: they also add their own.' }),
+    managers: f.boolean({ label: 'Managers see them' }),
+    health: f.boolean({ label: 'Health data', description: 'Only HR with the personal-details right, never managers.' }),
+    retentionYears: f.number({ integer: true, min: 0, max: MAX_DOCUMENT_RETENTION_YEARS, label: 'Keep for (years)', description: 'Empty: the documents go when the person is reduced to the small record.' }),
+    retentionFrom: f.enum(RETENTION_FROM, { label: 'Counted from', description: 'exit: the end of the year the person left; document: the end of the document’s year.' }),
+    archived: f.boolean({ label: 'Archived', description: 'Takes no new documents; the ones filed stay.' }),
+    position: f.number({ integer: true, min: 0, max: 1000, label: 'Order' }),
+    expiryNoticeDays: f.number({ integer: true, min: 0, max: 365, label: 'Remind before expiry (days)', description: 'How many days before a document’s valid-until date its readers are reminded; empty: 60.' }),
+  },
+})
+
+/**
+ * The personnel file: one document of a person, in a category, with the
+ * SHA-256 of its bytes. Revision-safe, so every change and deletion stays
+ * provable. HR Core names who reads it on the record from the category, the
+ * person's account, their managers and the HR teams covering them (`readers`,
+ * `hr`), so the platform enforces it.
+ */
+export const personnelDocuments = defineCollection({
+  label: 'Personnel file',
+  classification: 'personal',
+  writes: 'actions',
+  // Readers write only through HR Core's actions, which let the person confirm reading and nothing else.
+  access: { read: [...HR, 'field:hr', 'field:readers'], write: [...HR, 'field:hr', 'field:addedBy', 'field:readers'] },
+  guarantees: { revision: true },
+  fields: {
+    // Deleting a person deletes their documents first; a person with documents marked keep is not deleted.
+    employee: f.ref('employees', { required: true, onDelete: 'restrict', label: 'Person' }),
+    category: f.ref('documentCategories', { required: true, onDelete: 'restrict', label: 'Category' }),
+    title: f.string({ required: true, maxLength: 200, search: true, label: 'Title' }),
+    date: f.date({ required: true, label: 'Date', description: 'The document’s own date, e.g. when a contract was signed; retention by document counts from its year.' }),
+    comment: f.text({ maxLength: 2000, label: 'Comment' }),
+    file: f.file({ required: true, maxSizeMb: 25, label: 'File' }),
+    sha256: f.string({ required: true, maxLength: 64, label: 'SHA-256 of the file', description: 'Proves the bytes, not only the reference, in the revision-safe history.' }),
+    addedBy: f.person({ label: 'Added by' }),
+    source: f.enum(DOCUMENT_SOURCES, { required: true, label: 'From', description: 'hr, person (the person added it to their own file) or app.' }),
+    acknowledge: f.boolean({ label: 'Confirm reading', description: 'The person is asked to confirm they read it.' }),
+    acknowledgedAt: f.datetime({ label: 'Read on', description: 'When the person confirmed they read it.' }),
+    keep: f.boolean({ label: 'Keep', description: 'Kept beyond its retention period, e.g. for a legal dispute; the person is not deleted while one is kept.' }),
+    keepReason: f.string({ maxLength: 300, label: 'Why it is kept' }),
+    validUntil: f.date({ label: 'Valid until', description: 'When the document expires, e.g. a work permit or a first-aid certificate; its readers are reminded before and after.' }),
+    reviewedAt: f.datetime({ label: 'Reviewed on', description: 'When HR accepted a document the person added themself.' }),
+    reviewedBy: f.person({ label: 'Reviewed by' }),
+    readers: f.people({ label: 'Who reads it besides HR', description: 'The person and their managers, as the category allows; kept by HR Core.' }),
+    hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person, only those with the personal-details right for health data; kept by HR Core.' }),
+  },
+})
+
+/**
+ * Reminders HR sets up about one person, or for everyone who works here: on a
+ * date, or days before or after a date HR Core keeps (birthday, work
+ * anniversary, start, end of a fixed term, last day, end of probation, work
+ * permit, a date field the workspace added). The daily run sends each one
+ * once to HR, the manager, the person or the people named. Only HR of the
+ * person reads them; for the birthday and the work permit only HR with the
+ * personal-details right (`hr`, kept by HR Core).
+ */
+export const reminders = defineCollection({
+  label: 'Reminders',
+  classification: 'personal',
+  access: { read: [...HR, 'field:hr'], write: [...HR, 'field:hr'] },
+  fields: {
+    employee: f.ref('employees', { label: 'Person', description: 'Empty: everyone who works here; only HR of the whole company sets those up.' }),
+    title: f.string({ required: true, maxLength: 200, label: 'Reminder', description: 'What to do, e.g. Prepare the contract extension.' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+    about: f.enum(REMINDER_DATES, { required: true, label: 'Date', description: 'date: a fixed date; else a date of the person: birthday, anniversary, start, contractEnd, lastDay, probationEnd, workPermit or field (an added date field).' }),
+    date: f.date({ label: 'On', description: 'For about date.' }),
+    field: f.string({ maxLength: 80, label: 'Date field', description: 'For about field: the key of a date field the workspace added to people or employments.' }),
+    daysBefore: f.number({ min: -365, max: 365, integer: true, label: 'Days before', description: 'Sent this many days before the date; negative after it, 0 on the day.' }),
+    yearly: f.boolean({ label: 'Every year', description: 'Birthdays and anniversaries always come every year; a fixed date or a date field may too.' }),
+    toHr: f.boolean({ label: 'HR', description: 'HR of the person.' }),
+    toManager: f.boolean({ label: 'Manager' }),
+    toPerson: f.boolean({ label: 'The person' }),
+    people: f.people({ label: 'Also to' }),
+    doneOn: f.date({ label: 'Done', description: 'A reminder marked done is not sent again.' }),
+    hr: f.people({ label: 'HR who see it', description: 'Members of the HR teams covering the person, only those with the personal-details right for private dates; kept by HR Core.' }),
+  },
+})
+
+/**
+ * Cards in the org chart that are no person of HR Core: an open position HR
+ * is hiring for, or a placeholder such as an external board. Under a manager
+ * or in a team; everyone sees them, HR keeps them.
+ */
+export const chartPlaceholders = defineCollection({
+  label: 'Org chart placeholders',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: {
+    title: f.string({ required: true, maxLength: 200, label: 'Title', description: 'e.g. Senior Developer or Supervisory board.' }),
+    open: f.boolean({ label: 'Open position', description: 'Someone is wanted for it; otherwise a placeholder.' }),
+    manager: f.ref('employees', { onDelete: 'nullify', label: 'Reports to' }),
+    team: f.ref('teams', { onDelete: 'nullify', label: 'Team' }),
+    note: f.text({ maxLength: 500, label: 'Note' }),
+  },
+})
+
+/**
+ * A restructuring planned from a date: what a team is called, which team it
+ * belongs to and who leads it from `validFrom`. The daily run applies it on
+ * that day; until then the org chart shows it to HR for that date.
+ */
+export const teamChanges = defineCollection({
+  label: 'Planned team changes',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  unique: [['team', 'validFrom']],
+  fields: {
+    team: f.ref('teams', { required: true, label: 'Team' }),
+    validFrom: f.date({ required: true, label: 'From' }),
+    name: f.string({ required: true, maxLength: 200, label: 'Name' }),
+    parent: f.ref('teams', { onDelete: 'nullify', label: 'Part of' }),
+    lead: f.ref('employees', { onDelete: 'nullify', label: 'Lead' }),
+    applied: f.boolean({ label: 'Applied', description: 'Set when the daily run applied it on its day.' }),
+  },
+})
+
+/**
+ * Which other apps may read people, employments and teams as themselves: one
+ * record, kept by HR of the workspace. Every change is in its history.
+ */
+export const readerGrants = defineCollection({
+  label: 'Apps that read people',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    apps: f.apps({ label: 'Apps', description: 'Up to 20 apps of the workspace.' }),
+  },
+})
+
+/**
+ * How HR Core last sent the teams to the workspace (ADR 0045): one record the
+ * app keeps, so HR sees whether the workspace's departments follow HR Core,
+ * wait for an admin, or HR Core is not chosen to keep them yet.
+ */
+export const teamKeeping = defineCollection({
+  label: 'Workspace departments',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    status: f.enum(KEEPING_STATUSES, { required: true, label: 'Status', description: 'applied, held (waits for an admin), proposed (an admin reviews the handover), notChosen or failed.' }),
+    sentAt: f.datetime({ required: true, label: 'Sent' }),
+    fingerprint: f.string({ maxLength: 80, label: 'Fingerprint', description: 'Of the set sent, so an unchanged one is not sent again.' }),
+    teams: f.number({ min: 0, integer: true, label: 'Teams' }),
+    people: f.number({ min: 0, integer: true, label: 'People' }),
+    managers: f.number({ min: 0, integer: true, label: 'Reporting lines' }),
+    message: f.string({ maxLength: 500, label: 'Why it failed' }),
+  },
+})
+
+/**
+ * Birthdays colleagues may see: day and month only, for people who agreed
+ * and still work here. HR Core writes them from the personal details; every
+ * member reads them.
+ */
+export const birthdays = defineCollection({
+  label: 'Birthdays',
+  classification: 'personal',
+  access: { read: ['members', 'app'], write: ['app'] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    monthDay: f.string({ required: true, maxLength: 5, label: 'Day', description: 'MM-DD, without the year.' }),
+  },
+})
+
+/**
+ * A change of name or private address from a date on, e.g. a new last name
+ * after a marriage or a move next month. On its day HR Core applies it to the
+ * person or their personal details; the entries stay as the history.
+ */
+export const personalChanges = defineCollection({
+  label: 'Personal changes',
+  classification: 'personal',
+  access: { read: ['field:person', ...HR, 'field:teamHr'], write: ['field:person', ...HR, 'field:teamHr'], sensitive: ['field:person', ...HR, 'field:teamHr'] },
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    person: f.person({ label: 'Account' }),
+    kind: f.enum(PERSONAL_CHANGE_KINDS, { required: true, label: 'Kind', description: 'name or address.' }),
+    teamHr: f.people({ label: 'HR who see it', description: 'For a name all HR teams of the person, for an address only those with the personal-details right; kept by HR Core.' }),
+    validFrom: f.date({ required: true, label: 'From' }),
+    applied: f.boolean({ label: 'Applied', description: 'Set when HR Core applied it on its day.' }),
+    firstName: f.string({ maxLength: 100, label: 'First name' }),
+    lastName: f.string({ maxLength: 100, label: 'Last name' }),
+    street: f.text({ maxLength: 500, sensitive: 'personal', label: 'Street' }),
+    postalCode: f.string({ maxLength: 20, sensitive: 'personal', label: 'Postal code' }),
+    city: f.string({ maxLength: 100, sensitive: 'personal', label: 'City' }),
+    country: f.string({ maxLength: 2, sensitive: 'personal', label: 'Country' }),
+  },
+})
+
+/**
+ * A group of HR people and where and what they are HR for: the whole company,
+ * some legal entities, locations and/or teams, if wanted only for some
+ * relationships (e.g. apprentices), each with the rights for exits, personal
+ * details, deletion, notes and export on top of people, employments,
+ * organisation and working time. HR Core names the members on every record they cover, so
+ * the platform enforces it. Workspace admins and the HR role are HR for
+ * everything.
+ */
+export const hrTeams = defineCollection({
+  label: 'HR teams',
+  classification: 'internal',
+  access: { read: [...HR, 'field:people'], write: [...HR] },
+  fields: {
+    name: f.string({ required: true, maxLength: 100, label: 'Name', description: 'e.g. HR Munich or Payroll Austria.' }),
+    people: f.people({ label: 'People', description: 'The HR people of this team.' }),
+    everywhere: f.boolean({ label: 'Whole company', description: 'Covers every person, whatever their legal entity or location.' }),
+    legalEntities: f.refs('legalEntities', { onDelete: 'remove', label: 'Legal entities', description: 'Covers the people employed by these.' }),
+    locations: f.refs('locations', { onDelete: 'remove', label: 'Locations', description: 'Covers the people working at these.' }),
+    teams: f.refs('teams', { onDelete: 'remove', label: 'Teams', description: 'Covers the people in these teams and the teams inside them.' }),
+    teamsCovered: f.refs('teams', { onDelete: 'remove', label: 'Teams covered', description: 'The teams named and every team inside them; kept by HR Core.' }),
+    own: f.json<string[]>({ label: 'Each member’s own', description: 'legalEntity, location and/or team: each member also covers the people of their own legal entity, location or team, e.g. HR at every office for its own office.' }),
+    relationships: f.json<string[]>({ label: 'Only for', description: 'Of the people covered, only these relationships, e.g. apprentice and intern; empty: all.' }),
+    exits: f.boolean({ label: 'Exits', description: 'Record and take back exits, and read why and how someone left.' }),
+    personalDetails: f.boolean({ label: 'Personal details', description: 'Read and change private details, health data and address changes.' }),
+    deletion: f.boolean({ label: 'Deletion', description: 'Delete hires entered by mistake and reduce or delete former people; needs the personal-details right.' }),
+    notes: f.boolean({ label: 'Notes', description: 'Read and write HR’s notes about the people covered.' }),
+    pay: f.boolean({ label: 'Pay', description: 'Read and change base pay, pay components and one-time payments of the people covered.' }),
+    export: f.boolean({ label: 'Export', description: 'Export the people list and reports as files.' }),
+  },
+})
+
+/**
+ * A saved way of looking at the people list: filters, sort, list or table
+ * and the columns shown. Each person keeps their own; HR may share one with
+ * everyone and make one the default.
+ */
+export const peopleViews = defineCollection({
+  label: 'People views',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: [...HR, 'field:owner'] },
+  fields: {
+    name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+    owner: f.person({ required: true, label: 'Made by' }),
+    shared: f.boolean({ label: 'For everyone', description: 'Everyone sees it under views; only HR shares one.' }),
+    isDefault: f.boolean({ label: 'Default', description: 'Opens first for everyone who has not chosen another view; one at most.' }),
+    state: f.json<Record<string, unknown>>({ label: 'View', description: 'Filters, sort, layout and columns, as the people list keeps them.' }),
+  },
+})
+
+export default defineApp({
+  name: 'HR Core',
+  description: 'The people of the company: persons, their employments with start, exit and dated changes, teams, locations, working time and personal details, shared with the HR apps that build on them.',
+  subtitle: 'People, employments and working time',
+  icon: 'users',
+  color: 'teal',
+  category: 'hr',
+  keepsTeams: true,
+  roles: {
+    hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
+  },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping },
+  contracts: {
+    defines: CONTRACTS,
+    holds: {
+      'employee@1': {
+        collection: 'employees',
+        fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', account: 'account', workEmail: 'workEmail' },
+        actions: {},
+        states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'] },
+      },
+      'employment@1': {
+        collection: 'employments',
+        fields: {
+          employee: 'employee',
+          legalEntity: 'legalEntity',
+          personnelNumber: 'personnelNumber',
+          relationship: 'relationship',
+          startDate: 'startDate',
+          seniorityDate: 'seniorityDate',
+          probationEndDate: 'probationEndDate',
+          contractEndDate: 'contractEndDate',
+          exitDate: 'exitDate',
+          lastWorkingDay: 'lastWorkingDay',
+          exitType: 'exitType',
+          probationOutcome: 'probationOutcome',
+          previous: 'previous',
+          team: 'team',
+          manager: 'manager',
+          location: 'location',
+          jobTitle: 'jobTitle',
+          costCenter: 'costCenter',
+          dottedLineManager: 'dottedLineManager',
+          workMode: 'workMode',
+          jobDescription: 'jobDescription',
+          collectiveAgreement: 'collectiveAgreement',
+        },
+        actions: { hire: 'hire' },
+        states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
+      },
+      'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn' }, actions: {} },
+      'team@1': { collection: 'teams', fields: { name: 'name', kind: 'kind', parent: 'parent', lead: 'lead', coLead: 'coLead', deputyLead: 'deputyLead', code: 'code', costCenter: 'costCenter' }, actions: {} },
+      'location@1': {
+        collection: 'locations',
+        fields: { name: 'name', street: 'street', postalCode: 'postalCode', city: 'city', country: 'country', legalEntity: 'legalEntity', holidayCalendar: 'holidayCalendar', timeZone: 'timeZone', fullTimeHours: 'fullTimeHours', currency: 'currency', latitude: 'latitude', longitude: 'longitude' },
+        actions: {},
+      },
+      'org-assignment@1': {
+        collection: 'orgAssignments',
+        fields: {
+          employment: 'employment',
+          validFrom: 'validFrom',
+          validTo: 'validTo',
+          team: 'team',
+          manager: 'manager',
+          location: 'location',
+          workMode: 'workMode',
+          jobTitle: 'jobTitle',
+          costCenter: 'costCenter',
+          dottedLineManager: 'dottedLineManager',
+        },
+        actions: {},
+      },
+      'working-time@1': {
+        collection: 'workingTimes',
+        fields: {
+          employment: 'employment',
+          validFrom: 'validFrom',
+          validTo: 'validTo',
+          model: 'model',
+          kind: 'kind',
+          hoursMon: 'hoursMon',
+          hoursTue: 'hoursTue',
+          hoursWed: 'hoursWed',
+          hoursThu: 'hoursThu',
+          hoursFri: 'hoursFri',
+          hoursSat: 'hoursSat',
+          hoursSun: 'hoursSun',
+          weeklyHours: 'weeklyHours',
+          daysPerWeek: 'daysPerWeek',
+          fullTimeHours: 'fullTimeHours',
+          fte: 'fte',
+          statutoryLeave: 'statutoryLeave',
+          leaveEntitlement: 'leaveEntitlement',
+        },
+        actions: { plannedHours: 'plannedHours' },
+      },
+      'compensation@1': {
+        collection: 'payEntries',
+        fields: { employment: 'employment', validFrom: 'validFrom', validTo: 'validTo', amount: 'amount', interval: 'interval', paymentsPerYear: 'paymentsPerYear', reason: 'reason' },
+        actions: {},
+      },
+    },
+  },
+})

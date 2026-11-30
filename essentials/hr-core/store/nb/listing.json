@@ -1,0 +1,6 @@
+{
+  "name": "HR Core",
+  "subtitle": "Mennesker, arbeidsforhold og arbeidstid",
+  "description": "Menneskene i bedriften din på ett sted: hver person med sine arbeidsforhold, så gjenansettelser, flytting i konsernet og nye kontrakter beholder historikken. Planlegg endringer av team, leder og stilling fra en dato, registrer fratreden, sett arbeidstid per ukedag. Helligdagene i Tyskland og delstatene, egne firmadager som 24. desember som halv dag, og planlagte timer for hver dag. Ledere ser sitt team, og personopplysninger blir hos personen og HR.",
+  "releaseNotes": "HR Core som eksperimentell app: personer og arbeidsforhold med status, daterte endringer, team, lokasjoner med helligdager, juridiske enheter, arbeidstid med maler og firmadager, planlagte timer og personopplysninger."
+}

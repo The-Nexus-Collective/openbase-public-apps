@@ -1,0 +1,6 @@
+{
+  "name": "HR Analytics",
+  "subtitle": "Headcount, turnover and changes over time",
+  "description": "See headcount and FTE on any day, by team, location, company, relationship, job title or manager, with that day's values. Follow hires, exits by type and turnover month by month, and every change of team, manager, location, job title and working time. Ten templates, saved and shared reports, CSV export. Reads the people from HR Core and keeps no copy: HR sees the whole company, managers their own people.",
+  "releaseNotes": "HR Analytics as an experimental app: figures on any day, turnover over time, change reports, templates, saved and shared reports, CSV export and API access, all from HR Core."
+}

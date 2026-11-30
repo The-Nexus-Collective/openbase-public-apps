@@ -1,0 +1,258 @@
+import type { ContractDefinition } from '@openbase/app-sdk'
+import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
+import { PAY_INTERVALS, PAY_REASONS } from './shared/pay'
+import { PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
+
+/**
+ * The contracts HR Core defines and holds (ADR 0007). Global names: HR Core is
+ * published in the App Store. Fields naming records of another contract say
+ * which (ADR 0016); HR Core holds every one of them itself.
+ */
+
+const date = { type: 'string', format: 'date' } as const
+const text = (maxLength: number) => ({ type: 'string', maxLength }) as const
+
+export const employeeContract: ContractDefinition = {
+  label: { en: 'employees', de: 'Mitarbeitende', nb: 'ansatte', pl: 'pracownicy' },
+  fields: {
+    firstName: { type: 'string', required: true },
+    lastName: { type: 'string', required: true },
+    displayName: { type: 'string' },
+    account: { type: 'person' },
+    workEmail: { type: 'string' },
+  },
+  actions: {},
+  states: { joining: {}, active: {}, departing: {}, former: {} },
+  events: {
+    joining: { when: 'enters joining' },
+    joined: { when: 'enters active' },
+    departing: { when: 'enters departing' },
+    left: { when: 'enters former' },
+    changed: {},
+  },
+}
+
+export const employmentContract: ContractDefinition = {
+  label: { en: 'employments', de: 'Beschäftigungen', nb: 'arbeidsforhold', pl: 'zatrudnienia' },
+  fields: {
+    employee: { type: 'ref', ref: 'employee@1', required: true },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1', required: true },
+    personnelNumber: { type: 'string' },
+    relationship: { type: 'enum', values: [...RELATIONSHIPS] },
+    startDate: { type: 'date', required: true },
+    seniorityDate: { type: 'date' },
+    probationEndDate: { type: 'date' },
+    contractEndDate: { type: 'date' },
+    exitDate: { type: 'date' },
+    lastWorkingDay: { type: 'date' },
+    exitType: { type: 'enum', values: [...EXIT_TYPES] },
+    probationOutcome: { type: 'enum', values: [...PROBATION_OUTCOMES] },
+    previous: { type: 'ref' },
+    team: { type: 'ref', ref: 'team@1' },
+    manager: { type: 'ref', ref: 'employee@1' },
+    location: { type: 'ref', ref: 'location@1' },
+    jobTitle: { type: 'string' },
+    costCenter: { type: 'string' },
+    dottedLineManager: { type: 'ref', ref: 'employee@1' },
+    workMode: { type: 'enum', values: [...WORK_MODES] },
+    jobDescription: { type: 'text' },
+    collectiveAgreement: { type: 'string' },
+  },
+  actions: {
+    hire: {
+      description:
+        'Hires someone: a new employment from `startDate`, for a person already known (`employee`, e.g. a rehire or a move to another legal entity of the group) or a new person (`firstName` and `lastName`). Without `legalEntity` the employment belongs to the legal entity of its `location`, or else to the workspace’s default legal entity. Answers the new employment.',
+      input: {
+        type: 'object',
+        properties: {
+          employee: { type: 'string', ref: 'employee@1' },
+          firstName: text(100),
+          lastName: text(100),
+          displayName: text(200),
+          workEmail: text(320),
+          account: { type: 'string', format: 'uuid' },
+          legalEntity: { type: 'string', ref: 'legal-entity@1' },
+          personnelNumber: text(40),
+          relationship: { type: 'string', enum: [...RELATIONSHIPS] },
+          startDate: date,
+          seniorityDate: date,
+          probationEndDate: date,
+          contractEndDate: date,
+          exitDate: date,
+          previous: { type: 'string', ref: 'employment@1' },
+          team: { type: 'string', ref: 'team@1' },
+          manager: { type: 'string', ref: 'employee@1' },
+          location: { type: 'string', ref: 'location@1' },
+          jobTitle: text(200),
+        },
+        required: ['startDate'],
+      },
+      output: { type: 'object', properties: { id: { type: 'string', ref: 'employment@1' } }, required: ['id'] },
+      target: 'employee',
+      rules: [
+        { rule: 'exactlyOne', fields: ['employee', 'lastName'] },
+        { rule: 'notBefore', field: 'exitDate', other: 'startDate' },
+        { rule: 'notBefore', field: 'contractEndDate', other: 'startDate' },
+        { rule: 'notBefore', field: 'probationEndDate', other: 'startDate' },
+      ],
+    },
+  },
+  states: { hired: {}, active: {}, leaving: {}, left: { final: true } },
+  events: {
+    hired: { when: 'enters hired' },
+    started: { when: 'enters active' },
+    leaving: { when: 'enters leaving' },
+    left: { when: 'enters left' },
+    changed: {},
+  },
+}
+
+export const legalEntityContract: ContractDefinition = {
+  label: { en: 'legal entities', de: 'Gesellschaften', nb: 'juridiske enheter', pl: 'podmioty prawne' },
+  fields: {
+    name: { type: 'string', required: true },
+    country: { type: 'string' },
+    fullTimeHours: { type: 'number' },
+    currency: { type: 'string' },
+    dissolvedOn: { type: 'date' },
+  },
+  actions: {},
+}
+
+export const teamContract: ContractDefinition = {
+  label: { en: 'teams', de: 'Teams', nb: 'team', pl: 'zespoły' },
+  fields: {
+    name: { type: 'string', required: true },
+    kind: { type: 'enum', values: [...TEAM_KINDS] },
+    parent: { type: 'ref' },
+    lead: { type: 'ref', ref: 'employee@1' },
+    coLead: { type: 'ref', ref: 'employee@1' },
+    deputyLead: { type: 'ref', ref: 'employee@1' },
+    code: { type: 'string' },
+    costCenter: { type: 'string' },
+  },
+  actions: {},
+}
+
+export const locationContract: ContractDefinition = {
+  label: { en: 'locations', de: 'Standorte', nb: 'lokasjoner', pl: 'lokalizacje' },
+  fields: {
+    name: { type: 'string', required: true },
+    street: { type: 'string' },
+    postalCode: { type: 'string' },
+    city: { type: 'string' },
+    country: { type: 'string' },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1' },
+    holidayCalendar: { type: 'string' },
+    timeZone: { type: 'string' },
+    fullTimeHours: { type: 'number' },
+    currency: { type: 'string' },
+    latitude: { type: 'number' },
+    longitude: { type: 'number' },
+  },
+  actions: {},
+}
+
+export const workingTimeContract: ContractDefinition = {
+  label: { en: 'working times', de: 'Arbeitszeiten', nb: 'arbeidstider', pl: 'czasy pracy' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    validFrom: { type: 'date', required: true },
+    validTo: { type: 'date' },
+    model: { type: 'string' },
+    kind: { type: 'enum', values: [...WORKING_TIME_KINDS] },
+    hoursMon: { type: 'number' },
+    hoursTue: { type: 'number' },
+    hoursWed: { type: 'number' },
+    hoursThu: { type: 'number' },
+    hoursFri: { type: 'number' },
+    hoursSat: { type: 'number' },
+    hoursSun: { type: 'number' },
+    weeklyHours: { type: 'number' },
+    daysPerWeek: { type: 'number' },
+    fullTimeHours: { type: 'number' },
+    fte: { type: 'number' },
+    statutoryLeave: { type: 'number' },
+    leaveEntitlement: { type: 'number' },
+  },
+  actions: {
+    plannedHours: {
+      description:
+        'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time.',
+      input: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, date },
+        required: ['employment', 'date'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          date,
+          hours: { type: 'number', minimum: 0, maximum: 24 },
+          scheduled: { type: 'number', minimum: 0, maximum: 24 },
+          reason: { type: 'string', enum: [...PLANNED_REASONS] },
+          holiday: text(100),
+          companyDay: text(200),
+        },
+        required: ['date', 'hours', 'scheduled', 'reason'],
+      },
+      target: 'employment',
+    },
+  },
+}
+
+/**
+ * One dated org entry of an employment (ADR 0007 §3): team, manager,
+ * location, job title and cost centre from `validFrom`, until the next entry.
+ * Defined with its first reader, HR Analytics, which answers who was where
+ * on a past day and what changed in a timeframe.
+ */
+export const orgAssignmentContract: ContractDefinition = {
+  label: { en: 'org assignments', de: 'Organisationszuordnungen', nb: 'organisasjonstilknytninger', pl: 'przypisania organizacyjne' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    validFrom: { type: 'date', required: true },
+    validTo: { type: 'date' },
+    team: { type: 'ref', ref: 'team@1' },
+    manager: { type: 'ref', ref: 'employee@1' },
+    location: { type: 'ref', ref: 'location@1' },
+    workMode: { type: 'enum', values: [...WORK_MODES] },
+    jobTitle: { type: 'string' },
+    costCenter: { type: 'string' },
+    dottedLineManager: { type: 'ref', ref: 'employee@1' },
+  },
+  actions: {},
+}
+
+/**
+ * One dated base pay of an employment (ADR 0007 §3): a monthly or yearly
+ * salary or an hourly wage from `validFrom`, until the next entry. Defined
+ * with its first reader, HR Analytics. Only the person, HR with the pay
+ * right and the managers the legal entity lets read it; no app as itself. A year's base pay is a monthly
+ * salary times `paymentsPerYear` (12 when empty), a yearly one as it is, an
+ * hourly wage times the weekly hours of `working-time@1` times 52.
+ */
+export const compensationContract: ContractDefinition = {
+  label: { en: 'base pay', de: 'Grundvergütung', nb: 'grunnlønn', pl: 'wynagrodzenie zasadnicze' },
+  fields: {
+    employment: { type: 'ref', ref: 'employment@1', required: true },
+    validFrom: { type: 'date', required: true },
+    validTo: { type: 'date' },
+    amount: { type: 'money', required: true },
+    interval: { type: 'enum', values: [...PAY_INTERVALS], required: true },
+    paymentsPerYear: { type: 'number' },
+    reason: { type: 'enum', values: [...PAY_REASONS] },
+  },
+  actions: {},
+}
+
+export const CONTRACTS = {
+  'employee@1': employeeContract,
+  'employment@1': employmentContract,
+  'legal-entity@1': legalEntityContract,
+  'team@1': teamContract,
+  'location@1': locationContract,
+  'working-time@1': workingTimeContract,
+  'org-assignment@1': orgAssignmentContract,
+  'compensation@1': compensationContract,
+}

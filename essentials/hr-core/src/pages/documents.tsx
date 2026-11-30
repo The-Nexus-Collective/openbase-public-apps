@@ -1,0 +1,618 @@
+import { useState } from 'react'
+import { zipSync } from 'fflate'
+import type { FileRef } from '@openbase/app-sdk'
+import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import {
+  Badge,
+  Banner,
+  Button,
+  Dialog,
+  EmptyState,
+  FileField,
+  FileLink,
+  Form,
+  List,
+  ListItem,
+  Menu,
+  Page,
+  Section,
+  Select,
+  Skeleton,
+  Stack,
+  Switch,
+  Table,
+  Tabs,
+  Text,
+  TextField,
+  notify,
+  saveFileDialog,
+  useNavigate,
+} from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type PersonAccess, type RetentionFrom } from '../../shared/documents'
+import { attempt, formatDate, todayLocal, useHr } from '../hr'
+import { useT, type T } from '../i18n'
+
+export type CategoryView = {
+  id: string
+  system: string | null
+  name: string | null
+  person: PersonAccess
+  managers: boolean
+  health: boolean
+  retentionYears: number | null
+  retentionFrom: RetentionFrom
+  archived: boolean
+  position: number
+  expiryNoticeDays: number
+  canAdd?: boolean
+}
+
+export type DocumentView = {
+  id: string
+  employee: string
+  category: string
+  title: string
+  date: string
+  comment: string | null
+  file: FileRef
+  sha256: string
+  addedBy: string | null
+  source: 'hr' | 'person' | 'app'
+  addedAt: string | null
+  acknowledge: boolean
+  acknowledgedAt: string | null
+  keep: boolean
+  keepReason: string | null
+  validUntil: string | null
+  toReview: boolean
+  reviewedAt: string | null
+  reviewedBy: string | null
+  deleteFrom: string | null
+  canChange?: boolean
+  canRemove?: boolean
+  canReview?: boolean
+  name?: string
+}
+
+type PersonnelFile = { person: { id: string; name: string; former: boolean }; self: boolean; manage: boolean; categories: (CategoryView & { canAdd: boolean })[]; documents: (DocumentView & { canChange: boolean; canRemove: boolean; canReview: boolean })[] }
+
+const FILE_COLLECTIONS = ['personnelDocuments', 'documentCategories'] as const
+
+/** A system category reads in the person's language until HR names it. */
+export function categoryName(t: T, c: Pick<CategoryView, 'system' | 'name'> | undefined): string {
+  if (!c) return ''
+  if (c.name) return c.name
+  return c.system ? t(`category_${c.system}` as Parameters<T>[0]) : ''
+}
+
+/** A file name that keeps its extension and no characters a file system refuses. */
+function safeName(text: string): string {
+  return text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').trim().slice(0, 120) || 'document'
+}
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(dot) : ''
+}
+
+/** Whether a document's valid-until date has passed or falls within the category's notice period, as a badge. */
+function ExpiryBadge({ validUntil, noticeDays }: { validUntil: string | null; noticeDays: number }) {
+  const { t, locale } = useT()
+  if (!validUntil) return null
+  const day = todayLocal()
+  if (validUntil < day) return <Badge tone="danger">{t('expiredOn', { date: formatDate(validUntil, locale) })}</Badge>
+  if (expiryNotices(validUntil, noticeDays).before <= day) return <Badge tone="warning">{t('expiresSoon', { date: formatDate(validUntil, locale) })}</Badge>
+  return null
+}
+
+/** The documents of one person's file: per category, with adding, changing, deleting, confirming and downloading all of them. */
+export function PersonDocuments({ employee }: { employee: string }) {
+  const { t, locale } = useT()
+  const client = useClient(app)
+  const { data, loading, error } = useReadAction<PersonnelFile>(app, 'personnelFile', { employee }, { collections: FILE_COLLECTIONS })
+  const remove = useAction(app, 'removeDocument')
+  const confirmRead = useAction(app, 'acknowledgeDocument')
+  const review = useAction(app, 'reviewDocument')
+  const [rejecting, setRejecting] = useState<DocumentView | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<DocumentView | null>(null)
+  const [removing, setRemoving] = useState<DocumentView | null>(null)
+  const [zipping, setZipping] = useState(false)
+
+  if (loading && !data) return <Skeleton lines={6} />
+  if (!data) return <Banner tone="danger">{error ? t('loadFailed') : t('noDocuments')}</Banner>
+
+  const addable = data.categories.filter((c) => c.canAdd)
+  const byCategory = new Map(data.categories.map((c) => [c.id, c]))
+  const groups = data.categories.map((c) => ({ c, docs: data.documents.filter((d) => d.category === c.id) })).filter((g) => g.docs.length)
+
+  async function downloadAll() {
+    if (!data?.documents.length) return
+    const target = await saveFileDialog({ name: `${safeName(`${t('personnelFile')} ${data.person.name}`)} ${todayLocal()}.zip` })
+    if (!target) return
+    setZipping(true)
+    const ok = await attempt(async () => {
+      const entries: Record<string, Uint8Array> = {}
+      for (const d of data.documents) {
+        const bytes = new Uint8Array(await (await client.files.download(d.file.id)).arrayBuffer())
+        const base = `${safeName(categoryName(t, byCategory.get(d.category)))}/${d.date} ${safeName(d.title)}`
+        let name = `${base}${extensionOf(d.file.name)}`
+        for (let i = 2; entries[name]; i++) name = `${base} (${i})${extensionOf(d.file.name)}`
+        entries[name] = bytes
+      }
+      await client.files.save(new Blob([zipSync(entries, { level: 0 })], { type: 'application/zip' }), target)
+    })
+    setZipping(false)
+    if (ok) void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
+  }
+
+  const menuOf = (d: PersonnelFile['documents'][number]) => [
+    ...(d.canChange ? [{ id: 'edit', label: t('edit'), icon: 'edit' as const }] : []),
+    ...(d.canRemove && !d.keep ? [{ id: 'delete', label: t('delete'), icon: 'trash' as const, tone: 'danger' as const }] : []),
+  ]
+
+  return (
+    <Stack gap="lg">
+      <Text tone="muted">{data.manage ? t('documentsHintHr') : data.self ? t('documentsHintSelf') : t('documentsHintManager')}</Text>
+      <Stack direction="horizontal" gap="sm" justify="end">
+        {data.documents.length ? (
+          <Button icon="download" loading={zipping} onPress={() => void downloadAll()}>
+            {t('downloadAll')}
+          </Button>
+        ) : null}
+        {addable.length ? (
+          <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
+            {t('addDocument')}
+          </Button>
+        ) : null}
+      </Stack>
+      {groups.length ? (
+        groups.map(({ c, docs }) => (
+          <Section key={c.id} title={categoryName(t, c)} description={c.health ? t('healthData') : undefined}>
+            <Stack gap="md">
+              {docs.map((d) => (
+                <Stack key={d.id} gap="xs">
+                  <Stack direction="horizontal" gap="sm" align="center" justify="between">
+                    <Stack gap="xs">
+                      <Text weight="medium">{d.title}</Text>
+                      <Text tone="muted" size="sm">
+                        {[formatDate(d.date, locale), d.validUntil ? t('validUntilDate', { date: formatDate(d.validUntil, locale) }) : null, d.source === 'person' ? t('addedByPerson') : null, d.keep && d.keepReason ? t('keptBecause', { reason: d.keepReason }) : null, d.deleteFrom ? t('deleteFromDate', { date: formatDate(d.deleteFrom, locale) }) : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </Stack>
+                    <Stack direction="horizontal" gap="sm" align="center">
+                      <ExpiryBadge validUntil={d.validUntil} noticeDays={c.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS} />
+                      {d.canReview ? (
+                        <>
+                          <Button size="sm" variant="primary" icon="check" loading={review.loading} onPress={() => void attempt(() => review.run({ document: d.id, accept: true }))}>
+                            {t('acceptDocument')}
+                          </Button>
+                          <Button size="sm" onPress={() => setRejecting(d)}>
+                            {t('rejectDocument')}
+                          </Button>
+                        </>
+                      ) : d.toReview ? (
+                        <Badge tone="neutral">{t('notReviewedYet')}</Badge>
+                      ) : null}
+                      {d.acknowledge ? (
+                        d.acknowledgedAt ? (
+                          <Badge tone="success">{t('readOn', { date: formatDate(d.acknowledgedAt.slice(0, 10), locale) })}</Badge>
+                        ) : data.self ? (
+                          <Button size="sm" variant="primary" icon="check" loading={confirmRead.loading} onPress={() => void attempt(() => confirmRead.run({ document: d.id }))}>
+                            {t('confirmRead')}
+                          </Button>
+                        ) : (
+                          <Badge tone="warning">{t('waitingForConfirmation')}</Badge>
+                        )
+                      ) : null}
+                      {d.keep ? <Badge tone="info">{t('kept')}</Badge> : null}
+                      {menuOf(d).length ? <Menu label={t('actions')} icon="more" items={menuOf(d)} onSelect={(id) => (id === 'edit' ? setEditing(d) : setRemoving(d))} /> : null}
+                    </Stack>
+                  </Stack>
+                  <FileLink file={d.file} />
+                  {d.comment ? <Text size="sm">{d.comment}</Text> : null}
+                </Stack>
+              ))}
+            </Stack>
+          </Section>
+        ))
+      ) : (
+        <EmptyState icon="file" title={t('noDocuments')} description={addable.length ? t('noDocumentsHint') : undefined} />
+      )}
+      {adding ? <AddDocumentDialog employee={employee} categories={addable} manage={data.manage} onClose={() => setAdding(false)} /> : null}
+      {rejecting ? <RejectDialog document={rejecting} onClose={() => setRejecting(null)} /> : null}
+      {editing ? <EditDocumentDialog document={editing} categories={data.categories.filter((c) => c.canAdd || c.id === editing.category)} onClose={() => setEditing(null)} /> : null}
+      <Dialog
+        open={removing !== null}
+        size="sm"
+        title={t('deleteDocument')}
+        onClose={() => setRemoving(null)}
+        actions={
+          <Stack direction="horizontal" gap="sm" justify="end">
+            <Button onPress={() => setRemoving(null)}>{t('cancel')}</Button>
+            <Button variant="danger" loading={remove.loading} onPress={() => void attempt(() => remove.run({ document: removing!.id })).then((ok) => (ok ? setRemoving(null) : undefined))}>
+              {t('delete')}
+            </Button>
+          </Stack>
+        }
+      >
+        <Text>{t('deleteDocumentConfirm', { title: removing?.title ?? '' })}</Text>
+      </Dialog>
+    </Stack>
+  )
+}
+
+function RejectDialog({ document: d, onClose }: { document: DocumentView; onClose: () => void }) {
+  const { t } = useT()
+  const review = useAction(app, 'reviewDocument')
+  const [reason, setReason] = useState('')
+  async function submit() {
+    if (!reason.trim()) return
+    const ok = await attempt(() => review.run({ document: d.id, accept: false, reason: reason.trim() }))
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      size="sm"
+      title={t('rejectDocumentTitle')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="danger" disabled={!reason.trim()} loading={review.loading} onPress={() => void submit()}>
+            {t('rejectDocument')}
+          </Button>
+        </Stack>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <Text>{t('rejectDocumentHint', { title: d.title })}</Text>
+          <TextField label={t('rejectReason')} required multiline value={reason} onChange={setReason} />
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+function AddDocumentDialog({ employee, categories, manage, onClose }: { employee: string; categories: CategoryView[]; manage: boolean; onClose: () => void }) {
+  const { t } = useT()
+  const add = useAction(app, 'addDocument')
+  const [file, setFile] = useState<FileRef | null>(null)
+  const [form, setForm] = useState({ category: categories[0]?.id ?? '', title: '', date: todayLocal(), validUntil: '', comment: '', acknowledge: false, notify: true })
+  const shownToPerson = categories.find((c) => c.id === form.category)?.person !== 'none'
+  const validOk = !form.validUntil || form.validUntil >= form.date
+  const ready = Boolean(file && form.category && form.title.trim() && form.date) && validOk
+  async function submit() {
+    if (!ready || !file) return
+    const ok = await attempt(() =>
+      add.run({ employee, category: form.category, title: form.title.trim(), date: form.date, validUntil: form.validUntil || null, comment: form.comment.trim() || null, file, acknowledge: manage && shownToPerson ? form.acknowledge : false, notify: shownToPerson ? form.notify : false }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={t('addDocument')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} loading={add.loading} onPress={() => void submit()}>
+            {t('addDocument')}
+          </Button>
+        </Stack>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <FileField
+            label={t('documentFile')}
+            collection="personnelDocuments"
+            field="file"
+            required
+            value={file}
+            onChange={(f) => {
+              setFile(f)
+              if (f && !form.title.trim()) setForm((x) => ({ ...x, title: f.name.replace(/\.[^.]+$/, '') }))
+            }}
+          />
+          <Select label={t('documentCategory')} value={form.category} options={categories.map((c) => ({ value: c.id, label: categoryName(t, c) }))} onChange={(v) => setForm((x) => ({ ...x, category: v }))} />
+          <TextField label={t('documentTitle')} required value={form.title} onChange={(v) => setForm((x) => ({ ...x, title: v }))} />
+          <TextField label={t('documentDate')} type="date" value={form.date} description={t('documentDateHint')} onChange={(v) => setForm((x) => ({ ...x, date: v }))} />
+          <TextField label={t('validUntil')} type="date" value={form.validUntil} description={t('validUntilHint')} error={validOk ? undefined : t('validUntilBeforeDate')} onChange={(v) => setForm((x) => ({ ...x, validUntil: v }))} />
+          <TextField label={t('documentComment')} multiline value={form.comment} onChange={(v) => setForm((x) => ({ ...x, comment: v }))} />
+          {manage ? null : <Text tone="muted">{t('uploadReviewedHint')}</Text>}
+          {manage && shownToPerson ? <Switch label={t('askToConfirm')} description={t('askToConfirmHint')} checked={form.acknowledge} onChange={(v) => setForm((x) => ({ ...x, acknowledge: v }))} /> : null}
+          {manage && shownToPerson ? <Switch label={t('tellPerson')} checked={form.notify} onChange={(v) => setForm((x) => ({ ...x, notify: v }))} /> : null}
+          {manage && !shownToPerson ? <Text tone="muted">{t('notShownToPerson')}</Text> : null}
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+function EditDocumentDialog({ document: d, categories, onClose }: { document: DocumentView; categories: CategoryView[]; onClose: () => void }) {
+  const { t } = useT()
+  const update = useAction(app, 'updateDocument')
+  const [form, setForm] = useState({ category: d.category, title: d.title, date: d.date, validUntil: d.validUntil ?? '', comment: d.comment ?? '', acknowledge: d.acknowledge, keep: d.keep, keepReason: d.keepReason ?? '' })
+  const shownToPerson = categories.find((c) => c.id === form.category)?.person !== 'none'
+  const validOk = !form.validUntil || form.validUntil >= form.date
+  async function submit() {
+    if (!form.title.trim() || !validOk) return
+    const ok = await attempt(() =>
+      update.run({
+        document: d.id,
+        category: form.category,
+        title: form.title.trim(),
+        date: form.date,
+        validUntil: form.validUntil || null,
+        comment: form.comment.trim() || null,
+        acknowledge: shownToPerson ? form.acknowledge : false,
+        keep: form.keep,
+        keepReason: form.keep ? form.keepReason.trim() || null : null,
+      }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={t('editDocument')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!form.title.trim() || !validOk} loading={update.loading} onPress={() => void submit()}>
+            {t('save')}
+          </Button>
+        </Stack>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <Select label={t('documentCategory')} value={form.category} options={categories.map((c) => ({ value: c.id, label: categoryName(t, c) }))} onChange={(v) => setForm((x) => ({ ...x, category: v }))} />
+          <TextField label={t('documentTitle')} required value={form.title} onChange={(v) => setForm((x) => ({ ...x, title: v }))} />
+          <TextField label={t('documentDate')} type="date" value={form.date} onChange={(v) => setForm((x) => ({ ...x, date: v }))} />
+          <TextField label={t('validUntil')} type="date" value={form.validUntil} description={t('validUntilHint')} error={validOk ? undefined : t('validUntilBeforeDate')} onChange={(v) => setForm((x) => ({ ...x, validUntil: v }))} />
+          <TextField label={t('documentComment')} multiline value={form.comment} onChange={(v) => setForm((x) => ({ ...x, comment: v }))} />
+          {shownToPerson ? <Switch label={t('askToConfirm')} description={t('askToConfirmHint')} checked={form.acknowledge} onChange={(v) => setForm((x) => ({ ...x, acknowledge: v }))} /> : null}
+          <Switch label={t('keepDocument')} description={t('keepDocumentHint')} checked={form.keep} onChange={(v) => setForm((x) => ({ ...x, keep: v }))} />
+          {form.keep ? <TextField label={t('keepReason')} value={form.keepReason} onChange={(v) => setForm((x) => ({ ...x, keepReason: v }))} /> : null}
+          <Text tone="muted" size="sm">
+            {t('checksum', { sha: d.sha256 })}
+          </Text>
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}
+
+type Listed = { documents: (DocumentView & { name: string })[]; more: boolean }
+type HubView = 'all' | 'toReview' | 'expiring' | 'unconfirmed' | 'due' | 'categories'
+type TableFilter = 'all' | 'toReview' | 'expiring' | 'unconfirmed'
+
+/** HR's view across every personnel file they manage: all documents, those waiting for confirmation, those due for deletion, and the categories. */
+export function DocumentsPage() {
+  const { t } = useT()
+  const { hr } = useHr()
+  const [view, setView] = useState<HubView>('all')
+  const views = [
+    { value: 'all', label: t('allDocuments') },
+    { value: 'toReview', label: t('toReview') },
+    { value: 'expiring', label: t('expiringDocuments') },
+    { value: 'unconfirmed', label: t('waitingForConfirmation') },
+    { value: 'due', label: t('dueForDeletion') },
+    ...(hr ? [{ value: 'categories', label: t('documentCategories') }] : []),
+  ]
+  return (
+    <Page title={t('documents')} icon="file">
+      <Tabs value={view} tabs={views} label={t('documents')} onChange={(v) => setView(v as HubView)} />
+      {view === 'all' || view === 'toReview' || view === 'expiring' || view === 'unconfirmed' ? <DocumentTable key={view} filter={view} /> : null}
+      {view === 'due' ? <DueDocuments /> : null}
+      {view === 'categories' && hr ? <Categories /> : null}
+    </Page>
+  )
+}
+
+const EMPTY_TEXT = { all: 'noDocuments', toReview: 'noneToReview', expiring: 'noneExpiring', unconfirmed: 'noneWaiting' } as const
+
+function DocumentTable({ filter }: { filter: TableFilter }) {
+  const { t, locale } = useT()
+  const navigate = useNavigate()
+  const [category, setCategory] = useState('all')
+  const [query, setQuery] = useState('')
+  const categories = useReadAction<{ categories: CategoryView[] }>(app, 'documentCategoryList', {}, { collections: ['documentCategories'] })
+  const { data, loading, error } = useReadAction<Listed>(app, 'documentList', { category: category === 'all' ? null : category, query: query.trim() || null, unconfirmed: filter === 'unconfirmed', toReview: filter === 'toReview', expiring: filter === 'expiring' }, { collections: FILE_COLLECTIONS })
+  const byId = new Map((categories.data?.categories ?? []).map((c) => [c.id, c]))
+  if (error && !data) return <EmptyState icon="lock" title={t('documentsHrOnly')} />
+  return (
+    <Stack gap="md">
+      <Stack direction="horizontal" gap="sm">
+        <TextField label={t('searchDocuments')} size="sm" value={query} onChange={setQuery} />
+        <Select
+          label={t('documentCategory')}
+          value={category}
+          options={[{ value: 'all', label: t('allCategories') }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: categoryName(t, c) }))]}
+          onChange={setCategory}
+        />
+      </Stack>
+      {loading && !data ? (
+        <Skeleton lines={6} />
+      ) : (
+        <Table
+          columns={[
+            { key: 'person', label: t('person') },
+            { key: 'title', label: t('documentTitle') },
+            { key: 'category', label: t('documentCategory') },
+            { key: 'date', label: t('documentDate') },
+            { key: 'validUntil', label: t('validUntil') },
+            { key: 'state', label: t('state') },
+          ]}
+          rows={(data?.documents ?? []).map((d) => ({
+            id: d.employee,
+            person: d.name,
+            title: d.title,
+            category: categoryName(t, byId.get(d.category)),
+            date: formatDate(d.date, locale),
+            validUntil: d.validUntil ? formatDate(d.validUntil, locale) : '',
+            state: [d.toReview ? t('toReview') : null, d.validUntil && d.validUntil < todayLocal() ? t('expiredOn', { date: formatDate(d.validUntil, locale) }) : null, d.acknowledge ? (d.acknowledgedAt ? t('readOn', { date: formatDate(d.acknowledgedAt.slice(0, 10), locale) }) : t('waitingForConfirmation')) : null]
+              .filter(Boolean)
+              .join(' · '),
+          }))}
+          rowPath="/people/{id}"
+          onRowPress={(id) => navigate(`/people/${id}`)}
+          emptyText={t(EMPTY_TEXT[filter])}
+        />
+      )}
+      {data?.more ? <Text tone="muted">{t('moreDocuments')}</Text> : null}
+    </Stack>
+  )
+}
+
+function DueDocuments() {
+  const { t, locale } = useT()
+  const { data, loading, error } = useReadAction<Listed>(app, 'documentsDue', {}, { collections: FILE_COLLECTIONS })
+  const remove = useAction(app, 'deleteDueDocuments')
+  const [selected, setSelected] = useState<string[]>([])
+  if (error && !data) return <EmptyState icon="lock" title={t('dueNeedsDeletionRight')} />
+  if (loading && !data) return <Skeleton lines={6} />
+  const docs = data?.documents ?? []
+  return (
+    <Stack gap="md">
+      <Text tone="muted">{t('dueHint')}</Text>
+      <Table
+        columns={[
+          { key: 'person', label: t('person') },
+          { key: 'title', label: t('documentTitle') },
+          { key: 'date', label: t('documentDate') },
+          { key: 'deleteFrom', label: t('deletableFrom') },
+        ]}
+        rows={docs.map((d) => ({ id: d.id, person: d.name, title: d.title, date: formatDate(d.date, locale), deleteFrom: formatDate(d.deleteFrom, locale) }))}
+        selectable
+        selected={selected}
+        onSelectionChange={setSelected}
+        emptyText={t('noDocumentsDue')}
+      />
+      {selected.length ? (
+        <Stack direction="horizontal" justify="end">
+          <Button variant="danger" icon="trash" loading={remove.loading} onPress={() => void attempt(() => remove.run({ documents: selected.slice(0, 200) })).then((ok) => (ok ? setSelected([]) : undefined))}>
+            {t('deleteDue', { n: Math.min(selected.length, 200) })}
+          </Button>
+        </Stack>
+      ) : null}
+    </Stack>
+  )
+}
+
+function Categories() {
+  const { t } = useT()
+  const { data } = useReadAction<{ categories: CategoryView[] }>(app, 'documentCategoryList', {}, { collections: ['documentCategories'] })
+  const remove = useAction(app, 'deleteDocumentCategory')
+  const [editing, setEditing] = useState<CategoryView | 'new' | null>(null)
+  const describe = (c: CategoryView) =>
+    [
+      t(`access_${c.person}`),
+      c.managers ? t('managersSee') : null,
+      c.health ? t('healthData') : null,
+      c.retentionYears !== null ? t('keepYearsFrom', { n: c.retentionYears, from: t(`from_${c.retentionFrom}`) }) : t('keepWithRecord'),
+      t('remindDaysBefore', { n: c.expiryNoticeDays ?? DEFAULT_EXPIRY_NOTICE_DAYS }),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  return (
+    <Section
+      title={t('documentCategories')}
+      description={t('categoriesHint')}
+      actions={
+        <Button icon="add" onPress={() => setEditing('new')}>
+          {t('newCategory')}
+        </Button>
+      }
+    >
+      <List>
+        {(data?.categories ?? []).map((c) => (
+          <ListItem
+            key={c.id}
+            icon={c.health ? 'lock' : 'folder'}
+            title={categoryName(t, c)}
+            subtitle={describe(c)}
+            quiet={c.archived}
+            meta={c.archived ? t('archivedCategory') : undefined}
+            menu={[{ id: 'edit', label: t('edit'), icon: 'edit' }, ...(c.system ? [] : [{ id: 'delete', label: t('delete'), icon: 'trash' as const, tone: 'danger' as const }])]}
+            onMenuSelect={(id) => (id === 'edit' ? setEditing(c) : void attempt(() => remove.run({ category: c.id })))}
+          />
+        ))}
+      </List>
+      {editing ? <CategoryDialog category={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+    </Section>
+  )
+}
+
+function CategoryDialog({ category: c, onClose }: { category: CategoryView | null; onClose: () => void }) {
+  const { t } = useT()
+  const save = useAction(app, 'saveDocumentCategory')
+  const [form, setForm] = useState({
+    name: c?.name ?? '',
+    person: c?.person ?? ('none' as PersonAccess),
+    managers: c?.managers ?? false,
+    health: c?.health ?? false,
+    years: c?.retentionYears === null || c?.retentionYears === undefined ? '' : String(c.retentionYears),
+    from: c?.retentionFrom ?? ('exit' as RetentionFrom),
+    archived: c?.archived ?? false,
+    notice: c && c.expiryNoticeDays !== DEFAULT_EXPIRY_NOTICE_DAYS ? String(c.expiryNoticeDays) : '',
+  })
+  const years = form.years.trim() === '' ? null : Number(form.years)
+  const validYears = years === null || (Number.isInteger(years) && years >= 0 && years <= MAX_DOCUMENT_RETENTION_YEARS)
+  const notice = form.notice.trim() === '' ? null : Number(form.notice)
+  const validNotice = notice === null || (Number.isInteger(notice) && notice >= 0 && notice <= 365)
+  const ready = validYears && validNotice && (Boolean(c?.system) || Boolean(form.name.trim()))
+  async function submit() {
+    if (!ready) return
+    const ok = await attempt(() =>
+      save.run({
+        ...(c ? { category: c.id } : {}),
+        name: form.name.trim() || null,
+        person: form.person,
+        managers: form.health ? false : form.managers,
+        health: form.health,
+        retentionYears: years,
+        retentionFrom: form.from,
+        archived: form.archived,
+        expiryNoticeDays: notice,
+      }),
+    )
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open
+      title={c ? t('editCategory') : t('newCategory')}
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm" justify="end">
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} loading={save.loading} onPress={() => void submit()}>
+            {t('save')}
+          </Button>
+        </Stack>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Stack gap="md">
+          <TextField label={t('name')} value={form.name} placeholder={c?.system ? t(`category_${c.system}` as Parameters<T>[0]) : undefined} description={c?.system ? t('systemCategoryHint') : undefined} onChange={(v) => setForm((x) => ({ ...x, name: v }))} />
+          <Select label={t('personAccess')} value={form.person} options={PERSON_ACCESS.map((p) => ({ value: p, label: t(`access_${p}`) }))} onChange={(v) => setForm((x) => ({ ...x, person: v as PersonAccess }))} />
+          <Switch label={t('healthData')} description={t('healthDataHint')} checked={form.health} onChange={(v) => setForm((x) => ({ ...x, health: v, managers: v ? false : x.managers }))} />
+          {form.health ? null : <Switch label={t('managersSee')} checked={form.managers} onChange={(v) => setForm((x) => ({ ...x, managers: v }))} />}
+          <TextField label={t('keepYears')} type="number" value={form.years} description={t('keepYearsHint')} error={validYears ? undefined : t('keepYearsInvalid', { n: MAX_DOCUMENT_RETENTION_YEARS })} onChange={(v) => setForm((x) => ({ ...x, years: v }))} />
+          {years !== null ? <Select label={t('retentionFrom')} value={form.from} options={RETENTION_FROM.map((r) => ({ value: r, label: t(`from_${r}`) }))} onChange={(v) => setForm((x) => ({ ...x, from: v as RetentionFrom }))} /> : null}
+          <TextField label={t('expiryNoticeDays')} type="number" value={form.notice} placeholder={String(DEFAULT_EXPIRY_NOTICE_DAYS)} description={t('expiryNoticeDaysHint')} error={validNotice ? undefined : t('expiryNoticeDaysInvalid')} onChange={(v) => setForm((x) => ({ ...x, notice: v }))} />
+          {c ? <Switch label={t('archivedCategory')} description={t('archivedCategoryHint')} checked={form.archived} onChange={(v) => setForm((x) => ({ ...x, archived: v }))} /> : null}
+        </Stack>
+      </Form>
+    </Dialog>
+  )
+}

@@ -1,0 +1,68 @@
+import type { Money } from '@openbase/app-sdk'
+
+/**
+ * Which managers of a legal entity's people read their pay: none, the line
+ * manager, or everyone above in the reporting line. A company decides; in
+ * many, managers negotiate raises with their team and need it.
+ */
+export const PAY_FOR_MANAGERS = ['none', 'line', 'chain'] as const
+export type PayForManagers = (typeof PAY_FOR_MANAGERS)[number]
+
+/** A base pay is a monthly or yearly salary, or an hourly wage. */
+export const PAY_INTERVALS = ['month', 'year', 'hour'] as const
+export type PayInterval = (typeof PAY_INTERVALS)[number]
+
+/** Why the base pay changed; `hire` is the first entry of an employment. */
+export const PAY_REASONS = ['hire', 'raise', 'promotion', 'pay-scale', 'working-time', 'correction', 'other'] as const
+export type PayReason = (typeof PAY_REASONS)[number]
+
+/** Parts of pay beyond the base: paid with it every month or year, or once. */
+export const COMPONENT_KINDS = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'special-payment', 'other'] as const
+export type ComponentKind = (typeof COMPONENT_KINDS)[number]
+
+export const RECURRENCES = ['monthly', 'yearly', 'once'] as const
+export type Recurrence = (typeof RECURRENCES)[number]
+
+/** Monthly salaries a year: 12, or up to 15 with a 13th and 14th month salary paid as such. */
+export const MIN_PAYMENTS = 12
+export const MAX_PAYMENTS = 15
+
+/** Weeks a year an hourly wage is counted over for the yearly figure. */
+export const WEEKS_A_YEAR = 52
+
+const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/
+
+/** An amount as entered: a positive decimal with at most two places, kept as text so nothing is rounded. */
+export function amountIssue(amount: string, field = 'amount'): string | null {
+  if (!AMOUNT.test(amount) || Number(amount) <= 0) return `${field}: a positive amount with at most two decimals, e.g. "4250.00"`
+  return null
+}
+
+/** Two places, the way amounts are kept. */
+export const asAmount = (n: number) => (Math.round(n * 100) / 100).toFixed(2)
+
+/**
+ * The base pay for a year: a monthly salary times the payments a year, a
+ * yearly salary as it is, an hourly wage times the weekly hours of the day
+ * times 52. Null for an hourly wage without weekly hours.
+ */
+export function yearlyOf(pay: { amount: Money; interval: PayInterval; paymentsPerYear?: number | null }, weeklyHours?: number | null): Money | null {
+  const n = Number(pay.amount.amount)
+  if (pay.interval === 'year') return { amount: asAmount(n), currency: pay.amount.currency }
+  if (pay.interval === 'month') return { amount: asAmount(n * (pay.paymentsPerYear ?? MIN_PAYMENTS)), currency: pay.amount.currency }
+  if (weeklyHours === null || weeklyHours === undefined) return null
+  return { amount: asAmount(n * weeklyHours * WEEKS_A_YEAR), currency: pay.amount.currency }
+}
+
+/** A recurring component for a year: twelve times a monthly one, a yearly one as it is; a one-time payment is not counted. */
+export function componentYearly(c: { amount: Money; recurrence: Recurrence }): number {
+  const n = Number(c.amount.amount)
+  return c.recurrence === 'monthly' ? n * 12 : c.recurrence === 'yearly' ? n : 0
+}
+
+/** Change from one base pay to the next in percent, to one decimal; null across currencies, intervals or from nothing. */
+export function changePercent(before: { amount: Money; interval: PayInterval } | null, after: { amount: Money; interval: PayInterval }): number | null {
+  if (!before || before.interval !== after.interval || before.amount.currency !== after.amount.currency) return null
+  const a = Number(before.amount.amount)
+  return a > 0 ? Math.round(((Number(after.amount.amount) - a) / a) * 1000) / 10 : null
+}

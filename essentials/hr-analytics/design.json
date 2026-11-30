@@ -1,0 +1,473 @@
+{
+  "summary": "HR Analytics answers HR’s questions about the company over time: how many people and FTE on any day, by team, location, legal entity, relationship, job title, cost centre, work mode or manager; hires, exits by type and turnover month by month over a timeframe; base pay a year and for full time, with the median per group and per currency; and every change of team, manager, location, job title, cost centre, work mode, legal entity, relationship, working time and base pay, with the value before and after. It keeps no copy of HR data: each figure is worked out from what HR Core shares (employee@1, employment@1, org-assignment@1, working-time@1, compensation@1, team@1, location@1, legal-entity@1), as the person asking may read it there. HR sees the whole company, a manager their reports. Pay only the person themself, HR with the pay right and the managers their legal entity allows read; everyone else simply sees no pay. A hire is a start without another employment of the person the day before; an exit an end without one the day after, so a move to another company of the group is neither. Turnover is exits over the average headcount. People save reports from twelve templates or their own settings, keep timeframes relative (the last 12 months), share them with members, who see the figures their own rights allow, and export them as CSV. The figures are callable with an API key.",
+  "collections": {
+    "reports": {
+      "label": "Reports",
+      "classification": "personal",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "field:sharedWith"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Name"
+        },
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Made by"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "snapshot",
+            "trend",
+            "changes"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "snapshot (one day), trend (a timeframe month by month) or changes (what changed in a timeframe)."
+        },
+        "template": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Template",
+          "description": "The template it started from, if any."
+        },
+        "settings": {
+          "type": "json",
+          "label": "Settings",
+          "description": "Day or timeframe, grouping, filters and kinds of change."
+        },
+        "sharedWith": {
+          "type": "people",
+          "label": "Shared with",
+          "description": "Members who see the report; each sees the figures their own rights allow."
+        }
+      }
+    }
+  },
+  "actions": {
+    "analyticsOverview": {
+      "effect": "read",
+      "description": "Headcount and FTE on a day, hires, exits and turnover over the twelve months up to it, average tenure, who joins or leaves in the next 90 days, the months before and headcount by team and relationship. Also callable with an API key."
+    },
+    "filterOptions": {
+      "effect": "read",
+      "description": "The teams with the team they belong to, locations, legal entities and relationships the caller may read at HR Core, to filter and group by."
+    },
+    "headcountOn": {
+      "effect": "read",
+      "description": "Who worked here on one day in the team, location and job of that day: headcount, FTE, the figures per group of one dimension and one row per employment; with pay the caller may read, the yearly and full-time pay, group medians and a summary per currency. Also callable with an API key."
+    },
+    "turnoverOver": {
+      "effect": "read",
+      "description": "A timeframe month by month: headcount and FTE at each month’s end, hires and exits; hires, exits by type, average headcount, turnover and voluntary turnover. At most ten years. Also callable with an API key."
+    },
+    "changeReport": {
+      "effect": "read",
+      "description": "Every change in a timeframe on the day it took effect, before and after, optionally of some kinds only; a pay change with its percent and reason. At most 2000. Also callable with an API key."
+    },
+    "runReport": {
+      "effect": "read",
+      "description": "Runs a saved report or a template as of today or a given day, its relative timeframe counted back from that day. Also callable with an API key."
+    },
+    "saveReport": {
+      "effect": "write",
+      "description": "Saves report settings under a name, new or over one of the caller’s own, optionally shared with members; keeps only settings the app knows."
+    },
+    "deleteReport": {
+      "effect": "write",
+      "description": "Deletes one of the caller’s saved reports, for everyone it was shared with too."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "employee@1": {
+        "for": "The names of the people counted and of their managers."
+      },
+      "employment@1": {
+        "for": "Who worked here when: start and last day, legal entity, relationship, seniority date and the type of exit, for headcount, hires, exits and tenure."
+      },
+      "org-assignment@1": {
+        "for": "Team, manager, location, job title, cost centre and work mode from a date on, so a past day shows the values of that day and a change report shows each change."
+      },
+      "working-time@1": {
+        "for": "FTE and weekly hours from a date on, for FTE on any day and changes of working time."
+      },
+      "compensation@1": {
+        "for": "Base pay from a date on (amount, monthly, yearly or hourly, salaries a year, reason), for pay a year and for full time on any day and for pay changes. HR Core shares it only with the person themself, HR with the pay right and the managers their legal entity allows; for anyone else it has no records."
+      },
+      "team@1": {
+        "for": "Team names and which team a team belongs to, to group and to filter with the teams inside."
+      },
+      "location@1": {
+        "for": "Location names, to group and filter."
+      },
+      "legal-entity@1": {
+        "for": "Names of the companies of the group, to group and filter."
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Every figure is worked out from the records HR Core lets the person asking read, at the moment they ask; HR Analytics keeps no copy of people, employments or org data, so what HR Core hides from someone never reaches them here.",
+      "enforcedBy": [
+        "headcountOn",
+        "turnoverOver",
+        "changeReport",
+        "analyticsOverview"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Someone counts on a day from their start to their last day, both included, in the team, location, job title, manager and working time of HR Core’s dated entries for that day, not today’s values.",
+      "enforcedBy": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Headcount counts people, FTE sums the employments: a person with two employments on one day counts once in the headcount. An employment without working time that day counts 0 FTE and is named.",
+      "enforcedBy": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "A filter by team takes the teams inside it as well. Filters by location, legal entity and relationship take exactly that value.",
+      "enforcedBy": [
+        "headcountOn",
+        "turnoverOver",
+        "changeReport"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A hire is an employment that starts while the person had no other employment of the group the day before; an exit one that ends with none the day after. A move to another legal entity or relationship without a gap is neither and shows as a change.",
+      "enforcedBy": [
+        "turnoverOver",
+        "changeReport"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Turnover over a timeframe is its exits divided by its average headcount, taken over the headcount on the first day and at the end of every month. Voluntary turnover counts resignations and retirements. An exit whose type HR Core does not record or does not show the reader counts as of unknown type.",
+      "enforcedBy": [
+        "turnoverOver"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A change report lists each change of an org entry or of working time against the entry before, each hire, exit and move within the group, on the day it took effect, with the value before and after. A change shows under a filter when the person matches it before or after the change.",
+      "enforcedBy": [
+        "changeReport"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "One call works out at most ten years month by month and lists at most 2000 changes, saying how many there are in all.",
+      "enforcedBy": [
+        "turnoverOver",
+        "changeReport"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Tenure runs from the seniority date, else the start, carried back over moves within the group without a gap.",
+      "enforcedBy": [
+        "headcountOn",
+        "analyticsOverview"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A saved report keeps only its settings, never figures or people. Its timeframe stays relative (the last 12 months, this year, last quarter) unless fixed days were chosen, and is counted back from the day it runs.",
+      "enforcedBy": [
+        "saveReport",
+        "runReport"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A saved report belongs to the person who saved it: only they change or delete it. They may share it with members, who see it with the figures their own rights at HR Core allow; the saver is never on that list.",
+      "enforcedBy": [
+        "saveReport",
+        "deleteReport",
+        "reports.access"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Pay comes only from compensation@1, which HR Core lets the person themself, HR with the pay right and the managers their legal entity allows read. A reader who may read no pay entry gets no pay figures, no pay columns and no pay changes, and no error; every other figure stays the same.",
+      "enforcedBy": [
+        "headcountOn",
+        "changeReport"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Pay a year on a day comes from the pay entry in effect that day: a monthly salary times its salaries a year (12 when none are recorded), a yearly salary as it is, an hourly wage times the weekly hours of that day’s working time times 52; an hourly wage without weekly hours has no yearly figure. Pay for full time is pay a year divided by the FTE of that day, so part-timers compare with full-timers; without an FTE above 0 there is none.",
+      "enforcedBy": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A group’s pay is the median of its full-time figures and the number of people with one, when all of them are paid in one currency; across currencies the group is marked as mixed and gets no median. The summary gives median, average and count per currency. Currencies are never converted.",
+      "enforcedBy": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Pay figures are not hidden for small groups: whoever gets a pay figure may read every pay entry under it at HR Core anyway, so a median of one person tells them nothing new.",
+      "enforcedBy": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "A pay change is a later pay entry of an employment whose amount, interval, currency or salaries a year differ from the entry before, shown on the day it takes effect with both entries, the change of the amount in percent when interval and currency stay the same, and HR Core’s reason. The first entry of an employment is its starting pay, not a change, and a move to another legal entity starts a new employment with its own pay.",
+      "enforcedBy": [
+        "changeReport"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "given": "Ada was an engineer in Engineering until 31 May 2025 and is a senior engineer in Platform since; Cy’s last day was 30 April 2025",
+      "when": "HR asks for the headcount on 15 May 2025 by team, and again for 1 July and 30 April",
+      "then": "Ada counts in Engineering as engineer on 15 May and in Platform as senior engineer on 1 July; Cy counts on 30 April but not on 15 May",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S2",
+      "rule": "R3",
+      "given": "Ada works 80 % from March 2025 and Dee moved to the Ltd on 1 March 2025",
+      "when": "HR asks for FTE on 15 February and 15 May 2025 by legal entity, and for Dee’s tenure at the end of 2025",
+      "then": "FTE is 4 in February and 2.8 in May, the GmbH has two people and the Ltd one, and Dee’s tenure counts from 2022",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "given": "Platform belongs to Engineering",
+      "when": "HR filters the headcount by Engineering, Platform, London, the GmbH and working students",
+      "then": "Engineering counts Ada in Platform and Bo; each other filter counts only its own people",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S4",
+      "rule": "R5",
+      "given": "in 2025 Eli was hired, Cy resigned and Dee moved from the GmbH to the Ltd",
+      "when": "HR looks at 2025 month by month",
+      "then": "one hire and one exit (a resignation), Dee’s move is neither, headcount per month and turnover of 1 over an average of 3.7",
+      "covers": [
+        "turnoverOver"
+      ]
+    },
+    {
+      "id": "S5",
+      "rule": "R8",
+      "expect": "refused",
+      "given": "HR Core’s data",
+      "when": "someone asks for 26 years month by month",
+      "then": "it is refused as too long",
+      "covers": [
+        "turnoverOver"
+      ]
+    },
+    {
+      "id": "S6",
+      "rule": "R10",
+      "given": "today is 27 November 2026",
+      "when": "the last 12 months, this year, last year, last quarter, last month and a custom timeframe given back to front are worked out",
+      "then": "each is the timeframe it names, and the custom one is put the right way round",
+      "covers": []
+    },
+    {
+      "id": "S7",
+      "rule": "R7",
+      "given": "the changes of 2025",
+      "when": "HR opens the change report for 2025",
+      "then": "it lists Ada’s working time, Dee’s location and legal entity, Cy’s exit with its type, Ada’s team and job title and Eli’s hire, by day, each with before and after",
+      "covers": [
+        "changeReport"
+      ]
+    },
+    {
+      "id": "S8",
+      "rule": "R7",
+      "given": "the changes of 2025",
+      "when": "HR keeps to job titles, then filters by London, then asks for a kind of change HR Analytics does not know",
+      "then": "only Ada’s new title, then only Dee’s move, and the unknown kind is refused",
+      "covers": [
+        "changeReport"
+      ]
+    },
+    {
+      "id": "S9",
+      "rule": "R9",
+      "given": "the group at the end of 2025",
+      "when": "HR opens the start page as of 31 December 2025 and as of 1 May 2026",
+      "then": "it shows 4 people, 3.3 FTE, one hire and one exit in the year, an average tenure of 4.3 years, one person joining soon, people by team and relationship; in May 2026 one person leaving soon",
+      "covers": [
+        "analyticsOverview"
+      ]
+    },
+    {
+      "id": "S10",
+      "rule": "R4",
+      "given": "HR Core’s teams, locations and legal entities",
+      "when": "someone opens the filters",
+      "then": "they see the teams with the team they belong to, the locations, the legal entities and the relationships in use",
+      "covers": [
+        "filterOptions"
+      ]
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "given": "an exit whose type HR Core does not show the reader",
+      "when": "the turnover of that year is worked out",
+      "then": "the exit counts as of unknown type and not as voluntary",
+      "covers": []
+    },
+    {
+      "id": "S12",
+      "rule": "R10",
+      "given": "the templates",
+      "when": "HR runs the turnover and the exits template as of 31 December 2025, and a template that does not exist",
+      "then": "the turnover runs over 2025 with one hire and one exit, the exits list Cy, and the unknown template is refused",
+      "covers": [
+        "runReport"
+      ]
+    },
+    {
+      "id": "S13",
+      "rule": "R10",
+      "given": "the headcount template",
+      "when": "HR saves it grouped by location for Sales with a setting the app does not know, runs it as of 1 October 2025, and tries to save one without a name",
+      "then": "the name is trimmed, the unknown setting dropped, the report shows Berlin and London with one person each, and the nameless one is refused",
+      "covers": [
+        "saveReport",
+        "runReport"
+      ]
+    },
+    {
+      "id": "S14",
+      "rule": "R11",
+      "given": "HR saved a report",
+      "when": "a member looks for it, HR shares it with the member and with themselves, and the member tries to change and delete it",
+      "then": "the member sees it only once shared, the saver is not on the list, a manager it is not shared with does not see it, the member is refused both, and HR deletes it for everyone",
+      "covers": [
+        "saveReport",
+        "deleteReport",
+        "runReport"
+      ]
+    },
+    {
+      "id": "S15",
+      "rule": "R1",
+      "given": "Gil works in Engineering, but HR Core does not let the person asking read him",
+      "when": "they ask for Engineering’s headcount, the changes since Gil started and the start page",
+      "then": "Gil is in none of them: Engineering counts two people, his hire is not listed, and the start page counts seven employments it may read",
+      "covers": [
+        "headcountOn",
+        "changeReport",
+        "analyticsOverview"
+      ]
+    },
+    {
+      "id": "S16",
+      "rule": "R13",
+      "given": "Ada earns 5,000 EUR a month 12 times a year, Bo 120,000 EUR a year, Eli 15 EUR an hour for 20 hours a week, Dee 70,000 GBP a year at the Ltd and before that 6,000 EUR a month 14 times a year at the GmbH",
+      "when": "HR asks for the people on 1 October 2025 and on 15 February 2025",
+      "then": "Ada has 60,000 EUR a year, Bo 120,000 EUR, Eli 15,600 EUR and Dee 70,000 GBP; in February Dee has 84,000 EUR",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S17",
+      "rule": "R13",
+      "given": "Ada works 0.8 FTE and Eli 0.5 FTE; someone else has no FTE, an FTE of 0, or an hourly wage without weekly hours",
+      "when": "HR asks for the people on a day",
+      "then": "Ada’s full-time pay is 75,000 EUR and Eli’s 31,200 EUR; without an FTE above 0 there is pay a year but no full-time figure, and an hourly wage without weekly hours has neither",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S18",
+      "rule": "R14",
+      "given": "on 1 October 2025 Sales has Dee paid in GBP and Eli paid in EUR, and HR Core does not let the reader read Gil in Engineering",
+      "when": "HR groups the people by team and by legal entity",
+      "then": "Sales is marked mixed with two people and no median, Engineering’s median is Bo’s 120,000 EUR, the summary has a median of 75,000 EUR, an average of 75,400 EUR over three people and 70,000 GBP for one, and each legal entity has its median in its own currency",
+      "covers": [
+        "headcountOn"
+      ]
+    },
+    {
+      "id": "S19",
+      "rule": "R15",
+      "given": "Ada is the only person in Platform",
+      "when": "HR runs the pay by team template as of 1 October 2025",
+      "then": "Platform shows Ada’s full-time pay of 75,000 EUR as its median, for one person",
+      "covers": [
+        "runReport"
+      ]
+    },
+    {
+      "id": "S20",
+      "rule": "R16",
+      "given": "Ada got a raise from 5,000 to 5,250 EUR a month on 1 January 2026, and Eli went from 15 EUR an hour to 1,300 EUR a month on 1 March 2026",
+      "when": "HR asks for the pay changes of 2026, and runs the pay changes template as of 31 December 2026",
+      "then": "both are listed on their day with the entries before and after and their pay a year; Ada’s with plus 5 percent and the reason raise, Eli’s without a percent, as the interval changed",
+      "covers": [
+        "changeReport",
+        "runReport"
+      ]
+    },
+    {
+      "id": "S21",
+      "rule": "R16",
+      "given": "every employment has a first pay entry, Dee moved to the Ltd with new pay, and Bo has an entry in April 2026 with the same pay as before",
+      "when": "HR asks for the pay changes from 2019 to 2026, and for all changes of 2025",
+      "then": "only Ada’s and Eli’s changes are listed; no first entry, not Dee’s move and not Bo’s repeated entry",
+      "covers": [
+        "changeReport"
+      ]
+    },
+    {
+      "id": "S22",
+      "rule": "R12",
+      "given": "HR Core lets the reader read the people and their working time but no pay entry",
+      "when": "they ask for the people on a day grouped by team and for the changes",
+      "then": "headcount and FTE are there, every pay figure is empty, the summary has no currency, no pay change is listed, and nothing fails",
+      "covers": []
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

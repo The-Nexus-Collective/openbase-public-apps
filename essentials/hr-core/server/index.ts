@@ -1,0 +1,246 @@
+import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { defaultLegalEntity, today } from './model'
+import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
+import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, takeBackExit, updateEmployment, updatePerson } from './people'
+import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
+import { deletePerson, reducePerson, retentionOverview } from './retention'
+import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
+import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
+import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
+import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
+import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
+import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
+import { bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
+
+const employmentCreated = defineTrigger(
+  app,
+  { on: { collection: 'employments', event: 'created' }, as: 'app', description: 'Moves a new employment and its person to the states their dates call for' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    await afterEmploymentChange(ctx, event.recordId, today())
+    // The personnel file's categories exist before HR files the first document.
+    await ensureCategories(ctx)
+  },
+)
+
+const employmentUpdated = defineTrigger(
+  app,
+  { on: { collection: 'employments', event: 'updated' }, as: 'app', description: 'Follows changed dates, managers and org values with the states and the reporting lines' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await afterEmploymentChange(ctx, event.recordId, today())
+  },
+)
+
+const personChanged = defineTrigger(
+  app,
+  { on: { collection: 'employees', event: 'updated' }, as: 'app', description: 'Keeps the company directory in step with names and accounts, and who reads the person’s documents with their account and managers' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    await refreshDirectory(ctx)
+    await refreshDocumentAccess(ctx, { employee: event.recordId })
+    await followPerson(ctx, event.recordId)
+  },
+)
+
+const payWritten = defineTrigger(
+  app,
+  { on: { collection: 'payEntries', event: 'created' }, as: 'app', description: 'Writes who reads a new base pay entry, the managers above included' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const entry = await ctx.db.collection('payEntries').get(event.recordId)
+    if (entry?.employment) await refreshPayOf(ctx, entry.employment)
+  },
+)
+
+const componentWritten = defineTrigger(
+  app,
+  { on: { collection: 'payComponents', event: 'created' }, as: 'app', description: 'Writes who reads a new pay component, the managers above included' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const part = await ctx.db.collection('payComponents').get(event.recordId)
+    if (part?.employment) await refreshPayOf(ctx, part.employment)
+  },
+)
+
+const employmentDeleted = defineTrigger(
+  app,
+  { on: { collection: 'employments', event: 'deleted' }, as: 'app', description: 'Drops the base pay and pay components of a deleted employment' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await dropOrphanPay(ctx)
+  },
+)
+
+const personDeleted = defineTrigger(
+  app,
+  { on: { collection: 'employees', event: 'deleted' }, as: 'app', description: 'Drops a deleted person from the company directory' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    await refreshDirectory(ctx)
+    await sendWorkspaceTeams(ctx)
+  },
+)
+
+const workspaceTeamCreated = defineTrigger(
+  app,
+  { on: { collection: 'teams', event: 'created' }, as: 'app', description: 'Sends a new team to the workspace’s departments' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+  },
+)
+
+const workspaceTeamChanged = defineTrigger(
+  app,
+  { on: { collection: 'teams', event: 'updated' }, as: 'app', description: 'Sends a renamed or moved team, or new leads, to the workspace’s departments' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+  },
+)
+
+const workspaceTeamDeleted = defineTrigger(
+  app,
+  { on: { collection: 'teams', event: 'deleted' }, as: 'app', description: 'Takes a deleted team out of the workspace’s departments' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+  },
+)
+
+const teamCreated = defineTrigger(
+  app,
+  { on: { collection: 'hrTeams', event: 'created' }, as: 'app', description: 'Gives a new HR team access to the people it covers' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await refreshTeamHr(ctx)
+  },
+)
+
+const teamChanged = defineTrigger(
+  app,
+  { on: { collection: 'hrTeams', event: 'updated' }, as: 'app', description: 'Follows a changed HR team: who is in it, what it covers and its rights' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await refreshTeamHr(ctx)
+  },
+)
+
+const teamDeleted = defineTrigger(
+  app,
+  { on: { collection: 'hrTeams', event: 'deleted' }, as: 'app', description: 'Takes access from the members of a deleted HR team' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await refreshTeamHr(ctx)
+  },
+)
+
+const detailsChanged = defineTrigger(
+  app,
+  { on: { collection: 'personalDetails', event: 'updated' }, as: 'app', description: 'Shows or hides the birthday colleagues see, as the person agreed' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const details = await ctx.db.collection('personalDetails').get(event.recordId)
+    if (details) await syncBirthday(ctx, details)
+  },
+)
+
+const daily = defineTrigger(
+  app,
+  {
+    on: { schedule: 'daily', at: '00:15' },
+    as: 'app',
+    description: 'Applies org, name, address and team changes due today, starts and ends employments on their dates, records ending fixed terms, keeps the reporting lines and the workspace’s departments, reminds of ending fixed terms, probation, work permits and expiring documents and sends HR’s reminders',
+  },
+  async (_event, ctx) => {
+    await defaultLegalEntity(ctx)
+    await ensureCategories(ctx)
+    const day = today()
+    await applyPersonalChanges(ctx, day)
+    await applyTeamChanges(ctx, day)
+    await runDaily(ctx, day)
+    // Once a day even when nothing changed, so a write an admin rejected or a handover just chosen gets the current teams.
+    await sendWorkspaceTeams(ctx, { force: true })
+    await sendReminders(ctx, day)
+    await sendPermitReminders(ctx, day)
+    await sendHrReminders(ctx, day)
+    await sendDocumentExpiry(ctx, day)
+    await refreshBirthdays(ctx)
+  },
+)
+
+export default createWorker(app, {
+  actions: {
+    hire,
+    updatePerson,
+    updateEmployment,
+    endEmployment,
+    takeBackExit,
+    assign,
+    bulkAssign,
+    removeAssignment,
+    savePersonalDetails,
+    removePersonalChange,
+    listPeople,
+    personOverview,
+    setWorkingTime,
+    setPay,
+    removePay,
+    savePayComponent,
+    removePayComponent,
+    personPay,
+    bulkWorkingTime,
+    removeWorkingTime,
+    plannedHours,
+    publicHolidays,
+    holidayRegions,
+    saveTemplate,
+    deleteTemplate,
+    saveCompanyDay,
+    deleteCompanyDay,
+    saveTeam,
+    deleteTeam,
+    saveLocation,
+    deleteLocation,
+    saveLegalEntity,
+    saveHrTeam,
+    deleteHrTeam,
+    orgData,
+    saveView,
+    deleteView,
+    personDays,
+    disabilityList,
+    deleteLegalEntity,
+    saveCostCenter,
+    deleteCostCenter,
+    saveJobTitle,
+    deleteJobTitle,
+    retentionOverview,
+    reducePerson,
+    deletePerson,
+    addNote,
+    removeNote,
+    personnelFile,
+    documentCategoryList,
+    addDocument,
+    updateDocument,
+    removeDocument,
+    acknowledgeDocument,
+    reviewDocument,
+    documentList,
+    documentsDue,
+    deleteDueDocuments,
+    saveDocumentCategory,
+    deleteDocumentCategory,
+    personData,
+    removeHire,
+    saveReminder,
+    deleteReminder,
+    listReminders,
+    orgChart,
+    readerApps,
+    saveReaderApps,
+    workspaceTeams,
+    sendTeamsToWorkspace,
+    importWorkspaceTeams,
+    savePlaceholder,
+    deletePlaceholder,
+    planTeamChange,
+    cancelTeamChange,
+  },
+  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily },
+})
