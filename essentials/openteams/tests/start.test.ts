@@ -3,7 +3,7 @@ import type { ChannelRow, Sidebar } from '../shared/teams'
 
 vi.mock('@openbase/app-sdk/ui', () => ({ deviceStore: { get: async () => null, set: async () => true } }))
 
-const { lastActivity, startConversation } = await import('../src/teams')
+const { formatTitle, lastActivity, startConversation } = await import('../src/teams')
 
 function row(id: string, kind: ChannelRow['kind'] = 'channel'): ChannelRow {
   return { id, kind, name: id, topic: '', public: true, archived: false, people: [], lastMessageAt: null, unread: 0, mentions: 0, muted: false, starred: false, notify: 'mentions', huddle: [], huddleThread: null, ring: null, last: null }
@@ -46,5 +46,23 @@ describe('lastActivity', () => {
   it('shows nothing without a message', () => {
     expect(lastActivity(null, 'en-GB', now)).toBeUndefined()
     expect(lastActivity('not a date', 'en-GB', now)).toBeUndefined()
+  })
+})
+
+describe('formatTitle', () => {
+  const t = ((key: string) => (key === 'you' ? 'You' : key)) as Parameters<typeof formatTitle>[3]
+  const names: Record<string, string> = { anna: 'Anna Berger', ben: 'Ben Schulz' }
+  const personName = (id: string) => names[id]
+
+  it('keeps channel names bare beside hash or lock icons', () => {
+    expect(formatTitle({ ...row('general'), public: true }, 'me', personName, t)).toBe('general')
+    expect(formatTitle({ ...row('infrastructure'), public: false }, 'me', personName, t)).toBe('infrastructure')
+  })
+
+  it('prefixes public channels with a hash in running text, but not private channels or direct messages', () => {
+    expect(formatTitle({ ...row('general'), public: true }, 'me', personName, t, { hash: true })).toBe('#general')
+    expect(formatTitle({ ...row('infrastructure'), public: false }, 'me', personName, t, { hash: true })).toBe('infrastructure')
+    expect(formatTitle({ ...row('dm-1', 'direct'), people: ['me', 'anna'] }, 'me', personName, t, { hash: true })).toBe('Anna Berger')
+    expect(formatTitle({ ...row('dm-self', 'direct'), name: '', people: ['me'] }, 'me', personName, t)).toBe('You')
   })
 })

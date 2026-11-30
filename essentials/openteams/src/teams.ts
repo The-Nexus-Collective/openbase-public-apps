@@ -61,18 +61,26 @@ export function lastActivity(at: string | null, locale: string, now = new Date()
   return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
-/** What a conversation is called: `#name` for a channel, the other people for a direct message. */
+/** What a conversation is called: bare `name` beside its `#`/`lock` icon, `#name` in running text (`hash: true`), and the other people for a direct message. */
+export function formatTitle(
+  c: Pick<ChannelRow, 'kind' | 'name' | 'people'> & { public?: boolean },
+  me: string | undefined,
+  personName: (id: string) => string | undefined,
+  t: T,
+  opts?: { hash?: boolean },
+): string {
+  if (c.kind === 'channel') return opts?.hash && c.public !== false ? `#${c.name}` : c.name
+  const others = c.people.filter((p) => p !== me)
+  if (!others.length && c.name) return c.name
+  return others.length ? others.map((p) => personName(p) || '…').join(', ') : t('you')
+}
+
 export function useTitle() {
   const { user } = useMe(app)
   const rows = useSidebar().data
   const ids = useMemo(() => [...new Set([...(rows?.direct ?? []), ...(rows?.starred ?? [])].flatMap((r) => r.people))], [rows])
   const { name } = usePeople(app, { ids })
-  return (c: Pick<ChannelRow, 'kind' | 'name' | 'people'>, t: T) => {
-    if (c.kind === 'channel') return `#${c.name}`
-    const others = c.people.filter((p) => p !== user?.id)
-    if (!others.length && c.name) return c.name
-    return others.length ? others.map((p) => name(p) || '…').join(', ') : t('you')
-  }
+  return (c: Pick<ChannelRow, 'kind' | 'name' | 'people'> & { public?: boolean }, t: T, opts?: { hash?: boolean }) => formatTitle(c, user?.id, name, t, opts)
 }
 
 export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['reactions'] {

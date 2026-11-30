@@ -324,7 +324,7 @@ function Hits({ loading, hits }: { loading: boolean; hits: Hit[] }) {
           <ListItem
             key={m.id}
             {...(m.bot ? { icon: 'grid' } : { person: m.author })}
-            title={c ? title(c, t) : '…'}
+            title={c ? title(c, t, { hash: true }) : '…'}
             meta={new Date(m.createdAt).toLocaleDateString()}
             onPress={() => navigate(m.parent ? `/t/${m.parent}/m/${m.id}` : `/c/${m.channel}/m/${m.id}`)}
           >
@@ -363,7 +363,7 @@ export function SavedPage() {
               <ListItem
                 key={s.id}
                 icon="save"
-                title={c ? title(c, t) : '…'}
+                title={c ? title(c, t, { hash: true }) : '…'}
                 meta={new Date(s.createdAt).toLocaleDateString()}
                 menu={[{ id: 'unsave', label: t('unsave'), icon: 'trash' }]}
                 onMenuSelect={() => void unsave.run({ id: message, saved: false }).catch(() => undefined)}

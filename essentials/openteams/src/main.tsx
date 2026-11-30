@@ -30,7 +30,7 @@ function useNavigation(): AppNavigation | null {
   nav.settings = run.run
   nav.t = t
   nav.navigate = useNavigate()
-  useRing(sidebar ?? null, (c) => title(c, t), t)
+  useRing(sidebar ?? null, (c) => title(c, t, { hash: true }), t)
   if (!sidebar) return null
   const entry = (c: ChannelRow): NavItem => {
     const count = c.kind === 'direct' ? c.unread : c.mentions

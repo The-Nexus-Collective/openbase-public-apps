@@ -50,6 +50,7 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
   if (!c) return <Page title={t('loading')} icon="hash" width="full"><Progress label={t('loading')} /></Page>
 
   const name = title(c, t)
+  const label = title(c, t, { hash: true })
   const run = async (call: Promise<unknown>) => {
     try {
       await call
@@ -164,7 +165,7 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
           </Stack>
         </Banner>
       )}
-      <Chat channel={c} draftFiles={c.draftFiles} {...(params.message ? { focus: params.message } : {})} placeholder={t('messageTo', { name })} sidebar={sidebar.data} />
+      <Chat channel={c} draftFiles={c.draftFiles} {...(params.message ? { focus: params.message } : {})} placeholder={t('messageTo', { name: label })} sidebar={sidebar.data} />
       {detailed ? <DetailsDialog channel={c} open={dialog === 'details'} onClose={() => setDialog(null)} /> : null}
       <Dialog
         open={dialog === 'plan'}
@@ -180,7 +181,7 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
         }
       >
         <Form onSubmit={plannedMeeting}>
-          <TextField label={t('title')} value={plan.title} placeholder={name} onChange={(v) => setPlan({ ...plan, title: v })} />
+          <TextField label={t('title')} value={plan.title} placeholder={label} onChange={(v) => setPlan({ ...plan, title: v })} />
           <TextField label={t('day')} type="date" value={plan.day} onChange={(v) => setPlan({ ...plan, day: v })} />
           <Stack direction="horizontal">
             <TextField label={t('when')} type="time" value={plan.from} onChange={(v) => setPlan({ ...plan, from: v })} />
@@ -208,19 +209,20 @@ export function HuddlePage({ params }: { params: Record<string, string> }) {
   if (channel.error && !c) return <NotFound t={t} />
   if (!c) return <Page title={t('huddle')} icon="mic" width="full"><Progress label={t('loading')} /></Page>
   const name = title(c, t)
+  const label = title(c, t, { hash: true })
   const back = () => navigate(`/c/${c.id}`)
   return (
     <Page
       title={t('huddle')}
-      subtitle={name}
+      subtitle={label}
       icon="mic"
       width="full"
-      actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : 'hash'} onPress={back}>{name}</Button>}
+      actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : c.public ? 'hash' : 'lock'} onPress={back}>{name}</Button>}
     >
       <Meeting
         collection="channels"
         record={c.id}
-        title={name}
+        title={label}
         microphone
         camera={false}
         prejoin={false}
@@ -250,10 +252,10 @@ export function ThreadPage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       title={t('thread')}
-      subtitle={title(c, t)}
+      subtitle={title(c, t, { hash: true })}
       icon="thread"
       width="full"
-      actions={<Button variant="ghost" icon="hash" onPress={() => navigate(`/c/${c.id}/m/${r.id}`)}>{title(c, t)}</Button>}
+      actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : c.public ? 'hash' : 'lock'} onPress={() => navigate(`/c/${c.id}/m/${r.id}`)}>{title(c, t)}</Button>}
     >
       <Chat channel={c} root={r} draftFiles={root.data?.draftFiles ?? []} {...(params.message ? { focus: params.message } : {})} placeholder={t('replyPlaceholder')} sidebar={sidebar.data} />
     </Page>
