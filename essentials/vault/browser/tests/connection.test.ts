@@ -12,7 +12,7 @@ describe('PKCE', () => {
   it('asks /connect/app for a code with the client, redirect, challenge and state', async () => {
     const auth = await authorization(REDIRECT)
     const url = new URL(auth.url)
-    expect(url.origin + url.pathname).toBe('https://openbase.one/connect/app')
+    expect(url.origin + url.pathname).toBe('https://app.openbase.one/connect/app')
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code',
       client_id: 'app_vault_chrome',

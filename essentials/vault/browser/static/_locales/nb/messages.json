@@ -1,5 +1,5 @@
 {
   "name": { "message": "Vault for Chrome" },
   "shortName": { "message": "Vault" },
-  "description": { "message": "Fyll ut og kopier pålogginger fra Vault i OpenBase.one. Elementene dekrypteres bare i nettleseren din." }
+  "description": { "message": "Pålogginger og tilgangsnøkler fra Vault i OpenBase.one. Elementene dekrypteres bare i nettleseren din." }
 }

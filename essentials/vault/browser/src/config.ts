@@ -1,4 +1,4 @@
-export const PRODUCTION_URL = 'https://openbase.one'
+export const PRODUCTION_URL = 'https://app.openbase.one'
 
 export const OPENBASE_URL: string = import.meta.env?.VITE_OPENBASE_URL || PRODUCTION_URL
 

@@ -1,0 +1,23 @@
+Vault für Chrome bringt die Logins und Passkeys aus deinem OpenBase.one Vault in deinen Browser.
+
+Logins ausfüllen
+• Klicke in ein Anmeldefeld und wähle einen Login aus dem Menü, oder fülle über die Schaltfläche in der Symbolleiste aus.
+• Vault füllt nur Seiten aus, deren Adresse zum Login gehört.
+• Einmalcodes werden wie Passwörter ausgefüllt und kopiert.
+
+Speichern und aktualisieren
+• Wenn du dich mit einem neuen Passwort anmeldest, bietet Vault an, den Login zu speichern oder das Passwort zu aktualisieren. Das alte bleibt im Verlauf.
+• Bei Registrierungsformularen schlägt Vault ein generiertes Passwort vor.
+
+Passkeys
+• Sichere Passkeys in Vault, wenn eine Website einen erstellt, und melde dich damit in Chrome an.
+• Dieselben Passkeys funktionieren in Vault für Mac.
+
+Privat von Grund auf
+• Einträge werden nur in deinem Browser entschlüsselt. OpenBase.one speichert sie verschlüsselt und kann sie nicht lesen.
+• Entsperre mit deinem Master-Passwort oder mit Vault für Mac auf demselben Mac.
+• Vault sperrt sich nach einer Zeit ohne Aktivität, die du wählst, wenn dein Bildschirm sperrt und wenn du den Browser beendest.
+• Kopierte Passwörter werden nach einer Weile aus der Zwischenablage gelöscht, außer du hast inzwischen etwas anderes kopiert.
+• Keine Werbung, kein Tracking, keine Analyse.
+
+Vault für Chrome braucht einen OpenBase.one Arbeitsbereich mit der Vault-App. Du verbindest ihn einmal, indem du dich bei OpenBase.one anmeldest.

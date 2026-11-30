@@ -1,0 +1,23 @@
+Vault dla Chrome przenosi loginy i klucze dostępu z Vault w OpenBase.one do Twojej przeglądarki.
+
+Wypełnianie loginów
+• Kliknij pole logowania i wybierz login z menu albo wypełnij przyciskiem na pasku narzędzi.
+• Vault wypełnia tylko strony, których adres należy do loginu.
+• Kody jednorazowe są wypełniane i kopiowane tak jak hasła.
+
+Zapisywanie i aktualizacja
+• Gdy logujesz się nowym hasłem, Vault proponuje zapisanie loginu albo aktualizację hasła. Stare zostaje w historii.
+• W formularzach rejestracji Vault proponuje wygenerowane hasło.
+
+Klucze dostępu
+• Zapisuj klucze dostępu w Vault, gdy strona je tworzy, i loguj się nimi w Chrome.
+• Te same klucze dostępu działają w Vault dla Maca.
+
+Prywatność od podstaw
+• Elementy są odszyfrowywane tylko w Twojej przeglądarce. OpenBase.one przechowuje je zaszyfrowane i nie może ich odczytać.
+• Odblokowujesz hasłem głównym albo przez Vault dla Maca na tym samym Macu.
+• Vault blokuje się po wybranym przez Ciebie czasie bez aktywności, gdy ekran się blokuje i gdy zamykasz przeglądarkę.
+• Skopiowane hasła po chwili znikają ze schowka, chyba że w międzyczasie skopiujesz coś innego.
+• Bez reklam, bez śledzenia, bez analityki.
+
+Vault dla Chrome wymaga obszaru roboczego OpenBase.one z aplikacją Vault. Łączysz go raz, logując się do OpenBase.one.

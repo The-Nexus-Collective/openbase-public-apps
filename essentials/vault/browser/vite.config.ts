@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { manifest } from './src/manifest'
 
 const openbaseUrl = process.env.VAULT_OPENBASE_URL
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+const version = process.env.VAULT_VERSION ?? (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 
 function emitManifest(): Plugin {
   return {

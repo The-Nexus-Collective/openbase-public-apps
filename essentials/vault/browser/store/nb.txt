@@ -1,0 +1,23 @@
+Vault for Chrome tar påloggingene og tilgangsnøklene fra Vault i OpenBase.one med inn i nettleseren din.
+
+Fyll ut pålogginger
+• Klikk i et påloggingsfelt og velg en pålogging fra menyen, eller fyll ut med knappen i verktøylinjen.
+• Vault fyller bare ut sider der adressen hører til påloggingen.
+• Engangskoder fylles ut og kopieres som passord.
+
+Lagre og oppdater
+• Når du logger inn med et nytt passord, tilbyr Vault å lagre påloggingen eller oppdatere passordet. Det gamle blir værende i historikken.
+• På registreringsskjemaer foreslår Vault et generert passord.
+
+Tilgangsnøkler
+• Lagre tilgangsnøkler i Vault når et nettsted oppretter en, og logg inn med dem i Chrome.
+• De samme tilgangsnøklene fungerer i Vault for Mac.
+
+Personvern fra bunnen av
+• Elementene dekrypteres bare i nettleseren din. OpenBase.one lagrer dem kryptert og kan ikke lese dem.
+• Lås opp med hovedpassordet ditt, eller med Vault for Mac på samme Mac.
+• Vault låser seg etter en tid uten aktivitet som du velger, når skjermen låses og når du avslutter nettleseren.
+• Kopierte passord fjernes fra utklippstavlen etter en stund, med mindre du har kopiert noe annet i mellomtiden.
+• Ingen reklame, ingen sporing, ingen analyse.
+
+Vault for Chrome trenger et OpenBase.one-arbeidsområde med Vault-appen. Du kobler det til én gang ved å logge inn på OpenBase.one.

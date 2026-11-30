@@ -25,7 +25,7 @@ export const inProcess: Derive = async (profile, personId, password) =>
   (await derive({ target: 'offscreen', type: 'derive', profile, personId, password })).secret
 
 export async function harness(options: Partial<PlatformOptions> = {}) {
-  const platform = await fakePlatform({ origin: 'https://openbase.one', ...options })
+  const platform = await fakePlatform({ origin: 'https://app.openbase.one', ...options })
   const clock = { now: Date.now() }
   const local = memoryArea()
   const session = memoryArea()

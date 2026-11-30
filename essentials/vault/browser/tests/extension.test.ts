@@ -15,7 +15,20 @@ describe('languages', () => {
       const messages = JSON.parse(readFileSync(new URL(`${language}/messages.json`, locales), 'utf8')) as Record<string, { message: string }>
       expect(Object.keys(messages).sort(), language).toEqual(['description', 'name', 'shortName'])
       for (const { message } of Object.values(messages)) expect(message.trim(), language).not.toBe('')
+      expect(messages.description!.message.length, language).toBeLessThanOrEqual(132)
     }
+  })
+
+  it('has the store description in every platform language and a justification for every permission', () => {
+    const store = new URL('../store/', import.meta.url)
+    for (const language of LANGUAGES) {
+      const text = readFileSync(new URL(`${language}.txt`, store), 'utf8')
+      expect(text.length, language).toBeGreaterThan(500)
+      expect(text.length, language).toBeLessThanOrEqual(16_000)
+    }
+    const practices = readFileSync(new URL('privacy-practices.md', store), 'utf8')
+    const justified = [...practices.matchAll(/^### (.+)$/gm)].map((m) => m[1])
+    expect(justified).toEqual([...(manifest('1.0.0').permissions ?? []), 'Host permissions', 'Remote code'])
   })
 
   it('speaks the person’s language, with Norwegian variants as Bokmål and English as the fallback', () => {
@@ -37,8 +50,10 @@ describe('manifest', () => {
   it('asks for the permissions of M5 and talks only to OpenBase.one and its app runtime', () => {
     const m = manifest('1.0.0')
     expect(m.permissions).toEqual(['storage', 'idle', 'alarms', 'offscreen', 'identity', 'scripting', 'activeTab', 'clipboardWrite', 'clipboardRead', 'nativeMessaging'])
-    expect(m.host_permissions).toEqual(['https://openbase.one/*', 'https://*.apps.openbase.one/*'])
+    expect(m.host_permissions).toEqual(['https://app.openbase.one/*', 'https://*.apps.openbase.one/*'])
     expect(m.key).toMatch(/^MIIBIjAN/)
+    for (const icon of Object.values(m.icons ?? {})) expect(readFileSync(new URL(`../static/${icon}`, import.meta.url)).subarray(1, 4).toString()).toBe('PNG')
+    expect(Object.keys(m.icons ?? {})).toContain('128')
     expect(m.content_scripts).toEqual([
       { matches: ['http://*/*', 'https://*/*'], js: ['content.js'], all_frames: true, run_at: 'document_start' },
       { matches: ['http://*/*', 'https://*/*'], js: ['page.js'], run_at: 'document_start', world: 'MAIN' },
