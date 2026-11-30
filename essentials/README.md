@@ -96,6 +96,7 @@ A real publish, per app:
 4. Publishes the build into the App Store.
 5. Marks the listing official (publisher OpenBase.one, listed under Essentials). Workspaces install it from the App Store or a bundle when they want it; nothing is preinstalled.
 6. Marks the listing experimental when `experimental.json` names the app, else clears the mark. The store shows an "Experimental" badge on it and never features it.
+7. Hides the listing when `held.json` names the app, else shows it. A held app runs in the OpenBase.one workspace, where we try it live, and the contracts it defines are registered, so apps reading them can follow it there. No other workspace sees or installs it. A held app cannot be in a bundle. To release one, take it off the list and publish it (run the Essential apps workflow for it); leaving the list alone changes no files of the app, so nothing republishes it by itself. A held app enters the store hidden (`hidden: true` on the publish), so not even its first version shows; the last step only catches up with a list change for an app that did not need a new version.
 
 Then every bundle in `bundles/` is shared from the same workspace and marked
 official; `--dry-run` checks that each names only essential apps and has its
@@ -105,7 +106,7 @@ texts in every language.
 |---|---|
 | `OPENBASE_URL` | The platform (app-platform) base URL |
 | `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the OpenBase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
-| `DATABASE_URL` | The system database, for the operator switch (official) |
+| `DATABASE_URL` | The system database, for the operator switches (official, experimental, hidden) |
 
 An app without screenshots in `store/<locale>/` gets a plain placeholder
 cover in each language when it is staged; replace it with real screenshots
