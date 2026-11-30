@@ -492,6 +492,7 @@
 "menu.paste" = "Einsetzen";
 "menu.quickAccess" = "Schnellzugriff";
 "menu.quit" = "Vault beenden";
+"menu.request" = "Wartet auf deine Zustimmung: {app} …";
 "menu.reveal" = "Geschützte Felder anzeigen oder verbergen";
 "menu.selectAll" = "Alles auswählen";
 "menu.settings" = "Einstellungen …";
@@ -622,6 +623,7 @@
 "recover.unreadable.other" = "{n} frühere Versionen lassen sich nicht öffnen: Sie wurden mit einem Tresorschlüssel verschlüsselt, der ersetzt wurde, nachdem jemand entfernt wurde.";
 "recover.viewOnlyHistory" = "Du siehst den Verlauf dieses Eintrags, kannst ihn aber nicht wiederherstellen.";
 "remove" = "Entfernen";
+"request.unlockDetail" = "Entsperre Vault, um zuzustimmen.";
 "restoredItem" = "{title} wiederhergestellt.";
 "restoredVersion" = "Die frühere Version ist wiederhergestellt und jetzt die aktuelle.";
 "revisionConflict" = "Dieser Eintrag hat zwei verschiedene Versionen mit derselben Revision und wurde deshalb abgelehnt";
@@ -734,6 +736,7 @@
 "settings.shortcutHelp" = "Drücke Tasten mit ⌘, ⌥ oder ⌃. Esc bricht ab.";
 "settings.showVaultShortcut" = "Kurzbefehl zum Anzeigen von Vault";
 "settings.showWebsiteIcons" = "Website-Symbole anzeigen";
+"settings.sshConfigProblem" = "Vault kann {path} nicht lesen, deshalb bietet der SSH-Agent keine Schlüssel an. Prüfe die Datei auf Fehler.";
 "settings.touchIdUnlockFirst" = "Entsperre zuerst diesen Workspace, um Touch ID einzuschalten.";
 "settings.touchIdWorkspace" = "{workspace} mit Touch ID oder Apple Watch entsperren";
 "settings.typeShortcut" = "Kurzbefehl eingeben …";
@@ -798,6 +801,7 @@
 "skipTooLarge" = "zu groß (über 7 KiB)";
 "someone" = "Jemand";
 "someoneElse" = "Jemand anderes";
+"ssh.approveAny" = "Darf {app} deine SSH-Schlüssel verwenden?";
 "sshKey.copyUnencrypted" = "Unverschlüsselten Schlüssel kopieren";
 "sshKey.encryptMessage" = "Wähle eine Passphrase für die Schlüsseldatei. Du brauchst sie jedes Mal, wenn du die Datei verwendest.";
 "sshKey.encryptTitle" = "Verschlüsselten Schlüssel sichern";

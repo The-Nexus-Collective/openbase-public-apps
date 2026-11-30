@@ -309,6 +309,12 @@ struct SettingsView: View {
                 }
             }
             Toggle(tr("settings.sshKeyNames"), isOn: $sshKeyNames)
+            if sshAgent, model.sshConfigProblem != nil {
+                Text(tr("settings.sshConfigProblem", ["path": "~/.config/Vault/ssh/agent.toml"]))
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("settings.sshConfig"))
                 HStack(alignment: .top) {

@@ -63,6 +63,8 @@ final class AppModel {
     @ObservationIgnored private var tracedProblem: String?
     @ObservationIgnored private var browserServer: BrowserServer?
     @ObservationIgnored private var browserWasUnlocked = false
+    var sshConfigProblem: String?
+    var requestWaiting: String?
     @ObservationIgnored let sshApprovals = SshApprovals()
     @ObservationIgnored private(set) var sshAgent: SshAgentServer?
     @ObservationIgnored let cliSessions = CliSessions()

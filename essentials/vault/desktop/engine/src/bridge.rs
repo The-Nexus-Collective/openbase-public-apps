@@ -433,6 +433,12 @@ pub struct SshAgentKey {
     pub comment: String,
 }
 
+#[derive(Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct SshAgentKeys {
+    pub items: Vec<SshAgentItem>,
+    pub problem: Option<String>,
+}
+
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SshAgentItem {
     pub vault: String,
@@ -729,9 +735,9 @@ impl Engine {
         answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
     }
 
-    pub fn ssh_agent_keys(&self) -> Vec<SshAgentItem> {
+    pub fn ssh_agent_keys(&self, config: Option<String>) -> SshAgentKeys {
         let (reply, answer) = channel();
-        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SshKeys(reply));
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SshKeys(config, reply));
         answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
     }
 

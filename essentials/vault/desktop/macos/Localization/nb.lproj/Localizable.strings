@@ -492,6 +492,7 @@
 "menu.paste" = "Lim inn";
 "menu.quickAccess" = "Hurtigtilgang";
 "menu.quit" = "Avslutt Vault";
+"menu.request" = "Venter på godkjenningen din: {app} …";
 "menu.reveal" = "Vis eller skjul sikre felt";
 "menu.selectAll" = "Marker alt";
 "menu.settings" = "Innstillinger…";
@@ -622,6 +623,7 @@
 "recover.unreadable.other" = "{n} tidligere versjoner kan ikke åpnes: de ble kryptert med en hvelvnøkkel som ble byttet ut etter at noen ble fjernet.";
 "recover.viewOnlyHistory" = "Du kan se historikken til dette elementet, men ikke gjenopprette det.";
 "remove" = "Fjern";
+"request.unlockDetail" = "Lås opp Vault for å godkjenne.";
 "restoredItem" = "Gjenopprettet {title}.";
 "restoredVersion" = "Den tidligere versjonen er gjenopprettet og er nå gjeldende.";
 "revisionConflict" = "Dette elementet har to ulike versjoner med samme revisjon, så det ble avvist";
@@ -734,6 +736,7 @@
 "settings.shortcutHelp" = "Trykk taster med ⌘, ⌥ eller ⌃. Esc avbryter.";
 "settings.showVaultShortcut" = "Snarvei for å vise Vault";
 "settings.showWebsiteIcons" = "Vis nettstedsymboler";
+"settings.sshConfigProblem" = "Vault kan ikke lese {path}, så SSH-agenten tilbyr ingen nøkler. Se etter feil i filen.";
 "settings.touchIdUnlockFirst" = "Lås opp dette arbeidsområdet først for å slå på Touch ID.";
 "settings.touchIdWorkspace" = "Lås opp {workspace} med Touch ID eller Apple Watch";
 "settings.typeShortcut" = "Skriv inn en snarvei…";
@@ -798,6 +801,7 @@
 "skipTooLarge" = "for stort (over 7 KiB)";
 "someone" = "Noen";
 "someoneElse" = "Noen andre";
+"ssh.approveAny" = "Vil du la {app} bruke SSH-nøklene dine?";
 "sshKey.copyUnencrypted" = "Kopier ukryptert nøkkel";
 "sshKey.encryptMessage" = "Velg en passfrase for nøkkelfilen. Du trenger den hver gang du bruker filen.";
 "sshKey.encryptTitle" = "Lagre en kryptert nøkkel";

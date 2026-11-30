@@ -124,7 +124,7 @@ struct VaultApp: App {
         }
         .defaultSize(width: 480, height: 620)
         .handlesExternalEvents(matching: [])
-        MenuBarExtra("Vault", systemImage: "lock.shield") {
+        MenuBarExtra("Vault", systemImage: model.requestWaiting == nil ? "lock.shield" : "key.fill") {
             MenuBarMenu().environment(model)
         }
         Settings {
@@ -139,6 +139,10 @@ struct MenuBarMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        if let app = model.requestWaiting {
+            Button(tr("menu.request", ["app": app])) { RequestPrompt.showWaiting() }
+            Divider()
+        }
         Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
             .keyboardShortcut(model.menuShortcut(.quickAccess))
         Button(tr("menu.openVault")) {

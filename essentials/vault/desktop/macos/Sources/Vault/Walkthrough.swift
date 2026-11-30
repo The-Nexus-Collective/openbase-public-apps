@@ -15,6 +15,7 @@ enum Walkthrough {
     static var sshApproval: Bool?
     static let agentSocket = FileManager.default.temporaryDirectory.appendingPathComponent("vault-agent-\(getpid())/agent.sock").path
     static var cliApproval: Bool?
+    static var agentConfig: String?
     static let cliSocket = FileManager.default.temporaryDirectory.appendingPathComponent("vault-agent-\(getpid())/cli.sock").path
     private static var cliReply: [String: Any]?
 
@@ -471,6 +472,15 @@ enum Walkthrough {
         await step(model, "SSH agent on", until: { model.sshAgent?.running == true && FileManager.default.fileExists(atPath: path) }) { model.setSshAgent(true) }
         let listed = Data([12, 0, 0, 0, 1]) + sshString(blob) + sshString(Data("Walkthrough Key".utf8))
         await step(model, "the agent lists the personal SSH key", until: { agentReply == listed }) { ask(path, Data([11])) }
+        let none = Data([12, 0, 0, 0, 0])
+        agentConfig = "[[ssh-keys]]\nitem = \"walkthrough key\"\n"
+        await step(model, "agent.toml offers the key it names", until: { agentReply == listed }) { ask(path, Data([11])) }
+        agentConfig = "[[ssh-keys]]\nvault = \"Nowhere\"\n"
+        await step(model, "agent.toml that names no key offers none", until: { agentReply == none && model.sshConfigProblem == nil }) { ask(path, Data([11])) }
+        agentConfig = "[[ssh-keys]\n"
+        await step(model, "a broken agent.toml offers no keys and shows a problem", until: { agentReply == none && model.sshConfigProblem != nil }) { ask(path, Data([11])) }
+        agentConfig = nil
+        await step(model, "without agent.toml the personal key is offered again", until: { agentReply == listed && model.sshConfigProblem == nil }) { ask(path, Data([11])) }
         let data = Data("walkthrough session".utf8)
         let sign = Data([13]) + sshString(blob) + sshString(data) + Data([0, 0, 0, 0])
         let verified = { agentReply.map { sshAgentVerify(publicKey: key.publicKey, data: data, reply: $0) } == true }
@@ -565,6 +575,14 @@ enum Walkthrough {
             askCli(path, ["op": "whoami"])
         }
         cliApproval = nil
+        await step(model, "lock before a command-line request", until: { model.screen.state == .locked }) { model.engine.lock() }
+        await step(model, "a request while locked shows the unlock prompt, not the main window", until: { RequestPrompt.shown?.locked == true }) {
+            askCli(path, ["op": "read", "reference": "obv://private/walkthrough key/PUBLIC KEY"])
+        }
+        await step(model, "unlocking in the prompt approves the request", until: { cliReply?["value"] as? String == value && RequestPrompt.shown == nil }) {
+            RequestPrompt.shown?.password = password
+            RequestPrompt.shown?.unlock()
+        }
         await step(model, "command-line integration off removes the socket", until: { model.cliServer?.running == false && !FileManager.default.fileExists(atPath: path) }) {
             model.setCliIntegration(false)
         }

@@ -16,7 +16,7 @@ use crate::bridge::{
     AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView, HistoryView,
     IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword,
     OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView,
-    SshAgentItem, SshAgentKey, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -37,6 +37,7 @@ use crate::search;
 use crate::secret_ref::{self, SecretRefError};
 use crate::session::{self, Clock, DEFAULT_IDLE, DEFAULT_REQUIRE, Due, MonotonicClock, Session};
 use crate::ssh::SshKey;
+use crate::ssh_config;
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
@@ -137,7 +138,7 @@ pub enum Input {
     Locale(String, Option<String>),
     Range(String, Option<String>),
     Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
-    SshKeys(Sender<Vec<SshAgentItem>>),
+    SshKeys(Option<String>, Sender<SshAgentKeys>),
     SecretRef(String, Sender<Result<Zeroizing<String>, SecretRefError>>),
     SecretRefFor(String, String, Field, Sender<Option<String>>),
     Items(Option<String>, Option<String>, Sender<Result<Zeroizing<String>, SecretRefError>>),
@@ -704,16 +705,21 @@ impl Space {
         Ok(Exported { bytes, items: u32::try_from(items).unwrap_or(u32::MAX), left_out })
     }
 
-    fn ssh_keys(&mut self) -> Vec<SshAgentItem> {
-        let Some(session) = self.session.as_mut() else { return Vec::new() };
+    fn ssh_keys(&mut self, config: Option<&str>) -> SshAgentKeys {
+        let entries = match config.map(ssh_config::parse).transpose() {
+            Ok(entries) => entries,
+            Err(problem) => return SshAgentKeys { items: Vec::new(), problem: Some(problem) },
+        };
+        let Some(session) = self.session.as_mut() else { return SshAgentKeys::default() };
         let me = &self.scope.person;
         let personal: Vec<String> =
             self.vaults.open.iter().filter(|(_, o)| passkeys::personal(&o.held.vault, me)).map(|(id, _)| id.clone()).collect();
+        let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
         let mut keys: Vec<SshAgentItem> = self
             .vaults
             .logins(session)
             .into_iter()
-            .filter(|(listed, contents)| contents.item_type == item_types::SSH_KEY && personal.contains(&listed.vault))
+            .filter(|(listed, contents)| contents.item_type == item_types::SSH_KEY && (entries.is_some() || personal.contains(&listed.vault)))
             .filter_map(|(listed, contents)| {
                 let private_key = item_types::value(contents, "private_key")?;
                 SshKey::parse(private_key, None).ok()?;
@@ -726,7 +732,16 @@ impl Space {
             })
             .collect();
         keys.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| a.item.cmp(&b.item)));
-        keys
+        let items = match entries {
+            Some(entries) => ssh_config::order(&entries, (&self.scope.workspace, &self.name), keys, |k| ssh_config::Candidate {
+                item: k.item.clone(),
+                title: k.title.clone(),
+                vault: k.vault.clone(),
+                vault_name: names.get(&k.vault).cloned().unwrap_or_default(),
+            }),
+            None => keys,
+        };
+        SshAgentKeys { items, problem: None }
     }
 
     fn resolve_secret(&mut self, reference: &str) -> Result<Zeroizing<String>, SecretRefError> {
@@ -1857,8 +1872,8 @@ impl Core {
             Input::Browser(people, reply) => {
                 let _ = reply.send(crate::browser::identities(self.spaces.values_mut().filter_map(|s| s.session.as_mut()), &people));
             }
-            Input::SshKeys(reply) => {
-                let _ = reply.send(self.space().map(Space::ssh_keys).unwrap_or_default());
+            Input::SshKeys(config, reply) => {
+                let _ = reply.send(self.space().map(|space| space.ssh_keys(config.as_deref())).unwrap_or_default());
             }
             Input::SecretRef(reference, reply) => {
                 let _ = reply.send(self.space().ok_or(SecretRefError::Locked).and_then(|space| space.resolve_secret(&reference)));

@@ -20,6 +20,17 @@ enum SshAgent {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Group Containers/\(AutoFillSetup.group)/t/agent.sock").path
     }
 
+    static var configFile: String {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/Vault/ssh/agent.toml").path
+    }
+
+    static func configText() -> String? {
+        #if VAULT_WALKTHROUGH
+        if Walkthrough.active { return Walkthrough.agentConfig }
+        #endif
+        return try? String(contentsOfFile: configFile, encoding: .utf8)
+    }
+
     static var config: String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = socketPath.hasPrefix(home + "/") ? "~" + socketPath.dropFirst(home.count) : socketPath
@@ -31,6 +42,7 @@ struct SshPeer: Sendable {
     let app: String
     let id: String
     let session: pid_t
+    var bundle: String?
 
     static func identify(_ fd: Int32) -> SshPeer? {
         var token = audit_token_t()
@@ -44,7 +56,7 @@ struct SshPeer: Sendable {
             guard let path = executable(current) else { break }
             if let bundle = bundle(of: path), bundle != Bundle.main.bundlePath || current == getpid() {
                 let attributes = current == pid ? audit : [kSecGuestAttributePid: NSNumber(value: current)]
-                return SshPeer(app: name(of: bundle), id: identity(attributes, path: bundle), session: session)
+                return SshPeer(app: name(of: bundle), id: identity(attributes, path: bundle), session: session, bundle: bundle)
             }
             guard let parent = BrowserPeer.parentPid(of: current), parent > 1, parent != current else { break }
             current = parent
@@ -96,8 +108,10 @@ final class SshApprovals {
     }
 
     private var grants: [Grant] = []
+    private var unlockedBy: (id: String, session: pid_t, at: Date)?
 
     func allows(_ peer: SshPeer, key: String) -> Bool {
+        if let unlockedBy, unlockedBy.id == peer.id, unlockedBy.session == peer.session, Date().timeIntervalSince(unlockedBy.at) < 60 { return true }
         let ask = Preferences.sshAskFor
         guard ask != .request else { return false }
         let now = Date()
@@ -115,11 +129,17 @@ final class SshApprovals {
         ))
     }
 
+    func unlocked(by peer: SshPeer) {
+        unlockedBy = (peer.id, peer.session, Date())
+    }
+
     func locked() {
+        unlockedBy = nil
         if Preferences.sshRememberSeconds == 0 { grants.removeAll() }
     }
 
     func clear() {
+        unlockedBy = nil
         grants.removeAll()
     }
 }
@@ -128,7 +148,8 @@ final class SshApprovals {
 protocol SshAgentHost: AnyObject {
     var agentUnlocked: Bool { get }
     func approveSsh(_ peer: SshPeer, _ item: SshAgentItem, done: @escaping @Sendable (Bool) -> Void)
-    func showUnlock()
+    func unlockSsh(_ peer: SshPeer, done: @escaping @Sendable (Bool) -> Void)
+    func sshConfig(problem: String?)
 }
 
 final class SshAgentServer: @unchecked Sendable {
@@ -234,11 +255,18 @@ final class SshAgentServer: @unchecked Sendable {
     }
 
     private func answer(_ message: Data, peer: SshPeer?) -> Data {
-        let items = engine.sshAgentKeys()
-        let keys = items.map(\.key)
-        if items.isEmpty && !DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { host?.agentUnlocked ?? false } }) {
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.showUnlock() } }
+        let config = DispatchQueue.main.sync { MainActor.assumeIsolated { SshAgent.configText() } }
+        var found = engine.sshAgentKeys(config: config)
+        if found.items.isEmpty, found.problem == nil, let peer, !DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { host?.agentUnlocked ?? false } }),
+           ask({ host, done in host.unlockSsh(peer, done: done) })
+        {
+            found = engine.sshAgentKeys(config: config)
         }
+        let problem = found.problem
+        if let problem { Log.info("ssh agent: agent.toml: \(problem)") }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.sshConfig(problem: problem) } }
+        let items = found.items
+        let keys = items.map(\.key)
         switch sshAgentRequest(message: message, keys: keys) {
         case .identities:
             return sshAgentReply(message: message, keys: keys)
@@ -256,13 +284,17 @@ final class SshAgentServer: @unchecked Sendable {
     }
 
     private func approve(_ peer: SshPeer, _ item: SshAgentItem) -> Bool {
+        ask { host, done in host.approveSsh(peer, item, done: done) }
+    }
+
+    private func ask(_ question: @escaping @MainActor (any SshAgentHost, @escaping @Sendable (Bool) -> Void) -> Void) -> Bool {
         asking.lock()
         defer { asking.unlock() }
         let answer = Answer()
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard let host = self.host else { return answer.finish(false) }
-                host.approveSsh(peer, item) { answer.finish($0) }
+                question(host) { answer.finish($0) }
             }
         }
         return answer.wait()
@@ -315,16 +347,41 @@ extension AppModel: SshAgentHost {
             return done(approved)
         }
         #endif
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = Preferences.showsSshKeyNames ? tr("ssh.approveKey", ["app": peer.app, "key": item.title]) : tr("ssh.approve", ["app": peer.app])
-        alert.informativeText = tr("ssh.approveDetail")
-        alert.addButton(withTitle: biometrics ? tr("ssh.approveTouchId") : tr("ssh.approveButton"))
-        alert.addButton(withTitle: tr("ssh.deny"))
-        alert.showsSuppressionButton = Preferences.sshAskFor != .request
-        alert.suppressionButton?.title = tr("ssh.everyApp")
-        guard alert.runModal() == .alertFirstButtonReturn else { return done(false) }
-        let everyApp = alert.suppressionButton?.state == .on
+        let title = Preferences.showsSshKeyNames ? tr("ssh.approveKey", ["app": peer.app, "key": item.title]) : tr("ssh.approve", ["app": peer.app])
+        let ask = RequestAsk(
+            app: peer.app, title: title, detail: tr("ssh.approveDetail"), approve: biometrics ? tr("ssh.approveTouchId") : tr("ssh.approveButton"), deny: tr("ssh.deny"),
+            everyApp: Preferences.sshAskFor != .request
+        )
+        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
+            switch outcome {
+            case .denied: done(false)
+            case .unlocked:
+                self.sshApprovals.unlocked(by: peer)
+                done(true)
+            case .approved(let everyApp): self.confirmSsh(peer, key: key, everyApp: everyApp, done: done)
+            }
+        }
+    }
+
+    func unlockSsh(_ peer: SshPeer, done: @escaping @Sendable (Bool) -> Void) {
+        guard !agentUnlocked else { return done(true) }
+        let ask = RequestAsk(app: peer.app, title: tr("ssh.approveAny", ["app": peer.app]), detail: "", approve: tr("unlock"), deny: tr("ssh.deny"), everyApp: false, unlockOnly: true)
+        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
+            switch outcome {
+            case .denied: done(false)
+            case .unlocked:
+                self.sshApprovals.unlocked(by: peer)
+                done(true)
+            case .approved: done(true)
+            }
+        }
+    }
+
+    func sshConfig(problem: String?) {
+        if sshConfigProblem != problem { sshConfigProblem = problem }
+    }
+
+    private func confirmSsh(_ peer: SshPeer, key: String, everyApp: Bool, done: @escaping @Sendable (Bool) -> Void) {
         let context = LAContext()
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("ssh.reason", ["app": peer.app])) { approved, _ in
             DispatchQueue.main.async {

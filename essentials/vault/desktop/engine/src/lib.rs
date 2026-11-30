@@ -89,6 +89,9 @@ mod session;
 #[cfg(test)]
 mod session_tests;
 mod ssh;
+mod ssh_config;
+#[cfg(test)]
+mod ssh_config_tests;
 #[cfg(test)]
 mod ssh_tests;
 mod store;

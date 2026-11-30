@@ -887,8 +887,8 @@ mod tests {
         let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
         let keys = |core: &mut super::Core| {
             let (reply, answer) = channel();
-            core.handle(Input::SshKeys(reply));
-            answer.try_recv().unwrap()
+            core.handle(Input::SshKeys(None, reply));
+            answer.try_recv().unwrap().items
         };
         let generated = || SshKey::generate(SshKeyKind::Ed25519).unwrap().view().unwrap().private_key;
         let ssh = |title: &str, private_key: &str, archived: bool| Contents {

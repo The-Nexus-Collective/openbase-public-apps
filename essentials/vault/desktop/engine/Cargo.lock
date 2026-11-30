@@ -2932,6 +2932,7 @@ dependencies = [
  "ssh-key",
  "subtle",
  "tempfile",
+ "toml",
  "uniffi",
  "ureq",
  "url",

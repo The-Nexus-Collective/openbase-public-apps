@@ -31,6 +31,7 @@ enum CliIntegration {
 struct CliCaller: Sendable {
     let app: String
     let session: pid_t
+    let bundle: String?
 }
 
 enum CliPeer {
@@ -54,7 +55,7 @@ enum CliPeer {
         let pid = pid_t(bitPattern: token.val.5)
         let trusted = allowsSelf && pid == getpid() || signed(token) || team == nil && executable(pid).map(real) == real(bundled)
         guard trusted, let peer = SshPeer.identify(fd), peer.session > 0 else { return nil }
-        return CliCaller(app: peer.app, session: peer.session)
+        return CliCaller(app: peer.app, session: peer.session, bundle: peer.bundle)
     }
 
     private static func signed(_ token: audit_token_t) -> Bool {
@@ -114,7 +115,6 @@ protocol CliHost: AnyObject {
     var cliUnlocked: Bool { get }
     var cliAccount: [String: String]? { get }
     func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void)
-    func showUnlock()
 }
 
 final class CliServer: @unchecked Sendable {
@@ -233,11 +233,11 @@ final class CliServer: @unchecked Sendable {
         default:
             return Self.invalid
         }
-        guard waitForUnlock() else { return ["error": "Vault is locked", "code": "locked"] }
         guard approve(caller) else {
             Log.info("command-line integration: \(caller.app) was denied")
             return ["error": "Vault did not allow \(caller.app) to use it", "code": "denied"]
         }
+        guard unlocked() else { return ["error": "Vault is locked", "code": "locked"] }
         switch op {
         case "whoami":
             let account = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliAccount } }
@@ -285,17 +285,6 @@ final class CliServer: @unchecked Sendable {
 
     private func unlocked() -> Bool {
         DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliUnlocked ?? false } }
-    }
-
-    private func waitForUnlock() -> Bool {
-        if unlocked() { return true }
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.showUnlock() } }
-        let deadline = Date().addingTimeInterval(60)
-        while Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.25)
-            if unlocked() { return true }
-        }
-        return false
     }
 
     private func approve(_ caller: CliCaller) -> Bool {
@@ -361,27 +350,33 @@ extension AppModel: CliHost {
     }
 
     func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void) {
-        if cliSessions.allows(caller.session) { return done(true) }
+        if cliUnlocked && cliSessions.allows(caller.session) { return done(true) }
         #if VAULT_WALKTHROUGH
-        if let approved = Walkthrough.cliApproval {
+        if cliUnlocked, let approved = Walkthrough.cliApproval {
             if approved { cliSessions.approve(caller.session) }
             return done(approved)
         }
         #endif
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = tr("cli.approve", ["app": caller.app])
-        alert.informativeText = tr("cli.approveDetail")
-        alert.addButton(withTitle: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"))
-        alert.addButton(withTitle: tr("cli.deny"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return done(false) }
-        let context = LAContext()
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("cli.reason", ["app": caller.app])) { approved, _ in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    withExtendedLifetime(context) {}
-                    if approved { self.cliSessions.approve(caller.session) }
-                    done(approved)
+        let ask = RequestAsk(
+            app: caller.app, title: tr("cli.approve", ["app": caller.app]), detail: tr("cli.approveDetail"),
+            approve: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"), deny: tr("cli.deny"), everyApp: false
+        )
+        RequestPrompt.present(ask, from: caller.bundle, model: self) { outcome in
+            switch outcome {
+            case .denied: done(false)
+            case .unlocked:
+                self.cliSessions.approve(caller.session)
+                done(true)
+            case .approved:
+                let context = LAContext()
+                context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("cli.reason", ["app": caller.app])) { approved, _ in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            withExtendedLifetime(context) {}
+                            if approved { self.cliSessions.approve(caller.session) }
+                            done(approved)
+                        }
+                    }
                 }
             }
         }
