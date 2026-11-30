@@ -69,6 +69,7 @@ targets:
         NSMicrophoneUsageDescription: OpenTeams uses the microphone so others in a huddle or meeting hear you.
         UIBackgroundModes:
           - audio
+          - voip
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.business

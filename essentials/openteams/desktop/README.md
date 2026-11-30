@@ -140,7 +140,10 @@ again and redraws the rows whose content changed.
   the app's window and above every app, on the phone a card above the app, both with who calls, a
   ringtone made on the device, *Not now* and *Join*, for 30 seconds or until it is answered on any
   device, the caller leaves or the person joins; never while the person is busy. *Not now* tells
-  nobody.
+  nobody. While the phone is locked or the app is in the background, the server's call rings
+  instead, with the system's call screen (`ios/OpenTeams/Calls.swift`); once that rings, the card
+  stays away. *Accept* there goes into the huddle (`answer_call`), *Decline* is *Not now*
+  (`decline_call`), also when the call woke the app before its workspace loaded.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

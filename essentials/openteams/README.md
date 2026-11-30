@@ -48,7 +48,11 @@ and the phone ring for `RING_SECONDS` (30) from first seeing it, in front of eve
 ringtone, *Join* and *Not now*, as Slack's invite does, and not while the person is busy.
 *Not now* (`dismissHuddle`, kept in `states.huddleDismissed`) stops the ring on all their devices
 and tells nobody; the huddle stays to join from the conversation. While no app is open, the start reaches the person's devices as a
-notification (`huddle:<session>`), which their status keeps quiet as any other. The web app rings
+call notification (`huddle:<session>`, `call: true`), which their status keeps quiet as any other. On
+the iPhone it rings with the system's call screen (`ios/OpenTeams/Calls.swift`, PushKit and
+CallKit), also locked: *Accept* goes into the huddle (`answer_call`), *Decline* is *Not now*
+(`decline_call`). The trigger withdraws it once the person is in the huddle or it ended, and
+`dismissHuddle` withdraws it for them, so it stops ringing on every phone. The web app rings
 with the shell's notice and *Join*: the shell gives an app neither more buttons in a notice nor
 sound.
 

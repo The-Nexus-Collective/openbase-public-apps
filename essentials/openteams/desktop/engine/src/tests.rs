@@ -239,6 +239,32 @@ fn a_huddle_in_a_direct_message_rings_until_it_is_answered() {
 }
 
 #[test]
+fn a_huddle_answered_on_the_phones_call_screen_goes_in_and_a_declined_one_stops_ringing() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open("d-chris".into());
+    until(&engine, &rx, "the conversation with Chris", |e| e.conversation().filter(|c| c.channel == "d-chris" && c.fresh));
+    engine.send_message(false, "Hast du kurz Zeit?".into(), false);
+    until(&engine, &rx, "the ring", |e| e.ring());
+    engine.decline_call(demo::WORKSPACE.into(), "d-chris".into());
+    until(&engine, &rx, "the ring to stop", |e| e.ring().is_none().then_some(()));
+    std::thread::sleep(Duration::from_millis(800));
+    assert!(engine.ring().is_none(), "a declined call rings no more");
+
+    engine.answer_call(demo::WORKSPACE.into(), "d-chris".into());
+    until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.huddle && m.channel.as_deref() == Some("d-chris")));
+}
+
+#[test]
+fn a_call_answered_before_its_workspace_started_goes_in_once_it_starts() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (engine, rx) = demo();
+    engine.answer_call(demo::WORKSPACE.into(), "d-chris".into());
+    until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.huddle && m.channel.as_deref() == Some("d-chris")));
+}
+
+#[test]
 fn an_attached_image_comes_to_this_computer_to_show_in_the_conversation() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

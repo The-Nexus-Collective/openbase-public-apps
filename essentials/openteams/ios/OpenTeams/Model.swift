@@ -112,15 +112,14 @@ final class AppModel {
             case .alert:
                 let alerts = engine.takeAlerts()
                 if active, let last = alerts.last { show(last) }
-            case .meeting: call.refresh(engine.meeting())
+            case .meeting:
+                call.refresh(engine.meeting())
+                Calls.shared.meetingChanged(call.view)
             case .assistant:
                 assign(\.assistant, engine.assistant())
                 if let draft = engine.takeAssistantDraft() { put(draft) }
             case .activity: assign(\.activity, engine.activity())
-            case .ring:
-                let next = engine.ring()
-                assign(\.ring, next)
-                if next != nil { Ringtone.shared.start(inCall: call.view != nil) } else { Ringtone.shared.stop() }
+            case .ring: ringChanged()
             }
         }
     }
@@ -211,6 +210,16 @@ final class AppModel {
     }
 
     // MARK: Lifecycle
+
+    /// The engine's ring, unless the phone rings it as a call already: then the call screen is
+    /// the ring.
+    func ringChanged() {
+        let next = engine.ring()
+        Calls.shared.ringChanged(next)
+        let shown = next.flatMap { Calls.shared.covers(workspace: $0.workspace, channel: $0.channel) ? nil : $0 }
+        assign(\.ring, shown)
+        if shown != nil { Ringtone.shared.start(inCall: call.view != nil) } else { Ringtone.shared.stop() }
+    }
 
     func cameToFront() {
         active = true

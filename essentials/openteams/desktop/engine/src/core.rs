@@ -145,6 +145,8 @@ pub enum Meet {
     },
     /// Not now: stops the huddle ringing the person without telling anyone.
     DismissRing,
+    /// The system's call screen answered or declined a huddle's call, in any workspace.
+    Call { workspace: String, channel: String, answer: bool },
     Caption(String, bool),
     AskAgain,
     Leave,
@@ -261,6 +263,8 @@ struct Core {
     meeting: Option<Meeting>,
     meetings: u64,
     connector: Option<Arc<dyn Connector>>,
+    /// A call answered or declined before its workspace started, done once it starts.
+    call: Option<(String, String, bool)>,
 }
 
 /// Starts the engine on what the store kept and publishes its first views before it returns,
@@ -334,6 +338,7 @@ impl Core {
             meeting: None,
             meetings: 0,
             connector,
+            call: None,
         }
     }
 
@@ -422,6 +427,10 @@ impl Core {
         self.spaces.insert(tenant.to_string(), space);
         if let Some(device) = self.push.clone() {
             self.register(tenant, device);
+        }
+        if let Some((workspace, channel, answer)) = self.call.take_if(|c| c.0 == tenant) {
+            let now = self.now();
+            self.call(workspace, channel, answer, now);
         }
     }
 
@@ -888,6 +897,7 @@ impl Core {
                 }
                 return;
             }
+            Meet::Call { workspace, channel, answer } => return self.call(workspace, channel, answer, now),
             other => other,
         };
         let Some(m) = &mut self.meeting else { return };
@@ -897,7 +907,7 @@ impl Core {
             Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
-            Meet::Open { .. } | Meet::Huddle { .. } | Meet::JoinRing { .. } | Meet::DismissRing | Meet::Thread => {}
+            Meet::Open { .. } | Meet::Huddle { .. } | Meet::JoinRing { .. } | Meet::DismissRing | Meet::Call { .. } | Meet::Thread => {}
         }
     }
 
@@ -908,6 +918,24 @@ impl Core {
         let tenant = tenant.clone();
         let Some(r) = space.ringing.take() else { return };
         self.open_huddle(tenant, r.channel, microphone_device, speaker_device, now);
+    }
+
+    /// A huddle's call answered or declined on the system's call screen: in, or Not now.
+    fn call(&mut self, workspace: String, channel: String, answer: bool, now: f64) {
+        self.dirty |= RING;
+        let Some(space) = self.spaces.get_mut(&workspace) else {
+            self.call = Some((workspace, channel, answer));
+            return;
+        };
+        if !answer {
+            space.decline(&channel);
+            return;
+        }
+        space.answered(&channel);
+        if self.current.as_deref() != Some(workspace.as_str()) {
+            self.show(&workspace);
+        }
+        self.open_huddle(workspace, channel, None, None, now);
     }
 
     fn ring_view(&self) -> Option<RingView> {

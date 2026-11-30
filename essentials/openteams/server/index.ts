@@ -1019,12 +1019,17 @@ async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
   if (starting) Object.assign(patch, { huddleSession: e.session, huddleBy: inside[0], huddleAt: e.at })
   if (Object.keys(patch).length) await ctx.db.collection('channels').update(c.id, patch)
   if (starting) await ringPush(ctx, c, inside[0]!, inside, e.session!)
+  else if (c.huddleSession && c.huddleBy) {
+    const callee = calleeOf(c, peopleOf(c), c.huddleBy)
+    if (callee && (e.event === 'ended' || inside.includes(callee))) await ctx.notifications.withdraw({ key: `huddle:${c.huddleSession}` })
+  }
 }
 
 /**
  * A huddle started in a direct message between two also reaches the other person's devices
- * while the app is closed, as Slack rings; an open app rings from the conversation's `ring`.
- * Their status (busy, quiet time) keeps it silent, as for every notification.
+ * while the app is closed, as Slack rings: a call, so the iPhone program rings with the system's
+ * call screen until they join, say Not now or the huddle ends. An open app rings from the
+ * conversation's `ring`. Their status (busy, quiet time) keeps it silent, as for every notification.
  */
 async function ringPush(ctx: Ctx, c: Channel, caller: string, inside: string[], session: string): Promise<void> {
   const callee = calleeOf(c, peopleOf(c), caller)
@@ -1033,7 +1038,7 @@ async function ringPush(ctx: Ctx, c: Channel, caller: string, inside: string[], 
   if (!ringable(s)) return
   const name = (await names(ctx, [caller])).get(caller)
   const text = (language: Language) => ({ title: clip(name || NOTICE[language].someone, 200), body: NOTICE[language].huddle })
-  await ctx.notify({ to: [callee], record: { collection: 'channels', id: c.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path: `/c/${c.id}`, key: `huddle:${session}`, group: noticeGroup(c.id) })
+  await ctx.notify({ to: [callee], record: { collection: 'channels', id: c.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path: `/c/${c.id}`, key: `huddle:${session}`, group: noticeGroup(c.id), call: true })
 }
 
 const dismissHuddle = defineAction(
@@ -1051,6 +1056,7 @@ const dismissHuddle = defineAction(
     if (!session) return { channel: c.id, session: null }
     const s = await ensureState(ctx, c.id, me)
     if (s.huddleDismissed !== session) await ctx.db.collection('states').update(s.id, { huddleDismissed: session })
+    await ctx.notifications.withdraw({ key: `huddle:${session}`, to: [me] })
     return { channel: c.id, session }
   },
 )

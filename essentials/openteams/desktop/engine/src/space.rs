@@ -1173,6 +1173,20 @@ impl Space {
         self.act("dismissHuddle", json!({ "channel": r.channel }));
     }
 
+    /// Not now for a huddle's call declined on the system's call screen, rung here or not.
+    pub fn decline(&mut self, channel: &str) {
+        self.answered(channel);
+        self.act("dismissHuddle", json!({ "channel": channel }));
+    }
+
+    /// The huddle's call was answered or declined elsewhere: it rings here no more.
+    pub fn answered(&mut self, channel: &str) {
+        if self.ringing.as_ref().is_some_and(|r| r.channel == channel) {
+            self.ringing = None;
+            self.dirty |= RING;
+        }
+    }
+
     /// Runs an action of the app; what it changes comes back as live changes.
     pub fn act(&self, name: &'static str, input: Value) {
         self.run(move |b| Reply::Done(answer(b.action(name, &input, None).map(|_| ()))));
@@ -1589,6 +1603,7 @@ impl Space {
                     .map(|r| (r.id.clone(), r.unread))
                     .collect();
                 self.sidebar = Some(s);
+                self.error = None;
                 for (id, unread) in ahead {
                     self.preloaded.insert(id.clone(), unread);
                     let query =
@@ -2443,6 +2458,17 @@ mod tests {
         assert!(space.main.is_some(), "the conversation is there before the server answers");
         assert_eq!(space.ctx().me, crate::demo::ME);
         assert!(space.me.is_none());
+    }
+
+    #[test]
+    fn a_failed_sidebar_refresh_is_forgotten_once_one_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        space.receive(Reply::Sidebar(Err(lang::t().error_network.into())), 0.0);
+        assert_eq!(space.error.as_deref(), Some(lang::t().error_network));
+        let sidebar = crate::demo::Demo::new().action("sidebar", &json!({}), None).unwrap();
+        space.receive(Reply::Sidebar(Ok(sidebar)), 60.0);
+        assert_eq!(space.error, None);
     }
 
     #[test]

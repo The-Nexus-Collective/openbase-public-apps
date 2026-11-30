@@ -10,6 +10,8 @@ final class Push {
 
     private weak var model: AppModel?
     private var token: String?
+    /// PushKit's token, so a huddle rings as a call (`Calls`).
+    private var callToken: String?
     private var granted = false
 
     /// Stays the same for this installation, also for the share extension.
@@ -48,6 +50,11 @@ final class Push {
         register()
     }
 
+    func receivedCall(_ token: String?) {
+        callToken = token
+        if self.token != nil { register() }
+    }
+
     private func register() {
         guard let model, model.account.phase == .ready else { return }
         model.engine.registerPush(device: PushDevice(
@@ -55,7 +62,8 @@ final class Push {
             token: granted ? token : nil,
             topic: Host.appBundle,
             sandbox: Host.pushSandbox,
-            label: UIDevice.current.model
+            label: UIDevice.current.model,
+            callToken: granted ? callToken : nil
         ))
     }
 

@@ -126,6 +126,8 @@ pub struct PushDevice {
     pub sandbox: bool,
     /// The device's name, shown in the person's settings.
     pub label: String,
+    /// The system's token for calls (PushKit), so a huddle rings with the phone's call screen.
+    pub call_token: Option<String>,
 }
 
 /// When a status the person sets ends.
@@ -253,6 +255,9 @@ impl Engine {
         });
         if let Some(token) = device.token {
             body["token"] = json!(token);
+        }
+        if let Some(token) = device.call_token {
+            body["callToken"] = json!(token);
         }
         self.send(Command::RegisterPush(body));
     }
@@ -624,6 +629,17 @@ impl Engine {
     /// anyone, and stays to join from the conversation.
     pub fn dismiss_ring(&self) {
         self.send(Command::Meet(Meet::DismissRing));
+    }
+
+    /// Joins the huddle of a conversation that rang as a call of the system (answered on the
+    /// phone's call screen), also when it woke the program and the workspace is still loading.
+    pub fn answer_call(&self, workspace: String, channel: String) {
+        self.send(Command::Meet(Meet::Call { workspace, channel, answer: true }));
+    }
+
+    /// Not now for a huddle that rang as a call of the system (declined on the call screen).
+    pub fn decline_call(&self, workspace: String, channel: String) {
+        self.send(Command::Meet(Meet::Call { workspace, channel, answer: false }));
     }
 
     /// Opens the thread of the huddle the person is in, in its conversation: the huddle's chat,
