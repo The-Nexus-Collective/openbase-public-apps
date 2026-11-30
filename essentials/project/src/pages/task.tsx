@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { TypeProperties, useTypes } from './types'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FileLink, Form, List, ListItem, Menu, Page, Popover, Progress, Properties, Property, RichText, RichTextField, Section, Skeleton, Stack, Text, TextField, UploadButton, useNavigate, type ListItemProperty, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FilePreview, Form, Image, List, ListItem, Menu, Page, Popover, Progress, Properties, Property, RichText, RichTextField, Section, Skeleton, Stack, Text, TextField, UploadButton, useNavigate, type ListItemProperty, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES, CLOSED, cycleStatus, PRIORITIES, TASK_KEY, taskKey, type Category, type Cycle, type DescriptionVersion, type FileRef, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -10,6 +10,9 @@ import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { DescriptionHistory, TaskReactions } from './extras'
 import { LinksSection, RelationsSection, TaskPicker, useFolds, type RelationChoice, RELATION_CHOICES } from './relations'
 import { attempt, CATEGORY_KEYS, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, useEstimates, useLastView, useOpened, useVisit } from '../project'
+
+/** Types a browser draws in `<img>`: others (HEIC, TIFF) stay a plain file. */
+const isImage = (file: FileRef) => /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/i.test(file.contentType)
 
 const RELATION_LABELS: Record<RelationChoice, Key> = { relates: 'relRelates', duplicates: 'relDuplicates', blockedBy: 'relBlockedBy', blocks: 'relBlocks' }
 
@@ -219,6 +222,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
   const [picking, setPicking] = useState<Pick | null>(null)
   const [history, setHistory] = useState(false)
   const [dropping, setDropping] = useState<{ id: string; name: string } | null>(null)
+  const [viewing, setViewing] = useState<{ id: string; file: FileRef } | null>(null)
   const [parentQuery, setParentQuery] = useState('')
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [sub, setSub] = useState<SubView>(SUB_VIEW)
@@ -537,9 +541,10 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
                   title={a.file.name}
                   subtitle={size(a.file.size)}
                   icon="document"
+                  thumbnail={isImage(a.file) ? a.file : undefined}
                   meta={a.createdAt ? when(a.createdAt) : undefined}
                   properties={a.createdBy ? [{ type: 'people', name: t('uploadedBy'), people: [a.createdBy] }] : undefined}
-                  actions={<FileLink file={a.file} collection="attachments" record={a.id} field="file" />}
+                  onPress={() => a.file && setViewing({ id: a.id, file: a.file })}
                   menu={locked ? undefined : [{ id: 'remove', label: t('delete'), icon: 'trash', tone: 'danger' }]}
                   onMenuSelect={() => a.file && setDropping({ id: a.id, name: a.file.name })}
                 />
@@ -634,6 +639,14 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
       <TaskPicker open={adopting} title={t('addExisting')} space={space.id} topLevel exclude={[task.id, ...detail.subtasks.map((s) => s.id)]} multiple busy={update.loading} onPick={adopt} onClose={() => setAdopting(false)} />
       <Dialog open={picking !== null} title={picking ? t('changeField', { what: t(PICK_LABELS[picking]) }) : ''} size="sm" onClose={() => setPicking(null)} actions={<Button onPress={() => setPicking(null)}>{t('close')}</Button>}>
         <Properties>{picking ? fields[picking] : null}</Properties>
+      </Dialog>
+      <Dialog open={viewing !== null} title={viewing?.file.name ?? ''} size={viewing && isImage(viewing.file) ? 'xl' : 'md'} onClose={() => setViewing(null)} actions={<Button onPress={() => setViewing(null)}>{t('close')}</Button>}>
+        {viewing ? (
+          <Stack gap="md">
+            {isImage(viewing.file) ? <Image file={viewing.file} alt={viewing.file.name} fit="contain" aspect="auto" height={560} /> : null}
+            <FilePreview collection="attachments" record={viewing.id} field="file" file={viewing.file} />
+          </Stack>
+        ) : null}
       </Dialog>
       <Dialog
         open={dropping !== null}
