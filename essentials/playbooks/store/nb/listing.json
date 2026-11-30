@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Markeder, budskap og GTM-kapitalallokering",
-  "description": "Playbooks er det strategiske navet i OpenGTM. Definer målmarkeder, behandlingsgrunnlag, ICP, budskapshypoteser, kanalbudsjetter og ukentlige GTM-beslutninger. Holder market@1 og message@1 slik at hele OpenGTM-pakken jobber ut fra samme sannhet.",
-  "releaseNotes": "Første utgave av Playbooks i OpenGTM med market@1- og message@1-kontrakter og resultatjournal."
+  "subtitle": "Produkter, markeder, budskap og hva som virker",
+  "description": "Playbooks er det strategiske navet i OpenGTM. Det leser nettstedet til hvert produkt og lager en profil skribentene kan sitere, med hvert hull markert i stedet for gjettet. Definer markeder med behandlingsgrunnlag og ideell kunde, få budskap foreslått fra profilen, bedriftens kunnskap og markedets lærdommer, og avgjør hvert av dem. Budskap vurderes ut fra ekte resultater når nok er sendt. Fakta, lærdommer og profil når alle OpenGTM-apper gjennom market@1.",
+  "releaseNotes": "Produktkunnskap: nettstedet til hvert produkt (forside og viktige sider) blir en dokumentert profil med markerte hull, for hvert marked som selger det, og oppdateres ved behov. Foreslåtte budskap fra profilen, Company Brain, markedsfakta og lærdommer, som kan redigeres, godtas eller avvises. Vurdering av budskap fra resultatjournalen med minste utvalg per marked: forslag om å skalere eller stoppe, aldri stille endringer. Bekreftede markedsfakta og lærdommer, delt med skribenter gjennom market@1 (profil, fakta, lærdommer og en briefing)."
 }

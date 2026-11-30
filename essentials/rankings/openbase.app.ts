@@ -1,28 +1,59 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { accountContract, marketContract, messageContract, pageContract } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { AI_ENGINES, APP_ENGINES, CITATION_SOURCES, RANK_PROVIDERS } from './shared/visibility'
 
 export const MODEL = 'anthropic/claude-sonnet-5.5'
+export const ANSWER_ENGINE_MODEL = 'perplexity/sonar'
+export const EXTRACT_MODEL = 'openbase:fast'
 
 export const PROMPT_STATUSES = ['active', 'paused', 'archived'] as const
 export const PAGE_STATUSES = ['draft', 'published', 'archived'] as const
 export const CALCULATOR_STATUSES = ['draft', 'live', 'archived'] as const
+export const RUN_STATUSES = ['running', 'collecting', 'completed', 'stopped'] as const
+export const ANSWER_TASK_STATUSES = ['waiting', 'done', 'failed'] as const
 
 export const integrations = defineCollection({
-  label: 'App permissions',
+  label: 'Settings',
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   unique: [['scope']],
   fields: {
     scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
-    callers: f.apps({ label: 'Apps allowed to draft and publish SEO/GEO pages via page@1' }),
-    brandDomain: f.string({ maxLength: 253, label: 'Primary brand domain tracked in SEO & GEO citations' }),
+    callers: f.apps({ label: 'Apps allowed to draft and publish answer pages' }),
+    brandDomain: f.string({ maxLength: 253, label: 'Your website domain' }),
+    brandName: f.string({ maxLength: 160, label: 'Brand or product name looked for in AI answers' }),
+    brandAliases: f.string({ maxLength: 500, label: 'Other names or domains of your brand' }),
+    competitors: f.text({ maxLength: 2_000, label: 'Competitors to watch, names or domains' }),
+    rankProvider: f.enum(RANK_PROVIDERS, { label: 'Where search positions come from' }),
+    hasSearchAccount: f.boolean({ label: 'DataForSEO account saved' }),
+    rankDepth: f.number({ min: 20, max: 100, integer: true, label: 'Search positions checked' }),
+    askApps: f.boolean({ label: 'Also ask the ChatGPT and Gemini apps' }),
+    monthlyBudgetUsd: f.number({ min: 0, max: 10_000, label: 'Monthly limit for DataForSEO (USD)' }),
+    spentUsd: f.number({ min: 0, label: 'Spent at DataForSEO this month (USD)' }),
+    spentMonth: f.string({ maxLength: 7, label: 'Month of that spend (YYYY-MM)' }),
+    budgetReachedAt: f.datetime({ label: 'Monthly limit reached at' }),
+    weeklySummary: f.text({ maxLength: 4_000, label: 'Latest weekly summary' }),
+    weeklySummaryAt: f.datetime({ label: 'Weekly summary written at' }),
+  },
+})
+
+export const searchAccounts = defineCollection({
+  label: 'DataForSEO account',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
+    login: f.string({ required: true, maxLength: 200, sensitive: 'personal', label: 'DataForSEO API login' }),
+    password: f.string({ required: true, maxLength: 400, sensitive: 'personal', label: 'DataForSEO API password' }),
   },
 })
 
 export const visibilityPrompts = defineCollection({
-  label: 'SEO & GEO visibility prompts',
+  label: 'Tracked questions and keywords',
   classification: 'internal',
   writes: 'actions',
   access: {
@@ -39,19 +70,27 @@ export const visibilityPrompts = defineCollection({
     },
   },
   fields: {
-    query: f.string({ required: true, maxLength: 300, search: true, label: 'Keyword or AI buyer prompt' }),
-    market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
-    message: f.string({ maxLength: 200, label: 'Playbooks message ref (message@1)' }),
-    targetDomain: f.string({ required: true, maxLength: 253, label: 'Target domain to measure' }),
-    latestOrganicRank: f.number({ min: 0, max: 100, integer: true, label: 'Latest organic position (0 = unranked)' }),
-    latestAiCited: f.boolean({ label: 'Cited in AI answer synthesis' }),
+    query: f.string({ required: true, maxLength: 300, search: true, label: 'Buyer question or search keyword' }),
+    market: f.string({ maxLength: 200, label: 'Playbooks market' }),
+    marketName: f.string({ maxLength: 120, label: 'Market' }),
+    countryCode: f.string({ maxLength: 2, label: 'Country' }),
+    languageCode: f.string({ maxLength: 8, label: 'Language' }),
+    message: f.string({ maxLength: 200, label: 'Playbooks messaging angle' }),
+    targetDomain: f.string({ required: true, maxLength: 253, label: 'Website measured' }),
+    latestOrganicRank: f.number({ min: 0, max: 100, integer: true, label: 'Latest search position (0 = not found)' }),
+    latestRankProvider: f.enum(RANK_PROVIDERS, { label: 'Source of the latest search position' }),
+    latestRankingUrl: f.string({ maxLength: 500, label: 'Page found at that position' }),
+    latestAiCited: f.boolean({ label: 'Linked as a source in the latest AI answers' }),
+    latestAiMentioned: f.boolean({ label: 'Named in the latest AI answers' }),
+    latestAiEngines: f.string({ maxLength: 200, label: 'AI engines of the latest answers' }),
+    latestCompetitors: f.string({ maxLength: 500, label: 'Competitors in the latest AI answers' }),
     lastCheckedAt: f.datetime({ label: 'Last checked at' }),
     status: f.enum(PROMPT_STATUSES, { required: true, label: 'Status' }),
   },
 })
 
 export const citationLogs = defineCollection({
-  label: 'Visibility & citation journal',
+  label: 'AI answers',
   kind: 'journal',
   classification: 'internal',
   writes: 'actions',
@@ -60,12 +99,93 @@ export const citationLogs = defineCollection({
     write: ['role:editor', 'admin', 'app'],
   },
   fields: {
-    prompt: f.ref('visibilityPrompts', { required: true, onDelete: 'restrict', label: 'Tracked prompt' }),
-    organicRank: f.number({ required: true, min: 0, max: 100, integer: true, label: 'Organic rank (0 = unranked)' }),
-    aiCited: f.boolean({ required: true, label: 'Brand cited in AI answer' }),
-    competitorsCited: f.string({ maxLength: 500, label: 'Competitor domains cited' }),
-    citedUrls: f.text({ maxLength: 2_000, label: 'Cited source URLs' }),
-    answerExcerpt: f.text({ maxLength: 2_000, label: 'Synthesized answer excerpt' }),
+    prompt: f.ref('visibilityPrompts', { required: true, onDelete: 'restrict', label: 'Tracked question' }),
+    engine: f.enum(AI_ENGINES, { label: 'AI engine asked' }),
+    organicRank: f.number({ min: 0, max: 100, integer: true, label: 'Search position (earlier estimates only)' }),
+    brandMentioned: f.boolean({ label: 'Brand named in the answer' }),
+    aiCited: f.boolean({ required: true, label: 'Brand linked as a source' }),
+    competitorsCited: f.string({ maxLength: 500, label: 'Competitors named or linked' }),
+    citedUrls: f.text({ maxLength: 4_000, label: 'Sources of the answer' }),
+    citationSource: f.enum(CITATION_SOURCES, { label: 'Where the sources come from' }),
+    answerExcerpt: f.text({ maxLength: 4_000, label: 'Answer as given' }),
+    run: f.string({ maxLength: 64, label: 'Check run' }),
+    countryCode: f.string({ maxLength: 2, label: 'Country' }),
+    languageCode: f.string({ maxLength: 8, label: 'Language' }),
+    errorNote: f.string({ maxLength: 500, label: 'Why there is no answer' }),
+    checkedAt: f.datetime({ label: 'Asked at' }),
+  },
+})
+
+export const rankChecks = defineCollection({
+  label: 'Search positions',
+  kind: 'journal',
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['admin', 'app'],
+  },
+  fields: {
+    prompt: f.ref('visibilityPrompts', { required: true, onDelete: 'restrict', label: 'Tracked keyword' }),
+    provider: f.enum(RANK_PROVIDERS, { required: true, label: 'Source' }),
+    position: f.number({ required: true, min: 0, max: 100, integer: true, label: 'Position (0 = not found)' }),
+    depth: f.number({ required: true, min: 1, max: 100, integer: true, label: 'Positions checked' }),
+    rankingUrl: f.string({ maxLength: 500, label: 'Page found' }),
+    topDomains: f.string({ maxLength: 500, label: 'Top 5 websites' }),
+    run: f.string({ maxLength: 64, label: 'Check run' }),
+    countryCode: f.string({ maxLength: 2, label: 'Country' }),
+    languageCode: f.string({ maxLength: 8, label: 'Language' }),
+    note: f.string({ maxLength: 500, label: 'Note' }),
+    checkedAt: f.datetime({ required: true, label: 'Checked at' }),
+  },
+})
+
+export const visibilityRuns = defineCollection({
+  label: 'Check runs',
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:editor', 'admin', 'app'],
+  },
+  lifecycle: {
+    field: 'status',
+    initial: 'running',
+    transitions: {
+      collectRun: { from: ['running'], to: 'collecting', by: ['app'] },
+      completeRun: { from: ['running', 'collecting'], to: 'completed', by: ['app'] },
+      stopRun: { from: ['running', 'collecting'], to: 'stopped', by: ['role:editor', 'admin', 'app'] },
+    },
+  },
+  fields: {
+    kind: f.enum(['manual', 'weekly'], { required: true, label: 'Started by' }),
+    promptIds: f.text({ required: true, maxLength: 20_000, label: 'Questions in this run' }),
+    totalPrompts: f.number({ required: true, min: 0, integer: true, label: 'Questions' }),
+    processedPrompts: f.number({ required: true, min: 0, integer: true, label: 'Questions checked' }),
+    collectAttempts: f.number({ min: 0, integer: true, label: 'Times app answers were collected' }),
+    budgetReached: f.boolean({ label: 'Monthly DataForSEO limit reached' }),
+    summary: f.text({ maxLength: 4_000, label: 'Summary' }),
+    completedAt: f.datetime({ label: 'Finished at' }),
+    status: f.enum(RUN_STATUSES, { required: true, label: 'Status' }),
+  },
+})
+
+export const answerTasks = defineCollection({
+  label: 'App answers on their way',
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['app'],
+  },
+  fields: {
+    run: f.ref('visibilityRuns', { required: true, onDelete: 'restrict', label: 'Check run' }),
+    prompt: f.ref('visibilityPrompts', { required: true, onDelete: 'restrict', label: 'Tracked question' }),
+    engine: f.enum(APP_ENGINES, { required: true, label: 'App' }),
+    taskId: f.string({ required: true, maxLength: 100, label: 'DataForSEO task' }),
+    state: f.enum(ANSWER_TASK_STATUSES, { required: true, label: 'State' }),
+    countryCode: f.string({ maxLength: 2, label: 'Country' }),
+    languageCode: f.string({ maxLength: 8, label: 'Language' }),
   },
 })
 
@@ -151,31 +271,35 @@ export const calculators = defineCollection({
 export default defineApp({
   name: 'Rankings',
   description:
-    'Organic SEO & AI answer-engine visibility (GEO/AEO), objection-to-page authority publishing (page@1), live URL auditing and interactive campaign calculators.',
+    'Asks real AI answer engines your buyer questions and tracks Google search positions per market, publishes public answer pages (page@1), audits live URLs and creates interactive calculators.',
   services: ['ai', 'web', 'http'],
-  models: [MODEL],
+  models: [MODEL, ANSWER_ENGINE_MODEL, EXTRACT_MODEL],
   site: {
     sitemaps: ['sitemap.xml'],
   },
   roles: {
     editor: {
       label: 'SEO & Authority Editor',
-      description: 'Manages SEO/GEO prompts, objection-to-page drafts, live URL audits and interactive campaign calculators.',
+      description: 'Manages tracked questions and keywords, checks, answer pages, live URL audits and interactive calculators.',
       default: 'manager',
     },
   },
   collections: {
     integrations,
+    searchAccounts,
     visibilityPrompts,
     citationLogs,
+    rankChecks,
+    visibilityRuns,
+    answerTasks,
     seoPages,
     urlAudits,
     calculators,
   },
   widgets: {
     visibilityPulse: {
-      title: 'SEO & AI Citation Share',
-      description: 'Shows tracked organic rankings, AI citation rate, published authority pages and live calculators.',
+      title: 'Search & AI Visibility',
+      description: 'Shows tracked questions, AI citation share, share of voice and published answer pages.',
     },
   },
   contracts: {

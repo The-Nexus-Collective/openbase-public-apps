@@ -1403,6 +1403,10 @@
       "effect": "write",
       "description": "Approves (with optional subject/body edits) or rejects a pending proposal in the unified queue."
     },
+    "getProposalStatus": {
+      "effect": "read",
+      "description": "Reads the current approval status and approved subject/body of a proposal in the unified approval queue."
+    },
     "draftAccountBrief": {
       "effect": "write",
       "description": "Synthesizes an executive account dossier from signals, facts, touches and Company Brain knowledge."
@@ -1539,6 +1543,7 @@
       "enforcedBy": [
         "proposeTouch",
         "decideProposal",
+        "getProposalStatus",
         "setPolicy",
         "myQueue",
         "proposals.lifecycle",
@@ -1666,6 +1671,7 @@
       "covers": [
         "proposeTouch",
         "decideProposal",
+        "getProposalStatus",
         "setPolicy",
         "myQueue",
         "proposals.approveProposal",

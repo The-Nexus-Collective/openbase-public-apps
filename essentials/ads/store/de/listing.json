@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Paid Search & Social, ABM-Audiences und Offline-ROAS",
-  "description": "Ads ist die Paid-Acquisition- und ABM-Engine von OpenGTM. Die App steuert Google-, LinkedIn-, Meta- und TikTok-Kampagnen pro Markt, synchronisiert SHA-256-gehashte ABM-Zielgruppen aus Pipeline unter Ausschluss gesperrter Kontakte, erstellt Brain-fundierte Anzeigenvarianten, erfasst Klick-IDs per Webhook und meldet gewonnene Deals als Offline-Conversions zurück.",
-  "releaseNotes": "Erstveröffentlichung von Ads in der OpenGTM-Suite mit Multi-Netzwerk-Kampagnen, SHA-256-ABM-Sync, Creative Lab, Klick-ID-Webhooks und Offline-Conversion-Upload."
+  "subtitle": "Kampagnen pro Markt, Zielgruppen, Umsatz aus Anzeigen",
+  "description": "Planen Sie bezahlte Kampagnen auf Google Ads, LinkedIn, Meta und TikTok pro Markt, bauen Sie Zielgruppen aus Pipeline ohne widersprochene Kontakte, schreiben Sie Anzeigen aus Ihrem Brain und verfolgen Sie Deals aus Anzeigenklicks. Meta und LinkedIn erreicht Ads über in OpenBase.one verbundene Konten, E-Mails nur gehasht. Das braucht die Berechtigung für Anzeigen, die OpenBase.one noch nicht anfragt; bis dahin bleibt alles in Ads, mit Grund. Google Ads und TikTok Ads bleiben in Ads.",
+  "releaseNotes": "Ads spricht mit Meta und LinkedIn nur noch über die in OpenBase.one verbundenen Konten, nie mit in die App eingetippten Schlüsseln. Jede Zielgruppe, jeder gewonnene Deal und jeder tägliche Ausgabenbericht zeigt, ob er beim Netzwerk angekommen ist, mit dessen ID oder dem Grund, und ein fehlgeschlagener Deal lässt sich erneut senden, ohne doppelt zu zählen. Bei Google Ads und TikTok Ads steht klar, dass die Daten in Ads bleiben."
 }

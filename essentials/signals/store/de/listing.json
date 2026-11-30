@@ -2,5 +2,5 @@
   "name": "Signals",
   "subtitle": "TAM-Wasserfall-Anreicherung, Kaufsignale und PLG-Intent",
   "description": "Signals ist das Markt-, Account- und Produkt-Intent-Radar von OpenGTM. Die App reichert Zielkonten in gebündelten Wasserfällen aus Firmendaten-APIs, Live-Websites und Brain an, erkennt Community-, Foren-, Job- und Champion-Wechsel-Signale, empfängt Self-Service-PLG-Meilensteine sowie datenschutzmaskierte Session-Replay-Sprungmarken per Webhook und übergibt bewertete Konten und Social-Antwortentwürfe direkt an Pipeline.",
-  "releaseNotes": "Erstveröffentlichung von Signals in der OpenGTM-Suite mit gebündelter Wasserfall-Anreicherung, Community-/Job-/Champion-Listening, PLG- & Session-Replay-Webhooks, OS-Statistik-Snippets und Record-Extensions."
+  "releaseNotes": "Neu: Lead-Beschaffung. Signals hält für jeden Markt eine Anzahl frischer Leads in Pipeline bereit. Es findet passende Personen mit Apollo, prüft jede geschäftliche E-Mail-Adresse mit Bouncer und übernimmt nur bestätigte Adressen, mit der Rechtsgrundlage des Marktes. Wer schon in Pipeline ist, gesperrt ist oder ein privates Postfach nutzt, bleibt draußen. Catch-all-Adressen kommen nur dazu, wenn der Markt es erlaubt. Läuft jeden Morgen und stoppt beim Tagesbudget für bezahlte Abfragen, das ein Admin festlegt. Märkte, die eine Einwilligung verlangen, erhalten keine beschafften Leads."
 }

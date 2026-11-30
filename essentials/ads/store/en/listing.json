@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Paid search & social, ABM audiences and offline ROAS",
-  "description": "Ads is the paid acquisition and ABM engine of OpenGTM. It manages Google, LinkedIn, Meta and TikTok campaigns per Playbooks market, syncs SHA-256 hashed ABM audiences from Pipeline while excluding suppressed contacts, generates Brain-grounded creative variants, captures click IDs via webhooks, and feeds closed-won deal revenue back to ad networks as offline conversions.",
-  "releaseNotes": "Initial release of Ads in the OpenGTM suite with multi-network campaigns, SHA-256 ABM audience sync, Brain-grounded creative lab, click-ID webhook capture and deal@1 offline conversion uploads."
+  "subtitle": "Paid campaigns per market, audiences, revenue from ads",
+  "description": "Plan paid campaigns on Google Ads, LinkedIn, Meta and TikTok per market, build audiences from Pipeline without opted-out contacts, write ad copy from your Brain and track deals won from ad clicks. Meta and LinkedIn are reached through accounts connected in OpenBase.one, emails only hashed. That needs permission to manage ads, which OpenBase.one does not request yet; until then data stays in Ads and each item says why. Google Ads and TikTok Ads stay in Ads.",
+  "releaseNotes": "Ads now talks to Meta and LinkedIn only through the accounts connected in OpenBase.one, never with keys typed into the app. Every audience, won deal and daily spend report shows whether it reached the network, with the network's ID or the reason it did not, and a failed won deal can be sent again without being counted twice. Google Ads and TikTok Ads say plainly that their data stays in Ads."
 }

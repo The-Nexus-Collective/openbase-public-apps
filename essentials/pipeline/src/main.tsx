@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
   AuditLog,
   Badge,
@@ -101,6 +101,40 @@ function GrantBanner() {
 }
 import { ACCOUNT_TIERS, BUYING_ROLES, LEAD_BASES, MESSAGE_CHANNELS } from '../shared/contracts'
 import { titles, useStrings } from './i18n'
+
+type CollectionName = keyof (typeof app)['collections'] & string
+
+// Lists cannot filter on id, so one record comes from the live list when it is there and from get() otherwise.
+function useRecord<K extends CollectionName>(name: K, id: string | null | undefined) {
+  const client = useClient(app)
+  const live = useCollection(app, name, { orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 200 })
+  const fromList = id ? live.items.find((r) => r.id === id) : undefined
+  const [fetched, setFetched] = useState<{ id: string; item: (typeof live.items)[number] | null } | null>(null)
+  const needsFetch = Boolean(id) && !fromList && !live.loading
+  useEffect(() => {
+    if (!needsFetch || !id) return
+    let current = true
+    client
+      .collection(name)
+      .get(id)
+      .then((item) => {
+        if (current) setFetched({ id, item: (item ?? null) as (typeof live.items)[number] | null })
+      })
+      .catch(() => {
+        if (current) setFetched({ id, item: null })
+      })
+    return () => {
+      current = false
+    }
+  }, [client, name, id, needsFetch])
+  const item = fromList ?? (fetched && fetched.id === id ? (fetched.item ?? undefined) : undefined)
+  const loading = Boolean(id) && !item && (live.loading || (needsFetch && fetched?.id !== id))
+  const refresh = () => {
+    setFetched(null)
+    return live.refresh()
+  }
+  return { item, loading, refresh }
+}
 
 type PipelineSummaryData = {
   totalAccounts: number
@@ -949,14 +983,13 @@ function AccountDetailPage() {
   const path = usePath()
   const navigate = useNavigate()
   const accountId = path.split('/')[2] ?? ''
-  const accounts = useCollection(app, 'accounts', { where: { id: accountId }, limit: 1 })
+  const { item: account, refresh: refreshAccount } = useRecord('accounts', accountId)
   const signals = useCollection(app, 'signals', { where: { account: accountId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
   const facts = useCollection(app, 'facts', { where: { account: accountId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
   const leads = useCollection(app, 'leads', { where: { account: accountId }, limit: 50 })
   const draftBrief = useAction(app, 'draftAccountBrief')
   const [tab, setTab] = useState('overview')
 
-  const account = accounts.items[0]
   if (!account) {
     return (
       <Page title="Account" icon="building">
@@ -975,7 +1008,7 @@ function AccountDetailPage() {
           variant="secondary"
           icon="star"
           loading={draftBrief.loading}
-          onPress={() => void draftBrief.run({ accountId: account.id }).then(() => accounts.refresh())}
+          onPress={() => void draftBrief.run({ accountId: account.id }).then(() => refreshAccount())}
         >
           Synthesize AI dossier
         </Button>
@@ -1074,11 +1107,10 @@ function AccountDetailPage() {
 function LeadDetailPage() {
   const path = usePath()
   const leadId = path.split('/')[2] ?? ''
-  const leads = useCollection(app, 'leads', { where: { id: leadId }, limit: 1 })
+  const { item: lead } = useRecord('leads', leadId)
   const touches = useCollection(app, 'touches', { where: { lead: leadId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
   const [tab, setTab] = useState('timeline')
 
-  const lead = leads.items[0]
   if (!lead) {
     return (
       <Page title="Lead" icon="user">
@@ -1145,7 +1177,7 @@ function DealDetailPage() {
   const path = usePath()
   const navigate = useNavigate()
   const dealId = path.split('/')[2] ?? ''
-  const deals = useCollection(app, 'deals', { where: { id: dealId }, limit: 1 })
+  const { item: deal, refresh: refreshDeal } = useRecord('deals', dealId)
   const rooms = useCollection(app, 'dealRooms', { where: { deal: dealId }, limit: 1 })
   const calls = useCollection(app, 'calls', { where: { deal: dealId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 20 })
   const history = useCollection(app, 'stageHistory', {
@@ -1161,7 +1193,6 @@ function DealDetailPage() {
   const [brief, setBrief] = useState('1. Technical architecture alignment\n2. Security & GDPR verification\n3. Commercial sign-off & onboarding')
   const [callTitle, setCallTitle] = useState('Discovery & Architecture Walkthrough')
 
-  const deal = deals.items[0]
   if (!deal) {
     return (
       <Page title="Deal" icon="kanban">
@@ -1182,7 +1213,7 @@ function DealDetailPage() {
           <Button
             variant="primary"
             icon="check"
-            onPress={() => void advanceStage.run({ dealId: deal.id, targetStage: 'won' }).then(() => deals.refresh())}
+            onPress={() => void advanceStage.run({ dealId: deal.id, targetStage: 'won' }).then(() => refreshDeal())}
           >
             Mark won
           </Button>
@@ -1287,14 +1318,13 @@ function DealDetailPage() {
 function DealRoomDetailPage() {
   const path = usePath()
   const roomId = path.split('/')[2] ?? ''
-  const rooms = useCollection(app, 'dealRooms', { where: { id: roomId }, limit: 1 })
+  const { item: room } = useRecord('dealRooms', roomId)
   const buyers = useCollection(app, 'roomBuyers', { where: { room: roomId }, limit: 50 })
   const inviteBuyer = useAction(app, 'inviteBuyerToRoom')
   const [buyerName, setBuyerName] = useState('')
   const [buyerEmail, setBuyerEmail] = useState('')
   const [buyerRole, setBuyerRole] = useState<(typeof ROOM_BUYER_ROLES)[number]>('champion')
 
-  const room = rooms.items[0]
   if (!room) {
     return (
       <Page title="Deal Room" icon="share">
@@ -1366,11 +1396,10 @@ function DealRoomDetailPage() {
 function CallDetailPage() {
   const path = usePath()
   const callId = path.split('/')[2] ?? ''
-  const calls = useCollection(app, 'calls', { where: { id: callId }, limit: 1 })
+  const { item: call, refresh: refreshCall } = useRecord('calls', callId)
   const analyzeTranscript = useAction(app, 'analyzeCallTranscript')
   const [manualNotes, setManualNotes] = useState('')
 
-  const call = calls.items[0]
   if (!call) {
     return (
       <Page title="Call" icon="video">
@@ -1448,7 +1477,7 @@ function CallDetailPage() {
                       })
                       .then(() => {
                         void notify('MEDDIC intelligence extracted')
-                        void calls.refresh()
+                        void refreshCall()
                       })
                   }
                 >

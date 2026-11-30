@@ -26,6 +26,7 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+import { VisibilityPage, VisibilityPulseWidget } from './VisibilityPage'
 
 type FormChoices = {
   markets: { value: string; label: string }[]
@@ -53,178 +54,6 @@ function slugify(text: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
-}
-
-type OverviewData = {
-  trackedPromptsCount: number
-  aiCitedCount: number
-  citationSharePct: number
-  totalChecks: number
-  publishedPagesCount: number
-  draftPagesCount: number
-  auditsCount: number
-  liveCalculatorsCount: number
-}
-
-function VisibilityPage() {
-  const navigate = useNavigate()
-  const snap = useReadAction<OverviewData>(app, 'rankingsOverview', {}, {
-    collections: ['visibilityPrompts', 'citationLogs', 'seoPages', 'urlAudits', 'calculators'],
-  })
-  const prompts = useCollection(app, 'visibilityPrompts', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
-  const createPrompt = useAction(app, 'createVisibilityPrompt')
-  const checkPrompt = useAction(app, 'checkPromptVisibility')
-  const configure = useAction(app, 'configureRankings')
-  const me = useMe(app)
-
-  const [openPrompt, setOpenPrompt] = useState(false)
-  const [openCfg, setOpenCfg] = useState(false)
-  const [query, setQuery] = useState('')
-  const [targetDomain, setTargetDomain] = useState('')
-  const [brandDomain, setBrandDomain] = useState('')
-
-  const d = snap.data
-
-  return (
-    <Page
-      title="SEO & AI Citations"
-      subtitle="Organic search positions and generative answer-engine share of voice (GEO/AEO)"
-      icon="chart"
-      onRefresh={() => {
-        snap.refresh()
-        void prompts.refresh()
-      }}
-      actions={
-        <Stack direction="horizontal">
-          {me.user?.role === 'admin' ? (
-            <Button variant="ghost" icon="settings" onPress={() => setOpenCfg(true)}>
-              Domain & Crawlers
-            </Button>
-          ) : null}
-          <Button variant="secondary" icon="file" onPress={() => navigate('/pages')}>
-            Authority Pages
-          </Button>
-          <Button variant="primary" icon="add" onPress={() => setOpenPrompt(true)}>
-            Track Prompt
-          </Button>
-        </Stack>
-      }
-    >
-      <Stack gap="lg">
-        <Grid columns={4}>
-          <Stat label="Tracked prompts" value={String(d?.trackedPromptsCount ?? 0)} hint={`${d?.totalChecks ?? 0} checks logged`} />
-          <Stat label="AI citation share" value={`${d?.citationSharePct ?? 0}%`} tone="success" hint={`${d?.aiCitedCount ?? 0} prompts cited`} />
-          <Stat label="Published pages" value={String(d?.publishedPagesCount ?? 0)} hint={`${d?.draftPagesCount ?? 0} drafts`} />
-          <Stat label="Live calculators" value={String(d?.liveCalculatorsCount ?? 0)} hint={`${d?.auditsCount ?? 0} URL audits`} />
-        </Grid>
-
-        {prompts.items.length > 0 ? (
-          <Card>
-            <Section title="Citation & Authority Footprint">
-              <Chart
-                type="bar"
-                height={180}
-                x={['Tracked Prompts', 'AI Cited', 'Published Pages', 'Live Calculators']}
-                series={[
-                  {
-                    name: 'Count',
-                    values: [
-                      d?.trackedPromptsCount ?? 0,
-                      d?.aiCitedCount ?? 0,
-                      d?.publishedPagesCount ?? 0,
-                      d?.liveCalculatorsCount ?? 0,
-                    ],
-                    color: '#4338ca',
-                  },
-                ]}
-              />
-            </Section>
-          </Card>
-        ) : null}
-
-        <Section title="Tracked Organic & GEO Prompts">
-          {prompts.items.length === 0 ? (
-            <EmptyState icon="search" title="No SEO or AI prompts tracked yet" description="Add buyer evaluation queries to track organic rank and AI citations." />
-          ) : (
-            <Stack>
-              {prompts.items.map((p) => (
-                <Card key={p.id}>
-                  <Stack direction="horizontal" justify="between" align="center">
-                    <Stack>
-                      <Stack direction="horizontal" align="center">
-                        <Badge tone={p.latestAiCited ? 'success' : 'neutral'}>
-                          {p.latestAiCited ? 'AI Cited' : 'Not yet cited'}
-                        </Badge>
-                        {p.latestOrganicRank && p.latestOrganicRank > 0 ? (
-                          <Badge tone="info">{`Rank #${p.latestOrganicRank}`}</Badge>
-                        ) : null}
-                        <Text weight="semibold">{p.query}</Text>
-                      </Stack>
-                      <Text tone="muted" size="sm">{`Target domain: ${p.targetDomain}`}</Text>
-                    </Stack>
-                    <Stack direction="horizontal">
-                      {p.status === 'active' ? (
-                        <Button
-                          variant="secondary"
-                          loading={checkPrompt.loading}
-                          onPress={() => {
-                            void checkPrompt.run({ promptId: p.id }).then(() => {
-                              void prompts.refresh()
-                              snap.refresh()
-                              void notify('Visibility & AI citations checked')
-                            })
-                          }}
-                        >
-                          Check now
-                        </Button>
-                      ) : null}
-                      <StateActions app={app} collection="visibilityPrompts" record={p} />
-                    </Stack>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
-          )}
-        </Section>
-      </Stack>
-
-      <Dialog open={openPrompt} title="Track keyword or AI buyer prompt" onClose={() => setOpenPrompt(false)}>
-        <Form
-          onSubmit={() => {
-            void createPrompt.run({ query, ...(targetDomain ? { targetDomain } : {}) }).then(() => {
-              setOpenPrompt(false)
-              setQuery('')
-              void prompts.refresh()
-              snap.refresh()
-              void notify('Prompt added')
-            })
-          }}
-        >
-          <Stack>
-            <TextField label="Buyer query or AI prompt" value={query} onChange={setQuery} required />
-            <TextField label="Target domain" value={targetDomain} onChange={setTargetDomain} placeholder="openbase.one" />
-            <Button type="submit" variant="primary" loading={createPrompt.loading}>Track prompt</Button>
-          </Stack>
-        </Form>
-      </Dialog>
-
-      <Dialog open={openCfg} title="Configure brand domain & AI crawlers" onClose={() => setOpenCfg(false)}>
-        <Form
-          onSubmit={() => {
-            void configure.run({ brandDomain, allowAiCrawlersOnDomain: true }).then(() => {
-              setOpenCfg(false)
-              void notify('Brand domain & AI crawler access configured')
-            })
-          }}
-        >
-          <Stack>
-            <TextField label="Primary brand domain" value={brandDomain} onChange={setBrandDomain} placeholder="openbase.one" required />
-            <Button type="submit" variant="primary" loading={configure.loading}>Save & allow AI crawlers</Button>
-          </Stack>
-        </Form>
-      </Dialog>
-    </Page>
-  )
 }
 
 function AuthorityPagesPage() {
@@ -552,19 +381,6 @@ function CalculatorsPage() {
         </Form>
       </Dialog>
     </Page>
-  )
-}
-
-function VisibilityPulseWidget() {
-  const snap = useReadAction<OverviewData>(app, 'rankingsOverview', {}, { collections: ['visibilityPrompts', 'seoPages'] })
-  const d = snap.data
-  return (
-    <Card>
-      <Grid columns={2}>
-        <Stat label="AI Citation Share" value={`${d?.citationSharePct ?? 0}%`} />
-        <Stat label="Published Pages" value={String(d?.publishedPagesCount ?? 0)} />
-      </Grid>
-    </Card>
   )
 }
 

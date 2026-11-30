@@ -5,9 +5,10 @@ import {
   defineTrigger,
   OpenBaseError,
   widget,
-  type AccessClient,
 } from '@openbase/app-sdk/server'
 import app, { ACCOUNT_TIERS, MODEL, STREAM_SOURCES } from '../openbase.app'
+import { requireAdminOnly, requireAnalystOrAdmin } from './guards'
+import { sourcingActions, sourcingTriggers } from './lead-sourcing'
 
 const BATCH = 20
 
@@ -60,19 +61,6 @@ function safeJsonParse<T>(raw: string, fallback: T): T {
     return JSON.parse(cleaned) as T
   } catch {
     return fallback
-  }
-}
-
-async function requireAnalystOrAdmin(userRole: string, access: AccessClient): Promise<void> {
-  if (userRole === 'admin' || userRole === 'server') return
-  const me = await access.me()
-  if (me.isAdmin || me.roles.includes('analyst')) return
-  throw new OpenBaseError(403, 'forbidden', 'Only Signals Analysts or workspace admins can run this action.')
-}
-
-function requireAdminOnly(userRole: string): void {
-  if (userRole !== 'admin') {
-    throw new OpenBaseError(403, 'forbidden', 'Only workspace admins can configure external origins, webhooks and consent snippets.')
   }
 }
 
@@ -989,11 +977,13 @@ export const actions = {
   accountSignalsView,
   signalsOverview,
   formChoices,
+  ...sourcingActions,
 }
 
 export const triggers = {
   runWaterfallBatch,
   scheduledStreamScan,
+  ...sourcingTriggers,
 }
 
 export default createWorker(app, { actions, triggers })

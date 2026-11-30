@@ -2,5 +2,5 @@
   "name": "Signals",
   "subtitle": "TAM-fosseberikelse, kjøpssignaler og PLG-intensjon",
   "description": "Signals er markeds-, konto- og produktintensjonsradaren i OpenGTM. Den beriker målkontoer i partier fra firmadata-API-er, nettsider og Brain, overvåker fellesskap, fora, stillingsutlysninger og rollebytter hos tidligere champions, fanger opp selvbetjente PLG-milepæler og personvernmaskerte sesjonslenker via webhooks og sender vurderte kontoer og utkast til svar direkte til Pipeline.",
-  "releaseNotes": "Første utgave av Signals i OpenGTM-pakken med partivis fosseberikelse, fellesskaps- og jobblytting, PLG- og replay-webhooks og postutvidelser."
+  "releaseNotes": "Nytt: leadinnhenting. Signals holder et antall ferske leads klare i Pipeline for hvert marked. Det finner personer som passer markedet med Apollo, sjekker hver jobbadresse med Bouncer og legger bare til bekreftede adresser, med markedets rettslige grunnlag. Personer som allerede er i Pipeline, er sperret eller bruker en privat postkasse, holdes utenfor. Catch-all-adresser tas bare med hvis markedet tillater det. Kjører hver morgen og stopper ved dagsbudsjettet for betalte oppslag som en administrator setter. Markeder som krever samtykke, får ingen innhentede leads."
 }

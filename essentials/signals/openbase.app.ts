@@ -1,8 +1,9 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { accountContract, ACCOUNT_TIERS, leadContract, marketContract } from './shared/contracts'
+import { accountContract, ACCOUNT_TIERS, CONTACT_BASES, leadContract, marketContract } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { COMPANY_SIZES, SENIORITIES } from './shared/people-search'
 
-export { ACCOUNT_TIERS }
+export { ACCOUNT_TIERS, CONTACT_BASES }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
 
 export const STREAM_SOURCES = ['community', 'social', 'jobs', 'news', 'reviews'] as const
@@ -16,6 +17,24 @@ export const SIGNAL_CATEGORIES = [
   'session_friction',
   'website_visit',
   'funding',
+  'lead_sourced',
+] as const
+
+export const EMAIL_VERDICTS = ['valid', 'catch_all', 'risky', 'invalid', 'unknown'] as const
+export const UNCERTAIN_EMAIL_POLICIES = ['skip', 'add'] as const
+export const SOURCING_STATUSES = ['active', 'paused'] as const
+export const RUN_STATUSES = ['running', 'done', 'pool_full', 'budget_reached', 'exhausted', 'needs_setup', 'failed', 'stopped'] as const
+export const PERSON_OUTCOMES = ['added', 'dropped', 'retry'] as const
+export const DROP_REASONS = [
+  'no_email',
+  'personal_address',
+  'already_in_pipeline',
+  'suppressed',
+  'invalid',
+  'catch_all',
+  'risky',
+  'unverifiable',
+  'outside_profile',
 ] as const
 
 export const providerConfig = defineCollection({
@@ -39,6 +58,108 @@ export const providerConfig = defineCollection({
     plgHookUrl: f.string({ maxLength: 500, label: 'PLG milestone webhook URL' }),
     replayHookId: f.string({ maxLength: 120, label: 'Session replay webhook ID' }),
     replayHookUrl: f.string({ maxLength: 500, label: 'Session replay webhook URL' }),
+    apolloApiKey: f.string({ maxLength: 200, sensitive: 'personal', label: 'Apollo API key' }),
+    bouncerApiKey: f.string({ maxLength: 200, sensitive: 'personal', label: 'Bouncer API key' }),
+    dailyLookupBudget: f.number({ min: 0, max: 100_000, integer: true, label: 'Paid lookups per day (all markets)' }),
+  },
+})
+
+export const sourcingPlans = defineCollection({
+  label: 'Lead sourcing per market',
+  classification: 'personal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:analyst', 'admin', 'app'],
+  },
+  unique: [['marketRef']],
+  fields: {
+    marketRef: f.string({ required: true, maxLength: 300, label: 'Market' }),
+    marketName: f.string({ required: true, maxLength: 160, search: true, label: 'Market name' }),
+    titles: f.json<string[]>({ label: 'Job titles' }),
+    seniorities: f.enums(SENIORITIES, { label: 'Seniority' }),
+    industries: f.json<string[]>({ label: 'Industries' }),
+    locations: f.json<string[]>({ label: 'Countries or regions' }),
+    companySizes: f.enums(COMPANY_SIZES, { label: 'Company size (employees)' }),
+    dailyTarget: f.number({ required: true, min: 1, max: 500, integer: true, label: 'Fresh leads to keep ready' }),
+    uncertainEmails: f.enum(UNCERTAIN_EMAIL_POLICIES, { required: true, label: 'Addresses the check cannot confirm (catch-all or risky)' }),
+    nextPage: f.number({ required: true, min: 1, max: 500, integer: true, label: 'Next search page' }),
+    status: f.enum(SOURCING_STATUSES, { required: true, label: 'Daily sourcing' }),
+    runsAs: f.person({ label: 'Runs every morning as' }),
+  },
+})
+
+export const sourcingRuns = defineCollection({
+  label: 'Lead sourcing runs',
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:analyst', 'admin', 'app'],
+  },
+  fields: {
+    plan: f.ref('sourcingPlans', { required: true, label: 'Market' }),
+    day: f.date({ required: true, label: 'Day' }),
+    started: f.enum(['daily', 'by_hand'], { required: true, label: 'Started' }),
+    status: f.enum(RUN_STATUSES, { required: true, label: 'Status' }),
+    goal: f.number({ required: true, min: 0, integer: true, label: 'Leads needed' }),
+    message: f.string({ maxLength: 500, label: 'What happened' }),
+  },
+})
+
+export const TALLY_AMOUNTS = ['found', 'verified', 'dropped', 'added', 'lookups', 'pages', 'steps'] as const
+
+/** One entry per run step; a run's results and the paid lookups of a day are balances of it. */
+export const sourcingTally = defineCollection({
+  label: 'Lead sourcing tally',
+  kind: 'journal',
+  classification: 'internal',
+  writes: 'actions',
+  access: {
+    read: ['members', 'app'],
+    write: ['role:analyst', 'admin', 'app'],
+  },
+  fields: {
+    run: f.ref('sourcingRuns', { required: true, onDelete: 'restrict', label: 'Run' }),
+    day: f.date({ required: true, label: 'Day' }),
+    found: f.number({ required: true, min: 0, integer: true, label: 'People found' }),
+    verified: f.number({ required: true, min: 0, integer: true, label: 'Emails confirmed' }),
+    dropped: f.number({ required: true, min: 0, integer: true, label: 'Left out' }),
+    added: f.number({ required: true, min: 0, integer: true, label: 'Added to Pipeline' }),
+    lookups: f.number({ required: true, min: 0, integer: true, label: 'Paid lookups used' }),
+    pages: f.number({ required: true, min: 0, integer: true, label: 'Search pages read' }),
+    steps: f.number({ required: true, min: 0, integer: true, label: 'Steps' }),
+  },
+  amounts: [...TALLY_AMOUNTS],
+})
+
+export const sourcedPeople = defineCollection({
+  label: 'People found by lead sourcing',
+  classification: 'sensitive',
+  writes: 'actions',
+  access: {
+    read: ['role:analyst', 'admin', 'app'],
+    write: ['role:analyst', 'admin', 'app'],
+    sensitive: ['role:analyst', 'admin', 'app'],
+  },
+  unique: [['personKey']],
+  fields: {
+    personKey: f.string({ required: true, maxLength: 120, label: 'Provider person id' }),
+    plan: f.ref('sourcingPlans', { required: true, label: 'Market' }),
+    run: f.ref('sourcingRuns', { onDelete: 'nullify', label: 'Run' }),
+    emailHash: f.string({ maxLength: 64, label: 'Email fingerprint' }),
+    email: f.string({ maxLength: 254, sensitive: 'personal', label: 'Email (kept only until it is checked)' }),
+    name: f.string({ maxLength: 160, sensitive: 'personal', label: 'Name (kept only until it is checked)' }),
+    jobTitle: f.string({ maxLength: 160, label: 'Job title' }),
+    companyName: f.string({ maxLength: 200, label: 'Company' }),
+    domain: f.string({ maxLength: 253, label: 'Company domain' }),
+    emailVerdict: f.enum(EMAIL_VERDICTS, { label: 'Email check' }),
+    verdictDetail: f.string({ maxLength: 60, label: 'Email check detail' }),
+    checkedAt: f.datetime({ label: 'Checked at' }),
+    attempts: f.number({ min: 0, max: 10, integer: true, label: 'Check attempts' }),
+    outcome: f.enum(PERSON_OUTCOMES, { required: true, label: 'Outcome' }),
+    dropReason: f.enum(DROP_REASONS, { label: 'Why left out' }),
+    leadRef: f.string({ maxLength: 300, label: 'Pipeline lead' }),
   },
 })
 
@@ -129,6 +250,7 @@ export const signalEvents = defineCollection({
     category: f.enum(SIGNAL_CATEGORIES, { required: true, label: 'Signal category' }),
     weight: f.number({ required: true, min: -100, max: 100, integer: true, label: 'Intent weight' }),
     summary: f.text({ required: true, maxLength: 2_000, label: 'Signal summary' }),
+    emailVerdict: f.enum(EMAIL_VERDICTS, { label: 'Email check' }),
     sourceUrl: f.string({ maxLength: 500, label: 'Public source URL' }),
     replayUrl: f.string({ maxLength: 500, label: 'Privacy-masked session replay deep-link' }),
     draftReply: f.text({ maxLength: 3_000, label: 'Suggested helpful response' }),
@@ -139,13 +261,13 @@ export const signalEvents = defineCollection({
 export default defineApp({
   name: 'Signals',
   description:
-    'Dynamic TAM waterfall enrichment, community/job/champion listening, PLG product-qualified-account signals and privacy-masked session-replay intent for OpenGTM.',
+    'Lead sourcing from each market’s customer profile with checked business emails, dynamic TAM waterfall enrichment, community/job/champion listening, PLG product-qualified-account signals and privacy-masked session-replay intent for OpenGTM.',
   services: ['ai', 'web', 'http'],
   models: [MODEL],
   roles: {
     analyst: {
       label: 'Signals Analyst',
-      description: 'Manages listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.',
+      description: 'Manages lead sourcing per market, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.',
       default: 'manager',
     },
   },
@@ -155,6 +277,10 @@ export default defineApp({
   },
   collections: {
     providerConfig,
+    sourcingPlans,
+    sourcingRuns,
+    sourcingTally,
+    sourcedPeople,
     listeningStreams,
     tamCandidates,
     signalEvents,

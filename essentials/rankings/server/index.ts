@@ -1,47 +1,24 @@
 import { f } from '@openbase/app-sdk'
-import {
-  createWorker,
-  defineAction,
-  definePages,
-  defineTrigger,
-  OpenBaseError,
-  widget,
-  type AccessClient,
-  type PageResult,
-} from '@openbase/app-sdk/server'
+import { createWorker, defineAction, definePages, OpenBaseError, type PageResult } from '@openbase/app-sdk/server'
 import app, { MODEL } from '../openbase.app'
-
-type RawFormatsBridge = {
-  call: (
-    format: string,
-    action: string,
-    input: Record<string, unknown>,
-    options?: { idempotencyKey?: string },
-  ) => Promise<{ status: string; result?: unknown }>
-}
-
-async function callContract<T = Record<string, unknown>>(
-  formats: unknown,
-  contract: string,
-  action: string,
-  input: Record<string, unknown>,
-  options?: { idempotencyKey?: string },
-): Promise<T | null> {
-  const bridge = formats as RawFormatsBridge
-  const res = await bridge.call(contract, action, input, options)
-  if (res.status === 'none') return null
-  return (res.result ?? null) as T | null
-}
-
-function normalizeDomain(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/^www\./, '')
-    .split('/')[0]!
-    .split(':')[0]!
-}
+import { callContract, listContract, requireEditorOrAdmin, safeJsonParse } from './util'
+import {
+  checkPromptVisibility,
+  collectAppAnswers,
+  configureRankings,
+  configureSearchData,
+  createVisibilityPrompt,
+  promptHistory,
+  rankingsOverview,
+  refreshWeeklySummary,
+  runVisibilityBatch,
+  scheduledVisibilitySweep,
+  setPromptMarket,
+  startVisibilitySweep,
+  stopVisibilityRun,
+  visibilityInsights,
+  writeWeeklySummary,
+} from './visibility'
 
 function normalizePath(raw: string): string {
   const trimmed = raw.trim()
@@ -56,183 +33,6 @@ function escHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
 }
-
-function safeJsonParse<T>(raw: string, fallback: T): T {
-  const cleaned = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-  try {
-    return JSON.parse(cleaned) as T
-  } catch {
-    return fallback
-  }
-}
-
-async function requireEditorOrAdmin(
-  userRole: string,
-  access: AccessClient,
-  hasCallingApp: boolean,
-): Promise<void> {
-  if (hasCallingApp || userRole === 'admin' || userRole === 'server') return
-  const me = await access.me()
-  if (me.isAdmin || me.roles.includes('editor')) return
-  throw new OpenBaseError(403, 'forbidden', 'Only SEO & Authority Editors or workspace admins can run this action.')
-}
-
-function requireAdminOnly(userRole: string): void {
-  if (userRole !== 'admin') {
-    throw new OpenBaseError(403, 'forbidden', 'Only workspace admins can configure page@1 callers and public AI crawler domains.')
-  }
-}
-
-const configureRankings = defineAction(
-  app,
-  {
-    effect: 'write',
-    description: 'Configures primary brand domain, AI-crawler hosting rules and apps permitted to call page@1 (admin only).',
-    input: {
-      brandDomain: f.string({ required: true, maxLength: 253, label: 'Primary brand domain' }),
-      allowAiCrawlersOnDomain: f.boolean({ label: 'Register domain & allow AI crawlers (GPTBot, ClaudeBot, PerplexityBot)' }),
-      allowedCallerAppIds: f.apps({ label: 'Allowed page@1 caller app IDs' }),
-    },
-  },
-  async (input, ctx) => {
-    requireAdminOnly(ctx.user.role)
-    const domain = normalizeDomain(input.brandDomain)
-    if (!domain.includes('.')) throw new OpenBaseError(400, 'invalid_domain', 'Provide a valid domain.')
-
-    if (input.allowAiCrawlersOnDomain) {
-      const existingDomains = await ctx.hosting.domains.list()
-      if (!existingDomains.some((d) => d.domain === domain)) {
-        await ctx.hosting.domains.add(domain)
-      }
-      await ctx.hosting.domains.configure({ domain, aiCrawlers: 'allow' })
-    }
-
-    const [existing] = await ctx.db.collection('integrations').list({ where: { scope: 'workspace' }, limit: 1 })
-    const patch = {
-      scope: 'workspace' as const,
-      brandDomain: domain,
-      callers: input.allowedCallerAppIds ?? existing?.callers ?? [],
-    }
-    if (existing) {
-      await ctx.db.collection('integrations').update(existing.id, patch)
-    } else {
-      await ctx.db.collection('integrations').insert(patch)
-    }
-
-    return { configured: true, brandDomain: domain }
-  },
-)
-
-const createVisibilityPrompt = defineAction(
-  app,
-  {
-    effect: 'write',
-    description: 'Adds a target organic keyword or AI buyer prompt to track brand ranking and GEO/AEO citation share.',
-    input: {
-      query: f.string({ required: true, maxLength: 300, label: 'Keyword or AI buyer prompt' }),
-      targetDomain: f.string({ maxLength: 253, label: 'Target domain (defaults to configured brand domain)' }),
-      market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
-      message: f.string({ maxLength: 200, label: 'Playbooks message ref (message@1)' }),
-    },
-  },
-  async (input, ctx) => {
-    await requireEditorOrAdmin(ctx.user.role, ctx.access, false)
-    const [cfg] = await ctx.db.collection('integrations').list({ where: { scope: 'workspace' }, limit: 1 })
-    const targetDomain = normalizeDomain(input.targetDomain ?? cfg?.brandDomain ?? '')
-    if (!targetDomain.includes('.')) {
-      throw new OpenBaseError(400, 'missing_domain', 'Provide targetDomain or configure brandDomain first.')
-    }
-
-    const prompt = await ctx.db.collection('visibilityPrompts').insert({
-      query: input.query.trim(),
-      targetDomain,
-      market: input.market ?? null,
-      message: input.message ?? null,
-      status: 'active',
-    })
-    return { prompt }
-  },
-)
-
-const checkPromptVisibility = defineAction(
-  app,
-  {
-    effect: 'write',
-    description:
-      'Checks live organic search results and synthesizes AI answer citations (GEO/AEO) for a tracked prompt, appending to citationLogs.',
-    input: {
-      promptId: f.string({ required: true, maxLength: 120, label: 'Visibility prompt ID' }),
-    },
-  },
-  async (input, ctx) => {
-    await requireEditorOrAdmin(ctx.user.role, ctx.access, false)
-    const promptRow = await ctx.db.collection('visibilityPrompts').get(input.promptId)
-    if (!promptRow) throw new OpenBaseError(404, 'not_found', 'Visibility prompt not found.')
-    if (promptRow.status !== 'active') {
-      throw new OpenBaseError(409, 'prompt_inactive', `Prompt is ${promptRow.status}.`)
-    }
-
-    const search = await ctx.web.search({ query: promptRow.query, limit: 10 })
-    const results = search.results
-
-    let organicRank = 0
-    results.forEach((r, idx) => {
-      if (organicRank === 0 && normalizeDomain(r.url).endsWith(promptRow.targetDomain)) {
-        organicRank = idx + 1
-      }
-    })
-
-    const aiRes = await ctx.ai.text({
-      model: MODEL,
-      system: [
-        'You evaluate search results for an informational or commercial buyer query as an AI answer engine.',
-        'Determine whether the target domain is cited among authoritative sources, list other cited domains, and summarize the answer.',
-        'Return JSON: { aiCited: boolean, competitorsCited: string[], answerExcerpt: string }.',
-      ].join(' '),
-      prompt: JSON.stringify({
-        query: promptRow.query,
-        targetDomain: promptRow.targetDomain,
-        results: results.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet })),
-      }),
-      output: 'json',
-      temperature: 0.1,
-      maxTokens: 500,
-    })
-
-    const parsed = safeJsonParse<{
-      aiCited?: boolean
-      competitorsCited?: string[]
-      answerExcerpt?: string
-    }>(aiRes.text, {})
-
-    const aiCited = Boolean(parsed.aiCited || organicRank > 0)
-    const competitorsCited = (parsed.competitorsCited ?? [])
-      .map((c) => normalizeDomain(String(c)))
-      .filter((c) => c && c !== promptRow.targetDomain)
-      .slice(0, 8)
-      .join(', ')
-
-    const log = await ctx.db.collection('citationLogs').insert({
-      prompt: promptRow.id,
-      organicRank,
-      aiCited,
-      competitorsCited: competitorsCited || null,
-      citedUrls: results.map((r) => r.url).join('\n').slice(0, 1_900),
-      answerExcerpt: (parsed.answerExcerpt || results[0]?.snippet || '').slice(0, 1_900),
-    })
-
-    await ctx.db.collection('visibilityPrompts').update(promptRow.id, {
-      latestOrganicRank: organicRank,
-      latestAiCited: aiCited,
-      lastCheckedAt: new Date().toISOString(),
-    })
-
-    return { logId: log.id, organicRank, aiCited, competitorsCited }
-  },
-)
 
 const draftPage = defineAction(
   app,
@@ -501,66 +301,6 @@ const createCalculator = defineAction(
   },
 )
 
-const rankingsOverview = defineAction(
-  app,
-  {
-    effect: 'read',
-    description: 'Returns organic SEO rank metrics, GEO/AEO citation share, published page@1 count and active campaign calculators.',
-    input: {},
-  },
-  async (_input, ctx) => {
-    const [prompts, logs, pageRows, audits, calcs] = await Promise.all([
-      ctx.db.collection('visibilityPrompts').list({ limit: 100 }),
-      ctx.db.collection('citationLogs').list({ orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 }),
-      ctx.db.collection('seoPages').list({ limit: 100 }),
-      ctx.db.collection('urlAudits').list({ orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 }),
-      ctx.db.collection('calculators').list({ limit: 50 }),
-    ])
-
-    const activePrompts = prompts.filter((p) => p.status === 'active')
-    const aiCitedCount = activePrompts.filter((p) => p.latestAiCited).length
-    const citationSharePct = activePrompts.length > 0 ? Math.round((aiCitedCount / activePrompts.length) * 100) : 0
-    const publishedPagesCount = pageRows.filter((p) => p.status === 'published').length
-    const draftPagesCount = pageRows.filter((p) => p.status === 'draft').length
-    const liveCalculatorsCount = calcs.filter((c) => c.status === 'live').length
-
-    return {
-      trackedPromptsCount: activePrompts.length,
-      aiCitedCount,
-      citationSharePct,
-      totalChecks: logs.length,
-      publishedPagesCount,
-      draftPagesCount,
-      auditsCount: audits.length,
-      liveCalculatorsCount,
-      _widget: widget('visibilityPulse', {}),
-    }
-  },
-)
-
-const scheduledVisibilitySweep = defineTrigger(
-  app,
-  {
-    on: { schedule: 'daily' },
-    as: 'app',
-    description: 'Runs daily organic & GEO/AEO visibility checks across active prompts.',
-  },
-  async (_event, ctx) => {
-    const active = await ctx.db.collection('visibilityPrompts').list({ where: { status: 'active' }, limit: 15 })
-    for (const p of active) {
-      const search = await ctx.web.search({ query: p.query, limit: 5 }).catch(() => ({ results: [] }))
-      let rank = 0
-      search.results.forEach((r, idx) => {
-        if (rank === 0 && normalizeDomain(r.url).endsWith(p.targetDomain)) rank = idx + 1
-      })
-      await ctx.db.collection('visibilityPrompts').update(p.id, {
-        latestOrganicRank: rank,
-        lastCheckedAt: new Date().toISOString(),
-      })
-    }
-  },
-)
-
 export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   if (req.path === '/sitemap.xml') {
     const published = await ctx.db.collection('seoPages').list({ where: { listed: true }, limit: 500 })
@@ -636,9 +376,7 @@ const formChoices = defineAction(
     input: {},
   },
   async (_input, ctx) => {
-    const bridge = ctx.formats as unknown as { list: (format: string, query?: { limit?: number }) => Promise<{ items: Record<string, unknown>[] }> }
-    const read = async (format: string) => (await bridge.list(format, { limit: 100 }).catch(() => ({ items: [] }))).items ?? []
-    const [markets, messages] = await Promise.all([read('market@1'), read('message@1')])
+    const [markets, messages] = await Promise.all([listContract(ctx.formats, 'market@1'), listContract(ctx.formats, 'message@1')])
     return {
       markets: markets.filter((m) => typeof m.ref === 'string').map((m) => ({ value: String(m.ref), label: String(m.name ?? m.code ?? 'Market') })),
       messages: messages
@@ -650,8 +388,15 @@ const formChoices = defineAction(
 
 export const actions = {
   configureRankings,
+  configureSearchData,
   createVisibilityPrompt,
+  setPromptMarket,
   checkPromptVisibility,
+  startVisibilitySweep,
+  stopVisibilityRun,
+  writeWeeklySummary,
+  visibilityInsights,
+  promptHistory,
   draftPage,
   publishPage,
   generateObjectionPage,
@@ -663,6 +408,9 @@ export const actions = {
 
 export const triggers = {
   scheduledVisibilitySweep,
+  runVisibilityBatch,
+  collectAppAnswers,
+  refreshWeeklySummary,
 }
 
 export default createWorker(app, { actions, triggers, pages })

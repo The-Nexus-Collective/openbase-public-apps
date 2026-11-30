@@ -9,8 +9,9 @@ import {
   messageContract,
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
+import { AD_CONNECTORS, CONNECTOR_SCOPES, SPEND_SOURCES, SYNC_STATES } from './shared/networks'
 
-export { ACCOUNT_TIERS, AD_NETWORKS }
+export { ACCOUNT_TIERS, AD_NETWORKS, SYNC_STATES }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
 
 export const CAMPAIGN_STATUSES = ['draft', 'active', 'paused', 'ended'] as const
@@ -18,22 +19,31 @@ export const AUDIENCE_STATUSES = ['active', 'paused', 'archived'] as const
 export const CREATIVE_STATUSES = ['draft', 'approved', 'live', 'retired'] as const
 
 export const networkConfig = defineCollection({
-  label: 'Ad network credentials & webhooks',
-  classification: 'sensitive',
+  label: 'Ad network accounts & tracking',
+  classification: 'internal',
   writes: 'actions',
   access: {
-    read: ['role:buyer', 'admin', 'app'],
-    write: ['admin', 'app'],
-    sensitive: ['role:buyer', 'admin', 'app'],
+    read: ['members', 'app'],
+    // Buyers write only the daily report status, through syncCampaignPerformance; choosing accounts is admin-only in the action.
+    write: ['role:buyer', 'admin', 'app'],
   },
-  unique: [['network']],
+  removed: ['apiEndpointUrl', 'customerAccountId', 'apiToken'],
   fields: {
     network: f.enum(AD_NETWORKS, { required: true, label: 'Ad network' }),
-    apiEndpointUrl: f.string({ required: true, maxLength: 500, label: 'Network API base URL' }),
-    customerAccountId: f.string({ required: true, maxLength: 160, label: 'Ad account / customer ID' }),
-    apiToken: f.string({ maxLength: 1_000, sensitive: 'personal', label: 'OAuth / developer API token' }),
+    market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1); empty for all markets' }),
+    connectorAccountId: f.string({ maxLength: 160, label: 'Connected account' }),
+    connectorAccountLabel: f.string({ maxLength: 200, label: 'Connected account name' }),
+    connectorScope: f.enum(CONNECTOR_SCOPES, { label: 'Personal or workspace connection' }),
+    adAccountId: f.string({ maxLength: 160, label: 'Ad account ID on the network' }),
+    adAccountName: f.string({ maxLength: 200, label: 'Ad account name' }),
+    adAccountCurrency: f.string({ maxLength: 10, label: 'Ad account currency' }),
+    conversionTargetId: f.string({ maxLength: 200, label: 'Meta pixel or LinkedIn conversion for won deals' }),
+    conversionTargetName: f.string({ maxLength: 200, label: 'Name of the pixel or conversion' }),
     clickHookId: f.string({ maxLength: 120, label: 'Click capture webhook ID' }),
     clickHookUrl: f.string({ maxLength: 500, label: 'Click capture webhook URL' }),
+    lastPerformanceSyncAt: f.datetime({ label: 'Last performance sync at' }),
+    lastPerformanceSyncState: f.enum(SYNC_STATES, { label: 'Last performance sync state' }),
+    lastPerformanceSyncError: f.string({ maxLength: 500, label: 'Last performance sync note' }),
   },
 })
 
@@ -89,10 +99,12 @@ export const abmAudiences = defineCollection({
     network: f.enum(AD_NETWORKS, { required: true, label: 'Target network' }),
     market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
     tierFilter: f.enum(ACCOUNT_TIERS, { label: 'Account tier filter' }),
-    hashedMemberCount: f.number({ min: 0, integer: true, label: 'SHA-256 hashed members synced' }),
+    hashedMemberCount: f.number({ min: 0, integer: true, label: 'SHA-256 hashed contacts' }),
     excludedSuppressedCount: f.number({ min: 0, integer: true, label: 'Suppressed leads excluded' }),
-    externalAudienceId: f.string({ maxLength: 160, label: 'Network matched-audience ID' }),
-    lastSyncedAt: f.datetime({ label: 'Last synced at' }),
+    externalAudienceId: f.string({ maxLength: 160, label: 'Network audience ID' }),
+    syncState: f.enum(SYNC_STATES, { label: 'Sent to the network' }),
+    syncError: f.string({ maxLength: 500, label: 'Why it was not sent' }),
+    lastSyncedAt: f.datetime({ label: 'Last sent at' }),
     status: f.enum(AUDIENCE_STATUSES, { required: true, label: 'Status' }),
   },
 })
@@ -141,6 +153,8 @@ export const spendJournal = defineCollection({
     spendMinor: f.number({ required: true, min: 0, integer: true, label: 'Spend (minor units)' }),
     currency: f.string({ required: true, maxLength: 10, label: 'Currency' }),
     conversionsCount: f.number({ required: true, min: 0, integer: true, label: 'Conversions' }),
+    reportDate: f.string({ maxLength: 20, label: 'Report date (YYYY-MM-DD)' }),
+    source: f.enum(SPEND_SOURCES, { label: 'Entry source' }),
   },
 })
 
@@ -155,6 +169,7 @@ export const offlineConversions = defineCollection({
   },
   fields: {
     network: f.enum(AD_NETWORKS, { required: true, label: 'Ad network' }),
+    market: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
     clickId: f.string({ required: true, maxLength: 200, search: true, label: 'Click ID (gclid / li_fat_id / fbclid / ttclid)' }),
     dealRef: f.string({ maxLength: 300, label: 'Pipeline deal ref (deal@1)' }),
     accountRef: f.string({ maxLength: 300, label: 'Pipeline account ref (account@1)' }),
@@ -163,14 +178,19 @@ export const offlineConversions = defineCollection({
     valueMinor: f.number({ required: true, min: 0, integer: true, label: 'Attributed value (minor units)' }),
     currency: f.string({ required: true, maxLength: 10, label: 'Currency' }),
     externalReceiptId: f.string({ maxLength: 160, label: 'Network conversion receipt ID' }),
+    eventId: f.string({ maxLength: 160, label: 'Event ID the network deduplicates retries by' }),
+    clickedAt: f.datetime({ label: 'Ad clicked at' }),
+    syncState: f.enum(SYNC_STATES, { label: 'Sent to the network (empty for a captured click)' }),
+    syncError: f.string({ maxLength: 500, label: 'Why it was not sent' }),
   },
 })
 
 export default defineApp({
   name: 'Ads',
   description:
-    'Multi-network paid search & social campaigns per market, SHA-256 privacy-hashed ABM audience sync, Brain-grounded creative testing and closed-loop offline revenue conversions for OpenGTM.',
+    'Paid campaigns per market, privacy-hashed target audiences from Pipeline, Brain-grounded ad copy, captured ad clicks and won-deal revenue, sent to Meta and LinkedIn through connected accounts where the connection allows it.',
   services: ['ai', 'http'],
+  connectors: [...AD_CONNECTORS],
   models: [MODEL],
   roles: {
     buyer: {

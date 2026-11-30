@@ -1,10 +1,24 @@
 import { createApiTestClient, createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import { describe, expect, it } from 'vitest'
 import app from '../openbase.app'
+import {
+  addBusinessDays,
+  effectiveDailyCap,
+  isWithinBusinessHours,
+  nextWindowOpen,
+  parseMailboxList,
+  pickMailbox,
+  resolveBusinessWindow,
+  sendGapMs,
+} from '../server/scheduler'
 
 const admin = () => createTestClient(app, { as: 'admin' })
 const operator = () => createTestClient(app, { as: 'manager' })
 const employee = () => createTestClient(app, { as: 'employee' })
+type Client = ReturnType<typeof admin>
+
+const DAY = 86_400_000
+const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 const ORIGINS = [
   'https://api.inboxkit.com',
@@ -20,34 +34,63 @@ const LEAD_DE_UUID = '33333333-3333-4333-8333-333333333333'
 const LEAD_MS_UUID = '44444444-4444-4444-8444-444444444444'
 const ACC_US_UUID = '55555555-5555-4555-8555-555555555555'
 
-async function approveAllOrigins(client: ReturnType<typeof admin>) {
-  for (const origin of ORIGINS) {
-    await client.http.decide(origin, 'approved')
-  }
+type LeadAnswers = Record<string, { result: Record<string, unknown> }>
+
+const baseLeadAnswers = (proposalId: string, leadId: string, extra: LeadAnswers = {}): LeadAnswers => ({
+  checkSuppression: { result: { suppressed: false, reason: null } },
+  propose: { result: { id: leadId, proposalId, status: 'pending', reason: null } },
+  touch: { result: { id: leadId, touchId: `${proposalId}_touch`, suppressed: false } },
+  suppress: { result: { suppressedLeads: 1 } },
+  ...extra,
+})
+
+const approval = (proposalId: string, status: string, subject: string | null = null) => ({
+  proposalStatus: { result: { proposalId, status, subject, body: null, reason: status === 'blocked' ? 'Daily cap reached' : null } },
+})
+
+async function approveAllOrigins(client: Client) {
+  for (const origin of ORIGINS) await client.http.decide(origin, 'approved')
 }
 
-describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
-  it('[S1] [S2] [S3] [S4] configures InboxKit, syncs Google & Microsoft pools, initiates OAuth and enforces operator/admin roles', async () => {
+/**
+ * Pauses every sending mailbox except the given ones and every running
+ * sequence, so a test's sends and assignments stay on its own mailboxes and
+ * sequences (first steps stuck on a paused mailbox would otherwise move over).
+ */
+async function isolatePool(adm: Client, keep: string[]) {
+  for (const m of await adm.collection('mailboxes').list({ where: { status: 'active' }, limit: 200 })) {
+    if (!keep.includes(m.address)) await adm.collection('mailboxes').transition(m.id, 'pauseMailbox')
+  }
+  for (const s of await adm.collection('sequences').list({ where: { status: 'active' }, limit: 200 })) await adm.collection('sequences').transition(s.id, 'pauseSequence')
+}
+
+/** Runs the waiting autopilot run now and everything it causes. */
+async function tick(adm: Client) {
+  await adm.triggers.fire('autopilotTick', 'autopilot')
+  await adm.triggers.settle()
+}
+
+describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
+  it('[S1] [S2] [S3] [S4] configures InboxKit, syncs Google & Microsoft pools, initiates OAuth and keeps mailbox changes with admins', async () => {
     const adm = admin()
     const op = operator()
     const emp = employee()
 
-    await expect(
-      emp.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_secret' }),
-    ).rejects.toThrow()
+    await expect(emp.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_secret' })).rejects.toThrow()
     await expect(op.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_secret' })).rejects.toThrow()
     await expect(emp.action('syncInboxKitPool', {})).rejects.toThrow()
+    await expect(op.action('syncInboxKitPool', {})).rejects.toThrow()
 
-    const cfg = (await adm.action('configureInboxKit', {
-      inboxkitWorkspaceId: 'ws_us_1',
-      inboxkitApiKey: 'ik_live_us_test_key',
-    })) as { configured: boolean; eventsHookUrl: string; unsubscribeHookUrl: string }
+    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_live_us_test_key' })) as {
+      configured: boolean
+      eventsHookUrl: string
+      unsubscribeHookUrl: string
+    }
     expect(cfg.configured).toBe(true)
     expect(cfg.eventsHookUrl).toMatch(/\/_hooks\//)
     expect(cfg.unsubscribeHookUrl).toMatch(/\/_hooks\//)
 
     await approveAllOrigins(adm)
-
     await adm.http.script(
       [
         {
@@ -74,7 +117,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       { reset: true },
     )
 
-    const synced = (await op.action('syncInboxKitPool', {})) as { syncedDomains: number; syncedMailboxes: number }
+    const synced = (await adm.action('syncInboxKitPool', {})) as { syncedDomains: number; syncedMailboxes: number }
     expect(synced).toEqual({ syncedDomains: 2, syncedMailboxes: 2 })
 
     const domainList = await op.collection('domains').list()
@@ -102,70 +145,72 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     await expect(emp.collection('mailboxes').transition(googleBox.id, 'pauseMailbox')).rejects.toThrow()
     await expect(emp.collection('mailboxes').transition(googleBox.id, 'quarantineMailbox')).rejects.toThrow()
 
+    // Operators may stop a mailbox that misbehaves; starting, quarantining and recovering stay with admins.
     await op.collection('mailboxes').transition(googleBox.id, 'pauseMailbox')
+    await expect(op.collection('mailboxes').transition(googleBox.id, 'resumeMailbox')).rejects.toThrow()
     await expect(emp.collection('mailboxes').transition(googleBox.id, 'resumeMailbox')).rejects.toThrow()
-    await op.collection('mailboxes').transition(googleBox.id, 'resumeMailbox')
+    await adm.collection('mailboxes').transition(googleBox.id, 'resumeMailbox')
 
-    await op.collection('mailboxes').transition(msBox.id, 'quarantineMailbox')
-    await expect(emp.collection('mailboxes').transition(msBox.id, 'recoverMailbox')).rejects.toThrow()
-    await op.collection('mailboxes').transition(msBox.id, 'recoverMailbox')
-    await op.collection('mailboxes').transition(msBox.id, 'activateMailbox')
+    await expect(op.collection('mailboxes').transition(msBox.id, 'quarantineMailbox')).rejects.toThrow()
+    await adm.collection('mailboxes').transition(msBox.id, 'quarantineMailbox')
+    await expect(op.collection('mailboxes').transition(msBox.id, 'recoverMailbox')).rejects.toThrow()
+    await adm.collection('mailboxes').transition(msBox.id, 'recoverMailbox')
+    await expect(op.collection('mailboxes').transition(msBox.id, 'activateMailbox')).rejects.toThrow()
+    await adm.collection('mailboxes').transition(msBox.id, 'activateMailbox')
 
-    await op.action('assignMailbox', {
-      mailbox: googleBox.id,
-      owner: TEST_PEOPLE.manager.id,
-      dailySendCap: 2,
-      signature: 'Alex Morgan — US Accounts',
-    })
+    await expect(op.action('assignMailbox', { mailbox: googleBox.id, dailySendCap: 5 })).rejects.toThrow()
+    await adm.action('assignMailbox', { mailbox: googleBox.id, owner: TEST_PEOPLE.manager.id, dailySendCap: 2, signature: 'Alex Morgan — US Accounts' })
 
-    await expect(
-      op.action('initiateMailboxOAuth', { mailbox: googleBox.id, oauthClientId: 'google-client-id' }),
-    ).rejects.toThrow()
+    await expect(op.action('initiateMailboxOAuth', { mailbox: googleBox.id, oauthClientId: 'google-client-id' })).rejects.toThrow()
 
     await adm.http.script([
       { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: JSON.stringify({ status: 'approved' }) },
       { match: '/api/mailboxes/consent-request/initiate', status: 200, body: JSON.stringify({ status: 'approved' }) },
     ])
-
-    const gOAuth = (await adm.action('initiateMailboxOAuth', {
+    const gOAuth = await adm.action('initiateMailboxOAuth', {
       mailbox: googleBox.id,
       oauthClientId: 'google-oauth-client.apps.googleusercontent.com',
       oauthClientSecret: 'google-secret',
       oauthRefreshToken: '1//google-refresh-token',
-    })) as { oauthStatus: string; initiatedViaInboxKit: boolean }
+    })
     expect(gOAuth).toEqual({ mailboxId: googleBox.id, oauthStatus: 'connected', initiatedViaInboxKit: true })
-
-    const mOAuth = (await adm.action('initiateMailboxOAuth', {
+    const mOAuth = await adm.action('initiateMailboxOAuth', {
       mailbox: msBox.id,
       oauthClientId: 'ms-entra-client-id',
       oauthClientSecret: 'ms-secret',
       oauthRefreshToken: '0.AX_ms_refresh_token',
       oauthTenantId: 'contoso-tenant-id',
-    })) as { oauthStatus: string; initiatedViaInboxKit: boolean }
+    })
     expect(mOAuth).toEqual({ mailboxId: msBox.id, oauthStatus: 'connected', initiatedViaInboxKit: true })
+    await adm.triggers.settle()
 
-    const overview = (await op.action('poolOverview', {})) as { activeMailboxesCount: number; remainingDailyCapacity: number }
+    expect((await adm.collection('mailboxes').get(googleBox.id))?.oauthRefreshToken).toBe('1//google-refresh-token')
+    expect((await op.collection('mailboxes').get(googleBox.id))?.oauthRefreshToken).not.toBe('1//google-refresh-token')
+
+    // Capacity follows the warmup ramp: Alex's own cap of 2 is below the first day's 10; Jordan's low warmup score halves it.
+    const overview = (await op.action('poolOverview', {})) as {
+      activeMailboxesCount: number
+      capacityToday: number
+      remainingDailyCapacity: number
+      mailboxes: { address: string; capToday: number; state: string; reason: string; rampDay: number }[]
+    }
     expect(overview.activeMailboxesCount).toBe(2)
-    expect(overview.remainingDailyCapacity).toBe(17)
+    expect(overview.capacityToday).toBe(7)
+    expect(overview.remainingDailyCapacity).toBe(7)
+    expect(overview.mailboxes.find((m) => m.address === 'alex@try-openbase-us.com')).toMatchObject({ capToday: 2, state: 'full' })
+    expect(overview.mailboxes.find((m) => m.address === 'jordan@get-openbase-us.com')).toMatchObject({ capToday: 5, state: 'slowed', reason: 'warmup_score_dropping', rampDay: 0 })
   })
 
-  it('[S5] [S6] [S7] creates US sequences, blocks unconsented/suppressed leads, drafts 1:1 with Playbooks+Brain, and sends via Gmail & Graph within dailySendCap', async () => {
+  it('[S5] [S6] [S7] creates US sequences, blocks unconsented leads, drafts 1:1 with Playbooks+Brain, and sends only approved steps via Gmail & Graph within the daily cap', async () => {
     const adm = admin()
     const op = operator()
     const emp = employee()
 
     await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_2', inboxkitApiKey: 'ik_key_2' })
     await approveAllOrigins(adm)
-
     await adm.http.script(
       [
-        {
-          match: '/api/domains',
-          status: 200,
-          body: JSON.stringify({
-            domains: [{ id: 'd1', domain: 'reach-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }],
-          }),
-        },
+        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd1', domain: 'reach-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }] }) },
         {
           match: '/api/mailboxes/list',
           status: 200,
@@ -181,24 +226,13 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
-    await op.action('syncInboxKitPool', {})
+    await adm.action('syncInboxKitPool', {})
     const boxes = await op.collection('mailboxes').list()
     const gmailBox = boxes.find((b) => b.address === 'sam@reach-us.io')!
     const graphBox = boxes.find((b) => b.address === 'pat@reach-us.io')!
-
-    await adm.action('initiateMailboxOAuth', {
-      mailbox: gmailBox.id,
-      oauthClientId: 'gid',
-      oauthClientSecret: 'gsec',
-      oauthRefreshToken: 'gref',
-    })
-    await adm.action('initiateMailboxOAuth', {
-      mailbox: graphBox.id,
-      oauthClientId: 'mid',
-      oauthClientSecret: 'msec',
-      oauthRefreshToken: 'mref',
-      oauthTenantId: 'common',
-    })
+    await adm.action('initiateMailboxOAuth', { mailbox: gmailBox.id, oauthClientId: 'gid', oauthClientSecret: 'gsec', oauthRefreshToken: 'gref' })
+    await adm.action('initiateMailboxOAuth', { mailbox: graphBox.id, oauthClientId: 'mid', oauthClientSecret: 'msec', oauthRefreshToken: 'mref', oauthTenantId: 'common' })
+    await adm.triggers.settle()
 
     const markets = await fakeHolder(
       'market@1',
@@ -210,7 +244,6 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       },
       adm,
     )
-
     const messages = await fakeHolder(
       'message@1',
       {
@@ -224,73 +257,26 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
             avoidPhrases: 'synergy, game-changer',
           },
         ],
-        answers: {
-          recordOutcome: { result: { id: MSG_UUID, outcomeId: 'out_1' } },
-        },
+        answers: { recordOutcome: { result: { id: MSG_UUID, outcomeId: 'out_1' } } },
       },
       adm,
     )
-
     const accounts = await fakeHolder(
       'account@1',
       {
         records: [
-          {
-            id: ACC_US_UUID,
-            name: 'Cascade Freight',
-            domain: 'cascadefreight.com',
-            website: 'https://cascadefreight.com',
-            tier: 'tier_1',
-            country: 'US',
-            summary: 'US freight broker scaling multi-branch operations.',
-          },
+          { id: ACC_US_UUID, name: 'Cascade Freight', domain: 'cascadefreight.com', website: 'https://cascadefreight.com', tier: 'tier_1', country: 'US', summary: 'US freight broker scaling multi-branch operations.' },
         ],
       },
       adm,
     )
-
-    const leads = await fakeHolder(
-      'lead@1',
-      {
-        records: [
-          {
-            id: LEAD_US_UUID,
-            email: 'claire@cascadefreight.com',
-            name: 'Claire Bennett',
-            account: accounts.refs[0],
-            market: markets.refs[0],
-            jobTitle: 'VP Operations',
-            role: 'decision_maker',
-            basis: 'opt_out',
-            suppressionState: 'active',
-          },
-          {
-            id: LEAD_DE_UUID,
-            email: 'hans@beispiel.de',
-            name: 'Hans Meyer',
-            market: markets.refs[1],
-            basis: 'opt_out',
-            suppressionState: 'active',
-          },
-          {
-            id: LEAD_MS_UUID,
-            email: 'devon@cascadefreight.com',
-            name: 'Devon Price',
-            account: accounts.refs[0],
-            market: markets.refs[0],
-            basis: 'opt_out',
-            suppressionState: 'active',
-          },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          propose: { result: { id: LEAD_US_UUID, proposalId: 'prop_us_1', status: 'pending', reason: null } },
-          touch: { result: { id: LEAD_US_UUID, touchId: 'touch_us_1', suppressed: false } },
-          suppress: { result: { suppressedLeads: 1 } },
-        },
-      },
-      adm,
-    )
+    const leadRecords = [
+      { id: LEAD_US_UUID, email: 'claire@cascadefreight.com', name: 'Claire Bennett', account: accounts.refs[0], market: markets.refs[0], jobTitle: 'VP Operations', role: 'decision_maker', basis: 'opt_out', suppressionState: 'active' },
+      { id: LEAD_DE_UUID, email: 'hans@beispiel.de', name: 'Hans Meyer', market: markets.refs[1], basis: 'opt_out', suppressionState: 'active' },
+      { id: LEAD_MS_UUID, email: 'devon@cascadefreight.com', name: 'Devon Price', account: accounts.refs[0], market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
+    ]
+    // Pipeline without the proposalStatus op: nothing can be confirmed as approved yet.
+    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('prop_us_1', LEAD_US_UUID) }, adm)
 
     const choices = (await adm.action('formChoices', {})) as {
       markets: { value: string; label: string }[]
@@ -307,24 +293,12 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       'knowledge@1',
       {
         records: [{ id: kbPageUuid, title: 'Multi-Branch Permissions', summary: 'Granular role access across US branches.' }],
-        answers: {
-          search: {
-            result: {
-              hits: [{ page: kbPageUuid, title: 'Multi-Branch Permissions', excerpt: 'Every branch operates in one tenant with strict role boundaries.' }],
-            },
-          },
-        },
+        answers: { search: { result: { hits: [{ page: kbPageUuid, title: 'Multi-Branch Permissions', excerpt: 'Every branch operates in one tenant with strict role boundaries.' }] } } },
       },
       adm,
     )
 
-    await expect(
-      emp.action('createSequence', {
-        name: 'Blocked Seq',
-        market: markets.refs[0],
-        stepBriefs: 'Step 1',
-      }),
-    ).rejects.toThrow()
+    await expect(emp.action('createSequence', { name: 'Blocked Seq', market: markets.refs[0], stepBriefs: 'Step 1' })).rejects.toThrow()
 
     const { sequence } = (await op.action('createSequence', {
       name: 'US Mid-Market Ops — Q4',
@@ -334,15 +308,11 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       stepGapDays: 3,
       proposalKind: 'cold_step_1',
       stepBriefs: 'Step 1: Reference multi-branch ops.\nStep 2: Brief follow-up with architecture proof.',
-    })) as { sequence: { id: string } }
+    })) as { sequence: { id: string; timeZone: string; sendWindowStartHour: number; sendWindowEndHour: number; sendWindowDays: string[]; postalAddress: string } }
+    expect(sequence).toMatchObject({ timeZone: 'Europe/Berlin', sendWindowStartHour: 8, sendWindowEndHour: 18, postalAddress: '548 Market St, San Francisco, CA 94104' })
+    expect(sequence.sendWindowDays).toEqual(['mon', 'tue', 'wed', 'thu', 'fri'])
 
-    const deSeq = (await op.action('createSequence', {
-      name: 'DE Inbound Followup',
-      market: markets.refs[1],
-      stepCount: 1,
-      stepBriefs: 'Opt-in only',
-    })) as { sequence: { id: string } }
-
+    const deSeq = (await op.action('createSequence', { name: 'DE Inbound Followup', market: markets.refs[1], stepCount: 1, stepBriefs: 'Opt-in only' })) as { sequence: { id: string } }
     await expect(op.action('enrollLead', { sequence: deSeq.sequence.id, leadRef: leads.refs[1] })).rejects.toThrow(/consent/i)
 
     await expect(emp.collection('sequences').transition(deSeq.sequence.id, 'pauseSequence')).rejects.toThrow()
@@ -352,21 +322,18 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     await expect(emp.collection('sequences').transition(deSeq.sequence.id, 'archiveSequence')).rejects.toThrow()
     await op.collection('sequences').transition(deSeq.sequence.id, 'archiveSequence')
 
-    const enr1 = (await op.action('enrollLead', {
-      sequence: sequence.id,
-      leadRef: leads.refs[0],
-      mailbox: gmailBox.id,
-    })) as { enrollment: { id: string; status: string } }
+    const enr1 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: gmailBox.id })) as { enrollment: { id: string; status: string; nextStepAt: string } }
     expect(enr1.enrollment.status).toBe('enrolled')
+    expect(Date.parse(enr1.enrollment.nextStepAt)).toBeLessThanOrEqual(Date.now())
+    const again = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0] })) as { created: boolean; enrollment: { id: string } }
+    expect(again).toMatchObject({ created: false, enrollment: { id: enr1.enrollment.id } })
 
     await expect(emp.collection('enrollments').transition(enr1.enrollment.id, 'markDrafted')).rejects.toThrow()
     await expect(emp.collection('enrollments').transition(enr1.enrollment.id, 'markReplied')).rejects.toThrow()
     await expect(emp.collection('enrollments').transition(enr1.enrollment.id, 'completeEnrollment')).rejects.toThrow()
     await expect(emp.collection('enrollments').transition(enr1.enrollment.id, 'stopEnrollment')).rejects.toThrow()
 
-    const surfaceView = (await op.action('recordEnrollmentsView', { ref: leads.refs[0]! })) as {
-      enrollments: { id: string }[]
-    }
+    const surfaceView = (await op.action('recordEnrollmentsView', { ref: leads.refs[0]! })) as { enrollments: { id: string }[] }
     expect(surfaceView.enrollments).toHaveLength(1)
 
     await adm.ai.script(
@@ -381,18 +348,23 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
-
-    const drafted1 = (await op.action('draftStep', { enrollment: enr1.enrollment.id })) as {
-      enrollment: { id: string; status: string; lastBody: string }
-      proposalStatus: string
-      unsubscribeUrl: string
-    }
+    const drafted1 = (await op.action('draftStep', { enrollment: enr1.enrollment.id })) as { enrollment: { id: string; status: string; lastBody: string }; proposalStatus: string }
     expect(drafted1.enrollment.status).toBe('drafted')
+    expect(drafted1.proposalStatus).toBe('pending')
     expect(drafted1.enrollment.lastBody).toContain('548 Market St, San Francisco, CA 94104')
-    expect(drafted1.unsubscribeUrl).toMatch(/\/_hooks\//)
-
+    expect(drafted1.enrollment.lastBody).toContain('Reply "unsubscribe"')
     await expect(emp.collection('enrollments').transition(enr1.enrollment.id, 'advanceStep')).rejects.toThrow()
+    await expect(emp.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })).rejects.toThrow()
 
+    // Approval gate: asking to send before Pipeline approved sends nothing.
+    expect(await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })).toMatchObject({ queued: true })
+    await adm.triggers.settle()
+    const waiting = await op.collection('enrollments').get(enr1.enrollment.id)
+    expect(waiting?.status).toBe('drafted')
+    expect(waiting?.lastError).toBe('note:waiting_approval')
+    expect((await op.collection('sendLog').list({ where: { enrollment: enr1.enrollment.id } })).length).toBe(0)
+
+    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('prop_us_1', LEAD_US_UUID, approval('prop_us_1', 'approved', 'multi-branch ops, approved')) }, adm)
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'ya29.test_token_1' }) },
@@ -400,28 +372,18 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
+    await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })
+    await adm.triggers.settle()
+    const afterStep1 = await op.collection('enrollments').get(enr1.enrollment.id)
+    expect(afterStep1).toMatchObject({ status: 'enrolled', currentStep: 2, threadExternalId: 'gmail_thr_1' })
+    expect(afterStep1?.lastProposalStatus ?? null).toBeNull()
+    // The follow-up is three business days later, never earlier.
+    expect(Date.parse(afterStep1!.nextStepAt!)).toBeGreaterThan(Date.now() + 2.9 * DAY)
+    const [log1] = await op.collection('sendLog').list({ where: { enrollment: enr1.enrollment.id } })
+    expect(log1).toMatchObject({ direction: 'outbound', kind: 'sent', subject: 'multi-branch ops, approved', externalMessageId: 'gmail_msg_1' })
 
-    const sent1 = (await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })) as {
-      sent: boolean
-      threadId: string
-      enrollment: { status: string; currentStep: number }
-    }
-    expect(sent1.sent).toBe(true)
-    expect(sent1.threadId).toBe('gmail_thr_1')
-    expect(sent1.enrollment.status).toBe('enrolled')
-    expect(sent1.enrollment.currentStep).toBe(2)
-
-    await adm.ai.script([
-      {
-        text: JSON.stringify({
-          subject: 're: multi-branch ops at cascade freight',
-          body: 'Quick follow-up with our tenant-isolation brief in case useful.',
-          rationale: 'Step 2 follow-up on same thread.',
-        }),
-      },
-    ])
+    await adm.ai.script([{ text: JSON.stringify({ subject: 're: multi-branch ops at cascade freight', body: 'Quick follow-up with our tenant-isolation brief in case useful.', rationale: 'Step 2 follow-up on same thread.' }) }])
     await op.action('draftStep', { enrollment: enr1.enrollment.id })
-
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'ya29.test_token_2' }) },
@@ -429,32 +391,22 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
-    const sent2 = (await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })) as {
-      sent: boolean
-      enrollment: { status: string }
-    }
-    expect(sent2.sent).toBe(true)
-    expect(sent2.enrollment.status).toBe('completed')
+    await op.action('sendApprovedEmail', { enrollment: enr1.enrollment.id })
+    await adm.triggers.settle()
+    expect((await op.collection('enrollments').get(enr1.enrollment.id))?.status).toBe('completed')
 
-    await expect(
-      op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: gmailBox.id }),
-    ).resolves.toBeTruthy()
-    const enrMsOnCappedGmail = (await op.collection('enrollments').list()).find((e) => e.leadRef === leads.refs[2])!
+    // Sam's mailbox has a cap of 2 and sent 2 today: the third approved email waits.
+    const capped = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: gmailBox.id })) as { enrollment: { id: string } }
     await adm.ai.script([{ text: JSON.stringify({ subject: 'hi devon', body: 'Hello Devon', rationale: 'Cap check' }) }])
-    await op.action('draftStep', { enrollment: enrMsOnCappedGmail.id })
-    await expect(op.action('sendApprovedEmail', { enrollment: enrMsOnCappedGmail.id })).rejects.toThrow(/daily cap/i)
+    await op.action('draftStep', { enrollment: capped.enrollment.id })
+    await op.action('sendApprovedEmail', { enrollment: capped.enrollment.id })
+    await adm.triggers.settle()
+    const cappedRow = await op.collection('enrollments').get(capped.enrollment.id)
+    expect(cappedRow?.status).toBe('drafted')
+    expect(cappedRow?.lastError).toBe('note:no_capacity_today')
 
-    const msSeq = (await op.action('createSequence', {
-      name: 'US Graph Sequence',
-      market: markets.refs[0],
-      stepCount: 1,
-      stepBriefs: 'Graph direct send check',
-    })) as { sequence: { id: string } }
-    const enrGraph = (await op.action('enrollLead', {
-      sequence: msSeq.sequence.id,
-      leadRef: leads.refs[2],
-      mailbox: graphBox.id,
-    })) as { enrollment: { id: string } }
+    const msSeq = (await op.action('createSequence', { name: 'US Graph Sequence', market: markets.refs[0], stepCount: 1, stepBriefs: 'Graph direct send check' })) as { sequence: { id: string } }
+    const enrGraph = (await op.action('enrollLead', { sequence: msSeq.sequence.id, leadRef: leads.refs[2], mailbox: graphBox.id })) as { enrollment: { id: string } }
     await adm.ai.script([{ text: JSON.stringify({ subject: 'graph check', body: 'Hello via Graph', rationale: 'Graph test' }) }])
     await op.action('draftStep', { enrollment: enrGraph.enrollment.id })
     await adm.http.script(
@@ -464,29 +416,21 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
-    const sentGraph = (await op.action('sendApprovedEmail', { enrollment: enrGraph.enrollment.id })) as { sent: boolean }
-    expect(sentGraph.sent).toBe(true)
+    await op.action('sendApprovedEmail', { enrollment: enrGraph.enrollment.id })
+    await adm.triggers.settle()
+    expect((await op.collection('enrollments').get(enrGraph.enrollment.id))?.status).toBe('completed')
+    expect((await op.collection('sendLog').list({ where: { enrollment: enrGraph.enrollment.id, kind: 'sent' } })).length).toBe(1)
   })
 
-  it('[S8] triages Gmail replies & Graph bounces, processes RFC-8058 one-click unsubscribes & InfraGuard webhooks, and reconciles lead@1 feed changes', async () => {
+  it('[S8] stops sequences on Gmail replies, "unsubscribe" answers and Graph bounces, handles unsubscribe & InfraGuard webhooks, and reconciles lead@1 feed changes', async () => {
     const adm = admin()
     const op = operator()
 
-    const cfg = (await adm.action('configureInboxKit', {
-      inboxkitWorkspaceId: 'ws_us_3',
-      inboxkitApiKey: 'ik_key_3',
-    })) as { eventsHookUrl: string; unsubscribeHookUrl: string }
+    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_3', inboxkitApiKey: 'ik_key_3' })) as { eventsHookUrl: string; unsubscribeHookUrl: string }
     await approveAllOrigins(adm)
-
     await adm.http.script(
       [
-        {
-          match: '/api/domains',
-          status: 200,
-          body: JSON.stringify({
-            domains: [{ id: 'd3', domain: 'pulse-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 95 }],
-          }),
-        },
+        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd3', domain: 'pulse-us.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 95 }] }) },
         {
           match: '/api/mailboxes/list',
           status: 200,
@@ -502,24 +446,20 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       ],
       { reset: true },
     )
-    await op.action('syncInboxKitPool', {})
+    await adm.action('syncInboxKitPool', {})
     const boxes = await op.collection('mailboxes').list()
     const gBox = boxes.find((b) => b.address === 'nina@pulse-us.io')!
     const mBox = boxes.find((b) => b.address === 'omar@pulse-us.io')!
-
     await adm.action('initiateMailboxOAuth', { mailbox: gBox.id, oauthClientId: 'g', oauthClientSecret: 's', oauthRefreshToken: 'r' })
     await adm.action('initiateMailboxOAuth', { mailbox: mBox.id, oauthClientId: 'm', oauthClientSecret: 's', oauthRefreshToken: 'r' })
+    await adm.triggers.settle()
 
-    const markets = await fakeHolder(
-      'market@1',
-      { records: [{ code: 'US', name: 'US', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] },
-      adm,
-    )
+    const markets = await fakeHolder('market@1', { records: [{ code: 'US', name: 'US', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] }, adm)
     const l1 = '77777777-7777-4777-8777-777777777771'
     const l2 = '77777777-7777-4777-8777-777777777772'
     const l3 = '77777777-7777-4777-8777-777777777773'
     const l4 = '77777777-7777-4777-8777-777777777774'
-
+    const l5 = '77777777-7777-4777-8777-777777777775'
     const leads = await fakeHolder(
       'lead@1',
       {
@@ -528,49 +468,28 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
           { id: l2, email: 'bounce@dead-host.com', name: 'Bounce Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
           { id: l3, email: 'unsub@optout-now.com', name: 'Unsub Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
           { id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
+          { id: l5, email: 'stop@reply-stop.com', name: 'Stop Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
         ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          propose: { result: { id: l1, proposalId: 'p1', status: 'pending', reason: null } },
-          touch: { result: { id: l1, touchId: 't1', suppressed: false } },
-          suppress: { result: { suppressedLeads: 1 } },
-        },
+        answers: baseLeadAnswers('p1', l1),
       },
       adm,
     )
 
-    const { sequence } = (await op.action('createSequence', {
-      name: 'US Outbound Triage',
-      market: markets.refs[0],
-      stepCount: 3,
-      stepBriefs: 'Step 1',
-    })) as { sequence: { id: string } }
+    const { sequence } = (await op.action('createSequence', { name: 'US Outbound Triage', market: markets.refs[0], stepCount: 3, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
+    const { sequence: second } = (await op.action('createSequence', { name: 'US Second Angle', market: markets.refs[0], stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
 
     const e1 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: gBox.id })) as { enrollment: { id: string } }
+    const e1b = (await op.action('enrollLead', { sequence: second.id, leadRef: leads.refs[0], mailbox: gBox.id })) as { enrollment: { id: string } }
     const e2 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[1], mailbox: mBox.id })) as { enrollment: { id: string } }
     const e3 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: gBox.id })) as { enrollment: { id: string } }
     const e4 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[3], mailbox: gBox.id })) as { enrollment: { id: string } }
+    const e5 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[4], mailbox: gBox.id })) as { enrollment: { id: string } }
 
-    await adm.ai.script(
-      [
-        {
-          text: JSON.stringify({
-            classification: 'positive_reply',
-            summary: 'Buyer asked for Thursday afternoon architecture call.',
-          }),
-        },
-      ],
-      { reset: true },
-    )
-
+    await adm.ai.script([{ text: JSON.stringify({ classification: 'positive_reply', summary: 'Buyer asked for Thursday afternoon architecture call.' }) }], { reset: true })
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
-        {
-          match: 'gmail.googleapis.com/gmail/v1/users/me/messages?q=in:inbox',
-          status: 200,
-          body: JSON.stringify({ messages: [{ id: 'in_g_1', threadId: 'thr_g_1' }] }),
-        },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages?q=in:inbox', status: 200, body: JSON.stringify({ messages: [{ id: 'in_g_1', threadId: 'thr_g_1' }, { id: 'in_g_2', threadId: 'thr_g_2' }] }) },
         {
           match: 'gmail.googleapis.com/gmail/v1/users/me/messages/in_g_1',
           status: 200,
@@ -578,12 +497,17 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
             id: 'in_g_1',
             threadId: 'thr_g_1',
             snippet: 'Thursday afternoon works well — can we walk through permissions?',
-            payload: {
-              headers: [
-                { name: 'From', value: 'Reply Buyer <reply@buyer-one.com>' },
-                { name: 'Subject', value: 'Re: US Outbound Triage' },
-              ],
-            },
+            payload: { headers: [{ name: 'From', value: 'Reply Buyer <reply@buyer-one.com>' }, { name: 'Subject', value: 'Re: US Outbound Triage' }] },
+          }),
+        },
+        {
+          match: 'gmail.googleapis.com/gmail/v1/users/me/messages/in_g_2',
+          status: 200,
+          body: JSON.stringify({
+            id: 'in_g_2',
+            threadId: 'thr_g_2',
+            snippet: 'unsubscribe',
+            payload: { headers: [{ name: 'From', value: 'Stop Buyer <stop@reply-stop.com>' }, { name: 'Subject', value: 'Re: US Outbound Triage' }] },
           }),
         },
         { match: 'login.microsoftonline.com', status: 200, body: JSON.stringify({ access_token: 'm_tok' }) },
@@ -606,12 +530,18 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
       { reset: true },
     )
 
-    const polledG = (await op.action('pollReplies', { mailbox: gBox.id })) as { processed: number }
-    const polledM = (await op.action('pollReplies', { mailbox: mBox.id })) as { processed: number }
-    expect(polledG.processed + polledM.processed).toBe(2)
+    expect(await op.action('pollReplies', { mailbox: gBox.id })).toEqual({ queued: true })
+    await op.action('pollReplies', { mailbox: mBox.id })
+    await adm.triggers.settle()
 
-    expect((await op.collection('enrollments').get(e1.enrollment.id))?.status).toBe('replied')
+    // A reply stops the sequence it answers and every other running sequence of that person.
+    const both = [await op.collection('enrollments').get(e1.enrollment.id), await op.collection('enrollments').get(e1b.enrollment.id)]
+    expect(both.map((e) => e?.status).sort()).toEqual(['replied', 'stopped'])
+    expect(both.find((e) => e?.status === 'replied')?.stopReason).toBe('Replied with interest')
     expect((await op.collection('enrollments').get(e2.enrollment.id))?.status).toBe('stopped')
+    expect((await op.collection('enrollments').get(e5.enrollment.id))?.status).toBe('stopped')
+    expect((await op.collection('sendLog').list({ where: { direction: 'inbound', kind: { in: ['positive_reply', 'bounced', 'unsubscribed'] }, mailbox: { in: [gBox.id, mBox.id] } } })).length).toBe(3)
+    expect((await op.collection('mailboxes').get(gBox.id))?.lastPolledAt).toBeTruthy()
 
     const unsubHook = createApiTestClient({ hook: cfg.unsubscribeHookUrl })
     await expect(op.action('handleWebhook', { target: 'unsubscribe', payload: { email: 'unsub@optout-now.com' } })).rejects.toThrow()
@@ -621,15 +551,11 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
 
     const leadCalls = await leads.calls()
     expect(leadCalls.some((c) => c.action === 'suppress' && c.input.email === 'unsub@optout-now.com')).toBe(true)
-    expect(leadCalls.some((c) => c.action === 'suppress' && c.input.email === 'bounce@dead-host.com')).toBe(true)
+    expect(leadCalls.some((c) => c.action === 'suppress' && c.input.email === 'bounce@dead-host.com' && c.input.reason === 'hard_bounce')).toBe(true)
+    expect(leadCalls.some((c) => c.action === 'suppress' && c.input.email === 'stop@reply-stop.com' && c.input.reason === 'unsubscribe')).toBe(true)
 
     const infraHook = createApiTestClient({ hook: cfg.eventsHookUrl })
-    const infraRes = await infraHook.deliver({
-      event: 'infraguard.alert',
-      domain: 'pulse-us.io',
-      email: 'nina@pulse-us.io',
-      reason: 'High bounce spike detected by InfraGuard',
-    })
+    const infraRes = await infraHook.deliver({ event: 'infraguard.alert', domain: 'pulse-us.io', email: 'nina@pulse-us.io', reason: 'High bounce spike detected by InfraGuard' })
     expect(infraRes.status).toBe(200)
     expect((await op.collection('mailboxes').get(gBox.id))?.status).toBe('quarantined')
     const dom = (await op.collection('domains').list()).find((d) => d.hostname === 'pulse-us.io')!
@@ -638,16 +564,11 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     await fakeHolder(
       'lead@1',
       {
-        records: [
-          { id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'suppressed' },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: true, reason: 'manual' } },
-        },
+        records: [{ id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'suppressed' }],
+        answers: { checkSuppression: { result: { suppressed: true, reason: 'manual' } } },
       },
       adm,
     )
-
     await adm.triggers.fire('reconcileSuppressedLeads')
     await adm.triggers.settle()
     expect((await op.collection('enrollments').get(e4.enrollment.id))?.status).toBe('stopped')
@@ -660,39 +581,23 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
 
     await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_kb_1', inboxkitApiKey: 'ik_kb' })
     await approveAllOrigins(adm)
-
     await adm.http.script(
       [
-        {
-          match: '/api/domains',
-          status: 200,
-          body: JSON.stringify({
-            domains: [{ id: 'd_kb', domain: 'kb-pulse.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }],
-          }),
-        },
-        {
-          match: '/api/mailboxes/list',
-          status: 200,
-          body: JSON.stringify({ mailboxes: [{ id: 'mb_kb', email: 'rep@kb-pulse.io', domain: 'kb-pulse.io', provider: 'GOOGLE' }] }),
-        },
+        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [{ id: 'd_kb', domain: 'kb-pulse.io', provider: 'GOOGLE', spf: true, dkim: true, dmarc: true, healthScore: 98 }] }) },
+        { match: '/api/mailboxes/list', status: 200, body: JSON.stringify({ mailboxes: [{ id: 'mb_kb', email: 'rep@kb-pulse.io', domain: 'kb-pulse.io', provider: 'GOOGLE' }] }) },
         { match: '/api/mailboxes/client-id-request/initiate', status: 200, body: '{}' },
       ],
       { reset: true },
     )
-    await op.action('syncInboxKitPool', {})
+    await adm.action('syncInboxKitPool', {})
     const kbBox = (await op.collection('mailboxes').list()).find((b) => b.address === 'rep@kb-pulse.io')!
     await adm.action('initiateMailboxOAuth', { mailbox: kbBox.id, oauthClientId: 'g', oauthClientSecret: 's', oauthRefreshToken: 'r' })
+    await adm.triggers.settle()
 
-    const markets = await fakeHolder(
-      'market@1',
-      { records: [{ code: 'US-KB', name: 'US KB', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] },
-      adm,
-    )
-
+    const markets = await fakeHolder('market@1', { records: [{ code: 'US-KB', name: 'US KB', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] }, adm)
     const lQuestion = '88888888-8888-4888-8888-888888888881'
     const lWarm = '88888888-8888-4888-8888-888888888882'
     const lCold = '88888888-8888-4888-8888-888888888883'
-
     const leads = await fakeHolder(
       'lead@1',
       {
@@ -701,65 +606,32 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
           { id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' },
           { id: lCold, email: 'cold@prospect-only.com', name: 'Carl Cold', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
         ],
-        answers: {
-          checkSuppression: { result: { suppressed: false, reason: null } },
-          propose: { result: { id: lQuestion, proposalId: 'prop_esc_1', status: 'pending', reason: null } },
-          touch: { result: { id: lQuestion, touchId: 'touch_esc_1', suppressed: false } },
-        },
+        answers: baseLeadAnswers('prop_esc_1', lQuestion),
       },
       adm,
     )
-
     const kbRefUuid = '99999999-9999-4999-8999-999999999999'
     const brain = await fakeHolder(
       'knowledge@1',
-      {
-        records: [{ id: kbRefUuid, title: 'EU Encryption FAQ', summary: 'Initial placeholder' }],
-        answers: {
-          search: { result: { hits: [] } },
-          contribute: { result: { id: kbRefUuid } },
-        },
-      },
+      { records: [{ id: kbRefUuid, title: 'EU Encryption FAQ', summary: 'Initial placeholder' }], answers: { search: { result: { hits: [] } }, contribute: { result: { id: kbRefUuid } } } },
       adm,
     )
 
-    const { sequence } = (await op.action('createSequence', {
-      name: 'US Security Sequence',
-      market: markets.refs[0],
-      stepCount: 2,
-      stepBriefs: 'Step 1',
-    })) as { sequence: { id: string } }
+    const { sequence } = (await op.action('createSequence', { name: 'US Security Sequence', market: markets.refs[0], stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
     await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: kbBox.id })
     await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: kbBox.id })
 
     await adm.ai.script(
       [
-        {
-          text: JSON.stringify({
-            classification: 'replied',
-            summary: 'Buyer asks whether FIPS 140-3 HSM key wrapping is supported in EU regions.',
-            unansweredQuestion: 'Do you support FIPS 140-3 HSM key wrapping in EU regions?',
-          }),
-        },
-        {
-          text: JSON.stringify({
-            classification: 'replied',
-            summary: 'Prospect asks off-topic legacy question.',
-            unansweredQuestion: 'Do you maintain legacy AS/400 tape drivers?',
-          }),
-        },
+        { text: JSON.stringify({ classification: 'replied', summary: 'Buyer asks whether FIPS 140-3 HSM key wrapping is supported in EU regions.', unansweredQuestion: 'Do you support FIPS 140-3 HSM key wrapping in EU regions?' }) },
+        { text: JSON.stringify({ classification: 'replied', summary: 'Prospect asks off-topic legacy question.', unansweredQuestion: 'Do you maintain legacy AS/400 tape drivers?' }) },
       ],
       { reset: true },
     )
-
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
-        {
-          match: 'gmail.googleapis.com/gmail/v1/users/me/messages?q=in:inbox',
-          status: 200,
-          body: JSON.stringify({ messages: [{ id: 'in_kb_1', threadId: 'thr_kb_1' }, { id: 'in_kb_2', threadId: 'thr_kb_2' }] }),
-        },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages?q=in:inbox', status: 200, body: JSON.stringify({ messages: [{ id: 'in_kb_1', threadId: 'thr_kb_1' }, { id: 'in_kb_2', threadId: 'thr_kb_2' }] }) },
         {
           match: 'gmail.googleapis.com/gmail/v1/users/me/messages/in_kb_1',
           status: 200,
@@ -767,12 +639,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
             id: 'in_kb_1',
             threadId: 'thr_kb_1',
             snippet: 'Quick question — do you support FIPS 140-3 HSM key wrapping in EU regions?',
-            payload: {
-              headers: [
-                { name: 'From', value: 'Clara CISO <ciso@enterprise-q.com>' },
-                { name: 'Subject', value: 'Re: US Security Sequence' },
-              ],
-            },
+            payload: { headers: [{ name: 'From', value: 'Clara CISO <ciso@enterprise-q.com>' }, { name: 'Subject', value: 'Re: US Security Sequence' }] },
           }),
         },
         {
@@ -782,19 +649,16 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
             id: 'in_kb_2',
             threadId: 'thr_kb_2',
             snippet: 'Do you maintain legacy AS/400 tape drivers?',
-            payload: {
-              headers: [
-                { name: 'From', value: 'Carl Cold <cold@prospect-only.com>' },
-                { name: 'Subject', value: 'Re: US Security Sequence' },
-              ],
-            },
+            payload: { headers: [{ name: 'From', value: 'Carl Cold <cold@prospect-only.com>' }, { name: 'Subject', value: 'Re: US Security Sequence' }] },
           }),
         },
       ],
       { reset: true },
     )
 
+    await expect(emp.action('pollReplies', { mailbox: kbBox.id })).rejects.toThrow()
     await op.action('pollReplies', { mailbox: kbBox.id })
+    await adm.triggers.settle()
     const escalations = await op.collection('escalations').list()
     expect(escalations).toHaveLength(2)
     const escFips = escalations.find((e) => e.recipientAddress === 'ciso@enterprise-q.com')!
@@ -802,9 +666,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     expect(escFips.status).toBe('open')
     expect(escOther.status).toBe('open')
 
-    await expect(
-      emp.action('resolveEscalation', { escalationId: escFips.id, title: 'FIPS', answer: 'Yes' }),
-    ).rejects.toThrow()
+    await expect(emp.action('resolveEscalation', { escalationId: escFips.id, title: 'FIPS', answer: 'Yes' })).rejects.toThrow()
     await expect(emp.collection('escalations').transition(escFips.id, 'markEscalationAnswered')).rejects.toThrow()
     await expect(emp.collection('escalations').transition(escOther.id, 'dismissEscalation')).rejects.toThrow()
 
@@ -816,47 +678,25 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     expect(resolved.escalation.status).toBe('answered')
     expect(resolved.knowledgeRef).toContain(kbRefUuid)
     expect(resolved.proposalId).toBe('prop_esc_1')
-
-    const brainCalls = await brain.calls()
-    expect(brainCalls.some((c) => c.action === 'contribute')).toBe(true)
+    expect((await brain.calls()).some((c) => c.action === 'contribute')).toBe(true)
 
     const dismissed = await op.collection('escalations').transition(escOther.id, 'dismissEscalation')
     expect(dismissed.status).toBe('dismissed')
 
-    await expect(
-      emp.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Hi', body: 'Hello' }),
-    ).rejects.toThrow()
-
-    await expect(
-      op.action('queueWarmEmail', { leadRef: leads.refs[2], subject: 'Cold lead blocked from workspace mail', body: 'Nope' }),
-    ).rejects.toThrow()
-
-    const warm1 = (await op.action('queueWarmEmail', {
-      leadRef: leads.refs[1],
-      subject: 'Following up on your inbound workshop signup',
-      body: 'Thanks for joining — here are the slides.',
-    })) as { id: string }
-
+    await expect(emp.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Hi', body: 'Hello' })).rejects.toThrow()
+    await expect(op.action('queueWarmEmail', { leadRef: leads.refs[2], subject: 'Cold lead blocked from workspace mail', body: 'Nope' })).rejects.toThrow()
+    const warm1 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Following up on your inbound workshop signup', body: 'Thanks for joining — here are the slides.' })) as { id: string }
     await expect(emp.collection('warmMessages').transition(warm1.id, 'markWarmSent')).rejects.toThrow()
     await expect(emp.collection('warmMessages').transition(warm1.id, 'blockWarmMessage')).rejects.toThrow()
-
     await adm.triggers.settle()
     expect((await op.collection('warmMessages').get(warm1.id))?.status).toBe('sent')
 
-    const warm2 = (await op.action('queueWarmEmail', {
-      leadRef: leads.refs[1],
-      subject: 'Second warm note',
-      body: 'Checking before send.',
-    })) as { id: string }
+    const warm2 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Second warm note', body: 'Checking before send.' })) as { id: string }
     await fakeHolder(
       'lead@1',
       {
-        records: [
-          { id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' },
-        ],
-        answers: {
-          checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } },
-        },
+        records: [{ id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' }],
+        answers: { checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } },
       },
       adm,
     )
@@ -866,5 +706,411 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS + RFC-8058)', () => {
     const snap = (await op.action('poolOverview', {})) as { openEscalationsCount: number; warmSentCount: number }
     expect(snap.openEscalationsCount).toBe(0)
     expect(snap.warmSentCount).toBe(1)
+  })
+
+  it('[S11] sends automatically: drafts due steps, waits for Pipeline approval, sends one email per mailbox slot inside the market\'s hours and schedules the follow-up', async () => {
+    const adm = admin()
+    const op = operator()
+    const emp = employee()
+
+    await adm.http.script([], { reset: true })
+    await adm.action('addMailboxes', {
+      list: 'ava@auto-send.io, Ava Stone, 1//ava\nben@auto-send.io, Ben Ward, 1//ben',
+      provider: 'GOOGLE',
+      oauthClientId: 'gid',
+      oauthClientSecret: 'gsec',
+      dailySendCap: 30,
+      startSending: true,
+    })
+    await approveAllOrigins(adm)
+    await adm.triggers.settle()
+    await isolatePool(adm, ['ava@auto-send.io', 'ben@auto-send.io'])
+
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'NO', name: 'Norway', language: 'nb', contactBasis: 'opt_out', timeZone: 'Europe/Oslo', postalAddress: 'Karl Johans gate 1, 0154 Oslo' }] },
+      adm,
+    )
+    const ids = ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003']
+    const leadRecords = ids.map((id, i) => ({ id, email: `buyer${i + 1}@nordic-buyers.no`, name: `Nordic Buyer ${i + 1}`, market: markets.refs[0], basis: 'opt_out', suppressionState: 'active', stageType: 'open' }))
+    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'pending')) }, adm)
+
+    const { sequence } = (await op.action('createSequence', {
+      name: 'Norway autopilot',
+      market: markets.refs[0],
+      stepCount: 2,
+      stepGapDays: 2,
+      stepBriefs: 'Step 1: intro.\nStep 2: follow-up.',
+      sendWindowStartHour: 0,
+      sendWindowEndHour: 24,
+      sendWindowDays: ALL_DAYS,
+    })) as { sequence: { id: string; timeZone: string; marketLanguage: string } }
+    expect(sequence).toMatchObject({ timeZone: 'Europe/Oslo', marketLanguage: 'nb' })
+
+    const bulk = (await op.action('enrollLeads', { sequence: sequence.id, leads: leads.refs })) as { enrolled: number }
+    expect(bulk.enrolled).toBe(3)
+    const enrolled = await op.collection('enrollments').list({ where: { sequence: sequence.id } })
+    expect(new Set(enrolled.map((e) => e.mailbox)).size).toBe(2)
+
+    await expect(op.action('setAutopilot', { enabled: true })).rejects.toThrow()
+    await expect(emp.action('setAutopilot', { enabled: true })).rejects.toThrow()
+
+    await adm.ai.script(
+      [1, 2, 3].map((n) => ({ text: JSON.stringify({ subject: `hei ${n}`, body: `Hei, kort spørsmål nummer ${n}.`, rationale: 'Autopilot draft' }) })),
+      { reset: true },
+    )
+    expect(await adm.action('setAutopilot', { enabled: true })).toEqual({ enabled: true })
+    await adm.triggers.settle()
+
+    // Every due step is drafted and proposed, and nothing goes out while Pipeline has not approved.
+    const drafted = await op.collection('enrollments').list({ where: { sequence: sequence.id } })
+    expect(drafted.map((e) => e.status)).toEqual(['drafted', 'drafted', 'drafted'])
+    expect(drafted.every((e) => e.lastProposalStatus === 'pending')).toBe(true)
+    expect(drafted[0]!.lastBody).toContain('Karl Johans gate 1, 0154 Oslo')
+    expect(drafted[0]!.lastBody).toContain('Svar "avslutt"')
+    expect((await op.collection('sendLog').list({ where: { enrollment: { in: drafted.map((e) => e.id) } } })).length).toBe(0)
+    const pending = (await op.action('poolOverview', {})) as { autopilot: { enabled: boolean }; waitingApproval: number }
+    expect(pending.autopilot.enabled).toBe(true)
+    expect(pending.waitingApproval).toBeGreaterThanOrEqual(3)
+
+    // Approved (here by a trust policy): the next run sends, one email per mailbox, spaced over the day.
+    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_auto', ids[0]!, approval('p_auto', 'approved', 'hei fra oslo')) }, adm)
+    await adm.http.script(
+      [
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_a' }) },
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_b' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'auto_msg_1', threadId: 'auto_thr_1' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'auto_msg_2', threadId: 'auto_thr_2' }) },
+      ],
+      { reset: true },
+    )
+    const before = Date.now()
+    await tick(adm)
+
+    const after = await op.collection('enrollments').list({ where: { sequence: sequence.id } })
+    const advanced = after.filter((e) => e.currentStep === 2)
+    expect(advanced).toHaveLength(2)
+    expect(new Set(advanced.map((e) => e.mailbox)).size).toBe(2)
+    for (const e of advanced) {
+      expect(e.status).toBe('enrolled')
+      expect(Date.parse(e.nextStepAt!)).toBeGreaterThan(before + 1.9 * DAY)
+      expect(Date.parse(e.nextStepAt!)).toBeLessThan(before + 2.2 * DAY)
+    }
+    expect(after.filter((e) => e.status === 'drafted')).toHaveLength(1)
+    const sent = await op.collection('sendLog').list({ where: { enrollment: { in: after.map((e) => e.id) }, kind: 'sent' } })
+    expect(sent).toHaveLength(2)
+    expect(sent.every((l) => l.subject === 'hei fra oslo' && (l.excerpt ?? '').includes('Karl Johans gate 1'))).toBe(true)
+    expect((await leads.calls()).some((c) => c.action === 'proposalStatus')).toBe(true)
+
+    const overview = (await op.action('poolOverview', {})) as {
+      sentToday: number
+      mailboxes: { address: string; sentToday: number; capToday: number; targetCap: number; state: string; rampDay: number }[]
+    }
+    for (const address of ['ava@auto-send.io', 'ben@auto-send.io']) {
+      expect(overview.mailboxes.find((m) => m.address === address)).toMatchObject({ sentToday: 1, capToday: 10, targetCap: 30, state: 'ramping', rampDay: 0 })
+    }
+
+    await adm.action('setAutopilot', { enabled: false })
+    await op.collection('sequences').transition(sequence.id, 'pauseSequence')
+  })
+
+  it('[S12] never sends without approval, outside the sending hours or to someone suppressed meanwhile, and keeps the switch with admins', async () => {
+    const adm = admin()
+    const op = operator()
+    const emp = employee()
+
+    await adm.http.script([], { reset: true })
+    await adm.action('addMailboxes', { list: 'cy@gate-send.io, Cy Gate, 1//cy', provider: 'GOOGLE', oauthClientId: 'gid', oauthClientSecret: 'gsec', startSending: true })
+    await approveAllOrigins(adm)
+    await adm.triggers.settle()
+    await isolatePool(adm, ['cy@gate-send.io'])
+
+    const markets = await fakeHolder('market@1', { records: [{ code: 'UK', name: 'United Kingdom', language: 'en', contactBasis: 'opt_out', timeZone: 'UTC', postalAddress: '1 Fleet St, London EC4Y 1AA' }] }, adm)
+    const ids = ['bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003']
+    const leadRecords = ids.map((id, i) => ({ id, email: `gate${i + 1}@uk-buyers.co.uk`, name: `Gate Buyer ${i + 1}`, market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }))
+    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
+
+    const { sequence: open } = (await op.action('createSequence', { name: 'UK all day', market: markets.refs[0], stepCount: 1, stepBriefs: 'Step 1', sendWindowStartHour: 0, sendWindowEndHour: 24, sendWindowDays: ALL_DAYS })) as { sequence: { id: string } }
+    const { sequence: closed } = (await op.action('createSequence', { name: 'UK closed now', market: markets.refs[0], stepCount: 1, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
+    const hour = new Date().getUTCHours()
+    const [from, until] = hour < 12 ? [14, 22] : [2, 10]
+    await expect(emp.action('setSendingHours', { sequence: closed.id, sendWindowStartHour: from, sendWindowEndHour: until, sendWindowDays: ALL_DAYS })).rejects.toThrow()
+    await expect(op.action('setSendingHours', { sequence: closed.id, sendWindowStartHour: 12, sendWindowEndHour: 9, sendWindowDays: ALL_DAYS })).rejects.toThrow(/end after/i)
+    const hours = (await op.action('setSendingHours', { sequence: closed.id, sendWindowStartHour: from, sendWindowEndHour: until, sendWindowDays: ALL_DAYS })) as { sequence: { sendWindowStartHour: number; timeZone: string } }
+    expect(hours.sequence).toMatchObject({ sendWindowStartHour: from, timeZone: 'UTC' })
+
+    const a = (await op.action('enrollLead', { sequence: open.id, leadRef: leads.refs[0] })) as { enrollment: { id: string; mailbox: string } }
+    const c = (await op.action('enrollLead', { sequence: closed.id, leadRef: leads.refs[2] })) as { enrollment: { id: string } }
+    const cy = (await adm.collection('mailboxes').list({ where: { address: 'cy@gate-send.io' } }))[0]!
+    expect(a.enrollment.mailbox).toBe(cy.id)
+
+    await adm.ai.script([{ text: JSON.stringify({ subject: 'gate a', body: 'Hello A', rationale: 'gate' }) }], { reset: true })
+    await adm.action('setAutopilot', { enabled: true })
+    await adm.triggers.settle()
+    expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'drafted', lastProposalStatus: 'pending' })
+    // Outside its sending hours a step is not even drafted.
+    const untouched = await op.collection('enrollments').get(c.enrollment.id)
+    expect(untouched?.status).toBe('enrolled')
+    expect(untouched?.lastProposalId ?? null).toBeNull()
+
+    await op.action('sendApprovedEmail', { enrollment: a.enrollment.id })
+    await adm.triggers.settle()
+    expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'drafted', lastError: 'note:waiting_approval' })
+
+    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'rejected')) }, adm)
+    await tick(adm)
+    expect(await op.collection('enrollments').get(a.enrollment.id)).toMatchObject({ status: 'stopped', lastProposalStatus: 'rejected', stopReason: 'Rejected in Pipeline.' })
+    await expect(op.action('sendApprovedEmail', { enrollment: a.enrollment.id })).rejects.toThrow()
+
+    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
+    const b = (await op.action('enrollLead', { sequence: open.id, leadRef: leads.refs[1] })) as { enrollment: { id: string } }
+    await adm.ai.script([{ text: JSON.stringify({ subject: 'gate b', body: 'Hello B', rationale: 'gate' }) }], { reset: true })
+    await tick(adm)
+    expect((await op.collection('enrollments').get(b.enrollment.id))?.status).toBe('drafted')
+
+    // Approved, but suppressed in Pipeline since: the last check before sending stops it.
+    await fakeHolder(
+      'lead@1',
+      { records: leadRecords, answers: { ...baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'approved')), checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } } },
+      adm,
+    )
+    // Suppression is read after the mailbox sign-in, right before the send would go out.
+    await adm.http.script([{ match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_gate' }) }], { reset: true })
+    await tick(adm)
+    const stopped = await op.collection('enrollments').get(b.enrollment.id)
+    expect(stopped?.status).toBe('stopped')
+    expect(stopped?.stopReason).toMatch(/^Suppressed before send/)
+    expect((await op.collection('sendLog').list({ where: { enrollment: { in: [a.enrollment.id, b.enrollment.id, c.enrollment.id] } } })).length).toBe(0)
+    expect((await op.collection('enrollments').get(c.enrollment.id))?.status).toBe('enrolled')
+
+    // A send that got no answer may have gone out: the next run stops instead of sending it a second time.
+    await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'approved')) }, adm)
+    const d = (await op.action('enrollLead', { sequence: open.id, leadRef: leads.refs[2] })) as { enrollment: { id: string } }
+    await adm.ai.script([{ text: JSON.stringify({ subject: 'gate d', body: 'Hello D', rationale: 'gate' }) }], { reset: true })
+    await adm.http.script([{ match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_gate' }) }], { reset: true })
+    await tick(adm)
+    expect(await op.collection('enrollments').get(d.enrollment.id)).toMatchObject({ status: 'drafted', lastProposalStatus: 'pending' })
+    await tick(adm)
+    await adm.http.script(
+      [
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'tok_gate' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'gate_twice', threadId: 'gate_thr' }) },
+      ],
+      { reset: true },
+    )
+    await tick(adm)
+    const unclear = await op.collection('enrollments').get(d.enrollment.id)
+    expect(unclear?.status).toBe('stopped')
+    expect(unclear?.stopReason).toMatch(/^Unclear whether step 1 went out/)
+    expect((await op.collection('sendLog').list({ where: { enrollment: d.enrollment.id } })).length).toBe(0)
+
+    await adm.action('setAutopilot', { enabled: false })
+    const off = (await op.action('poolOverview', {})) as { autopilot: { enabled: boolean } }
+    expect(off.autopilot.enabled).toBe(false)
+  })
+
+  it('[S13] [S14] enrolls a selection or a whole market at once, skipping suppressed, unconsented and already contacted people, spread over mailboxes with room', async () => {
+    const adm = admin()
+    const op = operator()
+    const emp = employee()
+
+    await adm.http.script([], { reset: true })
+    await adm.action('addMailboxes', {
+      list: 'dee@bulk-send.io, Dee Bulk, 1//dee, 30\neli@bulk-send.io, Eli Bulk, 1//eli, 10',
+      provider: 'GOOGLE',
+      oauthClientId: 'gid',
+      oauthClientSecret: 'gsec',
+      startSending: true,
+    })
+    await approveAllOrigins(adm)
+    await adm.triggers.settle()
+    await isolatePool(adm, ['dee@bulk-send.io', 'eli@bulk-send.io'])
+    const pool = await adm.collection('mailboxes').list({ where: { address: { in: ['dee@bulk-send.io', 'eli@bulk-send.io'] } } })
+    const eli = pool.find((m) => m.address === 'eli@bulk-send.io')!
+    await adm.action('assignMailbox', { mailbox: eli.id, owner: TEST_PEOPLE.manager.id })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'US-B', name: 'US bulk', language: 'en', contactBasis: 'opt_out', postalAddress: '1 Main St, Boston, MA 02108' },
+          { code: 'CA-B', name: 'Canada bulk', language: 'en', contactBasis: 'opt_out', postalAddress: '1 King St, Toronto, ON' },
+          { code: 'AT-B', name: 'Austria bulk', language: 'de', contactBasis: 'consent_required' },
+        ],
+      },
+      adm,
+    )
+    const [us, ca, at] = markets.refs
+    const id = (n: number) => `cccccccc-0000-4000-8000-00000000000${n}`
+    const leadRecords = [
+      { id: id(1), email: 'one@bulk-buyers.com', name: 'Bulk One', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
+      { id: id(2), email: 'two@bulk-buyers.com', name: 'Bulk Two', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open', owner: TEST_PEOPLE.manager.id },
+      { id: id(3), email: 'three@bulk-buyers.com', name: 'Bulk Three', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
+      { id: id(4), email: 'gone@bulk-buyers.com', name: 'Bulk Suppressed', market: us, basis: 'opt_out', suppressionState: 'suppressed', stageType: 'open' },
+      { id: id(5), email: 'talking@bulk-buyers.com', name: 'Bulk Talking', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'ongoing' },
+      { id: id(6), email: 'north@bulk-buyers.ca', name: 'Bulk Canada', market: ca, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
+      { id: id(7), email: 'prior@bulk-buyers.com', name: 'Bulk Prior', market: us, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
+      { id: id(8), email: 'wien@bulk-buyers.at', name: 'Bulk Wien', market: at, basis: 'opt_out', suppressionState: 'active', stageType: 'open' },
+    ]
+    const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_bulk', id(1)) }, adm)
+    const ref = (n: number) => leads.refs[n - 1]!
+
+    const { sequence } = (await op.action('createSequence', { name: 'US bulk', market: us, stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
+    const { sequence: earlier } = (await op.action('createSequence', { name: 'US earlier', market: us, stepCount: 1, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
+    await op.action('enrollLead', { sequence: earlier.id, leadRef: ref(7) })
+
+    await expect(emp.action('enrollLeads', { sequence: sequence.id, wholeMarket: true })).rejects.toThrow()
+    await expect(op.action('enrollLeads', { sequence: sequence.id })).rejects.toThrow(/pick leads/i)
+    await expect(op.action('enrollLeads', { sequence: sequence.id, leads: 'not-a-list' })).rejects.toThrow()
+
+    const choices = (await op.action('enrollChoices', { sequence: sequence.id })) as { leads: { value: string; label: string }[] }
+    const offered = choices.leads.map((l) => l.value)
+    expect(offered).toContain(ref(1))
+    expect(offered).not.toContain(ref(4))
+    expect(offered).not.toContain(ref(7))
+
+    const picked = (await op.action('enrollLeads', { sequence: sequence.id, leads: [ref(1)] })) as { enrolled: number; continuing: boolean }
+    expect(picked).toMatchObject({ enrolled: 1, continuing: false })
+
+    const whole = (await op.action('enrollLeads', { sequence: sequence.id, wholeMarket: true })) as { enrolled: number; skipped: Record<string, number>; continuing: boolean; message: string }
+    expect(whole.enrolled).toBe(2)
+    expect(whole.skipped).toMatchObject({ suppressed: 1, already_contacted: 3 })
+    expect(whole.continuing).toBe(false)
+    expect(whole.message).toMatch(/2 enrolled/)
+
+    const rows = await op.collection('enrollments').list({ where: { sequence: sequence.id } })
+    expect(rows.map((r) => r.recipientAddress).sort()).toEqual(['one@bulk-buyers.com', 'three@bulk-buyers.com', 'two@bulk-buyers.com'])
+    expect(rows.every((r) => r.status === 'enrolled' && r.currentStep === 1 && Date.parse(r.nextStepAt!) <= Date.now())).toBe(true)
+    expect(new Set(rows.map((r) => r.mailbox)).size).toBe(2)
+    // The lead owner's own mailbox comes first.
+    expect(rows.find((r) => r.recipientAddress === 'two@bulk-buyers.com')?.mailbox).toBe(eli.id)
+
+    const repeat = (await op.action('enrollLeads', { sequence: sequence.id, wholeMarket: true })) as { enrolled: number }
+    expect(repeat.enrolled).toBe(0)
+
+    const { sequence: austria } = (await op.action('createSequence', { name: 'AT bulk', market: at, stepCount: 1, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
+    const consent = (await op.action('enrollLeads', { sequence: austria.id, leads: [ref(8)] })) as { enrolled: number; skipped: Record<string, number> }
+    expect(consent).toMatchObject({ enrolled: 0, skipped: { consent_required: 1 } })
+  })
+
+  it('[S15] [S16] lets admins paste many mailboxes at once, keeps credentials from operators, and ramps each new mailbox up from 10 a day', async () => {
+    const adm = admin()
+    const op = operator()
+    const emp = employee()
+
+    const list = ['email, name, refresh token, daily cap', 'fay@paste-pool.io\tFay Paste\t0.fay-token\t40', 'gus@paste-pool.io; Gus Paste; 0.gus-token', 'not-an-address', 'hal@paste-pool.io,,0.hal-token', 'fay@paste-pool.io, Fay Again'].join('\n')
+    await expect(op.action('addMailboxes', { list, provider: 'MICROSOFT' })).rejects.toThrow()
+    await expect(emp.action('addMailboxes', { list, provider: 'MICROSOFT' })).rejects.toThrow()
+    await expect(adm.action('addMailboxes', { list: 'nothing useful', provider: 'MICROSOFT' })).rejects.toThrow()
+
+    await adm.http.script([], { reset: true })
+    const added = (await adm.action('addMailboxes', { list, provider: 'MICROSOFT', oauthClientId: 'entra-app', oauthClientSecret: 'entra-secret', oauthTenantId: 'contoso' })) as {
+      added: number
+      updated: number
+      connected: number
+      errors: string[]
+    }
+    expect(added).toMatchObject({ added: 3, updated: 0, connected: 3 })
+    expect(added.errors).toHaveLength(1)
+    await adm.triggers.settle()
+
+    const rows = await adm.collection('mailboxes').list({ where: { address: { in: ['fay@paste-pool.io', 'gus@paste-pool.io', 'hal@paste-pool.io'] } } })
+    expect(rows).toHaveLength(3)
+    const fay = rows.find((r) => r.address === 'fay@paste-pool.io')!
+    expect(fay).toMatchObject({ senderName: 'Fay Paste', dailySendCap: 40, provider: 'MICROSOFT', oauthStatus: 'connected', status: 'warming', oauthRefreshToken: '0.fay-token', oauthTenantId: 'contoso' })
+    expect(rows.find((r) => r.address === 'hal@paste-pool.io')?.senderName).toBe('Hal')
+    expect((await op.collection('mailboxes').get(fay.id))?.oauthRefreshToken).not.toBe('0.fay-token')
+    expect((await op.collection('mailboxes').get(fay.id))?.oauthClientSecret).not.toBe('entra-secret')
+
+    const again = (await adm.action('addMailboxes', { list: 'gus@paste-pool.io, Gus Renamed', provider: 'MICROSOFT' })) as { added: number; updated: number }
+    expect(again).toMatchObject({ added: 0, updated: 1 })
+    expect((await adm.collection('mailboxes').get(rows.find((r) => r.address === 'gus@paste-pool.io')!.id))?.senderName).toBe('Gus Renamed')
+
+    await expect(op.collection('mailboxes').transition(fay.id, 'activateMailbox')).rejects.toThrow()
+    await adm.collection('mailboxes').transition(fay.id, 'activateMailbox')
+    await adm.triggers.settle()
+    expect((await adm.collection('mailboxes').get(fay.id))?.warmupStartedAt).toBeTruthy()
+
+    const overview = (await op.action('poolOverview', {})) as { mailboxes: { address: string; capToday: number; targetCap: number; state: string; reason: string }[] }
+    expect(overview.mailboxes.find((m) => m.address === 'fay@paste-pool.io')).toMatchObject({ capToday: 10, targetCap: 40, state: 'ramping', reason: 'ramping' })
+    expect(overview.mailboxes.find((m) => m.address === 'gus@paste-pool.io')).toMatchObject({ capToday: 0, state: 'paused', reason: 'warming' })
+  })
+})
+
+describe('sending hours, spacing and the warmup ramp', () => {
+  const berlin = resolveBusinessWindow({ sendWindowStartHour: 8, sendWindowEndHour: 18, sendWindowDays: ['mon', 'tue', 'wed', 'thu', 'fri'] })
+
+  it('sends only inside the market\'s business hours, in its own time zone', () => {
+    // Friday 28 Nov 2025: Berlin is UTC+1.
+    expect(isWithinBusinessHours('Europe/Berlin', new Date('2025-11-28T16:30:00Z'), berlin)).toBe(true)
+    expect(isWithinBusinessHours('Europe/Berlin', new Date('2025-11-28T17:30:00Z'), berlin)).toBe(false)
+    expect(isWithinBusinessHours('Europe/Berlin', new Date('2025-11-29T10:00:00Z'), berlin)).toBe(false)
+    expect(isWithinBusinessHours('America/New_York', new Date('2025-11-28T16:30:00Z'), berlin)).toBe(true)
+    expect(isWithinBusinessHours('America/New_York', new Date('2025-11-28T12:30:00Z'), berlin)).toBe(false)
+    expect(nextWindowOpen('Europe/Berlin', new Date('2025-11-28T17:30:00Z'), berlin).toISOString()).toBe('2025-12-01T07:00:00.000Z')
+    expect(nextWindowOpen('America/New_York', new Date('2025-11-28T12:30:00Z'), berlin).toISOString()).toBe('2025-11-28T13:00:00.000Z')
+  })
+
+  it('counts follow-ups in business days and moves them into the window', () => {
+    expect(addBusinessDays('Europe/Berlin', new Date('2025-11-28T09:00:00Z'), 1, berlin).toISOString()).toBe('2025-12-01T09:00:00.000Z')
+    expect(addBusinessDays('Europe/Berlin', new Date('2025-11-26T09:00:00Z'), 3, berlin).toISOString()).toBe('2025-12-01T09:00:00.000Z')
+    expect(addBusinessDays('Europe/Berlin', new Date('2025-11-28T16:59:00Z'), 1, berlin).toISOString()).toBe('2025-12-01T16:59:00.000Z')
+    const weekend = resolveBusinessWindow({ sendWindowStartHour: 9, sendWindowEndHour: 12, sendWindowDays: ['sat'] })
+    expect(addBusinessDays('Europe/Berlin', new Date('2025-11-28T15:00:00Z'), 1, weekend).toISOString()).toBe('2025-12-06T08:00:00.000Z')
+  })
+
+  it('spaces one mailbox\'s sends evenly over the window', () => {
+    expect(sendGapMs(berlin, 30)).toBe(20 * 60_000)
+    expect(sendGapMs(berlin, 1000)).toBe(2 * 60_000)
+    expect(sendGapMs(berlin, 2)).toBe(60 * 60_000)
+    expect(sendGapMs(berlin, 0)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('ramps a new mailbox from 10 a day by 2 a day up to its cap, and slows or stops it on bad health', () => {
+    const now = new Date('2025-12-01T10:00:00Z')
+    const started = (daysAgo: number) => new Date(now.getTime() - daysAgo * DAY).toISOString()
+    const box = { status: 'active', dailySendCap: 30, warmupScore: 95, warmupStartedAt: started(0), createdAt: started(40), oauthStatus: 'connected', domainQuarantined: false }
+    const healthy = { sends7d: 0, bounces7d: 0 }
+    expect(effectiveDailyCap(box, healthy, now)).toMatchObject({ cap: 10, state: 'ramping', rampDay: 0 })
+    expect(effectiveDailyCap({ ...box, warmupStartedAt: started(5) }, healthy, now)).toMatchObject({ cap: 20, state: 'ramping', rampDay: 5 })
+    expect(effectiveDailyCap({ ...box, warmupStartedAt: started(10) }, healthy, now)).toMatchObject({ cap: 30, state: 'full' })
+    expect(effectiveDailyCap({ ...box, warmupStartedAt: null }, healthy, now)).toMatchObject({ cap: 30, state: 'full', rampDay: 40 })
+    expect(effectiveDailyCap({ ...box, dailySendCap: 4 }, healthy, now)).toMatchObject({ cap: 4, state: 'full' })
+
+    expect(effectiveDailyCap({ ...box, warmupScore: 70 }, healthy, now)).toMatchObject({ cap: 5, state: 'slowed', reason: 'warmup_score_dropping' })
+    expect(effectiveDailyCap({ ...box, warmupScore: 45 }, healthy, now)).toMatchObject({ cap: 0, state: 'stopped', reason: 'low_warmup_score' })
+    expect(effectiveDailyCap(box, { sends7d: 60, bounces7d: 3 }, now)).toMatchObject({ cap: 0, state: 'stopped', reason: 'bounce_spike' })
+    expect(effectiveDailyCap(box, { sends7d: 12, bounces7d: 2 }, now)).toMatchObject({ cap: 5, state: 'slowed', reason: 'bounce_warning' })
+    expect(effectiveDailyCap(box, { sends7d: 200, bounces7d: 2 }, now)).toMatchObject({ cap: 10, state: 'ramping' })
+
+    expect(effectiveDailyCap({ ...box, status: 'paused' }, healthy, now)).toMatchObject({ cap: 0, reason: 'paused' })
+    expect(effectiveDailyCap({ ...box, status: 'warming' }, healthy, now)).toMatchObject({ cap: 0, reason: 'warming' })
+    expect(effectiveDailyCap({ ...box, oauthStatus: 'initiated' }, healthy, now)).toMatchObject({ cap: 0, reason: 'not_connected' })
+    expect(effectiveDailyCap({ ...box, domainQuarantined: true }, healthy, now)).toMatchObject({ cap: 0, reason: 'domain_quarantined' })
+  })
+
+  it('reads a pasted mailbox list and spreads new enrollments by free capacity', () => {
+    const parsed = parseMailboxList('Email;Name\nA@x.io;Ann\nb.c@x.io\nnope\na@x.io;Dup\n"d@x.io","Dee",tok,500')
+    expect(parsed.entries).toEqual([
+      { address: 'a@x.io', senderName: 'Ann' },
+      { address: 'b.c@x.io', senderName: 'B C' },
+      { address: 'd@x.io', senderName: 'Dee', refreshToken: 'tok', dailySendCap: 200 },
+    ])
+    expect(parsed.errors).toHaveLength(1)
+
+    const slots = [
+      { id: 'a', owner: null, weight: 30, load: 0 },
+      { id: 'b', owner: 'p1', weight: 10, load: 0 },
+    ]
+    const picks: string[] = []
+    for (let i = 0; i < 8; i += 1) {
+      const s = pickMailbox(slots, null)!
+      s.load += 1
+      picks.push(s.id)
+    }
+    expect(picks.filter((p) => p === 'a')).toHaveLength(6)
+    expect(picks.filter((p) => p === 'b')).toHaveLength(2)
+    expect(pickMailbox(slots, 'p1')?.id).toBe('b')
+    expect(pickMailbox([], null)).toBeNull()
   })
 })

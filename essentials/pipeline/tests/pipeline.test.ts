@@ -149,12 +149,20 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
         'email,name,company,title,linkedinUrl',
         'sam@contoso-us.com,Sam Carter,Contoso US,Director IT,https://linkedin.com/in/samcarter',
         'erin@fabrikam-us.com,Erin Park,Fabrikam US,Head of Finance,https://linkedin.com/in/erinpark',
-      ].join('\n'),
+        'anna@mueller-meier.de,"Müller, Anna","Müller, Meier GmbH","VP, Operations & ""Cloud""",https://linkedin.com/in/annamueller',
+      ].join('\r\n'),
     })) as { imported: number; suppressed: number }
-    expect(csvRes.imported).toBe(2)
+    expect(csvRes.imported).toBe(3)
     expect(csvRes.suppressed).toBe(0)
 
     const allLeads = await ae.collection('leads').list()
+    const anna = allLeads.find((l) => l.contactEmail === 'anna@mueller-meier.de')!
+    expect(anna.name).toBe('Müller, Anna')
+    expect(anna.jobTitle).toBe('VP, Operations & "Cloud"')
+    expect(anna.linkedinUrl).toBe('https://linkedin.com/in/annamueller')
+    const annaAccount = anna.account ? await ae.collection('accounts').get(anna.account) : null
+    expect(annaAccount?.name).toBe('Müller, Meier GmbH')
+
     const sam = allLeads.find((l) => l.contactEmail === 'sam@contoso-us.com')!
     const closed = await ae.collection('leads').transition(sam.id, 'closeLead')
     expect(closed.status).toBe('closed')
@@ -301,6 +309,16 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     const queueBefore = (await ae.action('myQueue', {})) as { pendingProposals: { id: string }[] }
     expect(queueBefore.pendingProposals.some((p) => p.id === manualProp.proposalId)).toBe(true)
 
+    const statusPending = (await outreach.action('getProposalStatus', {
+      proposalId: manualProp.proposalId,
+    })) as { proposalId: string; status: string; subject: string | null }
+    expect(statusPending.status).toBe('pending')
+
+    const statusMissing = (await outreach.action('getProposalStatus', {
+      proposalId: '00000000-0000-4000-8000-000000000000',
+    })) as { status: string }
+    expect(statusMissing.status).toBe('not_found')
+
     const decided = (await ae.action('decideProposal', {
       proposal: manualProp.proposalId,
       decision: 'approve',
@@ -308,6 +326,13 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     })) as { proposal: { id: string; status: string; subject: string } }
     expect(decided.proposal.status).toBe('approved')
     expect(decided.proposal.subject).toBe('Edited: US ops consolidation')
+
+    const statusApproved = (await outreach.action('getProposalStatus', {
+      proposalId: manualProp.proposalId,
+    })) as { status: string; subject: string | null; body: string | null }
+    expect(statusApproved.status).toBe('approved')
+    expect(statusApproved.subject).toBe('Edited: US ops consolidation')
+    expect(statusApproved.body).toBe('Hi Taylor, quick note...')
 
     await expect(emp.collection('proposals').transition(manualProp.proposalId, 'markExecuted')).rejects.toThrow()
     const executed = await ae.collection('proposals').transition(manualProp.proposalId, 'markExecuted')

@@ -1,5 +1,5 @@
 {
-  "summary": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM: it syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit, initiates OAuth and sends/polls directly over Gmail REST and Microsoft Graph HTTPS with zero AWS SES contact, grounds drafts in Playbooks, Pipeline and Brain, enforces CAN-SPAM postal addresses and RFC-8058 one-click unsubscribes, and attaches Outreach tabs to Lead and Account records.",
+  "summary": "Outreach is the isolated 1:1 cold and warm email engine of OpenGTM: it syncs Google, Microsoft and Azure domains and mailbox pools from InboxKit or takes a pasted list of mailboxes, sends and reads mail directly over Gmail REST and Microsoft Graph, and, once an admin switches it on, runs sequences on its own: it drafts due steps grounded in Playbooks, Pipeline and Brain, waits for each one's approval in Pipeline, sends inside the market's business hours spread over the day and across mailboxes within a warmup-ramped daily cap, stops a person's sequences on a reply, unsubscribe or hard bounce, and attaches Outreach tabs to Lead and Account records.",
   "collections": {
     "providerConfig": {
       "label": "InboxKit & transport configuration",
@@ -15,7 +15,6 @@
           "app"
         ],
         "sensitive": [
-          "role:operator",
           "admin",
           "app"
         ]
@@ -61,6 +60,23 @@
           "type": "string",
           "label": "lead@1 changes cursor",
           "maxLength": 300
+        },
+        "autopilotEnabled": {
+          "type": "boolean",
+          "label": "Sends automatically"
+        },
+        "lastAutopilotTickAt": {
+          "type": "datetime",
+          "label": "Last sending run"
+        },
+        "lastAutopilotNote": {
+          "type": "string",
+          "label": "What the last sending run did",
+          "maxLength": 500
+        },
+        "lastReplyPollAt": {
+          "type": "datetime",
+          "label": "Last reply check"
         }
       },
       "unique": [
@@ -216,12 +232,10 @@
           "app"
         ],
         "write": [
-          "role:operator",
           "admin",
           "app"
         ],
         "sensitive": [
-          "role:operator",
           "admin",
           "app"
         ]
@@ -279,6 +293,23 @@
           "label": "Warmup score",
           "min": 0,
           "max": 100
+        },
+        "warmupStartedAt": {
+          "type": "datetime",
+          "label": "Started sending (ramp day 0)"
+        },
+        "lastSentAt": {
+          "type": "datetime",
+          "label": "Last email sent"
+        },
+        "lastPolledAt": {
+          "type": "datetime",
+          "label": "Last reply check"
+        },
+        "lastError": {
+          "type": "string",
+          "label": "Last sending problem",
+          "maxLength": 300
         },
         "signature": {
           "type": "text",
@@ -349,7 +380,6 @@
             ],
             "to": "active",
             "by": [
-              "role:operator",
               "admin",
               "app"
             ]
@@ -372,7 +402,6 @@
             ],
             "to": "active",
             "by": [
-              "role:operator",
               "admin",
               "app"
             ]
@@ -385,7 +414,6 @@
             ],
             "to": "quarantined",
             "by": [
-              "role:operator",
               "admin",
               "app"
             ]
@@ -396,7 +424,6 @@
             ],
             "to": "warming",
             "by": [
-              "role:operator",
               "admin",
               "app"
             ]
@@ -470,6 +497,53 @@
           "required": true,
           "label": "Pipeline trust-policy kind",
           "maxLength": 80
+        },
+        "timeZone": {
+          "type": "string",
+          "label": "Time zone of the market",
+          "maxLength": 64
+        },
+        "marketName": {
+          "type": "string",
+          "label": "Market name",
+          "maxLength": 160
+        },
+        "marketLanguage": {
+          "type": "string",
+          "label": "Language of the market",
+          "maxLength": 20
+        },
+        "postalAddress": {
+          "type": "text",
+          "label": "Postal address in the footer",
+          "maxLength": 500
+        },
+        "sendWindowStartHour": {
+          "type": "number",
+          "label": "Sends from (hour)",
+          "min": 0,
+          "max": 23,
+          "integer": true
+        },
+        "sendWindowEndHour": {
+          "type": "number",
+          "label": "Sends until (hour)",
+          "min": 1,
+          "max": 24,
+          "integer": true
+        },
+        "sendWindowDays": {
+          "type": "enums",
+          "label": "Sending days",
+          "values": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun"
+          ]
         },
         "status": {
           "type": "enum",
@@ -589,10 +663,24 @@
           "max": 10,
           "integer": true
         },
+        "nextStepAt": {
+          "type": "datetime",
+          "label": "Next email due"
+        },
         "lastProposalId": {
           "type": "string",
           "label": "Pipeline proposal ID",
           "maxLength": 120
+        },
+        "lastProposalStatus": {
+          "type": "enum",
+          "label": "Approval in Pipeline",
+          "values": [
+            "pending",
+            "approved",
+            "rejected",
+            "blocked"
+          ]
         },
         "lastSubject": {
           "type": "string",
@@ -608,6 +696,18 @@
           "type": "string",
           "label": "Provider thread ID",
           "maxLength": 200
+        },
+        "lastError": {
+          "type": "string",
+          "label": "Last sending problem",
+          "maxLength": 300
+        },
+        "failedAttempts": {
+          "type": "number",
+          "label": "Failed sending attempts",
+          "min": 0,
+          "max": 100,
+          "integer": true
         },
         "stopReason": {
           "type": "string",
@@ -640,6 +740,13 @@
               "role:operator",
               "admin",
               "app"
+            ],
+            "sets": [
+              "lastProposalId",
+              "lastProposalStatus",
+              "lastSubject",
+              "lastBody",
+              "lastError"
             ]
           },
           "advanceStep": {
@@ -651,6 +758,14 @@
               "role:operator",
               "admin",
               "app"
+            ],
+            "sets": [
+              "currentStep",
+              "nextStepAt",
+              "threadExternalId",
+              "lastProposalStatus",
+              "lastError",
+              "failedAttempts"
             ]
           },
           "markReplied": {
@@ -663,6 +778,9 @@
               "role:operator",
               "admin",
               "app"
+            ],
+            "sets": [
+              "stopReason"
             ]
           },
           "completeEnrollment": {
@@ -675,6 +793,12 @@
               "role:operator",
               "admin",
               "app"
+            ],
+            "sets": [
+              "threadExternalId",
+              "nextStepAt",
+              "lastError",
+              "failedAttempts"
             ]
           },
           "stopEnrollment": {
@@ -687,6 +811,11 @@
               "role:operator",
               "admin",
               "app"
+            ],
+            "sets": [
+              "stopReason",
+              "lastProposalId",
+              "lastProposalStatus"
             ]
           }
         }
@@ -993,11 +1122,15 @@
   "roles": {
     "operator": {
       "label": "Outreach Operator",
-      "description": "Manages InboxKit mailbox pools, sequences, enrollments, drafts and reply triage.",
+      "description": "Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.",
       "default": "manager"
     }
   },
   "actions": {
+    "addMailboxes": {
+      "effect": "write",
+      "description": "Adds or updates many sender mailboxes at once from a pasted list (one per line: address, sender name, refresh token, daily cap), with shared provider and OAuth app settings; mailboxes with a refresh token are connected at once."
+    },
     "assignMailbox": {
       "effect": "write",
       "description": "Assigns a sender mailbox to an Account Manager with daily send cap, display name and plain-text signature."
@@ -1008,19 +1141,31 @@
     },
     "createSequence": {
       "effect": "write",
-      "description": "Creates a multi-step 1:1 outreach sequence bound to a Playbooks market and messaging angle."
+      "description": "Creates a multi-step 1:1 outreach sequence bound to a Playbooks market and messaging angle, with the hours and days it sends in the market's time zone."
     },
     "draftStep": {
       "effect": "write",
-      "description": "Researches the prospect account, grounds claims in Playbooks and Brain, drafts a 1:1 email with CAN-SPAM footer and proposes it to Pipeline."
+      "description": "Writes the current step of one enrollment now (grounded in Playbooks, Brain and the company website, with postal address and opt-out line) and proposes it in Pipeline's approval queue."
+    },
+    "enrollChoices": {
+      "effect": "read",
+      "description": "Lists the leads of a sequence's market that are not enrolled yet, by name, for picking several at once."
     },
     "enrollLead": {
       "effect": "write",
-      "description": "Checks suppression and market contact regime, selects a healthy mailbox from the AM pool, and enrolls a lead into a sequence."
+      "description": "Checks suppression and market contact regime, selects the mailbox with the most room (the lead owner's first), and enrolls one lead into a sequence; its first email is due at once."
+    },
+    "enrollLeads": {
+      "effect": "write",
+      "description": "Enrolls many Pipeline leads into a sequence at once: the chosen leads, or every lead of the sequence's market. Skips suppressed leads, leads without consent where the market needs it, and anyone already enrolled or contacted; spreads the rest round-robin over the mailboxes with the most free capacity. A large market continues in the background."
+    },
+    "formChoices": {
+      "effect": "read",
+      "description": "Lists the Playbooks markets and messaging angles and the Pipeline leads the forms offer, by name, so nobody types references."
     },
     "handleWebhook": {
       "effect": "write",
-      "description": "Handles InboxKit InfraGuard health webhooks and RFC-8058 One-Click Unsubscribe callbacks."
+      "description": "Handles InboxKit InfraGuard health webhooks and unsubscribe callbacks that name the address."
     },
     "initiateMailboxOAuth": {
       "effect": "write",
@@ -1028,11 +1173,11 @@
     },
     "pollReplies": {
       "effect": "write",
-      "description": "Polls connected Gmail and Microsoft Graph mailboxes over HTTPS for replies and bounces, halting sequences and updating Pipeline and Playbooks."
+      "description": "Checks the inboxes of connected mailboxes for replies and bounces now instead of at the next regular check (every 12 minutes)."
     },
     "poolOverview": {
       "effect": "read",
-      "description": "Returns InboxKit domain and mailbox pool health, remaining daily send capacity and journal-derived reply metrics."
+      "description": "Overview of automatic sending: emails sent in the last 24 hours against today's capacity, the queue of due and waiting steps, each mailbox's health and warmup ramp, and recent replies and bounces."
     },
     "queueWarmEmail": {
       "effect": "write",
@@ -1048,7 +1193,15 @@
     },
     "sendApprovedEmail": {
       "effect": "write",
-      "description": "Sends an approved 1:1 draft directly via Gmail REST API or Microsoft Graph with RFC-8058 One-Click Unsubscribe headers, enforcing daily mailbox caps and final suppression checks."
+      "description": "Sends a drafted step now instead of at its next free slot, once Pipeline approved it (by a person or a trust policy). Still checks the mailbox's daily cap and the suppression list; a step that is not approved stays waiting."
+    },
+    "setAutopilot": {
+      "effect": "write",
+      "description": "Switches automatic sending on or off for the workspace. While on, Outreach drafts due sequence steps, waits for their approval in Pipeline and sends them inside each market's business hours, spread over the day and across mailboxes."
+    },
+    "setSendingHours": {
+      "effect": "write",
+      "description": "Changes the hours and weekdays a sequence sends in, in its market's time zone; it also reads the market's time zone, language and postal address again."
     },
     "syncInboxKitPool": {
       "effect": "write",
@@ -1077,17 +1230,19 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Only workspace admins may configure InboxKit API credentials, request external HTTPS origins, or initiate/store mailbox OAuth tokens, and sensitive credentials are restricted from regular members.",
+      "text": "Only workspace admins may configure InboxKit credentials, request external HTTPS origins, add or change mailboxes, or initiate and store mailbox OAuth tokens; credentials are readable only by admins and the app.",
       "enforcedBy": [
         "configureInboxKit",
         "initiateMailboxOAuth",
+        "addMailboxes",
+        "assignMailbox",
         "providerConfig.access",
         "mailboxes.access"
       ]
     },
     {
       "id": "R2",
-      "text": "Outbound domains and Account Manager mailboxes sync from InboxKit, respect warmup and InfraGuard quarantine transitions, and restrict lifecycle changes to operators, admins or the app.",
+      "text": "Outbound domains and mailboxes sync from InboxKit and respect warmup and InfraGuard quarantine; operators run domain transitions and may pause a mailbox, while starting, resuming, quarantining and recovering mailboxes stays with admins and the app.",
       "enforcedBy": [
         "syncInboxKitPool",
         "assignMailbox",
@@ -1109,7 +1264,7 @@
     },
     {
       "id": "R4",
-      "text": "Drafting grounds 1:1 copy in Playbooks, Brain and company website research, attaches CAN-SPAM postal address and RFC-8058 unsubscribe footer, submits to Pipeline queue, and sends via Gmail REST or Microsoft Graph within daily mailbox caps tracked in sendLog.",
+      "text": "Drafting grounds 1:1 copy in Playbooks, Brain and company website research, adds the postal address and a plain opt-out line, and proposes it in Pipeline; a step is sent over Gmail REST or Microsoft Graph only once Pipeline approved it, with a List-Unsubscribe header, after a last suppression check and within the mailbox's daily cap tracked in sendLog.",
       "enforcedBy": [
         "draftStep",
         "sendApprovedEmail",
@@ -1121,7 +1276,7 @@
     },
     {
       "id": "R5",
-      "text": "Inbound replies, hard bounces, InfraGuard alerts and RFC-8058 one-click unsubscribes immediately halt active sequence enrollments, quarantine unhealthy domains/mailboxes, and propagate touches and suppressions to Pipeline.",
+      "text": "Inbound replies, 'unsubscribe' answers, hard bounces, InfraGuard alerts and unsubscribe callbacks stop the person's running enrollments in every sequence, quarantine unhealthy domains and mailboxes, and propagate touches and suppressions to Pipeline; inboxes are checked every 12 minutes.",
       "enforcedBy": [
         "pollReplies",
         "handleWebhook",
@@ -1140,6 +1295,37 @@
         "queueWarmEmail",
         "escalations.lifecycle",
         "warmMessages.lifecycle"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Automatic sending runs only while an admin has switched it on. Every few minutes it drafts due steps, sends a step only after Pipeline approved its proposal (by a person or a trust policy), only inside the sequence's sending hours and days in the market's time zone, one email per mailbox at a time spaced evenly over the window, and schedules the next step the configured number of business days later.",
+      "enforcedBy": [
+        "setAutopilot",
+        "setSendingHours",
+        "createSequence",
+        "sendApprovedEmail",
+        "enrollments.markDrafted",
+        "enrollments.advanceStep",
+        "enrollments.stopEnrollment"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Operators enroll a picked selection or every lead of a sequence's market at once; suppressed leads, leads without required consent and anyone already enrolled, contacted or past the open stage are skipped, and the rest are spread over the connected mailboxes by free capacity, the lead owner's own mailboxes first.",
+      "enforcedBy": [
+        "enrollLeads",
+        "enrollChoices",
+        "enrollLead"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Admins add many mailboxes at once from a pasted list. A mailbox that starts sending begins at 10 emails a day and rises by 2 a day to its own cap; a warmup score below 75 or a bounce warning halves it, and a score below 50 or a bounce spike stops it.",
+      "enforcedBy": [
+        "addMailboxes",
+        "poolOverview",
+        "mailboxes.activateMailbox"
       ]
     }
   ],
@@ -1186,9 +1372,9 @@
         "mailboxes.recoverMailbox"
       ],
       "expect": "allowed",
-      "given": "InboxKit returning US Google and Microsoft domains and mailboxes",
-      "when": "an operator syncs the pool, assigns an Account Manager, and transitions domains and mailboxes across warmup, active, paused, quarantined and recovered states",
-      "then": "domains and mailboxes sync cleanly and poolOverview reports remaining daily capacity"
+      "given": "an operator and a workspace admin managing the pool",
+      "when": "the admin syncs the pool and assigns an Account Manager, the operator moves domains across warmup, ready, quarantined and recovered and pauses a mailbox, and the admin resumes, quarantines, recovers and activates mailboxes",
+      "then": "every transition succeeds and the overview shows each mailbox's warmup-ramped capacity for today"
     },
     {
       "id": "S4",
@@ -1206,9 +1392,9 @@
         "mailboxes.recoverMailbox"
       ],
       "expect": "refused",
-      "given": "an employee without the operator role",
-      "when": "they attempt syncInboxKitPool or any domain/mailbox lifecycle transition",
-      "then": "the action and every restricted transition are refused"
+      "given": "a regular member, and an operator for admin-only mailbox changes",
+      "when": "they attempt syncInboxKitPool, any domain or mailbox transition, or (as operator) resume, quarantine, recover or activate a mailbox or assign it",
+      "then": "every attempt is refused"
     },
     {
       "id": "S5",
@@ -1219,11 +1405,12 @@
         "recordEnrollmentsView",
         "sequences.pauseSequence",
         "sequences.resumeSequence",
-        "sequences.archiveSequence"
+        "sequences.archiveSequence",
+        "formChoices"
       ],
       "expect": "allowed",
       "given": "active US opt-out and DE consent_required markets in Playbooks and leads in Pipeline",
-      "when": "an operator creates a US sequence, enrolls an active US lead, checks recordEnrollmentsView, verifies suppressed/DE leads are refused, and pauses/resumes/archives a sequence",
+      "when": "an operator picks a market and angle from formChoices, creates a US sequence, enrolls an active US lead, checks recordEnrollmentsView, verifies DE leads are refused, and pauses/resumes/archives a sequence",
       "then": "compliant US leads enroll onto healthy AM mailboxes while suppressed or unconsented leads are blocked"
     },
     {
@@ -1257,8 +1444,8 @@
       ],
       "expect": "allowed",
       "given": "an enrolled US lead on a 2-step sequence with connected Gmail and Microsoft Graph mailboxes",
-      "when": "draftStep researches and proposes to Pipeline, and sendApprovedEmail transmits step 1 (advancing to step 2) and step 2 (completing enrollment) while enforcing dailySendCap",
-      "then": "Gmail REST and Graph send RFC-2822/MIME messages with List-Unsubscribe-Post headers, log touches to lead@1 and outcomes to message@1, and enforce dailySendCap"
+      "when": "draftStep proposes to Pipeline and sendApprovedEmail is asked to send before and after Pipeline approved step 1 and step 2, and for a mailbox whose cap is used up",
+      "then": "nothing is sent before approval; after approval step 1 goes out and the follow-up is due three business days later, step 2 completes the enrollment, and the capped mailbox's email waits"
     },
     {
       "id": "S8",
@@ -1271,8 +1458,8 @@
       ],
       "expect": "allowed",
       "given": "active enrollments receiving a positive Gmail reply, a Graph bounce, an RFC-8058 One-Click Unsubscribe webhook, an InfraGuard quarantine webhook, and a Pipeline lead@1 suppression feed event",
-      "when": "pollReplies, handleWebhook and the reconcileSuppressedLeads trigger run",
-      "then": "positive replies markReplied, bounces/unsubscribes call lead@1.suppress and stopEnrollment, InfraGuard quarantines the mailbox/domain, and lead@1 feed changes stop enrollments"
+      "when": "inbox checks find a positive reply, an 'unsubscribe' answer and a hard bounce, handleWebhook gets an unsubscribe callback and an InfraGuard alert, and the reconcileSuppressedLeads trigger runs",
+      "then": "the replier's enrollments stop in every sequence, unsubscribed and bounced people are suppressed in Pipeline and stopped, the alerted mailbox and domain are quarantined, and leads suppressed in Pipeline stop"
     },
     {
       "id": "S9",
@@ -1306,6 +1493,84 @@
       "given": "an employee without the operator role",
       "when": "they attempt resolveEscalation, queueWarmEmail, or any escalation or warmMessages lifecycle transition",
       "then": "every restricted action and transition is refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "covers": [
+        "setAutopilot",
+        "enrollLeads",
+        "createSequence",
+        "enrollments.markDrafted",
+        "enrollments.advanceStep"
+      ],
+      "expect": "allowed",
+      "given": "an admin with two connected mailboxes and a sequence that sends all day in the market's time zone",
+      "when": "an operator enrolls three leads, the admin switches automatic sending on, and Pipeline later approves the proposals",
+      "then": "all due steps are drafted and proposed but nothing is sent until approval; then each mailbox sends one email, the follow-ups are due two business days later, and the third email waits for its mailbox's next slot"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [
+        "setAutopilot",
+        "setSendingHours",
+        "sendApprovedEmail",
+        "enrollments.stopEnrollment"
+      ],
+      "expect": "refused",
+      "given": "automatic sending with a step waiting for approval, a step outside its sending hours and a step whose recipient is suppressed after approval",
+      "when": "an operator or member tries to switch sending on or set impossible hours, the operator asks to send the unapproved step, Pipeline rejects it, and the next run reaches the suppressed recipient",
+      "then": "the switch and the hours are refused, nothing is sent, the rejected and the suppressed enrollments stop, and the step outside its hours is not even drafted"
+    },
+    {
+      "id": "S13",
+      "rule": "R8",
+      "covers": [
+        "enrollLeads",
+        "enrollChoices",
+        "assignMailbox"
+      ],
+      "expect": "allowed",
+      "given": "a market with new, suppressed, already contacted, in-conversation and other-market leads and two mailboxes, one owned by a lead's owner",
+      "when": "an operator enrolls a picked lead, then the whole market, then the whole market again",
+      "then": "only new eligible leads are enrolled, spread over both mailboxes with the owner's lead on their own mailbox, the skips are counted by reason, and the repeat enrolls nobody"
+    },
+    {
+      "id": "S14",
+      "rule": "R8",
+      "covers": [
+        "enrollLeads"
+      ],
+      "expect": "refused",
+      "given": "a member, an operator who picks nothing, and a lead of a market that needs consent",
+      "when": "they try to enroll leads in bulk",
+      "then": "the member and the empty request are refused and the lead without consent is skipped"
+    },
+    {
+      "id": "S15",
+      "rule": "R9",
+      "covers": [
+        "addMailboxes",
+        "mailboxes.activateMailbox",
+        "poolOverview"
+      ],
+      "expect": "allowed",
+      "given": "an admin with a list of mailboxes copied from a spreadsheet",
+      "when": "they paste it with a header, mixed separators, a bad line and a duplicate, paste one again, and start one mailbox",
+      "then": "the valid mailboxes are added and connected, the repeat updates instead of duplicating, the bad line is reported, and the started mailbox sends 10 a day on its first day"
+    },
+    {
+      "id": "S16",
+      "rule": "R1",
+      "covers": [
+        "addMailboxes",
+        "mailboxes.activateMailbox"
+      ],
+      "expect": "refused",
+      "given": "an operator and a member",
+      "when": "they try to add mailboxes, start one, or read a mailbox's OAuth credentials",
+      "then": "adding and starting are refused and the credentials never reach them"
     }
   ],
   "answers": {},

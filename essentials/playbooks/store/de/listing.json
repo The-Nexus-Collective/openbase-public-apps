@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Märkte, Botschaften und GTM-Kapitalallokation",
-  "description": "Playbooks ist die strategische Zentrale von OpenGTM. Lege Zielmärkte, Rechtsgrundlagen (Opt-out, berechtigtes Interesse, Einwilligung), ICPs, Messaging-Hypothesen, Kanalbudgets und Entscheidungen des wöchentlichen GTM-Rats fest. Hält market@1 und message@1 für Pipeline, Outreach, Signals, Rankings, Ads und Creators.",
-  "releaseNotes": "Erste Version von Playbooks in OpenGTM mit market@1- und message@1-Verträgen, CAN-SPAM-Adressprüfung und Journal-basierter Botschafts-Auswertung."
+  "subtitle": "Produkte, Märkte, Botschaften und was wirkt",
+  "description": "Playbooks ist die strategische Zentrale von OpenGTM. Es liest die Website jedes Produkts in ein Profil, aus dem Texter zitieren können, jede Lücke markiert statt geraten. Lege Märkte mit Rechtsgrundlage und idealem Kunden fest, lass dir Botschaften aus Profil, Firmenwissen und Marktlektionen vorschlagen und entscheide über jede. Botschaften werden aus echten Ergebnissen bewertet, sobald genug versendet wurde. Fakten, Lektionen und Profil erreichen jede OpenGTM-App über market@1.",
+  "releaseNotes": "Produktwissen: Die Website jedes Produkts (Startseite und wichtige Unterseiten) wird zu einem belegten Profil mit markierten Lücken, für jeden Markt, der es verkauft, und bei Bedarf aufgefrischt. Vorgeschlagene Botschaften aus Profil, Company Brain, Marktfakten und Lektionen zum Bearbeiten, Annehmen oder Ablehnen. Bewertung der Botschaften aus dem Ergebnisjournal mit Mindestmenge je Markt: Vorschläge zum Ausbauen oder Stoppen, nie stille Änderungen. Bestätigte Marktfakten und Lektionen, über market@1 für Texter verfügbar (Profil, Fakten, Lektionen und ein Briefing)."
 }

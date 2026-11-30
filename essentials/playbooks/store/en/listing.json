@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Markets, messaging angles and GTM capital allocation",
-  "description": "Playbooks is the strategic brain of OpenGTM. Define target markets, legal contact bases (opt-out, legitimate interest, consent), ICPs, messaging hypotheses, channel budgets and weekly GTM council decisions. Holds market@1 and message@1 so Pipeline, Outreach, Signals, Rankings, Ads and Creators work from one shared source of truth.",
-  "releaseNotes": "Initial release of Playbooks in the OpenGTM suite with market@1 and message@1 contracts, CAN-SPAM postal address checks and outcome-based messaging metrics."
+  "subtitle": "Products, markets, messaging angles and what works",
+  "description": "Playbooks is the strategic brain of OpenGTM. It reads each product's own website into a profile writers can quote, with every gap marked instead of guessed. Define markets with their legal contact basis and ideal customer, get messaging angles proposed from the profile, company knowledge and market lessons, and accept or reject each. Angles are judged from real outcomes once enough was sent. Facts, lessons and the profile reach every OpenGTM app through market@1.",
+  "releaseNotes": "Product intelligence: each product's website (homepage and key pages) becomes a grounded profile with its gaps marked, kept for every market that sells it and refreshed when needed. Proposed messaging angles from that profile, Company Brain, market facts and lessons, to edit, accept or reject. Angle evaluation from the outcomes journal with a minimum sample per market: proposals to scale or stop, never silent changes. Confirmed market facts and lessons, shared with writers through market@1 (profile, facts, lessons and a briefing)."
 }

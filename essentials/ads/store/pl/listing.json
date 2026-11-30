@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Kampanie płatne, grupy ABM i konwersje offline ROAS",
-  "description": "Ads to moduł płatnego pozyskiwania i ABM w pakiecie OpenGTM. Zarządza kampaniami Google, LinkedIn, Meta i TikTok dla każdego rynku Playbooks, synchronizuje zahaszowane SHA-256 grupy odbiorców z Pipeline z wykluczeniem wypisanych kontaktów, generuje kreacje oparte na Brain, przechwytuje identyfikatory kliknięć i przesyła wygrane transakcje jako konwersje offline.",
-  "releaseNotes": "Pierwsze wydanie Ads w pakiecie OpenGTM z kampaniami wielosieciowymi, synchronizacją ABM SHA-256, laboratorium kreacji i konwersjami offline."
+  "subtitle": "Kampanie dla rynków, odbiorcy i przychód z reklam",
+  "description": "Planuj płatne kampanie w Google Ads, LinkedIn, Meta i TikTok dla rynków, buduj grupy odbiorców z Pipeline bez wypisanych kontaktów, pisz reklamy z Brain i śledź transakcje wygrane z kliknięć reklam. Meta i LinkedIn są osiągane przez konta połączone w OpenBase.one, e-maile tylko zahaszowane. Wymaga to uprawnienia do reklam, o które OpenBase.one jeszcze nie prosi; do tego czasu dane zostają w Ads z podanym powodem. Google Ads i TikTok Ads zostają w Ads.",
+  "releaseNotes": "Ads łączy się z Meta i LinkedIn wyłącznie przez konta połączone w OpenBase.one, nigdy przez klucze wpisane w aplikacji. Każda grupa odbiorców, wygrana transakcja i dzienny raport wydatków pokazuje, czy dotarły do sieci, z identyfikatorem sieci albo powodem, a nieudaną transakcję można wysłać ponownie bez podwójnego liczenia. Google Ads i TikTok Ads jasno mówią, że ich dane zostają w Ads."
 }

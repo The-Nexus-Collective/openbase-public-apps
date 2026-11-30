@@ -161,9 +161,9 @@ describe('Playbooks (market@1 & message@1)', () => {
       positiveReplies: 1,
       meetings: 1,
       replyRatePct: 50,
-      recommendation: 'scale',
+      recommendation: 'keep_testing',
     })
-    expect(summary.recommendations.some((r) => r.angleId === message.id && r.action === 'scale')).toBe(true)
+    expect(summary.recommendations.some((r) => r.angleId === message.id)).toBe(false)
   })
 
   it('[S6] [S9] [S11] allocates channel budgets, enforces admin approval and logs weekly GTM council reviews', async () => {

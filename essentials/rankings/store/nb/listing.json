@@ -1,6 +1,6 @@
 {
   "name": "Rankings",
-  "subtitle": "SEO, AI-synlighet (GEO/AEO), sider og kalkulatorer",
-  "description": "Rankings er modulen for organisk søk og synlighet i AI-svarmotorer (GEO/AEO) i OpenGTM. Den måler siteringer av merkevaren og konkurrenter, gjør reelle kundespørsmål og Brain-kunnskap om til serverrenderte sider med JSON-LD FAQ, /sitemap.xml og /llms.txt (holder page@1), reviderer nettadresser og oppretter interaktive ROI-kalkulatorer med egne kodebrønner.",
-  "releaseNotes": "Første utgave av Rankings i OpenGTM-pakken med SEO/GEO-siteringssporing, page@1-publisering, URL-revisjon og interaktive kalkulatorer."
+  "subtitle": "Synlighet i KI-svar og Google, sider og kalkulatorer",
+  "description": "Rankings stiller ekte KI-svarmotorer spørsmålene kjøperne dine stiller, og viser per marked og uke om merkevaren nevnes, lenkes som kilde, og hvem som nevnes i stedet. Perplexity spørres alltid; med egen DataForSEO-konto kommer Google-plasseringer (topp 20 til 100), Googles KI-oversikt og ChatGPT- og Gemini-appene i tillegg, innenfor en månedsgrense. Den publiserer også svarsider med FAQ-skjema, sitemap og llms.txt (page@1), reviderer URL-er og lager kalkulator-repoer.",
+  "releaseNotes": "KI-synlighet måles nå i stedet for å anslås. Rankings stiller hvert sporet spørsmål til Perplexity (direkte nettsøk) og lagrer svaret, kildene det oppgir og konkurrentene det nevner. Med DataForSEO-kontoen din sjekker den også Google-plasseringer per land og språk (topp 20 til 100), leser Googles KI-oversikt og spør ChatGPT- og Gemini-appene; en månedlig utgiftsgrense stopper betalte sjekker, og det innebygde nettsøket tar over, tydelig merket. Spørsmål legges til per marked, sjekkes hver mandag i små puljer og vises med utvikling i plassering og omtale, andel av stemmen mot konkurrenter og en ukentlig oppsummering i klartekst."
 }

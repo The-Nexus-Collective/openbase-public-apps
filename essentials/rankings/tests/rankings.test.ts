@@ -24,10 +24,12 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
     expect(cfg.configured).toBe(true)
     expect(cfg.brandDomain).toBe('example.com')
 
-    await expect(emp.action('createVisibilityPrompt', { query: 'governed internal software' })).rejects.toThrow()
+    await expect(emp.action('createVisibilityPrompt', { query: 'governed internal software', countryCode: 'US' })).rejects.toThrow()
 
+    await expect(ed.action('createVisibilityPrompt', { query: 'governed modular enterprise software' })).rejects.toThrow()
     const { prompt } = (await ed.action('createVisibilityPrompt', {
       query: 'governed modular enterprise software',
+      countryCode: 'US',
     })) as { prompt: { id: string; status: string } }
     expect(prompt.status).toBe('active')
 
@@ -38,31 +40,18 @@ describe('Rankings (SEO + GEO/AEO Citations, page@1 Server HTML/Sitemap/llms.txt
     const resumed = await ed.collection('visibilityPrompts').transition(prompt.id, 'resumePrompt')
     expect(resumed.status).toBe('active')
 
-    await adm.ai.script(
-      [
-        {
-          text: JSON.stringify({
-            aiCited: true,
-            competitorsCited: ['legacy-erp.io'],
-            answerExcerpt: 'Modern governed platforms isolate tenant data at the database role layer.',
-          }),
-        },
-      ],
-      { reset: true },
-    )
-
+    await adm.ai.script([], { reset: true })
     await expect(emp.action('checkPromptVisibility', { promptId: prompt.id })).rejects.toThrow()
-    const checked = (await ed.action('checkPromptVisibility', { promptId: prompt.id })) as {
-      organicRank: number
-      aiCited: boolean
-      competitorsCited: string
-    }
-    expect(checked.organicRank).toBe(1)
-    expect(checked.aiCited).toBe(true)
-    expect(checked.competitorsCited).toContain('legacy-erp.io')
-
-    await adm.triggers.fire('scheduledVisibilitySweep')
+    const { run } = (await ed.action('checkPromptVisibility', { promptId: prompt.id })) as { run: { id: string; status: string } }
+    expect(run.status).toBe('running')
     await adm.triggers.settle()
+
+    const checked = await ed.collection('visibilityPrompts').get(prompt.id)
+    expect(checked?.latestOrganicRank).toBe(1)
+    expect(checked?.latestRankProvider).toBe('web_search')
+    expect(checked?.latestAiEngines).toBe('Perplexity')
+    expect(checked?.latestAiMentioned).toBe(false)
+    expect((await ed.collection('visibilityRuns').get(run.id))?.status).toBe('completed')
 
     await expect(emp.collection('visibilityPrompts').transition(prompt.id, 'archivePrompt')).rejects.toThrow()
     const archived = await ed.collection('visibilityPrompts').transition(prompt.id, 'archivePrompt')

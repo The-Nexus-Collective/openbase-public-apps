@@ -1,6 +1,6 @@
 {
   "name": "Ads",
-  "subtitle": "Betalt søk og sosiale annonser, ABM og offline ROAS",
-  "description": "Ads er modulen for betalt synlighet og ABM i OpenGTM. Den styrer kampanjer på Google, LinkedIn, Meta og TikTok per marked, synkroniserer SHA-256-hashede ABM-målgrupper fra Pipeline uten blokkerte kontakter, lager Brain-forankrede annonsevarianter, fanger klikk-ID-er via webhooks og sender vunnede avtaler tilbake som offline-konverteringer.",
-  "releaseNotes": "Første utgave av Ads i OpenGTM-pakken med flernettverkskampanjer, SHA-256 ABM-synk, annonseverksted og offline-konverteringer."
+  "subtitle": "Kampanjer per marked, målgrupper, inntekter fra annonser",
+  "description": "Planlegg betalte kampanjer på Google Ads, LinkedIn, Meta og TikTok per marked, bygg målgrupper fra Pipeline uten reserverte kontakter, skriv annonser fra Brain og følg avtaler vunnet fra annonseklikk. Meta og LinkedIn nås gjennom kontoer koblet til i OpenBase.one, e-post bare hashet. Det krever tillatelse til å administrere annonser, som OpenBase.one ikke ber om ennå; til da blir data i Ads, med årsak. Google Ads og TikTok Ads blir i Ads.",
+  "releaseNotes": "Ads snakker nå med Meta og LinkedIn bare gjennom kontoene som er koblet til i OpenBase.one, aldri med nøkler skrevet inn i appen. Hver målgruppe, vunnet avtale og daglig forbruksrapport viser om den nådde nettverket, med nettverkets ID eller årsaken, og en vunnet avtale som feilet kan sendes på nytt uten å telles to ganger. Google Ads og TikTok Ads sier tydelig at dataene blir i Ads."
 }

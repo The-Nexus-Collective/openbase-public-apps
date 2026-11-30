@@ -18,6 +18,7 @@ import app, {
   TRUST_LEVELS,
 } from '../openbase.app'
 import { ACCOUNT_TIERS, BUYING_ROLES, LEAD_BASES, MESSAGE_CHANNELS, STAGE_TYPES } from '../shared/contracts'
+import { parseCsv } from './csv'
 
 type AppCollections = typeof app.collections
 
@@ -108,6 +109,9 @@ async function requireAdmin(role: string, access: AccessClient): Promise<void> {
     throw new OpenBaseError(403, 'forbidden', 'Only workspace admins can manage Pipeline integrations and trust policies.')
   }
 }
+
+/** Lead bases that count as consent where a market requires it; cold contacts (opt_out, legitimate_interest) do not. */
+const CONSENTED_BASES = new Set<string>(['consent', 'inbound', 'customer'])
 
 async function requireRepOrApp(ctx: ActionContext<AppCollections>): Promise<void> {
   if (ctx.user.app || ctx.user.role === 'admin') return
@@ -576,7 +580,7 @@ const importLeadsCsv = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Imports newline-separated CSV rows (email,name,company,title,linkedinUrl) into Pipeline with dedupe and suppression checks.',
+    description: 'Imports CSV rows (RFC 4180, quoted fields allowed; email,name,company,title,linkedinUrl) into Pipeline with dedupe and suppression checks.',
     input: {
       csv: f.text({ required: true, maxLength: 100_000 }),
       basis: f.enum(LEAD_BASES, { required: true }),
@@ -585,16 +589,14 @@ const importLeadsCsv = defineAction(
   },
   async (input, ctx) => {
     await requireRepOrApp(ctx)
-    const lines = input.csv
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
+    const rows = parseCsv(input.csv)
     let imported = 0
     let suppressed = 0
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!
-      if (i === 0 && line.toLowerCase().startsWith('email,')) continue
-      const [email = '', name = '', companyName = '', jobTitle = '', linkedinUrl = ''] = line.split(',').map((c) => c.trim())
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i]!.map((c) => c.trim())
+      const firstCell = (cells[0] ?? '').toLowerCase()
+      if (i === 0 && (firstCell === 'email' || firstCell === 'e-mail' || firstCell === 'email address')) continue
+      const [email = '', name = '', companyName = '', jobTitle = '', linkedinUrl = ''] = cells
       if (!email.includes('@')) continue
       const res = await ingestOneLead(ctx, {
         email,
@@ -766,11 +768,10 @@ const proposeTouch = defineAction(
     const trustLevel = policy?.trustLevel ?? 'manual'
     const dailyCap = policy?.dailyCap ?? 50
 
-    const todayPrefix = new Date().toISOString().slice(0, 10)
-    const recentProposals = await ctx.db.collection('proposals').list({ where: { channel: input.channel, kind }, limit: 500 })
-    const approvedToday = recentProposals.filter(
-      (p) => (p.status === 'approved' || p.status === 'executed') && (p.createdAt ?? '').startsWith(todayPrefix),
-    ).length
+    const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`
+    const approvedToday = await ctx.db
+      .collection('proposals')
+      .count({ channel: input.channel, kind, status: { in: ['approved', 'executed'] }, createdAt: { gte: dayStart } })
 
     const vetoDeadline = trustLevel === 'veto_15m' ? new Date(Date.now() + 15 * 60_000).toISOString() : null
 
@@ -795,8 +796,8 @@ const proposeTouch = defineAction(
       return { id: created.id, proposalId: created.id, status: 'blocked', reason }
     }
 
-    if (marketRec?.contactBasis === 'consent_required' && lead.basis === 'opt_out') {
-      const reason = 'Blocked: target market requires explicit consent; cold opt_out contact is refused.'
+    if (marketRec?.contactBasis === 'consent_required' && !CONSENTED_BASES.has(lead.basis ?? '')) {
+      const reason = 'Blocked: target market requires explicit consent; this lead has no consent on record, so cold contact is refused.'
       await ctx.db.collection('proposals').update(created.id, { blockReason: reason })
       await ctx.db.collection('proposals').transition(created.id, 'blockProposal')
       return { id: created.id, proposalId: created.id, status: 'blocked', reason }
@@ -943,6 +944,36 @@ const checkSuppression = defineAction(
   },
   async (input, ctx) => {
     return await findSuppression(ctx, input.email)
+  },
+)
+
+const getProposalStatus = defineAction(
+  app,
+  {
+    effect: 'read',
+    description: 'Reads the current approval status and approved subject/body of a proposal in the unified approval queue.',
+    input: {
+      proposalId: f.string({ required: true, maxLength: 120 }),
+    },
+  },
+  async (input, ctx) => {
+    const proposal = await ctx.db.collection('proposals').get(input.proposalId.trim())
+    if (!proposal) {
+      return {
+        proposalId: input.proposalId.trim(),
+        status: 'not_found' as const,
+        subject: null,
+        body: null,
+        reason: null,
+      }
+    }
+    return {
+      proposalId: proposal.id,
+      status: proposal.status,
+      subject: proposal.subject ?? null,
+      body: proposal.body ?? null,
+      reason: proposal.blockReason ?? null,
+    }
   },
 )
 
@@ -1635,6 +1666,7 @@ export default createWorker(app, {
     decideProposal,
     suppressAddress,
     checkSuppression,
+    getProposalStatus,
     openDeal,
     advanceDealStage,
     createDealRoomLink,

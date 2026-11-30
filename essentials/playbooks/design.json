@@ -1,5 +1,5 @@
 {
-  "summary": "Playbooks is the strategic control plane of OpenGTM: strategists define target markets with their legal contact basis (opt-out with CAN-SPAM postal address, legitimate interest, or consent), ideal customer profiles, messaging angle hypotheses with proof-backed claims, channel budgets and weekly GTM council reviews. Holds market@1 and message@1 for Pipeline, Outreach, Signals, Rankings, Ads and Creators, and derives conversion rates from an append-only outcomes journal.",
+  "summary": "Playbooks is the strategic control plane of OpenGTM: strategists define target markets with their legal contact basis and ideal customer profile, the products they sell with a profile researched from each product's own website (claims only from its pages, gaps marked), messaging angles (proposed from that profile, company knowledge, facts and lessons, then accepted or rejected by a person), confirmed market facts and lessons, channel budgets and weekly GTM council reviews. Angles are judged from an append-only outcomes journal once a market's minimum sample is reached; the judgement is a proposal a person accepts or dismisses. Holds market@1 (with the product profile, active facts and lessons and a briefing action) and message@1 for Pipeline, Outreach, Signals, Rankings, Ads and Creators.",
   "collections": {
     "integrations": {
       "label": "App permissions",
@@ -18,15 +18,15 @@
       "fields": {
         "scope": {
           "type": "enum",
-          "required": true,
-          "label": "Scope",
           "values": [
             "workspace"
-          ]
+          ],
+          "required": true,
+          "label": "Scope"
         },
         "callers": {
           "type": "apps",
-          "label": "Apps allowed to report outcomes"
+          "label": "Apps allowed to report outcomes and fetch market briefings"
         },
         "readers": {
           "type": "apps",
@@ -38,6 +38,92 @@
           "scope"
         ]
       ]
+    },
+    "products": {
+      "label": "Products",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Product name"
+        },
+        "website": {
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "label": "Product website"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Team notes",
+          "description": "Optional context; verified website pages take precedence."
+        },
+        "profile": {
+          "type": "text",
+          "maxLength": 16000,
+          "label": "Product intelligence profile"
+        },
+        "profileStructured": {
+          "type": "json",
+          "label": "Structured product profile"
+        },
+        "sourceUrls": {
+          "type": "json",
+          "label": "Extracted website pages"
+        },
+        "profileGaps": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Not verified on the website"
+        },
+        "profileStatus": {
+          "type": "enum",
+          "values": [
+            "empty",
+            "researching",
+            "ready",
+            "failed"
+          ],
+          "required": true,
+          "label": "Profile status"
+        },
+        "profileUpdatedAt": {
+          "type": "datetime",
+          "label": "Last researched"
+        },
+        "profileError": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Last research note"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ],
+      "opens": "/products/:id"
     },
     "markets": {
       "label": "Markets",
@@ -59,87 +145,125 @@
         "name": {
           "type": "string",
           "required": true,
-          "label": "Market name",
           "maxLength": 160,
-          "search": true
+          "search": true,
+          "label": "Market name"
         },
         "code": {
           "type": "string",
           "required": true,
+          "maxLength": 24,
           "label": "Market code",
-          "description": "Uppercase region or vertical key such as US, US-FINTECH, ES or DE.",
-          "maxLength": 24
+          "description": "Uppercase region or vertical key such as US, US-FINTECH, ES or DE."
         },
         "product": {
           "type": "string",
-          "label": "Product or line",
           "maxLength": 160,
-          "search": true
+          "search": true,
+          "label": "Product or line"
+        },
+        "productRef": {
+          "type": "ref",
+          "collection": "products",
+          "onDelete": "nullify",
+          "label": "Product"
+        },
+        "productUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Product website"
+        },
+        "productProfile": {
+          "type": "text",
+          "maxLength": 16000,
+          "label": "Product intelligence profile"
+        },
+        "productProfileUpdatedAt": {
+          "type": "datetime",
+          "label": "Product profile updated"
+        },
+        "activeFacts": {
+          "type": "text",
+          "maxLength": 8000,
+          "label": "Confirmed market facts"
+        },
+        "activeLessons": {
+          "type": "text",
+          "maxLength": 8000,
+          "label": "Active market lessons"
         },
         "language": {
           "type": "string",
           "required": true,
-          "label": "Primary language",
-          "maxLength": 16
+          "maxLength": 16,
+          "label": "Primary language"
         },
         "timeZone": {
           "type": "string",
-          "label": "Time zone",
-          "maxLength": 60
+          "maxLength": 60,
+          "label": "Time zone"
         },
         "currency": {
           "type": "string",
-          "label": "Currency",
-          "maxLength": 8
+          "maxLength": 8,
+          "label": "Currency"
         },
         "domain": {
           "type": "string",
+          "maxLength": 160,
           "label": "Market domain",
-          "description": "Optional regional domain such as openbase.de or es.openbase.one.",
-          "maxLength": 160
+          "description": "Optional regional domain such as openbase.de or es.openbase.one."
         },
         "parent": {
           "type": "ref",
-          "label": "Parent market",
-          "collection": "markets"
+          "collection": "markets",
+          "label": "Parent market"
         },
         "contactBasis": {
           "type": "enum",
-          "required": true,
-          "label": "Legal contact basis",
           "values": [
             "opt_out",
             "legitimate_interest",
             "consent_required"
-          ]
+          ],
+          "required": true,
+          "label": "Legal contact basis"
         },
         "postalAddress": {
           "type": "text",
+          "maxLength": 500,
           "label": "Physical postal address",
-          "description": "Required for opt-out outbound markets (CAN-SPAM).",
-          "maxLength": 500
+          "description": "Required for opt-out outbound markets (CAN-SPAM)."
         },
         "icpSummary": {
           "type": "text",
-          "label": "Ideal customer profile",
           "maxLength": 2000,
-          "search": true
+          "search": true,
+          "label": "Ideal customer profile"
         },
         "slaMinutes": {
           "type": "number",
-          "label": "Inbound SLA (minutes)",
+          "integer": true,
           "min": 1,
           "max": 10080,
-          "integer": true
+          "label": "Inbound SLA (minutes)"
+        },
+        "minSampleSends": {
+          "type": "number",
+          "integer": true,
+          "min": 20,
+          "max": 10000,
+          "label": "Sends before an angle is judged",
+          "description": "How many sends an angle needs before scaling or stopping it is proposed (default 100)."
         },
         "status": {
           "type": "enum",
-          "required": true,
-          "label": "Status",
           "values": [
             "active",
             "paused"
-          ]
+          ],
+          "required": true,
+          "label": "Status"
         },
         "readers": {
           "type": "apps",
@@ -199,54 +323,72 @@
       "fields": {
         "market": {
           "type": "ref",
+          "collection": "markets",
           "required": true,
-          "label": "Market",
-          "collection": "markets"
+          "label": "Market"
         },
         "name": {
           "type": "string",
           "required": true,
-          "label": "Angle name",
           "maxLength": 160,
-          "search": true
+          "search": true,
+          "label": "Angle name"
         },
         "hypothesis": {
           "type": "text",
           "required": true,
-          "label": "Core hypothesis",
           "maxLength": 2000,
-          "search": true
+          "search": true,
+          "label": "Core hypothesis"
         },
         "icp": {
           "type": "text",
-          "label": "Target segment & persona",
-          "maxLength": 2000
+          "maxLength": 2000,
+          "label": "Target segment & persona"
         },
         "claims": {
           "type": "text",
-          "label": "Proof-backed claims",
-          "maxLength": 4000
+          "maxLength": 4000,
+          "label": "Proof-backed claims"
         },
         "objections": {
           "type": "text",
-          "label": "Expected objections & rebuttals",
-          "maxLength": 4000
+          "maxLength": 4000,
+          "label": "Expected objections & rebuttals"
         },
         "avoidPhrases": {
           "type": "text",
-          "label": "Phrases to avoid",
-          "maxLength": 1000
+          "maxLength": 1000,
+          "label": "Phrases to avoid"
+        },
+        "origin": {
+          "type": "enum",
+          "values": [
+            "manual",
+            "proposed"
+          ],
+          "label": "Origin"
+        },
+        "proposalRationale": {
+          "type": "text",
+          "maxLength": 1500,
+          "label": "Why this angle was proposed"
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Rejection note"
         },
         "status": {
           "type": "enum",
-          "required": true,
-          "label": "Status",
           "values": [
             "draft",
             "testing",
             "scaling",
             "stopped"
-          ]
+          ],
+          "required": true,
+          "label": "Status"
         },
         "readers": {
           "type": "apps",
@@ -319,14 +461,12 @@
       "fields": {
         "message": {
           "type": "ref",
+          "collection": "messages",
           "required": true,
-          "label": "Messaging angle",
-          "collection": "messages"
+          "label": "Messaging angle"
         },
         "channel": {
           "type": "enum",
-          "required": true,
-          "label": "Channel",
           "values": [
             "email",
             "linkedin",
@@ -335,12 +475,12 @@
             "creator",
             "web",
             "call"
-          ]
+          ],
+          "required": true,
+          "label": "Channel"
         },
         "kind": {
           "type": "enum",
-          "required": true,
-          "label": "Outcome",
           "values": [
             "sent",
             "replied",
@@ -349,25 +489,365 @@
             "bounced",
             "unsubscribed",
             "won"
-          ]
+          ],
+          "required": true,
+          "label": "Outcome"
         },
         "units": {
           "type": "number",
           "required": true,
-          "label": "Units",
+          "integer": true,
           "min": -1,
           "max": 1,
-          "integer": true
+          "label": "Units"
         },
         "note": {
           "type": "string",
-          "label": "Note",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Note"
         }
       },
       "amounts": [
         "units"
       ]
+    },
+    "angleVerdicts": {
+      "label": "Angle evaluation proposals",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "message": {
+          "type": "ref",
+          "collection": "messages",
+          "required": true,
+          "label": "Messaging angle"
+        },
+        "verdict": {
+          "type": "enum",
+          "values": [
+            "scale",
+            "keep_testing",
+            "stop"
+          ],
+          "required": true,
+          "label": "Proposed verdict"
+        },
+        "rule": {
+          "type": "enum",
+          "values": [
+            "too_early",
+            "complaints",
+            "no_interest",
+            "below_floor",
+            "clear_interest",
+            "unclear"
+          ],
+          "label": "Rule that fired"
+        },
+        "reason": {
+          "type": "text",
+          "required": true,
+          "maxLength": 1500,
+          "label": "Reason"
+        },
+        "sent": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Sends"
+        },
+        "replied": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Replies"
+        },
+        "positiveReplies": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Positive replies"
+        },
+        "meetings": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Meetings"
+        },
+        "bounced": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Bounces"
+        },
+        "unsubscribed": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Unsubscribes"
+        },
+        "minSampleSends": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Minimum sample"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "accepted",
+            "dismissed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decisionNote": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Decision note"
+        }
+      }
+    },
+    "marketFacts": {
+      "label": "Market facts",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "question": {
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "search": true,
+          "label": "Topic or question"
+        },
+        "answer": {
+          "type": "text",
+          "required": true,
+          "maxLength": 2000,
+          "search": true,
+          "label": "Confirmed fact"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "person",
+            "outcome"
+          ],
+          "required": true,
+          "label": "Source"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "proposed",
+            "active",
+            "retired"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "recordedBy": {
+          "type": "person",
+          "label": "Recorded by"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "proposed",
+        "transitions": {
+          "confirmFact": {
+            "from": [
+              "proposed",
+              "retired"
+            ],
+            "to": "active",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          },
+          "retireFact": {
+            "from": [
+              "proposed",
+              "active"
+            ],
+            "to": "retired",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          }
+        }
+      }
+    },
+    "marketLessons": {
+      "label": "Market lessons",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "number": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Lesson number"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "maxLength": 500,
+          "search": true,
+          "label": "Lesson"
+        },
+        "appliesTo": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Applies to"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "messaging",
+            "targeting",
+            "next_step",
+            "tone",
+            "objection",
+            "other"
+          ],
+          "required": true,
+          "label": "Category"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "person",
+            "outcome"
+          ],
+          "required": true,
+          "label": "Source"
+        },
+        "sourceMessage": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "Related angle"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "proposed",
+            "active",
+            "retired"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "recordedBy": {
+          "type": "person",
+          "label": "Recorded by"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "proposed",
+        "transitions": {
+          "confirmLesson": {
+            "from": [
+              "proposed",
+              "retired"
+            ],
+            "to": "active",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          },
+          "retireLesson": {
+            "from": [
+              "proposed",
+              "active"
+            ],
+            "to": "retired",
+            "by": [
+              "role:strategist",
+              "admin"
+            ]
+          }
+        }
+      }
     },
     "budgets": {
       "label": "Channel budgets",
@@ -387,14 +867,12 @@
       "fields": {
         "market": {
           "type": "ref",
+          "collection": "markets",
           "required": true,
-          "label": "Market",
-          "collection": "markets"
+          "label": "Market"
         },
         "channel": {
           "type": "enum",
-          "required": true,
-          "label": "Channel",
           "values": [
             "email",
             "linkedin",
@@ -403,41 +881,43 @@
             "creator",
             "web",
             "call"
-          ]
+          ],
+          "required": true,
+          "label": "Channel"
         },
         "period": {
           "type": "string",
           "required": true,
+          "maxLength": 24,
           "label": "Period",
-          "description": "Month or quarter key such as 2026-12 or 2027-Q1.",
-          "maxLength": 24
+          "description": "Month or quarter key such as 2026-12 or 2027-Q1."
         },
         "plannedAmount": {
           "type": "number",
           "required": true,
-          "label": "Planned budget",
-          "min": 0
+          "min": 0,
+          "label": "Planned budget"
         },
         "currency": {
           "type": "string",
           "required": true,
-          "label": "Currency",
-          "maxLength": 8
+          "maxLength": 8,
+          "label": "Currency"
         },
         "notes": {
           "type": "text",
-          "label": "Allocation notes",
-          "maxLength": 1000
+          "maxLength": 1000,
+          "label": "Allocation notes"
         },
         "status": {
           "type": "enum",
-          "required": true,
-          "label": "Status",
           "values": [
             "planned",
             "approved",
             "closed"
-          ]
+          ],
+          "required": true,
+          "label": "Status"
         }
       },
       "lifecycle": {
@@ -493,27 +973,27 @@
         "week": {
           "type": "string",
           "required": true,
+          "maxLength": 20,
           "label": "ISO week",
-          "description": "Week label such as 2026-W48.",
-          "maxLength": 20
+          "description": "Week label such as 2026-W48."
         },
         "summary": {
           "type": "text",
           "required": true,
-          "label": "Performance summary",
           "maxLength": 4000,
-          "search": true
+          "search": true,
+          "label": "Performance summary"
         },
         "decisions": {
           "type": "text",
           "required": true,
-          "label": "Capital & playbook decisions",
-          "maxLength": 4000
+          "maxLength": 4000,
+          "label": "Capital & playbook decisions"
         },
         "topMessage": {
           "type": "ref",
-          "label": "Winning angle",
-          "collection": "messages"
+          "collection": "messages",
+          "label": "Winning angle"
         },
         "author": {
           "type": "person",
@@ -535,17 +1015,73 @@
     }
   },
   "actions": {
+    "upsertProduct": {
+      "effect": "write",
+      "description": "Creates or updates a product with its website and optional team notes. A new product, or one whose website changed, is researched in the background."
+    },
+    "researchProduct": {
+      "effect": "write",
+      "description": "Reads the product website now (homepage plus key subpages) and rewrites its grounded profile, with gaps marked, for every market that sells it."
+    },
     "upsertMarket": {
       "effect": "write",
-      "description": "Creates or updates a target market with its legal contact regime, ICP summary and response SLA."
+      "description": "Creates or updates a target market with its linked product, legal contact regime, hierarchy, domain, ICP summary, minimum verdict sample and response SLA."
+    },
+    "linkMarketProduct": {
+      "effect": "write",
+      "description": "Sets which product a market sells, picking an existing product or adding one with its website. Writers of that market then get its researched profile."
     },
     "createMessage": {
       "effect": "write",
       "description": "Creates a messaging angle hypothesis for a target market with proof-backed claims and objection rebuttals."
     },
+    "updateMessage": {
+      "effect": "write",
+      "description": "Changes the wording of a messaging angle that is not stopped, for example a proposal before it is accepted."
+    },
+    "proposeAngles": {
+      "effect": "write",
+      "description": "Proposes draft messaging angles grounded in the product profile (lazily researched when missing), market ICP, Company Brain facts and active market facts/lessons. Proposals stay in draft until a strategist accepts or rejects them."
+    },
+    "reviewAngleProposal": {
+      "effect": "write",
+      "description": "Accepts a draft messaging angle into testing or rejects it into stopped with an optional note."
+    },
     "recordOutcome": {
       "effect": "write",
       "description": "Appends one channel outcome against a messaging angle in the outcomes journal."
+    },
+    "evaluateAngles": {
+      "effect": "write",
+      "description": "Counts sends, replies, interested replies and meetings per angle in testing or scaling and proposes scaling or stopping once the market minimum sample is reached. Angles are never changed here: a person accepts or dismisses each proposal."
+    },
+    "decideAngleVerdict": {
+      "effect": "write",
+      "description": "Accepts or dismisses a pending angle evaluation proposal. Accepting moves the angle to scaling or stopped; dismissing leaves it unchanged. Optionally captures a confirmed market lesson."
+    },
+    "addMarketFact": {
+      "effect": "write",
+      "description": "Records a factual answer or confirmed market truth for a target market and syncs active facts onto market@1."
+    },
+    "setMarketFactStatus": {
+      "effect": "write",
+      "description": "Confirms a proposed market fact into active use for drafters, or retires an outdated fact."
+    },
+    "addMarketLesson": {
+      "effect": "write",
+      "description": "Records a reusable go-to-market lesson for a target market and syncs active lessons onto market@1."
+    },
+    "setMarketLessonStatus": {
+      "effect": "write",
+      "description": "Confirms a proposed market lesson into active use for drafters, or retires an outdated lesson."
+    },
+    "proposeLessonsFromOutcomes": {
+      "effect": "write",
+      "description": "Reviews outcomes journal data and notes for a target market and proposes candidate lessons in status proposed for a strategist to confirm or retire."
+    },
+    "getMarketBriefing": {
+      "effect": "write",
+      "description": "Returns what a writer needs for a market: the product profile researched from the product website, the active confirmed facts and the active lessons. A missing or old profile is researched in the background; the answer says so."
     },
     "setBudget": {
       "effect": "write",
@@ -557,24 +1093,25 @@
     },
     "grantApps": {
       "effect": "write",
-      "description": "Grants workspace GTM apps background read access to markets and angles and permission to report outcomes."
+      "description": "Grants workspace GTM apps background read access to markets, products, angles, facts and lessons, and permission to report outcomes or fetch market briefings."
     },
     "cockpitSummary": {
       "effect": "read",
-      "description": "Returns active markets, messaging conversion metrics derived from the outcomes journal and approved channel budgets."
+      "description": "Returns active markets, products, messaging conversion metrics derived from the outcomes journal, sample-gated evaluation recommendations, pending verdict proposals, active facts/lessons counts and approved budgets."
     }
   },
   "contracts": {
     "holds": {
       "market@1": {
         "collection": "markets",
-        "consumer": "Pipeline, Outreach, Signals, Rankings, Ads and Creators read target markets, languages and legal contact rules."
+        "consumer": "Pipeline, Outreach, Signals, Rankings, Ads and Creators read target markets, languages, legal contact rules, the product profile, active facts and lessons, and fetch a market briefing."
       },
       "message@1": {
         "collection": "messages",
         "consumer": "Outreach, Rankings, Ads and Creators draft channel assets from active messaging hypotheses and report outcomes."
       }
-    }
+    },
+    "asks": {}
   },
   "rules": [
     {
@@ -626,6 +1163,59 @@
       "enforcedBy": [
         "logReview",
         "reviews.writes"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A product profile states only what the product's own website says and lists what it does not say as gaps; only strategists or admins add, link or research products.",
+      "enforcedBy": [
+        "upsertProduct",
+        "researchProduct",
+        "linkMarketProduct",
+        "products.access"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Proposed messaging angles stay drafts until a strategist or admin accepts them into testing or rejects them.",
+      "enforcedBy": [
+        "proposeAngles",
+        "updateMessage",
+        "reviewAngleProposal",
+        "messages.lifecycle"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "An angle is judged only after its market's minimum sample of sends, against fixed floors, and a judgement changes nothing until a strategist or admin accepts it.",
+      "enforcedBy": [
+        "evaluateAngles",
+        "decideAngleVerdict",
+        "markets.minSampleSends",
+        "angleVerdicts.writes"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Only active market facts and lessons reach writers; strategists or admins confirm or retire them.",
+      "enforcedBy": [
+        "addMarketFact",
+        "setMarketFactStatus",
+        "addMarketLesson",
+        "setMarketLessonStatus",
+        "proposeLessonsFromOutcomes",
+        "marketFacts.confirmFact",
+        "marketFacts.retireFact",
+        "marketLessons.confirmLesson",
+        "marketLessons.retireLesson"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Another app gets a market briefing only when a workspace admin allowed it as a caller.",
+      "enforcedBy": [
+        "getMarketBriefing",
+        "integrations.access"
       ]
     }
   ],
@@ -762,6 +1352,147 @@
       "given": "weekly GTM results",
       "when": "a strategist logs a weekly review for 2026-W48",
       "then": "the review is persisted for that ISO week"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [
+        "upsertProduct",
+        "linkMarketProduct"
+      ],
+      "expect": "allowed",
+      "given": "a strategist adds a product with its website and chooses it for a market",
+      "when": "the background research runs",
+      "then": "the profile is built from the homepage and its subpages, lists its gaps and reaches the market"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [
+        "researchProduct"
+      ],
+      "expect": "allowed",
+      "given": "a researched product",
+      "when": "a strategist refreshes it and the model answers with nothing usable",
+      "then": "the profile says what the pages do not state and lists it as gaps instead of inventing it"
+    },
+    {
+      "id": "S14",
+      "rule": "R7",
+      "covers": [
+        "upsertProduct",
+        "researchProduct",
+        "linkMarketProduct"
+      ],
+      "expect": "refused",
+      "given": "an employee without the strategist role",
+      "when": "they add, research or link a product",
+      "then": "each call is refused"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "covers": [
+        "proposeAngles",
+        "updateMessage",
+        "reviewAngleProposal"
+      ],
+      "expect": "allowed",
+      "given": "a market with a product and Company Brain knowledge",
+      "when": "a strategist asks for proposals, edits one, accepts it and rejects another with a note",
+      "then": "the proposals arrive as drafts, the accepted one is testing and the rejected one is stopped with the note"
+    },
+    {
+      "id": "S16",
+      "rule": "R8",
+      "covers": [
+        "proposeAngles",
+        "reviewAngleProposal",
+        "updateMessage"
+      ],
+      "expect": "refused",
+      "given": "a proposed draft angle and an employee without the strategist role",
+      "when": "the employee asks for proposals, edits or accepts it",
+      "then": "each call is refused"
+    },
+    {
+      "id": "S17",
+      "rule": "R9",
+      "covers": [
+        "evaluateAngles",
+        "decideAngleVerdict"
+      ],
+      "expect": "allowed",
+      "given": "two angles in testing with outcomes reported by an allowed app",
+      "when": "angles are evaluated before and after the minimum sample and the strategist dismisses one proposal and accepts the other",
+      "then": "nothing is proposed before the sample, angles stay unchanged until decided, the accepted angle scales and the dismissed advice does not return"
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "covers": [
+        "evaluateAngles",
+        "decideAngleVerdict"
+      ],
+      "expect": "refused",
+      "given": "a pending proposal and an employee without the strategist role",
+      "when": "the employee evaluates angles or decides the proposal",
+      "then": "both calls are refused"
+    },
+    {
+      "id": "S19",
+      "rule": "R10",
+      "covers": [
+        "addMarketFact",
+        "addMarketLesson",
+        "setMarketFactStatus",
+        "getMarketBriefing"
+      ],
+      "expect": "allowed",
+      "given": "a market whose product is not researched yet",
+      "when": "a strategist adds a fact and a lesson, an allowed app asks for the briefing, and the fact is retired",
+      "then": "the briefing carries the active fact and lesson, researches the profile in the background, and drops the retired fact"
+    },
+    {
+      "id": "S20",
+      "rule": "R10",
+      "covers": [
+        "marketFacts.retireFact",
+        "marketFacts.confirmFact",
+        "marketLessons.retireLesson",
+        "marketLessons.confirmLesson",
+        "setMarketLessonStatus",
+        "proposeLessonsFromOutcomes"
+      ],
+      "expect": "allowed",
+      "given": "a market with outcomes, an active fact and an active lesson",
+      "when": "a strategist retires and confirms them and asks for lessons from the outcomes",
+      "then": "the market's active blocks follow every change and suggested lessons wait as proposed until confirmed"
+    },
+    {
+      "id": "S21",
+      "rule": "R10",
+      "covers": [
+        "marketFacts.retireFact",
+        "marketFacts.confirmFact",
+        "marketLessons.retireLesson",
+        "marketLessons.confirmLesson"
+      ],
+      "expect": "refused",
+      "given": "an active fact and lesson and an employee without the strategist role",
+      "when": "the employee retires or confirms them",
+      "then": "every transition is refused"
+    },
+    {
+      "id": "S22",
+      "rule": "R11",
+      "covers": [
+        "getMarketBriefing"
+      ],
+      "expect": "refused",
+      "given": "an app an admin has not allowed",
+      "when": "it asks for a market briefing",
+      "then": "the call is refused"
     }
   ],
   "answers": {},

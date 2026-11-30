@@ -1,5 +1,5 @@
 {
-  "summary": "Market, account, intent and PLG intelligence engine for OpenGTM — running batched waterfall TAM enrichment, community/job/champion listening, PLG PQA webhooks, privacy-masked session-replay links and OS statistics consent snippets.",
+  "summary": "Market, account, intent and PLG intelligence engine for OpenGTM — running batched waterfall TAM enrichment, community/job/champion listening, PLG PQA webhooks, privacy-masked session-replay links and OS statistics consent snippets, and lead sourcing that keeps each market’s fresh, email-checked leads topped up in Pipeline from an Apollo people search and Bouncer email checks.",
   "collections": {
     "providerConfig": {
       "label": "Signal provider configuration",
@@ -24,57 +24,76 @@
       "fields": {
         "scope": {
           "type": "enum",
-          "required": true,
-          "label": "Scope",
           "values": [
             "workspace"
-          ]
+          ],
+          "required": true,
+          "label": "Scope"
         },
         "enrichmentEndpointUrl": {
           "type": "string",
-          "label": "Firmographic enrichment API URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Firmographic enrichment API URL"
         },
         "enrichmentApiKey": {
           "type": "string",
-          "label": "Firmographic enrichment API key",
+          "maxLength": 500,
           "sensitive": "personal",
-          "maxLength": 500
+          "label": "Firmographic enrichment API key"
         },
         "replayBaseUrl": {
           "type": "string",
-          "label": "Session replay app base URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Session replay app base URL"
         },
         "consentDomains": {
           "type": "string",
-          "label": "Domains covered by statistics snippet",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Domains covered by statistics snippet"
         },
         "snippetKey": {
           "type": "string",
-          "label": "Hosting snippet key",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Hosting snippet key"
         },
         "plgHookId": {
           "type": "string",
-          "label": "PLG milestone webhook ID",
-          "maxLength": 120
+          "maxLength": 120,
+          "label": "PLG milestone webhook ID"
         },
         "plgHookUrl": {
           "type": "string",
-          "label": "PLG milestone webhook URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "PLG milestone webhook URL"
         },
         "replayHookId": {
           "type": "string",
-          "label": "Session replay webhook ID",
-          "maxLength": 120
+          "maxLength": 120,
+          "label": "Session replay webhook ID"
         },
         "replayHookUrl": {
           "type": "string",
-          "label": "Session replay webhook URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Session replay webhook URL"
+        },
+        "apolloApiKey": {
+          "type": "string",
+          "maxLength": 200,
+          "sensitive": "personal",
+          "label": "Apollo API key"
+        },
+        "bouncerApiKey": {
+          "type": "string",
+          "maxLength": 200,
+          "sensitive": "personal",
+          "label": "Bouncer API key"
+        },
+        "dailyLookupBudget": {
+          "type": "number",
+          "min": 0,
+          "max": 100000,
+          "integer": true,
+          "label": "Paid lookups per day (all markets)"
         }
       },
       "unique": [
@@ -374,7 +393,6 @@
     },
     "signalEvents": {
       "label": "Signal events journal",
-      "kind": "journal",
       "classification": "internal",
       "access": {
         "read": [
@@ -392,35 +410,33 @@
         "domain": {
           "type": "string",
           "required": true,
-          "label": "Company domain",
           "maxLength": 253,
-          "search": true
+          "search": true,
+          "label": "Company domain"
         },
         "companyName": {
           "type": "string",
-          "label": "Company name",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "Company name"
         },
         "accountRef": {
           "type": "string",
-          "label": "Pipeline account ref (account@1)",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Pipeline account ref (account@1)"
         },
         "leadRef": {
           "type": "string",
-          "label": "Pipeline lead ref (lead@1)",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Pipeline lead ref (lead@1)"
         },
         "stream": {
           "type": "ref",
-          "label": "Listening stream",
           "collection": "listeningStreams",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "label": "Listening stream"
         },
         "category": {
           "type": "enum",
-          "required": true,
-          "label": "Signal category",
           "values": [
             "community_intent",
             "job_change",
@@ -428,50 +444,472 @@
             "plg_milestone",
             "session_friction",
             "website_visit",
-            "funding"
-          ]
+            "funding",
+            "lead_sourced"
+          ],
+          "required": true,
+          "label": "Signal category"
         },
         "weight": {
           "type": "number",
           "required": true,
-          "label": "Intent weight",
           "min": -100,
           "max": 100,
-          "integer": true
+          "integer": true,
+          "label": "Intent weight"
         },
         "summary": {
           "type": "text",
           "required": true,
-          "label": "Signal summary",
-          "maxLength": 2000
+          "maxLength": 2000,
+          "label": "Signal summary"
+        },
+        "emailVerdict": {
+          "type": "enum",
+          "values": [
+            "valid",
+            "catch_all",
+            "risky",
+            "invalid",
+            "unknown"
+          ],
+          "label": "Email check"
         },
         "sourceUrl": {
           "type": "string",
-          "label": "Public source URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Public source URL"
         },
         "replayUrl": {
           "type": "string",
-          "label": "Privacy-masked session replay deep-link",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Privacy-masked session replay deep-link"
         },
         "draftReply": {
           "type": "text",
-          "label": "Suggested helpful response",
-          "maxLength": 3000
+          "maxLength": 3000,
+          "label": "Suggested helpful response"
         },
         "proposalId": {
           "type": "string",
-          "label": "Pipeline proposal ID",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "Pipeline proposal ID"
+        }
+      },
+      "kind": "journal"
+    },
+    "sourcingPlans": {
+      "label": "Lead sourcing per market",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "marketRef": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market"
+        },
+        "marketName": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Market name"
+        },
+        "titles": {
+          "type": "json",
+          "label": "Job titles"
+        },
+        "seniorities": {
+          "type": "enums",
+          "values": [
+            "owner",
+            "founder",
+            "c_suite",
+            "partner",
+            "vp",
+            "head",
+            "director",
+            "manager",
+            "senior",
+            "entry",
+            "intern"
+          ],
+          "label": "Seniority"
+        },
+        "industries": {
+          "type": "json",
+          "label": "Industries"
+        },
+        "locations": {
+          "type": "json",
+          "label": "Countries or regions"
+        },
+        "companySizes": {
+          "type": "enums",
+          "values": [
+            "s1_10",
+            "s11_50",
+            "s51_200",
+            "s201_500",
+            "s501_1000",
+            "s1001_5000",
+            "s5001_10000",
+            "s10001_plus"
+          ],
+          "label": "Company size (employees)"
+        },
+        "dailyTarget": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 500,
+          "integer": true,
+          "label": "Fresh leads to keep ready"
+        },
+        "uncertainEmails": {
+          "type": "enum",
+          "values": [
+            "skip",
+            "add"
+          ],
+          "required": true,
+          "label": "Addresses the check cannot confirm (catch-all or risky)"
+        },
+        "nextPage": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "max": 500,
+          "integer": true,
+          "label": "Next search page"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "active",
+            "paused"
+          ],
+          "required": true,
+          "label": "Daily sourcing"
+        },
+        "runsAs": {
+          "type": "person",
+          "label": "Runs every morning as"
+        }
+      },
+      "unique": [
+        [
+          "marketRef"
+        ]
+      ]
+    },
+    "sourcingRuns": {
+      "label": "Lead sourcing runs",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "plan": {
+          "type": "ref",
+          "collection": "sourcingPlans",
+          "required": true,
+          "label": "Market"
+        },
+        "day": {
+          "type": "date",
+          "required": true,
+          "label": "Day"
+        },
+        "started": {
+          "type": "enum",
+          "values": [
+            "daily",
+            "by_hand"
+          ],
+          "required": true,
+          "label": "Started"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "running",
+            "done",
+            "pool_full",
+            "budget_reached",
+            "exhausted",
+            "needs_setup",
+            "failed",
+            "stopped"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "goal": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Leads needed"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "What happened"
         }
       }
+    },
+    "sourcingTally": {
+      "label": "Lead sourcing tally",
+      "kind": "journal",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "sourcingRuns",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Run"
+        },
+        "day": {
+          "type": "date",
+          "required": true,
+          "label": "Day"
+        },
+        "found": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "People found"
+        },
+        "verified": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Emails confirmed"
+        },
+        "dropped": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Left out"
+        },
+        "added": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Added to Pipeline"
+        },
+        "lookups": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Paid lookups used"
+        },
+        "pages": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Search pages read"
+        },
+        "steps": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Steps"
+        }
+      },
+      "amounts": [
+        "found",
+        "verified",
+        "dropped",
+        "added",
+        "lookups",
+        "pages",
+        "steps"
+      ]
+    },
+    "sourcedPeople": {
+      "label": "People found by lead sourcing",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "personKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Provider person id"
+        },
+        "plan": {
+          "type": "ref",
+          "collection": "sourcingPlans",
+          "required": true,
+          "label": "Market"
+        },
+        "run": {
+          "type": "ref",
+          "collection": "sourcingRuns",
+          "onDelete": "nullify",
+          "label": "Run"
+        },
+        "emailHash": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Email fingerprint"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "sensitive": "personal",
+          "label": "Email (kept only until it is checked)"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160,
+          "sensitive": "personal",
+          "label": "Name (kept only until it is checked)"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Job title"
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Company"
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 253,
+          "label": "Company domain"
+        },
+        "emailVerdict": {
+          "type": "enum",
+          "values": [
+            "valid",
+            "catch_all",
+            "risky",
+            "invalid",
+            "unknown"
+          ],
+          "label": "Email check"
+        },
+        "verdictDetail": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Email check detail"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked at"
+        },
+        "attempts": {
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "integer": true,
+          "label": "Check attempts"
+        },
+        "outcome": {
+          "type": "enum",
+          "values": [
+            "added",
+            "dropped",
+            "retry"
+          ],
+          "required": true,
+          "label": "Outcome"
+        },
+        "dropReason": {
+          "type": "enum",
+          "values": [
+            "no_email",
+            "personal_address",
+            "already_in_pipeline",
+            "suppressed",
+            "invalid",
+            "catch_all",
+            "risky",
+            "unverifiable",
+            "outside_profile"
+          ],
+          "label": "Why left out"
+        },
+        "leadRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline lead"
+        }
+      },
+      "unique": [
+        [
+          "personKey"
+        ]
+      ]
     }
   },
   "roles": {
     "analyst": {
       "label": "Signals Analyst",
-      "description": "Manages listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.",
+      "description": "Manages lead sourcing per market, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.",
       "default": "manager"
     }
   },
@@ -511,18 +949,42 @@
     "signalsOverview": {
       "effect": "read",
       "description": "Returns live radar metrics across TAM enrichment waterfalls, community intent hits, PLG milestones and session-replay friction."
+    },
+    "configureLeadSourcing": {
+      "effect": "write",
+      "description": "Stores the Apollo and Bouncer API keys and the daily budget of paid lookups for lead sourcing, and asks the workspace admin to allow both services (admin only)."
+    },
+    "leadSourcingSetup": {
+      "effect": "read",
+      "description": "Says whether lead sourcing is connected (Apollo, Bouncer, admin approval of both), the daily budget of paid lookups and how much of it is used today, and lists the markets to source for."
+    },
+    "saveLeadSourcing": {
+      "effect": "write",
+      "description": "Sets whom lead sourcing looks for in a market (job titles, seniority, industries, regions, company size), how many fresh leads to keep ready and what to do with addresses the email check cannot confirm. Active sourcing runs every morning as the person who saves it."
+    },
+    "setLeadSourcingActive": {
+      "effect": "write",
+      "description": "Pauses or resumes the morning lead sourcing of a market. Resumed sourcing runs as the person who resumes it."
+    },
+    "runLeadSourcing": {
+      "effect": "write",
+      "description": "Starts a lead sourcing run for a market now: tops its fresh leads in Pipeline up to the target, within today’s budget of paid lookups. The run goes on in the background."
+    },
+    "suggestLeadSearch": {
+      "effect": "read",
+      "description": "Proposes whom to look for in a market (job titles, seniority, industries, regions, company size) from the customer profile Playbooks holds for it. Nothing is saved."
     }
   },
   "contracts": {
     "asks": {
       "market@1": {
-        "for": "Validates Playbooks target market references for listening streams and TAM candidate routing."
+        "for": "Validates Playbooks target market references for listening streams and TAM candidate routing, and reads each market’s customer profile and legal contact basis for lead sourcing."
       },
       "account@1": {
         "for": "Upserts enriched TAM companies, posts intent/PLG/replay signals and renders the record:account@1 extension surface."
       },
       "lead@1": {
-        "for": "Ingests former-champion job changes and PLG users, logs session-replay touches, submits social/champion drafts to the Pipeline queue and renders record:lead@1."
+        "for": "Ingests former-champion job changes, PLG users and sourced leads (after dedupe and the suppression check), logs session-replay touches, submits social/champion drafts to the Pipeline queue and renders record:lead@1."
       },
       "knowledge@1": {
         "for": "Grounds TAM fit dossiers and community/social reply suggestions in verified Company Brain knowledge."
@@ -566,6 +1028,30 @@
         "accountSignalsView",
         "signalsOverview",
         "signalEvents.journal"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Only workspace admins connect lead sourcing: the Apollo and Bouncer API keys and the daily budget of paid lookups; the keys never reach members or the screens, and both services are called only after an admin allowed them. Signals Analysts and admins set whom to look for per market; sourcing runs every morning as the person who turned it on, in small timer steps.",
+      "enforcedBy": [
+        "configureLeadSourcing",
+        "leadSourcingSetup",
+        "saveLeadSourcing",
+        "setLeadSourcingActive",
+        "runLeadSourcing",
+        "suggestLeadSearch",
+        "providerConfig.access",
+        "sourcingPlans.access"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A sourced person reaches Pipeline only through lead@1 ingest with the market’s legal basis, after personal mailboxes and people already in Pipeline are left out, the Pipeline suppression check passes and Bouncer confirmed the email (catch-all and risky addresses only when the market allows them). Markets that need consent get no sourced leads. Runs stop at the daily budget of paid lookups, and every verdict is kept on the sourced person and on its signal.",
+      "enforcedBy": [
+        "runLeadSourcing",
+        "sourcedPeople.access",
+        "signalEvents.journal",
+        "sourcingTally.journal"
       ]
     }
   ],
@@ -677,6 +1163,79 @@
       "given": "a regular signed-in user session",
       "when": "they call handleSignalWebhook directly instead of delivering through a signed webhook URL",
       "then": "the hook-only action is refused"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "configureLeadSourcing",
+        "leadSourcingSetup"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin with Apollo and Bouncer API keys",
+      "when": "they save both keys and a daily budget of paid lookups",
+      "then": "the keys are stored hidden, both services wait for the admin’s approval, and the setup shows only whether keys are saved"
+    },
+    {
+      "id": "S10",
+      "rule": "R5",
+      "covers": [
+        "configureLeadSourcing",
+        "saveLeadSourcing",
+        "runLeadSourcing"
+      ],
+      "expect": "refused",
+      "given": "an analyst or an employee",
+      "when": "they try to connect lead sourcing, or an employee tries to set up or run a market",
+      "then": "the change is refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "covers": [
+        "saveLeadSourcing",
+        "runLeadSourcing",
+        "accountSignalsView"
+      ],
+      "expect": "allowed",
+      "given": "a connected workspace and an opt-out market with a sourcing profile",
+      "when": "an analyst runs lead sourcing and Apollo finds people",
+      "then": "only new business addresses Bouncer confirmed reach Pipeline with the market’s basis; known, personal, invalid and catch-all addresses are left out with their reason, and the verdict shows on the lead"
+    },
+    {
+      "id": "S12",
+      "rule": "R6",
+      "covers": [
+        "runLeadSourcing"
+      ],
+      "expect": "refused",
+      "given": "a suppressed person, or a market that needs consent",
+      "when": "lead sourcing runs",
+      "then": "the suppressed person is left out and nothing is ingested; the consent market gets no leads and the run says why"
+    },
+    {
+      "id": "S13",
+      "rule": "R6",
+      "covers": [
+        "runLeadSourcing"
+      ],
+      "expect": "refused",
+      "given": "a daily budget of paid lookups nearly used up and a check Bouncer did not answer",
+      "when": "lead sourcing runs twice",
+      "then": "each run stops at the budget, and the unchecked address is checked first in the next run before anything new is bought"
+    },
+    {
+      "id": "S14",
+      "rule": "R5",
+      "covers": [
+        "suggestLeadSearch",
+        "saveLeadSourcing",
+        "setLeadSourcingActive"
+      ],
+      "expect": "allowed",
+      "given": "a market with a customer profile in Playbooks",
+      "when": "an analyst asks for a suggestion, saves it and the morning comes",
+      "then": "only known industries and seniorities are proposed, the morning run starts as that analyst, and sourcing can be paused and resumed"
     }
   ],
   "answers": {},

@@ -1,6 +1,6 @@
 {
   "name": "Playbooks",
-  "subtitle": "Rynki, przekazy i alokacja budżetu GTM",
-  "description": "Playbooks to strategiczne centrum pakietu OpenGTM. Definiuj rynki docelowe, podstawy prawne kontaktu, profil idealnego klienta (ICP), hipotezy komunikacyjne, budżety kanałów oraz cotygodniowe przeglądy GTM. Udostępnia kontrakty market@1 i message@1 wszystkim aplikacjom OpenGTM.",
-  "releaseNotes": "Pierwsze wydanie Playbooks w pakiecie OpenGTM z kontraktami market@1 i message@1 oraz dziennikiem wyników."
+  "subtitle": "Produkty, rynki, przekazy i to, co działa",
+  "description": "Playbooks to strategiczne centrum OpenGTM. Czyta stronę każdego produktu i tworzy profil, z którego autorzy mogą cytować, z każdą luką zaznaczoną zamiast zgadywanej. Zdefiniuj rynki z podstawą prawną kontaktu i idealnym klientem, otrzymuj propozycje przekazów z profilu, wiedzy firmy i lekcji z rynku, i decyduj o każdej. Przekazy są oceniane na podstawie wyników, gdy wysłano dość. Fakty, lekcje i profil trafiają do aplikacji OpenGTM przez market@1.",
+  "releaseNotes": "Wiedza o produkcie: strona każdego produktu (strona główna i kluczowe podstrony) staje się udokumentowanym profilem z zaznaczonymi lukami, dla każdego rynku, który go sprzedaje, odświeżanym w razie potrzeby. Proponowane przekazy na podstawie profilu, Company Brain, faktów i lekcji z rynku, do edycji, akceptacji lub odrzucenia. Ocena przekazów z dziennika wyników z minimalną próbą dla każdego rynku: propozycje skalowania lub zatrzymania, nigdy ciche zmiany. Potwierdzone fakty i lekcje z rynku, udostępniane autorom przez market@1 (profil, fakty, lekcje i briefing)."
 }

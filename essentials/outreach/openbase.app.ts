@@ -8,6 +8,8 @@ export const MAILBOX_STATUSES = ['warming', 'active', 'paused', 'quarantined'] a
 export const OAUTH_STATUSES = ['unconfigured', 'initiated', 'connected'] as const
 export const SEQUENCE_STATUSES = ['active', 'paused', 'archived'] as const
 export const ENROLLMENT_STATUSES = ['enrolled', 'drafted', 'replied', 'completed', 'stopped'] as const
+export const PROPOSAL_APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'blocked'] as const
+export const SEND_WINDOW_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export const SEND_LOG_KINDS = ['sent', 'replied', 'positive_reply', 'ooo', 'bounced', 'unsubscribed'] as const
 export const WARM_MESSAGE_STATUSES = ['queued', 'sent', 'blocked'] as const
 export const ESCALATION_STATUSES = ['open', 'answered', 'dismissed'] as const
@@ -18,7 +20,7 @@ export const providerConfig = defineCollection({
   label: 'InboxKit & transport configuration',
   classification: 'sensitive',
   writes: 'actions',
-  access: { read: ['role:operator', 'admin', 'app'], write: ['admin', 'app'], sensitive: ['role:operator', 'admin', 'app'] },
+  access: { read: ['role:operator', 'admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
   unique: [['scope']],
   fields: {
     scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
@@ -28,6 +30,10 @@ export const providerConfig = defineCollection({
     eventsHookUrl: f.string({ maxLength: 500, label: 'InboxKit webhook URL' }),
     unsubscribeHookUrl: f.string({ maxLength: 500, label: 'RFC-8058 unsubscribe webhook URL' }),
     leadSyncCursor: f.string({ maxLength: 300, label: 'lead@1 changes cursor' }),
+    autopilotEnabled: f.boolean({ label: 'Sends automatically' }),
+    lastAutopilotTickAt: f.datetime({ label: 'Last sending run' }),
+    lastAutopilotNote: f.string({ maxLength: 500, label: 'What the last sending run did' }),
+    lastReplyPollAt: f.datetime({ label: 'Last reply check' }),
   },
 })
 
@@ -65,17 +71,17 @@ export const mailboxes = defineCollection({
   label: 'Sender mailboxes',
   classification: 'sensitive',
   writes: 'actions',
-  access: { read: ['role:operator', 'admin', 'app'], write: ['role:operator', 'admin', 'app'], sensitive: ['role:operator', 'admin', 'app'] },
+  access: { read: ['role:operator', 'admin', 'app'], write: ['admin', 'app'], sensitive: ['admin', 'app'] },
   unique: [['address']],
   lifecycle: {
     field: 'status',
     initial: 'warming',
     transitions: {
-      activateMailbox: { from: ['warming'], to: 'active', by: ['role:operator', 'admin', 'app'] },
+      activateMailbox: { from: ['warming'], to: 'active', by: ['admin', 'app'] },
       pauseMailbox: { from: ['warming', 'active'], to: 'paused', by: ['role:operator', 'admin', 'app'] },
-      resumeMailbox: { from: ['paused'], to: 'active', by: ['role:operator', 'admin', 'app'] },
-      quarantineMailbox: { from: ['warming', 'active', 'paused'], to: 'quarantined', by: ['role:operator', 'admin', 'app'] },
-      recoverMailbox: { from: ['quarantined'], to: 'warming', by: ['role:operator', 'admin', 'app'] },
+      resumeMailbox: { from: ['paused'], to: 'active', by: ['admin', 'app'] },
+      quarantineMailbox: { from: ['warming', 'active', 'paused'], to: 'quarantined', by: ['admin', 'app'] },
+      recoverMailbox: { from: ['quarantined'], to: 'warming', by: ['admin', 'app'] },
     },
   },
   fields: {
@@ -87,6 +93,10 @@ export const mailboxes = defineCollection({
     inboxkitMailboxId: f.string({ maxLength: 120, label: 'InboxKit mailbox ID' }),
     dailySendCap: f.number({ required: true, integer: true, min: 1, max: 200, label: 'Daily send cap' }),
     warmupScore: f.number({ min: 0, max: 100, label: 'Warmup score' }),
+    warmupStartedAt: f.datetime({ label: 'Started sending (ramp day 0)' }),
+    lastSentAt: f.datetime({ label: 'Last email sent' }),
+    lastPolledAt: f.datetime({ label: 'Last reply check' }),
+    lastError: f.string({ maxLength: 300, label: 'Last sending problem' }),
     signature: f.text({ maxLength: 2_000, label: 'Plain-text signature' }),
     oauthStatus: f.enum(OAUTH_STATUSES, { required: true, label: 'Direct HTTPS OAuth status' }),
     oauthClientId: f.string({ maxLength: 300, label: 'OAuth client ID' }),
@@ -123,6 +133,13 @@ export const sequences = defineCollection({
     stepGapDays: f.number({ required: true, integer: true, min: 1, max: 30, label: 'Business days between steps' }),
     stepBriefs: f.text({ required: true, maxLength: 6_000, label: 'Step instructions & cadence brief' }),
     proposalKind: f.string({ required: true, maxLength: 80, label: 'Pipeline trust-policy kind' }),
+    timeZone: f.string({ maxLength: 64, label: 'Time zone of the market' }),
+    marketName: f.string({ maxLength: 160, label: 'Market name' }),
+    marketLanguage: f.string({ maxLength: 20, label: 'Language of the market' }),
+    postalAddress: f.text({ maxLength: 500, label: 'Postal address in the footer' }),
+    sendWindowStartHour: f.number({ integer: true, min: 0, max: 23, label: 'Sends from (hour)' }),
+    sendWindowEndHour: f.number({ integer: true, min: 1, max: 24, label: 'Sends until (hour)' }),
+    sendWindowDays: f.enums(SEND_WINDOW_DAYS, { label: 'Sending days' }),
     status: f.enum(SEQUENCE_STATUSES, { required: true, label: 'Status' }),
   },
 })
@@ -137,11 +154,31 @@ export const enrollments = defineCollection({
     field: 'status',
     initial: 'enrolled',
     transitions: {
-      markDrafted: { from: ['enrolled'], to: 'drafted', by: ['role:operator', 'admin', 'app'] },
-      advanceStep: { from: ['drafted'], to: 'enrolled', by: ['role:operator', 'admin', 'app'] },
-      markReplied: { from: ['enrolled', 'drafted'], to: 'replied', by: ['role:operator', 'admin', 'app'] },
-      completeEnrollment: { from: ['enrolled', 'drafted'], to: 'completed', by: ['role:operator', 'admin', 'app'] },
-      stopEnrollment: { from: ['enrolled', 'drafted'], to: 'stopped', by: ['role:operator', 'admin', 'app'] },
+      markDrafted: {
+        from: ['enrolled'],
+        to: 'drafted',
+        by: ['role:operator', 'admin', 'app'],
+        sets: ['lastProposalId', 'lastProposalStatus', 'lastSubject', 'lastBody', 'lastError'],
+      },
+      advanceStep: {
+        from: ['drafted'],
+        to: 'enrolled',
+        by: ['role:operator', 'admin', 'app'],
+        sets: ['currentStep', 'nextStepAt', 'threadExternalId', 'lastProposalStatus', 'lastError', 'failedAttempts', 'sendingStep'],
+      },
+      markReplied: { from: ['enrolled', 'drafted'], to: 'replied', by: ['role:operator', 'admin', 'app'], sets: ['stopReason'] },
+      completeEnrollment: {
+        from: ['enrolled', 'drafted'],
+        to: 'completed',
+        by: ['role:operator', 'admin', 'app'],
+        sets: ['threadExternalId', 'nextStepAt', 'lastError', 'failedAttempts', 'sendingStep'],
+      },
+      stopEnrollment: {
+        from: ['enrolled', 'drafted'],
+        to: 'stopped',
+        by: ['role:operator', 'admin', 'app'],
+        sets: ['stopReason', 'lastProposalId', 'lastProposalStatus'],
+      },
     },
   },
   fields: {
@@ -153,10 +190,15 @@ export const enrollments = defineCollection({
     companyWebsite: f.string({ maxLength: 500, label: 'Company website' }),
     mailbox: f.ref('mailboxes', { required: true, label: 'Assigned mailbox' }),
     currentStep: f.number({ required: true, integer: true, min: 1, max: 10, label: 'Current step' }),
+    nextStepAt: f.datetime({ label: 'Next email due' }),
     lastProposalId: f.string({ maxLength: 120, label: 'Pipeline proposal ID' }),
+    lastProposalStatus: f.enum(PROPOSAL_APPROVAL_STATUSES, { label: 'Approval in Pipeline' }),
     lastSubject: f.string({ maxLength: 300, label: 'Latest draft subject' }),
     lastBody: f.text({ maxLength: 20_000, label: 'Latest draft body' }),
     threadExternalId: f.string({ maxLength: 200, label: 'Provider thread ID' }),
+    lastError: f.string({ maxLength: 300, label: 'Last sending problem' }),
+    failedAttempts: f.number({ integer: true, min: 0, max: 100, label: 'Failed sending attempts' }),
+    sendingStep: f.number({ integer: true, min: 1, max: 10, label: 'Step handed to the mailbox, outcome not yet recorded' }),
     stopReason: f.string({ maxLength: 300, label: 'Stop reason' }),
     status: f.enum(ENROLLMENT_STATUSES, { required: true, label: 'Status' }),
   },
@@ -238,7 +280,7 @@ export default defineApp({
   name: 'Outreach',
   subtitle: '1:1 email outreach, mailbox pools and guardrails',
   description:
-    'Isolated outbound and warm email engine of OpenGTM: InboxKit domain and mailbox pool control plane, Path A direct Gmail REST and Microsoft Graph HTTPS transport (zero AWS SES exposure), warm workspace mailbox follow-ups, RFC-8058 one-click unsubscribe and Brain knowledge-gap escalation.',
+    'Isolated outbound and warm email engine of OpenGTM: InboxKit domain and mailbox pool control plane, Path A direct Gmail REST and Microsoft Graph HTTPS transport (zero AWS SES exposure), automated business-hours sequence scheduling, warmup ramp and bounce guardrails, warm workspace mailbox follow-ups, RFC-8058 one-click unsubscribe and Brain knowledge-gap escalation.',
   icon: 'send',
   color: 'teal',
   category: 'sales',
@@ -247,7 +289,7 @@ export default defineApp({
   roles: {
     operator: {
       label: 'Outreach Operator',
-      description: 'Manages InboxKit mailbox pools, sequences, enrollments, drafts and reply triage.',
+      description: 'Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.',
       default: 'manager',
     },
   },
@@ -268,7 +310,7 @@ export default defineApp({
   widgets: {
     poolHealth: {
       title: 'Mailbox Pool & Deliverability',
-      description: 'Shows active vs warming vs quarantined InboxKit mailboxes, daily capacity remaining and reply metrics.',
+      description: 'Shows active vs warming vs quarantined mailboxes, ramped daily capacity remaining, due steps and reply metrics.',
     },
   },
   contracts: {

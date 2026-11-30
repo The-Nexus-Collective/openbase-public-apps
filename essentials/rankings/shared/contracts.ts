@@ -30,8 +30,77 @@ export const marketContract = defineContract({
     postalAddress: { type: 'text' },
     icpSummary: { type: 'text' },
     slaMinutes: { type: 'number' },
+    productUrl: { type: 'url' },
+    productProfile: { type: 'text' },
+    productProfileUpdatedAt: { type: 'datetime' },
+    activeFacts: { type: 'text' },
+    activeLessons: { type: 'text' },
   },
-  actions: {},
+  actions: {
+    getBriefing: {
+      description:
+        'Returns what a writer needs for a market: the product profile researched from the product website (claims only from its pages, gaps marked), the active confirmed facts and the active lessons, also as ready text blocks. A missing or old profile is researched in the background unless `ensureProfile` is false; `productProfileStatus` then says `researching`.',
+      optional: true,
+      apps: true,
+      target: 'market',
+      input: {
+        type: 'object',
+        properties: {
+          market: { type: 'string', ref: 'market@1' },
+          ensureProfile: { type: 'boolean' },
+        },
+        required: ['market'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'market@1' },
+          code: { type: 'string', maxLength: 24 },
+          name: { type: 'string', maxLength: 160 },
+          language: { type: 'string', maxLength: 16 },
+          icpSummary: { type: ['string', 'null'], maxLength: 2_000 },
+          productName: { type: ['string', 'null'], maxLength: 160 },
+          productUrl: { type: ['string', 'null'], maxLength: 500 },
+          productProfileStatus: { type: 'string', enum: ['missing', 'researching', 'ready', 'failed'] },
+          productProfile: { type: ['string', 'null'], maxLength: 16_000 },
+          productProfileUpdatedAt: { type: ['string', 'null'], maxLength: 64 },
+          productProfileGaps: { type: ['string', 'null'], maxLength: 2_000 },
+          facts: {
+            type: 'array',
+            maxItems: 100,
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', maxLength: 100 },
+                question: { type: 'string', maxLength: 500 },
+                answer: { type: 'string', maxLength: 2_000 },
+                source: { type: 'string', maxLength: 40 },
+              },
+              required: ['id', 'question', 'answer', 'source'],
+            },
+          },
+          lessons: {
+            type: 'array',
+            maxItems: 100,
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', maxLength: 100 },
+                number: { type: 'number', integer: true, minimum: 1 },
+                text: { type: 'string', maxLength: 500 },
+                appliesTo: { type: ['string', 'null'], maxLength: 200 },
+                kind: { type: 'string', maxLength: 40 },
+              },
+              required: ['id', 'number', 'text', 'kind'],
+            },
+          },
+          factsBlock: { type: ['string', 'null'], maxLength: 8_000 },
+          lessonsBlock: { type: ['string', 'null'], maxLength: 8_000 },
+        },
+        required: ['id', 'code', 'name', 'language', 'productProfileStatus', 'facts', 'lessons'],
+      },
+    },
+  },
   states: {
     active: {},
     paused: {},
@@ -339,6 +408,29 @@ export const leadContract = defineContract({
           reason: { type: ['string', 'null'] },
         },
         required: ['suppressed'],
+      },
+    },
+    proposalStatus: {
+      description: 'Reads the current approval status and approved subject/body of a proposal created via propose.',
+      optional: true,
+      apps: true,
+      input: {
+        type: 'object',
+        properties: {
+          proposalId: { type: 'string', minLength: 1, maxLength: 120 },
+        },
+        required: ['proposalId'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          proposalId: { type: 'string', minLength: 1, maxLength: 120 },
+          status: { type: 'string', enum: ['pending', 'approved', 'rejected', 'executed', 'blocked', 'not_found'] },
+          subject: { type: ['string', 'null'] },
+          body: { type: ['string', 'null'] },
+          reason: { type: ['string', 'null'] },
+        },
+        required: ['proposalId', 'status'],
       },
     },
   },

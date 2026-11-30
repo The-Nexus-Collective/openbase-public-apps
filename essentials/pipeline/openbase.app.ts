@@ -460,6 +460,7 @@ export default defineApp({
           propose: 'proposeTouch',
           suppress: 'suppressAddress',
           checkSuppression: 'checkSuppression',
+          proposalStatus: 'getProposalStatus',
         },
         callers: 'integrations.callers',
       },

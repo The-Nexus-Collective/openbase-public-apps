@@ -1,11 +1,11 @@
-import { useState } from 'react'
-import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { useEffect, useState } from 'react'
+import { useAction, useClient, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
   Banner,
   Button,
   Card,
-  Chart,
+  Checkbox,
   CustomFields,
   Dialog,
   EmptyState,
@@ -16,57 +16,99 @@ import {
   mountApp,
   notify,
   Page,
+  Progress,
   Section,
   Select,
   Stack,
   Stat,
   StateActions,
+  Switch,
   Table,
   type SurfaceObject,
   Text,
   TextField,
+  type Tone,
   useNavigate,
   usePath,
 } from '@openbase/app-sdk/ui'
-import app from '../openbase.app'
-import { titles, useStrings } from './i18n'
+import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS } from '../openbase.app'
+import { titles, useLocale, useStrings } from './i18n'
 
-type PoolOverviewData = {
-  domainsCount: number
-  readyDomainsCount: number
+type CollectionName = keyof (typeof app)['collections'] & string
+
+// Lists cannot filter on id, so one record comes from the live list when it is there and from get() otherwise.
+function useRecord<K extends CollectionName>(name: K, id: string | null | undefined) {
+  const client = useClient(app)
+  const live = useCollection(app, name, { orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 200 })
+  const fromList = id ? live.items.find((r) => r.id === id) : undefined
+  const [fetched, setFetched] = useState<{ id: string; item: (typeof live.items)[number] | null } | null>(null)
+  const needsFetch = Boolean(id) && !fromList && !live.loading
+  useEffect(() => {
+    if (!needsFetch || !id) return
+    let current = true
+    client
+      .collection(name)
+      .get(id)
+      .then((item) => {
+        if (current) setFetched({ id, item: (item ?? null) as (typeof live.items)[number] | null })
+      })
+      .catch(() => {
+        if (current) setFetched({ id, item: null })
+      })
+    return () => {
+      current = false
+    }
+  }, [client, name, id, needsFetch])
+  const item = fromList ?? (fetched && fetched.id === id ? (fetched.item ?? undefined) : undefined)
+  const loading = Boolean(id) && !item && (live.loading || (needsFetch && fetched?.id !== id))
+  return { item, loading }
+}
+
+type Strings = ReturnType<typeof useStrings>
+type QueueState = keyof Strings['queueStates']
+type CapState = keyof Strings['capStates']
+type CapReason = keyof Strings['capReasons']
+type ReplyKind = keyof Strings['replyKinds']
+type Weekday = (typeof SEND_WINDOW_DAYS)[number]
+
+type Overview = {
+  autopilot: { enabled: boolean; lastRunAt: string | null; lastNote: string | null; lastReplyCheckAt: string | null }
+  sentToday: number
+  capacityToday: number
+  remainingDailyCapacity: number
+  dueNow: number
+  waitingApproval: number
+  activeEnrollmentsCount: number
+  daysToClearQueue: number | null
+  queue: { id: string; recipientName: string; recipientAddress: string; sequenceId: string; sequenceName: string; step: number; stepCount: number; state: QueueState; at: string; problem: string | null }[]
+  mailboxes: {
+    id: string
+    address: string
+    senderName: string
+    status: string
+    state: CapState
+    reason: CapReason
+    capToday: number
+    targetCap: number
+    rampDay: number
+    sentToday: number
+    bounceRate7d: number
+    warmupScore: number | null
+    lastError: string | null
+  }[]
+  replies7d: Record<Exclude<ReplyKind, 'sent'>, number>
+  recentReplies: { id: string; recipientAddress: string; kind: string; excerpt: string; at: string }[]
   activeMailboxesCount: number
   warmingMailboxesCount: number
   quarantinedMailboxesCount: number
-  sentToday: number
-  remainingDailyCapacity: number
-  activeSequencesCount: number
-  activeEnrollmentsCount: number
-  totalSent: number
-  totalReplied: number
-  totalBounces: number
-  openEscalationsCount?: number
-  warmSentCount?: number
+  openEscalationsCount: number
+  warmSentCount: number
 }
 
 type RecordSurfaceData = {
-  enrollments: {
-    id: string
-    sequenceId: string
-    sequenceName: string
-    recipientAddress: string
-    currentStep: number
-    status: string
-    lastSubject?: string | null
-  }[]
+  enrollments: { id: string; sequenceId: string; sequenceName: string; currentStep: number; status: string; lastSubject?: string | null; lastProposalStatus?: string | null; nextStepAt?: string | null }[]
   activeSequences: { id: string; name: string; stepCount: number }[]
-  logs: {
-    id: string
-    direction: string
-    kind: string
-    subject?: string | null
-    excerpt?: string | null
-    createdAt: string
-  }[]
+  logs: { id: string; direction: string; kind: string; subject?: string | null; excerpt?: string | null; createdAt: string }[]
 }
 
 type FormChoices = {
@@ -75,48 +117,129 @@ type FormChoices = {
   leads: { value: string; label: string }[]
 }
 
-const BUNDLE_HINT = 'Playbooks and Pipeline come with the OpenGTM bundle in the App Store; install it there if they are missing from your workspace.'
+type BulkResult = { enrolled: number; skipped: Record<string, number>; continuing: boolean }
 
-const APPROVAL_RULES = [
-  { value: 'cold_step_1', label: 'Cold outreach to new contacts' },
-  { value: 'follow_up', label: 'Follow-up to contacts who engaged' },
-  { value: 'customer', label: 'Existing customers' },
-]
+const OVERVIEW_COLLECTIONS = ['domains', 'mailboxes', 'sequences', 'enrollments', 'sendLog', 'escalations', 'warmMessages', 'providerConfig'] as const
+const WORKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri']
+
+/** Runs an action call and tells the person in their language when it failed. */
+function useRun() {
+  const t = useStrings()
+  return (call: Promise<unknown>, done?: (result: unknown) => void) => {
+    call.then((result) => done?.(result)).catch((err: unknown) => void notify(t.failed(err instanceof Error ? err.message : String(err))))
+  }
+}
+
+function noteText(t: Strings, note: string | null | undefined): string {
+  if (!note) return ''
+  if (note === 'note:waiting_approval') return t.notes.waitingApproval
+  if (note === 'note:no_capacity_today') return t.notes.noCapacity
+  if (note === 'note:pipeline_outdated') return t.notes.pipelineOutdated
+  return note
+}
+
+function runNoteText(t: Strings, raw: string | null): string {
+  if (!raw) return ''
+  try {
+    const n = JSON.parse(raw) as { sent?: number; drafted?: number; waiting?: number; stopped?: number; failed?: number }
+    return t.lastRun(t.runNote(n.sent ?? 0, n.drafted ?? 0, n.waiting ?? 0, n.stopped ?? 0, n.failed ?? 0))
+  } catch {
+    return ''
+  }
+}
+
+function weekdayLabel(locale: string, day: Weekday): string {
+  // 1 January 2024 was a Monday.
+  const index = SEND_WINDOW_DAYS.indexOf(day)
+  return new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index)))
+}
+
+const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+function hoursText(t: Strings, locale: string, seq: { sendWindowStartHour?: number | null; sendWindowEndHour?: number | null; sendWindowDays?: readonly string[] | null; timeZone?: string | null }): string {
+  const days = (seq.sendWindowDays?.length ? seq.sendWindowDays : WORKDAYS) as Weekday[]
+  return t.hoursLine(hourLabel(seq.sendWindowStartHour ?? 8), hourLabel(seq.sendWindowEndHour ?? 18), days.map((d) => weekdayLabel(locale, d)).join(' '), seq.timeZone || 'Europe/Berlin')
+}
+
+function enrollmentState(t: Strings, e: { status: string; lastProposalStatus?: string | null }): string {
+  if (e.status === 'drafted') return e.lastProposalStatus === 'approved' ? t.enrollmentStates.drafted_approved : e.lastProposalStatus === 'pending' ? t.enrollmentStates.drafted_pending : t.enrollmentStates.drafted
+  const key = e.status as keyof Strings['enrollmentStates']
+  return t.enrollmentStates[key] ?? e.status
+}
+
+function capTone(state: CapState): Tone {
+  return state === 'full' ? 'success' : state === 'ramping' ? 'info' : state === 'slowed' ? 'warning' : state === 'stopped' ? 'danger' : 'neutral'
+}
+
+const replyTone: Record<ReplyKind, Tone> = { positive_reply: 'success', replied: 'info', ooo: 'neutral', bounced: 'danger', unsubscribed: 'warning', sent: 'neutral' }
 
 function useFormChoices() {
   return useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
 }
 
 function LeadSelect({ choices, value, onChange }: { choices: FormChoices | null; value: string; onChange: (v: string) => void }) {
+  const t = useStrings()
   const leads = choices?.leads ?? []
   if (choices && leads.length === 0) {
     return (
-      <Banner tone="warning" title="No leads yet">
-        {`Leads live in Pipeline: add them there or let Signals find them, then pick one here. ${BUNDLE_HINT}`}
+      <Banner tone="warning" title={t.noLeads}>
+        {`${t.noLeadsBody} ${t.bundleHint}`}
       </Banner>
     )
   }
-  return <Select label="Lead" value={value} placeholder="Choose a Pipeline lead" searchable={leads.length > 12} onChange={onChange} options={leads} />
+  return <Select label={t.lead} value={value} placeholder={t.chooseLead} searchable={leads.length > 12} onChange={onChange} options={leads} />
 }
 
-function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
-  if (status === 'active' || status === 'ready' || status === 'replied' || status === 'completed') return 'success'
-  if (status === 'warming' || status === 'enrolled' || status === 'drafted') return 'info'
-  if (status === 'quarantined' || status === 'stopped') return 'danger'
-  return 'neutral'
+function HoursFields({
+  from,
+  until,
+  days,
+  onFrom,
+  onUntil,
+  onDays,
+}: {
+  from: string
+  until: string
+  days: Weekday[]
+  onFrom: (v: string) => void
+  onUntil: (v: string) => void
+  onDays: (d: Weekday[]) => void
+}) {
+  const t = useStrings()
+  const locale = useLocale()
+  return (
+    <Stack>
+      <Stack direction="horizontal">
+        <Select label={t.sendsFrom} value={from} onChange={onFrom} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }))} />
+        <Select label={t.sendsUntil} value={until} onChange={onUntil} options={Array.from({ length: 24 }, (_, i) => ({ value: String(i + 1), label: hourLabel(i + 1) }))} />
+      </Stack>
+      <Text size="sm" weight="medium">{t.sendingDays}</Text>
+      <Stack direction="horizontal">
+        {SEND_WINDOW_DAYS.map((d) => (
+          <Checkbox
+            key={d}
+            label={weekdayLabel(locale, d)}
+            checked={days.includes(d)}
+            onChange={(on) => onDays(on ? SEND_WINDOW_DAYS.filter((x) => x === d || days.includes(x)) : days.filter((x) => x !== d))}
+          />
+        ))}
+      </Stack>
+      <Text tone="muted" size="sm">{t.hoursNote}</Text>
+    </Stack>
+  )
 }
 
 function PoolHealthWidget() {
-  const snap = useReadAction<PoolOverviewData>(app, 'poolOverview', {}, {
-    collections: ['domains', 'mailboxes', 'sequences', 'enrollments', 'sendLog'],
-  })
-  if (!snap.data) return null
+  const t = useStrings()
+  const snap = useReadAction<Overview>(app, 'poolOverview', {}, { collections: OVERVIEW_COLLECTIONS })
+  const d = snap.data
+  if (!d) return null
   return (
     <Grid columns={4}>
-      <Stat label="Active mailboxes" value={String(snap.data.activeMailboxesCount)} hint={`${snap.data.warmingMailboxesCount} warming`} />
-      <Stat label="Capacity left today" value={String(snap.data.remainingDailyCapacity)} hint={`${snap.data.sentToday} sent today`} />
-      <Stat label="Replies" value={String(snap.data.totalReplied)} hint={`${snap.data.totalSent} total sent`} />
-      <Stat label="Quarantined" value={String(snap.data.quarantinedMailboxesCount)} />
+      <Stat label={t.sentToday} value={t.sentOfCapacity(d.sentToday, d.capacityToday)} hint={t.capacityLeft(d.remainingDailyCapacity)} />
+      <Stat label={t.waitingApproval} value={String(d.waitingApproval)} hint={t.waitingApprovalHint} />
+      <Stat label={t.replies7d} value={String(d.replies7d.replied + d.replies7d.positive_reply)} hint={t.repliesHint(d.replies7d.bounced, d.replies7d.unsubscribed)} />
+      <Stat label={t.activeMailboxes} value={String(d.activeMailboxesCount)} hint={t.warmingHint(d.warmingMailboxesCount)} />
     </Grid>
   )
 }
@@ -124,25 +247,24 @@ function PoolHealthWidget() {
 function OverviewPage() {
   const t = useStrings()
   const navigate = useNavigate()
-  const snap = useReadAction<PoolOverviewData>(app, 'poolOverview', {}, {
-    collections: ['domains', 'mailboxes', 'sequences', 'enrollments', 'sendLog', 'escalations', 'warmMessages'],
-  })
+  const run = useRun()
+  const snap = useReadAction<Overview>(app, 'poolOverview', {}, { collections: OVERVIEW_COLLECTIONS })
   const poll = useAction(app, 'pollReplies')
   const resolveEsc = useAction(app, 'resolveEscalation')
   const queueWarm = useAction(app, 'queueWarmEmail')
-  const logs = useCollection(app, 'sendLog', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 })
   const escalations = useCollection(app, 'escalations', { where: { status: 'open' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 20 })
+  const choices = useFormChoices()
 
   const [answeringId, setAnsweringId] = useState<string | null>(null)
   const [kbTitle, setKbTitle] = useState('')
   const [kbAnswer, setKbAnswer] = useState('')
   const [warmOpen, setWarmOpen] = useState(false)
-  const choices = useFormChoices()
   const [warmLeadRef, setWarmLeadRef] = useState('')
   const [warmSubject, setWarmSubject] = useState('')
   const [warmBody, setWarmBody] = useState('')
 
   const d = snap.data
+  const replyLabel = (kind: string) => t.replyKinds[kind as ReplyKind] ?? kind
 
   return (
     <Page
@@ -152,61 +274,136 @@ function OverviewPage() {
       onRefresh={snap.refresh}
       actions={
         <Stack direction="horizontal">
+          <Button variant="secondary" icon="mail" onPress={() => run(poll.run({}), () => void notify(t.checkRepliesDone))}>
+            {t.checkReplies}
+          </Button>
           <Button
             variant="secondary"
-            icon="mail"
             onPress={() => {
               choices.refresh()
               setWarmOpen(true)
             }}
           >
-            Warm email
+            {t.warmEmail}
           </Button>
-          <Button
-            variant="secondary"
-            onPress={() => {
-              void poll.run({}).then(() => {
-                snap.refresh()
-                void escalations.refresh()
-                void notify('Polled connected inboxes')
-              })
-            }}
-          >
-            Poll replies
-          </Button>
-          <Button variant="primary" onPress={() => navigate('/sequences')}>Sequences</Button>
+          <Button variant="primary" onPress={() => navigate('/sequences')}>{t.sequences}</Button>
         </Stack>
       }
     >
       <Stack gap="lg">
+        {d ? (
+          d.autopilot.enabled ? (
+            <Banner tone="success" title={t.autopilotOn}>
+              {t.autopilotOnBody(runNoteText(t, d.autopilot.lastNote))}
+            </Banner>
+          ) : (
+            <Banner tone="warning" title={t.autopilotOff}>
+              <Stack>
+                <Text>{t.autopilotOffBody}</Text>
+                <Button variant="secondary" onPress={() => navigate('/settings')}>{t.openSettings}</Button>
+              </Stack>
+            </Banner>
+          )
+        ) : null}
+
         <Grid columns={4}>
-          <Stat label="Active mailboxes" value={String(d?.activeMailboxesCount ?? 0)} hint={`${d?.readyDomainsCount ?? 0}/${d?.domainsCount ?? 0} domains ready`} />
-          <Stat label="Remaining today" value={String(d?.remainingDailyCapacity ?? 0)} hint={`${d?.sentToday ?? 0} cold · ${d?.warmSentCount ?? 0} warm`} />
-          <Stat label="Replies" value={String(d?.totalReplied ?? 0)} hint={`${d?.totalBounces ?? 0} bounces`} />
-          <Stat label="Brain escalations" value={String(d?.openEscalationsCount ?? escalations.items.length)} tone={(escalations.items.length ?? 0) > 0 ? 'warning' : 'success'} />
+          <Stat label={t.sentToday} value={t.sentOfCapacity(d?.sentToday ?? 0, d?.capacityToday ?? 0)} hint={t.capacityLeft(d?.remainingDailyCapacity ?? 0)} />
+          <Stat label={t.dueNow} value={String(d?.dueNow ?? 0)} hint={d?.daysToClearQueue ? t.daysToClear(d.daysToClearQueue) : undefined} />
+          <Stat label={t.waitingApproval} value={String(d?.waitingApproval ?? 0)} hint={t.waitingApprovalHint} tone={(d?.waitingApproval ?? 0) > 0 ? 'warning' : 'neutral'} />
+          <Stat
+            label={t.replies7d}
+            value={String((d?.replies7d.replied ?? 0) + (d?.replies7d.positive_reply ?? 0))}
+            hint={t.repliesHint(d?.replies7d.bounced ?? 0, d?.replies7d.unsubscribed ?? 0)}
+          />
         </Grid>
 
-        {d && (d.totalSent > 0 || d.totalReplied > 0 || (d.warmSentCount ?? 0) > 0) ? (
+        {d && d.capacityToday > 0 ? (
           <Card>
-            <Section title="Deliverability & Engagement Funnel">
-              <Chart
-                type="bar"
-                height={190}
-                x={['Cold Sent', 'Warm Sent', 'Replies', 'Bounces']}
-                series={[
-                  {
-                    name: 'Messages',
-                    values: [d.totalSent, d.warmSentCount ?? 0, d.totalReplied, d.totalBounces],
-                    color: '#0d9488',
-                  },
-                ]}
-              />
-            </Section>
+            <Progress label={t.capacityBar} value={d.sentToday} max={d.capacityToday} tone={d.sentToday >= d.capacityToday ? 'success' : 'info'} />
           </Card>
         ) : null}
 
+        <Section title={t.queueTitle}>
+          <Table
+            columns={[
+              { key: 'recipient', label: t.recipient, width: 'md' },
+              { key: 'sequence', label: t.sequenceCol, width: 'md' },
+              { key: 'step', label: t.step, width: 'sm' },
+              {
+                key: 'state',
+                label: t.state,
+                type: 'badge',
+                tones: {
+                  [t.queueStates.waiting_approval]: 'warning',
+                  [t.queueStates.approved]: 'success',
+                  [t.queueStates.due]: 'info',
+                  [t.queueStates.scheduled]: 'neutral',
+                  [t.queueStates.outside_hours]: 'neutral',
+                  [t.queueStates.mailbox_paused]: 'danger',
+                  [t.queueStates.sequence_paused]: 'neutral',
+                },
+              },
+              { key: 'at', label: t.when, type: 'datetime' },
+              { key: 'problem', label: t.problem, width: 'lg' },
+            ]}
+            rows={(d?.queue ?? []).map((q) => ({
+              id: q.id,
+              recipient: q.recipientName || q.recipientAddress,
+              sequence: q.sequenceName,
+              step: t.stepOf(q.step, q.stepCount),
+              state: t.queueStates[q.state],
+              at: q.at,
+              problem: noteText(t, q.problem),
+            }))}
+            onRowPress={(id) => {
+              const row = d?.queue.find((q) => q.id === id)
+              if (row) navigate(`/sequences/${row.sequenceId}`)
+            }}
+            emptyText={t.queueEmpty}
+          />
+        </Section>
+
+        <Section title={t.mailboxesTitle}>
+          <Table
+            columns={[
+              { key: 'mailbox', label: t.mailbox, width: 'lg' },
+              { key: 'state', label: t.state, type: 'badge', tones: Object.fromEntries((Object.keys(t.capStates) as CapState[]).map((s) => [t.capStates[s], capTone(s)])) },
+              { key: 'today', label: t.today, type: 'number' },
+              { key: 'target', label: t.target, type: 'number' },
+              { key: 'note', label: t.problem, width: 'md' },
+              { key: 'bounces', label: t.bounceRate, type: 'number' },
+              { key: 'warmup', label: t.warmup, type: 'number' },
+            ]}
+            rows={(d?.mailboxes ?? []).map((m) => ({
+              id: m.id,
+              mailbox: `${m.senderName} <${m.address}>`,
+              state: t.capStates[m.state],
+              today: t.ofCap(m.sentToday, m.capToday),
+              target: String(m.targetCap),
+              note: m.lastError ? noteText(t, m.lastError) : m.state === 'ramping' ? `${t.capReasons[m.reason]} · ${t.rampDay(m.rampDay)}` : t.capReasons[m.reason],
+              bounces: `${m.bounceRate7d} %`,
+              warmup: m.warmupScore == null ? '' : String(m.warmupScore),
+            }))}
+            onRowPress={() => navigate('/pool')}
+            emptyText={t.mailboxesEmpty}
+          />
+        </Section>
+
+        <Section title={t.repliesTitle}>
+          <Table
+            columns={[
+              { key: 'recipient', label: t.recipient, width: 'md' },
+              { key: 'kind', label: t.state, type: 'badge', tones: Object.fromEntries((Object.keys(replyTone) as ReplyKind[]).map((k) => [t.replyKinds[k], replyTone[k]])) },
+              { key: 'excerpt', label: t.message, width: 'lg' },
+              { key: 'at', label: t.when, type: 'relative' },
+            ]}
+            rows={(d?.recentReplies ?? []).map((r) => ({ id: r.id, recipient: r.recipientAddress, kind: replyLabel(r.kind), excerpt: r.excerpt, at: r.at }))}
+            emptyText={t.repliesEmpty}
+          />
+        </Section>
+
         {escalations.items.length > 0 ? (
-          <Section title="Unanswered Prospect Questions -> Contribute to Brain">
+          <Section title={t.escalationsTitle} description={t.escalationsBody}>
             <Stack>
               {escalations.items.map((esc) => (
                 <Card key={esc.id}>
@@ -218,27 +415,24 @@ function OverviewPage() {
                     {esc.inboundExcerpt ? <Text tone="muted" size="sm">{esc.inboundExcerpt}</Text> : null}
                     {answeringId === esc.id ? (
                       <Stack>
-                        <TextField label="Brain article title" value={kbTitle} onChange={setKbTitle} required />
-                        <TextField label="Authoritative answer (saved to Brain & queued in Pipeline)" multiline value={kbAnswer} onChange={setKbAnswer} required />
+                        <TextField label={t.brainTitle} value={kbTitle} onChange={setKbTitle} required />
+                        <TextField label={t.brainAnswer} multiline value={kbAnswer} onChange={setKbAnswer} required />
                         <Stack direction="horizontal">
                           <Button
                             variant="primary"
                             icon="check"
                             loading={resolveEsc.loading}
-                            onPress={() => {
-                              void resolveEsc
-                                .run({ escalationId: esc.id, title: kbTitle, answer: kbAnswer })
-                                .then(() => {
-                                  setAnsweringId(null)
-                                  void escalations.refresh()
-                                  snap.refresh()
-                                  void notify('Saved to Brain & queued reply in Pipeline')
-                                })
-                            }}
+                            onPress={() =>
+                              run(resolveEsc.run({ escalationId: esc.id, title: kbTitle, answer: kbAnswer }), () => {
+                                setAnsweringId(null)
+                                void escalations.refresh()
+                                void notify(t.contributed)
+                              })
+                            }
                           >
-                            Contribute to Brain & queue reply
+                            {t.contribute}
                           </Button>
-                          <Button variant="ghost" onPress={() => setAnsweringId(null)}>Cancel</Button>
+                          <Button variant="ghost" onPress={() => setAnsweringId(null)}>{t.cancel}</Button>
                         </Stack>
                       </Stack>
                     ) : (
@@ -251,7 +445,7 @@ function OverviewPage() {
                           setKbAnswer('')
                         }}
                       >
-                        Answer & teach Brain
+                        {t.answerTeach}
                       </Button>
                     )}
                   </Stack>
@@ -260,49 +454,24 @@ function OverviewPage() {
             </Stack>
           </Section>
         ) : null}
-
-        <Section title="Recent Outbound & Inbound Activity">
-          {logs.items.length === 0 ? (
-            <EmptyState icon="mail" title="No emails sent or received yet" description="Connect mailboxes under Mailbox pool, create a sequence for a Playbooks market and enroll Pipeline leads; every send and reply shows up here." />
-          ) : (
-            <Table
-              columns={[
-                { key: 'recipientAddress', label: 'Recipient', width: 'md' },
-                { key: 'direction', label: 'Direction', width: 'sm' },
-                { key: 'kind', label: 'Outcome', type: 'badge', tones: { positive_reply: 'success', replied: 'info', sent: 'neutral', ooo: 'neutral', bounced: 'danger', unsubscribed: 'warning' } },
-                { key: 'subject', label: 'Subject / Excerpt', width: 'lg' },
-              ]}
-              rows={logs.items.map((l) => ({
-                id: l.id,
-                recipientAddress: l.recipientAddress,
-                direction: l.direction,
-                kind: l.kind,
-                subject: l.subject || l.excerpt || '',
-              }))}
-            />
-          )}
-        </Section>
       </Stack>
 
-      <Dialog open={warmOpen} title="Send 1:1 warm workspace email" onClose={() => setWarmOpen(false)}>
+      <Dialog open={warmOpen} title={t.warmTitle} onClose={() => setWarmOpen(false)}>
         <Form
-          onSubmit={() => {
-            void queueWarm
-              .run({ leadRef: warmLeadRef, subject: warmSubject, body: warmBody })
-              .then(() => {
-                setWarmOpen(false)
-                setWarmSubject('')
-                setWarmBody('')
-                snap.refresh()
-                void notify('Warm workspace email queued')
-              })
-          }}
+          onSubmit={() =>
+            run(queueWarm.run({ leadRef: warmLeadRef, subject: warmSubject, body: warmBody }), () => {
+              setWarmOpen(false)
+              setWarmSubject('')
+              setWarmBody('')
+              void notify(t.warmQueued)
+            })
+          }
         >
           <Stack>
             <LeadSelect choices={choices.data} value={warmLeadRef} onChange={setWarmLeadRef} />
-            <TextField label="Subject" value={warmSubject} onChange={setWarmSubject} required />
-            <TextField label="Message" multiline value={warmBody} onChange={setWarmBody} required />
-            <Button type="submit" variant="primary" disabled={!warmLeadRef} loading={queueWarm.loading}>Send via workspace mailbox</Button>
+            <TextField label={t.subject} value={warmSubject} onChange={setWarmSubject} required />
+            <TextField label={t.message} multiline value={warmBody} onChange={setWarmBody} required />
+            <Button type="submit" variant="primary" disabled={!warmLeadRef} loading={queueWarm.loading}>{t.sendViaWorkspace}</Button>
           </Stack>
         </Form>
       </Dialog>
@@ -312,7 +481,9 @@ function OverviewPage() {
 
 function SequencesPage() {
   const t = useStrings()
+  const locale = useLocale()
   const navigate = useNavigate()
+  const run = useRun()
   const list = useCollection(app, 'sequences', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
   const create = useAction(app, 'createSequence')
   const choices = useFormChoices()
@@ -325,7 +496,10 @@ function SequencesPage() {
   const [stepCount, setStepCount] = useState('3')
   const [stepGapDays, setStepGapDays] = useState('3')
   const [proposalKind, setProposalKind] = useState('cold_step_1')
-  const [stepBriefs, setStepBriefs] = useState('Step 1: Short problem-led opener tied to company signal.\nStep 2: Concrete proof point.\nStep 3: Polite breakup note.')
+  const [stepBriefs, setStepBriefs] = useState<string | null>(null)
+  const [from, setFrom] = useState('8')
+  const [until, setUntil] = useState('18')
+  const [days, setDays] = useState<Weekday[]>(WORKDAYS)
 
   return (
     <Page
@@ -341,19 +515,15 @@ function SequencesPage() {
             setOpen(true)
           }}
         >
-          New sequence
+          {t.newSequence}
         </Button>
       }
     >
       {!list.loading && list.items.length === 0 ? (
         choices.data && markets.length === 0 ? (
-          <EmptyState
-            icon="star"
-            title="Start with a market in Playbooks"
-            description={`A sequence writes to one market with one messaging angle from Playbooks, so replies and meetings count towards that angle. Create a market there first. ${BUNDLE_HINT}`}
-          />
+          <EmptyState icon="star" title={t.startWithMarket} description={`${t.startWithMarketBody} ${t.bundleHint}`} />
         ) : (
-          <EmptyState icon="star" title="No sequences yet" description="Create a sequence for a Playbooks market, then enroll leads from Pipeline on its page." />
+          <EmptyState icon="star" title={t.noSequences} description={t.noSequencesBody} />
         )
       ) : (
         <List>
@@ -362,46 +532,50 @@ function SequencesPage() {
               key={s.id}
               icon="star"
               title={s.name}
-              subtitle={`${s.stepCount} steps · ${s.stepGapDays}d gap · Policy: ${s.proposalKind}`}
-              meta={s.status}
+              subtitle={t.sequenceLine(s.stepCount, s.stepGapDays, hoursText(t, locale, s))}
+              meta={t.sequenceStates[s.status as keyof Strings['sequenceStates']] ?? s.status}
               onPress={() => navigate(`/sequences/${s.id}`)}
             />
           ))}
         </List>
       )}
 
-      <Dialog open={open} title="Create sequence" onClose={() => setOpen(false)}>
+      <Dialog open={open} title={t.createSequence} onClose={() => setOpen(false)}>
         <Form
-          onSubmit={() => {
-            void create
-              .run({
+          onSubmit={() =>
+            run(
+              create.run({
                 name,
                 market,
                 message: message || undefined,
                 stepCount: Number(stepCount) || 3,
                 stepGapDays: Number(stepGapDays) || 3,
                 proposalKind,
-                stepBriefs,
-              })
-              .then(() => {
+                stepBriefs: stepBriefs ?? t.defaultBriefs,
+                sendWindowStartHour: Number(from),
+                sendWindowEndHour: Number(until),
+                sendWindowDays: days,
+              }),
+              () => {
                 setOpen(false)
                 setName('')
                 void notify(t.saved)
-              })
-          }}
+              },
+            )
+          }
         >
           <Stack>
-            <TextField label="Sequence name" value={name} onChange={setName} required />
+            <TextField label={t.sequenceName} value={name} onChange={setName} required />
             {markets.length === 0 ? (
-              <Banner tone="warning" title="No market yet">
-                {`Create a market in Playbooks first; sequences are planned per market. ${BUNDLE_HINT}`}
+              <Banner tone="warning" title={t.noMarket}>
+                {`${t.noMarketBody} ${t.bundleHint}`}
               </Banner>
             ) : (
               <>
                 <Select
-                  label="Market"
+                  label={t.market}
                   value={market}
-                  placeholder="Choose a Playbooks market"
+                  placeholder={t.chooseMarket}
                   searchable={markets.length > 12}
                   onChange={(v) => {
                     setMarket(v)
@@ -410,20 +584,28 @@ function SequencesPage() {
                   options={markets}
                 />
                 <Select
-                  label="Messaging angle (optional)"
+                  label={t.angle}
                   value={message}
-                  placeholder="No specific angle"
+                  placeholder={t.noAngle}
                   disabled={!market}
                   onChange={setMessage}
                   options={(choices.data?.messages ?? []).filter((m) => m.market === market).map((m) => ({ value: m.value, label: m.label }))}
                 />
               </>
             )}
-            <TextField label="Steps (1-6)" value={stepCount} onChange={setStepCount} />
-            <TextField label="Business days between steps" value={stepGapDays} onChange={setStepGapDays} />
-            <Select label="Approval rule in Pipeline" value={proposalKind} onChange={setProposalKind} options={APPROVAL_RULES} />
-            <TextField label="Step instructions" value={stepBriefs} onChange={setStepBriefs} multiline required />
-            <Button type="submit" variant="primary" disabled={!market}>Create sequence</Button>
+            <TextField label={t.steps} type="number" min="1" max="6" value={stepCount} onChange={setStepCount} />
+            <TextField label={t.gap} type="number" min="1" max="30" value={stepGapDays} onChange={setStepGapDays} />
+            <HoursFields from={from} until={until} days={days} onFrom={setFrom} onUntil={setUntil} onDays={setDays} />
+            <Select
+              label={t.approvalRule}
+              value={proposalKind}
+              onChange={setProposalKind}
+              options={(Object.keys(t.approvalRules) as (keyof Strings['approvalRules'])[]).map((k) => ({ value: k, label: t.approvalRules[k] }))}
+            />
+            <TextField label={t.briefs} value={stepBriefs ?? t.defaultBriefs} onChange={setStepBriefs} multiline required />
+            <Button type="submit" variant="primary" disabled={!market || days.length === 0 || Number(until) <= Number(from)} loading={create.loading}>
+              {t.createSequence}
+            </Button>
           </Stack>
         </Form>
       </Dialog>
@@ -432,96 +614,191 @@ function SequencesPage() {
 }
 
 function SequenceDetailPage() {
+  const t = useStrings()
+  const locale = useLocale()
+  const run = useRun()
   const path = usePath()
   const id = path.split('/').pop() ?? ''
-  const seqList = useCollection(app, 'sequences', { where: { id }, limit: 1 })
-  const enrollments = useCollection(app, 'enrollments', { where: { sequence: id }, limit: 200 })
-  const enroll = useAction(app, 'enrollLead')
+  const { item: seq } = useRecord('sequences', id)
+  const enrollments = useCollection(app, 'enrollments', { where: { sequence: id }, orderBy: { field: 'nextStepAt', direction: 'asc' }, limit: 200 })
+  const enrollMany = useAction<BulkResult>(app, 'enrollLeads')
+  const setHours = useAction(app, 'setSendingHours')
   const draft = useAction(app, 'draftStep')
   const send = useAction(app, 'sendApprovedEmail')
 
-  const [leadRef, setLeadRef] = useState('')
-  const choices = useFormChoices()
+  const [pickOpen, setPickOpen] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const pickable = useReadAction<{ leads: { value: string; label: string }[] }>(app, 'enrollChoices', pickOpen ? { sequence: id } : null, { collections: ['enrollments'] })
+  const [hoursOpen, setHoursOpen] = useState(false)
+  const [from, setFrom] = useState('8')
+  const [until, setUntil] = useState('18')
+  const [days, setDays] = useState<Weekday[]>(WORKDAYS)
 
-  const seq = seqList.items[0]
-  if (!seq) return <Page title="Sequence" icon="star"><EmptyState icon="star" title="Sequence not found" /></Page>
+  if (!seq) {
+    return (
+      <Page title={t.sequence} icon="star">
+        <EmptyState icon="star" title={t.notFound} />
+      </Page>
+    )
+  }
+
+  const enrolled = (result: unknown) => {
+    const r = result as BulkResult
+    const skipped = Object.values(r.skipped ?? {}).reduce((a, b) => a + b, 0)
+    void notify(r.continuing ? `${t.enrolledResult(r.enrolled, skipped)}. ${t.continuing}` : t.enrolledResult(r.enrolled, skipped))
+  }
 
   return (
-    <Page title={seq.name} subtitle={`${seq.stepCount} steps · ${seq.proposalKind}`} icon="star">
-      <Stack>
-        <Badge tone={statusTone(seq.status)}>{seq.status}</Badge>
-        <StateActions app={app} collection="sequences" record={seq} />
-
-        <Section title="Enroll Lead from Pipeline">
-          <Form
-            onSubmit={() => {
-              void enroll.run({ sequence: seq.id, leadRef }).then(() => {
-                setLeadRef('')
-                void notify('Lead enrolled')
-              })
+    <Page
+      title={seq.name}
+      subtitle={t.sequenceLine(seq.stepCount, seq.stepGapDays, hoursText(t, locale, seq))}
+      icon="star"
+      actions={
+        <Stack direction="horizontal">
+          <Button
+            variant="secondary"
+            icon="clock"
+            onPress={() => {
+              setFrom(String(seq.sendWindowStartHour ?? 8))
+              setUntil(String(seq.sendWindowEndHour ?? 18))
+              setDays(((seq.sendWindowDays?.length ? seq.sendWindowDays : WORKDAYS) as Weekday[]).slice())
+              setHoursOpen(true)
             }}
           >
-            <Stack direction="horizontal">
-              <LeadSelect choices={choices.data} value={leadRef} onChange={setLeadRef} />
-              <Button type="submit" variant="primary" disabled={!leadRef}>Enroll</Button>
-            </Stack>
-          </Form>
+            {t.changeHours}
+          </Button>
+          <StateActions app={app} collection="sequences" record={seq} />
+        </Stack>
+      }
+    >
+      <Stack gap="lg">
+        <Badge tone={seq.status === 'active' ? 'success' : 'neutral'}>{t.sequenceStates[seq.status as keyof Strings['sequenceStates']] ?? seq.status}</Badge>
+
+        <Section title={t.enrollTitle} description={t.enrollBody}>
+          <Stack direction="horizontal">
+            <Button variant="primary" icon="users" loading={enrollMany.loading} disabled={seq.status !== 'active'} onPress={() => run(enrollMany.run({ sequence: seq.id, wholeMarket: true }), enrolled)}>
+              {t.enrollMarket}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={seq.status !== 'active'}
+              onPress={() => {
+                setPicked([])
+                setPickOpen(true)
+              }}
+            >
+              {t.enrollPick}
+            </Button>
+          </Stack>
         </Section>
 
-        <Section title="Enrolled Contacts">
-          {enrollments.items.length === 0 ? (
-            <EmptyState icon="users" title="No contacts enrolled yet" description="Pick a Pipeline lead above and enroll it; each step is drafted for that person and goes to the Pipeline approval queue before it is sent." />
-          ) : (
-            <Stack>
-              {enrollments.items.map((e) => (
-                <Card key={e.id}>
-                  <Stack>
-                    <Stack direction="horizontal">
-                      <Text weight="semibold">{`${e.recipientName} (${e.recipientAddress})`}</Text>
-                      <Badge tone={statusTone(e.status)}>{`${e.status} · step ${e.currentStep}`}</Badge>
-                    </Stack>
-                    {e.lastSubject ? <Text tone="muted">{`Draft: ${e.lastSubject}`}</Text> : null}
-                    <Stack direction="horizontal">
-                      {e.status === 'enrolled' ? (
-                        <Button variant="secondary" onPress={() => void draft.run({ enrollment: e.id })}>
-                          Draft 1:1 & propose to Queue
-                        </Button>
-                      ) : null}
-                      {e.status === 'drafted' ? (
-                        <Button variant="primary" onPress={() => void send.run({ enrollment: e.id })}>
-                          Send approved via Gmail/Graph
-                        </Button>
-                      ) : null}
-                    </Stack>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
-          )}
+        <Section title={t.peopleTitle}>
+          <Table
+            columns={[
+              { key: 'name', label: t.recipient, width: 'md' },
+              { key: 'address', label: '', type: 'subtitle' },
+              { key: 'step', label: t.step, width: 'sm' },
+              { key: 'state', label: t.state, width: 'md' },
+              { key: 'next', label: t.nextEmail, type: 'datetime' },
+              { key: 'note', label: t.problem, width: 'md' },
+            ]}
+            rows={enrollments.items.map((e) => ({
+              id: e.id,
+              name: e.recipientName,
+              address: e.recipientAddress,
+              step: t.stepOf(e.currentStep, seq.stepCount),
+              state: enrollmentState(t, e),
+              next: e.status === 'enrolled' || e.status === 'drafted' ? (e.nextStepAt ?? null) : null,
+              note: noteText(t, e.lastError),
+            }))}
+            rowActions={[{ id: 'now', label: t.nowAction, icon: 'send' }]}
+            onRowAction={({ rowId }) => {
+              const e = enrollments.items.find((x) => x.id === rowId)
+              if (e?.status === 'enrolled') run(draft.run({ enrollment: e.id }), () => void notify(t.nowWritten))
+              else if (e?.status === 'drafted') run(send.run({ enrollment: e.id }), () => void notify(t.nowQueued))
+            }}
+            emptyText={t.peopleEmpty}
+          />
         </Section>
 
         <CustomFields app={app} collection="sequences" record={seq} />
       </Stack>
+
+      <Dialog open={pickOpen} title={t.pickTitle} onClose={() => setPickOpen(false)}>
+        <Stack>
+          <Table
+            columns={[{ key: 'label', label: t.lead, width: 'lg' }]}
+            rows={(pickable.data?.leads ?? []).map((l) => ({ id: l.value, label: l.label }))}
+            selectable
+            selected={picked}
+            onSelectionChange={setPicked}
+            emptyText={t.pickEmpty}
+          />
+          <Button
+            variant="primary"
+            disabled={picked.length === 0}
+            loading={enrollMany.loading}
+            onPress={() =>
+              run(enrollMany.run({ sequence: seq.id, leads: picked.slice(0, 200) }), (r) => {
+                setPickOpen(false)
+                enrolled(r)
+              })
+            }
+          >
+            {t.addPicked(picked.length)}
+          </Button>
+        </Stack>
+      </Dialog>
+
+      <Dialog open={hoursOpen} title={t.changeHours} onClose={() => setHoursOpen(false)}>
+        <Form
+          onSubmit={() =>
+            run(setHours.run({ sequence: seq.id, sendWindowStartHour: Number(from), sendWindowEndHour: Number(until), sendWindowDays: days }), () => {
+              setHoursOpen(false)
+              void notify(t.saved)
+            })
+          }
+        >
+          <Stack>
+            <HoursFields from={from} until={until} days={days} onFrom={setFrom} onUntil={setUntil} onDays={setDays} />
+            <Button type="submit" variant="primary" disabled={days.length === 0 || Number(until) <= Number(from)} loading={setHours.loading}>
+              {t.saved}
+            </Button>
+          </Stack>
+        </Form>
+      </Dialog>
     </Page>
   )
 }
 
 function PoolPage() {
   const t = useStrings()
-  const domains = useCollection(app, 'domains', { limit: 100 })
-  const mailboxes = useCollection(app, 'mailboxes', { limit: 200 })
+  const run = useRun()
+  const domains = useCollection(app, 'domains', { limit: 200 })
+  const mailboxes = useCollection(app, 'mailboxes', { orderBy: { field: 'address', direction: 'asc' }, limit: 500 })
   const sync = useAction(app, 'syncInboxKitPool')
+  const add = useAction<{ added: number; updated: number; connected: number; errors: string[] }>(app, 'addMailboxes')
   const assign = useAction(app, 'assignMailbox')
-  const initOAuth = useAction(app, 'initiateMailboxOAuth')
+  const connect = useAction(app, 'initiateMailboxOAuth')
 
-  const [selectedMbx, setSelectedMbx] = useState<string | null>(null)
-  const [dailyCap, setDailyCap] = useState('35')
-  const [signature, setSignature] = useState('')
-  const [oauthBox, setOauthBox] = useState<string | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [list, setList] = useState('')
+  const [provider, setProvider] = useState<(typeof MAILBOX_PROVIDERS)[number]>('GOOGLE')
+  const [fullCap, setFullCap] = useState('30')
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
-  const [refreshToken, setRefreshToken] = useState('')
   const [tenantId, setTenantId] = useState('')
+  const [signature, setSignature] = useState('')
+  const [startNow, setStartNow] = useState(true)
+
+  const [capBox, setCapBox] = useState<string | null>(null)
+  const [cap, setCap] = useState('30')
+  const [capSignature, setCapSignature] = useState('')
+  const [connectBox, setConnectBox] = useState<string | null>(null)
+  const [refreshToken, setRefreshToken] = useState('')
+
+  const mailboxStates = t.mailboxStates as Record<string, string>
+  const connections = t.connections as Record<string, string>
 
   return (
     <Page
@@ -529,114 +806,162 @@ function PoolPage() {
       subtitle={t.poolSub}
       icon="globe"
       actions={
-        <Button
-          variant="primary"
-          onPress={() => {
-            void sync.run({}).then(() => void notify('Synced InboxKit domains & mailboxes'))
-          }}
-        >
-          Sync from InboxKit
-        </Button>
+        <Stack direction="horizontal">
+          <Button variant="secondary" loading={sync.loading} onPress={() => run(sync.run({}), () => void notify(t.synced))}>
+            {t.syncInboxKit}
+          </Button>
+          <Button variant="primary" icon="plus" onPress={() => setAddOpen(true)}>
+            {t.addMailboxes}
+          </Button>
+        </Stack>
       }
     >
-      <Stack>
-        <Section title="Outbound Domains (SPF / DKIM / DMARC / InfraGuard)">
+      <Stack gap="lg">
+        <Section title={t.mailboxesTitle}>
+          <Table
+            columns={[
+              { key: 'mailbox', label: t.mailbox, width: 'lg' },
+              { key: 'status', label: t.state, type: 'badge', tones: { [t.mailboxStates.active]: 'success', [t.mailboxStates.warming]: 'info', [t.mailboxStates.paused]: 'neutral', [t.mailboxStates.quarantined]: 'danger' } },
+              { key: 'connection', label: t.connection, type: 'badge', tones: { [t.connections.connected]: 'success', [t.connections.initiated]: 'warning', [t.connections.unconfigured]: 'neutral' } },
+              { key: 'provider', label: t.provider, width: 'sm' },
+              { key: 'cap', label: t.target, type: 'number' },
+              { key: 'warmup', label: t.warmup, type: 'number' },
+              { key: 'note', label: t.problem, width: 'md' },
+            ]}
+            rows={mailboxes.items.map((m) => ({
+              id: m.id,
+              mailbox: `${m.senderName} <${m.address}>`,
+              status: mailboxStates[m.status] ?? m.status,
+              connection: connections[m.oauthStatus] ?? m.oauthStatus,
+              provider: t.providers[m.provider],
+              cap: String(m.dailySendCap),
+              warmup: m.warmupScore == null ? '' : String(m.warmupScore),
+              note: noteText(t, m.lastError ?? m.quarantineReason ?? null),
+            }))}
+            rowActions={[
+              { id: 'cap', label: t.capSignature, icon: 'edit' },
+              { id: 'connect', label: t.connect, icon: 'link' },
+            ]}
+            onRowAction={({ rowId, actionId }) => {
+              const m = mailboxes.items.find((x) => x.id === rowId)
+              if (!m) return
+              if (actionId === 'cap') {
+                setCap(String(m.dailySendCap))
+                setCapSignature(m.signature ?? '')
+                setCapBox(m.id)
+              } else {
+                setClientId(m.oauthClientId ?? '')
+                setRefreshToken('')
+                setConnectBox(m.id)
+              }
+            }}
+            emptyText={t.mailboxesEmpty}
+          />
+        </Section>
+
+        <Section title={t.domainsTitle}>
           {domains.items.length === 0 ? (
-            <EmptyState icon="globe" title="No outbound domains synced yet" description="Cold sequences send from separate domains so your main domain stays clean. An admin saves the InboxKit key on the InboxKit page, then Sync from InboxKit brings in its domains and mailboxes. 1:1 warm emails need none of this; they go from your workspace mailbox." />
+            <EmptyState icon="globe" title={t.domainsTitle} description={t.domainsEmpty} />
           ) : (
             <List>
               {domains.items.map((d) => (
                 <ListItem
                   key={d.id}
                   icon="globe"
-                  title={`${d.hostname} (${d.provider})`}
-                  subtitle={`Health ${d.healthScore ?? 0} · SPF ${d.spfPassed ? 'OK' : 'Pending'} · DKIM ${d.dkimPassed ? 'OK' : 'Pending'} · DMARC ${d.dmarcPassed ? 'OK' : 'Pending'}`}
-                  meta={d.status}
+                  title={d.hostname}
+                  subtitle={t.domainLine(d.healthScore ?? 0, d.spfPassed ?? false, d.dkimPassed ?? false, d.dmarcPassed ?? false)}
+                  meta={(t.domainStates as Record<string, string>)[d.status] ?? d.status}
                 />
               ))}
             </List>
           )}
         </Section>
-
-        <Section title="Account Manager Mailboxes">
-          {mailboxes.items.length === 0 ? (
-            <EmptyState icon="mail" title="No mailboxes synced yet" description="Mailboxes arrive with Sync from InboxKit; each warms up before it sends, and its daily cap rises on its own." />
-          ) : (
-            <Stack>
-              {mailboxes.items.map((m) => (
-                <Card key={m.id}>
-                  <Stack>
-                    <Stack direction="horizontal">
-                      <Text weight="semibold">{`${m.senderName} <${m.address}>`}</Text>
-                      <Badge tone={statusTone(m.status)}>{m.status}</Badge>
-                      <Badge tone="neutral">{`${m.provider} · OAuth: ${m.oauthStatus}`}</Badge>
-                    </Stack>
-                    <Text tone="muted">{`Warmup ${m.warmupScore ?? 0} · Cap ${m.dailySendCap}/day`}</Text>
-                    <Stack direction="horizontal">
-                      <Button
-                        variant="secondary"
-                        onPress={() => {
-                          setSelectedMbx(m.id)
-                          setDailyCap(String(m.dailySendCap))
-                          setSignature(m.signature ?? '')
-                        }}
-                      >
-                        Cap & signature
-                      </Button>
-                      <Button variant="ghost" onPress={() => setOauthBox(m.id)}>
-                        Connect OAuth (Path A)
-                      </Button>
-                    </Stack>
-                  </Stack>
-                </Card>
-              ))}
-            </Stack>
-          )}
-        </Section>
       </Stack>
 
-      <Dialog open={selectedMbx !== null} title="Mailbox cap & signature" onClose={() => setSelectedMbx(null)}>
+      <Dialog open={addOpen} title={t.addMailboxesTitle} onClose={() => setAddOpen(false)}>
+        <Form
+          onSubmit={() =>
+            run(
+              add.run({
+                list,
+                provider,
+                dailySendCap: Number(fullCap) || undefined,
+                oauthClientId: clientId || undefined,
+                oauthClientSecret: clientSecret || undefined,
+                oauthTenantId: tenantId || undefined,
+                signature: signature || undefined,
+                startSending: startNow,
+              }),
+              (r) => {
+                const res = r as { added: number; updated: number; connected: number; errors: string[] }
+                setAddOpen(false)
+                setList('')
+                setClientSecret('')
+                void notify(res.errors.length ? `${t.addedResult(res.added, res.updated, res.connected)} · ${t.lineErrors(res.errors.length)}` : t.addedResult(res.added, res.updated, res.connected))
+              },
+            )
+          }
+        >
+          <Stack>
+            <Text tone="muted" size="sm">{t.addMailboxesBody}</Text>
+            <TextField label={t.mailboxList} value={list} onChange={setList} multiline required placeholder="anna@send.example.com, Anna Berg, 1//0g…, 30" />
+            <Select label={t.provider} value={provider} onChange={(v) => setProvider(v as (typeof MAILBOX_PROVIDERS)[number])} options={MAILBOX_PROVIDERS.map((p) => ({ value: p, label: t.providers[p] }))} />
+            <TextField label={t.fullCap} type="number" min="1" max="200" value={fullCap} onChange={setFullCap} />
+            <TextField label={t.clientId} value={clientId} onChange={setClientId} />
+            <TextField label={t.clientSecret} type="password" value={clientSecret} onChange={setClientSecret} />
+            {provider !== 'GOOGLE' ? <TextField label={t.tenantId} value={tenantId} onChange={setTenantId} /> : null}
+            <TextField label={t.signature} value={signature} onChange={setSignature} multiline />
+            <Switch label={t.startNow} checked={startNow} onChange={setStartNow} />
+            <Button type="submit" variant="primary" disabled={!list.trim()} loading={add.loading}>{t.addMailboxes}</Button>
+          </Stack>
+        </Form>
+      </Dialog>
+
+      <Dialog open={capBox !== null} title={t.capTitle} onClose={() => setCapBox(null)}>
         <Form
           onSubmit={() => {
-            if (!selectedMbx) return
-            void assign.run({ mailbox: selectedMbx, dailySendCap: Number(dailyCap) || 35, signature }).then(() => {
-              setSelectedMbx(null)
+            if (!capBox) return
+            run(assign.run({ mailbox: capBox, dailySendCap: Number(cap) || 30, signature: capSignature }), () => {
+              setCapBox(null)
               void notify(t.saved)
             })
           }}
         >
           <Stack>
-            <TextField label="Daily send cap (1-200)" value={dailyCap} onChange={setDailyCap} required />
-            <TextField label="Plain-text signature" value={signature} onChange={setSignature} multiline />
-            <Button type="submit" variant="primary">{t.saved}</Button>
+            <TextField label={t.capField} type="number" min="1" max="200" value={cap} onChange={setCap} required />
+            <TextField label={t.signature} value={capSignature} onChange={setCapSignature} multiline />
+            <Button type="submit" variant="primary" loading={assign.loading}>{t.saved}</Button>
           </Stack>
         </Form>
       </Dialog>
 
-      <Dialog open={oauthBox !== null} title="Initiate InboxKit OAuth & Direct HTTPS Transport" onClose={() => setOauthBox(null)}>
+      <Dialog open={connectBox !== null} title={t.connectTitle} onClose={() => setConnectBox(null)}>
         <Form
           onSubmit={() => {
-            if (!oauthBox) return
-            void initOAuth
-              .run({
-                mailbox: oauthBox,
+            if (!connectBox) return
+            run(
+              connect.run({
+                mailbox: connectBox,
                 oauthClientId: clientId,
                 oauthClientSecret: clientSecret || undefined,
                 oauthRefreshToken: refreshToken || undefined,
                 oauthTenantId: tenantId || undefined,
-              })
-              .then(() => {
-                setOauthBox(null)
-                void notify('OAuth configured')
-              })
+              }),
+              () => {
+                setConnectBox(null)
+                setClientSecret('')
+                setRefreshToken('')
+                void notify(t.connected)
+              },
+            )
           }}
         >
           <Stack>
-            <TextField label="OAuth Client ID" value={clientId} onChange={setClientId} required />
-            <TextField label="OAuth Client Secret" value={clientSecret} onChange={setClientSecret} />
-            <TextField label="OAuth Refresh Token (after consent)" value={refreshToken} onChange={setRefreshToken} />
-            <TextField label="Microsoft Entra Tenant ID (optional)" value={tenantId} onChange={setTenantId} />
-            <Button type="submit" variant="primary">Save & initiate</Button>
+            <TextField label={t.clientId} value={clientId} onChange={setClientId} required />
+            <TextField label={t.clientSecret} type="password" value={clientSecret} onChange={setClientSecret} />
+            <TextField label={t.refreshToken} type="password" value={refreshToken} onChange={setRefreshToken} />
+            <TextField label={t.tenantId} value={tenantId} onChange={setTenantId} />
+            <Button type="submit" variant="primary" loading={connect.loading}>{t.connectSave}</Button>
           </Stack>
         </Form>
       </Dialog>
@@ -646,32 +971,46 @@ function PoolPage() {
 
 function SettingsPage() {
   const t = useStrings()
-  const configure = useAction(app, 'configureInboxKit')
+  const run = useRun()
+  const config = useCollection(app, 'providerConfig', { limit: 1 })
+  const autopilot = useAction(app, 'setAutopilot')
+  const configure = useAction<{ eventsHookUrl?: string; unsubscribeHookUrl?: string }>(app, 'configureInboxKit')
   const [workspaceId, setWorkspaceId] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('https://api.inboxkit.com/v1')
-  const [hooksInfo, setHooksInfo] = useState<{ eventsHookUrl?: string | null; unsubscribeHookUrl?: string | null } | null>(null)
+  const [hooksInfo, setHooksInfo] = useState<{ eventsHookUrl?: string; unsubscribeHookUrl?: string } | null>(null)
+  const enabled = config.items[0]?.autopilotEnabled === true
 
   return (
-    <Page title={t.settings} subtitle={t.settingsSub} icon="lock">
-      <Stack>
-        <Section title="InboxKit Control Plane & Approved HTTPS Origins">
+    <Page title={t.settings} subtitle={t.settingsSub} icon="settings">
+      <Stack gap="lg">
+        <Section title={t.autopilotTitle}>
+          <Card>
+            <Switch
+              label={t.autopilotSwitch}
+              description={t.autopilotHelp}
+              checked={enabled}
+              disabled={autopilot.loading}
+              onChange={(on) => run(autopilot.run({ enabled: on }), () => void notify(t.autopilotSaved(on)))}
+            />
+          </Card>
+        </Section>
+
+        <Section title={t.inboxkitTitle}>
           <Form
-            onSubmit={() => {
-              void configure
-                .run({ inboxkitWorkspaceId: workspaceId, inboxkitApiKey: apiKey, inboxkitBaseUrl: baseUrl })
-                .then((res) => {
-                  setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
-                  setApiKey('')
-                  void notify(t.saved)
-                })
-            }}
+            onSubmit={() =>
+              run(configure.run({ inboxkitWorkspaceId: workspaceId, inboxkitApiKey: apiKey, inboxkitBaseUrl: baseUrl }), (res) => {
+                setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
+                setApiKey('')
+                void notify(t.saved)
+              })
+            }
           >
             <Stack>
-              <TextField label="InboxKit Workspace ID" value={workspaceId} onChange={setWorkspaceId} required />
-              <TextField label="InboxKit API Key" value={apiKey} onChange={setApiKey} required />
-              <TextField label="InboxKit Base URL" value={baseUrl} onChange={setBaseUrl} />
-              <Button type="submit" variant="primary">Save & request HTTPS origins</Button>
+              <TextField label={t.inboxkitWorkspace} value={workspaceId} onChange={setWorkspaceId} required />
+              <TextField label={t.inboxkitKey} type="password" value={apiKey} onChange={setApiKey} required />
+              <TextField label={t.inboxkitUrl} type="url" value={baseUrl} onChange={setBaseUrl} />
+              <Button type="submit" variant="primary" loading={configure.loading}>{t.inboxkitSave}</Button>
             </Stack>
           </Form>
         </Section>
@@ -679,9 +1018,9 @@ function SettingsPage() {
         {hooksInfo ? (
           <Card>
             <Stack>
-              <Text weight="semibold">Provisioned Webhook URLs</Text>
-              <Text>{`InboxKit InfraGuard Webhook: ${hooksInfo.eventsHookUrl ?? ''}`}</Text>
-              <Text>{`RFC-8058 Unsubscribe Webhook: ${hooksInfo.unsubscribeHookUrl ?? ''}`}</Text>
+              <Text weight="semibold">{t.hooksTitle}</Text>
+              <Text>{`${t.eventsHook}: ${hooksInfo.eventsHookUrl ?? ''}`}</Text>
+              <Text>{`${t.unsubscribeHook}: ${hooksInfo.unsubscribeHookUrl ?? ''}`}</Text>
             </Stack>
           </Card>
         ) : null}
@@ -691,71 +1030,60 @@ function SettingsPage() {
 }
 
 function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
+  const t = useStrings()
+  const run = useRun()
   const ref = object.ref ?? object.id
-  const view = useReadAction<RecordSurfaceData>(app, 'recordEnrollmentsView', { ref }, {
-    collections: ['enrollments', 'sequences', 'sendLog'],
-  })
+  const view = useReadAction<RecordSurfaceData>(app, 'recordEnrollmentsView', { ref }, { collections: ['enrollments', 'sequences', 'sendLog'] })
   const enroll = useAction(app, 'enrollLead')
-  const draft = useAction(app, 'draftStep')
   const isLead = ref.startsWith('lead@1:')
-
   const data = view.data
+  const inSequence = new Set((data?.enrollments ?? []).map((e) => e.sequenceId))
+  const open = (data?.activeSequences ?? []).filter((s) => !inSequence.has(s.id))
 
   return (
     <Stack>
-      {isLead && (data?.activeSequences.length ?? 0) > 0 ? (
-        <Section title="Enroll in Sequence">
+      {isLead && open.length > 0 ? (
+        <Section title={t.surfaceEnroll}>
           <Stack direction="horizontal">
-            {(data?.activeSequences ?? []).map((s) => (
-              <Button
-                key={s.id}
-                variant="secondary"
-                onPress={() => {
-                  void enroll.run({ sequence: s.id, leadRef: ref }).then(() => view.refresh())
-                }}
-              >
-                {`Enroll: ${s.name}`}
+            {open.map((s) => (
+              <Button key={s.id} variant="secondary" onPress={() => run(enroll.run({ sequence: s.id, leadRef: ref }), () => void notify(t.added))}>
+                {t.addTo(s.name)}
               </Button>
             ))}
           </Stack>
         </Section>
       ) : null}
 
-      <Section title="Sequence Enrollments">
+      <Section title={t.surfaceEnrollments}>
         {!data?.enrollments.length ? (
-          <EmptyState icon="send" title="Not enrolled in any sequence" description="Enroll this lead on a sequence's page in Outreach." />
+          <EmptyState icon="send" title={t.surfaceEmpty} />
         ) : (
-          <Stack>
-            {data.enrollments.map((e) => (
-              <Card key={e.id}>
-                <Stack>
-                  <Text weight="semibold">{`${e.sequenceName} · Step ${e.currentStep} (${e.status})`}</Text>
-                  {e.lastSubject ? <Text tone="muted">{e.lastSubject}</Text> : null}
-                  {e.status === 'enrolled' ? (
-                    <Button
-                      variant="primary"
-                      onPress={() => {
-                        void draft.run({ enrollment: e.id }).then(() => view.refresh())
-                      }}
-                    >
-                      Draft 1:1 email
-                    </Button>
-                  ) : null}
-                </Stack>
-              </Card>
-            ))}
-          </Stack>
+          <Table
+            columns={[
+              { key: 'sequence', label: t.sequenceCol, width: 'md' },
+              { key: 'step', label: t.step, width: 'sm' },
+              { key: 'state', label: t.state, width: 'md' },
+              { key: 'next', label: t.nextEmail, type: 'datetime' },
+            ]}
+            rows={data.enrollments.map((e) => ({
+              id: e.id,
+              sequence: e.sequenceName,
+              step: String(e.currentStep),
+              state: enrollmentState(t, e),
+              next: e.status === 'enrolled' || e.status === 'drafted' ? (e.nextStepAt ?? null) : null,
+            }))}
+          />
         )}
       </Section>
 
       {isLead && (data?.logs.length ?? 0) > 0 ? (
-        <Section title="Email Thread Activity">
+        <Section title={t.surfaceActivity}>
           <List>
             {(data?.logs ?? []).map((l) => (
               <ListItem
                 key={l.id}
                 icon="mail"
-                title={`${l.direction} · ${l.kind}`}
+                title={`${(t.directions as Record<string, string>)[l.direction] ?? l.direction} · ${t.replyKinds[l.kind as ReplyKind] ?? l.kind}`}
                 subtitle={l.subject || l.excerpt || ''}
               />
             ))}
@@ -772,7 +1100,7 @@ mountApp({
     '/sequences': { title: 'Sequences', titles: titles('sequences'), icon: 'star', component: SequencesPage },
     '/sequences/:id': { title: 'Sequence', nav: false, component: SequenceDetailPage },
     '/pool': { title: 'Mailbox Pool', titles: titles('pool'), icon: 'globe', component: PoolPage },
-    '/settings': { title: 'InboxKit', titles: titles('settings'), icon: 'lock', component: SettingsPage },
+    '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage },
   },
   surfaces: {
     'record:lead@1': RecordOutreachSurface,
