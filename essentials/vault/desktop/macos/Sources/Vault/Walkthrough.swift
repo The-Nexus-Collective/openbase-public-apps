@@ -484,8 +484,12 @@ enum Walkthrough {
         let data = Data("walkthrough session".utf8)
         let sign = Data([13]) + sshString(blob) + sshString(data) + Data([0, 0, 0, 0])
         let verified = { agentReply.map { sshAgentVerify(publicKey: key.publicKey, data: data, reply: $0) } == true }
+        UserDefaults.standard.set(true, forKey: Preferences.activity)
         sshApproval = true
         await step(model, "an approved sign request verifies", until: verified) { ask(path, sign) }
+        await step(model, "activity records the SSH signature", until: {
+            model.activity.last.map { $0.kind == .ssh && $0.request == "Walkthrough Key" && $0.allowed } == true
+        }) {}
         sshApproval = false
         await step(model, "the approval is remembered for the app and key", until: verified) { ask(path, sign) }
         UserDefaults.standard.set(SshAsk.request.rawValue, forKey: Preferences.sshAsk)
@@ -558,6 +562,9 @@ enum Walkthrough {
         await step(model, "an unknown secret reference is an error", until: { cliReply?["code"] as? String == "not_found" }) {
             askCli(path, ["op": "read", "reference": "obv://Private/Walkthrough Key/nothing"])
         }
+        await step(model, "activity records the command-line request", until: {
+            model.activity.last.map { $0.kind == .cli && $0.request == "obv read obv://Private/Walkthrough Key/nothing" && $0.allowed } == true
+        }) {}
         await step(model, "obv item list shows Walkthrough Key by title and ID", until: {
             (cliReply?["items"] as? [[String: Any]])?.contains { $0["title"] as? String == "Walkthrough Key" && $0["id"] as? String == row.id } == true
         }) {
@@ -582,6 +589,10 @@ enum Walkthrough {
         await step(model, "unlocking in the prompt approves the request", until: { cliReply?["value"] as? String == value && RequestPrompt.shown == nil }) {
             RequestPrompt.shown?.password = password
             RequestPrompt.shown?.unlock()
+        }
+        await step(model, "turning activity off clears it", until: { model.activity.isEmpty }) {
+            UserDefaults.standard.set(false, forKey: Preferences.activity)
+            model.setRecordsActivity(false)
         }
         await step(model, "command-line integration off removes the socket", until: { model.cliServer?.running == false && !FileManager.default.fileExists(atPath: path) }) {
             model.setCliIntegration(false)

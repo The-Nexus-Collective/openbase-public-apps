@@ -115,6 +115,7 @@ protocol CliHost: AnyObject {
     var cliUnlocked: Bool { get }
     var cliAccount: [String: String]? { get }
     func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void)
+    func record(_ entry: ActivityEntry)
 }
 
 final class CliServer: @unchecked Sendable {
@@ -233,7 +234,10 @@ final class CliServer: @unchecked Sendable {
         default:
             return Self.invalid
         }
-        guard approve(caller) else {
+        let allowed = approve(caller)
+        let entry = ActivityEntry(kind: .cli, app: caller.app, request: Self.summary(request, references: references), allowed: allowed)
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.record(entry) } }
+        guard allowed else {
             Log.info("command-line integration: \(caller.app) was denied")
             return ["error": "Vault did not allow \(caller.app) to use it", "code": "denied"]
         }
@@ -268,6 +272,18 @@ final class CliServer: @unchecked Sendable {
             }
         }
         return op == "read" ? ["value": values.first ?? ""] : ["values": values]
+    }
+
+    private static func summary(_ request: [String: Any], references: [String]) -> String {
+        let vault = (request["vault"] as? String).map { " --vault \($0)" } ?? ""
+        switch request["op"] as? String {
+        case "read": return "obv read \(references.first ?? "")"
+        case "resolve": return "obv run/inject: " + references.joined(separator: ", ")
+        case "items": return "obv item list" + vault
+        case "item": return "obv item get \(request["item"] as? String ?? "")" + vault
+        case "whoami": return "obv whoami"
+        default: return ""
+        }
     }
 
     private static let invalid: [String: Any] = ["error": "obv sent a request Vault does not understand", "code": "invalid_request"]

@@ -1,4 +1,14 @@
 "account.signOut" = "Sign out";
+"activity.allowed" = "Allowed";
+"activity.application" = "Application";
+"activity.clear" = "Clear";
+"activity.denied" = "Denied";
+"activity.empty" = "Nothing recorded yet.";
+"activity.request" = "Request";
+"activity.result" = "Result";
+"activity.ssh" = "Sign with the SSH key “{key}”";
+"activity.time" = "Time";
+"activity.title" = "Activity";
 "alreadyInVault" = "The item is already in this vault";
 "alreadyMember" = "This person already has access";
 "alreadyNewKey" = "Items already use the new key. Continue the rotation instead.";
@@ -693,6 +703,9 @@
 "serverKeysMismatch" = "The server sent vault keys that don't match what this Mac saw before, so Vault refused them";
 "serverStatus" = "The server answered with error {status}.";
 "setUpInBrowser" = "Set up Vault in the browser first";
+"settings.activity" = "Record and display activity";
+"settings.activityDetail" = "Activity lists each SSH key and command-line request: when, which app, what it asked for and whether it was allowed. It is kept only in memory and cleared when Vault quits or recording is turned off.";
+"settings.activityShow" = "Show Activity…";
 "settings.alwaysShow" = "Always show passwords and full credit card numbers";
 "settings.autoFill" = "AutoFill";
 "settings.clear" = "Clear";

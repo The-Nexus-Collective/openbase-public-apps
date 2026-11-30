@@ -1,4 +1,14 @@
 "account.signOut" = "Logg ut";
+"activity.allowed" = "Tillatt";
+"activity.application" = "Program";
+"activity.clear" = "Tøm";
+"activity.denied" = "Avslått";
+"activity.empty" = "Ingenting registrert ennå.";
+"activity.request" = "Forespørsel";
+"activity.result" = "Resultat";
+"activity.ssh" = "Signer med SSH-nøkkelen «{key}»";
+"activity.time" = "Tid";
+"activity.title" = "Aktivitet";
 "alreadyInVault" = "Elementet er allerede i dette hvelvet";
 "alreadyMember" = "Denne personen har allerede tilgang";
 "alreadyNewKey" = "Elementene bruker allerede den nye nøkkelen. Fortsett nøkkelbyttet i stedet.";
@@ -693,6 +703,9 @@
 "serverKeysMismatch" = "Serveren sendte hvelvnøkler som ikke stemmer med det denne Macen har sett før, så Vault avviste dem";
 "serverStatus" = "Serveren svarte med feil {status}.";
 "setUpInBrowser" = "Sett opp Vault i nettleseren først";
+"settings.activity" = "Registrer og vis aktivitet";
+"settings.activityDetail" = "Aktivitet viser hver forespørsel om SSH-nøkler og fra kommandolinjen: når, hvilket program, hva det ba om og om det ble tillatt. Den lagres bare i minnet og tømmes når Vault avsluttes eller registreringen slås av.";
+"settings.activityShow" = "Vis aktivitet …";
 "settings.alwaysShow" = "Vis alltid passord og fullstendige kortnumre";
 "settings.autoFill" = "Autoutfyll";
 "settings.clear" = "Fjern";

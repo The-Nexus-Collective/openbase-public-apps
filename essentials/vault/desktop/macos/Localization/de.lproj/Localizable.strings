@@ -1,4 +1,14 @@
 "account.signOut" = "Abmelden";
+"activity.allowed" = "Erlaubt";
+"activity.application" = "Anwendung";
+"activity.clear" = "Leeren";
+"activity.denied" = "Abgelehnt";
+"activity.empty" = "Noch nichts aufgezeichnet.";
+"activity.request" = "Anfrage";
+"activity.result" = "Ergebnis";
+"activity.ssh" = "Mit dem SSH-Schlüssel „{key}“ signieren";
+"activity.time" = "Zeit";
+"activity.title" = "Aktivität";
 "alreadyInVault" = "Der Eintrag ist bereits in diesem Tresor";
 "alreadyMember" = "Diese Person hat bereits Zugriff";
 "alreadyNewKey" = "Die Einträge nutzen bereits den neuen Schlüssel. Setze stattdessen den Schlüsselwechsel fort.";
@@ -693,6 +703,9 @@
 "serverKeysMismatch" = "Der Server hat Tresorschlüssel gesendet, die nicht zu dem passen, was dieser Mac vorher gesehen hat, deshalb hat Vault sie abgelehnt";
 "serverStatus" = "Der Server hat mit Fehler {status} geantwortet.";
 "setUpInBrowser" = "Richte Vault zuerst im Browser ein";
+"settings.activity" = "Aktivität aufzeichnen und anzeigen";
+"settings.activityDetail" = "Die Aktivität listet jede Anfrage an SSH-Schlüssel und über die Befehlszeile auf: wann, welche App, was sie wollte und ob es erlaubt wurde. Sie liegt nur im Arbeitsspeicher und wird gelöscht, wenn Vault beendet oder die Aufzeichnung ausgeschaltet wird.";
+"settings.activityShow" = "Aktivität anzeigen …";
 "settings.alwaysShow" = "Passwörter und vollständige Kreditkartennummern immer anzeigen";
 "settings.autoFill" = "Automatisch ausfüllen";
 "settings.clear" = "Entfernen";

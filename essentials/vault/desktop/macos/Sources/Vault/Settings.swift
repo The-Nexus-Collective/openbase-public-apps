@@ -23,6 +23,7 @@ enum Preferences {
     static let sshRemember = "sshRememberSeconds"
     static let sshKeyNames = "sshShowKeyNames"
     static let cli = "cliIntegration"
+    static let activity = "recordActivity"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
     static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
@@ -57,7 +58,7 @@ enum Preferences {
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
         UserDefaults.standard.register(defaults: [sshAgent: false, sshAsk: SshAsk.application.rawValue, sshRemember: 0, sshKeyNames: false])
-        UserDefaults.standard.register(defaults: [cli: false])
+        UserDefaults.standard.register(defaults: [cli: false, activity: false])
         shared.register(defaults: [requirePassword: requirePasswordOptions[0]])
     }
 
@@ -84,6 +85,8 @@ enum Preferences {
     static var alwaysShowsSecrets: Bool { UserDefaults.standard.bool(forKey: alwaysShow) }
 
     static var usesSshAgent: Bool { UserDefaults.standard.bool(forKey: sshAgent) }
+
+    static var recordsActivity: Bool { UserDefaults.standard.bool(forKey: activity) }
 
     static var sshAskFor: SshAsk { SshAsk(rawValue: UserDefaults.standard.string(forKey: sshAsk) ?? "") ?? .application }
 
@@ -176,7 +179,9 @@ struct SettingsView: View {
     @AppStorage(Preferences.sshRemember) private var sshRemember = 0
     @AppStorage(Preferences.sshKeyNames) private var sshKeyNames = false
     @AppStorage(Preferences.cli) private var cli = false
+    @AppStorage(Preferences.activity) private var recordActivity = false
     @State private var installShown = false
+    @State private var activityShown = false
 
     var body: some View {
         Form {
@@ -258,6 +263,7 @@ struct SettingsView: View {
         .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
         .onChange(of: requirePassword) { _, seconds in model.engine.setRequirePassword(seconds: UInt64(max(seconds, 0))) }
         .onChange(of: sshAgent) { _, on in model.setSshAgent(on) }
+        .onChange(of: recordActivity) { _, on in model.setRecordsActivity(on) }
         .onChange(of: sshAsk) { model.sshApprovals.clear() }
         .onChange(of: sshRemember) { model.sshApprovals.clear() }
         .onChange(of: cli) { _, on in model.setCliIntegration(on) }
@@ -340,10 +346,15 @@ struct SettingsView: View {
         Section {
             Toggle(tr("settings.cli"), isOn: $cli)
             Button(tr("settings.cliInstall")) { installShown = true }
+            Toggle(tr("settings.activity"), isOn: $recordActivity)
+            if recordActivity {
+                Button(tr("settings.activityShow")) { activityShown = true }
+            }
         } footer: {
-            Text(tr("settings.cliDetail")).foregroundStyle(.secondary)
+            Text(tr("settings.cliDetail") + " " + tr("settings.activityDetail")).foregroundStyle(.secondary)
         }
         .sheet(isPresented: $installShown) { CliInstallSheet() }
+        .sheet(isPresented: $activityShown) { ActivitySheet() }
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

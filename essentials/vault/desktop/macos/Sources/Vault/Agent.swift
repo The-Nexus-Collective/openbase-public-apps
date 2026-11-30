@@ -150,6 +150,7 @@ protocol SshAgentHost: AnyObject {
     func approveSsh(_ peer: SshPeer, _ item: SshAgentItem, done: @escaping @Sendable (Bool) -> Void)
     func unlockSsh(_ peer: SshPeer, done: @escaping @Sendable (Bool) -> Void)
     func sshConfig(problem: String?)
+    func record(_ entry: ActivityEntry)
 }
 
 final class SshAgentServer: @unchecked Sendable {
@@ -273,7 +274,10 @@ final class SshAgentServer: @unchecked Sendable {
         case .sign(let index):
             guard let peer, Int(index) < items.count else { return sshAgentFailure() }
             let item = items[Int(index)]
-            guard approve(peer, item) else {
+            let allowed = approve(peer, item)
+            let entry = ActivityEntry(kind: .ssh, app: peer.app, request: item.title, allowed: allowed)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.record(entry) } }
+            guard allowed else {
                 Log.info("ssh agent: \(peer.app) was denied")
                 return sshAgentFailure()
             }

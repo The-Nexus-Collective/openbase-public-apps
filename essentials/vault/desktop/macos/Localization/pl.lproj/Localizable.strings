@@ -1,4 +1,14 @@
 "account.signOut" = "Wyloguj się";
+"activity.allowed" = "Zezwolono";
+"activity.application" = "Aplikacja";
+"activity.clear" = "Wyczyść";
+"activity.denied" = "Odmówiono";
+"activity.empty" = "Nic jeszcze nie zapisano.";
+"activity.request" = "Żądanie";
+"activity.result" = "Wynik";
+"activity.ssh" = "Podpis kluczem SSH „{key}”";
+"activity.time" = "Czas";
+"activity.title" = "Aktywność";
 "alreadyInVault" = "Ten element jest już w tym sejfie";
 "alreadyMember" = "Ta osoba ma już dostęp";
 "alreadyNewKey" = "Elementy używają już nowego klucza. Zamiast tego kontynuuj wymianę klucza.";
@@ -735,6 +745,9 @@
 "serverKeysMismatch" = "Serwer wysłał klucze sejfów niezgodne z tymi, które ten Mac widział wcześniej, więc Vault je odrzucił";
 "serverStatus" = "Serwer odpowiedział błędem {status}.";
 "setUpInBrowser" = "Najpierw skonfiguruj Vault w przeglądarce";
+"settings.activity" = "Zapisuj i pokazuj aktywność";
+"settings.activityDetail" = "Aktywność pokazuje każde żądanie klucza SSH i wiersza poleceń: kiedy, która aplikacja, o co prosiła i czy zezwolono. Jest przechowywana tylko w pamięci i czyszczona po zamknięciu Vault lub wyłączeniu zapisu.";
+"settings.activityShow" = "Pokaż aktywność…";
 "settings.alwaysShow" = "Zawsze pokazuj hasła i pełne numery kart";
 "settings.autoFill" = "Autouzupełnianie";
 "settings.clear" = "Wyczyść";
