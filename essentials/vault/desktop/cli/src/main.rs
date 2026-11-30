@@ -10,6 +10,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+mod items;
+
 const SCHEME: &str = "obv://";
 const MASK: &[u8] = b"<concealed by Vault>";
 const MAX_FRAME: usize = 16 * 1024 * 1024;
@@ -26,6 +28,9 @@ Usage:
   obv read <reference> [-n]
   obv run [--env-file <file>]... [--no-masking] -- <command> [<argument>...]
   obv inject [-i <template>] [-o <file>]
+  obv item list [--vault <vault>] [--format json]
+  obv item get <item> [--vault <vault>] [--fields <field>,...] [--reveal] [--otp] [--format json]
+  obv whoami [--format json]
   obv --help
   obv --version
 
@@ -39,6 +44,12 @@ Commands:
   inject   Replace each {{ obv://… }} in a template (a file, or standard
            input) with its secret. Writes to standard output, or to the file
            given with -o, which only you can read.
+  item     list shows the titles and IDs of your items, never their secrets.
+           get shows one item, by title or ID. Concealed fields stay hidden
+           unless --reveal is given; --fields prints only the fields named,
+           separated by commas; --otp prints the current one-time password.
+           --format json prints everything, secrets included.
+  whoami   Show the workspace and person Vault is signed in as.
 
 Secret references look like obv://<vault>/<item>/[<section>/]<field>, with
 names or IDs, compared without regard to case. Add ?attribute=otp for the
@@ -357,6 +368,8 @@ fn cli(args: &[String], socket: &Path, out: &mut dyn Write, stdin: &mut dyn Read
             }
             Ok(0)
         }
+        "item" => items::item(rest, socket, out),
+        "whoami" => items::whoami(rest, socket, out),
         other => Err(fail(format!("unknown command {other}; see obv --help"))),
     }
 }

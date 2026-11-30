@@ -548,6 +548,22 @@ enum Walkthrough {
         await step(model, "an unknown secret reference is an error", until: { cliReply?["code"] as? String == "not_found" }) {
             askCli(path, ["op": "read", "reference": "obv://Private/Walkthrough Key/nothing"])
         }
+        await step(model, "obv item list shows Walkthrough Key by title and ID", until: {
+            (cliReply?["items"] as? [[String: Any]])?.contains { $0["title"] as? String == "Walkthrough Key" && $0["id"] as? String == row.id } == true
+        }) {
+            askCli(path, ["op": "items", "vault": "private"])
+        }
+        await step(model, "obv item get returns the public key field with its reference", until: {
+            let fields = (cliReply?["item"] as? [String: Any])?["fields"] as? [[String: Any]]
+            return fields?.contains { $0["value"] as? String == value && ($0["reference"] as? String)?.hasPrefix("obv://Private/Walkthrough Key/") == true } == true
+        }) {
+            askCli(path, ["op": "item", "item": "walkthrough key"])
+        }
+        await step(model, "obv whoami names the workspace", until: {
+            (cliReply?["account"] as? [String: String])?["workspace_id"] == model.account.current
+        }) {
+            askCli(path, ["op": "whoami"])
+        }
         cliApproval = nil
         await step(model, "command-line integration off removes the socket", until: { model.cliServer?.running == false && !FileManager.default.fileExists(atPath: path) }) {
             model.setCliIntegration(false)

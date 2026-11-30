@@ -140,6 +140,7 @@ pub enum Input {
     SshKeys(Sender<Vec<SshAgentItem>>),
     SecretRef(String, Sender<Result<Zeroizing<String>, SecretRefError>>),
     SecretRefFor(String, String, Field, Sender<Option<String>>),
+    Items(Option<String>, Option<String>, Sender<Result<Zeroizing<String>, SecretRefError>>),
     Export(Zeroizing<String>, ExportFormat, Sender<Result<Exported, String>>),
     Quit,
 }
@@ -736,6 +737,20 @@ impl Space {
         let views = self.vaults.vaults(session);
         let logins = self.vaults.logins(session);
         secret_ref::resolve(reference, &secret_ref::gather(&views, &logins), now())
+    }
+
+    fn items(&mut self, item: Option<&str>, vault: Option<&str>) -> Result<Zeroizing<String>, SecretRefError> {
+        let session = self.session.as_mut().ok_or(SecretRefError::Locked)?;
+        if session.locked() {
+            return Err(SecretRefError::Locked);
+        }
+        let views = self.vaults.vaults(session);
+        let logins = self.vaults.logins(session);
+        let vaults = secret_ref::gather(&views, &logins);
+        match item {
+            Some(item) => secret_ref::item(&vaults, item, vault, now()),
+            None => secret_ref::items(&vaults, vault).map(|all| Zeroizing::new(all.to_string())),
+        }
     }
 
     fn secret_reference(&mut self, vault: &str, item: &str, field: Field) -> Option<String> {
@@ -1850,6 +1865,9 @@ impl Core {
             }
             Input::SecretRefFor(vault, item, field, reply) => {
                 let _ = reply.send(self.space().and_then(|space| space.secret_reference(&vault, &item, field)));
+            }
+            Input::Items(item, vault, reply) => {
+                let _ = reply.send(self.space().ok_or(SecretRefError::Locked).and_then(|space| space.items(item.as_deref(), vault.as_deref())));
             }
             Input::Export(password, format, reply) => {
                 let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));

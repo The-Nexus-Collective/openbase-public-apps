@@ -48,6 +48,22 @@ fn answer(request: &Value) -> Value {
                 None => json!({ "values": references.iter().map(|r| secret(r)).collect::<Vec<_>>() }),
             }
         }
+        Some("items") => json!({ "items": [
+            { "id": "i-github", "title": "GitHub", "vault": { "id": "v-private", "name": "Private" }, "category": "Login", "updated_at": "2026-11-27T10:00:00Z" },
+            { "id": "i-db", "title": "Database", "vault": { "id": "v-work", "name": "Work" }, "category": "Database", "updated_at": null },
+        ] }),
+        Some("item") if request["item"] == "GitHub" => json!({ "item": {
+            "id": "i-github", "title": "GitHub", "vault": { "id": "v-private", "name": "Private" }, "category": "Login", "updated_at": "2026-11-27T10:00:00Z",
+            "fields": [
+                { "id": "username", "label": "username", "section": null, "type": "STRING", "value": "walker", "reference": "obv://Private/GitHub/username" },
+                { "id": "password", "label": "password", "section": null, "type": "CONCEALED", "value": "Gh-Pass-1", "reference": "obv://Private/GitHub/password" },
+                { "id": "totp", "label": "one-time password", "section": null, "type": "OTP", "value": "otpauth://x", "totp": "287082", "reference": null },
+                { "id": "", "label": "token", "section": "API", "type": "CONCEALED", "value": "ghp-api", "reference": "obv://Private/GitHub/API/token" },
+            ],
+            "urls": [{ "label": "website", "href": "https://github.com" }],
+        } }),
+        Some("item") => json!({ "error": "no item called “x” in Vault", "code": "not_found" }),
+        Some("whoami") => json!({ "account": { "person": "Walker", "workspace": "Acme", "workspace_id": "w-1" } }),
         _ => json!({ "error": "unknown request", "code": "invalid" }),
     }
 }
@@ -193,4 +209,58 @@ fn env_files_take_key_value_lines() {
         env_file("A=1\n\n# no\nexport B = \"two words\"\nC='x=y'\nbad line\n=empty\n"),
         [("A".to_string(), "1".to_string()), ("B".into(), "two words".into()), ("C".into(), "x=y".into())]
     );
+}
+
+#[test]
+fn item_list_prints_a_table_of_titles_and_ids_or_json() {
+    let app = fake("list");
+    let (result, out) = call(&app.socket(), &["item", "list", "--vault", "Private"], "");
+    assert_eq!(result, Ok(0));
+    assert_eq!(out, "ID          TITLE       VAULT      EDITED\ni-github    GitHub      Private    2026-11-27\ni-db        Database    Work\n");
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "items", "vault": "Private" }));
+    let (_, json) = call(&app.socket(), &["item", "ls", "--format=json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&json).unwrap()[1]["id"], "i-db");
+    assert_eq!(app.requests.lock().unwrap()[1], json!({ "op": "items" }));
+    assert!(call(&app.socket(), &["item", "list", "extra"], "").0.is_err());
+    assert!(call(&app.socket(), &["item", "list", "--format", "yaml"], "").0.is_err());
+}
+
+#[test]
+fn item_get_hides_concealed_fields_unless_revealed() {
+    let app = fake("get");
+    let (result, out) = call(&app.socket(), &["item", "get", "GitHub"], "");
+    assert_eq!(result, Ok(0));
+    assert!(out.contains("Vault:       Private (v-private)"), "{out}");
+    assert!(out.contains("  username:    walker"), "{out}");
+    assert!(out.contains("  password:    [use 'obv item get i-github --reveal' to reveal]"), "{out}");
+    assert!(out.contains("API:\n  token:    [use"), "{out}");
+    assert!(out.contains("URLs:\n  website:    https://github.com"), "{out}");
+    assert!(!out.contains("Gh-Pass-1") && !out.contains("ghp-api") && !out.contains("otpauth"), "{out}");
+    let (_, revealed) = call(&app.socket(), &["item", "get", "GitHub", "--reveal"], "");
+    assert!(revealed.contains("  password:    Gh-Pass-1"), "{revealed}");
+    assert_eq!(app.requests.lock().unwrap()[0], json!({ "op": "item", "item": "GitHub" }));
+}
+
+#[test]
+fn item_get_prints_named_fields_and_the_current_one_time_password() {
+    let app = fake("fields");
+    assert_eq!(call(&app.socket(), &["item", "get", "GitHub", "--fields", "username,label=Password", "--reveal"], "").1, "walker,Gh-Pass-1\n");
+    assert_eq!(call(&app.socket(), &["item", "get", "GitHub", "--fields", "username"], "").1, "walker\n");
+    let (_, json) = call(&app.socket(), &["item", "get", "GitHub", "--fields", "password", "--format", "json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&json).unwrap()["reference"], "obv://Private/GitHub/password");
+    assert_eq!(call(&app.socket(), &["item", "get", "GitHub", "--otp"], "").1, "287082\n");
+    assert!(call(&app.socket(), &["item", "get", "GitHub", "--fields", "pin"], "").0.is_err());
+    assert_eq!(call(&app.socket(), &["item", "get", "Nope"], "").0, Err(fail("no item called “x” in Vault")));
+    assert!(call(&app.socket(), &["item", "get"], "").0.is_err());
+    assert!(call(&app.socket(), &["item", "delete", "GitHub"], "").0.is_err());
+}
+
+#[test]
+fn whoami_names_the_workspace_and_person() {
+    let app = fake("whoami");
+    let (result, out) = call(&app.socket(), &["whoami"], "");
+    assert_eq!(result, Ok(0));
+    assert!(out.starts_with("Workspace:       Acme\nWorkspace ID:    w-1\nPerson:          Walker\n"), "{out}");
+    let (_, json) = call(&app.socket(), &["whoami", "--format", "json"], "");
+    assert_eq!(serde_json::from_str::<Value>(&json).unwrap()["workspace_id"], "w-1");
 }

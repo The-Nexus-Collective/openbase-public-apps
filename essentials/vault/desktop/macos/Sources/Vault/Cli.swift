@@ -112,6 +112,7 @@ final class CliSessions {
 @MainActor
 protocol CliHost: AnyObject {
     var cliUnlocked: Bool { get }
+    var cliAccount: [String: String]? { get }
     func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void)
     func showUnlock()
 }
@@ -214,14 +215,21 @@ final class CliServer: @unchecked Sendable {
     }
 
     private func answer(_ request: [String: Any], caller: CliCaller) -> [String: Any] {
+        let op = request["op"] as? String
+        let vault = request["vault"] as? String
         let references: [String]
-        switch request["op"] as? String {
+        switch op {
         case "read":
             guard let reference = request["reference"] as? String else { return Self.invalid }
             references = [reference]
         case "resolve":
             guard let all = request["references"] as? [String], all.count <= 1000 else { return Self.invalid }
             references = all
+        case "items", "whoami":
+            references = []
+        case "item":
+            guard request["item"] is String else { return Self.invalid }
+            references = []
         default:
             return Self.invalid
         }
@@ -229,6 +237,24 @@ final class CliServer: @unchecked Sendable {
         guard approve(caller) else {
             Log.info("command-line integration: \(caller.app) was denied")
             return ["error": "Vault did not allow \(caller.app) to use it", "code": "denied"]
+        }
+        switch op {
+        case "whoami":
+            let account = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliAccount } }
+            return account.map { ["account": $0] } ?? ["error": "Vault is locked", "code": "locked"]
+        case "items", "item":
+            do {
+                let text = try engine.cliItems(item: request["item"] as? String, vault: vault)
+                let found = try JSONSerialization.jsonObject(with: Data(text.utf8))
+                return op == "items" ? ["items": found] : ["item": found]
+            } catch let error as SecretRefError {
+                let (code, message) = Self.describe(error)
+                return ["error": message, "code": code]
+            } catch {
+                return ["error": error.localizedDescription, "code": "failed"]
+            }
+        default:
+            break
         }
         var values: [String] = []
         for reference in references {
@@ -241,7 +267,7 @@ final class CliServer: @unchecked Sendable {
                 return ["error": "\(reference): \(error.localizedDescription)", "code": "failed"]
             }
         }
-        return request["op"] as? String == "read" ? ["value": values.first ?? ""] : ["values": values]
+        return op == "read" ? ["value": values.first ?? ""] : ["values": values]
     }
 
     private static let invalid: [String: Any] = ["error": "obv sent a request Vault does not understand", "code": "invalid_request"]
@@ -322,6 +348,11 @@ final class CliServer: @unchecked Sendable {
 @MainActor
 extension AppModel: CliHost {
     var cliUnlocked: Bool { screen.state == .unlocked }
+
+    var cliAccount: [String: String]? {
+        guard cliUnlocked, let current = account.current, let workspace = account.workspaces.first(where: { $0.id == current }) else { return nil }
+        return ["person": account.person ?? "", "workspace": workspace.name, "workspace_id": workspace.id]
+    }
 
     func setCliIntegration(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Preferences.cli)

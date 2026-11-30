@@ -1,4 +1,5 @@
 use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
+use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::bridge::Field;
@@ -46,6 +47,7 @@ pub(crate) struct RefVault<'a> {
 pub(crate) struct RefItem<'a> {
     pub id: &'a str,
     pub contents: &'a Contents,
+    pub modified: Option<&'a str>,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -70,6 +72,7 @@ struct Slot<'a> {
     id: String,
     value: &'a str,
     otp: bool,
+    concealed: bool,
     field: Option<Field>,
 }
 
@@ -150,14 +153,14 @@ fn named<'v, T>(all: &'v [T], wanted: &str, id: fn(&T) -> &str, name: fn(&T) -> 
 
 fn slots(contents: &Contents) -> Vec<Slot<'_>> {
     let mut slots = Vec::new();
-    for (label, id, value, otp, field) in [
-        ("username", "username", contents.username.as_str(), false, Some(Field::Username)),
-        ("password", "password", contents.password.as_str(), false, Some(Field::Password)),
-        ("one-time password", "totp", contents.totp.as_str(), true, Some(Field::Totp)),
-        ("notes", "notes", contents.notes.as_str(), false, None),
+    for (label, id, value, otp, concealed, field) in [
+        ("username", "username", contents.username.as_str(), false, false, Some(Field::Username)),
+        ("password", "password", contents.password.as_str(), false, true, Some(Field::Password)),
+        ("one-time password", "totp", contents.totp.as_str(), true, true, Some(Field::Totp)),
+        ("notes", "notes", contents.notes.as_str(), false, false, None),
     ] {
         if !value.is_empty() {
-            slots.push(Slot { section: None, label, id: id.into(), value, otp, field });
+            slots.push(Slot { section: None, label, id: id.into(), value, otp, concealed, field });
         }
     }
     let metas = item_types::metas(contents);
@@ -169,6 +172,7 @@ fn slots(contents: &Contents) -> Vec<Slot<'_>> {
                 id: meta.id.clone(),
                 value: &field.value,
                 otp: meta.kind == "otp",
+                concealed: field.concealed || meta.kind == "otp" || item_types::conceals(&meta.kind),
                 field: Some(Field::Concealed { section: s as u32, field: f as u32 }),
             });
         }
@@ -219,7 +223,11 @@ pub(crate) fn gather<'a>(views: &'a [VaultView], logins: &'a [(Listed, &'a Conte
         .map(|v| RefVault {
             id: &v.id,
             name: &v.name,
-            items: logins.iter().filter(|(l, _)| l.vault == v.id).map(|(l, contents)| RefItem { id: &l.item, contents }).collect(),
+            items: logins
+                .iter()
+                .filter(|(l, _)| l.vault == v.id)
+                .map(|(l, contents)| RefItem { id: &l.item, contents, modified: l.modified.as_deref() })
+                .collect(),
         })
         .collect()
 }
@@ -276,4 +284,72 @@ pub(crate) fn reference(vaults: &[RefVault<'_>], vault: &str, item: &str, field:
         (None, name) => encode(name),
     };
     Some(format!("{SCHEME}{}/{}/{field}{query}", segment(vaults, v, |v| v.id, |v| v.name), segment(&v.items, i, |i| i.id, |i| &i.contents.title)))
+}
+
+fn find_item<'v, 'a>(vaults: &'v [RefVault<'a>], item: &str, vault: Option<&str>) -> Result<(&'v RefVault<'a>, &'v RefItem<'a>), SecretRefError> {
+    if let Some(vault) = vault {
+        let vault = named(vaults, vault, |v| v.id, |v| v.name, "vault", " in Vault")?;
+        let place = format!(" in the vault “{}”", vault.name);
+        return named(&vault.items, item, |i| i.id, |i| &i.contents.title, "item", &place).map(|found| (vault, found));
+    }
+    let all: Vec<(&RefVault<'a>, &RefItem<'a>)> = vaults.iter().flat_map(|v| v.items.iter().map(move |i| (v, i))).collect();
+    named(&all, item, |(_, i)| i.id, |(_, i)| &i.contents.title, "item", " in Vault").copied()
+}
+
+fn summary(vault: &RefVault<'_>, item: &RefItem<'_>) -> Value {
+    json!({
+        "id": item.id,
+        "title": item.contents.title,
+        "vault": { "id": vault.id, "name": vault.name },
+        "category": item_types::category(item.contents),
+        "updated_at": item.modified,
+    })
+}
+
+pub(crate) fn items(vaults: &[RefVault<'_>], vault: Option<&str>) -> Result<Value, SecretRefError> {
+    let chosen: Vec<&RefVault<'_>> = match vault {
+        Some(wanted) => vec![named(vaults, wanted, |v| v.id, |v| v.name, "vault", " in Vault")?],
+        None => vaults.iter().collect(),
+    };
+    let mut all: Vec<(&RefVault<'_>, &RefItem<'_>)> = chosen.into_iter().flat_map(|v| v.items.iter().map(move |i| (v, i))).collect();
+    all.sort_by(|a, b| a.1.contents.title.to_lowercase().cmp(&b.1.contents.title.to_lowercase()).then_with(|| a.1.id.cmp(b.1.id)));
+    Ok(Value::Array(all.into_iter().map(|(v, i)| summary(v, i)).collect()))
+}
+
+pub(crate) fn item(vaults: &[RefVault<'_>], wanted: &str, vault: Option<&str>, now: u64) -> Result<Zeroizing<String>, SecretRefError> {
+    let (v, i) = find_item(vaults, wanted, vault)?;
+    let fields: Vec<Value> = slots(i.contents)
+        .iter()
+        .map(|slot| {
+            let kind = if slot.otp {
+                "OTP"
+            } else if slot.concealed {
+                "CONCEALED"
+            } else {
+                "STRING"
+            };
+            let mut field = json!({
+                "id": slot.id,
+                "label": slot.label,
+                "section": slot.section,
+                "type": kind,
+                "value": slot.value,
+                "reference": slot.field.and_then(|f| reference(vaults, v.id, i.id, f)),
+            });
+            if slot.otp
+                && let Ok(code) = value(slot, &Attribute::Otp, now)
+            {
+                field["totp"] = Value::String(code.to_string());
+            }
+            field
+        })
+        .collect();
+    let urls: Vec<Value> = i.contents.urls.iter().map(|l| json!({ "label": l.label, "href": l.url })).collect();
+    let mut found = summary(v, i);
+    found["fields"] = Value::Array(fields);
+    found["urls"] = Value::Array(urls);
+    if i.contents.urls.is_empty() && !i.contents.url.is_empty() {
+        found["urls"] = json!([{ "label": "website", "href": i.contents.url }]);
+    }
+    serde_json::to_string(&found).map(Zeroizing::new).map_err(|e| SecretRefError::Failed { message: e.to_string() })
 }

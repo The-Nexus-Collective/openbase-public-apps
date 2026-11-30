@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use crate::bridge::Field as Target;
 use crate::core::blank;
 use crate::item::{Contents, Field, Section};
-use crate::secret_ref::{RefItem, RefVault, SecretRefError, reference, resolve};
+use crate::secret_ref::{RefItem, RefVault, SecretRefError, item, items, reference, resolve};
 use crate::ssh::SshKey;
 
 const ED25519_PKCS8: &str = include_str!("../../../../../tests/fixtures/vault-ssh/ed25519-pkcs8.pem");
@@ -75,15 +75,15 @@ fn vaults(f: &Fixture) -> Vec<RefVault<'_>> {
             id: "v-private",
             name: "Private",
             items: vec![
-                RefItem { id: "i-github", contents: &f.github },
-                RefItem { id: "i-db", contents: &f.database },
-                RefItem { id: "i-twin-a", contents: &f.twin_a },
-                RefItem { id: "i-twin-b", contents: &f.twin_b },
-                RefItem { id: "i-slash", contents: &f.slashed },
-                RefItem { id: "i-deploy", contents: &f.deploy },
+                RefItem { id: "i-github", contents: &f.github, modified: None },
+                RefItem { id: "i-db", contents: &f.database, modified: None },
+                RefItem { id: "i-twin-a", contents: &f.twin_a, modified: None },
+                RefItem { id: "i-twin-b", contents: &f.twin_b, modified: None },
+                RefItem { id: "i-slash", contents: &f.slashed, modified: None },
+                RefItem { id: "i-deploy", contents: &f.deploy, modified: None },
             ],
         },
-        RefVault { id: "v-work", name: "Work", items: vec![RefItem { id: "i-shared", contents: &f.shared }] },
+        RefVault { id: "v-work", name: "Work", items: vec![RefItem { id: "i-shared", contents: &f.shared, modified: None }] },
         RefVault { id: "v-work-2", name: "work", items: Vec::new() },
     ]
 }
@@ -196,4 +196,46 @@ fn built_references_use_names_and_fall_back_to_sections_and_ids() {
     assert_eq!(slashed, "obv://Private/i-twin-b/CI%2FCD token");
     assert_eq!(read(&v, &slashed).unwrap(), "ci-token");
     assert_eq!(read(&v, "obv://Private/i-twin-b/Deploy%2FCI/ci%2Fcd TOKEN").unwrap(), "ci-token");
+}
+
+#[test]
+fn item_list_shows_titles_ids_and_vaults_sorted_and_never_secrets() {
+    let f = fixture();
+    let v = vaults(&f);
+    let all = items(&v, None).unwrap();
+    let titles: Vec<&str> = all.as_array().unwrap().iter().map(|i| i["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["CI/CD", "Data Base", "Deploy Key", "GitHub", "GitHub", "Twin", "Twin"]);
+    assert_eq!(all[3]["vault"]["name"], "Private");
+    assert_eq!(all[4]["id"], "i-shared");
+    assert_eq!(all[2]["category"], "SSH Key");
+    let text = all.to_string();
+    assert!(!text.contains("Gh-Pass-1") && !text.contains("walker"), "{text}");
+    let work = items(&v, Some("v-work")).unwrap();
+    assert_eq!(work.as_array().unwrap().len(), 1);
+    assert!(matches!(items(&v, Some("work")), Err(SecretRefError::Ambiguous { .. })));
+    assert!(matches!(items(&v, Some("Nowhere")), Err(SecretRefError::NotFound { .. })));
+}
+
+#[test]
+fn item_get_finds_one_item_by_name_or_id_with_typed_fields_and_references() {
+    let f = fixture();
+    let v = vaults(&f);
+    let twice = message(item(&v, "github", None, 59).unwrap_err());
+    assert!(twice.contains("i-github, i-shared"), "{twice}");
+    let got: serde_json::Value = serde_json::from_str(&item(&v, "GitHub", Some("Private"), 59).unwrap()).unwrap();
+    assert_eq!(got["id"], "i-github");
+    let fields = got["fields"].as_array().unwrap();
+    let by = |label: &str, section: Option<&str>| {
+        fields.iter().find(|x| x["label"] == label && x["section"].as_str() == section).unwrap_or_else(|| panic!("{label}")).clone()
+    };
+    assert_eq!(by("username", None)["type"], "STRING");
+    assert_eq!(by("password", None)["type"], "CONCEALED");
+    assert_eq!(by("password", None)["value"], "Gh-Pass-1");
+    assert_eq!(by("password", None)["reference"], "obv://Private/GitHub/password");
+    assert_eq!(by("one-time password", None)["totp"], "287082");
+    assert_eq!(by("token", Some("Backup"))["reference"], "obv://Private/GitHub/Backup/token");
+    assert_eq!(by("notes", None)["reference"], serde_json::Value::Null);
+    let shared: serde_json::Value = serde_json::from_str(&item(&v, "i-shared", None, 59).unwrap()).unwrap();
+    assert_eq!(shared["vault"]["id"], "v-work");
+    assert!(matches!(item(&v, "Nothing", None, 59), Err(SecretRefError::NotFound { .. })));
 }

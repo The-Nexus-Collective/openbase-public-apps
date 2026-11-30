@@ -742,6 +742,13 @@ impl Engine {
         answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late()).map(|value| value.to_string())
     }
 
+    pub fn cli_items(&self, item: Option<String>, vault: Option<String>) -> Result<String, SecretRefError> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Items(item, vault, reply));
+        let late = || Err(SecretRefError::Failed { message: "Vault did not answer in time".into() });
+        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late()).map(|value| value.to_string())
+    }
+
     pub fn secret_reference(&self, vault: String, item: String, field: Field) -> Option<String> {
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SecretRefFor(vault, item, field, reply));
