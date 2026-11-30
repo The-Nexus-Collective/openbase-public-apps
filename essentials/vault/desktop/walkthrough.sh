@@ -24,7 +24,7 @@ timeout="$out/walkthrough.timeout"
 started="$out/walkthrough.started"
 rm -f "$timeout"
 : >"$started"
-VAULT_WALKTHROUGH=1 "$mount/Vault.app/Contents/MacOS/Vault" >"$log" 2>&1 &
+VAULT_WALKTHROUGH=1 VAULT_WALKTHROUGH_SHOTS="$out/shots" "$mount/Vault.app/Contents/MacOS/Vault" >"$log" 2>&1 &
 pid=$!
 (sleep "$seconds" && touch "$timeout" && kill -9 "$pid" 2>/dev/null) &
 watchdog=$!

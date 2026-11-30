@@ -93,6 +93,7 @@ for lproj in "$here/macos/Localization/"*.lproj; do
   mkdir -p "$appex/Contents/Resources/$(basename "$lproj")"
   cp "$lproj/Localizable.strings" "$appex/Contents/Resources/$(basename "$lproj")/"
 done
+cp "$here/brand/Vault.icns" "$here/brand/MenuBarTemplate.png" "$here/brand/MenuBarTemplate@2x.png" "$app/Contents/Resources/"
 "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" vault-engine aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 printf '\nEFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation (https://www.eff.org/dice)\nLicensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/)\n' >>"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 

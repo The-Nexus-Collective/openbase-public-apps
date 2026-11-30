@@ -41,6 +41,8 @@ for b in "$app" "$appex"; do
   done
 done
 test -f "$app/Contents/Resources/en.lproj/InfoPlist.strings" || fail "the app has no InfoPlist.strings"
+test -f "$app/Contents/Resources/Vault.icns" || fail "the app has no icon"
+test -f "$app/Contents/Resources/MenuBarTemplate.png" || fail "the app has no menu bar icon"
 archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
 obv="$app/Contents/MacOS/obv"

@@ -17,7 +17,6 @@ struct VaultsPane: View {
         NavigationSplitView {
             List(selection: selection) {
                 ScopeSidebar()
-                WatchtowerSidebar()
                 Section(tr("vaults.title")) {
                     ForEach(model.screen.vaults, id: \.id) { row in
                         VaultLabel(row: row).tag(row.id)
@@ -376,9 +375,9 @@ struct ItemDetail: View {
                 }
             } header: {
                 HStack(spacing: 12) {
-                    ItemIcon(title: shown(item.title), website: item.links.first { !$0.url.isEmpty }?.url ?? "", symbol: typeSymbol(category: item.category, symbol: item.symbol), size: 44)
+                    ItemIcon(title: shown(item.title), website: item.links.first { !$0.url.isEmpty }?.url ?? "", symbol: typeSymbol(category: item.category, symbol: item.symbol), size: 56)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(shown(item.title)).font(.title2.weight(.semibold)).textCase(nil)
+                        Text(shown(item.title)).font(.title.weight(.semibold)).textCase(nil)
                         if !item.categoryLabel.isEmpty {
                             Text(shown(item.categoryLabel)).font(.callout).foregroundStyle(.secondary).textCase(nil)
                         }
@@ -457,7 +456,10 @@ struct ItemDetail: View {
             }
             if !item.tags.isEmpty {
                 Section {
-                    LabeledContent(tr("item.tags"), value: item.tags.joined(separator: ", "))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(tr("item.tags")).font(.caption).foregroundStyle(.secondary)
+                        TagPills(tags: item.tags)
+                    }
                 }
             }
             if let readOnly = item.readOnly {

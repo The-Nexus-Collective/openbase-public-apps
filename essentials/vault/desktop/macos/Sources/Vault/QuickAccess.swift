@@ -340,12 +340,13 @@ struct QuickAccessView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(tr("quick.search"), text: $quick.query)
                     .textFieldStyle(.plain)
-                    .font(.title3)
+                    .font(.title2)
                     .focused($focused)
                     .disabled(quick.unlocking != nil)
                     .onChange(of: quick.query) { _, text in quick.search(text) }
             }
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             Divider()
             if let workspace = quick.unlocking {
                 QuickUnlockView(workspace: workspace)
@@ -355,8 +356,9 @@ struct QuickAccessView: View {
             Divider()
             footer
         }
-        .frame(width: 640, height: 440)
+        .frame(minWidth: 640, maxWidth: .infinity, minHeight: 440, maxHeight: .infinity)
         .background(.regularMaterial)
+        .ignoresSafeArea()
         .onAppear { focused = true }
         .onChange(of: quick.focus) { focused = true }
         .onChange(of: quick.selectedKey, initial: true) { quick.loadSelected() }

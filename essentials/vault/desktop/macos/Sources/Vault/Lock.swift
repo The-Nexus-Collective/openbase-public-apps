@@ -12,16 +12,18 @@ struct LockPane: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
+                .accessibilityHidden(true)
             Text(model.workspaceName)
-                .font(.title2.weight(.semibold))
+                .font(.title.weight(.semibold))
             Text(tr("lock.prompt"))
                 .foregroundStyle(.secondary)
             SecureField(tr("lock.masterPassword"), text: $password)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 280)
+                .controlSize(.large)
+                .frame(width: 320)
                 .focused($focused)
                 .disabled(busy)
                 .onSubmit(unlock)
@@ -35,6 +37,8 @@ struct LockPane: View {
             HStack(spacing: 12) {
                 if busy { ProgressView().controlSize(.small) }
                 Button(tr("unlock"), action: unlock)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty || busy)
             }
@@ -49,6 +53,7 @@ struct LockPane: View {
                 Button { model.engine.quickUnlock() } label: {
                     Label(tr("lock.touchId"), systemImage: "touchid")
                 }
+                .controlSize(.large)
                 .disabled(busy)
             }
         }

@@ -88,7 +88,9 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
             panel.standardWindowButton(button)?.isHidden = true
         }
         panel.delegate = self
-        panel.contentView = NSHostingView(rootView: RequestView().environment(model).environment(self))
+        let host = NSHostingView(rootView: RequestView().environment(model).environment(self))
+        panel.contentView = host
+        panel.setContentSize(host.fittingSize)
         panel.center()
         self.panel = panel
         Self.shown = self
@@ -150,9 +152,10 @@ struct RequestView: View {
         @Bindable var prompt = prompt
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: prompt.locked ? "lock.fill" : "key.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.secondary)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 48, height: 48)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(prompt.ask.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     Text(prompt.locked ? tr("request.unlockDetail") : prompt.ask.detail)
@@ -192,6 +195,7 @@ struct RequestView: View {
         }
         .padding(20)
         .frame(width: 420)
+        .ignoresSafeArea()
         .onAppear {
             focused = true
             prompt.touchId()

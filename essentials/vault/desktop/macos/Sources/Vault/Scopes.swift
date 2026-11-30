@@ -135,6 +135,7 @@ struct ScopeSidebar: View {
             if model.screen.passkeyCount > 0 || model.screen.scope == .passkeys {
                 Label(tr("scopes.passkeys"), systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
             }
+            WatchtowerSidebar()
         }
     }
 }

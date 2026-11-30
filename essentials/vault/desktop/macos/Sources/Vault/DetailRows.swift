@@ -32,7 +32,8 @@ struct DetailRow<Value: View, Actions: View>: View {
     }
 
     var body: some View {
-        LabeledContent(label) {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 6) {
                 value
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,4 +158,64 @@ func contactLink(kind: String, value: String) -> URL? {
     let text = value.trimmingCharacters(in: .whitespaces)
     guard ["email", "phone"].contains(kind), !text.isEmpty, fieldWarning(kind: kind, value: text) == nil else { return nil }
     return kind == "email" ? URL(string: "mailto:\(text)") : URL(string: "tel:\(text.filter { $0.isASCII && ($0.isNumber || $0 == "+") })")
+}
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        return CGSize(width: rows.map(\.width).max() ?? 0, height: rows.last.map { $0.y + $0.height } ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [(items: [Int], y: CGFloat, width: CGFloat, height: CGFloat)] {
+        var rows: [(items: [Int], y: CGFloat, width: CGFloat, height: CGFloat)] = []
+        var current: [Int] = []
+        var x: CGFloat = 0
+        var height: CGFloat = 0
+        var y: CGFloat = 0
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            if !current.isEmpty, x + size.width > width {
+                rows.append((current, y, x - spacing, height))
+                y += height + spacing
+                current = []
+                x = 0
+                height = 0
+            }
+            current.append(index)
+            x += size.width + spacing
+            height = max(height, size.height)
+        }
+        if !current.isEmpty { rows.append((current, y, x - spacing, height)) }
+        return rows
+    }
+}
+
+struct TagPills: View {
+    let tags: [String]
+
+    var body: some View {
+        FlowLayout {
+            ForEach(tags, id: \.self) { tag in
+                Text(tag)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+            }
+        }
+    }
 }

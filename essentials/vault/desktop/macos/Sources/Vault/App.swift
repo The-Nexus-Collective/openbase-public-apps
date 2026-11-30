@@ -124,8 +124,14 @@ struct VaultApp: App {
         }
         .defaultSize(width: 480, height: 620)
         .handlesExternalEvents(matching: [])
-        MenuBarExtra("Vault", systemImage: model.requestWaiting == nil ? "lock.shield" : "key.fill") {
+        MenuBarExtra {
             MenuBarMenu().environment(model)
+        } label: {
+            if model.requestWaiting == nil, let glyph = NSImage(named: "MenuBarTemplate") {
+                Image(nsImage: glyph).accessibilityLabel("Vault")
+            } else {
+                Image(systemName: model.requestWaiting == nil ? "lock.shield" : "key.fill").accessibilityLabel("Vault")
+            }
         }
         Settings {
             SettingsView().environment(model)

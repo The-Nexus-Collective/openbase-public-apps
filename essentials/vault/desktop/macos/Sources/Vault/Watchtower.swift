@@ -140,14 +140,19 @@ private func openable(_ text: String) -> URL? {
 
 struct WatchtowerSidebar: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("sidebarWatchtowerExpanded") private var expanded = false
 
     var body: some View {
-        Section(tr("watch.title")) {
-            ForEach(WatchFilter.allCases, id: \.self) { filter in
+        DisclosureGroup(isExpanded: $expanded) {
+            ForEach(WatchFilter.allCases.filter { $0 != .all }, id: \.self) { filter in
                 Label(filter.title, systemImage: filter.symbol)
                     .badge(model.count(filter))
                     .tag(filter.tag)
             }
+        } label: {
+            Label(tr("watch.title"), systemImage: WatchFilter.all.symbol)
+                .badge(model.count(.all))
+                .tag(WatchFilter.all.tag)
         }
     }
 }
@@ -326,10 +331,12 @@ struct WatchtowerBadges: View {
         let issues = model.issues(vault: item.vault, item: item.id)
         let ignored = model.watchtower.ignored.filter { $0.workspace == model.account.current && $0.vault == item.vault && $0.id == item.id }
         if !issues.isEmpty || !ignored.isEmpty {
-            HStack(spacing: 6) {
+            FlowLayout {
                 ForEach(issues, id: \.self) { issue in
                     Label(issue.badge, systemImage: issue.symbol)
                         .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(issue.tint)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)

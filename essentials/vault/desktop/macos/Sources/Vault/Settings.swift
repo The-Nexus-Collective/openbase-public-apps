@@ -184,6 +184,62 @@ struct SettingsView: View {
     @State private var activityShown = false
 
     var body: some View {
+        TabView {
+            generalTab.tabItem { Label(tr("settings.general"), systemImage: "gearshape") }
+            securityTab.tabItem { Label(tr("settings.security"), systemImage: "lock") }
+            if AutoFillSetup.available || !browsers.isEmpty {
+                autoFillTab.tabItem { Label(tr("settings.autoFill"), systemImage: "text.cursor") }
+            }
+            developerTab.tabItem { Label(tr("settings.developer"), systemImage: "chevron.left.forwardslash.chevron.right") }
+        }
+        .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
+        .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
+        .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
+        .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
+        .onChange(of: requirePassword) { _, seconds in model.engine.setRequirePassword(seconds: UInt64(max(seconds, 0))) }
+        .onChange(of: sshAgent) { _, on in model.setSshAgent(on) }
+        .onChange(of: recordActivity) { _, on in model.setRecordsActivity(on) }
+        .onChange(of: sshAsk) { model.sshApprovals.clear() }
+        .onChange(of: sshRemember) { model.sshApprovals.clear() }
+        .onChange(of: cli) { _, on in model.setCliIntegration(on) }
+        .onAppear { refreshLaunchAtLogin() }
+    }
+
+    private var generalTab: some View {
+        Form {
+            Section(tr("settings.general")) {
+                Toggle(tr("settings.openAtLogin"), isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Toggle(tr("settings.markdownNotes"), isOn: $markdownNotes)
+                if let loginProblem {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(loginProblem).font(.callout).foregroundStyle(.secondary)
+                        Button(tr("settings.openLoginItems")) { SMAppService.openSystemSettingsLoginItems() }
+                            .buttonStyle(.link)
+                    }
+                }
+                ForEach(HotKey.allCases, id: \.self) { key in
+                    LabeledContent(key.label) {
+                        ShortcutRecorder(shortcut: model.hotKeys[key], standard: key.standard) { model.setHotKey(key, $0) }
+                    }
+                    if let problem = model.hotKeyProblems[key] {
+                        Text(problem).font(.callout).foregroundStyle(.red)
+                    }
+                }
+            }
+            Section(tr("settings.websiteIcons")) {
+                Toggle(isOn: $websiteIcons) {
+                    Text(tr("settings.showWebsiteIcons"))
+                    Text(tr("settings.websiteIconsDetail"))
+                }
+                Button(tr("settings.clearIconCache")) { model.clearIconCache() }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var securityTab: some View {
         Form {
             Section(tr("settings.security")) {
                 Picker(tr("settings.lockAfterIdle"), selection: $autoLock) {
@@ -197,6 +253,14 @@ struct SettingsView: View {
                 Toggle(tr("settings.holdOption"), isOn: $holdOption)
                 Toggle(tr("settings.alwaysShow"), isOn: $alwaysShow)
             }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var autoFillTab: some View {
+        Form {
             if AutoFillSetup.available {
                 Section(tr("settings.autoFill")) {
                     Toggle(isOn: $fillPasswords) {
@@ -225,49 +289,20 @@ struct SettingsView: View {
                     Text(tr("settings.browsersDetail")).foregroundStyle(.secondary)
                 }
             }
-            Section(tr("settings.websiteIcons")) {
-                Toggle(isOn: $websiteIcons) {
-                    Text(tr("settings.showWebsiteIcons"))
-                    Text(tr("settings.websiteIconsDetail"))
-                }
-                Button(tr("settings.clearIconCache")) { model.clearIconCache() }
-            }
-            Section(tr("settings.general")) {
-                Toggle(tr("settings.openAtLogin"), isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
-                Toggle(tr("settings.markdownNotes"), isOn: $markdownNotes)
-                if let loginProblem {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(loginProblem).font(.callout).foregroundStyle(.secondary)
-                        Button(tr("settings.openLoginItems")) { SMAppService.openSystemSettingsLoginItems() }
-                            .buttonStyle(.link)
-                    }
-                }
-                ForEach(HotKey.allCases, id: \.self) { key in
-                    LabeledContent(key.label) {
-                        ShortcutRecorder(shortcut: model.hotKeys[key], standard: key.standard) { model.setHotKey(key, $0) }
-                    }
-                    if let problem = model.hotKeyProblems[key] {
-                        Text(problem).font(.callout).foregroundStyle(.red)
-                    }
-                }
-            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var developerTab: some View {
+        Form {
             developer
             commandLine
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
-        .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
-        .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
-        .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
-        .onChange(of: requirePassword) { _, seconds in model.engine.setRequirePassword(seconds: UInt64(max(seconds, 0))) }
-        .onChange(of: sshAgent) { _, on in model.setSshAgent(on) }
-        .onChange(of: recordActivity) { _, on in model.setRecordsActivity(on) }
-        .onChange(of: sshAsk) { model.sshApprovals.clear() }
-        .onChange(of: sshRemember) { model.sshApprovals.clear() }
-        .onChange(of: cli) { _, on in model.setCliIntegration(on) }
-        .onAppear { refreshLaunchAtLogin() }
     }
 
     @ViewBuilder private var touchId: some View {

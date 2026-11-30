@@ -69,11 +69,32 @@ enum Walkthrough {
         return true
     }
 
+    private static let shots: Set<String> = [
+        "open GitHub", "item Cloud Console", "edit Issue Tracker", "new item", "vault settings", "item history", "import sheet",
+        "keyboard shortcuts", "Large Type", "Recently Deleted", "watchtower passkey issues", "password generator PIN", "settings",
+        "Lock hot key", "Quick Access with recent items", "Quick Access: Tab shows the detail row",
+        "a request while locked shows the unlock prompt, not the main window",
+    ]
+
+    private static func shoot(_ name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["VAULT_WALKTHROUGH_SHOTS"] else { return }
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let slug = name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }.reduce("") { $0 + String($1) }
+        let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 80 && $0.frame.height > 80 }
+        for (index, window) in windows.enumerated() {
+            guard let view = window.contentView?.superview ?? window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else { continue }
+            try? png.write(to: URL(fileURLWithPath: "\(directory)/\(String(format: "%03d", steps))-\(index)-\(slug).png"))
+        }
+    }
+
     private static func step(_ model: AppModel, _ name: String, until done: () -> Bool, _ action: () -> Void) async {
         steps += 1
         log("\(steps). \(name)")
         action()
         if !(await settled(done)) { fail(model, "\(name) did not finish") }
+        if shots.contains(name) { shoot(name) }
         try? await Task.sleep(for: .milliseconds(150))
     }
 
