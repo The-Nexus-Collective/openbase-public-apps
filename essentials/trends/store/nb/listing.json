@@ -1,0 +1,6 @@
+{
+  "name": "OpenTrends",
+  "subtitle": "Det som virker på korte videoer nå, som ideer",
+  "description": "OpenTrends lytter til YouTube Shorts, Instagram Reels og TikTok for temaene dine, med deres egen YouTube-nøkkel og Apify-token. Én gang om dagen finner den innlegg, sammenligner hvert med skaperens vanlige visninger, foreslår skapere å følge og gjør oppbygningen av de sterkeste innleggene om til innholdsideer med deres egne ord. Godkjennere godkjenner, redigerer eller forkaster ideer og overleverer dem som utkast til OpenPost. Kostnadene holder seg innenfor grensene dine.",
+  "releaseNotes": "OpenTrends som eksperimentell app: temaer, daglige kjøringer på YouTube Shorts, Instagram Reels og TikTok, rangering mot hver skapers vanlige visninger, følgeliste, innholdsideer med godkjenning og overlevering til OpenPost."
+}

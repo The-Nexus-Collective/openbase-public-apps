@@ -1,0 +1,6 @@
+{
+  "name": "OpenTrends",
+  "subtitle": "Was bei Kurzvideos gerade wirkt, als Ideen",
+  "description": "OpenTrends hört auf YouTube Shorts, Instagram Reels und TikTok zu deinen Themen, mit deinem eigenen YouTube-Schlüssel und Apify-Token. Einmal am Tag findet es Beiträge, vergleicht jeden mit den üblichen Aufrufen seines Creators, schlägt Creator zum Beobachten vor und macht aus dem Aufbau der stärksten Beiträge Content-Ideen in euren Worten. Prüfer geben Ideen frei, bearbeiten oder verwerfen sie und übergeben sie als Entwurf an OpenPost. Die Kosten bleiben in deinen Limits.",
+  "releaseNotes": "OpenTrends als experimentelle App: Themen, tägliche Läufe auf YouTube Shorts, Instagram Reels und TikTok, Bewertung an den üblichen Aufrufen jedes Creators, Beobachtungsliste, Content-Ideen mit Freigabe und Übergabe an OpenPost."
+}

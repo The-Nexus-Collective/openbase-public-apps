@@ -587,6 +587,33 @@ const deletePost = defineAction(
   },
 )
 
+const draftPost = defineAction(
+  app,
+  {
+    description: 'Keeps text another app hands over (social-post@1) as a draft of the caller, with no channels yet. The same sourceKey always gives the same draft',
+    effect: 'write',
+    input: {
+      text: f.text({ required: true, maxLength: 50000 }),
+      sourceKey: f.string({ required: true, maxLength: 200, description: 'What was handed over, as the sending app names it' }),
+    },
+  },
+  async (input, ctx) => {
+    const sourceKey = input.sourceKey.trim()
+    if (!sourceKey) throw invalid('sourceKey names what was handed over')
+    const [existing] = await ctx.db.collection('posts').list({ where: { sourceKey }, limit: 1 })
+    if (existing) return { id: existing.id }
+    try {
+      const post = await ctx.db.collection('posts').insert({ text: input.text, channels: [], state: 'draft', author: ctx.user.id, sourceKey, ...(ctx.user.agent ? { viaAgent: true } : {}) })
+      return { id: post.id }
+    } catch (err) {
+      if (!(err instanceof OpenBaseError) || err.code !== 'conflict') throw err
+      const [again] = await ctx.db.collection('posts').list({ where: { sourceKey }, limit: 1 })
+      if (!again) throw conflict('A draft for this handover was deleted; it is not made again')
+      return { id: again.id }
+    }
+  },
+)
+
 const postDetail = defineAction(
   app,
   { description: 'A post with its version per channel (state, address once published, error), its images and videos and its channels', effect: 'read', input: { id: f.string({ required: true }) } },
@@ -675,6 +702,7 @@ export default createWorker(app, {
     rejectPost,
     retryPost,
     deletePost,
+    draftPost,
     postDetail,
     calendar,
   },

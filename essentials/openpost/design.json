@@ -1,5 +1,5 @@
 {
-  "summary": "OpenPost: plans and publishes the workspace's social media posts on LinkedIn, Facebook, Instagram, Threads, X, Bluesky, Mastodon, TikTok, YouTube and Pinterest. A channel is one connected account and who it posts as there (a profile, a Page, a company page, a board); workspace accounts are granted to the app by an admin and added as channels by publishers, a person's own account is a channel only for them. A post has one text, images and videos, a time, its channels, and per channel its own version: text, kind (post, reel, story, video, short, pin), title, link and audience. Before it is planned it must fit every channel. Posts on channels that need approval wait for a publisher. The queue uses the posting times of a channel. Publishing runs in timer triggers through the OS connector requests, step by step for large videos and media the network processes; failures are kept with the network's reason and the author is told.",
+  "summary": "OpenPost: plans and publishes the workspace's social media posts on LinkedIn, Facebook, Instagram, Threads, X, Bluesky, Mastodon, TikTok, YouTube and Pinterest. A channel is one connected account and who it posts as there (a profile, a Page, a company page, a board); workspace accounts are granted to the app by an admin and added as channels by publishers, a person's own account is a channel only for them. A post has one text, images and videos, a time, its channels, and per channel its own version: text, kind (post, reel, story, video, short, pin), title, link and audience. Before it is planned it must fit every channel. Posts on channels that need approval wait for a publisher. The queue uses the posting times of a channel. Publishing runs in timer triggers through the OS connector requests, step by step for large videos and media the network processes; failures are kept with the network's reason and the author is told. Other apps hand text over as drafts through social-post@1: one draft per handover, owned by the person who handed it over, with channels still to choose.",
   "collections": {
     "channels": {
       "label": "Channels",
@@ -128,6 +128,11 @@
           "app"
         ]
       },
+      "unique": [
+        [
+          "sourceKey"
+        ]
+      ],
       "writes": "actions",
       "classification": "personal",
       "fields": {
@@ -181,6 +186,11 @@
         "viaAgent": {
           "type": "boolean",
           "label": "Written through an agent acting for the person"
+        },
+        "sourceKey": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "What another app handed over as this draft (social-post@1): one draft per key"
         }
       },
       "opens": "/posts/:id"
@@ -399,6 +409,10 @@
       "effect": "write",
       "description": "Deletes a post here; what was published stays on the networks. For its author and publishers"
     },
+    "draftPost": {
+      "effect": "write",
+      "description": "Keeps text another app hands over (social-post@1) as a draft of the caller, with no channels yet. The same sourceKey always gives the same draft"
+    },
     "postDetail": {
       "effect": "read",
       "description": "A post with its version per channel (state, address once published, error), its images and videos and its channels"
@@ -519,6 +533,13 @@
       "text": "A post is deleted by its author or a publisher, never while it is being published; what was published stays on the network.",
       "enforcedBy": [
         "deletePost"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Text another app hands over becomes a draft of the person who handed it over, with no channels; the same handover (sourceKey) always gives the same draft, never a second one.",
+      "enforcedBy": [
+        "draftPost"
       ]
     }
   ],
@@ -700,8 +721,27 @@
       "given": "a post and a post being published",
       "when": "a colleague, then the author delete the first, and a publisher deletes the second",
       "then": "the colleague is refused, the author deletes it, deleting during publishing is refused"
+    },
+    {
+      "id": "S16",
+      "rule": "R15",
+      "covers": [
+        "draftPost"
+      ],
+      "expect": "allowed",
+      "given": "an approved idea in another app, handed over to OpenPost",
+      "when": "it is handed over again, and twice at the same time by a colleague",
+      "then": "each handover gives one draft of the person, without channels; the repeats get the same draft"
     }
   ],
   "answers": {},
+  "contracts": {
+    "holds": {
+      "social-post@1": {
+        "collection": "posts",
+        "consumer": "OpenTrends hands approved content ideas over as drafts; any app that writes social media copy can do the same."
+      }
+    }
+  },
   "confirmed": true
 }

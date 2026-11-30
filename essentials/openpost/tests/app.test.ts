@@ -293,3 +293,21 @@ describe('publishing', () => {
     expect((await failure(admin().action('deletePost', { id: other.post.id }))).status).toBe(409)
   })
 })
+
+describe('handed-over drafts (social-post@1)', () => {
+  it('[S16] text another app hands over becomes one draft of the caller, without channels, however often it is handed over', async () => {
+    const key = unique('trends:idea')
+    const first = (await employee().action('draftPost', { text: 'Plan once, eat well all week.', sourceKey: key })) as { id: string }
+    const again = (await employee().action('draftPost', { text: 'Plan once, eat well all week.', sourceKey: key })) as { id: string }
+    expect(again.id).toBe(first.id)
+    const post = await postOf(employee(), first.id)
+    expect(post).toMatchObject({ text: 'Plan once, eat well all week.', state: 'draft', author: EMPLOYEE })
+    expect(post.channels ?? []).toEqual([])
+    const [a, b] = (await Promise.all([
+      colleague().action('draftPost', { text: 'Second', sourceKey: `${key}:2` }),
+      colleague().action('draftPost', { text: 'Second', sourceKey: `${key}:2` }),
+    ])) as Array<{ id: string }>
+    expect(a!.id).toBe(b!.id)
+    expect((await failure(employee().action('draftPost', { text: 'x', sourceKey: '   ' }))).status).toBe(400)
+  })
+})

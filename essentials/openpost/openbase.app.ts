@@ -1,5 +1,6 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONNECTORS, KINDS, NETWORKS, POST_STATES, PRIVACY, SCOPES, VARIANT_STATES } from './shared/openpost'
+import { socialPostContract } from './shared/social-post'
 
 export const channels = defineCollection({
   label: 'Channels',
@@ -29,6 +30,7 @@ export const posts = defineCollection({
   label: 'Posts',
   classification: 'personal',
   access: { owner: 'author', read: ['members', 'app'], write: ['owner', 'role:publisher', 'app'] },
+  unique: [['sourceKey']],
   opens: '/posts/:id',
   fields: {
     text: f.text({ maxLength: 63206, search: true, label: 'Text for every channel that has none of its own' }),
@@ -40,6 +42,7 @@ export const posts = defineCollection({
     reviewNote: f.text({ maxLength: 2000, label: 'Why it was sent back' }),
     publishedAt: f.datetime({ label: 'When the last channel published it' }),
     viaAgent: f.boolean({ label: 'Written through an agent acting for the person' }),
+    sourceKey: f.string({ maxLength: 200, label: 'What another app handed over as this draft (social-post@1): one draft per key' }),
   },
 })
 
@@ -92,4 +95,14 @@ export default defineApp({
   collections: { channels, posts, variants, media },
   services: ['http'],
   connectors: CONNECTORS,
+  contracts: {
+    defines: { 'social-post@1': socialPostContract },
+    holds: {
+      'social-post@1': {
+        collection: 'posts',
+        fields: { text: 'text', author: 'author' },
+        actions: { draft: 'draftPost' },
+      },
+    },
+  },
 })

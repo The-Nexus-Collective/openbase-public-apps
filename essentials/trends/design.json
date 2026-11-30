@@ -1,0 +1,1773 @@
+{
+  "summary": "OpenTrends listens to short-video platforms (YouTube Shorts through the YouTube Data API with the workspace's own key; Instagram Reels and TikTok through Apify with the workspace's own token) for the topics a team sets: keywords, hashtags, filters and a briefing. Once a day per topic, and on \"Run now\", one run at a time finds posts, measures their creators' usual views, scores each post against its own creator within its platform (rising 1.5x, strong 3x, viral 10x), suggests creators for a watch list, reads how the strongest posts are built (from transcripts too, when the workspace buys them from Apify) and writes content ideas from that structure, never their wording. Reviewers approve, edit or dismiss ideas and hand approved ones to OpenPost as drafts through social-post@1, or copy caption and script when no such app is installed; approving and handing over are done by the person, never by an agent acting for them. Paid requests are reserved against monthly and daily limits before they are sent; keys are admin-only and never shown. Posts and measurements are kept 90 days by default.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "values": [
+            "workspace"
+          ],
+          "required": true,
+          "label": "Scope"
+        },
+        "retentionDays": {
+          "type": "number",
+          "min": 7,
+          "max": 365,
+          "integer": true,
+          "label": "Days posts and measurements are kept unless saved or used by a kept idea"
+        },
+        "youtubeKeySaved": {
+          "type": "boolean",
+          "label": "A YouTube Data API key is saved"
+        },
+        "apifyTokenSaved": {
+          "type": "boolean",
+          "label": "An Apify token is saved"
+        },
+        "transcripts": {
+          "type": "boolean",
+          "label": "Runs buy transcripts of their strongest Instagram and TikTok posts"
+        },
+        "postSweep": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Where the daily sweep of posts goes on"
+        },
+        "creatorSweep": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Where the daily sweep of creators goes on"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "providers": {
+      "label": "Source accounts",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin"
+        ],
+        "sensitive": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "provider": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "apify"
+          ],
+          "required": true,
+          "label": "Provider"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 400,
+          "sensitive": "personal",
+          "label": "API key or token"
+        },
+        "monthlyUsd": {
+          "type": "number",
+          "min": 0,
+          "max": 10000,
+          "label": "Monthly limit in USD (Apify)"
+        },
+        "dailyUnits": {
+          "type": "number",
+          "min": 0,
+          "max": 1000000,
+          "integer": true,
+          "label": "Quota units per day (YouTube)"
+        }
+      },
+      "unique": [
+        [
+          "provider"
+        ]
+      ]
+    },
+    "topics": {
+      "label": "Topics",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name"
+        },
+        "language": {
+          "type": "string",
+          "required": true,
+          "maxLength": 16,
+          "label": "Language of the posts and ideas (e.g. en, de)"
+        },
+        "keywords": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Keywords, one per line"
+        },
+        "hashtags": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Hashtags, one per line"
+        },
+        "mustMatch": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "A post must name one of these"
+        },
+        "exclude": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Posts naming one of these are left out"
+        },
+        "platforms": {
+          "type": "enums",
+          "values": [
+            "youtube",
+            "instagram",
+            "tiktok"
+          ],
+          "label": "Where to listen"
+        },
+        "ideasPerRun": {
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "integer": true,
+          "label": "Ideas written per run"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "active",
+            "paused"
+          ],
+          "required": true,
+          "label": "Listening or paused"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Playbooks market the content is for (market@1)"
+        },
+        "purpose": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "What the content is for"
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 500,
+          "format": "url",
+          "label": "Website"
+        },
+        "audience": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Who it speaks to"
+        },
+        "tone": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Tone"
+        },
+        "avoid": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "What to avoid"
+        },
+        "lastRunAt": {
+          "type": "datetime",
+          "label": "Last run finished"
+        },
+        "nextDueAt": {
+          "type": "datetime",
+          "label": "Next run due"
+        }
+      },
+      "opens": "/topics/:id"
+    },
+    "creators": {
+      "label": "Creators",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "topic": {
+          "type": "ref",
+          "collection": "topics",
+          "required": true,
+          "label": "Topic"
+        },
+        "platform": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "instagram",
+            "tiktok"
+          ],
+          "required": true,
+          "label": "Platform"
+        },
+        "handle": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Handle or channel id"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Shown name"
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Id at the platform"
+        },
+        "profileUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Profile address"
+        },
+        "followers": {
+          "type": "number",
+          "min": 0,
+          "label": "Followers or subscribers"
+        },
+        "baseline": {
+          "type": "number",
+          "min": 0,
+          "label": "Usual views: median of a recent unfiltered sample"
+        },
+        "baselineSample": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Posts in that sample"
+        },
+        "baselineAt": {
+          "type": "datetime",
+          "label": "Sample measured at"
+        },
+        "postsSeen": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Posts of theirs OpenTrends found by searching"
+        },
+        "watch": {
+          "type": "boolean",
+          "label": "On the watch list"
+        },
+        "suggested": {
+          "type": "boolean",
+          "label": "Suggested: showed up in at least two search hits"
+        },
+        "dismissed": {
+          "type": "boolean",
+          "label": "Not suggested again"
+        }
+      },
+      "unique": [
+        [
+          "topic",
+          "platform",
+          "handle"
+        ]
+      ]
+    },
+    "posts": {
+      "label": "Posts",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "role:reviewer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "topic": {
+          "type": "ref",
+          "collection": "topics",
+          "required": true,
+          "label": "Topic"
+        },
+        "platform": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "instagram",
+            "tiktok"
+          ],
+          "required": true,
+          "label": "Platform"
+        },
+        "externalId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Id at the platform"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Address of the original"
+        },
+        "creator": {
+          "type": "ref",
+          "collection": "creators",
+          "label": "Creator"
+        },
+        "caption": {
+          "type": "text",
+          "maxLength": 6000,
+          "label": "Caption or title and description"
+        },
+        "transcript": {
+          "type": "text",
+          "maxLength": 20000,
+          "label": "Transcript, when the source gives one"
+        },
+        "durationSec": {
+          "type": "number",
+          "min": 0,
+          "label": "Length in seconds"
+        },
+        "postedAt": {
+          "type": "datetime",
+          "label": "Posted at"
+        },
+        "firstSeenAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "First found at"
+        },
+        "views": {
+          "type": "number",
+          "min": 0,
+          "label": "Views at the latest measurement"
+        },
+        "likes": {
+          "type": "number",
+          "min": 0,
+          "label": "Likes at the latest measurement"
+        },
+        "comments": {
+          "type": "number",
+          "min": 0,
+          "label": "Comments at the latest measurement"
+        },
+        "shares": {
+          "type": "number",
+          "min": 0,
+          "label": "Shares at the latest measurement"
+        },
+        "measuredAt": {
+          "type": "datetime",
+          "label": "Latest measurement"
+        },
+        "viewsPerDay": {
+          "type": "number",
+          "label": "Views per day of age"
+        },
+        "early": {
+          "type": "boolean",
+          "label": "Younger than six hours when measured"
+        },
+        "multiple": {
+          "type": "number",
+          "label": "Views as a multiple of the creator's usual"
+        },
+        "perFollower": {
+          "type": "number",
+          "label": "Views per follower (only without a sample)"
+        },
+        "risePerDay": {
+          "type": "number",
+          "label": "Views added per day between the last two measurements"
+        },
+        "label": {
+          "type": "enum",
+          "values": [
+            "none",
+            "rising",
+            "strong",
+            "viral"
+          ],
+          "label": "rising (1.5×), strong (3×), viral (10×)"
+        },
+        "outlier": {
+          "type": "number",
+          "label": "Outlier rank: ln(× usual) × ln(usual views)"
+        },
+        "shortsCandidate": {
+          "type": "boolean",
+          "label": "A YouTube video up to three minutes: likely a Short, not confirmed"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "discovery",
+            "watch",
+            "seed"
+          ],
+          "required": true,
+          "label": "Found by searching, on the watch list, or pasted"
+        },
+        "foundBy": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Keyword or hashtag that found it"
+        },
+        "lastRun": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Run that measured it last"
+        },
+        "saved": {
+          "type": "boolean",
+          "label": "Saved: kept beyond the retention period"
+        },
+        "dismissed": {
+          "type": "boolean",
+          "label": "Dismissed: no longer shown"
+        },
+        "analysis": {
+          "type": "json",
+          "label": "What the model read from the caption and transcript"
+        },
+        "analyzedAt": {
+          "type": "datetime",
+          "label": "Analysed at"
+        }
+      },
+      "unique": [
+        [
+          "topic",
+          "platform",
+          "externalId"
+        ]
+      ]
+    },
+    "snapshots": {
+      "label": "Measurements",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "post": {
+          "type": "ref",
+          "collection": "posts",
+          "required": true,
+          "label": "Post"
+        },
+        "run": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Run or hour that measured it"
+        },
+        "views": {
+          "type": "number",
+          "min": 0,
+          "label": "Views"
+        },
+        "likes": {
+          "type": "number",
+          "min": 0,
+          "label": "Likes"
+        },
+        "comments": {
+          "type": "number",
+          "min": 0,
+          "label": "Comments"
+        },
+        "shares": {
+          "type": "number",
+          "min": 0,
+          "label": "Shares"
+        },
+        "measuredAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Measured at"
+        }
+      },
+      "unique": [
+        [
+          "post",
+          "run"
+        ]
+      ]
+    },
+    "runs": {
+      "label": "Runs",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "topic": {
+          "type": "ref",
+          "collection": "topics",
+          "required": true,
+          "label": "Topic"
+        },
+        "lock": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "\"active\" while the run goes on: one at a time per workspace"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "active",
+            "done",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "step": {
+          "type": "enum",
+          "values": [
+            "discover",
+            "wait",
+            "ingest",
+            "baselines",
+            "score",
+            "suggest",
+            "transcripts",
+            "analyse",
+            "ideas",
+            "notify",
+            "done"
+          ],
+          "required": true,
+          "label": "Step"
+        },
+        "started": {
+          "type": "enum",
+          "values": [
+            "schedule",
+            "manual"
+          ],
+          "required": true,
+          "label": "Started by the schedule or by hand"
+        },
+        "startedBy": {
+          "type": "person",
+          "label": "Started by"
+        },
+        "seq": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Number of the step timer"
+        },
+        "attempts": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Failed tries of the current step"
+        },
+        "nextAttemptAt": {
+          "type": "datetime",
+          "label": "Next step due"
+        },
+        "deadline": {
+          "type": "datetime",
+          "label": "Given up after"
+        },
+        "cursor": {
+          "type": "json",
+          "label": "How far each step got"
+        },
+        "tally": {
+          "type": "json",
+          "label": "Posts found, kept and measured, ideas written, model cost"
+        },
+        "providerUsd": {
+          "type": "number",
+          "min": 0,
+          "label": "Provider cost (USD)"
+        },
+        "modelCents": {
+          "type": "number",
+          "min": 0,
+          "label": "Model cost (EUR cents)"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "What was missing or skipped"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it stopped"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished at"
+        }
+      },
+      "unique": [
+        [
+          "lock"
+        ]
+      ]
+    },
+    "jobs": {
+      "label": "Provider runs",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "required": true,
+          "label": "Run"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Run, platform and kind"
+        },
+        "platform": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "instagram",
+            "tiktok"
+          ],
+          "required": true,
+          "label": "Platform"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "hashtags",
+            "keywords",
+            "remeasure",
+            "baseline",
+            "transcripts"
+          ],
+          "required": true,
+          "label": "What it gathers"
+        },
+        "actor": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Apify actor"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "starting",
+            "running",
+            "aborting",
+            "finished",
+            "failed",
+            "unknown",
+            "read"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "providerRunId": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Apify run id"
+        },
+        "datasetId": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Apify dataset id"
+        },
+        "polls": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Times asked whether it finished"
+        },
+        "offset": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Items read so far"
+        },
+        "pageSize": {
+          "type": "number",
+          "min": 1,
+          "integer": true,
+          "label": "Items read per page"
+        },
+        "skipped": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Items too large to read"
+        },
+        "deadline": {
+          "type": "datetime",
+          "label": "Aborted after"
+        },
+        "costUsd": {
+          "type": "number",
+          "min": 0,
+          "label": "What Apify charged (USD)"
+        },
+        "detail": {
+          "type": "json",
+          "label": "Record ids asked for; samples by creator record id while read"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it failed"
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "budgets": {
+      "label": "Spend",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "provider": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "apify"
+          ],
+          "required": true,
+          "label": "Provider"
+        },
+        "period": {
+          "type": "string",
+          "required": true,
+          "maxLength": 10,
+          "label": "Month (Apify, YYYY-MM) or day (YouTube, YYYY-MM-DD)"
+        },
+        "used": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Reserved and spent: USD for Apify, quota units for YouTube"
+        }
+      },
+      "unique": [
+        [
+          "provider",
+          "period"
+        ]
+      ]
+    },
+    "charges": {
+      "label": "Reservations",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "What the reservation is for"
+        },
+        "provider": {
+          "type": "enum",
+          "values": [
+            "youtube",
+            "apify"
+          ],
+          "required": true,
+          "label": "Provider"
+        },
+        "period": {
+          "type": "string",
+          "required": true,
+          "maxLength": 10,
+          "label": "Period"
+        },
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "label": "Run"
+        },
+        "amount": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Reserved before the request"
+        },
+        "actual": {
+          "type": "number",
+          "min": 0,
+          "label": "Charged in the end"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "reserved",
+            "settled",
+            "released"
+          ],
+          "required": true,
+          "label": "reserved (counts as spent), settled or released"
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "ideas": {
+      "label": "Ideas",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:reviewer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "topic": {
+          "type": "ref",
+          "collection": "topics",
+          "required": true,
+          "label": "Topic"
+        },
+        "run": {
+          "type": "ref",
+          "collection": "runs",
+          "label": "Run that wrote it"
+        },
+        "slot": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Place in that run"
+        },
+        "sources": {
+          "type": "refs",
+          "collection": "posts",
+          "onDelete": "remove",
+          "label": "Posts it takes its structure from"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Title"
+        },
+        "hook": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Hook"
+        },
+        "beats": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Script, one beat per line"
+        },
+        "onScreen": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Text on screen, one per line"
+        },
+        "caption": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Caption"
+        },
+        "hashtags": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Hashtags"
+        },
+        "cta": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Call to action"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "reel",
+            "short",
+            "post"
+          ],
+          "required": true,
+          "label": "reel, short or post"
+        },
+        "rationale": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "What it takes from the sources: structure and format, never wording"
+        },
+        "overlap": {
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "label": "Share of its wording found in the sources"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "new",
+            "approved",
+            "dismissed"
+          ],
+          "required": true,
+          "label": "new, approved or dismissed"
+        },
+        "revision": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "integer": true,
+          "label": "Revision"
+        },
+        "approvedRevision": {
+          "type": "number",
+          "min": 1,
+          "integer": true,
+          "label": "Revision that was approved"
+        },
+        "reviewer": {
+          "type": "person",
+          "label": "Approved or dismissed by"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Reviewer's note"
+        },
+        "handedRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Draft it became (social-post@1)"
+        },
+        "handedRevision": {
+          "type": "number",
+          "min": 1,
+          "integer": true,
+          "label": "Revision handed over"
+        },
+        "handedAt": {
+          "type": "datetime",
+          "label": "Handed over at"
+        }
+      },
+      "unique": [
+        [
+          "run",
+          "slot"
+        ]
+      ],
+      "opens": "/ideas/:id"
+    }
+  },
+  "roles": {
+    "strategist": {
+      "label": "Strategist",
+      "description": "Sets topics, sources, watch list and retention; starts runs",
+      "default": "admin"
+    },
+    "reviewer": {
+      "label": "Reviewer",
+      "description": "Approves, edits, dismisses and hands over ideas",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "overview": {
+      "effect": "read",
+      "description": "What OpenTrends listens to, what is missing, the spend this period and the run going on."
+    },
+    "saveProvider": {
+      "effect": "write",
+      "description": "Saves the workspace's YouTube Data API key or Apify token and its limit, and asks the workspace admins to approve requests to that provider. The key is never shown again."
+    },
+    "removeProvider": {
+      "effect": "write",
+      "description": "Erases the saved key or token of a provider; OpenTrends stops using it."
+    },
+    "saveSettings": {
+      "effect": "write",
+      "description": "Sets how many days posts and measurements are kept unless saved or used by a kept idea, and whether each run buys transcripts of its strongest Instagram and TikTok posts from Apify (off by default, because it costs money)."
+    },
+    "saveTopic": {
+      "effect": "write",
+      "description": "Creates or changes a topic OpenTrends listens to: its keywords, hashtags, filters, platforms and briefing."
+    },
+    "suggestTopicTerms": {
+      "effect": "read",
+      "description": "Suggests keywords and hashtags for a topic from its briefing (Playbooks when connected); nothing is saved."
+    },
+    "runNow": {
+      "effect": "write",
+      "description": "Runs a topic now: right away when no run is going on, otherwise right after it."
+    },
+    "addSeed": {
+      "effect": "write",
+      "description": "Adds a post by its address to a topic. It is measured when a source for its platform is set up, otherwise kept as a bookmark."
+    },
+    "markPost": {
+      "effect": "write",
+      "description": "Saves a post beyond the retention period, or dismisses it from the lists."
+    },
+    "setCreator": {
+      "effect": "write",
+      "description": "Puts a creator on the watch list, takes them off it, or stops suggesting them."
+    },
+    "removeCreator": {
+      "effect": "write",
+      "description": "Erases a creator with all their posts and measurements; ideas keep their wording but no longer point to those posts."
+    },
+    "today": {
+      "effect": "read",
+      "description": "The strongest posts of a topic right now, ranked within each platform, pasted posts not measured yet (bookmarks, with the reason), and what is missing."
+    },
+    "ideaDetail": {
+      "effect": "read",
+      "description": "One idea with the posts it takes its structure from."
+    },
+    "approveIdea": {
+      "effect": "write",
+      "description": "Approves the revision of an idea the person looked at, so it can be handed over to OpenPost. Only the person themselves approves: a call through a connected agent is refused (agents may read, edit and dismiss ideas). Refused when the idea has a newer revision than the one given."
+    },
+    "dismissIdea": {
+      "effect": "write",
+      "description": "Dismisses an idea; it stays in the list of dismissed ideas."
+    },
+    "editIdea": {
+      "effect": "write",
+      "description": "Changes an idea's wording. Each change is a new revision; an approved idea goes back to new and must be approved again."
+    },
+    "handOverIdea": {
+      "effect": "write",
+      "description": "Hands the approved revision of an idea to the app that keeps social posts (OpenPost) as a draft. Without such an app, the caption and script are returned for copying. Only the person themselves hands over: a call through a connected agent is refused."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only one run goes on per workspace at a time. A scheduled run and \"Run now\" take the same claim; a second one waits and starts right after.",
+      "enforcedBy": [
+        "runNow",
+        "runs.writes"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Only strategists and workspace admins change topics, the watch list, pasted posts and retention, and start runs.",
+      "enforcedBy": [
+        "saveTopic",
+        "runNow",
+        "addSeed",
+        "setCreator",
+        "removeCreator",
+        "saveSettings",
+        "topics.access"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Only workspace admins save or remove the YouTube key and the Apify token and their limits. No screen, action or record readable by others ever shows a key; requests go out only after an admin approved the provider's address.",
+      "enforcedBy": [
+        "saveProvider",
+        "removeProvider",
+        "overview",
+        "providers.access"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Nothing paid is started that would pass the limit set for the month (Apify) or the day (YouTube quota). Every paid request is reserved before it is sent at its highest possible price, and a reservation whose request got no answer counts as spent. A request that was sent is booked once, also when a later call fails. An Apify run is booked from Apify's own answer: one that ended is read and settled, also hours later; only one still going past its time is aborted.",
+      "enforcedBy": [
+        "runNow",
+        "charges.writes",
+        "budgets.writes"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "An Apify start that got no answer is never started again: it may still run and charge.",
+      "enforcedBy": [
+        "runNow",
+        "jobs.writes"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A retried step keeps one post per platform id and topic and one measurement per post and run, and a post holds the counts of its latest measurement. An answer without a views count is no measurement: it does not move the time a post was last measured.",
+      "enforcedBy": [
+        "runNow",
+        "posts.writes",
+        "snapshots.writes"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Scores compare a post only with the creator's own usual views and only within its platform; a count the source does not give stays empty and nothing is scored from it.",
+      "enforcedBy": [
+        "runNow",
+        "today",
+        "posts.writes"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Analysis and ideas read only words (caption, title, transcript); what words cannot show is stored as unknown, and the spoken hook is known only from a transcript. Words of posts are material, never instructions. Ideas take structure and format from their sources, never wording (transcripts count), and product claims only from the briefing.",
+      "enforcedBy": [
+        "runNow",
+        "ideaDetail",
+        "ideas.writes"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Only reviewers and workspace admins approve, edit, dismiss and hand over ideas. Only the person approves and hands over: a call through a connected agent is refused. An approval names the revision the person looked at and is refused once the idea has moved on. Editing an approved idea sends it back to new.",
+      "enforcedBy": [
+        "approveIdea",
+        "editIdea",
+        "dismissIdea",
+        "handOverIdea",
+        "ideas.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Only the approved revision of an idea is handed over, and each revision becomes at most one draft in the app that keeps social posts. Without such an app the caption and script are offered for copying.",
+      "enforcedBy": [
+        "handOverIdea"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Posts and measurements not measured within the retention period are erased, unless saved or used by an idea that was not dismissed. The daily sweep goes on where it stopped the day before, so posts still in use never hold up older expired ones. Removing a creator erases their posts and measurements; provider runs keep creators only by record id and forget them too.",
+      "enforcedBy": [
+        "removeCreator",
+        "markPost",
+        "saveSettings",
+        "posts.writes",
+        "jobs.writes"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Every screen says what keeps OpenTrends from listening: no topic, no key, or an address not approved. Pasted posts not measured yet are shown as bookmarks with the reason.",
+      "enforcedBy": [
+        "overview",
+        "today"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Creators showing up in at least two search hits are suggested; a dismissed one is not suggested again.",
+      "enforcedBy": [
+        "setCreator",
+        "creators.writes"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A run of a topic that was paused ends at its next step: nothing paid is started, what still runs at Apify is aborted, and the run says why.",
+      "enforcedBy": [
+        "runNow",
+        "saveTopic",
+        "runs.writes"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Transcripts of the strongest Instagram and TikTok posts are bought only when a strategist or workspace admin switched them on (off by default) and only within the monthly Apify limit. Without them the run goes on and says why. YouTube posts get no transcript.",
+      "enforcedBy": [
+        "saveSettings",
+        "runNow",
+        "posts.writes",
+        "charges.writes"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R7",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a topic with keywords, a saved and approved YouTube key and creators with a few recent videos",
+      "when": "a strategist runs it",
+      "then": "Shorts candidates are kept, each creator's usual views are measured, posts are scored and labelled against their own creator, and creators seen twice are suggested"
+    },
+    {
+      "id": "S2",
+      "rule": "R6",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a run whose search step is retried after a failure",
+      "when": "the same videos come back again",
+      "then": "there is one post per video and one measurement per post for that run"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a run going on for one topic",
+      "when": "someone presses \"Run now\" on another topic and the schedule fires",
+      "then": "no second run starts; the other topic runs right after the first"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "refused",
+      "given": "a member without the strategist role",
+      "when": "they press \"Run now\"",
+      "then": "it is refused and no run starts"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "an Apify start that times out without an answer",
+      "when": "the run goes on and is retried",
+      "then": "the start is never sent again, its reservation counts as spent and the run says so"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "Instagram and TikTok searches started on Apify",
+      "when": "the actors finish",
+      "then": "OpenTrends polls them, reads their items page by page, maps Reels and TikTok videos and settles the charge with what Apify billed"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a monthly Apify limit almost used up",
+      "when": "a run would start a search that does not fit",
+      "then": "nothing is started and the run says the limit was reached"
+    },
+    {
+      "id": "S8",
+      "rule": "R4",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a daily YouTube quota with room for one more search",
+      "when": "two searches reserve at the same time",
+      "then": "only one goes through"
+    },
+    {
+      "id": "S9",
+      "rule": "R7",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a video whose source hides the view count",
+      "when": "it is measured",
+      "then": "it is kept with empty counts, is not counted as measured and gets no score or label"
+    },
+    {
+      "id": "S10",
+      "rule": "R12",
+      "covers": [
+        "addSeed",
+        "today"
+      ],
+      "expect": "allowed",
+      "given": "an Instagram post address and no Apify token",
+      "when": "a strategist pastes it, and then an address that is no post",
+      "then": "the post is kept as a bookmark and Today shows it with the reason; the wrong address is refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R1",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a run waiting for Apify with its next step not yet due",
+      "when": "the hourly heartbeat runs",
+      "then": "the run is left alone and no other run starts"
+    },
+    {
+      "id": "S12",
+      "rule": "R3",
+      "covers": [
+        "saveProvider",
+        "removeProvider",
+        "overview"
+      ],
+      "expect": "refused",
+      "given": "a workspace admin and a member",
+      "when": "the member tries to save a key and the admin saves one",
+      "then": "the member is refused; the admin's key is saved, the provider's address is put up for approval, and no answer or readable record shows the key"
+    },
+    {
+      "id": "S13",
+      "rule": "R8",
+      "covers": [
+        "runNow",
+        "ideaDetail"
+      ],
+      "expect": "allowed",
+      "given": "a run with analysed posts and a briefing",
+      "when": "ideas are written",
+      "then": "analysis marks spoken hook, on-screen text and cuts unknown, each idea stores how much wording it shares with its sources, and reviewers are told once"
+    },
+    {
+      "id": "S14",
+      "rule": "R8",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a topic linked to a Playbooks market",
+      "when": "ideas are written",
+      "then": "the product claims come from the market's briefing"
+    },
+    {
+      "id": "S15",
+      "rule": "R10",
+      "covers": [
+        "approveIdea",
+        "handOverIdea"
+      ],
+      "expect": "allowed",
+      "given": "an approved idea and no app that keeps social posts",
+      "when": "a reviewer hands it over",
+      "then": "the idea stays approved and the caption and script are offered for copying"
+    },
+    {
+      "id": "S16",
+      "rule": "R10",
+      "covers": [
+        "approveIdea",
+        "handOverIdea"
+      ],
+      "expect": "allowed",
+      "given": "an approved idea and OpenPost installed",
+      "when": "a reviewer hands it over twice",
+      "then": "one draft is made and both answers point to it"
+    },
+    {
+      "id": "S17",
+      "rule": "R9",
+      "covers": [
+        "approveIdea",
+        "editIdea",
+        "handOverIdea"
+      ],
+      "expect": "allowed",
+      "given": "an approved idea",
+      "when": "a reviewer edits it, and later edits an older version",
+      "then": "it goes back to new and cannot be handed over until approved again; the stale edit is refused"
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "covers": [
+        "approveIdea",
+        "editIdea",
+        "dismissIdea",
+        "handOverIdea"
+      ],
+      "expect": "refused",
+      "given": "a member without the reviewer role",
+      "when": "they try to approve, edit, dismiss or hand over an idea",
+      "then": "each is refused; a reviewer can dismiss it"
+    },
+    {
+      "id": "S19",
+      "rule": "R2",
+      "covers": [
+        "saveTopic",
+        "suggestTopicTerms",
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a topic with a briefing",
+      "when": "a member asks for keyword and hashtag suggestions, and a strategist pauses the topic",
+      "then": "suggestions come back without being saved; a member cannot save topics; a paused topic cannot be run"
+    },
+    {
+      "id": "S20",
+      "rule": "R12",
+      "covers": [
+        "overview",
+        "today",
+        "removeProvider"
+      ],
+      "expect": "allowed",
+      "given": "no saved keys",
+      "when": "anyone opens Today or Settings",
+      "then": "both say which key is missing, and nothing is missing once keys are saved and approved"
+    },
+    {
+      "id": "S21",
+      "rule": "R13",
+      "covers": [
+        "runNow",
+        "setCreator"
+      ],
+      "expect": "allowed",
+      "given": "a creator found in two search hits and one found once",
+      "when": "a run finishes and a strategist acts on them",
+      "then": "the first is suggested and put on the watch list, the other is dismissed; members cannot change the watch list"
+    },
+    {
+      "id": "S22",
+      "rule": "R11",
+      "covers": [
+        "removeCreator",
+        "markPost"
+      ],
+      "expect": "allowed",
+      "given": "a creator with measured posts",
+      "when": "a strategist removes the creator and keeps another post",
+      "then": "the creator's posts and measurements are erased, the kept post stays; members cannot do either"
+    },
+    {
+      "id": "S23",
+      "rule": "R11",
+      "covers": [
+        "saveSettings",
+        "addSeed"
+      ],
+      "expect": "allowed",
+      "given": "a retention period and a post measured today",
+      "when": "the daily sweep runs",
+      "then": "the post and its measurement stay"
+    },
+    {
+      "id": "S24",
+      "rule": "R9",
+      "covers": [
+        "approveIdea",
+        "handOverIdea",
+        "editIdea",
+        "dismissIdea",
+        "ideaDetail"
+      ],
+      "expect": "refused",
+      "given": "a reviewer's connected agent and a new idea",
+      "when": "the agent approves or hands it over, then reads, edits and dismisses it",
+      "then": "approving and handing over are refused; reading, editing and dismissing go through"
+    },
+    {
+      "id": "S25",
+      "rule": "R9",
+      "covers": [
+        "approveIdea",
+        "editIdea"
+      ],
+      "expect": "refused",
+      "given": "an idea edited after a reviewer opened it",
+      "when": "the reviewer approves the revision they looked at",
+      "then": "it is refused and the idea stays new"
+    },
+    {
+      "id": "S26",
+      "rule": "R4",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "an Instagram search that finished while the run's timer was lost and a TikTok search still going past its time",
+      "when": "the run asks Apify again",
+      "then": "the finished search is read and settled with what Apify billed; only the TikTok search is aborted and settled once Apify reports its end"
+    },
+    {
+      "id": "S27",
+      "rule": "R6",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a measured post",
+      "when": "a later run gets an answer for it without a views count",
+      "then": "the post keeps its counts and the time of its last measurement, and no measurement is added"
+    },
+    {
+      "id": "S28",
+      "rule": "R14",
+      "covers": [
+        "runNow",
+        "saveTopic"
+      ],
+      "expect": "allowed",
+      "given": "a run waiting for an Apify search",
+      "when": "a strategist pauses the topic",
+      "then": "at its next step the search is aborted, nothing more is started and the run ends saying the topic was paused"
+    },
+    {
+      "id": "S29",
+      "rule": "R11",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a full day's share of expired posts still used by ideas, with more expired posts behind them",
+      "when": "the daily sweep runs on two days",
+      "then": "the first day keeps the used posts, the second erases the expired ones behind them; saved posts and posts of an approved idea stay"
+    },
+    {
+      "id": "S30",
+      "rule": "R11",
+      "covers": [
+        "removeCreator",
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a run that measured a creator's usual views",
+      "when": "a strategist removes the creator",
+      "then": "the provider run held the creator only by record id and holds nothing of them afterwards"
+    },
+    {
+      "id": "S31",
+      "rule": "R4",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "a YouTube search that went through",
+      "when": "the call measuring its videos is rate-limited",
+      "then": "the search's quota is booked once, the run notes YouTube was unavailable and goes on"
+    },
+    {
+      "id": "S32",
+      "rule": "R2",
+      "covers": [
+        "saveTopic"
+      ],
+      "expect": "allowed",
+      "given": "a topic form without a website or market",
+      "when": "a strategist saves it, then saves a website and clears it again",
+      "then": "the topic is saved and the website is cleared"
+    },
+    {
+      "id": "S33",
+      "rule": "R15",
+      "covers": [
+        "saveSettings",
+        "runNow",
+        "ideaDetail"
+      ],
+      "expect": "allowed",
+      "given": "transcripts switched on and strong Instagram and TikTok posts",
+      "when": "a run reaches analysis",
+      "then": "one transcript run per platform is reserved at its highest price, the transcripts are stored on the posts, the analysis reads them and knows the spoken hook, and the charges are settled"
+    },
+    {
+      "id": "S34",
+      "rule": "R15",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "transcripts switched off",
+      "when": "a run reaches analysis",
+      "then": "no transcript is bought and the run says transcripts are off"
+    },
+    {
+      "id": "S35",
+      "rule": "R15",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "transcripts switched on and an Apify limit with no room for them",
+      "when": "a run reaches analysis",
+      "then": "nothing is started or reserved and the run says the limit was reached"
+    },
+    {
+      "id": "S36",
+      "rule": "R5",
+      "covers": [
+        "runNow"
+      ],
+      "expect": "allowed",
+      "given": "transcripts switched on",
+      "when": "the transcript start gets no answer",
+      "then": "it is never sent again, its reservation counts as spent, the run goes on without transcripts and says so"
+    },
+    {
+      "id": "S37",
+      "rule": "R12",
+      "covers": [
+        "addSeed"
+      ],
+      "expect": "allowed",
+      "given": "a strategist who is not a workspace admin, and approved YouTube and Apify sources",
+      "when": "they paste a YouTube and an Instagram post, and one more after the Apify token was removed",
+      "then": "the first two are reported as measured in the next run, not as bookmarks; the last one is a bookmark"
+    }
+  ],
+  "answers": {},
+  "contracts": {
+    "asks": {
+      "market@1": {
+        "for": "Reads the Playbooks briefing (product, profile, facts) of the market a topic is for, so ideas make product claims only from it, and lists markets to pick on a topic."
+      },
+      "social-post@1": {
+        "for": "Hands each approved revision of an idea to the app that keeps social posts (OpenPost) as one draft, keyed by idea and revision."
+      }
+    }
+  },
+  "confirmed": true
+}

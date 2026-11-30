@@ -23,7 +23,8 @@ them against the SDK of the same commit.
 | [`signature`](signature/README.md) | OpenSignature: PDFs signed in order or in parallel by members and guests by mail, templates, reminders, audit trail, completion certificate and digitally signed PDFs; built on OpenSign; experimental |
 | [`vault`](vault/README.md) | Vault: personal and shared vaults for logins, one-time codes and secure notes, encrypted on the device; sharing with fingerprint check, revocation with key rotation, 1Password import; experimental |
 | [`project`](project/README.md) | OpenProject: tasks and issues in spaces with their own stages, keys such as `DESK-12`, lists with filters, my tasks, subtasks, labels, comments and files; experimental |
-| [`openpost`](openpost/README.md) | OpenPost: plans and publishes posts on ten social networks with a version per channel, reels, stories, shorts and pins, a calendar, posting times and approvals; experimental |
+| [`openpost`](openpost/README.md) | OpenPost: plans and publishes posts on ten social networks with a version per channel, reels, stories, shorts and pins, a calendar, posting times and approvals; holds `social-post@1`; in the OpenGTM bundle; experimental |
+| [`trends`](trends/README.md) | OpenTrends: listens to YouTube Shorts, Instagram Reels and TikTok for a team's topics, scores posts against each creator's usual views and writes content ideas that reviewers hand to OpenPost; in the OpenGTM bundle; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in

@@ -37,3 +37,10 @@ file storage that hands out public links.
 
 `server/networks.ts` holds one adapter per network; `shared/openpost.ts` the
 limits per network and the checks the server and the composer share.
+
+## Drafts from other apps
+
+OpenPost holds `social-post@1` on `posts`. Its `draft` action (`draftPost`)
+makes a draft without channels from a text and a `sourceKey`; the same key
+always returns the same draft, so an app that sends its handover twice still
+gets one post. OpenTrends uses it to hand over approved content ideas.
