@@ -99,6 +99,10 @@ export const fileName = (title: string) => title.replace(/[\\/:*?"<>|]/g, '-').t
 
 export type Packed = { name: string; type: string; bytes: Uint8Array }
 
+export function joinParts(parts: Exported[]): Exported {
+  return { pages: parts.flatMap((p) => p.pages), tables: parts.flatMap((p) => p.tables), files: parts.flatMap((p) => p.files) }
+}
+
 export async function pack(exported: Exported, format: Exclude<ExportFormat, 'pdf'>, download: (file: string) => Promise<Uint8Array>, draw?: (source: string) => Promise<string>): Promise<Packed> {
   const [first] = exported.pages
   const title = first ? fileName(first.title) : 'Pages'

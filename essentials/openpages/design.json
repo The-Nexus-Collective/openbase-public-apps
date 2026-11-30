@@ -2365,6 +2365,22 @@
     "setAccessRequests": {
       "effect": "write",
       "description": "Chooses whether members may ask for access to pages they cannot open (`accessRequests`). Only workspace admins."
+    },
+    "setSiteIcon": {
+      "effect": "write",
+      "description": "Sets the small picture browsers show in the tab of every published page, or takes it away. Only workspace admins do."
+    },
+    "searchSite": {
+      "effect": "read",
+      "description": "Public: searches the published pages search engines may find, for visitors of the published site; every word must match."
+    },
+    "exportWorkspace": {
+      "effect": "write",
+      "description": "Starts an export of every page the workspace admin may read, in steps, up to 5,000 pages; while one runs, it is returned."
+    },
+    "workspaceExport": {
+      "effect": "read",
+      "description": "The person's last workspace export: how far it is and, once done, the parts to download and put together."
     }
   },
   "rules": [
@@ -3072,12 +3088,13 @@
     },
     {
       "id": "R84",
-      "text": "Only workspace admins set up the published site: a banner, with a link only to a secure address, and a home page that is on the web, which visitors read with every published page, and a domain of the workspace with the records to set for it, which they check and let go.",
+      "text": "Only workspace admins set up the published site: a site icon, a banner, with a link only to a secure address, and a home page that is on the web, which visitors read with every published page, and a domain of the workspace with the records to set for it, which they check and let go.",
       "enforcedBy": [
         "setSite",
         "site",
         "setSiteDomain",
-        "checkSiteDomain"
+        "checkSiteDomain",
+        "setSiteIcon"
       ]
     },
     {
@@ -3208,6 +3225,21 @@
       "enforcedBy": [
         "setForm",
         "submitForm"
+      ]
+    },
+    {
+      "id": "R800",
+      "text": "Visitors search the published site over the pages search engines may find, by every word of the title or text; a page on the web only by its address is never found.",
+      "enforcedBy": [
+        "searchSite"
+      ]
+    },
+    {
+      "id": "R801",
+      "text": "Only workspace admins export the whole workspace: every page they may read, without spaces that may not be exported, in steps, up to 5,000 pages; only the admin who started an export reads it, and starting again replaces it.",
+      "enforcedBy": [
+        "exportWorkspace",
+        "workspaceExport"
       ]
     }
   ],
@@ -5602,6 +5634,52 @@
       "given": "a form that sends copies",
       "when": "mail is off, no shared mailbox may send, or an address has had 5 copies today",
       "then": "copies are turned off for the first two only; at the daily limit the answer is kept without a copy"
+    },
+    {
+      "id": "S800",
+      "rule": "R84",
+      "covers": [
+        "setSiteIcon",
+        "site"
+      ],
+      "expect": "allowed",
+      "given": "a picture uploaded for the site icon",
+      "when": "an employee sets it as the site icon, then an admin does, and later takes it away",
+      "then": "the employee is refused; visitors read the site with the icon, and once taken away the site has none"
+    },
+    {
+      "id": "S801",
+      "rule": "R800",
+      "covers": [
+        "searchSite"
+      ],
+      "expect": "allowed",
+      "given": "a page on the web that search engines may find",
+      "when": "a visitor searches for words of its text, for words it does not have, and for nothing",
+      "then": "only the matching search finds the page, with the words around the match"
+    },
+    {
+      "id": "S803",
+      "rule": "R800",
+      "covers": [
+        "searchSite"
+      ],
+      "expect": "refused",
+      "given": "a page on the web that search engines may not find",
+      "when": "a visitor searches for a word of its text",
+      "then": "nothing is found"
+    },
+    {
+      "id": "S802",
+      "rule": "R801",
+      "covers": [
+        "exportWorkspace",
+        "workspaceExport"
+      ],
+      "expect": "allowed",
+      "given": "a workspace with pages",
+      "when": "an employee starts a workspace export, then an admin does twice while it runs, it finishes, and the admin starts again",
+      "then": "the employee is refused; the second start returns the running export; once done its parts name each page once with its path in the archive, the employee reads none of it, and the new export replaces the last"
     }
   ],
   "answers": {},

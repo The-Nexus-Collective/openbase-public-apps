@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SITE_ICON_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -66,7 +66,8 @@ import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
 import { dropPublished, extendPublished, keepPublished, mayPublish, rewritePublished, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, AI_TONES, writeWithAi } from './ai'
-import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
+import { checkSiteDomain, searchSite, setSite, setSiteDomain, setSiteIcon, siteOf } from './site'
+import { continueExport, startWorkspaceExport, workspaceExportOf, type Exporting } from './workspace-export'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
@@ -2258,6 +2259,47 @@ const setSiteAction = defineAction(
   async (input, ctx) => setSite(ctx, { ...(input.home !== undefined ? { home: input.home } : {}), ...(input.banner !== undefined ? { banner: input.banner } : {}), ...(input.bannerLink !== undefined ? { bannerLink: input.bannerLink } : {}) }),
 )
 
+const setSiteIconAction = defineAction(
+  app,
+  {
+    description: 'Sets the small picture browsers show in the tab of every published page: `icon` a PNG, ICO, GIF, JPEG or WebP picture of up to 1 MB uploaded for site.icon; without it the site has none. Only workspace admins do.',
+    effect: 'write',
+    input: { icon: f.file({ accept: SITE_ICON_TYPES, maxSizeMb: 1 }) },
+  },
+  async (input, ctx) => setSiteIcon(ctx, input.icon ?? null),
+)
+
+const searchSiteAction = defineAction(
+  app,
+  {
+    description: 'Searches the published pages search engines may find, for visitors of the published site: every word must match the title or the text. Up to 20 pages with their address slug, title, icon and the words around the match.',
+    effect: 'read',
+    public: true,
+    input: { query: f.string({ required: true, maxLength: 200 }) },
+  },
+  async (input, ctx) => ({ hits: await searchSite(ctx, input.query) }),
+)
+
+const exportWorkspaceAction = defineAction(
+  app,
+  {
+    description: 'Starts an export of every page the workspace admin may read, in every space, with databases as CSV and the pictures and files the pages show; spaces that may not be exported are left out. It runs in steps, up to 5,000 pages; `workspaceExport` tells how far it is and, once done, the parts to download. Starting again replaces the last export; while one runs, it is returned.',
+    effect: 'write',
+    input: {},
+  },
+  async (_input, ctx) => startWorkspaceExport(ctx),
+)
+
+const workspaceExportAction = defineAction(
+  app,
+  {
+    description: 'The person\'s last workspace export: running, done or failed, how many pages are exported of how many, whether there were more than one export holds (`cut`), and once done the ids of its parts, JSON files of pages, tables and files to download and put together.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => workspaceExportOf(ctx),
+)
+
 const publicationAction = defineAction(
   app,
   {
@@ -2711,11 +2753,12 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as the person who started it, with work too large for one action: deleting or restoring pages below a page, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on in steps, as whoever started it, with work too large for one action: deleting or restoring pages below one, emptying deleted properties, converting values, copying databases and properties, sharing rows by rules, reminders of dated rows, linking rows back, unpublishing for members, exports' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown } | null
-    if (data?.cascade) await cascade(ctx, data.cascade)
+    const data = event.data as { exporting?: Exporting; cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating; copying?: Copying; rowAccess?: RowAccessWork; reminding?: Reminding; keepingRules?: KeepingRules; pairing?: Pairing; takingDown?: TakingDown } | null
+    if (data?.exporting) await continueExport(ctx, data.exporting)
+    else if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
     else if (data?.dropping) await continueDropping(ctx, data.dropping)
@@ -2901,6 +2944,10 @@ export default createWorker(app, {
     setSiteDomain: setSiteDomainAction,
     checkSiteDomain: checkSiteDomainAction,
     setSite: setSiteAction,
+    setSiteIcon: setSiteIconAction,
+    searchSite: searchSiteAction,
+    exportWorkspace: exportWorkspaceAction,
+    workspaceExport: workspaceExportAction,
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
     setThreadState: setThreadStateAction,

@@ -27,13 +27,16 @@ function splitExt(name: string): [string, string] {
   return m ? [m[1]!, m[2]!] : [name, '']
 }
 
-class Folder {
+export class Folder {
   private taken = new Set<string>()
   private free(names: string[]) {
     return names.every((n) => !this.taken.has(n.toLowerCase()))
   }
   private hold(names: string[]) {
     for (const n of names) this.taken.add(n.toLowerCase())
+  }
+  keep(name: string): void {
+    this.hold([name, `${name}.md`, `${name}.csv`])
   }
   page(title: string): string {
     const base = cleanName(title, 'Untitled')
@@ -59,7 +62,7 @@ const relative = (from: string, to: string) => {
   return [...a.slice(i).map(() => '..'), ...b.slice(i)].map(encodeURIComponent).join('/')
 }
 
-type Placed = { page: PageState; path: string; folder: string }
+export type Placed = { page: PageState; path: string; folder: string }
 
 function layoutOf(blocks: Block[], provenance: Provenance): Layout {
   const out: Layout = []
@@ -110,37 +113,39 @@ export async function exportTree(ctx: Ctx, root: PageState, children: boolean, f
     }
   }
   const bySlug = new Map(pages.map((p) => [p.page.slug, p.path]))
-  const files: ExportedFile[] = []
-  const tables: Exported['tables'] = []
-  const out: ExportedPage[] = []
-  for (const { page, path, folder } of pages) {
-    const envelope = await readEnvelope(ctx.files, page.content?.id)
-    const blocks = envelope ? await expandSynced(ctx, envelope.blocks, page.id) : null
-    const markdown = stripComments(envelope && blocks ? toMarkdown(blocks, envelope.provenance, { columns: true }) : page.body)
-    const layout = envelope && blocks?.some((b) => b.type === 'columnList') ? layoutOf(blocks, envelope.provenance) : null
-    const assets = await ctx.db.collection('assets').list({ where: { page: page.id }, limit: 500 })
-    const moved: [string, string][] = []
-    for (const a of assets) {
-      if (!markdown.includes(`file:${a.file.id}`)) continue
-      const at = `${folder}/${folderOf(folder).file(a.file.name)}`
-      files.push({ path: at, file: a.file.id, name: a.file.name })
-      if (!fileIds) moved.push([`file:${a.file.id}`, relative(path, at)])
-    }
-    const rewrite = (text: string) =>
-      moved
-        .reduce((all, [from, to]) => all.replaceAll(from, to), stripComments(text))
-        .replace(/\[\[([a-z0-9-]{1,80})(?:\|([^\]]*))?\]\]/g, (all, slug: string, label?: string) => {
-          const to = bySlug.get(slug)
-          return to ? `[${label || slug}](${relative(path, to)})` : label || all
-        })
-    if (page.kind === 'database') tables.push({ path: `${path.slice(0, -3)}.csv`, csv: await databaseCsv(ctx, page.id) })
-    out.push({
-      id: page.id,
-      title: page.title,
-      path,
-      markdown: `# ${page.title}\n\n${rewrite(markdown)}`.trimEnd() + '\n',
-      ...(layout ? { layout: [`# ${page.title}`, ...layout.map((part) => (typeof part === 'string' ? rewrite(part) : { columns: part.columns.map((c) => ({ ...c, markdown: rewrite(c.markdown) })) }))] } : {}),
-    })
+  const out: Exported = { pages: [], tables: [], files: [] }
+  for (const placed of pages) await exportOne(ctx, placed, { folderOf, bySlug, fileIds }, out)
+  return out
+}
+
+export type ExportPlace = { folderOf: (path: string) => Folder; bySlug: ReadonlyMap<string, string>; fileIds: boolean }
+
+export async function exportOne(ctx: Ctx, { page, path, folder }: Placed, at: ExportPlace, out: Exported): Promise<void> {
+  const envelope = await readEnvelope(ctx.files, page.content?.id)
+  const blocks = envelope ? await expandSynced(ctx, envelope.blocks, page.id) : null
+  const markdown = stripComments(envelope && blocks ? toMarkdown(blocks, envelope.provenance, { columns: true }) : page.body)
+  const layout = envelope && blocks?.some((b) => b.type === 'columnList') ? layoutOf(blocks, envelope.provenance) : null
+  const assets = await ctx.db.collection('assets').list({ where: { page: page.id }, limit: 500 })
+  const moved: [string, string][] = []
+  for (const a of assets) {
+    if (!markdown.includes(`file:${a.file.id}`)) continue
+    const file = `${folder}/${at.folderOf(folder).file(a.file.name)}`
+    out.files.push({ path: file, file: a.file.id, name: a.file.name })
+    if (!at.fileIds) moved.push([`file:${a.file.id}`, relative(path, file)])
   }
-  return { pages: out, tables, files }
+  const rewrite = (text: string) =>
+    moved
+      .reduce((all, [from, to]) => all.replaceAll(from, to), stripComments(text))
+      .replace(/\[\[([a-z0-9-]{1,80})(?:\|([^\]]*))?\]\]/g, (all, slug: string, label?: string) => {
+        const to = at.bySlug.get(slug)
+        return to ? `[${label || slug}](${relative(path, to)})` : label || all
+      })
+  if (page.kind === 'database') out.tables.push({ path: `${path.slice(0, -3)}.csv`, csv: await databaseCsv(ctx, page.id) })
+  out.pages.push({
+    id: page.id,
+    title: page.title,
+    path,
+    markdown: `# ${page.title}\n\n${rewrite(markdown)}`.trimEnd() + '\n',
+    ...(layout ? { layout: [`# ${page.title}`, ...layout.map((part) => (typeof part === 'string' ? rewrite(part) : { columns: part.columns.map((c) => ({ ...c, markdown: rewrite(c.markdown) })) }))] } : {}),
+  })
 }

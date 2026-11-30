@@ -1,7 +1,37 @@
+import { useEffect, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, EmptyState, List, ListItem, Page, RichText, Section, Stack, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, EmptyState, List, ListItem, Page, RichText, Section, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
+import type { SiteHit } from '../../server/site'
+
+const SEARCH_WAIT_MS = 250
+
+function SiteSearch({ onOpen }: { onOpen: (slug: string) => void }) {
+  const t = useStrings()
+  const [typed, setTyped] = useState('')
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed.trim()), SEARCH_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [typed])
+  const found = useReadAction<{ hits: SiteHit[] }>(app, 'searchSite', query ? { query } : null, { collections: ['published'] })
+  const hits = query ? found.data?.hits ?? null : null
+  return (
+    <Stack gap="xs">
+      <TextField label={t.searchSite} placeholder={t.searchSite} value={typed} onChange={setTyped} />
+      {hits && hits.length ? (
+        <List>
+          {hits.map((h) => (
+            <ListItem key={h.slug} icon="document" title={`${h.icon ? `${h.icon} ` : ''}${h.title}`} subtitle={h.snippet || undefined} onPress={() => onOpen(h.slug)} />
+          ))}
+        </List>
+      ) : hits ? (
+        <Text tone="muted">{t.searchSiteNone}</Text>
+      ) : null}
+    </Stack>
+  )
+}
 
 type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; path: { slug: string; title: string }[]; nav: { label: string; url: string }[]; banner: { text: string; link: string | null } | null }
 
@@ -34,6 +64,7 @@ export function PublishedPage({ params }: { params: Record<string, string> }) {
           )}
         </Stack>
       ) : null}
+      <SiteSearch onOpen={(s) => navigate(`/p/${s}`)} />
       {data.banner ? (
         <Section>
           <Banner tone="info">{data.banner.text}</Banner>

@@ -1,11 +1,12 @@
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, EmptyState, Grid, List, ListItem, Page, Section, Select, Stack, Stat, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, EmptyState, FileField, Grid, List, ListItem, Page, Section, Select, Stack, Stat, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import { useState } from 'react'
-import app from '../../openbase.app'
+import app, { SITE_ICON_TYPES } from '../../openbase.app'
 import type { PublicPagesResult } from '../../server/index'
 import type { SiteState } from '../../server/site'
 import { fill, useDate, useStrings } from '../i18n'
 import { useConfirm } from '../shared'
+import { WorkspaceExportSection } from './workspace-export'
 
 export function PublishedAdminPage() {
   const t = useStrings()
@@ -25,6 +26,7 @@ export function PublishedAdminPage() {
   const checkDomain = useAction(app, 'checkSiteDomain')
   const saveSite = useAction(app, 'setSite')
   const saveNav = useAction(app, 'setSiteNav')
+  const saveIcon = useAction(app, 'setSiteIcon')
   const [link, setLink] = useState({ label: '', url: '' })
   const [domain, setDomainText] = useState('')
   const [banner, setBanner] = useState<{ text: string; link: string } | null>(null)
@@ -50,6 +52,7 @@ export function PublishedAdminPage() {
           {exporting.data?.admin ? <Switch label={t.accessRequests} description={t.accessRequestsHint} checked={exporting.data.accessRequests} onChange={(on) => void run(() => saveRequests.run({ accessRequests: on }))} /> : null}
         </Section>
       ) : null}
+      {rules.data?.admin ? <WorkspaceExportSection /> : null}
       {site.data?.admin ? (
         <Section title={t.siteTitle}>
           <Stack gap="sm">
@@ -90,6 +93,15 @@ export function PublishedAdminPage() {
               value={site.data.home ?? ''}
               options={[{ value: '', label: t.siteHomeNone }, ...(overview.data?.published ?? []).map((p) => ({ value: p.slug, label: p.title }))]}
               onChange={(home) => void run(() => saveSite.run({ home: home || null }))}
+            />
+            <FileField
+              label={t.siteIcon}
+              description={t.siteIconHint}
+              collection="site"
+              field="icon"
+              accept={SITE_ICON_TYPES}
+              value={site.data.icon}
+              onChange={(icon) => void run(() => saveIcon.run(icon ? { icon } : {}))}
             />
             <TextField label={t.siteBanner} description={t.siteBannerHint} value={banner?.text ?? site.data.banner?.text ?? ''} onChange={(text) => setBanner({ text, link: banner?.link ?? site.data?.banner?.link ?? '' })} />
             <TextField label={t.siteBannerLink} type="url" placeholder="https://" value={banner?.link ?? site.data.banner?.link ?? ''} onChange={(link) => setBanner({ text: banner?.text ?? site.data?.banner?.text ?? '', link })} />

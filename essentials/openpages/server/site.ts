@@ -1,11 +1,11 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import type { Domain } from '@openbase/app-sdk'
-import type { SiteLink } from '../openbase.app'
+import type { Domain, FileRef } from '@openbase/app-sdk'
+import { SITE_ICON_TYPES, type SiteLink } from '../openbase.app'
 import { forbidden, type Ctx } from './engine'
 
 export type SiteBanner = { text: string; link: string | null }
-export type SiteState = { admin: boolean; domain: Domain | null; home: string | null; banner: SiteBanner | null; nav: SiteLink[] }
-type SiteRecord = { id: string; domain?: string | null; home?: string | null; banner?: string | null; bannerLink?: string | null }
+export type SiteState = { admin: boolean; domain: Domain | null; home: string | null; banner: SiteBanner | null; nav: SiteLink[]; icon: FileRef | null }
+type SiteRecord = { id: string; domain?: string | null; home?: string | null; banner?: string | null; bannerLink?: string | null; icon?: FileRef | null }
 
 const HOST = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 const SLUG = /^[a-z0-9-]{1,80}$/
@@ -76,7 +76,7 @@ async function domainOf(ctx: Ctx, name: string | null | undefined): Promise<Doma
 export async function siteOf(ctx: Ctx): Promise<SiteState> {
   const s = await siteRecord(ctx)
   const admin = (await ctx.access.me()).isAdmin
-  return { admin, domain: admin ? await domainOf(ctx, s?.domain) : null, home: s?.home ?? null, banner: bannerOf(s), nav: await siteNav(ctx) }
+  return { admin, domain: admin ? await domainOf(ctx, s?.domain) : null, home: s?.home ?? null, banner: bannerOf(s), nav: await siteNav(ctx), icon: s?.icon ?? null }
 }
 
 export async function setSiteDomain(ctx: Ctx, raw: string | null): Promise<SiteState> {
@@ -119,4 +119,36 @@ export async function setSite(ctx: Ctx, input: { home?: string | null; banner?: 
   }
   await saveSite(ctx, fields)
   return siteOf(ctx)
+}
+
+export async function setSiteIcon(ctx: Ctx, icon: FileRef | null): Promise<SiteState> {
+  await requireAdmin(ctx)
+  if (icon && !SITE_ICON_TYPES.includes(icon.contentType)) throw invalid('The site icon is a PNG, ICO, GIF, JPEG or WebP picture', ['icon'])
+  await saveSite(ctx, { icon })
+  return siteOf(ctx)
+}
+
+export type SiteHit = { slug: string; title: string; icon: string | null; snippet: string }
+
+const SEARCH_MAX = 20
+const SEARCH_QUERY_MAX = 200
+
+export const plainSnippet = (text: string) =>
+  text
+    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, '')
+    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .replace(/[#*_`>|~]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export async function searchSite(ctx: Pick<Ctx, 'db'>, raw: string): Promise<SiteHit[]> {
+  const query = raw.replace(/\s+/g, ' ').trim().slice(0, SEARCH_QUERY_MAX)
+  if (!query) return []
+  const found = await ctx.db.collection('published').search({ query, where: { listed: true }, limit: SEARCH_MAX })
+  return found.items.map(({ record, snippets }) => ({
+    slug: record.slug,
+    title: record.title,
+    icon: record.icon ?? null,
+    snippet: plainSnippet((snippets.find((s) => s.field === 'body') ?? snippets[0])?.text ?? record.description ?? ''),
+  }))
 }

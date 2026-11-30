@@ -105,6 +105,9 @@ export const trailHtml = (trail: Crumb[], url: (path: string) => string) =>
 export const bannerHtml = (banner: SiteBanner | null) =>
   banner ? `<p class="site-banner">${banner.link ? `<a href="${esc(banner.link)}">${esc(banner.text)}</a>` : esc(banner.text)}</p>` : ''
 
+export const iconHtml = (icon: { id: string; contentType: string } | null | undefined, url: (path: string) => string) =>
+  icon ? `<link rel="icon" type="${esc(icon.contentType)}" href="${esc(url(`/api/_files/${icon.id}`))}">` : ''
+
 export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   const site = await siteRecord(ctx)
   const home = homeRedirect(req, site)
@@ -117,14 +120,15 @@ export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   const slug = SLUG.exec(req.path)?.[1]
   if (!slug) return null
   const [page] = await ctx.db.collection('published').list({ where: { slug, listed: true }, limit: 1 })
-  if (!page) return { head: '<meta name="robots" content="noindex,nofollow">' }
+  const icon = iconHtml(site?.icon, (path) => ctx.url(path))
+  if (!page) return { head: `<meta name="robots" content="noindex,nofollow">${icon}` }
   const title = `${page.icon ? `${page.icon} ` : ''}${page.title}`
   const shown = new Set((page.copies ?? '').split('\n').filter(Boolean))
   const image = page.image && shown.has(page.image) ? `<meta property="og:image" content="${esc(ctx.url(`/api/_files/${page.image}`))}">` : ''
   const trail = await trailOf(ctx, page.above ?? null)
   const url = (path: string) => ctx.url(path)
   return {
-    head: `<title>${esc(page.seoTitle || title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.seoTitle || page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}">${image}<link rel="canonical" href="${esc(ctx.url(req.path))}">`,
+    head: `<title>${esc(page.seoTitle || title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.seoTitle || page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}">${image}<link rel="canonical" href="${esc(ctx.url(req.path))}">${icon}`,
     body: `${bannerHtml(bannerOf(site))}${navHtml(await siteNav(ctx), url)}${trailHtml(trail, url)}<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', url, shown)}</article>`,
   }
 })

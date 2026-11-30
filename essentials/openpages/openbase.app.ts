@@ -867,10 +867,10 @@ export const published = defineCollection({
   unique: [['slug']],
   fields: {
     slug: f.string({ required: true, maxLength: 80, label: 'Address', description: 'Visitors open the page at /p/<slug>.' }),
-    title: f.string({ required: true, maxLength: 300, label: 'Title' }),
+    title: f.string({ required: true, maxLength: 300, search: true, label: 'Title' }),
     icon: f.string({ maxLength: 16, label: 'Icon' }),
     description: f.string({ maxLength: 300, label: 'Description', description: 'The first words of the page, for search engines and link previews.' }),
-    body: f.text({ maxLength: 50_100, label: 'Text', description: 'What visitors read, as Markdown, without people, comments or pages they cannot open.' }),
+    body: f.text({ maxLength: 50_100, search: true, label: 'Text', description: 'What visitors read, as Markdown, without people, comments or pages they cannot open.' }),
     above: f.string({ maxLength: 80, label: 'Inside', description: 'The address of the published page this one sits in.' }),
     group: f.string({ maxLength: 40, label: 'Published together', description: 'The same random key on every page published together.' }),
     live: f.boolean({ label: 'On the web', description: 'Members and visitors with the address read the page while this is true.' }),
@@ -924,6 +924,39 @@ export const webHolds = defineCollection({
 })
 
 export const PDF_SIZES = ['A4', 'Letter'] as const
+
+export const SITE_ICON_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/gif', 'image/jpeg', 'image/webp']
+
+/** An export of every page a workspace admin may read, made in steps: the plan names each page and its path in the archive, the parts hold what was exported. */
+export const workspaceExports = defineCollection({
+  label: 'Workspace exports',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    status: f.enum(['running', 'done', 'failed'], { required: true, label: 'Status' }),
+    plan: f.file({ accept: ['application/json'], maxSizeMb: 25, label: 'Plan', description: 'Every page to export with its path in the archive, as JSON.' }),
+    total: f.number({ integer: true, min: 0, label: 'Pages' }),
+    done: f.number({ integer: true, min: 0, label: 'Pages exported' }),
+    cut: f.boolean({ label: 'Cut short', description: 'There were more pages than one export holds; the first ones were exported.' }),
+    error: f.string({ maxLength: 500, label: 'Why it failed' }),
+  },
+})
+
+/** One step of a workspace export: the pages, tables and files it exported, as JSON. */
+export const exportParts = defineCollection({
+  label: 'Parts of workspace exports',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    export: f.ref('workspaceExports', { required: true, label: 'Export' }),
+    person: f.person({ required: true, label: 'Person' }),
+    number: f.number({ integer: true, min: 1, required: true, label: 'Number' }),
+    file: f.file({ accept: ['application/json'], maxSizeMb: 25, label: 'Part' }),
+  },
+})
 
 export const pdfExports = defineCollection({
   label: 'PDF exports',
@@ -984,6 +1017,7 @@ export const site = defineCollection({
     home: f.string({ maxLength: 80, label: 'Home page', description: 'The address slug of the published page the domain opens with.' }),
     banner: f.string({ maxLength: 200, label: 'Banner', description: 'A line shown above every published page.' }),
     bannerLink: f.string({ maxLength: 2_000, label: 'Banner link', description: 'Where the banner leads, an https address.' }),
+    icon: f.file({ accept: SITE_ICON_TYPES, maxSizeMb: 1, label: 'Site icon', description: 'The small picture browsers show in the tab of every published page.' }),
   },
 })
 
@@ -1144,7 +1178,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, shortcuts, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
+  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, shortcuts, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, workspaceExports, exportParts, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
   services: ['ai', 'web', 'http', 'remoteFiles', 'mail'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

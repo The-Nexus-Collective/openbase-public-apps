@@ -943,7 +943,13 @@ Slack notifications people set up, to origins a workspace admin allowed
   redirects to (a page on the web, only on that domain, so the app's own
   address keeps its home), and a banner of up to 200 characters with an
   optional https link above every published page, for visitors and in the
-  page search engines read.
+  page search engines read. A site icon (`setSiteIcon`, a PNG, ICO, GIF,
+  JPEG or WebP picture up to 1 MB held in `site.icon`) goes into the head of
+  every published page as `<link rel="icon">`; the public page keeps that
+  head, so browsers show it in the tab. Visitors search the site from every
+  published page (`searchSite`, a public action): every word must match the
+  title or text of a page search engines may find (`listed`); pages that are
+  on the web only by their address are never found.
   Only someone who may change the page publishes, and only admins once an
   admin turned off "Members may publish pages to the web" (`settings`,
   `setPublishSettings`); while it is off, only admins make share links and
@@ -1132,6 +1138,16 @@ Slack notifications people set up, to origins a workspace admin allowed
   (ADR 0019). The trigger `pdfRendered` keeps the PDF on the person's
   `pdfExports` record, and the page saves it where the person chooses once
   `pdfExport` says done. Only the person who started an export sees it.
+- Workspace admins export the whole workspace under Pages on the web
+  (`exportWorkspace`): every page they may read, in every space, as Markdown
+  or HTML with databases as CSV and the files the pages show, up to 5,000
+  pages; spaces that may not be exported are left out, and a page whose place
+  they cannot read sits at the top. It runs in steps through `continueWork`:
+  the first step plans every page's path in the archive (`workspaceExports.plan`),
+  each next one exports 40 pages into a part (`exportParts`), so links between
+  pages in different steps still point at each other. The browser puts the
+  parts together into one archive once `workspaceExport` says done. Starting
+  again replaces the last export; only the admin who started it sees it.
 - HTML export draws Mermaid diagrams as pictures in the browser exporting
   them; a diagram that cannot be drawn keeps its code, and Markdown keeps
   the code. Pages on the web draw diagrams through the shell's `RichText`;
@@ -1419,6 +1435,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setDefaultTemplate` | write | The template row new rows start from, or none. |
 | `syncedBlocks` | read | The blocks a page shows from other pages; missing where the person may not read them. |
 | `exportPages` | read | A page and the pages inside it as Markdown, databases as CSV, and the files they show. |
+| `exportWorkspace` | write | Starts an export of every page the admin may read, in steps; while one runs, returns it. |
+| `workspaceExport` | read | The person's last workspace export: how far it is and, once done, its parts. |
+| `setSiteIcon` | write | The icon browsers show in the tab of every published page, or none; admins only. |
+| `searchSite` | read | Public: the published pages search engines may find that match every word. |
 | `startImport` | write | Starts bringing in a Notion export after checking the archive. |
 | `runImport` | write | The next step of an import, one at a time. |
 | `resumeImport` | write | Lets an import that stopped part way go on. |
