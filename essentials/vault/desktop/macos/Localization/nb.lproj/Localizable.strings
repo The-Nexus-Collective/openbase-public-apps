@@ -73,6 +73,9 @@
 "editor.addTagPrompt" = "Legg til stikkord";
 "editor.addWebsite" = "Legg til et nettsted til";
 "editor.addMore" = "Legg til mer";
+"editor.createPassword" = "Lag et nytt passord";
+"editor.addTag" = "Legg til tagg";
+"editor.dragWebsite" = "Dra for å flytte nettstedet";
 "editor.chooseDate" = "Velg dato";
 "editor.chooseLabel" = "Velg {label}";
 "editor.date" = "Dato";
@@ -91,7 +94,6 @@
 "editor.newItem" = "Nytt element";
 "editor.oneTimeSecret" = "Engangspassordhemmelighet";
 "editor.openScreenRecording" = "Åpne innstillinger for skjermopptak";
-"editor.organization" = "Organisering";
 "editor.pasteQr" = "Lim inn QR-kode";
 "editor.removeField" = "Fjern felt";
 "editor.removeTag" = "Fjern stikkordet {tag}";

@@ -28,22 +28,28 @@ struct ItemEditor: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField(tr("editor.title"), text: $draft.title)
-                    if draft.itemType.isEmpty {
-                        Picker(tr("editor.type"), selection: $draft.kind) {
-                            Text(tr("editor.login")).tag(ItemKind.login)
-                            Text(tr("editor.secureNote")).tag(ItemKind.note)
-                        }
+                    HStack(spacing: 12) {
+                        typeIcon
+                        TextField(tr("editor.title"), text: $draft.title, prompt: Text(tr("editor.title")))
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .font(.title2.weight(.semibold))
+                        IconButton(symbol: draft.favorite ? "star.fill" : "star", label: tr("editor.favorite")) { draft.favorite.toggle() }
+                            .foregroundStyle(draft.favorite ? Color.yellow : Color.secondary)
+                            .help(tr("editor.favorite"))
                     }
+                    .padding(.vertical, 4)
                 } header: {
                     Text(editor.item == nil ? tr("editor.newItem") : tr("editor.editItem")).font(.title2.weight(.semibold)).textCase(nil)
                 }
                 if draft.kind == .login {
                     Section {
                         if !passwordOnly {
-                            TextField(tr("item.username"), text: $draft.username)
+                            Stacked(label: tr("item.username")) {
+                                TextField(tr("item.username"), text: $draft.username).labelsHidden().textFieldStyle(.plain)
+                            }
                         }
-                        LabeledContent(tr("item.password")) {
+                        Stacked(label: tr("item.password")) {
                             HStack(spacing: 6) {
                                 Group {
                                     if passwordShown {
@@ -53,6 +59,7 @@ struct ItemEditor: View {
                                     }
                                 }
                                 .labelsHidden()
+                                .textFieldStyle(.plain)
                                 IconButton(symbol: passwordShown ? "eye.slash" : "eye", label: passwordShown ? tr("editor.hidePassword") : tr("editor.showPassword")) {
                                     passwordShown.toggle()
                                 }
@@ -65,21 +72,39 @@ struct ItemEditor: View {
                                     }
                             }
                         }
+                        if draft.password.isEmpty {
+                            Button {
+                                if let next = generatePassword(recipe: GeneratorOptions.saved.recipe) {
+                                    draft.password = next
+                                    passwordShown = true
+                                }
+                            } label: {
+                                Label(tr("editor.createPassword"), systemImage: "key.fill")
+                            }
+                            .buttonStyle(.link)
+                        }
                     }
                 }
                 if (draft.kind == .login && !passwordOnly) || !draft.urls.isEmpty {
                     Section {
                         if draft.kind == .login && !passwordOnly {
-                            TextField(tr("editor.website"), text: $draft.url)
+                            Stacked(label: tr("editor.website")) {
+                                TextField(tr("editor.website"), text: $draft.url, prompt: Text(verbatim: "https://")).labelsHidden().textFieldStyle(.plain)
+                            }
                         }
                         ForEach(draft.urls.indices, id: \.self) { i in
                             HStack(spacing: 8) {
-                                TextField(draft.urls[i].label.isEmpty ? tr("editor.website") : draft.urls[i].label, text: linkText(i, \.url), prompt: Text(verbatim: "https://"))
+                                DragHandle(token: DragToken.link(i), label: tr("editor.dragWebsite"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Caption(text: linkText(i, \.label), prompt: tr("editor.website"))
+                                    TextField(tr("editor.website"), text: linkText(i, \.url), prompt: Text(verbatim: "https://")).labelsHidden().textFieldStyle(.plain)
+                                }
                                 IconButton(symbol: "minus.circle", label: tr("editor.removeWebsite")) {
                                     if draft.urls.indices.contains(i) { draft.urls.remove(at: i) }
                                 }
                                 .foregroundStyle(.red)
                             }
+                            .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveLink(token: $0, to: i) } }
                         }
                         Button(tr("editor.addWebsite")) {
                             draft.urls.append(LinkDraft(label: "", url: "", origin: nil))
@@ -89,7 +114,9 @@ struct ItemEditor: View {
                 }
                 if totpOpen || !draft.totp.isEmpty {
                     Section {
-                        SecureField(tr("editor.oneTimeSecret"), text: $draft.totp)
+                        Stacked(label: tr("editor.oneTimeSecret")) {
+                            SecureField(tr("editor.oneTimeSecret"), text: $draft.totp).labelsHidden().textFieldStyle(.plain)
+                        }
                         HStack {
                             Button(tr("editor.scanQr")) { scan() }
                                 .disabled(scanning)
@@ -140,14 +167,18 @@ struct ItemEditor: View {
                 } footer: {
                     Text(tr("editor.emptyLeftOut")).font(.caption).foregroundStyle(.secondary)
                 }
-                Section(tr("item.notes")) {
-                    TextEditor(text: $draft.notes)
-                        .font(.body)
-                        .frame(minHeight: 80)
+                Section {
+                    Stacked(label: tr("item.notes")) {
+                        TextEditor(text: $draft.notes)
+                            .font(.body)
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 80)
+                    }
                 }
-                Section(tr("editor.organization")) {
-                    TagField(tags: $draft.tags, text: $tagText, known: model.screen.tags.map(\.name))
-                    Toggle(tr("editor.favorite"), isOn: $draft.favorite)
+                Section {
+                    Stacked(label: tr("item.tags")) {
+                        TagField(tags: $draft.tags, text: $tagText, known: model.screen.tags.map(\.name))
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -180,6 +211,41 @@ struct ItemEditor: View {
         .deleteConfirmation(isPresented: $deleting) {
             if let item = editor.item { model.engine.deleteItem(vault: editor.vault, item: item) }
         }
+    }
+
+    private var category: String {
+        draft.itemType.isEmpty ? (draft.kind == .login ? "Login" : "Secure Note") : draft.itemType
+    }
+
+    private var typeIcon: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ItemIcon(title: draft.title, website: draft.url, symbol: typeSymbol(category: category, symbol: newItemTypes().first { $0.name == category }?.symbol ?? "square.dashed"), size: 44)
+            if draft.itemType.isEmpty {
+                Menu {
+                    Picker(tr("editor.type"), selection: $draft.kind) {
+                        Text(tr("editor.login")).tag(ItemKind.login)
+                        Text(tr("editor.secureNote")).tag(ItemKind.note)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .padding(2)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                .offset(x: 6, y: 6)
+                .help(tr("editor.type"))
+                .accessibilityLabel(tr("editor.type"))
+            }
+        }
+    }
+
+    private func moveLink(token: String, to i: Int) -> Bool {
+        guard case .link(let from) = DragToken(token), draft.urls.indices.contains(from), draft.urls.indices.contains(i), from != i else { return false }
+        draft.urls.insert(draft.urls.remove(at: from), at: i)
+        return true
     }
 
     private var addMoreMenu: some View {
@@ -317,11 +383,17 @@ private struct FieldRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let template {
-                LabeledContent {
+            HStack(spacing: 8) {
+                DragHandle(token: drag, label: tr("editor.dragField"))
+                VStack(alignment: .leading, spacing: 2) {
+                    if let template {
+                        Text(shown(template.label)).font(.caption).foregroundStyle(Color.accentColor)
+                    } else {
+                        Caption(text: $label, prompt: tr("editor.label"))
+                    }
                     HStack(spacing: 6) {
-                        input(prompt: kind == "expiry" ? tr("editor.expiryPrompt") : kind == "date" ? tr("editor.datePrompt") : shown(template.label))
-                        if !template.options.isEmpty {
+                        input(prompt: kind == "expiry" ? tr("editor.expiryPrompt") : kind == "date" ? tr("editor.datePrompt") : template.map { shown($0.label) } ?? tr("editor.value"))
+                        if let template, !template.options.isEmpty {
                             Menu {
                                 ForEach(template.options, id: \.self) { option in
                                     Button(option) { value = option }
@@ -334,14 +406,15 @@ private struct FieldRow: View {
                             .fixedSize()
                         }
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        DragHandle(token: drag, label: tr("editor.dragField"))
-                        Text(shown(template.label))
-                    }
                 }
-            } else {
-                custom
+                if template == nil {
+                    if kind == "date" || kind == "expiry" {
+                        IconButton(symbol: expiryAlert ? "bell.fill" : "bell", label: tr("editor.expiryAlert")) { expiryAlert.toggle() }
+                            .help(tr("editor.expiryAlert"))
+                    }
+                    IconButton(symbol: "minus.circle", label: tr("editor.removeField"), action: remove)
+                        .foregroundStyle(.red)
+                }
             }
             if let pasteProblem {
                 Text(shown(pasteProblem)).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -373,6 +446,7 @@ private struct FieldRow: View {
                 }
             }
             .labelsHidden()
+            .textFieldStyle(.plain)
             if concealed {
                 IconButton(symbol: revealed ? "eye.slash" : "eye", label: revealed ? tr("editor.hideValue") : tr("editor.showValue")) { revealed.toggle() }
             }
@@ -410,21 +484,6 @@ private struct FieldRow: View {
         }
     }
 
-    private var custom: some View {
-        HStack(spacing: 8) {
-            DragHandle(token: drag, label: tr("editor.dragField"))
-            TextField(tr("editor.label"), text: $label, prompt: Text(tr("editor.label")))
-                .labelsHidden()
-                .frame(width: 140)
-            input(prompt: tr("editor.value"))
-            if kind == "date" || kind == "expiry" {
-                IconButton(symbol: expiryAlert ? "bell.fill" : "bell", label: tr("editor.expiryAlert")) { expiryAlert.toggle() }
-                    .help(tr("editor.expiryAlert"))
-            }
-            IconButton(symbol: "minus.circle", label: tr("editor.removeField"), action: remove)
-                .foregroundStyle(.red)
-        }
-    }
 }
 
 enum TypedField: CaseIterable {
@@ -457,10 +516,16 @@ enum TypedField: CaseIterable {
 
 enum DragToken: Equatable {
     case field(Int, Int)
+    case link(Int)
 
     private static let prefix = "vault-editor:"
+    private static let linkPrefix = "vault-editor-link:"
 
     init?(_ token: String) {
+        if token.hasPrefix(Self.linkPrefix), let i = Int(token.dropFirst(Self.linkPrefix.count)) {
+            self = .link(i)
+            return
+        }
         guard token.hasPrefix(Self.prefix) else { return nil }
         let parts = token.dropFirst(Self.prefix.count).split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return nil }
@@ -468,6 +533,32 @@ enum DragToken: Equatable {
     }
 
     static func field(_ s: Int, _ f: Int) -> String { "\(prefix)\(s):\(f)" }
+    static func link(_ i: Int) -> String { "\(linkPrefix)\(i)" }
+}
+
+private struct Stacked<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(Color.accentColor)
+            content
+        }
+    }
+}
+
+private struct Caption: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        TextField(prompt, text: $text, prompt: Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.caption)
+            .foregroundStyle(Color.accentColor)
+    }
 }
 
 private struct DragHandle: View {
@@ -520,42 +611,60 @@ private struct TagField: View {
     @Binding var tags: [String]
     @Binding var text: String
     let known: [String]
+    @State private var adding = false
+    @FocusState private var focused: Bool
 
     private var suggestions: [String] { tagSuggestions(for: text, known: known, taken: tags) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            HStack(spacing: 4) {
-                                Text(tag).lineLimit(1)
-                                Button {
-                                    tags.removeAll { $0 == tag }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(tr("editor.removeTag", ["tag": tag]))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(tags, id: \.self) { tag in
+                        HStack(spacing: 4) {
+                            Text(tag).lineLimit(1)
+                            Button {
+                                tags.removeAll { $0 == tag }
+                            } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                             }
-                            .font(.callout)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(.tint.opacity(0.15), in: Capsule())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tr("editor.removeTag", ["tag": tag]))
                         }
+                        .font(.callout)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.tint.opacity(0.15), in: Capsule())
                     }
+                    Button {
+                        adding = true
+                        focused = true
+                    } label: {
+                        Label(tr("editor.addTag"), systemImage: "plus")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout)
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.4)))
                 }
             }
-            TextField(tr("item.tags"), text: $text, prompt: Text(tr("editor.addTagPrompt")))
-                .onSubmit { add(text) }
-                .onChange(of: text) { _, typed in
-                    guard typed.contains(",") else { return }
-                    var parts = typed.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-                    let rest = parts.removeLast()
-                    tags = Draft.merged(tags, parts)
-                    text = rest
-                }
+            if adding || !text.isEmpty {
+                TextField(tr("item.tags"), text: $text, prompt: Text(tr("editor.addTagPrompt")))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit { add(text) }
+                    .onChange(of: text) { _, typed in
+                        guard typed.contains(",") else { return }
+                        var parts = typed.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+                        let rest = parts.removeLast()
+                        tags = Draft.merged(tags, parts)
+                        text = rest
+                    }
+                    .onChange(of: focused) { _, now in if !now && text.isEmpty { adding = false } }
+            }
             ForEach(suggestions, id: \.self) { tag in
                 Button { add(tag) } label: { Label(tag, systemImage: "tag") }
                     .buttonStyle(.borderless)

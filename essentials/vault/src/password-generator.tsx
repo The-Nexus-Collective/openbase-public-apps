@@ -6,6 +6,7 @@ import type { Key, T } from './i18n'
 
 const SEPARATOR_TEXT: Record<(typeof SEPARATORS)[number], Key> = { '-': 'sepHyphens', ' ': 'sepSpaces', '.': 'sepPeriods', ',': 'sepCommas', _: 'sepUnderscores', '': 'sepNone' }
 let remembered = DEFAULT_OPTIONS
+export const quickPassword = () => generate(recipeOf(remembered))
 
 export function PasswordGenerator({ open, onUse, onClose, touch, t }: { open: boolean; onUse: (password: string) => void; onClose: () => void; touch: () => void; t: T }) {
   const [options, setOptions] = useState(remembered)

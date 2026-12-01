@@ -17,7 +17,7 @@ import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
 import { WatchBanners } from '../watch-banners'
 import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
-import { PasswordGenerator } from '../password-generator'
+import { PasswordGenerator, quickPassword } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
 import type { Slot } from '../recover'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
@@ -552,6 +552,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       <TextField label={t('title')} value={draft.title} disabled={!canEdit} onChange={(s) => change('title', s)} />{!draft.type && !draft.passkey && <Select label={t('type')} value={draft.kind} disabled={!canEdit} onChange={(s) => change('kind', s as 'login' | 'note')} options={[{ value: 'login', label: t('login') }, { value: 'note', label: t('secureNote') }]} />}
       {draft.kind === 'login' && <Section><Stack>{!passwordOnly(draft) && <TextField label={t('username')} value={draft.username} disabled={!canEdit} onChange={(s) => change('username', s)} />}
         <Stack direction="horizontal" align="end"><Stack grow><TextField label={t('password')} type="password" value={draft.password} disabled={!canEdit} onChange={(s) => change('password', s)} /></Stack><Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGenerating(true) }}>{t('generatePassword')}</Button></Stack>
+        {!draft.password && canEdit && <Stack direction="horizontal"><Button icon="key" variant="ghost" onPress={() => { touch(); void quickPassword().then((value) => { if (value) change('password', value) }, () => {}) }}>{t('createPassword')}</Button></Stack>}
       </Stack></Section>}
       {draft.type && <Text tone="muted">{typeName(draft.type, t)}</Text>}
       {((draft.kind === 'login' && !passwordOnly(draft)) || draft.urls.length > 0) && <Section><Stack>

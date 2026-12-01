@@ -101,6 +101,9 @@
 "editor.addTagPrompt" = "Dodaj tag";
 "editor.addWebsite" = "Dodaj kolejną stronę";
 "editor.addMore" = "Dodaj więcej";
+"editor.createPassword" = "Utwórz nowe hasło";
+"editor.addTag" = "Dodaj tag";
+"editor.dragWebsite" = "Przeciągnij, aby przenieść stronę";
 "editor.chooseDate" = "Wybierz datę";
 "editor.chooseLabel" = "Wybierz: {label}";
 "editor.date" = "Data";
@@ -119,7 +122,6 @@
 "editor.newItem" = "Nowy element";
 "editor.oneTimeSecret" = "Sekret hasła jednorazowego";
 "editor.openScreenRecording" = "Otwórz ustawienia nagrywania ekranu";
-"editor.organization" = "Porządkowanie";
 "editor.pasteQr" = "Wklej kod QR";
 "editor.removeField" = "Usuń pole";
 "editor.removeTag" = "Usuń tag {tag}";

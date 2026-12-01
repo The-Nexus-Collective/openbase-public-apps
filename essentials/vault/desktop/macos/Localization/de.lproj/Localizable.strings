@@ -73,6 +73,9 @@
 "editor.addTagPrompt" = "Schlagwort hinzufügen";
 "editor.addWebsite" = "Weitere Website hinzufügen";
 "editor.addMore" = "Weitere hinzufügen";
+"editor.createPassword" = "Neues Passwort erstellen";
+"editor.addTag" = "Tag hinzufügen";
+"editor.dragWebsite" = "Ziehen, um die Website zu verschieben";
 "editor.chooseDate" = "Datum auswählen";
 "editor.chooseLabel" = "{label} auswählen";
 "editor.date" = "Datum";
@@ -91,7 +94,6 @@
 "editor.newItem" = "Neuer Eintrag";
 "editor.oneTimeSecret" = "Einmalpasswort-Geheimnis";
 "editor.openScreenRecording" = "Einstellungen für Bildschirmaufnahme öffnen";
-"editor.organization" = "Ordnung";
 "editor.pasteQr" = "QR-Code einfügen";
 "editor.removeField" = "Feld entfernen";
 "editor.removeTag" = "Schlagwort {tag} entfernen";
