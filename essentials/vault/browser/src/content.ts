@@ -43,7 +43,7 @@ function placeIcon(input: HTMLInputElement): void {
   button.type = 'button'
   button.tabIndex = -1
   button.style.cssText = `all: initial; position: fixed; width: ${ICON}px; height: ${ICON}px; cursor: pointer; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: center; justify-content: center;`
-  button.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0ea5e9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  button.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="9.3"/><path d="M12 12V7.1M12 12l4.3 2.5M12 12l-4.3 2.5"/><circle cx="12" cy="12" r="1.6" fill="#2563eb"/></svg>'
   button.addEventListener('mousedown', (e) => e.preventDefault())
   button.addEventListener('click', (e) => {
     e.preventDefault()
