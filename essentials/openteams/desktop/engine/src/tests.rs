@@ -70,11 +70,14 @@ fn a_busy_channel_pages_and_a_sent_message_comes_back() {
     assert_eq!(conv.messages[50].id, oldest);
 
     engine.send_message(false, "Hallo **alle**".into(), false);
-    let pending = until(&engine, &rx, "the pending message", |e| e.conversation().and_then(|c| c.messages.last().cloned()).filter(|m| m.mine));
+    // Found by its text and key, not as the last row: Dana keeps writing into this channel.
+    let pending = until(&engine, &rx, "the pending message", |e| {
+        e.conversation().and_then(|c| c.messages.into_iter().rev().find(|m| m.mine && m.spans.iter().any(|s| s.text == "alle")))
+    });
     let sent = until(&engine, &rx, "the sent message", |e| {
         e.conversation()
-            .and_then(|c| c.messages.last().cloned())
-            .filter(|m| m.mine && m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "alle"))
+            .and_then(|c| c.messages.into_iter().find(|m| m.key == pending.key))
+            .filter(|m| m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "alle"))
     });
     assert_eq!(sent.key, pending.key, "the row stays the same row once delivered");
     assert_eq!(engine.conversation().and_then(|c| c.last_mine), Some(sent.id.clone()), "the sent message is the one Up edits");

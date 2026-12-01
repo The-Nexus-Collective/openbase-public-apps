@@ -12,6 +12,9 @@ so scrolling, text, menus, focus, accessibility and transitions are the system's
 - **Windows**: WinUI 3 with Mica (`windows/`), Windows 10 1809 or later.
 - **iPhone and iPad**: SwiftUI for the shell, UIKit for the message list and the composer
   (`../ios/`), iOS 17 or later. Built with Xcode and uploaded to App Store Connect directly (no Expo).
+- **Android phones and tablets**: Jetpack Compose with Material 3 (`../android/`), Android 10 or
+  later. Built with Gradle; the engine is a shared library per ABI (arm64-v8a, x86_64), its Kotlin
+  bindings call it through JNA.
 
 The apps only draw what the engine hands them and tell it what the person did. The engine
 (`engine/`, exposed through [UniFFI](https://mozilla.github.io/uniffi-rs/)) runs on its own thread,
@@ -190,6 +193,39 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   the choice is set on the app's windows, so UIKit screens and sheets follow. Text follows the
   system's text size, Home included.
 
+## On Android
+
+The Android app has the phone's screens of the iPhone app, drawn with Compose: Home, DMs, Activity
+and Search as tabs, the workspaces in the drawer, conversations and threads over them, the
+composer with `@` and `/` suggestions, photos and files, formatting (`composer_marks`, drawn by a
+`VisualTransformation`, the Markdown marks quieter but not hidden), reactions and the actions of a
+long press, search, profiles, the person's status, channels and members, the assistant (its
+own screen, and a sheet beside a conversation), the Slack apps' controls and forms, sharing from
+other apps (`ACTION_SEND`), and light, dark or as the system. What differs from the iPhone:
+
+- **Sign-in** in a Custom Tab, coming back to `openbase://openteams/signed-in` (the activity's
+  intent filter). The account is kept by the engine's `use_secret_store`: encrypted with an AES key
+  of the Android Keystore that never leaves the device (`KeystoreSecrets.kt`). The app is not
+  backed up, so neither the account nor the store goes to another device.
+- **No push yet.** OpenBase.one pushes to Apple (`apns`) and to the OpenBase.one app (`expo`), not
+  yet to a native Android app; while the app is in front the live connection shows new messages
+  as a banner, and huddles ring with the card and the device's ringtone.
+- **Huddles and meetings open in the browser.** The engine is built without `media` for Android,
+  so `open_huddle`, `join_ring` and *Join* hand the room's address to the browser, as the engine
+  does wherever it cannot run a call (`meetings_here`).
+- **Attachments** upload on the engine's own thread, not in a system background session.
+
+Run it in the emulator with the sample workspace:
+
+```sh
+OPENTEAMS_ANDROID_ABIS=arm64-v8a ../android/build.sh android-debug out
+adb install -r out/openteams-*-android-debug.apk
+adb shell am start -n one.openbase.openteams/.MainActivity --ez demo true
+```
+
+`../android/build.sh android out` builds the Play Store bundle and an installable APK, signed with
+the upload key in `OPENTEAMS_ANDROID_KEYSTORE` (the debug key without one).
+
 The demo tour in the simulator (`screens.sh ios-simulator`) keeps screenshots and writes the time
 from start to first frame and the late frames while it scrolls through the open conversation to `tour.txt`.
 
@@ -204,20 +240,25 @@ Polish, `|other`, the form picked by the engine's `plural_form`):
 - macOS: `macos/Resources/<lang>.lproj/Localizable.strings`
 - Windows: `windows/Strings.resx` (English) and `windows/Strings.<lang>.resx`; `OPENTEAMS_LANGUAGE`
   sets the language for a run
+- Android: `../android/app/src/main/res/values-<lang>/strings.xml` (`values/` is English), as
+  Android resources with `<plurals>` for counts; `language` in each file is what the engine is
+  told
 
 At start each app tells the engine the language it picked (`set_language`); the engine's own
 words (dates, names, sections, errors, the assistant) live in `engine/src/lang.rs`. `check-words.py`
-checks in CI that every key is in every language with the same places (`%@`, `%1$@`). The sample
+checks in CI that every key is in every language with the same places (`%@`, `%1$@`, on Android
+`%1$s`). The sample
 workspace and its tour stay in German, and so do its screenshots.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `history.rs` (back and forward), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `demo.rs` (a sample workspace). |
+| `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `history.rs` (back and forward), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `secrets.rs` (the account in the program's secure store, on Android), `demo.rs` (a sample workspace). |
 | `macos/` | The macOS app (Swift package). `build.sh` generates `Sources/OpenTeams/Engine/` and the FFI header. |
 | `windows/` | The Windows app (`OpenTeams.csproj`). `build.sh` generates `Engine/` with uniffi-bindgen-cs. |
 | `../ios/` | The iPhone and iPad app and its share extension (`project.yml` for XcodeGen). Its own `build.sh` generates `Engine/` (the engine as an XCFramework, its Swift bindings) and the Xcode project. |
+| `../android/` | The Android app (Gradle, Jetpack Compose). Its own `build.sh` generates `app/src/main/jniLibs/` (the engine per ABI), `app/src/main/java/uniffi/` (its Kotlin bindings) and the licenses in `app/src/main/assets/licenses/`. |
 | `brand/` | Icons (`render.sh` draws them from the store icon). |
 | `packaging/` | macOS `Info.plist`, Windows installer (WiX v5). |
 | `sdk.sh` | Puts the desktop SDK's `openbase-desktop` crate (sign-in, workspaces, the app's routes, updates) beside the engine. |

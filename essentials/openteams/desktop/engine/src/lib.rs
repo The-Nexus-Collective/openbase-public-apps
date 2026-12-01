@@ -28,6 +28,7 @@ pub mod meet_room;
 pub mod model;
 mod outbox;
 mod sample_assistant;
+mod secrets;
 pub mod slack;
 mod space;
 mod store;
@@ -48,6 +49,7 @@ use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 use crate::space::Devices;
+pub use crate::secrets::{SecretStore, use_secret_store};
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
     AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RingView, RowKind,

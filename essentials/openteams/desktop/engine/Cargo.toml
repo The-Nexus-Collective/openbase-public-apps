@@ -43,6 +43,9 @@ log = "0.4"
 jiff = "0.2"
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 percent-encoding = "2"
+# The account through the program's secure store where the crate has none (`secrets.rs`); the
+# same version as the desktop SDK's, so both use one default store.
+keyring = "3"
 
 [dev-dependencies]
 tempfile = "3"

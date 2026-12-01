@@ -1,0 +1,10 @@
+# build.sh generates these: the engine as a shared library per ABI with its Kotlin bindings and
+# licenses.
+app/src/main/jniLibs/
+app/src/main/java/uniffi/
+app/src/main/assets/licenses/
+.gradle/
+build/
+app/build/
+local.properties
+*.keystore

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Attachments the engine saved, handed to the app that opens their kind. -->
+<paths>
+    <files-path name="engine" path="." />
+    <cache-path name="cache" path="." />
+</paths>

@@ -2567,6 +2567,7 @@ name = "openteams-engine"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "keyring",
  "log",
  "openbase-desktop",
  "openteams-call",

@@ -180,7 +180,8 @@ messages carry its name.
 `desktop/` holds the native program for Mac and Windows, one Rust engine drawn in SwiftUI and
 AppKit on the Mac and WinUI 3 on Windows: workspace rail, conversations, threads, the composer and
 the person's assistant with tools for the window. `ios/` holds the iPhone and iPad app on the same
-engine, built with its own `ios/build.sh`. See `desktop/README.md`.
+engine, built with its own `ios/build.sh`, and `android/` the Android app (Jetpack Compose), built
+with `android/build.sh`. See `desktop/README.md`.
 
 ## Test
 
