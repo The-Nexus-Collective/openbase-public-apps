@@ -150,9 +150,9 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   const ofPerson = new Map<string, { team: string[]; private: string[]; notes: string[] }>()
   const payReaders = new Map<string, PayReaders>()
   const entities = new Map((await listAll(ctx, 'legalEntities')).map((l) => [l.id, l]))
-  const runningOf = new Map<string, Rec<'employments'>>()
-  for (const x of [...all].filter((y) => y.state !== 'left').sort((a, b) => a.startDate.localeCompare(b.startDate))) runningOf.set(x.employee, x)
-  const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managerOf: async (employee: string) => runningOf.get(employee)?.manager ?? null }
+  const managersOf = new Map<string, string[]>()
+  for (const x of all) if (x.state !== 'left' && x.manager) managersOf.set(x.employee, [...(managersOf.get(x.employee) ?? []), x.manager])
+  const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managersOf: async (employee: string) => managersOf.get(employee) ?? [] }
   for (const e of all) {
     const team = list(members(e))
     const exits = list(members(e, 'exits'))

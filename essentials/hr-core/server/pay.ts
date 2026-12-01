@@ -9,37 +9,40 @@ import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound,
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
 export type PayReaders = { account: string | null; payHr: string[]; payManagers: string[] }
 
-type Lookups = { account: (employee: string) => Promise<string | null>; managerOf: (employee: string) => Promise<string | null> }
+type Lookups = { account: (employee: string) => Promise<string | null>; managersOf: (employee: string) => Promise<string[]> }
 
 /**
  * Accounts of the managers who read an employment's pay: none, the line
  * manager, or everyone above in the reporting line, as its legal entity says;
  * nobody once the employment has ended, as managers see only running ones.
- * The walk up stops where the reader may read no further.
+ * Above the line manager the walk follows every running employment of each
+ * manager, as the reporting line does (`managerChains`), not only the latest.
  */
 export async function payManagersOf(e: Pick<Rec<'employments'>, 'manager' | 'state'>, setting: PayForManagers | null | undefined, look: Lookups): Promise<string[]> {
   if (!setting || setting === 'none' || e.state === 'left' || !e.manager) return []
   const out = new Set<string>()
   const seen = new Set<string>()
-  let next: string | null = e.manager
-  while (next && !seen.has(next) && seen.size < 20) {
+  const queue = [e.manager]
+  while (queue.length && seen.size < MAX_CHAIN) {
+    const next = queue.shift()!
+    if (seen.has(next)) continue
     seen.add(next)
     const account = await look.account(next)
     if (account) out.add(account)
     if (setting === 'line') break
-    next = await look.managerOf(next)
+    queue.push(...(await look.managersOf(next)))
   }
   return [...out].sort()
 }
+
+/** How many managers a walk up the reporting line visits at most; reader lists stop at 200 as well. */
+const MAX_CHAIN = 200
 
 /** Lookups for the walk up the reporting line, read as the caller. */
 function lookupsOf(ctx: Ctx): Lookups {
   return {
     account: async (employee) => (await ctx.db.collection('employees').get(employee))?.account ?? null,
-    managerOf: async (employee) => {
-      const running = (await listAll(ctx, 'employments', { employee })).filter((x) => x.state !== 'left').sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
-      return running?.manager ?? null
-    },
+    managersOf: async (employee) => (await listAll(ctx, 'employments', { employee })).filter((x) => x.state !== 'left' && x.manager).map((x) => x.manager!),
   }
 }
 

@@ -6414,6 +6414,17 @@
       "covers": [
         "essentialTerms"
       ]
+    },
+    {
+      "id": "S180",
+      "rule": "R92",
+      "expect": "allowed",
+      "given": "A legal entity that lets the whole reporting line read pay, and a manager with two running employments, the newer one reporting elsewhere",
+      "when": "The manager above the older employment reads the pay of someone below that manager",
+      "then": "They read it: the walk up follows every running employment, as the reporting line does",
+      "covers": [
+        "personPay"
+      ]
     }
   ],
   "answers": {},

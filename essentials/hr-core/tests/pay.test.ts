@@ -176,6 +176,20 @@ describe('pay', () => {
     expect(await lead.collection('payEntries').list({ where: { employment: mid.id } })).toEqual([])
   })
 
+  it('[S180] with the whole chain, a manager above someone with two running employments reads the pay below both of them', async () => {
+    const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Kette GmbH'), payForManagers: 'chain' })
+    const other = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Zweit GmbH') })
+    const boss = await personOf('manager')
+    const elsewhere = await hire({ firstName: 'Olga', lastName: unique('Oben'), legalEntity: other.id, startDate: day(-300) })
+    const mid = await hire({ firstName: 'Max', lastName: unique('Mitte'), legalEntity: entity.id, manager: boss.employee, startDate: day(-200) })
+    // The newer running employment reports to someone else; the older one still reports to the boss.
+    await hire({ employee: mid.employee, legalEntity: other.id, manager: elsewhere.employee, startDate: day(-50) })
+    const low = await hire({ firstName: 'Lea', lastName: unique('Unten'), legalEntity: entity.id, manager: mid.employee, startDate: day(-100) })
+    await hr.action('setPay', { employment: low.id, validFrom: day(-100), amount: eur('3900'), interval: 'month' })
+    await settle()
+    expect((await payOf(low.employee, as('manager'))).employments[0]?.current?.amount).toEqual(eur('3900.00'))
+  })
+
   it('[S125] recurring components and one-time payments: dates checked, a year of recurring ones summed, removed by HR', async () => {
     const made = await hire({ firstName: 'Bodo', lastName: unique('Bonus'), startDate: day(-300) })
     const ticket = await hr.action<Component>('savePayComponent', { employment: made.id, kind: 'benefit', name: 'Job ticket', amount: eur('49'), recurrence: 'monthly', validFrom: day(-300) })
