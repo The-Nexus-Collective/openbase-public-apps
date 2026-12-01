@@ -75,6 +75,16 @@ from a Word template answers at once as a draft and goes out when its PDF is
 made. A draft is not sent before that. If the conversion fails, the owner is
 told and nothing is sent.
 
+A Word template may say one thing for a woman, one for a man and one for
+everyone else: `{{gender: Mitarbeiterin | Mitarbeiter | Mitarbeitende}}`. The
+value `employee.gender` picks the form (`female`, `male`, anything else);
+without a third form, everyone else reads the first two joined by a slash
+(`Mitarbeiterin/Mitarbeiter`). The template lists `employee.gender` as a value
+key that is never required: without it the form for everyone else is used, so
+an app that may not read the gender sends none and the document tells nothing
+about the person. "Use template" offers it as a choice. The create dialog's
+help text explains the syntax in every language.
+
 ## Contract: `signature-request@1`
 
 OpenSignature defines and holds `signature-request@1` (`contract.ts`, ADR 0015)
@@ -87,6 +97,7 @@ document belongs to that person, and the templates are the ones they may use.
 | `templates` | `listTemplates` | The templates the person may use, with their roles in order and value keys (`required`) |
 | `request` | `sendFromTemplate` | Starts and sends a document from a template in one step: `values` by key, one signer per `role` (a member or a name and address), optional `title`, `message`, `expiresAt`, `reference` and `level`. Refuses `advanced` and `qualified`, a template the person may not use and a missing required value. Answers the request's ref |
 | `cancel` | `cancelRequest` | Withdraws a request out for signing, as its owner |
+| `preview` | `previewFromTemplate` | The document a template becomes with `values`, before anything is sent: a PDF template with the values written in, a Word template filled and turned into a PDF by the OS (`status` `converting` until then; ask again with `preview`). Missing values stay empty. Answers `file`, the PDF as a `document` for the caller. The preview is kept in `previews`, read only by who asked, and deleted an hour later (`dropPreview` timer) |
 
 The record carries `title`, `message`, `owner`, `order`, `reference` (the
 caller's own id, for `where` and to match events), how far signing got

@@ -6,6 +6,7 @@ import app from '../../openbase.app'
 import { listOf } from '../../shared/views'
 import { EMPLOYEE_STATES, type EmployeeState } from '../../shared/hr'
 import { BulkDialog } from '../components/bulk'
+import { SendManyDialog } from '../components/send-many'
 import { HireDialog } from '../components/hire'
 import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
 import { disabilityCsv, peopleCsv, type DisabilityRow } from '../export'
@@ -95,6 +96,7 @@ export function PeoplePage() {
   // People checked for a change of several at once; HR only.
   const [selected, setSelected] = useState<string[]>([])
   const [bulk, setBulk] = useState<'org' | 'time' | null>(null)
+  const [signing, setSigning] = useState(false)
   const personFields = useCustomFields(app, 'employees').fields
   const employmentFields = useCustomFields(app, 'employments').fields
   // Choices and yes-or-no fields the workspace added filter the list, e.g. everyone with a forklift licence.
@@ -216,12 +218,15 @@ export function PeoplePage() {
       </Button>
     </Stack>
   ) : undefined
+  // The running employment of each person chosen; people who left take no bulk change.
+  const chosenEmployments = (data?.people ?? []).filter((p) => selected.includes(p.id) && p.employment && p.employmentState !== 'left').map((p) => p.employment!)
   const dialog = (
     <>
       <HireDialog open={hiring} onClose={() => setHiring(false)} onHired={(r) => navigate(`/people/${r.employee}`)} />
+      <SendManyDialog open={signing} employments={chosenEmployments} onClose={() => setSigning(false)} />
       <BulkDialog
         open={bulk}
-        employments={(data?.people ?? []).filter((p) => selected.includes(p.id) && p.employment && p.employmentState !== 'left').map((p) => p.employment!)}
+        employments={chosenEmployments}
         onClose={() => setBulk(null)}
         onDone={() => {
           setBulk(null)
@@ -396,6 +401,9 @@ export function PeoplePage() {
             </Button>
             <Button icon="clock" onPress={() => setBulk('time')}>
               {t('bulkWorkingTime')}
+            </Button>
+            <Button icon="edit" onPress={() => setSigning(true)}>
+              {t('sendToSign')}
             </Button>
             {data?.canExport ? (
               <Button icon="download" onPress={() => void exportRows(rows.filter((p) => selected.includes(p.id)))}>

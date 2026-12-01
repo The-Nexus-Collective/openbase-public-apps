@@ -22,6 +22,7 @@ import {
   saveFields,
   saveToDrive,
   sendDocument,
+  previewFromTemplate,
   sendFromTemplate,
   setSigners,
   signAsMember,
@@ -259,6 +260,12 @@ const expire = defineTrigger(app, { on: { timer: true }, as: 'app', description:
   await log(ctx, { document: doc.id, kind: 'expired' })
 })
 
+const dropPreview = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Deletes a preview an hour after it was made' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const id = (event.data as { preview?: unknown } | null)?.preview
+  if (typeof id === 'string') await ctx.db.collection('previews').delete(id).catch(() => undefined)
+})
+
 export default createWorker(app, {
   actions: {
     signing,
@@ -283,6 +290,7 @@ export default createWorker(app, {
     saveAsTemplate,
     listTemplates,
     sendFromTemplate,
+    previewFromTemplate,
     cancelRequest,
     forwardDocument,
     saveToDrive,
@@ -292,5 +300,5 @@ export default createWorker(app, {
     settings: settingsAction,
     checkMail,
   },
-  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire, wordConverted },
+  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire, wordConverted, dropPreview },
 })

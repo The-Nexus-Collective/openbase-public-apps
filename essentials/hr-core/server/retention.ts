@@ -87,6 +87,7 @@ export const reducePerson = defineAction(
     for (const c of await listAll(ctx, 'personalChanges', { employee: person.id })) await ctx.db.collection('personalChanges').delete(c.id)
     for (const c of await listAll(ctx, 'proposals', { employee: person.id })) await ctx.db.collection('proposals').delete(c.id)
     for (const s of await listAll(ctx, 'signings', { employee: person.id })) await ctx.db.collection('signings').delete(s.id)
+    for (const p of await listAll(ctx, 'signingPreviews', { employee: person.id })) await ctx.db.collection('signingPreviews').delete(p.id)
     for (const n of await listAll(ctx, 'notes', { employee: person.id })) await ctx.db.collection('notes').delete(n.id)
     await reduceDocuments(ctx, person)
     for (const r of await listAll(ctx, 'reminders', { employee: person.id })) await ctx.db.collection('reminders').delete(r.id)
@@ -134,6 +135,6 @@ export async function removeEverything(ctx: Ctx, employee: string): Promise<void
   }
   // Later employments name earlier ones as `previous`; delete the newest first.
   for (const e of [...employments].sort((a, b) => b.startDate.localeCompare(a.startDate))) await ctx.db.collection('employments').delete(e.id)
-  for (const name of ['personalDetails', 'personalChanges', 'notes', 'reminders', 'proposals', 'signings'] as const) for (const x of await listAll(ctx, name, { employee })) await ctx.db.collection(name).delete(x.id)
+  for (const name of ['personalDetails', 'personalChanges', 'notes', 'reminders', 'proposals', 'signings', 'signingPreviews'] as const) for (const x of await listAll(ctx, name, { employee })) await ctx.db.collection(name).delete(x.id)
   await ctx.db.collection('employees').delete(employee)
 }

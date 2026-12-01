@@ -20,7 +20,7 @@ const en = {
     templatesEmpty: 'No templates yet',
     templatesText: 'Create a template, or save a document as one, to send the same PDF again and again.',
   },
-  create: { title: 'New document', titleTemplate: 'New template', file: 'PDF or Word file (.docx)', fromDrive: 'Choose from my files', name: 'Title', selfSign: 'Only I sign it', submit: 'Create', needFile: 'Choose a PDF or Word file first.', next: 'Next', back: 'Back', signers: 'Who signs?', signersHint: 'Fields are placed per signer in the next step.', rolesHint: 'Name the roles that sign, e.g. Customer. Fields are placed per role in the next step.', needSigners: 'Add at least one signer with a name and mail address.', needRoles: 'Give every role a name.', wordHint: 'Write {{employee.lastName}} where a value goes; each placeholder is asked for when the template is used. The PDF is made from it in a moment.', converting: 'The Word file is being turned into a PDF. Place the fields once it shows.' },
+  create: { title: 'New document', titleTemplate: 'New template', file: 'PDF or Word file (.docx)', fromDrive: 'Choose from my files', name: 'Title', selfSign: 'Only I sign it', submit: 'Create', needFile: 'Choose a PDF or Word file first.', next: 'Next', back: 'Back', signers: 'Who signs?', signersHint: 'Fields are placed per signer in the next step.', rolesHint: 'Name the roles that sign, e.g. Customer. Fields are placed per role in the next step.', needSigners: 'Add at least one signer with a name and mail address.', needRoles: 'Give every role a name.', wordHint: 'Write {{employee.lastName}} where a value goes; each placeholder is asked for when the template is used. For words that differ by gender write {{gender: Ms | Mr | Dear}}: the first form for a woman, the second for a man, the third for everyone else (without it they read both, Ms/Mr). The PDF is made from it in a moment.', converting: 'The Word file is being turned into a PDF. Place the fields once it shows.' },
   doc: {
     prepare: 'Place fields',
     send: 'Send',
@@ -91,6 +91,11 @@ const en = {
     templateSaved: 'Template saved',
     values: 'Values',
     valuesHint: 'Text for the value fields of the template. Fields marked * need one.',
+    gender: 'Form for',
+    genderFemale: 'A woman',
+    genderMale: 'A man',
+    genderOther: 'Everyone else',
+    genderHint: 'Picks the form of each {{gender: …}} in the text.',
   },
   fieldTypes: {
     signature: 'Signature',
@@ -191,7 +196,7 @@ const de: UiStrings = {
     templatesEmpty: 'Noch keine Vorlagen',
     templatesText: 'Erstellen Sie eine Vorlage oder speichern Sie ein Dokument als Vorlage, um dasselbe PDF immer wieder zu senden.',
   },
-  create: { title: 'Neues Dokument', titleTemplate: 'Neue Vorlage', file: 'PDF oder Word-Datei (.docx)', fromDrive: 'Aus meinen Dateien wählen', name: 'Titel', selfSign: 'Nur ich unterschreibe', submit: 'Erstellen', needFile: 'Wählen Sie zuerst ein PDF oder eine Word-Datei.', next: 'Weiter', back: 'Zurück', signers: 'Wer unterschreibt?', signersHint: 'Im nächsten Schritt legen Sie die Felder je Unterzeichner fest.', rolesHint: 'Benennen Sie die Rollen, die unterschreiben, z. B. Kunde. Im nächsten Schritt legen Sie die Felder je Rolle fest.', needSigners: 'Fügen Sie mindestens einen Unterzeichner mit Namen und Mailadresse hinzu.', needRoles: 'Geben Sie jeder Rolle einen Namen.', wordHint: 'Schreiben Sie {{employee.lastName}}, wo ein Wert hingehört; jeder Platzhalter wird beim Verwenden der Vorlage abgefragt. Das PDF entsteht daraus in wenigen Augenblicken.', converting: 'Die Word-Datei wird in ein PDF umgewandelt. Platzieren Sie die Felder, sobald es erscheint.' },
+  create: { title: 'Neues Dokument', titleTemplate: 'Neue Vorlage', file: 'PDF oder Word-Datei (.docx)', fromDrive: 'Aus meinen Dateien wählen', name: 'Titel', selfSign: 'Nur ich unterschreibe', submit: 'Erstellen', needFile: 'Wählen Sie zuerst ein PDF oder eine Word-Datei.', next: 'Weiter', back: 'Zurück', signers: 'Wer unterschreibt?', signersHint: 'Im nächsten Schritt legen Sie die Felder je Unterzeichner fest.', rolesHint: 'Benennen Sie die Rollen, die unterschreiben, z. B. Kunde. Im nächsten Schritt legen Sie die Felder je Rolle fest.', needSigners: 'Fügen Sie mindestens einen Unterzeichner mit Namen und Mailadresse hinzu.', needRoles: 'Geben Sie jeder Rolle einen Namen.', wordHint: 'Schreiben Sie {{employee.lastName}}, wo ein Wert hingehört; jeder Platzhalter wird beim Verwenden der Vorlage abgefragt. Für Wörter, die sich nach Geschlecht unterscheiden, schreiben Sie {{gender: Mitarbeiterin | Mitarbeiter | Mitarbeitende}}: die erste Form für eine Frau, die zweite für einen Mann, die dritte für alle anderen (ohne sie lesen diese beide, Mitarbeiterin/Mitarbeiter). Das PDF entsteht daraus in wenigen Augenblicken.', converting: 'Die Word-Datei wird in ein PDF umgewandelt. Platzieren Sie die Felder, sobald es erscheint.' },
   doc: {
     prepare: 'Felder platzieren',
     send: 'Senden',
@@ -262,6 +267,11 @@ const de: UiStrings = {
     templateSaved: 'Vorlage gespeichert',
     values: 'Werte',
     valuesHint: 'Text für die Wertfelder der Vorlage. Mit * markierte Felder brauchen einen.',
+    gender: 'Form für',
+    genderFemale: 'Eine Frau',
+    genderMale: 'Einen Mann',
+    genderOther: 'Alle anderen',
+    genderHint: 'Wählt die Form jedes {{gender: …}} im Text.',
   },
   fieldTypes: {
     signature: 'Unterschrift',
@@ -360,7 +370,7 @@ const pl: UiStrings = {
     templatesEmpty: 'Brak szablonów',
     templatesText: 'Utwórz szablon lub zapisz dokument jako szablon, aby wysyłać ten sam PDF wiele razy.',
   },
-  create: { title: 'Nowy dokument', titleTemplate: 'Nowy szablon', file: 'PDF lub plik Word (.docx)', fromDrive: 'Wybierz z moich plików', name: 'Tytuł', selfSign: 'Podpisuję tylko ja', submit: 'Utwórz', needFile: 'Najpierw wybierz PDF lub plik Word.', next: 'Dalej', back: 'Wstecz', signers: 'Kto podpisuje?', signersHint: 'W następnym kroku umieścisz pola dla każdego podpisującego.', rolesHint: 'Nazwij role, które podpisują, np. Klient. W następnym kroku umieścisz pola dla każdej roli.', needSigners: 'Dodaj co najmniej jednego podpisującego z imieniem i adresem e-mail.', needRoles: 'Nadaj nazwę każdej roli.', wordHint: 'Wpisz {{employee.lastName}} tam, gdzie ma być wartość; o każdy symbol zastępczy szablon zapyta przy użyciu. PDF powstanie z niego za chwilę.', converting: 'Plik Word jest zamieniany na PDF. Umieść pola, gdy się pojawi.' },
+  create: { title: 'Nowy dokument', titleTemplate: 'Nowy szablon', file: 'PDF lub plik Word (.docx)', fromDrive: 'Wybierz z moich plików', name: 'Tytuł', selfSign: 'Podpisuję tylko ja', submit: 'Utwórz', needFile: 'Najpierw wybierz PDF lub plik Word.', next: 'Dalej', back: 'Wstecz', signers: 'Kto podpisuje?', signersHint: 'W następnym kroku umieścisz pola dla każdego podpisującego.', rolesHint: 'Nazwij role, które podpisują, np. Klient. W następnym kroku umieścisz pola dla każdej roli.', needSigners: 'Dodaj co najmniej jednego podpisującego z imieniem i adresem e-mail.', needRoles: 'Nadaj nazwę każdej roli.', wordHint: 'Wpisz {{employee.lastName}} tam, gdzie ma być wartość; o każdy symbol zastępczy szablon zapyta przy użyciu. Dla słów zależnych od płci wpisz {{gender: pracownica | pracownik | osoba pracująca}}: pierwsza forma dla kobiety, druga dla mężczyzny, trzecia dla wszystkich innych (bez niej czytają obie, pracownica/pracownik). PDF powstanie z niego za chwilę.', converting: 'Plik Word jest zamieniany na PDF. Umieść pola, gdy się pojawi.' },
   doc: {
     prepare: 'Rozmieść pola',
     send: 'Wyślij',
@@ -431,6 +441,11 @@ const pl: UiStrings = {
     templateSaved: 'Zapisano szablon',
     values: 'Wartości',
     valuesHint: 'Tekst do pól wartości szablonu. Pola oznaczone * są wymagane.',
+    gender: 'Forma dla',
+    genderFemale: 'Kobiety',
+    genderMale: 'Mężczyzny',
+    genderOther: 'Wszystkich innych',
+    genderHint: 'Wybiera formę każdego {{gender: …}} w tekście.',
   },
   fieldTypes: {
     signature: 'Podpis',
@@ -529,7 +544,7 @@ const nb: UiStrings = {
     templatesEmpty: 'Ingen maler ennå',
     templatesText: 'Lag en mal, eller lagre et dokument som mal, for å sende samme PDF igjen og igjen.',
   },
-  create: { title: 'Nytt dokument', titleTemplate: 'Ny mal', file: 'PDF eller Word-fil (.docx)', fromDrive: 'Velg fra filene mine', name: 'Tittel', selfSign: 'Bare jeg signerer', submit: 'Opprett', needFile: 'Velg en PDF eller Word-fil først.', next: 'Neste', back: 'Tilbake', signers: 'Hvem signerer?', signersHint: 'I neste steg plasserer du feltene for hver signatar.', rolesHint: 'Gi rollene som signerer et navn, f.eks. Kunde. I neste steg plasserer du feltene for hver rolle.', needSigners: 'Legg til minst én signatar med navn og e-postadresse.', needRoles: 'Gi hver rolle et navn.', wordHint: 'Skriv {{employee.lastName}} der en verdi skal stå; hver plassholder etterspørres når malen brukes. PDF-en lages av den om et øyeblikk.', converting: 'Word-filen gjøres om til PDF. Plasser feltene når den vises.' },
+  create: { title: 'Nytt dokument', titleTemplate: 'Ny mal', file: 'PDF eller Word-fil (.docx)', fromDrive: 'Velg fra filene mine', name: 'Tittel', selfSign: 'Bare jeg signerer', submit: 'Opprett', needFile: 'Velg en PDF eller Word-fil først.', next: 'Neste', back: 'Tilbake', signers: 'Hvem signerer?', signersHint: 'I neste steg plasserer du feltene for hver signatar.', rolesHint: 'Gi rollene som signerer et navn, f.eks. Kunde. I neste steg plasserer du feltene for hver rolle.', needSigners: 'Legg til minst én signatar med navn og e-postadresse.', needRoles: 'Gi hver rolle et navn.', wordHint: 'Skriv {{employee.lastName}} der en verdi skal stå; hver plassholder etterspørres når malen brukes. For ord som avhenger av kjønn, skriv {{gender: hun | han | hen}}: den første formen for en kvinne, den andre for en mann, den tredje for alle andre (uten den leser de begge, hun/han). PDF-en lages av den om et øyeblikk.', converting: 'Word-filen gjøres om til PDF. Plasser feltene når den vises.' },
   doc: {
     prepare: 'Plasser felt',
     send: 'Send',
@@ -600,6 +615,11 @@ const nb: UiStrings = {
     templateSaved: 'Mal lagret',
     values: 'Verdier',
     valuesHint: 'Tekst til verdifeltene i malen. Felt merket med * må fylles ut.',
+    gender: 'Form for',
+    genderFemale: 'En kvinne',
+    genderMale: 'En mann',
+    genderOther: 'Alle andre',
+    genderHint: 'Velger formen for hver {{gender: …}} i teksten.',
   },
   fieldTypes: {
     signature: 'Signatur',

@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Stack, Text, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Select, Stack, Text, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, useStrings } from '../i18n'
 import { problem, type FieldRow, type SignerRow } from '../model'
+import { GENDER_KEY, OPTIONAL_WORD_KEYS } from '../../shared/types'
 import { blankSigner, SignerFields, toInput, type SignerDraft } from './signers'
 
 type ValueKey = { key: string; required: boolean; label: string | null }
 
 /**
  * The value keys of a template, each once, as the server checks them: a Word
- * template's placeholders first, each required, then its value fields in
- * reading order; a key is required when one of its fields is.
+ * template's placeholders first, each required but the gender that picks its
+ * variants, then its value fields in reading order; a key is required when
+ * one of its fields is.
  */
 export function valueKeysOf(fields: FieldRow[], wordKeys: readonly string[] | null = null): ValueKey[] {
   const keys = new Map<string, ValueKey>()
-  for (const key of wordKeys ?? []) keys.set(key, { key, required: true, label: null })
+  for (const key of wordKeys ?? []) keys.set(key, { key, required: !OPTIONAL_WORD_KEYS.includes(key), label: null })
   for (const f of [...fields].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)) {
     if (f.type !== 'value' || !f.key) continue
     const seen = keys.get(f.key)
@@ -77,9 +79,24 @@ export function UseTemplateDialog({ open, template, roles, fields, onClose }: { 
           <Stack gap="sm">
             <Text weight="semibold">{t.doc.values}</Text>
             <Text tone="muted">{t.doc.valuesHint}</Text>
-            {keys.map((k) => (
-              <TextField key={k.key} label={`${k.label ?? k.key}${k.required ? ' *' : ''}`} value={values[k.key] ?? ''} onChange={(v) => setValues((all) => ({ ...all, [k.key]: v }))} />
-            ))}
+            {keys.some((k) => k.key === GENDER_KEY && !k.label) ? <Text tone="muted">{t.doc.genderHint}</Text> : null}
+            {keys.map((k) =>
+              k.key === GENDER_KEY && !k.label ? (
+                <Select
+                  key={k.key}
+                  label={t.doc.gender}
+                  value={values[k.key] ?? ''}
+                  options={[
+                    { value: '', label: t.doc.genderOther },
+                    { value: 'female', label: t.doc.genderFemale },
+                    { value: 'male', label: t.doc.genderMale },
+                  ]}
+                  onChange={(v) => setValues((all) => ({ ...all, [k.key]: v }))}
+                />
+              ) : (
+                <TextField key={k.key} label={`${k.label ?? k.key}${k.required ? ' *' : ''}`} value={values[k.key] ?? ''} onChange={(v) => setValues((all) => ({ ...all, [k.key]: v }))} />
+              ),
+            )}
           </Stack>
         ) : null}
       </Stack>

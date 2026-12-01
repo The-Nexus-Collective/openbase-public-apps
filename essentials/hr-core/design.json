@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends signing templates filled by HR Core and files the signed PDF. No import yet.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends HR Core-filled signing templates to one or many and files the signed PDF. No import yet.",
   "collections": {
     "employees": {
       "label": "People",
@@ -3132,6 +3132,69 @@
           "description": "All HR teams of the person; kept by HR Core."
         }
       }
+    },
+    "signingPreviews": {
+      "label": "Previews to sign",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "field:sentBy",
+          "app"
+        ],
+        "write": [
+          "field:sentBy",
+          "app"
+        ]
+      },
+      "fields": {
+        "employee": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "onDelete": "nullify",
+          "label": "Employment"
+        },
+        "template": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Template"
+        },
+        "sentBy": {
+          "type": "person",
+          "required": true,
+          "label": "Asked by"
+        },
+        "holder": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Preview in the signing app"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "converting",
+            "ready",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 30,
+          "label": "PDF"
+        }
+      }
     }
   },
   "roles": {
@@ -3460,7 +3523,7 @@
     },
     "signingTemplates": {
       "effect": "read",
-      "description": "The templates of the signing app the caller may use, with roles, value keys and the values HR Core fills in for one employment; HR of the person."
+      "description": "The templates of the signing app the caller may use, with roles, value keys and, for one employment, the values HR Core fills in; and every key HR Core fills, with the fields the workspace added by name. HR (of the person) only."
     },
     "sendToSign": {
       "effect": "write",
@@ -3473,6 +3536,22 @@
     "personSignings": {
       "effect": "read",
       "description": "What was sent to sign for a person that the caller may read, with where it stands."
+    },
+    "signingPlan": {
+      "effect": "read",
+      "description": "Before sending one template to several people: per employment the values HR Core fills, what is still missing, whether the caller is HR of the person for the category, and how the person signs as themself."
+    },
+    "sendToSignMany": {
+      "effect": "write",
+      "description": "Sends one template to several people, one request each with that person’s values, as the caller; checks each person as a single send does and names who could not get it and why."
+    },
+    "previewSigning": {
+      "effect": "write",
+      "description": "The document a template becomes for one employment, made by the signing app with the values the caller may read; HR Core keeps a copy only the caller reads."
+    },
+    "refreshSigningPreview": {
+      "effect": "write",
+      "description": "Asks the signing app again for a preview whose Word template is still being turned into a PDF; only who asked for it."
     },
     "proposalHistory": {
       "effect": "read",
@@ -4420,10 +4499,12 @@
     },
     {
       "id": "R98",
-      "text": "HR of a person sends a template of the signing app to sign for one of their employments, as themself. HR Core fills the template's value keys from what the sender may read, never a masked field, and in the template's language; the sender adds what is missing and names one signer per role. Without a signing app nothing is sent.",
+      "text": "HR of a person sends a template of the signing app to sign for one of their employments as themself, or one template to up to 50 people, one request each. HR Core fills the value keys from what the sender may read, in the template's language: its own values, the fields the workspace added (employee.forkliftLicence; a choice by its label, a person by name, yes or no in words, no files) and the gender as employee.gender for gender variants. A value the sender may not read, the gender included, never reaches the document; a gender variant then reads its form for everyone else. The sender adds what is missing (for many people once, for whoever HR Core has no value) and names one signer per role, for many people also the person themself by account or work email. Each person is checked as a single send is; who cannot get it is named with the reason and gets nothing, the others get it. Without a signing app nothing is sent.",
       "enforcedBy": [
         "signingTemplates",
-        "sendToSign"
+        "sendToSign",
+        "signingPlan",
+        "sendToSignMany"
       ]
     },
     {
@@ -4436,11 +4517,14 @@
     },
     {
       "id": "R100",
-      "text": "What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it.",
+      "text": "What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it. Before sending, HR of the person looks at the document as it would go out: the signing app makes it with the values the sender may read, and HR Core keeps a copy only the sender reads, opened by the app the workspace opens PDFs with. A new preview of the same person and template replaces it; it is deleted once that is sent, with the person whoever made it, and once older than an hour, at the latest the next night. Nothing is sent and nobody is told.",
       "enforcedBy": [
-        "signings.access",
         "cancelSigning",
-        "personSignings"
+        "personSignings",
+        "previewSigning",
+        "refreshSigningPreview",
+        "signingPreviews.access",
+        "signings.access"
       ]
     }
   ],
@@ -6174,6 +6258,87 @@
       "then": "HR reads it, and it is the one signing of that person",
       "covers": [
         "personSignings"
+      ]
+    },
+    {
+      "id": "S157",
+      "rule": "R98",
+      "expect": "allowed",
+      "given": "A choice and a yes-or-no field the workspace added to people, filled for a person",
+      "when": "HR lists the templates for the person",
+      "then": "The template's keys for those fields hold the option's label and Ja in German; the added field is listed among the keys by its name",
+      "covers": [
+        "signingTemplates"
+      ]
+    },
+    {
+      "id": "S158",
+      "rule": "R98",
+      "expect": "refused",
+      "given": "An employment field only role HR reads, and a person with a gender, in a legal entity an HR team covers without the personal-details right",
+      "when": "The team member lists the templates and sends one",
+      "then": "Full HR sees both values; the team member sees neither, and the request carries neither",
+      "covers": [
+        "signingTemplates",
+        "sendToSign"
+      ]
+    },
+    {
+      "id": "S159",
+      "rule": "R98",
+      "expect": "allowed",
+      "given": "Two people, one with a work email, one with neither account nor work email",
+      "when": "HR checks a template for both, then with a value for everyone; a colleague tries",
+      "then": "HR sees per person the filled values, the missing required key until it is given for everyone, and how each signs; the colleague is refused",
+      "covers": [
+        "signingPlan"
+      ]
+    },
+    {
+      "id": "S160",
+      "rule": "R98",
+      "expect": "allowed",
+      "given": "An HR team of one legal entity; two of its people, one without a way to sign, and one person of another entity",
+      "when": "The team member sends one template to all three, with the person themself and a member as signers and a value for everyone",
+      "then": "One request goes out, with the person's own values over the shared ones and their work email; the other two are named as not sent with a reason and nothing is kept for them",
+      "covers": [
+        "sendToSignMany"
+      ]
+    },
+    {
+      "id": "S161",
+      "rule": "R100",
+      "expect": "allowed",
+      "given": "A Word template of the signing app and a person HR may send to",
+      "when": "HR previews it with a value for everyone, a colleague tries, HR previews again and then sends it",
+      "then": "The signing app gets the person's own values over the shared ones and HR Core keeps the PDF only HR reads; the colleague is refused, the second preview replaces the first and sending deletes it",
+      "covers": [
+        "previewSigning",
+        "sendToSign"
+      ]
+    },
+    {
+      "id": "S162",
+      "rule": "R100",
+      "expect": "allowed",
+      "given": "A preview whose PDF the signing app is still making",
+      "when": "HR asks again once it is made, and a colleague asks",
+      "then": "The preview turns ready with the copy; the colleague finds nothing",
+      "covers": [
+        "previewSigning",
+        "refreshSigningPreview"
+      ]
+    },
+    {
+      "id": "S163",
+      "rule": "R100",
+      "expect": "allowed",
+      "given": "A person due for deletion with a preview by full HR and one by an HR team",
+      "when": "HR deletes the person",
+      "then": "Both previews are gone, also the one HR could not read",
+      "covers": [
+        "previewSigning",
+        "deletePerson"
       ]
     },
     {

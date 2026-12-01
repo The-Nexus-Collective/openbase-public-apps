@@ -1,6 +1,11 @@
 /** A Word file (.docx), the format of Word templates (ADR 0015, decision 6). */
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
+/** The value that picks the form of a gender variant in a Word template (`{{gender: … | … | …}}`); never required, a missing one picks the form for everyone else. */
+export const GENDER_KEY = 'employee.gender'
+/** The keys a Word file may ask for without needing them. */
+export const OPTIONAL_WORD_KEYS: readonly string[] = [GENDER_KEY]
+
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 export type Locale = (typeof LOCALES)[number]
 

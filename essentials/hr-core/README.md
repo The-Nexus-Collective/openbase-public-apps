@@ -126,6 +126,34 @@ signed PDF (a `document` grant) and files a copy into the personnel file
 PDF does not reach HR Core, the signing shows as signed for HR to file by
 hand; declined, withdrawn and expired requests keep their reason.
 
+The fields the workspace added to people, employments and personal details
+fill a template by their key like HR Core's own (`employee.forkliftLicence`):
+a choice by its label in the template's language, a person by name, yes or no
+in words; files stay out, and a value the sender may not read (`masked`) never
+reaches the document. HR Core also sends the person's gender as
+`employee.gender`, only where the sender may read it, for the gender variants
+of Word templates. The send dialogs list every key HR Core fills, so whoever
+writes a template knows what to type.
+
+From the people list HR sends one template to up to 50 people at once
+(`sendToSignMany`): one request per person with that person's values, the
+person themself as a signer by account or work email, and values given once
+for whoever HR Core has none. `signingPlan` shows first, per person, what is
+filled, what is missing and who cannot get it. Each person is checked as a
+single send is; who cannot get it is named with the reason, the others get it.
+
+Before sending, HR looks at the document of one person as it would go out
+(`previewSigning`, from both send dialogs). The signing app makes it with the
+values the sender may read (`signature-request@1` `preview`); HR Core copies
+the PDF into `signingPreviews`, which only the sender reads, and shows it with
+`FilePreview`, so the shell opens it in the app the workspace opens PDFs with.
+A Word template's PDF takes a moment: the dialog asks again
+(`refreshSigningPreview`) until it is there. A new preview of the same person
+and template replaces the old one; it is deleted once that is sent, with the
+person (the app deletes every preview of a deleted person, whoever made it),
+and once older than an hour: by the sender's next preview, at the latest in
+the daily run. HR Core has no trigger left for an hourly timer (20 at most).
+
 ## Pay
 
 Base pay is a dated entry per employment (`payEntries`, shared as

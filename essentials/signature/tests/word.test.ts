@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { as, client, people, samplePdf, settle, siteSettings } from './helpers'
 import { DOCX } from '../shared/types'
+import { docxKeys, fillDocx } from '../shared/word'
 
 type Doc = { id: string; status: string; kind: string; converting?: string | null; wordKeys?: string[] | null; source?: { id: string } | null; file: { id: string; name: string } }
 type Template = { id: string; title: string; roles: string[]; values: Array<{ key: string; required: boolean }> }
@@ -93,5 +94,44 @@ describe('Word templates', () => {
     expect((await client.collection('documents').get(fromWord.id)) as unknown as Doc).toMatchObject({ source: { id: word.id }, wordKeys: ['employee.lastName', 'employment.startDate'] })
 
     await expect(client.action('createDocument', { source: word, word, kind: 'template' })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('[S43] a gender variant picks the form for a woman, a man or everyone else, and a template asks for the gender without needing it', async () => {
+    const body =
+      '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      '<w:p><w:r><w:t>Die {{gen</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>der: Mitarbeiterin | Mitarbeiter | Mitarbeitende}} {{employee.lastName}} und {{gender: sie | er}}.</w:t></w:r></w:p>' +
+      '</w:body></w:document>'
+    const bytes = zipSync({ 'word/document.xml': strToU8(body) })
+    const textOf = (b: Uint8Array) => strFromU8(unzipSync(b)['word/document.xml']!).replace(/<[^>]+>/g, '')
+    expect(docxKeys(bytes)).toEqual(['employee.lastName', 'employee.gender'])
+    expect(textOf(fillDocx(bytes, { 'employee.lastName': 'Lovelace', 'employee.gender': 'female' }))).toBe('Die Mitarbeiterin Lovelace und sie.')
+    expect(textOf(fillDocx(bytes, { 'employee.lastName': 'Lovelace', 'employee.gender': 'male' }))).toBe('Die Mitarbeiter Lovelace und er.')
+    expect(textOf(fillDocx(bytes, { 'employee.lastName': 'Lovelace', 'employee.gender': 'diverse' }))).toBe('Die Mitarbeitende Lovelace und sie/er.')
+    // A sender who may not read the gender sends none: the form for everyone else, nothing about the person.
+    expect(textOf(fillDocx(bytes, { 'employee.lastName': 'Lovelace' }))).toBe('Die Mitarbeitende Lovelace und sie/er.')
+
+    const word = await client.files.upload(new Blob([bytes], { type: DOCX }), { collection: 'documents', field: 'source', name: 'Gender.docx' })
+    const { id } = await client.action<{ id: string }>('createDocument', { word, kind: 'template', title: 'Gender', signers: [{ role: 'Employee' }] })
+    await settle()
+    await client.action('updateDocument', { document: id, public: true })
+    const { templates } = await colleague.action<{ templates: Template[] }>('listTemplates', {})
+    expect(templates.find((t) => t.id === id)?.values).toEqual([
+      { key: 'employee.lastName', required: true, label: null },
+      { key: 'employee.gender', required: false, label: null },
+    ])
+  })
+
+  it('[S45] the preview of a Word template is the filled file turned into a PDF, ready once the OS made it', async () => {
+    const template = await wordTemplate()
+    const made = await colleague.action<{ preview: string; status: string }>('previewFromTemplate', { template, values: { 'employee.lastName': 'Lovelace' } })
+    expect(made.status).toBe('converting')
+    await settle()
+    const ready = await colleague.action<{ preview: string; status: string; file?: unknown }>('previewFromTemplate', { preview: made.preview })
+    expect(ready.status).toBe('ready')
+    expect(ready.file).toBeTruthy()
+    const kept = (await colleague.collection('previews').get(made.preview)) as unknown as { source: { id: string }; file: { name: string } }
+    expect(kept.file.name).toMatch(/\.pdf$/)
+    const filled = new Uint8Array(await (await colleague.files.download(kept.source.id)).arrayBuffer())
+    expect(strFromU8(unzipSync(filled)['word/document.xml']!).replace(/<[^>]+>/g, '')).toContain('Dear Lovelace,')
   })
 })

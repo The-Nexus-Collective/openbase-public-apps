@@ -1,5 +1,5 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
-import { cancelSigning, personSignings, sendToSign, signingCompleted, signingTemplates } from './signing'
+import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
 import { fingerprintOf } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
@@ -95,9 +95,10 @@ const employmentDeleted = defineTrigger(
 
 const personDeleted = defineTrigger(
   app,
-  { on: { collection: 'employees', event: 'deleted' }, as: 'app', description: 'Drops a deleted person from the company directory' },
+  { on: { collection: 'employees', event: 'deleted' }, as: 'app', description: 'Drops a deleted person from the company directory, and every preview of a document to sign for them' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
+    await dropPersonPreviews(ctx, event.recordId)
     await refreshDirectory(ctx)
     await sendWorkspaceTeams(ctx)
   },
@@ -166,7 +167,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies org, name, address and team changes due today, starts and ends employments on their dates, records ending fixed terms, keeps the reporting lines and the workspace’s departments, reminds of ending fixed terms, probation, work permits and expiring documents and sends HR’s reminders',
+    description: 'Applies org, name, address and team changes due today, starts and ends employments on their dates, records ending fixed terms, keeps reporting lines and the workspace’s departments, reminds of fixed terms, probation, permits and expiring documents, sends HR’s reminders, drops old signing previews',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -182,6 +183,7 @@ const daily = defineTrigger(
     await sendHrReminders(ctx, day)
     await sendDocumentExpiry(ctx, day)
     await refreshBirthdays(ctx)
+    await sweepPreviews(ctx)
   },
 )
 
@@ -270,6 +272,10 @@ export default createWorker(app, {
     essentialTerms,
     signingTemplates,
     sendToSign,
+    signingPlan,
+    sendToSignMany,
+    previewSigning,
+    refreshSigningPreview,
     cancelSigning,
     personSignings,
   },

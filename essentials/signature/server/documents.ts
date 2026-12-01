@@ -4,8 +4,8 @@ import app from '../openbase.app'
 import { sha256Hex } from '../shared/bytes'
 import { DOCX, DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MAX_KEY, MAX_SIGNERS, MAX_VALUE, VALUE_KEY, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
 import { embed, pageCount, PdfError } from './pdf'
-import { fillDocx } from '../shared/word'
-import { blankPdf, convertWord, isWord, wordKeysOf } from './word'
+import { fillDocx, OPTIONAL_WORD_KEYS } from '../shared/word'
+import { blankPdf, convertPreview, convertWord, isWord, wordKeysOf } from './word'
 import { check, blocked, fieldsFor, refuse, signingField } from './sign'
 import {
   byToken,
@@ -554,8 +554,8 @@ export const markViewed = defineAction(
 /** The value keys of a template's fields, in reading order: whether a key needs a value, and the hint its first field gives. */
 function valueKeys(fields: FieldRecord[], wordKeys: readonly string[] = []): Map<string, { required: boolean; label: string | null }> {
   const keys = new Map<string, { required: boolean; label: string | null }>()
-  // A placeholder in a Word template's text needs its value: the text around it reads wrong without one.
-  for (const k of wordKeys) keys.set(k, { required: true, label: null })
+  // A placeholder in a Word template's text needs its value: the text around it reads wrong without one. A gender variant reads right without.
+  for (const k of wordKeys) keys.set(k, { required: !OPTIONAL_WORD_KEYS.includes(k), label: null })
   const ordered = fields.filter((x) => x.type === 'value' && x.key).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)
   for (const x of ordered) {
     const seen = keys.get(x.key!)
@@ -765,6 +765,66 @@ export const sendFromTemplate = defineAction(
       await discard(ctx, doc.id)
       throw err
     }
+  },
+)
+
+/** How long a preview is kept; the timer deletes it then. */
+const PREVIEW_HOURS = 1
+
+type PreviewAnswer = { preview: string; status: 'ready' | 'converting' | 'failed'; file?: string }
+
+async function previewAnswer(ctx: Ctx, preview: { id: string; file?: FileRef | null; converting?: string | null; failed?: boolean | null }): Promise<PreviewAnswer> {
+  if (preview.failed) return { preview: preview.id, status: 'failed' }
+  if (preview.converting || !preview.file) return { preview: preview.id, status: 'converting' }
+  const grant = await ctx.files.grant({ collection: 'previews', id: preview.id, field: 'file' })
+  return { preview: preview.id, status: 'ready', file: grant as unknown as string }
+}
+
+export const previewFromTemplate = defineAction(
+  app,
+  {
+    description:
+      'The document a template becomes with these values, to look at before sending, as the person: with template and values it makes a preview only they read, with preview it answers one made before. A Word template is filled and turned into its PDF (status converting until then); a PDF template gets its values written in. Missing values stay empty. Deleted after an hour. signature-request@1 preview runs this.',
+    effect: 'write',
+    input: {
+      template: f.string({ maxLength: 40 }),
+      values: f.json<Record<string, string>>({ description: TEMPLATE_VALUES_HELP }),
+      preview: f.string({ maxLength: 40 }),
+    },
+  },
+  async (input, ctx) => {
+    if (input.preview) {
+      const made = await ctx.db.collection('previews').get(input.preview)
+      if (!made || made.owner !== ctx.user.id) throw notFound('Preview')
+      return previewAnswer(ctx, made)
+    }
+    if (!input.template) throw invalid('Name the template or the preview', ['template: required'])
+    const template = await usableTemplate(ctx, input.template)
+    const fields = await fieldsOf(ctx, template.id)
+    const keys = valueKeys(fields, template.source ? (template.wordKeys ?? []) : [])
+    // A preview shows what is there; a missing value stays empty instead of refusing it.
+    const values = checkValues(new Map([...keys].map(([k, v]) => [k, { ...v, required: false }])), input.values)
+    const preview = await ctx.db.collection('previews').insert({ owner: ctx.user.id, template: template.id })
+    await ctx.timers.set({ trigger: 'dropPreview', key: `preview:${preview.id}`, at: new Date(Date.now() + PREVIEW_HOURS * 3_600_000), data: { preview: preview.id } })
+    if (template.source) {
+      const word = await ctx.files.read(template.source.id)
+      const filled = fillDocx(new Uint8Array(word.bytes), Object.fromEntries(values))
+      const source = await ctx.files.upload({ collection: 'previews', field: 'source', name: word.file.name, contentType: DOCX }, filled)
+      await ctx.db.collection('previews').update(preview.id, { source })
+      await convertPreview(ctx, preview, source, template.title)
+      return { preview: preview.id, status: 'converting' as const }
+    }
+    let { bytes } = await ctx.files.read(template.file.id)
+    const labels = fields.filter((x) => (x.type === 'value' && values.has(x.key ?? '')) || (x.type === 'label' && x.value))
+    if (labels.length) {
+      try {
+        bytes = await embed(bytes, labels.map((l) => ({ type: 'label' as const, page: l.page, x: l.x, y: l.y, w: l.w, h: l.h, value: { text: l.type === 'value' ? values.get(l.key ?? '')! : l.value! } })))
+      } catch (e) {
+        refusePdf(e)
+      }
+    }
+    const file = await ctx.files.upload({ collection: 'previews', field: 'file', name: template.file.name, contentType: PDF }, bytes)
+    return previewAnswer(ctx, await ctx.db.collection('previews').update(preview.id, { file }))
   },
 )
 

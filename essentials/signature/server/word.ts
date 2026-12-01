@@ -15,7 +15,7 @@ import type { Ctx, DocumentRecord } from './model'
  */
 
 type ConvertJob = { id: string; status: 'running' | 'done' | 'failed' }
-type Converter = { convert(input: { file: string; to: 'pdf'; name: string; into: { collection: 'documents'; field: 'file' }; trigger: string; data: Record<string, unknown> }): Promise<ConvertJob> }
+type Converter = { convert(input: { file: string; to: 'pdf'; name: string; into: { collection: 'documents' | 'previews'; field: 'file' }; trigger: string; data: Record<string, unknown> }): Promise<ConvertJob> }
 /** `ctx.files.convert`, typed here until the SDK this app builds against carries it. */
 const converter = (ctx: Ctx): Converter => ctx.files as unknown as Converter
 
@@ -47,6 +47,20 @@ export async function convertWord(ctx: Ctx, doc: DocumentRecord, source: FileRef
   await ctx.db.collection('documents').update(doc.id, { converting: job.id })
 }
 
+/** Starts turning a preview's filled Word file into its PDF. */
+export async function convertPreview(ctx: Ctx, preview: { id: string }, source: FileRef, name: string): Promise<void> {
+  const job = await converter(ctx).convert({ file: source.id, to: 'pdf', name, into: { collection: 'previews', field: 'file' }, trigger: WORD_TRIGGER, data: { preview: preview.id } })
+  await ctx.db.collection('previews').update(preview.id, { converting: job.id })
+}
+
+/** A preview's PDF arrived, or could not be made. */
+async function previewConverted(ctx: Ctx, id: string, event: { job?: string; status: string; file?: unknown }): Promise<void> {
+  const preview = await ctx.db.collection('previews').get(id)
+  if (!preview || preview.converting !== event.job) return
+  if (event.status !== 'done' || !event.file) await ctx.db.collection('previews').update(id, { converting: null, failed: true })
+  else await ctx.db.collection('previews').update(id, { converting: null, file: event.file as FileRef })
+}
+
 type Ready = (ctx: Ctx, doc: DocumentRecord, expiresAt: string | null) => Promise<void>
 type Failed = (ctx: Ctx, doc: DocumentRecord, error: string | null) => Promise<void>
 
@@ -54,6 +68,8 @@ type Failed = (ctx: Ctx, doc: DocumentRecord, error: string | null) => Promise<v
 export function wordConverted(ready: Ready, failed: Failed) {
   return defineTrigger(app, { on: { files: true }, as: 'actor', description: 'Takes in the PDF made from a Word file, and sends a request that waited for it' }, async (event, ctx) => {
     if (event.kind !== 'files') return
+    const preview = (event.data as { preview?: unknown } | null)?.preview
+    if (typeof preview === 'string') return previewConverted(ctx, preview, event)
     const id = (event.data as { document?: unknown } | null)?.document
     if (typeof id !== 'string') return
     const doc = await ctx.db.collection('documents').get(id)

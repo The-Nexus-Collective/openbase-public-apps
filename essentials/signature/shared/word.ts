@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { GENDER_KEY } from './types'
 
-export { DOCX } from './types'
+export { DOCX, GENDER_KEY, OPTIONAL_WORD_KEYS } from './types'
 
 /**
  * Word templates (ADR 0015, decision 6): placeholders `{{employee.lastName}}`
@@ -9,11 +10,29 @@ export { DOCX } from './types'
  * into several runs (spelling marks, formatting, an edit in the middle), so a
  * placeholder is found in the text of a whole paragraph and written back into
  * the run where it starts, keeping that run's formatting.
+ *
+ * Gender variants: `{{gender: Mitarbeiterin | Mitarbeiter | Mitarbeitende}}`
+ * says one thing for women, one for men and one for everyone else, chosen by
+ * the value `employee.gender` (`female`, `male`, anything else). Without the
+ * third form everyone else reads both forms, `Mitarbeiterin/Mitarbeiter`. A
+ * missing value counts as everyone else, so an app that may not read the
+ * gender leaves the key out and the document still reads right and tells
+ * nothing about the person.
  */
 
 const PLACEHOLDER = /\{\{\s*([a-zA-Z][\w-]*(?:\.[a-zA-Z][\w-]*)+)\s*\}\}/g
 const PARTS = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/
 const MAX_KEYS = 200
+const VARIANT = /\{\{\s*gender\s*:([^{}]*)\}\}/gi
+
+/** The form of a gender variant for a value: female, male, or everyone else (the third form, else the first two joined by "/"). */
+export function genderForm(variants: string, gender: string | undefined): string {
+  const forms = variants.split('|').map((f) => f.trim())
+  if (gender === 'female') return forms[0] ?? ''
+  if (gender === 'male') return forms[1] ?? forms[0] ?? ''
+  if (forms.length > 2) return forms[2] ?? ''
+  return forms.slice(0, 2).filter(Boolean).join('/')
+}
 
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -54,17 +73,22 @@ export function docxKeys(bytes: Uint8Array): string[] {
     paragraphs(strFromU8(files[name]!), (p) => {
       const text = runsOf(p).map((r) => r.text).join('')
       for (const m of text.matchAll(PLACEHOLDER)) if (!keys.includes(m[1]!) && keys.length < MAX_KEYS) keys.push(m[1]!)
+      if (new RegExp(VARIANT.source, 'i').test(text) && !keys.includes(GENDER_KEY)) keys.push(GENDER_KEY)
       return p
     })
   }
   return keys
 }
 
-/** One paragraph with its placeholders replaced; a key without a value is left as it is. */
+/** One paragraph with its placeholders replaced; a key without a value is left as it is, a gender variant always becomes one of its forms. */
 function fillParagraph(p: string, values: Map<string, string>): string {
   const runs = runsOf(p)
   const text = runs.map((r) => r.text).join('')
-  const matches = [...text.matchAll(PLACEHOLDER)].filter((m) => values.has(m[1]!))
+  const gender = values.get(GENDER_KEY)
+  const matches = [
+    ...[...text.matchAll(PLACEHOLDER)].filter((m) => values.has(m[1]!)).map((m) => ({ index: m.index!, length: m[0].length, value: values.get(m[1]!)! })),
+    ...[...text.matchAll(VARIANT)].map((m) => ({ index: m.index!, length: m[0].length, value: genderForm(m[1]!, gender) })),
+  ].sort((a, b) => a.index - b.index)
   if (!matches.length) return p
   const offsets: number[] = []
   let at = 0
@@ -80,11 +104,11 @@ function fillParagraph(p: string, values: Map<string, string>): string {
   const texts = runs.map((r) => r.text)
   // From the last placeholder to the first, so earlier offsets stay right.
   for (const m of matches.reverse()) {
-    const s = m.index!
-    const e = s + m[0].length
+    const s = m.index
+    const e = s + m.length
     const i = runAt(s)
     const j = runAt(e - 1)
-    const value = values.get(m[1]!)!
+    const value = m.value
     const head = texts[i]!.slice(0, s - offsets[i]!)
     if (i === j) texts[i] = head + value + texts[i]!.slice(e - offsets[i]!)
     else {

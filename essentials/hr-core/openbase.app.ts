@@ -819,6 +819,30 @@ export const signings = defineCollection({
 })
 
 /**
+ * A document to sign as it would go out to one person, made by the signing
+ * app (`signature-request@1` `preview`) with the values the sender may read.
+ * Only the sender reads it. It is replaced by the next preview of the same
+ * person and template, deleted once that is sent, after an hour, and with the
+ * person.
+ */
+export const signingPreviews = defineCollection({
+  label: 'Previews to sign',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:sentBy', 'app'], write: ['field:sentBy', 'app'] },
+  fields: {
+    // The person's id, not a ref: deleting a person never waits for a preview someone else made; the app deletes those with them.
+    employee: f.string({ required: true, maxLength: 40, label: 'Person' }),
+    employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment' }),
+    template: f.string({ required: true, maxLength: 200, label: 'Template' }),
+    sentBy: f.person({ required: true, label: 'Asked by' }),
+    holder: f.string({ maxLength: 100, label: 'Preview in the signing app' }),
+    state: f.enum(['converting', 'ready', 'failed'], { required: true, label: 'State' }),
+    file: f.file({ accept: ['application/pdf'], maxSizeMb: 30, label: 'PDF' }),
+  },
+})
+
+/**
  * A group of HR people and where and what they are HR for: the whole company,
  * some legal entities, locations and/or teams, if wanted only for some
  * relationships (e.g. apprentices), each with the rights for exits, personal
@@ -881,7 +905,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings, signingPreviews },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

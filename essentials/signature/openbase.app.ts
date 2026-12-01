@@ -192,6 +192,27 @@ export const fields = defineCollection({
 })
 
 /** What happened to a document after it was sent: the audit trail of its completion certificate. */
+/**
+ * A template filled for one person, to look at before it is sent
+ * (`signature-request@1` `preview`). Only who asked for it reads it; it is
+ * deleted an hour after it was made. A Word template's preview gets its PDF
+ * from the OS like a document does.
+ */
+export const previews = defineCollection({
+  label: 'Previews',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    owner: f.person({ required: true, label: 'Asked by' }),
+    template: f.string({ required: true, maxLength: 40, label: 'Template' }),
+    file: f.file({ accept: ['application/pdf'], maxSizeMb: 30, label: 'PDF' }),
+    source: f.file({ accept: [DOCX], maxSizeMb: 25, label: 'Filled Word file' }),
+    converting: f.string({ maxLength: 100, label: 'Conversion job' }),
+    failed: f.boolean({ label: 'Could not be made' }),
+  },
+})
+
 export const activities = defineCollection({
   label: 'Audit trail',
   kind: 'journal',
@@ -220,7 +241,7 @@ export default defineApp({
   color: 'purple',
   category: 'productivity',
   upstream: { repo: 'https://github.com/OpenSignLabs/OpenSign', tag: 'v3.1.1', license: 'AGPL-3.0-only' },
-  collections: { settings, keys, documents, signers, fields, activities },
+  collections: { settings, keys, documents, signers, fields, previews, activities },
   services: ['mailboxes'],
   contracts: {
     defines: CONTRACTS,
@@ -243,7 +264,7 @@ export default defineApp({
           reason: 'reason',
           signed: 'signed',
         },
-        actions: { templates: 'listTemplates', request: 'sendFromTemplate', cancel: 'cancelRequest' },
+        actions: { templates: 'listTemplates', request: 'sendFromTemplate', cancel: 'cancelRequest', preview: 'previewFromTemplate' },
         states: { sent: ['sent'], completed: ['completed'], declined: ['declined'], cancelled: ['cancelled'], expired: ['expired'] },
       },
     },

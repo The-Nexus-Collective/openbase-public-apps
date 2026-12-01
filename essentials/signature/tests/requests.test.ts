@@ -201,4 +201,22 @@ describe('signature-request@1', () => {
     expect(await progress(sent.id, colleague)).toMatchObject({ status: 'cancelled', waitingFor: [] })
     await expect(colleague.action('cancelRequest', { request: sent.id })).rejects.toMatchObject({ status: 409 })
   })
+
+  it('[S44] a preview shows the template filled with the values, only to who asked for it, and nothing is sent', async () => {
+    const id = await template()
+    const before = await drafts()
+    const made = await colleague.action<{ preview: string; status: string; file?: unknown }>('previewFromTemplate', { template: id, values: { 'employee.firstName': 'Ada' } })
+    expect(made.status).toBe('ready')
+    expect(made.file).toBeTruthy()
+    // A missing required value stays empty in a preview instead of refusing it.
+    expect((await colleague.action<{ status: string }>('previewFromTemplate', { template: id, values: {} })).status).toBe('ready')
+    await expect(colleague.action('previewFromTemplate', { template: id, values: { 'contract.unknown': 'x' } })).rejects.toMatchObject({ status: 422 })
+    const kept = (await colleague.collection('previews').get(made.preview)) as unknown as { owner: string; file: { id: string; name: string } }
+    expect(kept).toMatchObject({ owner: people.colleague.id })
+    expect(kept.file.name).toMatch(/\.pdf$/)
+    expect((await colleague.action<{ status: string }>('previewFromTemplate', { preview: made.preview })).status).toBe('ready')
+    await expect(employee.action('previewFromTemplate', { preview: made.preview })).rejects.toMatchObject({ status: 404 })
+    expect(await employee.collection('previews').get(made.preview)).toBeNull()
+    expect(await drafts()).toBe(before)
+  })
 })

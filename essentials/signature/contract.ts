@@ -88,6 +88,24 @@ export const signatureRequestContract: ContractDefinition = {
       },
       output: { type: 'object', properties: { id: request }, required: ['id'] },
     },
+    preview: {
+      description:
+        'The document a template becomes with these values, to look at before sending, as the calling person: `template` and `values` make a preview, `preview` asks again for one made before. `status` is `ready` with `file` (the filled PDF as a document), `converting` while a Word template is turned into its PDF (ask again in a few seconds), or `failed`. Missing values stay empty; nothing is sent and nobody is told. The holder deletes a preview after an hour.',
+      input: {
+        type: 'object',
+        properties: {
+          template: id,
+          values: { type: 'object', additionalProperties: text(500), maxProperties: 200 },
+          preview: id,
+        },
+      },
+      output: {
+        type: 'object',
+        properties: { preview: id, status: { type: 'string', enum: ['ready', 'converting', 'failed'] }, file: { type: 'string', format: 'document' } },
+        required: ['preview', 'status'],
+      },
+      rules: [{ rule: 'exactlyOne', fields: ['template', 'preview'] }],
+    },
     cancel: {
       description: 'Withdraws a request that is still out for signing, as the person who sent it; signers who were asked get a mail that they no longer need to sign.',
       input: { type: 'object', properties: { request, reason: text(500) }, required: ['request'] },

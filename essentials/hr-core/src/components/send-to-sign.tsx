@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, Form, List, ListItem, PeopleField, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
+import { Banner, Button, Dialog, Disclosure, FilePreview, Form, List, ListItem, PeopleField, Section, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { SigningState } from '../../shared/signing'
 import { attempt, formatDate } from '../hr'
 import { useT } from '../i18n'
 
 type TemplateView = { id: string; title: string; language?: string | null; roles: string[]; values: { key: string; required: boolean; label?: string | null; value: string | null }[] }
-type Templates = { available: boolean; templates: TemplateView[] }
+type Templates = { available: boolean; templates: TemplateView[]; keys?: { key: string; label: string | null }[] }
 type SigningView = { id: string; title: string; state: SigningState; note?: string | null; createdAt: string; sentBy?: string | null }
 type Category = { id: string; name: string }
 type SignerForm = { kind: 'member' | 'outside'; person: string; name: string; address: string }
@@ -171,10 +172,82 @@ function SendDialog({ open, employee, personName, account, categories, contractC
                 <TextField key={v.key} label={v.label || v.key} value={values[v.key] ?? ''} required={v.required} description={v.label ? v.key : undefined} onChange={(x) => setValues((all) => ({ ...all, [v.key]: x }))} />
               ))}
               <TextField label={t('signingMessage')} multiline value={message} onChange={setMessage} />
+              <SigningPreview key={`${employment}:${chosen.id}`} input={{ employment, template: chosen.id, ...(category ? { category } : {}), values: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())) }} />
             </>
           ) : null}
+          {templates.data?.keys?.length ? <PlaceholderHelp keys={templates.data.keys} /> : null}
         </Stack>
       </Form>
     </Dialog>
+  )
+}
+
+/** The keys HR Core fills, for whoever writes a template of the signing app: fields the workspace added by their name, and how gender variants read. */
+export function PlaceholderHelp({ keys }: { keys: { key: string; label: string | null }[] }) {
+  const { t } = useT()
+  const added = keys.filter((k) => k.label)
+  return (
+    <Disclosure title={t('signPlaceholders')} count={keys.length}>
+      <Stack gap="sm">
+        <Text tone="muted">{t('signPlaceholdersHint')}</Text>
+        <Text tone="muted">{t('signGenderHint')}</Text>
+        {added.length ? <Text>{added.map((k) => `${k.label}: {{${k.key}}}`).join(' · ')}</Text> : null}
+        <Text tone="muted">{keys.filter((k) => !k.label).map((k) => `{{${k.key}}}`).join(' ')}</Text>
+      </Stack>
+    </Disclosure>
+  )
+}
+
+type PreviewView = { id: string; state: 'converting' | 'ready' | 'failed'; file?: FileRef | null }
+export type PreviewInput = { employment: string; template: string; category?: string; values?: Record<string, string>; defaults?: Record<string, string> }
+
+/** Waits between asking the signing app again while a Word template's PDF is made, and how often at most. */
+const POLL_MS = 2_000
+const POLL_TIMES = 45
+
+/**
+ * The document as it would go out to one person, made by the signing app
+ * with the values the sender may read. HR Core keeps a copy only the sender
+ * reads; the shell opens it full screen in the app that opens PDFs.
+ */
+export function SigningPreview({ input, title, autoStart = false }: { input: PreviewInput; title?: string; autoStart?: boolean }) {
+  const { t } = useT()
+  const make = useAction(app, 'previewSigning')
+  const again = useAction(app, 'refreshSigningPreview')
+  const [preview, setPreview] = useState<PreviewView | null>(null)
+  const [busy, setBusy] = useState(false)
+  const alive = useRef(true)
+  useEffect(() => () => void (alive.current = false), [])
+
+  async function start() {
+    setBusy(true)
+    await attempt(async () => {
+      let p = (await make.run(input)) as PreviewView
+      for (let i = 0; p.state === 'converting' && i < POLL_TIMES && alive.current; i++) {
+        setPreview(p)
+        await new Promise((done) => setTimeout(done, POLL_MS))
+        p = (await again.run({ preview: p.id })) as PreviewView
+      }
+      if (alive.current) setPreview(p)
+    })
+    if (alive.current) setBusy(false)
+  }
+
+  useEffect(() => {
+    if (autoStart) void start()
+    // Once per person shown; the parent keys this component by person and template.
+  }, [])
+
+  return (
+    <Stack gap="sm">
+      {title ? <Text weight="medium">{title}</Text> : null}
+      <Text tone="muted">{t('signPreviewHint')}</Text>
+      {preview?.state === 'ready' && preview.file ? <FilePreview collection="signingPreviews" record={preview.id} field="file" file={preview.file} label={t('signPreview')} /> : null}
+      {preview?.state === 'failed' ? <Banner tone="warning">{t('signPreviewFailed')}</Banner> : null}
+      {busy && preview?.state === 'converting' ? <Text tone="muted">{t('signPreviewMaking')}</Text> : null}
+      <Button icon="eye" loading={busy} onPress={() => void start()}>
+        {preview ? t('signPreviewAgain') : t('signPreview')}
+      </Button>
+    </Stack>
   )
 }

@@ -708,6 +708,60 @@
         }
       }
     },
+    "previews": {
+      "label": "Previews",
+      "classification": "personal",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Asked by"
+        },
+        "template": {
+          "type": "string",
+          "required": true,
+          "label": "Template",
+          "maxLength": 40
+        },
+        "file": {
+          "type": "file",
+          "label": "PDF",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 30
+        },
+        "source": {
+          "type": "file",
+          "label": "Filled Word file",
+          "accept": [
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ],
+          "maxSizeMb": 25
+        },
+        "converting": {
+          "type": "string",
+          "label": "Conversion job",
+          "maxLength": 100
+        },
+        "failed": {
+          "type": "boolean",
+          "label": "Could not be made"
+        }
+      }
+    },
     "activities": {
       "label": "Audit trail",
       "kind": "journal",
@@ -908,6 +962,10 @@
     "cancelRequest": {
       "effect": "write",
       "description": "Withdraws a document out for signing, as its owner; signature-request@1 cancel runs this"
+    },
+    "previewFromTemplate": {
+      "effect": "write",
+      "description": "The document a template becomes with these values, as a PDF only the person reads, deleted after an hour; signature-request@1 preview."
     }
   },
   "rules": [
@@ -1110,6 +1168,24 @@
         "sendFromTemplate",
         "sendDocument",
         "listTemplates"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "A Word template may say one thing for a woman, one for a man and one for everyone else: {{gender: Mitarbeiterin | Mitarbeiter | Mitarbeitende}}. The value employee.gender picks the form (female, male, anything else); without a third form everyone else reads the first two joined by a slash. The key is asked for but never required: without it, the form for everyone else is used, so an app that may not read the gender sends none and the document tells nothing about the person.",
+      "enforcedBy": [
+        "createDocument",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "listTemplates"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Before sending, a person who may use a template sees the document it becomes with their values: a PDF template with the values written in, a Word template filled and turned into a PDF by the OS. Missing values stay empty instead of refusing it. Nothing is sent and nobody is told. Only who asked for the preview reads it, and it is deleted an hour after it was made. Other apps ask for it through signature-request@1 preview and get the PDF as a document.",
+      "enforcedBy": [
+        "previewFromTemplate",
+        "previews.access"
       ]
     }
   ],
@@ -1556,6 +1632,37 @@
       "then": "The PDF lands in the document's PDF field, the Word file is the template's source with its placeholders, and two files at once are refused",
       "covers": [
         "createDocument"
+      ]
+    },
+    {
+      "id": "S43",
+      "rule": "R21",
+      "given": "A Word template with two gender variants, one split over two runs, and a placeholder",
+      "when": "It is filled for a woman, a man, someone diverse and without a gender, and listed as a template",
+      "then": "Each reads its own form, without a gender the form for everyone else; the template asks for employee.gender as not required",
+      "covers": [
+        "createDocument",
+        "listTemplates"
+      ]
+    },
+    {
+      "id": "S44",
+      "rule": "R22",
+      "given": "A PDF template with value fields that a colleague may use",
+      "when": "The colleague previews it with a value, without the required value and with an unknown key; someone else asks for the preview",
+      "then": "The preview is a ready PDF only the colleague reads, also without the required value; an unknown key is refused, nobody else finds it and no draft is made",
+      "covers": [
+        "previewFromTemplate"
+      ]
+    },
+    {
+      "id": "S45",
+      "rule": "R22",
+      "given": "A Word template with placeholders",
+      "when": "A colleague previews it and asks again once the OS made the PDF",
+      "then": "The first answer is converting, the second ready with the PDF; the filled Word file carries the value",
+      "covers": [
+        "previewFromTemplate"
       ]
     }
   ],
