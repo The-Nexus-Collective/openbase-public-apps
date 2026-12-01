@@ -853,7 +853,7 @@ impl Core {
         }
         for (tenant, (channel, devices)) in huddles {
             self.dirty |= MEETING;
-            self.open_huddle(tenant, channel, devices.microphone, devices.speaker, now);
+            self.huddle(tenant, channel, devices, now);
         }
         urls.extend(self.meeting_tick(now));
         self.shared.unsent.store(self.spaces.values().map(Space::unsent).sum(), Ordering::Relaxed);
@@ -889,7 +889,7 @@ impl Core {
             }
             Meet::Huddle { channel, microphone_device, speaker_device } => {
                 let Some(tenant) = self.current.clone() else { return };
-                return self.open_huddle(tenant, channel, microphone_device, speaker_device, now);
+                return self.huddle(tenant, channel, Devices { microphone: microphone_device, speaker: speaker_device }, now);
             }
             Meet::JoinRing { microphone_device, speaker_device } => return self.join_ring(microphone_device, speaker_device, now),
             Meet::Thread => return self.open_huddle_thread(),
@@ -920,7 +920,7 @@ impl Core {
         let Some((tenant, space)) = self.spaces.iter_mut().find(|(_, s)| s.ringing.is_some()) else { return };
         let tenant = tenant.clone();
         let Some(r) = space.ringing.take() else { return };
-        self.open_huddle(tenant, r.channel, microphone_device, speaker_device, now);
+        self.open_huddle(tenant, r.channel, Some(Devices { microphone: microphone_device, speaker: speaker_device }), now);
     }
 
     /// A huddle's call answered or declined on the system's call screen: in, or Not now.
@@ -938,7 +938,7 @@ impl Core {
         if self.current.as_deref() != Some(workspace.as_str()) {
             self.show(&workspace);
         }
-        self.open_huddle(workspace, channel, None, None, now);
+        self.open_huddle(workspace, channel, Some(Devices::default()), now);
     }
 
     fn ring_view(&self) -> Option<RingView> {
@@ -953,10 +953,18 @@ impl Core {
         })
     }
 
-    /// The huddle of a conversation of a workspace: the room of its record, joined at once with
-    /// the microphone on and the camera off, on the devices the person chose (the system's
-    /// without a choice). Without media it opens on the web.
-    fn open_huddle(&mut self, tenant: String, channel: String, microphone_device: Option<String>, speaker_device: Option<String>, now: f64) {
+    /// The person's own click on a conversation's huddle. A running huddle is joined at once, as
+    /// in Slack; one they start opens at the prejoin, so they check their microphone, camera and
+    /// speaker before anyone is called, and nothing starts when they cancel.
+    fn huddle(&mut self, tenant: String, channel: String, devices: Devices, now: f64) {
+        let running = self.spaces.get(&tenant).is_some_and(|s| s.huddle_running(&channel));
+        self.open_huddle(tenant, channel, running.then_some(devices), now);
+    }
+
+    /// The huddle of a conversation of a workspace: the room of its record, with the microphone
+    /// on and the camera off. With `join` it goes in at once on those devices (`None` in them:
+    /// the system's); without, it stays at the prejoin. Without media it opens on the web.
+    fn open_huddle(&mut self, tenant: String, channel: String, join: Option<Devices>, now: f64) {
         let Some(space) = self.spaces.get(&tenant) else { return };
         let title = space.conversation_title(&channel);
         let reference = format!("huddle:{channel}");
@@ -967,8 +975,9 @@ impl Core {
             title,
         };
         self.open_meeting(Some(tenant.clone()), opening, now);
+        let Some(Devices { microphone, speaker }) = join else { return };
         if let Some(m) = self.meeting.as_mut().filter(|m| m.same(&tenant, &reference)) {
-            m.begin(JoinChoice { microphone: true, camera: false, microphone_device, speaker_device }, now);
+            m.begin(JoinChoice { microphone: true, camera: false, microphone_device: microphone, speaker_device: speaker }, now);
         }
     }
 

@@ -125,8 +125,10 @@ again and redraws the rows whose content changed.
   the others' captions. Android's camera does not blur the background yet.
 - **Huddles** (macOS, iPhone, iPad and Android; Windows has them in the engine, not yet in its window):
   every conversation's record has a meeting room, its huddle. The headphones in the header
-  (`open_huddle`) go in at once, microphone on and camera off, on the microphone and speaker the
-  person chose for meetings (the system's without a choice), through the desktop SDK's
+  (`open_huddle`) start it at the prejoin pane, microphone on and camera off, where the person
+  checks the microphone, camera and speaker and goes in with *Join now*; *Cancel* starts nothing.
+  A running huddle's *Join*, a ring's *Join* and *Accept* go in at once, on the microphone and
+  speaker the person chose for meetings (the system's without a choice), through the desktop SDK's
   `meet_room`, without the meeting app; the sidebar marks conversations with a huddle and the
   header shows who is in it and *Join* (`RowView::huddle`, `ConversationView::huddle`, kept by the
   app's meeting triggers). On the Mac the huddle runs in a smaller meeting window whose control
@@ -138,8 +140,8 @@ again and redraws the rows whose content changed.
   it itself (the engine is built with `media` for iOS and Android) on the same call screen as a
   meeting, camera included, with a bar above the app while the person reads elsewhere, and the
   sound keeps going when the phone locks (on Android a foreground service with an ongoing notice
-  that reopens or leaves the call). A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct
-  conversation with that person. A huddle someone starts in a direct message between the two of
+  that reopens or leaves the call). A profile's *Huddle* (`huddle_with`) starts or joins the huddle of the direct
+  conversation with that person, as the headphones do. A huddle someone starts in a direct message between the two of
   them rings, as in Slack (`ring`, `Topic::Ring`): on the Mac a small window at the bottom left of
   the app's window and above every app, on the phone a card above the app, both with who calls, a
   ringtone made on the device, *Not now* and *Join*, for 30 seconds or until it is answered on any

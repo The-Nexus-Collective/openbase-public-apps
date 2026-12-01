@@ -674,7 +674,7 @@ fn a_channel_admin_makes_members_admins_and_removes_them() {
 static ONE_ROOM: Mutex<()> = Mutex::new(());
 
 #[test]
-fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
+fn a_huddle_starts_after_the_prejoin_with_the_microphone_on_and_the_camera_off() {
     let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (engine, rx) = demo();
     let c = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
@@ -686,10 +686,21 @@ fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
     assert!(!rows.iter().find(|r| r.id == c.channel).is_some_and(|r| r.huddle));
 
     engine.open_huddle(c.channel.clone(), Some("mic-headset".into()), None);
+    let prejoin = until(&engine, &rx, "the prejoin", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Prejoin));
+    assert!(prejoin.huddle && prejoin.people.is_empty());
+    assert!(prejoin.microphone && !prejoin.camera, "heard and not seen unless the person changes it");
+    engine.leave_meeting();
+    until(&engine, &rx, "cancelled", |e| e.meeting().is_none().then_some(()));
+    let c = until(&engine, &rx, "the channel", |e| e.conversation().filter(|v| v.channel == c.channel));
+    assert!(c.huddle.is_empty(), "cancelling at the prejoin starts no huddle");
+
+    engine.open_huddle(c.channel.clone(), Some("mic-headset".into()), None);
+    until(&engine, &rx, "the prejoin again", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: true, camera: false, microphone_device: Some("mic-headset".into()), speaker_device: None });
     let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live && !m.people.is_empty()));
     assert!(live.huddle);
     assert_eq!(live.title, "#allgemein");
-    assert!(live.microphone && !live.camera, "in at once, heard and not seen");
+    assert!(live.microphone && !live.camera, "heard and not seen");
     assert!(live.dial_in.is_none());
 
     engine.open_huddle(c.channel.clone(), Some("mic-headset".into()), None);
@@ -708,7 +719,7 @@ fn a_huddles_chat_is_the_thread_of_its_line_and_stays_after_the_call() {
 
     engine.open_huddle("c-vertrieb".into(), Some("mic-headset".into()), None);
     let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
-    assert_eq!(live.channel.as_deref(), Some("c-vertrieb"));
+    assert_eq!(live.channel.as_deref(), Some("c-vertrieb"), "a running huddle is joined in one click");
     assert_eq!(engine.conversation().map(|c| c.channel), Some(first.channel), "going in leaves the person where they read");
 
     engine.open_huddle_thread();
@@ -735,6 +746,8 @@ fn a_huddle_from_a_profile_goes_into_the_direct_conversation_with_them() {
     until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
 
     engine.huddle_with("p-dana".into(), Some("mic-headset".into()), None);
+    until(&engine, &rx, "the prejoin", |e| e.meeting().filter(|m| m.huddle && m.phase == meet::MeetingPhase::Prejoin));
+    engine.join_meeting(JoinChoice { microphone: true, camera: false, microphone_device: None, speaker_device: None });
     let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
     assert!(live.huddle);
     assert!(live.microphone && !live.camera);

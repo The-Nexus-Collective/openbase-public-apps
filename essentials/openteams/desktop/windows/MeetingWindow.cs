@@ -84,6 +84,8 @@ internal sealed partial class MeetingWindow : Window
     private int noticeSerial;
 
     private bool microphoneChoice = true;
+    // The camera chosen before going in: a huddle starts heard and not seen, a meeting as the last one went in.
+    private bool cameraChoice;
     private bool cameraWanted;
     private bool cameraLive;
     private bool cameraProblem;
@@ -277,8 +279,9 @@ internal sealed partial class MeetingWindow : Window
 
     public void Join()
     {
+        if (view?.Huddle != true) settings.Camera = cameraChoice;
         settings.Save();
-        Engine.JoinMeeting(new JoinChoice(microphoneChoice, settings.Camera && !cameraProblem, settings.MicrophoneDevice, settings.SpeakerDevice));
+        Engine.JoinMeeting(new JoinChoice(microphoneChoice, cameraChoice && !cameraProblem, settings.MicrophoneDevice, settings.SpeakerDevice));
     }
 
     public void UseLayout(string layout)
@@ -303,6 +306,7 @@ internal sealed partial class MeetingWindow : Window
 
     private void Show(MeetingView v)
     {
+        if (view == null) cameraChoice = !v.Huddle && settings.Camera;
         view = v;
         windowTitle.Text = v.Title;
         Title = v.Title;
@@ -364,7 +368,7 @@ internal sealed partial class MeetingWindow : Window
         var wanted = v.Phase switch
         {
             MeetingPhase.Live or MeetingPhase.Reconnecting => v.Camera,
-            MeetingPhase.Prejoin or MeetingPhase.Joining or MeetingPhase.Asking or MeetingPhase.Waiting or MeetingPhase.Connecting => settings.Camera,
+            MeetingPhase.Prejoin or MeetingPhase.Joining or MeetingPhase.Asking or MeetingPhase.Waiting or MeetingPhase.Connecting => cameraChoice,
             _ => false,
         };
         var engine = Engine;
@@ -403,7 +407,7 @@ internal sealed partial class MeetingWindow : Window
             Say(L("The camera cannot be turned on – allow it in Windows Settings under Privacy & security > Camera."));
             cameraWanted = false;
             if (IsIn) Engine.MeetingCamera(false);
-            else settings.Camera = false;
+            else cameraChoice = false;
         }
         RefreshPreview();
     }
@@ -449,14 +453,13 @@ internal sealed partial class MeetingWindow : Window
         void Paint()
         {
             mic.Set(on: microphoneChoice);
-            cam.Set(on: settings.Camera);
+            cam.Set(on: cameraChoice);
             blur.Set(on: true, accent: settings.Blur);
         }
         mic.Click += (_, _) => { microphoneChoice = !microphoneChoice; Paint(); };
         cam.Click += (_, _) =>
         {
-            settings.Camera = !settings.Camera;
-            settings.Save();
+            cameraChoice = !cameraChoice;
             Paint();
             if (view != null) Follow(view);
         };
@@ -512,10 +515,10 @@ internal sealed partial class MeetingWindow : Window
     private void RefreshPreview()
     {
         if (previewVideo == null) return;
-        var live = settings.Camera && cameraLive;
+        var live = cameraChoice && cameraLive;
         previewVideo.Source = live ? new VideoSource.Own() : null;
         previewOff.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
-        previewText.Text = settings.Camera ? L("The camera is starting …") : L("Your camera is off");
+        previewText.Text = cameraChoice ? L("The camera is starting …") : L("Your camera is off");
     }
 
     private static ComboBox Devices(string header) => new() { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 300 };

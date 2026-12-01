@@ -103,8 +103,10 @@ final class MeetingModel: NSObject, NSWindowDelegate {
             return
         }
         if window == nil {
+            // A huddle is heard and not seen until the person turns the camera on; a meeting starts as the last one went in.
+            cameraOn = !next.huddle && UserDefaults.standard.bool(forKey: "meetingCamera")
             open(next)
-            // A huddle goes in without the prejoin pane: the control bar's device menus need the lists too.
+            // A running huddle is joined without the prejoin pane: the control bar's device menus need the lists too.
             loadDevices()
         }
         window?.title = Self.title(of: next)
@@ -127,7 +129,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
             if microphone && !allowed {
                 app?.say(L("Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy."))
             }
-            UserDefaults.standard.set(cameraOn, forKey: "meetingCamera")
+            if view?.huddle != true { UserDefaults.standard.set(cameraOn, forKey: "meetingCamera") }
             engine.joinMeeting(choice: JoinChoice(
                 microphone: microphone && allowed, camera: cameraOn && !cameraProblem,
                 microphoneDevice: microphoneDevice, speakerDevice: speakerDevice))

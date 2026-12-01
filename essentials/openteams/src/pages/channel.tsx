@@ -194,8 +194,10 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
 }
 
 /**
- * The huddle of a conversation: its record's meeting room, joined at once with the microphone
- * on and the camera off. Going elsewhere keeps the call in the shell's corner window. Its chat
+ * The huddle of a conversation: its record's meeting room, with the microphone on and the camera
+ * off. A running huddle is joined at once; one the person starts waits at the prejoin, so they
+ * check their microphone, camera and speaker first, and going back before joining starts nothing.
+ * Once in, going elsewhere keeps the call in the shell's corner window. Its chat
  * is the thread of its line, as on the Mac and the phone: the call's chat button opens it with
  * the call running, and it stays in the conversation (the conversation until the line is written).
  */
@@ -206,8 +208,11 @@ export function HuddlePage({ params }: { params: Record<string, string> }) {
   const title = useTitle()
   const navigate = useNavigate()
   const c = channel.data
+  // Decided once: the person's own joining makes the huddle run, and the room must not then skip the prejoin.
+  const [starting, setStarting] = useState<{ channel: string; prejoin: boolean } | null>(null)
+  if (c && starting?.channel !== c.id) setStarting({ channel: c.id, prejoin: c.huddle.length === 0 })
   if (channel.error && !c) return <NotFound t={t} />
-  if (!c) return <Page title={t('huddle')} icon="mic" width="full"><Progress label={t('loading')} /></Page>
+  if (!c || starting?.channel !== c.id) return <Page title={t('huddle')} icon="mic" width="full"><Progress label={t('loading')} /></Page>
   const name = title(c, t)
   const label = title(c, t, { hash: true })
   const back = () => navigate(`/c/${c.id}`)
@@ -225,7 +230,7 @@ export function HuddlePage({ params }: { params: Record<string, string> }) {
         title={label}
         microphone
         camera={false}
-        prejoin={false}
+        prejoin={starting.prejoin}
         fill
         onLeft={back}
         onEnded={back}

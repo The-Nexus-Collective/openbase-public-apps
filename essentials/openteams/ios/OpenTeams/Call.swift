@@ -80,6 +80,8 @@ final class CallModel {
         if was == nil {
             open = true
             loudspeaker = true
+            // A huddle is heard and not seen until the person turns the camera on; a meeting starts as the last one went in.
+            cameraOn = !next.huddle && UserDefaults.standard.bool(forKey: "meetingCamera")
         }
         if inviting, let link = next.guestLink {
             inviting = false
@@ -96,7 +98,7 @@ final class CallModel {
             if microphone && !allowed {
                 app?.say(L("Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams."))
             }
-            UserDefaults.standard.set(cameraOn, forKey: "meetingCamera")
+            if view?.huddle != true { UserDefaults.standard.set(cameraOn, forKey: "meetingCamera") }
             engine.joinMeeting(choice: JoinChoice(
                 microphone: microphone && allowed, camera: cameraOn && !cameraProblem,
                 microphoneDevice: nil, speakerDevice: nil))

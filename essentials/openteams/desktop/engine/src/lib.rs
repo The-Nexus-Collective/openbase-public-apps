@@ -606,9 +606,11 @@ impl Engine {
         self.send(Command::Meet(Meet::Open { workspace, reference: meeting, link, title }));
     }
 
-    /// Starts or joins the huddle of a conversation of the workspace in front, at once with the
-    /// microphone on and the camera off, on the microphone and speaker the person chose (`None`:
-    /// the system's); the meeting views follow it like any meeting.
+    /// Starts or joins the huddle of a conversation of the workspace in front, with the microphone
+    /// on and the camera off. A running huddle is joined at once on the microphone and speaker the
+    /// person chose (`None`: the system's); one the person starts opens at the prejoin, where
+    /// [`Engine::join_meeting`] goes in and [`Engine::leave_meeting`] cancels without calling
+    /// anyone. The meeting views follow it like any meeting.
     pub fn open_huddle(&self, channel: String, microphone_device: Option<String>, speaker_device: Option<String>) {
         self.send(Command::Meet(Meet::Huddle { channel, microphone_device, speaker_device }));
     }
@@ -626,7 +628,7 @@ impl Engine {
         self.shared.views().ring.clone()
     }
 
-    /// Joins the ringing huddle at once, as `open_huddle` does.
+    /// Joins the ringing huddle at once, as `open_huddle` joins a running one.
     pub fn join_ring(&self, microphone_device: Option<String>, speaker_device: Option<String>) {
         self.send(Command::Meet(Meet::JoinRing { microphone_device, speaker_device }));
     }

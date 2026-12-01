@@ -98,6 +98,8 @@ class CallModel(private val app: AppModel, private val context: Context) {
             open = true
             loudspeaker = true
             app.catchingUp = false
+            // A huddle is heard and not seen until the person turns the camera on; a meeting starts as the last one went in.
+            cameraOn = !next.huddle && settings.getBoolean("meetingCamera", false)
         }
         if (inviting) {
             next.guestLink?.let { link ->
@@ -137,7 +139,7 @@ class CallModel(private val app: AppModel, private val context: Context) {
     fun join() {
         ask(callPermissions()) { allowed ->
             if (microphone && !allowed) app.say(context.getString(R.string.microphone_not_allowed))
-            settings.edit().putBoolean("meetingCamera", cameraOn).apply()
+            if (view?.huddle != true) settings.edit().putBoolean("meetingCamera", cameraOn).apply()
             engine.joinMeeting(JoinChoice(microphone && allowed, cameraOn && !cameraProblem, null, null))
         }
     }

@@ -17,7 +17,7 @@ use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
 use crate::history::History;
-use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Notices, Sidebar};
+use crate::model::{self, BrowseRow, ChannelDetail, ChannelRow, Extras, FileRef, Found, Meeting, Message, Notices, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::slack::{self, Ephemeral, FormRow, SlackApp, Slash};
 use crate::store::Store;
@@ -518,10 +518,18 @@ impl Space {
     }
 
     /// How a conversation is called where the person sees it: `#name`, or the people of a direct message.
+    fn known_row(&self, channel: &str) -> Option<&ChannelRow> {
+        self.sidebar.as_ref().and_then(|s| s.row(channel)).or(self.detail.as_ref().filter(|d| d.row.id == channel).map(|d| &d.row))
+    }
+
+    /// Whether someone is in the huddle of a conversation now, as far as the program knows.
+    pub fn huddle_running(&self, channel: &str) -> bool {
+        self.known_row(channel).is_some_and(|r| !r.huddle.is_empty())
+    }
+
     pub fn conversation_title(&self, channel: &str) -> String {
         let ctx = self.ctx();
-        let row = self.sidebar.as_ref().and_then(|s| s.row(channel)).or(self.detail.as_ref().filter(|d| d.row.id == channel).map(|d| &d.row));
-        match row {
+        match self.known_row(channel) {
             Some(r) if r.is_direct() => ctx.title_of(r),
             Some(r) => format!("#{}", ctx.title_of(r)),
             None => String::new(),
