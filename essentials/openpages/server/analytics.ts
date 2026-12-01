@@ -70,13 +70,13 @@ export async function recordView(ctx: Ctx, page: PageState, on: boolean, today: 
   if (made) await Promise.all(old.map((row) => col.delete(row.id)))
 }
 
+const PEOPLE_IN = 50
+
 export async function hiddenViewers(ctx: Ctx, people: string[]): Promise<Set<string>> {
-  const out = new Set<string>()
-  for (let i = 0; i < people.length; i += ROWS_PAGE) {
-    const rows = await ctx.db.collection('viewerSettings').list({ where: { person: { in: people.slice(i, i + ROWS_PAGE) }, hidden: true } as never, limit: ROWS_PAGE })
-    for (const r of rows) out.add(r.person as string)
-  }
-  return out
+  const parts: string[][] = []
+  for (let i = 0; i < people.length; i += PEOPLE_IN) parts.push(people.slice(i, i + PEOPLE_IN))
+  const lists = await Promise.all(parts.map((part) => ctx.db.collection('viewerSettings').list({ where: { person: { in: part }, hidden: true } as never, limit: PEOPLE_IN })))
+  return new Set(lists.flat().map((r) => r.person as string))
 }
 
 export async function myViewHistory(ctx: Ctx): Promise<{ shown: boolean }> {
