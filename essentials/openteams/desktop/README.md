@@ -104,7 +104,7 @@ again and redraws the rows whose content changed.
   *Ask … about it* on a message starts a chat about that message. Changes it prepared wait for
   *Allow*; a reply it drafts goes into the composer for the person to send (on the phone the sheet
   steps aside for it).
-- **Meetings in the program** (macOS, Windows, iPhone and iPad): *Beitreten* opens the meeting in
+- **Meetings in the program** (macOS, Windows, iPhone, iPad and Android): *Beitreten* opens the meeting in
   its own window (on the phone over the app), not in the browser. The engine (`engine/call`, LiveKit's Rust SDK with WebRTC) asks the
   workspace's `meeting@1` holder to let the person in (`join`), waits in its lobby, connects, and
   reconnects with a fresh ticket after a drop; the window draws prejoin with device choice and
@@ -122,8 +122,8 @@ again and redraws the rows whose content changed.
   same call full screen with the front or back camera and the loudspeaker instead of device
   choice, chat and people as sheets and the rest in a menu; it neither shares its screen nor
   recognises its own speech for captions (the WebRTC audio unit holds the microphone), but shows
-  the others' captions.
-- **Huddles** (macOS, iPhone and iPad; Windows has them in the engine, not yet in its window):
+  the others' captions. Android's camera does not blur the background yet.
+- **Huddles** (macOS, iPhone, iPad and Android; Windows has them in the engine, not yet in its window):
   every conversation's record has a meeting room, its huddle. The headphones in the header
   (`open_huddle`) go in at once, microphone on and camera off, on the microphone and speaker the
   person chose for meetings (the system's without a choice), through the desktop SDK's
@@ -135,9 +135,10 @@ again and redraws the rows whose content changed.
   `huddle_thread`): the chat button opens it beside the conversation, on the Mac in the main window
   with the call in the mini window, on the phone with the call in its bar, and it stays there after
   the call. The phone runs
-  it itself (the engine is built with `media` for iOS) on the same call screen as a meeting, camera
-  included, with a bar above the app while the person reads elsewhere, and the sound keeps going
-  when the phone locks. A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct
+  it itself (the engine is built with `media` for iOS and Android) on the same call screen as a
+  meeting, camera included, with a bar above the app while the person reads elsewhere, and the
+  sound keeps going when the phone locks (on Android a foreground service with an ongoing notice
+  that reopens or leaves the call). A profile's *Huddle* (`huddle_with`) goes into the huddle of the direct
   conversation with that person. A huddle someone starts in a direct message between the two of
   them rings, as in Slack (`ring`, `Topic::Ring`): on the Mac a small window at the bottom left of
   the app's window and above every app, on the phone a card above the app, both with who calls, a
@@ -214,9 +215,14 @@ other apps (`ACTION_SEND`), and light, dark or as the system. What differs from 
   style, on the full screen while locked, with *Answer* (`answer_call`) and *Decline*
   (`decline_call`), taken away when the server says the call ended. While the app is in front the
   live connection shows new messages as a banner and the ring card rings, so pushes show nothing.
-- **Huddles and meetings open in the browser.** The engine is built without `media` for Android,
-  so `open_huddle`, `join_ring` and *Join* hand the room's address to the browser, as the engine
-  does wherever it cannot run a call (`meetings_here`).
+- **Huddles and meetings run in the app**, as on the iPhone (`Call.kt`, `ui/CallScreen.kt`): the
+  engine is built with `media`, and WebRTC's Java half ships as `app/libs/libwebrtc.jar`. The app
+  loads the engine with `System.loadLibrary` before JNA opens it, so WebRTC gets the Java VM
+  (`JNI_OnLoad` in `engine/call`), then hands WebRTC its context (`ContextUtils.initialize`); the
+  engine's `build.rs` keeps WebRTC's JNI symbols in the library. The microphone is asked for before
+  a huddle starts (also on *Answer* of a pushed call), the camera (CameraX, frames in BGRA to
+  `meeting_push_camera`) when it is turned on; `CallService` keeps the microphone while the screen
+  is off. The loudspeaker gives way to a headset. No background blur yet.
 - **Attachments** upload on the engine's own thread, not in a system background session.
 
 Run it in the emulator with the sample workspace:

@@ -2572,6 +2572,7 @@ name = "openteams-call"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "jni",
  "livekit",
  "livekit-api",
  "log",

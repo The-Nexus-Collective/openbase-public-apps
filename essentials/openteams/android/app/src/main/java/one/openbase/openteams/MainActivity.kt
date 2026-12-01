@@ -15,6 +15,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var model: AppModel
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Push.permissionChanged() }
 
+    private var asked: (() -> Unit)? = null
+    private val asking = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        asked?.invoke()
+        asked = null
+    }
+
+    /** Asks the person for permissions (the microphone and camera of a call); `done` runs after. */
+    fun ask(permissions: List<String>, done: () -> Unit) {
+        asked?.invoke()
+        asked = done
+        asking.launch(permissions.toTypedArray())
+    }
+
     /** Asks once whether OpenTeams may notify; the device is registered either way. */
     fun askForNotifications() {
         if (Push.needsPermission(this)) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -41,6 +54,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
+        if (intent.getBooleanExtra(CallService.OPEN, false) && model.call.view != null) model.call.open = true
         when (intent.action) {
             Push.OPEN -> {
                 val workspace = intent.getStringExtra("workspace") ?: return
@@ -50,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 val workspace = intent.getStringExtra("workspace") ?: return
                 val channel = intent.getStringExtra("target") ?: return
                 intent.getStringExtra("id")?.let { Push.stopRinging(this, it) }
-                model.answerCall(workspace, channel)
+                model.call.huddle { model.answerCall(workspace, channel) }
             }
             Intent.ACTION_VIEW -> intent.data?.let { model.signedIn(it) }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {

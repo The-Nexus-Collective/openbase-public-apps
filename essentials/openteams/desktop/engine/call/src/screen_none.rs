@@ -1,4 +1,4 @@
-//! Where WebRTC has no desktop capturer (iPhone and iPad) the call shares no screen: there are
+//! Where WebRTC has no desktop capturer (iPhone, iPad and Android) the call shares no screen: there are
 //! no sources, and asking to share stops at once and says why.
 
 use std::sync::Arc;

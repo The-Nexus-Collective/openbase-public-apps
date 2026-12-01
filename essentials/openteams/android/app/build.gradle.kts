@@ -1,6 +1,7 @@
 // OpenTeams for Android phones and tablets: Jetpack Compose on the same Rust engine as the
 // desktop and iPhone apps (../../desktop/engine). `../build.sh` builds the engine for each ABI
-// into src/main/jniLibs, generates its Kotlin bindings into src/main/java/uniffi and sets:
+// into src/main/jniLibs, generates its Kotlin bindings into src/main/java/uniffi, copies WebRTC's
+// Java half to libs/libwebrtc.jar and sets:
 //
 //   OPENTEAMS_ANDROID_ID        application id (one.openbase.openteams)
 //   OPENTEAMS_ANDROID_BUILD     version code; the version name stays as it is here
@@ -99,5 +100,10 @@ dependencies {
     implementation("androidx.fragment:fragment:1.8.9")
     // The engine's Kotlin bindings call it through JNA.
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    // WebRTC's Java half, which the engine's calls reach through JNI; build.sh puts it here.
+    implementation(files("libs/libwebrtc.jar"))
+    // The camera of a call, in frames for the engine.
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

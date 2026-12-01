@@ -95,9 +95,11 @@ QUANTITIES = {"en": ["one", "other"], "de": ["one", "other"], "nb": ["one", "oth
 
 
 def android_words(lang):
-    root = ET.parse(ANDROID / ("res/values" if lang == "en" else f"res/values-{lang}") / "strings.xml").getroot()
-    strings = {e.get("name"): e.text or "" for e in root.iter("string")}
-    plurals = {e.get("name"): {i.get("quantity"): i.text or "" for i in e.iter("item")} for e in root.iter("plurals")}
+    strings, plurals = {}, {}
+    for file in sorted((ANDROID / ("res/values" if lang == "en" else f"res/values-{lang}")).glob("*.xml")):
+        root = ET.parse(file).getroot()
+        strings |= {e.get("name"): e.text or "" for e in root.iter("string")}
+        plurals |= {e.get("name"): {i.get("quantity"): i.text or "" for i in e.iter("item")} for e in root.iter("plurals")}
     return strings, plurals
 
 

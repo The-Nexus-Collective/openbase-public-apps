@@ -441,7 +441,7 @@ fun ProfileSheet(model: AppModel, profile: ProfileView) {
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.message))
                     }
-                    OutlinedButton(onClick = { model.profile = null; model.engine.huddleWith(profile.person.id, null, null) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(50.dp)) {
+                    OutlinedButton(onClick = { model.profile = null; model.call.huddle { model.engine.huddleWith(profile.person.id, null, null) } }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(50.dp)) {
                         Icon(Icons.Filled.Headphones, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.huddle))

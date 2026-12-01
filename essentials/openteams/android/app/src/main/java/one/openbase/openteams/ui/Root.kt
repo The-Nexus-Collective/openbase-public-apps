@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,10 +64,17 @@ fun Root(model: AppModel) {
                 when (model.account.phase) {
                     Phase.STARTING -> Unit
                     Phase.SIGNED_OUT, Phase.SIGNING_IN -> SignIn(model)
-                    Phase.READY -> Main(model)
+                    Phase.READY -> Column(Modifier.fillMaxSize()) {
+                        // While the call is not on screen, a bar above the app shows it; the app
+                        // below it then leaves the status bar to the bar.
+                        val call = model.call.view?.takeIf { !model.call.open }
+                        if (call != null) CallBar(model.call, call, Modifier.statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 6.dp))
+                        Box(Modifier.weight(1f).then(if (call != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) { Main(model) }
+                    }
                 }
                 val catchingUp = model.catchingUp && model.account.phase == Phase.READY
                 if (catchingUp) CatchUpScreen(model)
+                if (model.call.open && model.account.phase == Phase.READY) CallScreen(model)
                 Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp).align(Alignment.TopCenter)) {
                     val ring = model.ring
                     AnimatedVisibility(ring != null && model.account.phase == Phase.READY, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
@@ -151,7 +161,7 @@ private fun RingCard(model: AppModel, ring: RingView) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { model.engine.dismissRing() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.not_now)) }
                 Button(
-                    onClick = { model.engine.joinRing(null, null) },
+                    onClick = { model.call.huddle { model.engine.joinRing(null, null) } },
                     colors = ButtonDefaults.buttonColors(containerColor = HuddleGreen, contentColor = Color.White),
                     modifier = Modifier.weight(1f),
                 ) {

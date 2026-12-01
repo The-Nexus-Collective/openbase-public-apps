@@ -50,7 +50,7 @@ triple() {
 android_engine() {
   local profile="$1" flags=() abi t upper generated
   [ "$profile" = release ] && flags=(--release)
-  rm -rf "$app/jniLibs" "$app/java/uniffi" "$app/assets/licenses"
+  rm -rf "$app/jniLibs" "$app/java/uniffi" "$app/assets/licenses" "$here/app/libs"
   cargo build --release --lib --manifest-path "$engine/Cargo.toml"
   generated="$(mktemp -d)"
   local lib="$bin/release/libopenteams_engine.dylib"
@@ -62,13 +62,17 @@ android_engine() {
   for abi in ${OPENTEAMS_ANDROID_ABIS:-arm64-v8a x86_64}; do
     t="$(triple "$abi")"
     upper="$(echo "$t" | tr '[:lower:]-' '[:upper:]_')"
-    # Huddles and meetings open in the browser on Android: the engine is built without media.
+    # With media the app runs huddles and meetings itself (LiveKit's WebRTC).
     env "CARGO_TARGET_${upper}_LINKER=$toolchain/$t$api-clang" \
       "CC_${t//-/_}=$toolchain/$t$api-clang" "AR_${t//-/_}=$toolchain/llvm-ar" \
-      cargo build ${flags[@]+"${flags[@]}"} --lib --manifest-path "$engine/Cargo.toml" --target "$t"
+      "CXX_${t//-/_}=$toolchain/$t$api-clang++" ANDROID_NDK_HOME="$ndk" \
+      cargo build ${flags[@]+"${flags[@]}"} --lib --features media --manifest-path "$engine/Cargo.toml" --target "$t"
     mkdir -p "$app/jniLibs/$abi"
     "$toolchain/llvm-strip" --strip-unneeded -o "$app/jniLibs/$abi/libopenteams_engine.so" "$bin/$t/$profile/libopenteams_engine.so"
   done
+  # WebRTC's Java half, which its library calls into; the same for every ABI.
+  mkdir -p "$here/app/libs"
+  cp "$(find "$bin" -path '*livekit_webrtc*android*' -name libwebrtc.jar | head -1)" "$here/app/libs/libwebrtc.jar"
   mkdir -p "$app/assets/licenses"
   cp "$desktop/LICENSE-MIT" "$desktop/LICENSE-APACHE" "$app/assets/licenses/"
   "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" openteams-engine aarch64-linux-android >"$app/assets/licenses/THIRD-PARTY-LICENSES.txt"

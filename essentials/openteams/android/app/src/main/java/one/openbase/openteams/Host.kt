@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.util.UUID
+import livekit.org.webrtc.ContextUtils
 import uniffi.openteams_engine.Config
 import uniffi.openteams_engine.Engine
 import uniffi.openteams_engine.NewFile
@@ -25,6 +26,10 @@ object Host {
     fun language(context: Context): String = context.getString(R.string.language)
 
     fun engine(context: Context, demo: Boolean): Engine {
+        // Loaded by Java before JNA opens it, so WebRTC gets the Java VM (`JNI_OnLoad`) and its
+        // Java half finds its native methods; then WebRTC gets the app for the sound.
+        System.loadLibrary("openteams_engine")
+        ContextUtils.initialize(context.applicationContext)
         setLanguage(language(context))
         if (!demo) useSecretStore(KeystoreSecrets(context))
         return Engine(Config(dataDir(context, demo).path, demo, origin))

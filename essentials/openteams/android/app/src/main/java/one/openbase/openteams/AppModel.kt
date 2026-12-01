@@ -63,6 +63,8 @@ class AppModel(context: Context, val demo: Boolean) {
     /** Work the person started that must finish after its screen is gone, such as sending a share. */
     private val work: CoroutineScope = MainScope()
     val engine = Host.engine(app, demo)
+    /** The call the person is in or going into: a huddle or a meeting. */
+    val call = CallModel(this, app)
 
     var account by mutableStateOf(engine.account()); private set
     var sidebar by mutableStateOf(engine.sidebar()); private set
@@ -179,7 +181,7 @@ class AppModel(context: Context, val demo: Boolean) {
                 Topic.ASSISTANT -> assistantChanged()
                 Topic.ACTIVITY -> activity = engine.activity()
                 Topic.RING -> ringChanged()
-                Topic.MEETING -> Unit
+                Topic.MEETING -> call.refresh(engine.meeting())
             }
         }
     }

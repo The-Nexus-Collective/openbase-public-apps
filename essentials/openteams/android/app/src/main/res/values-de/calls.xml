@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of huddles and meetings in the app. -->
+<resources>
+    <string name="calls">Anrufe</string>
+    <string name="leave">Verlassen</string>
+    <string name="connecting">Wird verbunden …</string>
+    <string name="connection_lost_again">Verbindung unterbrochen – wird neu verbunden …</string>
+    <string name="huddle_ended">Der Huddle ist beendet</string>
+    <string name="meeting_ended">Die Besprechung ist zu Ende.</string>
+    <string name="guest_link_copied">Der Gastlink ist kopiert.</string>
+    <string name="guest_link_copied_waits">Der Gastlink ist kopiert – wer ihn öffnet, wartet, bis du ihn einlässt.</string>
+    <string name="microphone_not_allowed">Ohne Zugriff aufs Mikrofon hören dich die anderen nicht – erlaube ihn in den Einstellungen unter OpenTeams.</string>
+    <string name="camera_not_allowed">Die Kamera lässt sich nicht einschalten – erlaube sie in den Einstellungen unter OpenTeams.</string>
+    <string name="opens_huddle">Öffnet den Huddle</string>
+    <string name="back_to_meeting">Zur Besprechung</string>
+    <string name="mute_microphone">Stummschalten</string>
+    <string name="unmute_microphone">Stummschaltung aufheben</string>
+    <string name="camera_starting">Die Kamera startet …</string>
+    <string name="camera_off">Deine Kamera ist aus</string>
+    <string name="microphone">Mikrofon</string>
+    <string name="camera">Kamera</string>
+    <string name="switch_camera">Kamera wechseln</string>
+    <string name="join_now">Jetzt teilnehmen</string>
+    <string name="meeting_in_a_moment">Du kommst gleich in die Besprechung …</string>
+    <string name="someone_lets_you_in">Du wirst gleich eingelassen …</string>
+    <string name="meeting_checking">Die Besprechung prüft, ob du teilnehmen darfst.</string>
+    <string name="in_the_lobby">Du bist im Wartebereich</string>
+    <string name="lobby_detail">Sobald dich jemand aus der Besprechung einlässt, bist du dabei.</string>
+    <string name="not_let_in">Du wurdest nicht eingelassen</string>
+    <string name="ask_again_detail">Frag noch einmal, oder melde dich bei jemandem aus der Besprechung.</string>
+    <string name="ask_again">Noch einmal fragen</string>
+    <string name="minimize">Verkleinern</string>
+    <string name="recorded">Diese Besprechung wird aufgezeichnet.</string>
+    <string name="recorded_transcribed">Diese Besprechung wird aufgezeichnet und transkribiert.</string>
+    <string name="connection_gone_detail">Die Verbindung ist weg – du kommst gleich wieder in die Besprechung.</string>
+    <string name="also_on_other_device">Du bist auch auf einem anderen Gerät in dieser Besprechung.</string>
+    <string name="waiting_in_lobby">%1$s wartet im Wartebereich.</string>
+    <string name="let_in">Einlassen</string>
+    <string name="show">Anzeigen</string>
+    <string name="sharing_screen">%1$s teilt den Bildschirm</string>
+    <string name="you_suffix">%1$s (du)</string>
+    <string name="muted_suffix">, stumm</string>
+    <string name="hand_raised_suffix">, Hand gehoben</string>
+    <string name="weak_connection">Schwache Verbindung</string>
+    <string name="no_connection">Keine Verbindung</string>
+    <string name="turn_off_camera">Kamera ausschalten</string>
+    <string name="turn_on_camera">Kamera einschalten</string>
+    <string name="stop_screen_sharing">Bildschirmfreigabe beenden</string>
+    <string name="lower_hand">Hand senken</string>
+    <string name="raise_hand">Hand heben</string>
+    <string name="remove_from_meeting">Aus der Besprechung entfernen</string>
+    <string name="earpiece">Hörer</string>
+    <string name="loudspeaker">Lautsprecher</string>
+    <string name="chat">Chat</string>
+    <string name="react">Reagieren</string>
+    <string name="turn_on_captions">Untertitel einschalten</string>
+    <string name="turn_off_captions">Untertitel ausschalten</string>
+    <string name="gallery">Galerie</string>
+    <string name="speaker_view">Sprecher</string>
+    <string name="copy_guest_link">Gastlink kopieren</string>
+    <string name="dial_in_and_link">Einwahl und Link …</string>
+    <string name="start_recording">Aufzeichnung starten</string>
+    <string name="stop_recording">Aufzeichnung beenden</string>
+    <string name="end_for_everyone">Für alle beenden</string>
+    <string name="copy">Kopieren</string>
+    <string name="by_phone">Per Telefon</string>
+    <string name="dial_in_pin">PIN: %1$s</string>
+    <string name="chat_empty">Nachrichten hier sehen alle in der Besprechung, solange sie läuft.</string>
+    <string name="message_to_everyone">Nachricht an alle</string>
+    <string name="hand_raised">Hand gehoben</string>
+    <string name="in_the_meeting_count">In der Besprechung (%1$s)</string>
+    <string name="moderator">Moderation</string>
+    <string name="guest">Gast</string>
+    <string name="phone">Telefon</string>
+    <plurals name="in_the_huddle">
+        <item quantity="one">%1$s im Huddle</item>
+        <item quantity="other">%1$s im Huddle</item>
+    </plurals>
+    <plurals name="in_the_meeting">
+        <item quantity="one">%1$s in der Besprechung</item>
+        <item quantity="other">%1$s in der Besprechung</item>
+    </plurals>
+    <plurals name="people_waiting">
+        <item quantity="one">%1$s Person wartet im Wartebereich.</item>
+        <item quantity="other">%1$s Personen warten im Wartebereich.</item>
+    </plurals>
+</resources>

@@ -4,3 +4,7 @@
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.** { public *; }
 -keep class uniffi.** { *; }
+
+# WebRTC's native half finds its Java classes and their members by name (webrtc and jni_zero).
+-keep class livekit.org.** { *; }
+-dontwarn livekit.org.**

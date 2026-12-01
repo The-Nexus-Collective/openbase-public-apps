@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of huddles and meetings in the app. -->
+<resources>
+    <string name="calls">Calls</string>
+    <string name="leave">Leave</string>
+    <string name="connecting">Connecting …</string>
+    <string name="connection_lost_again">Connection lost – connecting again …</string>
+    <string name="huddle_ended">The huddle ended</string>
+    <string name="meeting_ended">The meeting has ended.</string>
+    <string name="guest_link_copied">The guest link is copied.</string>
+    <string name="guest_link_copied_waits">The guest link is copied – whoever opens it waits until you let them in.</string>
+    <string name="microphone_not_allowed">Without access to the microphone the others cannot hear you – allow it in Settings under OpenTeams.</string>
+    <string name="camera_not_allowed">The camera cannot be turned on – allow it in Settings under OpenTeams.</string>
+    <string name="opens_huddle">Opens the huddle</string>
+    <string name="back_to_meeting">Back to the meeting</string>
+    <string name="mute_microphone">Mute</string>
+    <string name="unmute_microphone">Unmute</string>
+    <string name="camera_starting">The camera is starting …</string>
+    <string name="camera_off">Your camera is off</string>
+    <string name="microphone">Microphone</string>
+    <string name="camera">Camera</string>
+    <string name="switch_camera">Switch camera</string>
+    <string name="join_now">Join now</string>
+    <string name="meeting_in_a_moment">You will be in the meeting in a moment …</string>
+    <string name="someone_lets_you_in">Someone will let you in shortly …</string>
+    <string name="meeting_checking">The meeting is checking whether you may join.</string>
+    <string name="in_the_lobby">You are in the lobby</string>
+    <string name="lobby_detail">As soon as someone in the meeting lets you in, you are in.</string>
+    <string name="not_let_in">You were not let in</string>
+    <string name="ask_again_detail">Ask again, or contact someone in the meeting.</string>
+    <string name="ask_again">Ask again</string>
+    <string name="minimize">Minimize</string>
+    <string name="recorded">This meeting is being recorded.</string>
+    <string name="recorded_transcribed">This meeting is being recorded and transcribed.</string>
+    <string name="connection_gone_detail">The connection is gone – you will be back in the meeting in a moment.</string>
+    <string name="also_on_other_device">You are also in this meeting on another device.</string>
+    <string name="waiting_in_lobby">%1$s is waiting in the lobby.</string>
+    <string name="let_in">Let in</string>
+    <string name="show">Show</string>
+    <string name="sharing_screen">%1$s is sharing the screen</string>
+    <string name="you_suffix">%1$s (you)</string>
+    <string name="muted_suffix">, muted</string>
+    <string name="hand_raised_suffix">, hand raised</string>
+    <string name="weak_connection">Weak connection</string>
+    <string name="no_connection">No connection</string>
+    <string name="turn_off_camera">Turn off camera</string>
+    <string name="turn_on_camera">Turn on camera</string>
+    <string name="stop_screen_sharing">Stop screen sharing</string>
+    <string name="lower_hand">Lower hand</string>
+    <string name="raise_hand">Raise hand</string>
+    <string name="remove_from_meeting">Remove from the meeting</string>
+    <string name="earpiece">Earpiece</string>
+    <string name="loudspeaker">Loudspeaker</string>
+    <string name="chat">Chat</string>
+    <string name="react">React</string>
+    <string name="turn_on_captions">Turn on captions</string>
+    <string name="turn_off_captions">Turn off captions</string>
+    <string name="gallery">Gallery</string>
+    <string name="speaker_view">Speaker view</string>
+    <string name="copy_guest_link">Copy guest link</string>
+    <string name="dial_in_and_link">Dial-in and link …</string>
+    <string name="start_recording">Start recording</string>
+    <string name="stop_recording">Stop recording</string>
+    <string name="end_for_everyone">End for everyone</string>
+    <string name="copy">Copy</string>
+    <string name="by_phone">By phone</string>
+    <string name="dial_in_pin">PIN: %1$s</string>
+    <string name="chat_empty">Messages here are seen by everyone in the meeting while it lasts.</string>
+    <string name="message_to_everyone">Message to everyone</string>
+    <string name="hand_raised">Hand raised</string>
+    <string name="in_the_meeting_count">In the meeting (%1$s)</string>
+    <string name="moderator">Moderator</string>
+    <string name="guest">Guest</string>
+    <string name="phone">Phone</string>
+    <plurals name="in_the_huddle">
+        <item quantity="one">%1$s in the huddle</item>
+        <item quantity="other">%1$s in the huddle</item>
+    </plurals>
+    <plurals name="in_the_meeting">
+        <item quantity="one">%1$s in the meeting</item>
+        <item quantity="other">%1$s in the meeting</item>
+    </plurals>
+    <plurals name="people_waiting">
+        <item quantity="one">%1$s person is waiting in the lobby.</item>
+        <item quantity="other">%1$s people are waiting in the lobby.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of huddles and meetings in the app. -->
+<resources>
+    <string name="calls">Samtaler</string>
+    <string name="leave">Forlat</string>
+    <string name="connecting">Kobler til …</string>
+    <string name="connection_lost_again">Forbindelsen ble brutt – kobler til igjen …</string>
+    <string name="huddle_ended">Huddlen er avsluttet</string>
+    <string name="meeting_ended">Møtet er over.</string>
+    <string name="guest_link_copied">Gjestelenken er kopiert.</string>
+    <string name="guest_link_copied_waits">Gjestelenken er kopiert – den som åpner den, venter til du slipper vedkommende inn.</string>
+    <string name="microphone_not_allowed">Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Innstillinger under OpenTeams.</string>
+    <string name="camera_not_allowed">Kameraet kan ikke slås på – tillat det i Innstillinger under OpenTeams.</string>
+    <string name="opens_huddle">Åpner huddlen</string>
+    <string name="back_to_meeting">Tilbake til møtet</string>
+    <string name="mute_microphone">Demp</string>
+    <string name="unmute_microphone">Slå på lyd</string>
+    <string name="camera_starting">Kameraet starter …</string>
+    <string name="camera_off">Kameraet ditt er av</string>
+    <string name="microphone">Mikrofon</string>
+    <string name="camera">Kamera</string>
+    <string name="switch_camera">Bytt kamera</string>
+    <string name="join_now">Bli med nå</string>
+    <string name="meeting_in_a_moment">Du er med i møtet om et øyeblikk …</string>
+    <string name="someone_lets_you_in">Du slippes inn om et øyeblikk …</string>
+    <string name="meeting_checking">Møtet sjekker om du kan bli med.</string>
+    <string name="in_the_lobby">Du er i venterommet</string>
+    <string name="lobby_detail">Så snart noen i møtet slipper deg inn, er du med.</string>
+    <string name="not_let_in">Du ble ikke sluppet inn</string>
+    <string name="ask_again_detail">Spør igjen, eller ta kontakt med noen i møtet.</string>
+    <string name="ask_again">Spør igjen</string>
+    <string name="minimize">Minimer</string>
+    <string name="recorded">Dette møtet blir tatt opp.</string>
+    <string name="recorded_transcribed">Dette møtet blir tatt opp og transkribert.</string>
+    <string name="connection_gone_detail">Forbindelsen er borte – du er tilbake i møtet om et øyeblikk.</string>
+    <string name="also_on_other_device">Du er også med i dette møtet på en annen enhet.</string>
+    <string name="waiting_in_lobby">%1$s venter i venterommet.</string>
+    <string name="let_in">Slipp inn</string>
+    <string name="show">Vis</string>
+    <string name="sharing_screen">%1$s deler skjermen</string>
+    <string name="you_suffix">%1$s (deg)</string>
+    <string name="muted_suffix">, dempet</string>
+    <string name="hand_raised_suffix">, hånd rakt opp</string>
+    <string name="weak_connection">Svak forbindelse</string>
+    <string name="no_connection">Ingen forbindelse</string>
+    <string name="turn_off_camera">Slå av kameraet</string>
+    <string name="turn_on_camera">Slå på kameraet</string>
+    <string name="stop_screen_sharing">Stopp skjermdelingen</string>
+    <string name="lower_hand">Senk hånden</string>
+    <string name="raise_hand">Rekk opp hånden</string>
+    <string name="remove_from_meeting">Fjern fra møtet</string>
+    <string name="earpiece">Øretelefon</string>
+    <string name="loudspeaker">Høyttaler</string>
+    <string name="chat">Chat</string>
+    <string name="react">Reager</string>
+    <string name="turn_on_captions">Slå på teksting</string>
+    <string name="turn_off_captions">Slå av teksting</string>
+    <string name="gallery">Galleri</string>
+    <string name="speaker_view">Taler</string>
+    <string name="copy_guest_link">Kopier gjestelenke</string>
+    <string name="dial_in_and_link">Innringing og lenke …</string>
+    <string name="start_recording">Start opptak</string>
+    <string name="stop_recording">Stopp opptaket</string>
+    <string name="end_for_everyone">Avslutt for alle</string>
+    <string name="copy">Kopier</string>
+    <string name="by_phone">Via telefon</string>
+    <string name="dial_in_pin">PIN: %1$s</string>
+    <string name="chat_empty">Meldinger her ser alle i møtet så lenge det varer.</string>
+    <string name="message_to_everyone">Melding til alle</string>
+    <string name="hand_raised">Hånd rakt opp</string>
+    <string name="in_the_meeting_count">I møtet (%1$s)</string>
+    <string name="moderator">Moderator</string>
+    <string name="guest">Gjest</string>
+    <string name="phone">Telefon</string>
+    <plurals name="in_the_huddle">
+        <item quantity="one">%1$s i huddlen</item>
+        <item quantity="other">%1$s i huddlen</item>
+    </plurals>
+    <plurals name="in_the_meeting">
+        <item quantity="one">%1$s i møtet</item>
+        <item quantity="other">%1$s i møtet</item>
+    </plurals>
+    <plurals name="people_waiting">
+        <item quantity="one">%1$s person venter i venterommet.</item>
+        <item quantity="other">%1$s personer venter i venterommet.</item>
+    </plurals>
+</resources>

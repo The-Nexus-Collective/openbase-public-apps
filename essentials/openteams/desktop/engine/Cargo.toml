@@ -29,8 +29,9 @@ required-features = ["bindgen"]
 
 [features]
 bindgen = ["uniffi/cli"]
-# Meetings run in the program (macOS, Windows); without it they open in the browser.
-media = ["dep:openteams-call"]
+# Meetings and huddles run in the program (macOS, Windows, iPhone, Android); without it they
+# open in the browser.
+media = ["dep:openteams-call", "dep:webrtc-sys-build"]
 
 [dependencies]
 openbase-desktop = { path = "sdk/openbase-desktop" }
@@ -46,6 +47,10 @@ percent-encoding = "2"
 # The account through the program's secure store where the crate has none (`secrets.rs`); the
 # same version as the desktop SDK's, so both use one default store.
 keyring = "3"
+
+[build-dependencies]
+# Keeps WebRTC's JNI symbols in the library on Android (`build.rs`).
+webrtc-sys-build = { version = "0.3", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

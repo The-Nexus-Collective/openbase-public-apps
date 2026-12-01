@@ -2556,6 +2556,7 @@ name = "openteams-call"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "jni",
  "livekit",
  "livekit-api",
  "log",
@@ -2578,6 +2579,7 @@ dependencies = [
  "tempfile",
  "uniffi",
  "ureq",
+ "webrtc-sys-build",
 ]
 
 [[package]]

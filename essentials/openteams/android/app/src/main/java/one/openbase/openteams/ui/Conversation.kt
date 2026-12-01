@@ -136,7 +136,7 @@ private fun ConversationActions(model: AppModel, conv: ConversationView, showMem
             color = HuddleGreen,
             contentColor = Color.White,
             modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = label },
-            onClick = { model.engine.openHuddle(conv.channel, null, null) },
+            onClick = { model.call.huddle { model.engine.openHuddle(conv.channel, null, null) } },
         ) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -144,7 +144,7 @@ private fun ConversationActions(model: AppModel, conv: ConversationView, showMem
             }
         }
     } else if (conv.canHuddle) {
-        IconButton(onClick = { model.engine.openHuddle(conv.channel, null, null) }) {
+        IconButton(onClick = { model.call.huddle { model.engine.openHuddle(conv.channel, null, null) } }) {
             Icon(Icons.Filled.Headphones, contentDescription = stringResource(R.string.start_huddle))
         }
     }

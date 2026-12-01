@@ -4,7 +4,9 @@
 //! the program pulls each video it shows, scaled to its tile, when it draws.
 
 mod frames;
-#[cfg_attr(target_os = "ios", path = "screen_none.rs")]
+#[cfg(target_os = "android")]
+mod android;
+#[cfg_attr(any(target_os = "ios", target_os = "android"), path = "screen_none.rs")]
 mod screen;
 
 use std::collections::HashMap;
