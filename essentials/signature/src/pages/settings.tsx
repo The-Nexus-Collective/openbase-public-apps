@@ -85,7 +85,7 @@ export function SettingsPage() {
               ))}
             </List>
           ) : current?.checkedAt ? (
-            <Banner tone="warning">{t.settings.noMailbox}</Banner>
+            <Banner tone="info">{t.settings.noMailbox}</Banner>
           ) : (
             <Banner tone="info">{t.settings.notChecked}</Banner>
           )}

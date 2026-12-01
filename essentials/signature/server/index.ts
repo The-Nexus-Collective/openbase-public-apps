@@ -31,7 +31,7 @@ import {
   sendDraft,
 } from './documents'
 import { decline, sendCode, sign, signing } from './guest'
-import { compose, deliver, finishedFiles, syncMail } from './mail'
+import { compose, deliver, finishedFiles, mailOwnerCompleted, mailOwnerDeclined, mailOwnerExpired, mailOwnerSent, mailOwnerSigned, syncMail } from './mail'
 import { forbidden, invalid, loadSettings, log, notFound, personName, signerName, signersOf, syncProgress, turn } from './model'
 import type { Ctx, DocumentRecord } from './model'
 import { verifyPdf as verify } from './pdfsign'
@@ -170,12 +170,22 @@ const documentMoved = defineTrigger(
     if (doc.status === 'sent') {
       await ensureKey(ctx)
       await planTimers(ctx, doc)
+      await mailOwnerSent(ctx, doc)
     } else {
       await ctx.timers.cancel({ trigger: 'expire', key: `expire:${doc.id}` })
       await ctx.timers.cancel({ trigger: 'remind', key: `remind:${doc.id}` })
-      if (doc.status === 'completed') await tellOwner(ctx, doc, `completed:${doc.id}`, t.activity.completed)
-      if (doc.status === 'declined') await tellOwner(ctx, doc, `declined:${doc.id}`, [t.activity.declined, doc.reason].filter(Boolean).join(': '))
-      if (doc.status === 'expired') await tellOwner(ctx, doc, `expired:${doc.id}`, t.activity.expired)
+      if (doc.status === 'completed') {
+        await tellOwner(ctx, doc, `completed:${doc.id}`, t.activity.completed)
+        await mailOwnerCompleted(ctx, doc)
+      }
+      if (doc.status === 'declined') {
+        await tellOwner(ctx, doc, `declined:${doc.id}`, [t.activity.declined, doc.reason].filter(Boolean).join(': '))
+        await mailOwnerDeclined(ctx, doc)
+      }
+      if (doc.status === 'expired') {
+        await tellOwner(ctx, doc, `expired:${doc.id}`, t.activity.expired)
+        await mailOwnerExpired(ctx, doc)
+      }
     }
     await syncMail(ctx, doc.id)
   },
@@ -206,6 +216,7 @@ const signerChanged = defineTrigger(
     if (fresh.status === 'signed') await tellOwner(ctx, doc, `signed:${fresh.id}`, fill('{name}: {what}', { name: await signerName(ctx, fresh), what: publicStrings(doc.language).activity.signed }))
     await syncProgress(ctx, doc.id)
     await advance(ctx, doc.id)
+    if (fresh.status === 'signed') await mailOwnerSigned(ctx, doc.id, fresh)
     await syncMail(ctx, doc.id)
   },
 )

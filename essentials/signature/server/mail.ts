@@ -1,10 +1,11 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { fill, formatDate, publicStrings } from '../shared/strings'
 import { MAIL_STATES } from '../openbase.app'
-import { loadSettings, log, personName, signersOf, signingLink, turn } from './model'
+import { documentLink, loadSettings, log, memberSigningLink, personName, signerName, signersOf, signingLink, turn } from './model'
 import type { Ctx, DocumentRecord, SignerRecord } from './model'
 
-export type MailKind = 'invite' | 'reminder' | 'completed' | 'cancelled' | 'code' | 'forward'
+export type MailKind = 'invite' | 'reminder' | 'completed' | 'cancelled' | 'code' | 'forward' | 'sent' | 'signed' | 'declined' | 'expired'
+export type Recipient = string | { person: string }
 type Sent = (typeof MAIL_STATES)[number]
 type Attachment = { name: string; mediaType: string; bytes: Uint8Array }
 
@@ -21,23 +22,79 @@ export async function senderAccount(ctx: Ctx): Promise<{ id: string; from?: stri
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-type Compose = { name: string | null; sender: string; title: string; message?: string | null; link?: string | null; until?: string | null; code?: string; tooLarge?: boolean }
+type Compose = {
+  name: string | null
+  sender: string
+  title: string
+  message?: string | null
+  link?: string | null
+  until?: string | null
+  code?: string
+  tooLarge?: boolean
+  signer?: string | null
+  signers?: string | null
+  waiting?: string | null
+  reason?: string | null
+  signed?: number
+  total?: number
+}
 
 export function compose(kind: MailKind, locale: string, c: Compose): { subject: string; text: string; html: string } {
   const m = publicStrings(locale).mail
-  const v = { title: c.title, sender: c.sender, code: c.code ?? '' }
-  const subject = fill({ invite: m.inviteSubject, reminder: m.reminderSubject, completed: m.completedSubject, cancelled: m.cancelledSubject, code: m.codeSubject, forward: m.forwardSubject }[kind], v)
-  const lead = fill({ invite: m.inviteBody, reminder: m.reminderBody, completed: m.completedBody, cancelled: m.cancelledBody, code: m.codeBody, forward: m.forwardBody }[kind], v)
+  const v = {
+    title: c.title,
+    sender: c.sender,
+    code: c.code ?? '',
+    signer: c.signer ?? '',
+    signers: c.signers ?? '',
+    reason: c.reason ?? '',
+    signed: c.signed ?? 0,
+    total: c.total ?? 0,
+  }
+  const subject = fill(
+    {
+      invite: m.inviteSubject,
+      reminder: m.reminderSubject,
+      completed: m.completedSubject,
+      cancelled: m.cancelledSubject,
+      code: m.codeSubject,
+      forward: m.forwardSubject,
+      sent: m.sentSubject,
+      signed: m.signedSubject,
+      declined: m.declinedSubject,
+      expired: m.expiredSubject,
+    }[kind],
+    v,
+  )
+  const lead = fill(
+    {
+      invite: m.inviteBody,
+      reminder: m.reminderBody,
+      completed: m.completedBody,
+      cancelled: m.cancelledBody,
+      code: m.codeBody,
+      forward: m.forwardBody,
+      sent: m.sentBody,
+      signed: m.signedBody,
+      declined: m.declinedBody,
+      expired: m.expiredBody,
+    }[kind],
+    v,
+  )
   const button = kind === 'invite' || kind === 'reminder' ? m.review : m.open
   const showLink = !!c.link && kind !== 'cancelled' && kind !== 'code' && kind !== 'forward'
   const message = (kind === 'invite' || kind === 'reminder') && c.message ? c.message : null
-  const until = (kind === 'invite' || kind === 'reminder') && c.until ? fill(m.until, { date: formatDate(c.until, locale) }) : null
+  const until = (kind === 'invite' || kind === 'reminder' || kind === 'sent') && c.until ? fill(m.until, { date: formatDate(c.until, locale) }) : null
+  const waiting = kind === 'signed' && c.waiting ? fill(m.waitingOn, { signers: c.waiting }) : null
+  const reason = kind === 'declined' && c.reason ? fill(m.reason, { reason: c.reason }) : null
   const hello = c.name ? fill(m.hello, { name: c.name }) : null
   const footer = fill(m.footer, v)
   const text = [
     ...(hello ? [hello, ''] : []),
     lead,
     ...(message ? ['', fill(m.messageFrom, v), message] : []),
+    ...(waiting ? ['', waiting] : []),
+    ...(reason ? ['', reason] : []),
     ...(until ? ['', until] : []),
     ...(c.tooLarge ? ['', m.tooLarge] : []),
     ...(showLink ? ['', `${button}: ${c.link}`] : []),
@@ -53,6 +110,8 @@ ${hello ? `<p style="margin:0 0 8px">${esc(hello)}</p>` : ''}
 <p style="margin:0 0 20px;line-height:1.55">${esc(lead)}</p>
 ${kind === 'code' ? `<p style="margin:0 0 20px;font-family:ui-monospace,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:.2em">${esc(c.code ?? '')}</p>` : ''}
 ${message ? `<div style="margin:0 0 20px;padding:12px 16px;border-left:3px solid #7c3aed;background:#faf5ff;border-radius:6px"><p style="margin:0 0 4px;color:#71717a;font-size:13px">${esc(fill(m.messageFrom, v))}</p><p style="margin:0;white-space:pre-wrap;line-height:1.5">${esc(message)}</p></div>` : ''}
+${waiting ? `<p style="margin:0 0 20px;color:#52525b">${esc(waiting)}</p>` : ''}
+${reason ? `<p style="margin:0 0 20px;color:#52525b">${esc(reason)}</p>` : ''}
 ${until ? `<p style="margin:0 0 20px;color:#52525b">${esc(until)}</p>` : ''}
 ${c.tooLarge ? `<p style="margin:0 0 20px;color:#52525b">${esc(m.tooLarge)}</p>` : ''}
 ${showLink ? `<p style="margin:0 0 8px"><a href="${esc(c.link!)}" style="display:inline-block;background:#6d28d9;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button)}</a></p>` : ''}
@@ -62,15 +121,22 @@ ${showLink ? `<p style="margin:0 0 8px"><a href="${esc(c.link!)}" style="display
 }
 
 /**
- * Sends one mail from the app's shared mailbox: what came of it, never an error. `busy` when
- * another run is sending the same mail (same idempotency key) right now; that run records it.
+ * Sends one mail from the app's shared mailbox, or from the workspace's default
+ * `noreply` address when no shared mailbox is set up: what came of it, never an
+ * error. `busy` when another run is sending the same mail (same idempotency
+ * key) right now; that run records it.
  */
-export async function deliver(ctx: Ctx, to: string, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<Sent | 'busy'> {
+export async function deliver(ctx: Ctx, recipient: Recipient, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<Sent | 'busy'> {
   try {
     const account = await senderAccount(ctx)
-    if (!account) return 'not_set_up'
-    const out = await ctx.mailboxes.send({ account: account.id, ...(account.from ? { from: account.from } : {}), to: [to], ...mail, ...(attachments.length ? { attachments } : {}), idempotencyKey })
-    return out.suppressed.length ? 'suppressed' : 'sent'
+    const out = await ctx.mailboxes.send({
+      ...(account ? { account: account.id, ...(account.from ? { from: account.from } : {}) } : {}),
+      ...(typeof recipient === 'string' ? { to: [recipient] } : { toPeople: [recipient.person] }),
+      ...mail,
+      ...(attachments.length ? { attachments } : {}),
+      idempotencyKey,
+    })
+    return out.suppressed.length || out.suppressedPeople?.length ? 'suppressed' : 'sent'
   } catch (err) {
     if (err instanceof OpenBaseError) {
       if (err.code === 'conflict') return 'busy'
@@ -128,7 +194,7 @@ async function notifyMember(ctx: Ctx, doc: DocumentRecord, s: SignerRecord, o: O
   }
 }
 
-/** Sends every signer of the document the mail or notification they are owed, once. Runs as the app. */
+/** Sends every signer of the document (external and workspace members) the mail or notification they are owed, once. Runs as the app. */
 export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
   const doc = await ctx.db.collection('documents').get(documentId)
   if (!doc || doc.kind !== 'document' || doc.status === 'draft') return
@@ -141,8 +207,29 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
     if (!o || s.mailedKey === o.key) continue
     sender ??= (await personName(ctx, doc.owner)) ?? 'OpenSignature'
     let state: Sent | 'busy'
-    if (s.person) state = await notifyMember(ctx, doc, s, o, sender)
-    else {
+    if (s.person) {
+      const notified = await notifyMember(ctx, doc, s, o, sender)
+      const selfInvite = o.kind === 'invite' && s.person === doc.owner && signers.length === 1
+      if (selfInvite) {
+        state = notified
+      } else {
+        if (o.kind === 'completed') files ??= await finishedFiles(ctx, doc)
+        const mail = compose(o.kind, doc.language, {
+          name: await personName(ctx, s.person),
+          sender,
+          title: doc.title,
+          message: doc.message ?? null,
+          link: o.kind === 'invite' || o.kind === 'reminder' ? await memberSigningLink(ctx, s) : await documentLink(ctx, doc),
+          until: doc.expiresAt ?? null,
+          tooLarge: o.kind === 'completed' && !!files?.tooLarge,
+        })
+        const mailed = await deliver(ctx, { person: s.person }, mail, `${s.id}:${o.key}`, o.kind === 'completed' ? (files?.attachments ?? []) : [])
+        if (mailed === 'busy') state = 'busy'
+        else if (mailed === 'sent' || mailed === 'suppressed') state = mailed
+        else if (mailed === 'not_set_up' && notified === 'notified') state = 'notified'
+        else state = mailed
+      }
+    } else {
       if (o.kind === 'completed') files ??= await finishedFiles(ctx, doc)
       const mail = compose(o.kind, doc.language, {
         name: s.name ?? null,
@@ -166,4 +253,97 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       await log(ctx, { document: doc.id, kind: 'mail_failed', signer: s, detail: state })
     }
   }
+}
+
+async function deliverOwnerMail(ctx: Ctx, doc: DocumentRecord, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<void> {
+  const state = await deliver(ctx, { person: doc.owner }, mail, idempotencyKey, attachments)
+  if (state !== 'sent' && state !== 'suppressed' && state !== 'busy') {
+    await log(ctx, { document: doc.id, kind: 'mail_failed', actor: doc.owner, detail: state })
+  }
+}
+
+/** Mails the document creator once the document has been sent out for signing. Runs as the app. */
+export async function mailOwnerSent(ctx: Ctx, doc: DocumentRecord): Promise<void> {
+  const signers = await signersOf(ctx, doc.id)
+  if (!signers.length) return
+  const owner = await personName(ctx, doc.owner)
+  const names = (await Promise.all(signers.map((s) => signerName(ctx, s)))).join(', ')
+  const mail = compose('sent', doc.language, {
+    name: owner,
+    sender: owner ?? 'OpenSignature',
+    title: doc.title,
+    signers: names,
+    until: doc.expiresAt ?? null,
+    link: await documentLink(ctx, doc),
+  })
+  await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:sent`)
+}
+
+/** Mails the document creator when one signer signs while others are still pending. Runs as the app. */
+export async function mailOwnerSigned(ctx: Ctx, documentId: string, signer: SignerRecord): Promise<void> {
+  const doc = await ctx.db.collection('documents').get(documentId)
+  if (!doc || doc.kind !== 'document' || doc.status !== 'sent') return
+  const signers = await signersOf(ctx, doc.id)
+  const pending = signers.filter((s) => s.status === 'pending')
+  if (!pending.length) return
+  const owner = await personName(ctx, doc.owner)
+  const mail = compose('signed', doc.language, {
+    name: owner,
+    sender: owner ?? 'OpenSignature',
+    title: doc.title,
+    signer: await signerName(ctx, signer),
+    signed: signers.filter((s) => s.status === 'signed').length,
+    total: signers.length,
+    waiting: (await Promise.all(pending.map((s) => signerName(ctx, s)))).join(', '),
+    link: await documentLink(ctx, doc),
+  })
+  await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:signed:${signer.id}`)
+}
+
+/**
+ * Mails the document creator once everyone signed, with the signed PDF and
+ * completion certificate attached. Skipped if the creator is also one of the
+ * signers (syncMail already sends them the completed copy). Runs as the app.
+ */
+export async function mailOwnerCompleted(ctx: Ctx, doc: DocumentRecord): Promise<void> {
+  const signers = await signersOf(ctx, doc.id)
+  if (signers.some((s) => s.person === doc.owner)) return
+  const owner = await personName(ctx, doc.owner)
+  const files = await finishedFiles(ctx, doc)
+  const mail = compose('completed', doc.language, {
+    name: owner,
+    sender: owner ?? 'OpenSignature',
+    title: doc.title,
+    link: await documentLink(ctx, doc),
+    tooLarge: files.tooLarge,
+  })
+  await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:completed`, files.attachments)
+}
+
+/** Mails the document creator when a signer declines the document. Runs as the app. */
+export async function mailOwnerDeclined(ctx: Ctx, doc: DocumentRecord): Promise<void> {
+  const signers = await signersOf(ctx, doc.id)
+  const declined = signers.find((s) => s.status === 'declined')
+  const owner = await personName(ctx, doc.owner)
+  const mail = compose('declined', doc.language, {
+    name: owner,
+    sender: owner ?? 'OpenSignature',
+    title: doc.title,
+    signer: declined ? await signerName(ctx, declined) : '—',
+    reason: doc.reason ?? null,
+    link: await documentLink(ctx, doc),
+  })
+  await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:declined`)
+}
+
+/** Mails the document creator when a document expires before everyone signed. Runs as the app. */
+export async function mailOwnerExpired(ctx: Ctx, doc: DocumentRecord): Promise<void> {
+  const owner = await personName(ctx, doc.owner)
+  const mail = compose('expired', doc.language, {
+    name: owner,
+    sender: owner ?? 'OpenSignature',
+    title: doc.title,
+    link: await documentLink(ctx, doc),
+  })
+  await deliverOwnerMail(ctx, doc, mail, `owner:${doc.id}:expired`)
 }

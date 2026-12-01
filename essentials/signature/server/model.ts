@@ -118,6 +118,16 @@ export async function signingLink(ctx: Ctx, doc: DocumentRecord, signer: SignerR
   return token && base ? `${base}/s/${token}` : null
 }
 
+export async function memberSigningLink(ctx: Ctx, signer: Pick<SignerRecord, 'id'>): Promise<string | null> {
+  const base = await siteUrl(ctx)
+  return base ? `${base}/sign/${signer.id}` : null
+}
+
+export async function documentLink(ctx: Ctx, doc: Pick<DocumentRecord, 'id'>): Promise<string | null> {
+  const base = await siteUrl(ctx)
+  return base ? `${base}/documents/${doc.id}` : null
+}
+
 /** The person's name as the workspace knows it, for mails and the certificate. */
 export async function personName(ctx: Ctx, id: string | null | undefined): Promise<string | null> {
   if (!id) return null
