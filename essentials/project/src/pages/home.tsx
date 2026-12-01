@@ -100,7 +100,7 @@ function Recent({ me }: { me: string }) {
   const items = visits.items as unknown as Visit[]
   const taskIds = items.filter((r) => r.kind === 'task').map((r) => r.target)
   const spaceIds = items.filter((r) => r.kind === 'space').map((r) => r.target)
-  const opened = new Map((useCollection(app, 'tasks', taskIds.length ? { where: { id: { in: taskIds } }, limit: taskIds.length } : { where: { id: '' }, limit: 1 }).items as unknown as Task[]).map((x) => [x.id, x]))
+  const opened = new Map((useCollection(app, 'tasks', { where: { id: { in: taskIds } }, limit: Math.max(taskIds.length, 1) }).items as unknown as Task[]).map((x) => [x.id, x]))
   const members = useCollection(app, 'members', spaceIds.length ? { where: { space: { in: spaceIds } }, limit: 500 } : { where: { space: '' }, limit: 1 }).items as unknown as Member[]
   const updated = useReadAction<{ tasks: KeyedTask[] }>(app, 'findTasks', !visits.loading && !items.length && filter !== 'space' ? { mine: 'subscribed', group: 'all', orderBy: 'updatedAt', limit: RECENT } : null, { collections: ['tasks'] })
   const chips = (task: Task, at: string): ListItemProperty[] => [
