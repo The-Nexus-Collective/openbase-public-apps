@@ -12,6 +12,7 @@ import { fitTable, forgetColours, lastColours, rememberColour } from '../src/can
 import { Callout } from '../src/canvas/blocks'
 import { SelectionMenu } from '../src/canvas/editor'
 import { ImageViewer, showImage } from '../src/canvas/image'
+import { randomEmoji } from '../src/canvas/pickers'
 import { schema, type PageEditor } from '../src/canvas/schema'
 import { wordsFor } from '../src/canvas/words'
 import { editorWordsFor } from '../src/canvas/words-editor'
@@ -164,6 +165,8 @@ describe('a callout icon', () => {
     const host = await render(view(editor, callout(editor)))
     expect(host.querySelector('.callout-emoji')?.getAttribute('aria-label')).toBe(own.calloutNoIcon)
     await act(async () => host.querySelector<HTMLButtonElement>('.callout-emoji')!.click())
+    await act(async () => void (await randomEmoji()))
+    expect(host.querySelector<HTMLButtonElement>(`[aria-label="${words.randomIcon}"]`)!.disabled).toBe(false)
     await act(async () => host.querySelector<HTMLButtonElement>(`[aria-label="${words.randomIcon}"]`)!.click())
     expect(String((editor.document[0]!.props as { emoji?: string }).emoji).length).toBeGreaterThan(0)
     await act(async () => host.querySelector<HTMLButtonElement>('.callout-emoji')!.click())

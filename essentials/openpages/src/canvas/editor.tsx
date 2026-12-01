@@ -3,7 +3,6 @@ import '@blocknote/mantine/style.css'
 import './editor.css'
 import './suggest-tabs.css'
 import { BlockNoteEditor, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
-import { syntaxHighlighter } from '@blocknote/code-block'
 import { SuggestionMenu } from '@blocknote/core/extensions'
 import { de, en, no, pl } from '@blocknote/core/locales'
 import { blocksToYDoc, withCollaboration, yDocToBlocks } from '@blocknote/core/yjs'
@@ -56,6 +55,7 @@ import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
 import { setCodeWords, setDiagramWords } from './code-block'
+import { codeHighlighter } from './highlighter'
 import { AltTextButton, FullScreenButton, ImageLinkButton, ImageViewer, imageKeys, OriginalButton } from './image'
 import { CropButton, CropDialog } from './image-crop'
 import { SyncedOriginals, type SyncedOriginal } from './synced-original'
@@ -319,7 +319,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     withCollaboration({
       schema,
       dictionary: language(context.locale, DICTIONARIES),
-      extensions: [syntaxHighlighter, drop.extension, columnsOnTop, extraKeys, keys, suggest.extension, revealTabs, imageKeys, blockSelect(), findInPage],
+      extensions: [codeHighlighter, drop.extension, columnsOnTop, extraKeys, keys, suggest.extension, revealTabs, imageKeys, blockSelect(), findInPage],
       dropCursor: drop.dropCursor,
       tables: TABLES,
       uploadFile: (file: File) => held.upload(file),

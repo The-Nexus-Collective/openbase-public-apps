@@ -1,5 +1,5 @@
 import { createCodeBlockSpec } from '@blocknote/core'
-import { codeBlockOptions } from '@blocknote/code-block'
+import { codeLanguages } from './code-languages'
 import { isDiagram, renderDiagram } from './mermaid'
 import { wordsFor, type Words } from './words'
 import { editorWordsFor, type EditorWords } from './words-editor'
@@ -101,7 +101,7 @@ function diagram(block: string, editable: boolean, dom: HTMLElement | DocumentFr
   }
 }
 
-const base = createCodeBlockSpec(codeBlockOptions)
+const base = createCodeBlockSpec(codeLanguages)
 const render = base.implementation.render!
 
 type CodeEditor = { isEditable: boolean; updateBlock(id: string, update: { props: Record<string, unknown> }): unknown }
@@ -162,7 +162,7 @@ function codeTools(block: { id: string; props: Record<string, unknown>; content?
   dom.appendChild(bar)
   dom.appendChild(foot)
 }
-const languages = codeBlockOptions.supportedLanguages ?? {}
+const languages: Record<string, { aliases?: string[] }> = codeLanguages.supportedLanguages
 
 export function knownLanguage(language: unknown): string {
   const asked = typeof language === 'string' ? language.trim().toLowerCase() : ''
