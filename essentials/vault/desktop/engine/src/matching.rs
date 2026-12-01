@@ -1,3 +1,4 @@
+use serde_json::{Map, Value};
 use url::{Host, Url};
 
 use crate::item::{Contents, Kind};
@@ -92,8 +93,50 @@ pub fn sites(contents: &Contents) -> Vec<Site> {
     found
 }
 
+pub const URL_FILL: &str = "urlMatch";
+pub const LINK_FILL: &str = "match";
+
+pub fn fill_rule(value: Option<&Value>) -> &'static str {
+    match value.and_then(Value::as_str) {
+        Some("host") => "host",
+        Some("never") => "never",
+        _ => "",
+    }
+}
+
+pub fn set_fill_rule(extra: &mut Map<String, Value>, key: &str, rule: &str) {
+    match rule {
+        "host" | "never" => {
+            extra.insert(key.into(), Value::from(rule));
+        }
+        _ => {
+            extra.remove(key);
+        }
+    }
+}
+
+fn ruled(url: &str, rule: Option<&Value>) -> Option<Site> {
+    match fill_rule(rule) {
+        "never" => None,
+        "host" => site(url).map(|site| Site { domain: None, ..site }),
+        _ => site(url),
+    }
+}
+
+pub fn fill_sites(contents: &Contents) -> Vec<Site> {
+    let mut found: Vec<Site> = Vec::new();
+    let links =
+        std::iter::once((&contents.url, contents.extra.get(URL_FILL))).chain(contents.urls.iter().map(|link| (&link.url, link.extra.get(LINK_FILL))));
+    for site in links.filter_map(|(url, rule)| ruled(url, rule)) {
+        if !found.contains(&site) {
+            found.push(site);
+        }
+    }
+    found
+}
+
 pub fn fits(contents: &Contents, pages: &[Site]) -> bool {
-    contents.kind == Kind::Login && sites(contents).iter().any(|item| pages.iter().any(|page| matches(item, page)))
+    contents.kind == Kind::Login && fill_sites(contents).iter().any(|item| pages.iter().any(|page| matches(item, page)))
 }
 
 pub fn host(site: &Site) -> &str {
@@ -119,7 +162,7 @@ pub fn identities<'a>(workspace: &str, logins: impl IntoIterator<Item = (&'a str
             continue;
         }
         let mut hosts: Vec<String> = Vec::new();
-        for site in sites(contents) {
+        for site in fill_sites(contents) {
             if hosts.contains(&site.host) {
                 continue;
             }

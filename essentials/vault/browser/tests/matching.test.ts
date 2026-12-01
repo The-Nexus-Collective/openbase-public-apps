@@ -56,4 +56,16 @@ describe('matching, with the table of matching_tests.rs', () => {
     expect(fits(login, page('https://bank.org/'))).toBe(false)
     expect(fits({ ...login, kind: 'note' }, page('https://www.bank.com/'))).toBe(false)
   })
+
+  it('a website fills on its domain, only on its host or never', () => {
+    const login = parseContents({
+      title: 'Bank', kind: 'login', username: 'ana', password: 'pw', url: 'https://login.bank.com', urlMatch: 'host', notes: '',
+      urls: [{ label: 'Old', url: 'https://old-bank.com', match: 'never' }, { label: 'Shop', url: 'https://shop.com', match: 'domain' }],
+    })
+    const page = (url: string) => [service('url', url)!]
+    expect(fits(login, page('https://login.bank.com/sign-in'))).toBe(true)
+    expect(fits(login, page('https://www.bank.com/'))).toBe(false)
+    expect(fits(login, page('https://old-bank.com/'))).toBe(false)
+    expect(fits(login, page('https://www.shop.com/'))).toBe(true)
+  })
 })

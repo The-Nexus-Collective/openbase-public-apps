@@ -88,6 +88,8 @@ mod secret_ref_tests;
 mod session;
 #[cfg(test)]
 mod session_tests;
+#[cfg(test)]
+mod sign_in_tests;
 mod ssh;
 mod ssh_config;
 #[cfg(test)]

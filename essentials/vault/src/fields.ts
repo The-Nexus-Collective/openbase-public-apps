@@ -9,10 +9,10 @@ const place = <T>(list: T[], from: number, to: number): T[] => {
 }
 const at = <T>(list: T[], index: number, change: (value: T) => T) => list.map((value, i) => (i === index ? change(value) : value))
 
-export const FIELD_TYPES = ['password', 'url', 'email', 'phone', 'date', 'otp'] as const
+export const FIELD_TYPES = ['password', 'url', 'email', 'phone', 'date', 'otp', 'securityAnswer', 'address', 'signIn'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 export const newField = (kind: FieldType | 'text', label = ''): Field =>
-  kind === 'text' ? { label, value: '', concealed: false } : { label, value: '', concealed: kind === 'password' || kind === 'otp', kind }
+  kind === 'text' ? { label, value: '', concealed: false } : { label, value: '', concealed: kind === 'password' || kind === 'otp' || kind === 'securityAnswer', kind }
 
 const addField = (sections: ItemSection[], section: number, field: Field) => at(sections, section, (s) => ({ ...s, fields: [...s.fields, field] }))
 export const appendField = (sections: ItemSection[], field: Field): ItemSection[] => {

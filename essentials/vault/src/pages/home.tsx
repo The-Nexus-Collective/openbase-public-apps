@@ -14,7 +14,7 @@ import { duplicated, transfer, transferMenu, type TransferKind, type Transferred
 import { ItemFilters } from '../item-filters'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
-import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
+import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection, type FillRule } from '../item'
 import { WatchBanners } from '../watch-banners'
 import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
 import { PasswordGenerator, quickPassword } from '../password-generator'
@@ -33,7 +33,7 @@ import type { GrantRow } from '../dtos'
 import { vaultActions } from '../vault-api'
 
 type Vault = RecordOf<typeof app.collections.vaults>
-const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url: 'typedUrl', email: 'typedEmail', phone: 'typedPhone', date: 'typedDate', otp: 'typedOneTimePassword' }
+const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url: 'typedUrl', email: 'typedEmail', phone: 'typedPhone', date: 'typedDate', otp: 'typedOneTimePassword', securityAnswer: 'typedSecurityQuestion', address: 'typedAddress', signIn: 'typedSignIn' }
 type Item = RecordOf<typeof app.collections.items>
 type Grant = RecordOf<typeof app.collections.keyGrants>
 type Details = { vault: Vault; items: Item[]; grants: Grant[]; senderPublicKey: string }
@@ -449,6 +449,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     {slot && editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setOldPasswords({ slot, label }) }}>{t('passwordHistory')}</Button>}
   </Line>
   const typeLabel = (kind: FieldType) => t(FIELD_TYPE_KEYS[kind])
+  const fillSelect = (rule: FillRule | undefined, set: (rule: FillRule | undefined) => void) => <Select label={t('autofill')} value={rule === 'host' || rule === 'never' ? rule : 'domain'} disabled={!canEdit}
+    onChange={(value) => set(value === 'host' || value === 'never' ? value : undefined)} options={[{ value: 'domain', label: t('fillDomain') }, { value: 'host', label: t('fillHost') }, { value: 'never', label: t('fillNever') }]} />
+  const logins = [...rows.values()].filter((row) => !row.damaged && categoryOf(row.content) === 'Login' && !(editing && editing !== 'new' && row.record.id === editing.id)).sort((a, b) => a.content.title.localeCompare(b.content.title, locale))
   const fieldMenu = [{ id: 'text', label: t('textField') }, ...FIELD_TYPES.map((kind) => ({ id: kind, label: typeLabel(kind) }))]
   const addMore = (id: string) => {
     if (id === 'otp' && draft.kind === 'login' && !draft.totp && !totpOpen) { touch(); setTotpOpen(true); return }
@@ -535,7 +538,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
               ? <Line key={key} label={label} value={`${code.code.slice(0, 3)} ${code.code.slice(3)} · ${code.remaining}s`}><Button icon="copy" copy={code.code} onPress={touch}>{t('copy')}</Button></Line>
               : <Line key={key} label={label} value={t('totpUnsupported')} />
           }
-          const shown = field.kind === 'multiline' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, field.value)
+          if (field.kind === 'signIn') {
+            const target = rows.get(field.value)
+            return <Line key={key} label={label} value={target && !target.damaged ? target.content.title : t('signInMissing')}>
+              {target && !target.damaged && <Button icon="external" onPress={() => openItem(target.record, target.content)}>{t('open')}</Button>}
+            </Line>
+          }
+          const shown = field.kind === 'multiline' || field.kind === 'address' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, field.value)
           return field.concealed
             ? secret(key, label, field.value, shown, field.kind === 'password' ? { kind: 'field', id: field.id, section: section.title, label: field.label } : undefined)
             : <Line key={key} label={label} value={shown}>
@@ -556,9 +565,10 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       </Stack></Section>}
       {draft.type && <Text tone="muted">{typeName(draft.type, t)}</Text>}
       {((draft.kind === 'login' && !passwordOnly(draft)) || draft.urls.length > 0) && <Section><Stack>
-        {draft.kind === 'login' && !passwordOnly(draft) && <TextField label={t('website')} type="url" value={draft.url} disabled={!canEdit} onChange={(s) => change('url', s)} />}
+        {draft.kind === 'login' && !passwordOnly(draft) && <Stack direction="horizontal" wrap align="end"><Stack grow><TextField label={t('website')} type="url" value={draft.url} disabled={!canEdit} onChange={(s) => change('url', s)} /></Stack>{fillSelect(draft.urlMatch, (rule) => change('urlMatch', rule))}</Stack>}
         {draft.urls.map((link, i) => <Stack key={`url-${i}`} direction="horizontal" align="end">
           <Stack grow><TextField label={link.label || t('website')} type="url" value={link.url} disabled={!canEdit} onChange={(s) => changeUrl(i, { url: s })} /></Stack>
+          {fillSelect(link.match, (rule) => changeUrl(i, { match: rule }))}
           {canEdit && <Button icon="trash" variant="ghost" onPress={() => change('urls', draft.urls.filter((_, j) => j !== i))}>{t('removeWebsite')}</Button>}
         </Stack>)}
         {canEdit && <Stack direction="horizontal"><Button icon="add" variant="ghost" onPress={() => change('urls', [...draft.urls, { label: '', url: '' }])}>{t('addWebsite')}</Button></Stack>}
@@ -572,11 +582,14 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {section.fields.map((field, j) => {
           const fixed = templateField(draft.type, field.id)
           const warned = warning(field.kind, field.value)
-          const multiline = field.kind === 'multiline'
+          const multiline = field.kind === 'multiline' || field.kind === 'address'
           const strength = field.kind === 'password' && field.value ? passwordStrength(field.value) : null
-          const value = <TextField label={fixed ? fieldLabel(field) : field.label || t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
+          const value = field.kind === 'signIn'
+            ? <Select label={field.label || t('typedSignIn')} value={field.value} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))}
+              options={[{ value: '', label: t('chooseLogin') }, ...logins.map((row) => ({ value: row.record.id, label: row.content.title }))]} />
+            : <TextField label={fixed ? fieldLabel(field) : field.label || t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
             description={warned ? t(WARNINGS[warned]) : undefined} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))} />
-          const generate = field.kind === 'password' && <Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }}>{t('generatePassword')}</Button>
+          const generate = (field.kind === 'password' || field.kind === 'securityAnswer') && <Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }}>{t('generatePassword')}</Button>
           const meter = strength && <Stack gap="xs"><Progress value={strength.score} max={3} tone={strength.tone} label={t('passwordStrength')} /><Text size="sm" tone={strength.tone}>{t(STRENGTH_TEXT[strength.label])}</Text></Stack>
           if (fixed) return <Stack key={`field-${i}-${j}`} gap="xs"><Stack direction="horizontal" wrap align="end"><Stack grow>{value}</Stack>
             {fixed.options && canEdit && <Menu label={t('chooseOption')} items={fixed.options.map((option) => ({ id: option, label: option }))} onSelect={(option) => editSections((all) => changeField(all, i, j, { value: option }))} />}

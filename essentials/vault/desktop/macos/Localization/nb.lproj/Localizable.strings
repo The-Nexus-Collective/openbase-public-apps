@@ -72,6 +72,12 @@
 "edit" = "Rediger";
 "editor.addTagPrompt" = "Legg til stikkord";
 "editor.addWebsite" = "Legg til et nettsted til";
+"editor.autofill" = "Autoutfylling";
+"editor.fillDomain" = "På dette nettstedet og underdomenene";
+"editor.fillHost" = "Bare på akkurat denne verten";
+"editor.fillNever" = "Aldri";
+"editor.fillsHost" = "Fyller bare ut på akkurat denne verten";
+"editor.fillsNever" = "Fyller aldri ut";
 "editor.addMore" = "Legg til mer";
 "editor.createPassword" = "Lag et nytt passord";
 "editor.addTag" = "Legg til tagg";
@@ -109,6 +115,11 @@
 "editor.typeDate" = "Dato";
 "editor.typeEmail" = "E-post";
 "editor.typeOneTimePassword" = "Engangspassord";
+"editor.typeSecurityQuestion" = "Sikkerhetsspørsmål";
+"editor.typeAddress" = "Adresse";
+"editor.typeSignIn" = "Logg inn med";
+"editor.chooseLogin" = "Velg en innlogging";
+"item.signInMissing" = "Fant ikke innloggingen";
 "editor.typePassword" = "Passord";
 "editor.typePhone" = "Telefon";
 "editor.typeUrl" = "URL";

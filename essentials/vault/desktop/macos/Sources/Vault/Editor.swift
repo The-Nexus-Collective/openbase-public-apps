@@ -88,8 +88,12 @@ struct ItemEditor: View {
                 if (draft.kind == .login && !passwordOnly) || !draft.urls.isEmpty {
                     Section {
                         if draft.kind == .login && !passwordOnly {
-                            Stacked(label: tr("editor.website")) {
-                                TextField(tr("editor.website"), text: $draft.url, prompt: Text(verbatim: "https://")).labelsHidden().textFieldStyle(.plain)
+                            HStack(spacing: 8) {
+                                Stacked(label: tr("editor.website")) {
+                                    TextField(tr("editor.website"), text: $draft.url, prompt: Text(verbatim: "https://")).labelsHidden().textFieldStyle(.plain)
+                                    FillNote(rule: draft.urlFill)
+                                }
+                                FillMenu(rule: $draft.urlFill)
                             }
                         }
                         ForEach(draft.urls.indices, id: \.self) { i in
@@ -98,7 +102,9 @@ struct ItemEditor: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Caption(text: linkText(i, \.label), prompt: tr("editor.website"))
                                     TextField(tr("editor.website"), text: linkText(i, \.url), prompt: Text(verbatim: "https://")).labelsHidden().textFieldStyle(.plain)
+                                    FillNote(rule: draft.urls.indices.contains(i) ? draft.urls[i].fill : "")
                                 }
+                                FillMenu(rule: linkText(i, \.fill))
                                 IconButton(symbol: "minus.circle", label: tr("editor.removeWebsite")) {
                                     if draft.urls.indices.contains(i) { draft.urls.remove(at: i) }
                                 }
@@ -107,7 +113,7 @@ struct ItemEditor: View {
                             .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveLink(token: $0, to: i) } }
                         }
                         Button(tr("editor.addWebsite")) {
-                            draft.urls.append(LinkDraft(label: "", url: "", origin: nil))
+                            draft.urls.append(LinkDraft(label: "", url: "", origin: nil, fill: ""))
                         }
                         .buttonStyle(.link)
                     }
@@ -147,6 +153,7 @@ struct ItemEditor: View {
                                     kind: hasField(s, f) ? draft.sections[s].fields[f].kind : "",
                                     template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
                                     drag: DragToken.field(s, f),
+                                    choices: editor.signIn,
                                     remove: { removeField(s, f) }
                                 )
                                 .disabled(SshKeys.derived.contains(sshField(s, f) ?? ""))
@@ -371,6 +378,7 @@ private struct FieldRow: View {
     let kind: String
     let template: TemplateFieldView?
     let drag: String
+    let choices: [ChoiceRow]
     let remove: () -> Void
     @State private var revealed = false
     @State private var generating = false
@@ -434,7 +442,17 @@ private struct FieldRow: View {
     private func input(prompt: String) -> some View {
         HStack(spacing: 6) {
             Group {
-                if kind == "multiline" && (!concealed || revealed) {
+                if kind == "signIn" {
+                    Picker(tr("editor.typeSignIn"), selection: $value) {
+                        Text(tr("editor.chooseLogin")).tag("")
+                        ForEach(choices, id: \.id) { choice in
+                            Text(shown(choice.title)).tag(choice.id)
+                        }
+                        if !value.isEmpty && !choices.contains(where: { $0.id == value }) {
+                            Text(tr("item.signInMissing")).tag(value)
+                        }
+                    }
+                } else if (kind == "multiline" || kind == "address") && (!concealed || revealed) {
                     TextField(tr("editor.value"), text: $value, prompt: Text(prompt), axis: .vertical)
                         .font(.body.monospaced())
                         .lineLimit(2...10)
@@ -450,7 +468,7 @@ private struct FieldRow: View {
             if concealed {
                 IconButton(symbol: revealed ? "eye.slash" : "eye", label: revealed ? tr("editor.hideValue") : tr("editor.showValue")) { revealed.toggle() }
             }
-            if kind == "password" {
+            if kind == "password" || kind == "securityAnswer" {
                 IconButton(symbol: "wand.and.stars", label: tr("editor.generatePassword")) { generating = true }
                     .popover(isPresented: $generating, arrowEdge: .bottom) {
                         GeneratorPopover { password in
@@ -487,7 +505,7 @@ private struct FieldRow: View {
 }
 
 enum TypedField: CaseIterable {
-    case password, url, email, phone, date, oneTimePassword
+    case password, url, email, phone, date, oneTimePassword, securityAnswer, address, signIn
 
     var kind: String {
         switch self {
@@ -497,10 +515,13 @@ enum TypedField: CaseIterable {
         case .phone: "phone"
         case .date: "date"
         case .oneTimePassword: "otp"
+        case .securityAnswer: "securityAnswer"
+        case .address: "address"
+        case .signIn: "signIn"
         }
     }
 
-    var concealed: Bool { self == .password || self == .oneTimePassword }
+    var concealed: Bool { self == .password || self == .oneTimePassword || self == .securityAnswer }
 
     var name: String {
         switch self {
@@ -510,6 +531,9 @@ enum TypedField: CaseIterable {
         case .phone: tr("editor.typePhone")
         case .date: tr("editor.typeDate")
         case .oneTimePassword: tr("editor.typeOneTimePassword")
+        case .securityAnswer: tr("editor.typeSecurityQuestion")
+        case .address: tr("editor.typeAddress")
+        case .signIn: tr("editor.typeSignIn")
         }
     }
 }
@@ -544,6 +568,37 @@ private struct Stacked<Content: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(Color.accentColor)
             content
+        }
+    }
+}
+
+private struct FillMenu: View {
+    @Binding var rule: String
+
+    var body: some View {
+        Menu {
+            Picker(tr("editor.autofill"), selection: $rule) {
+                Text(tr("editor.fillDomain")).tag("")
+                Text(tr("editor.fillHost")).tag("host")
+                Text(tr("editor.fillNever")).tag("never")
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(tr("editor.autofill"), systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(tr("editor.autofill"))
+    }
+}
+
+private struct FillNote: View {
+    let rule: String
+
+    var body: some View {
+        if rule == "host" || rule == "never" {
+            Text(rule == "host" ? tr("editor.fillsHost") : tr("editor.fillsNever")).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

@@ -72,6 +72,12 @@
 "edit" = "Bearbeiten";
 "editor.addTagPrompt" = "Schlagwort hinzufügen";
 "editor.addWebsite" = "Weitere Website hinzufügen";
+"editor.autofill" = "Automatisch ausfüllen";
+"editor.fillDomain" = "Auf dieser Website und ihren Subdomains";
+"editor.fillHost" = "Nur auf genau diesem Host";
+"editor.fillNever" = "Nie";
+"editor.fillsHost" = "Füllt nur auf genau diesem Host aus";
+"editor.fillsNever" = "Füllt nie aus";
 "editor.addMore" = "Weitere hinzufügen";
 "editor.createPassword" = "Neues Passwort erstellen";
 "editor.addTag" = "Tag hinzufügen";
@@ -109,6 +115,11 @@
 "editor.typeDate" = "Datum";
 "editor.typeEmail" = "E-Mail";
 "editor.typeOneTimePassword" = "Einmalpasswort";
+"editor.typeSecurityQuestion" = "Sicherheitsfrage";
+"editor.typeAddress" = "Adresse";
+"editor.typeSignIn" = "Anmelden mit";
+"editor.chooseLogin" = "Anmeldung auswählen";
+"item.signInMissing" = "Anmeldung nicht gefunden";
 "editor.typePassword" = "Passwort";
 "editor.typePhone" = "Telefon";
 "editor.typeUrl" = "URL";

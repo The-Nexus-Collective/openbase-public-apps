@@ -1,3 +1,4 @@
+export type FillRule = 'domain' | 'host' | 'never'
 export type Field = { label: string; value: string; concealed: boolean; kind?: string; id?: string; expiryAlert?: boolean }
 export type ItemSection = { title: string; fields: Field[] }
 export type Passkey = { v: number; rpId: string; credentialId: string; userHandle: string; userName: string; userDisplayName: string; algorithm: number; privateKey: string; created: number }
@@ -7,10 +8,11 @@ export type Contents = {
   username: string
   password: string
   url: string
+  urlMatch?: FillRule
   notes: string
   favorite: boolean
   type: string
-  urls: Array<{ label: string; url: string }>
+  urls: Array<{ label: string; url: string; match?: FillRule }>
   totp: string
   tags: string[]
   sections: ItemSection[]

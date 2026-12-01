@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::item::parse_contents;
-use crate::matching::{ServiceKind, fits, identities, matches, record, service, site, split};
+use crate::matching::{ServiceKind, fits, identities, matches, record, service, site, sites, split};
 
 const TABLE: &[(&str, ServiceKind, &str, bool)] = &[
     ("https://example.com", ServiceKind::Domain, "example.com", true),
@@ -64,6 +64,23 @@ fn any_url_of_a_login_can_match_and_notes_never_do() {
     let mut note = login.clone();
     note.kind = crate::item::Kind::Note;
     assert!(!fits(&note, &page("https://www.bank.com/")));
+}
+
+#[test]
+fn a_website_fills_on_its_domain_only_on_its_host_or_never() {
+    let login = parse_contents(json!({
+        "title": "Bank", "kind": "login", "username": "ana", "password": "pw", "url": "https://login.bank.com", "urlMatch": "host", "notes": "",
+        "urls": [{ "label": "Old", "url": "https://old-bank.com", "match": "never" }, { "label": "Shop", "url": "https://shop.com", "match": "domain" }]
+    }))
+    .unwrap();
+    let page = |url: &str| vec![service(ServiceKind::Url, url).unwrap()];
+    assert!(fits(&login, &page("https://login.bank.com/sign-in")));
+    assert!(!fits(&login, &page("https://www.bank.com/")));
+    assert!(!fits(&login, &page("https://old-bank.com/")));
+    assert!(fits(&login, &page("https://www.shop.com/")));
+    assert_eq!(sites(&login).len(), 3);
+    let hosts: Vec<String> = identities("w", [("v", "i", &login)]).into_iter().map(|identity| identity.host).collect();
+    assert_eq!(hosts, ["login.bank.com", "shop.com"]);
 }
 
 #[test]

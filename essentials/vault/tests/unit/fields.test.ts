@@ -28,10 +28,11 @@ it('keeps a field that has a value but no label', () => {
   expect(tidySections(s)).toEqual(s)
 })
 
-it('adds a field of every type, with its kind, and hides passwords and one-time passwords', () => {
+it('adds a field of every type, with its kind, and hides passwords, one-time passwords and security answers', () => {
   const s = FIELD_TYPES.reduce((all, kind) => appendField(all, { ...newField(kind, kind), value: `${kind}-value` }), [] as ItemSection[])
   expect(tidySections(s)[0]!.fields.map((f) => [f.kind, f.concealed])).toEqual([
     ['password', true], ['url', false], ['email', false], ['phone', false], ['date', false], ['otp', true],
+    ['securityAnswer', true], ['address', false], ['signIn', false],
   ])
   expect(newField('text')).toEqual({ label: '', value: '', concealed: false })
 })

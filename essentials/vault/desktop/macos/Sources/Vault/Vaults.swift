@@ -408,7 +408,15 @@ struct ItemDetail: View {
                                 label: label, value: displayed, field: at, item: item, host: host, largeType: field.kind == "password", multiline: field.kind == "multiline",
                                 history: field.kind == "password", sshKey: item.itemType == SshKeys.itemType && field.id == SshKeys.privateKey
                             )
-                        } else if field.kind == "multiline" {
+                        } else if field.kind == "signIn" {
+                            DetailRow(label: label, copy: { model.copied(field.linked ?? "") }) {
+                                Text(field.linked.map(shown) ?? tr("item.signInMissing")).foregroundStyle(field.linked == nil ? .secondary : .primary)
+                            } actions: {
+                                if field.linked != nil, let target = field.value {
+                                    IconButton(symbol: "arrow.up.forward.square", label: tr("item.openLabel", ["label": label])) { model.engine.openLink(vault: item.vault, item: target) }
+                                }
+                            }
+                        } else if field.kind == "multiline" || field.kind == "address" {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
                                 Text(displayed ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             } actions: {

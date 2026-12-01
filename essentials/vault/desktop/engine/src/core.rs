@@ -13,10 +13,10 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::alerts;
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView, HistoryView,
-    IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword,
-    OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView,
-    SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    AccountView, BulkAction, ChoiceRow, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView,
+    HistoryView, IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView,
+    OldPassword, OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft,
+    SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -265,11 +265,17 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
         username: contents.username.clone(),
         password: contents.password.clone(),
         url: contents.url.clone(),
+        url_fill: matching::fill_rule(contents.extra.get(matching::URL_FILL)).into(),
         urls: contents
             .urls
             .iter()
             .zip(0u32..)
-            .map(|(link, i)| LinkDraft { label: link.label.clone(), url: link.url.clone(), origin: Some(i) })
+            .map(|(link, i)| LinkDraft {
+                label: link.label.clone(),
+                url: link.url.clone(),
+                origin: Some(i),
+                fill: matching::fill_rule(link.extra.get(matching::LINK_FILL)).into(),
+            })
             .collect(),
         totp: contents.totp.clone(),
         sections: contents
@@ -314,6 +320,7 @@ pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
     contents.username = draft.username;
     contents.password = draft.password;
     contents.url = draft.url;
+    matching::set_fill_rule(&mut contents.extra, matching::URL_FILL, &draft.url_fill);
     contents.totp = draft.totp;
     contents.notes = draft.notes;
     contents.tags = draft.tags.into_iter().map(|tag| tag.trim().to_string()).filter(|tag| !tag.is_empty()).collect();
@@ -324,7 +331,8 @@ pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
         .into_iter()
         .filter(|link| !link.url.trim().is_empty())
         .map(|link| {
-            let extra = link.origin.and_then(|i| links.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
+            let mut extra = link.origin.and_then(|i| links.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
+            matching::set_fill_rule(&mut extra, matching::LINK_FILL, &link.fill);
             Link { label: link.label.trim().into(), url: link.url, extra }
         })
         .collect();
@@ -453,6 +461,24 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
     view
 }
 
+pub(crate) fn sign_in_choices(items: &[Listed], editing: Option<&str>) -> Vec<ChoiceRow> {
+    let mut rows: Vec<ChoiceRow> = items
+        .iter()
+        .filter(|row| row.category == "Login" && Some(row.item.as_str()) != editing)
+        .map(|row| ChoiceRow { id: row.item.clone(), title: row.title.clone() })
+        .collect();
+    rows.sort_by_key(|row| row.title.to_lowercase());
+    rows
+}
+
+pub(crate) fn link_sign_ins(view: &mut ItemView, items: &[Listed]) {
+    for field in view.sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+        if field.kind == "signIn" {
+            field.linked = field.value.as_ref().and_then(|id| items.iter().find(|row| &row.item == id)).map(|row| row.title.clone());
+        }
+    }
+}
+
 fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Meta, shown: &[Field]) -> FieldView {
     FieldView {
         index: f as u32,
@@ -464,6 +490,7 @@ fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Met
         kind: meta.kind.clone(),
         brand: (meta.kind == "cardNumber").then(|| field_kinds::card_brand(&field.value)).flatten().map(String::from),
         one_time: None,
+        linked: None,
     }
 }
 
@@ -1105,7 +1132,9 @@ impl Space {
         let Some((listed, contents)) = self.vaults.item(session, &vault, &item) else { return };
         let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
         self.totp = contents.as_ref().map(codes).unwrap_or_default();
-        self.item = Some(item_view(listed, contents.as_ref(), &self.shown, access.as_ref()));
+        let mut view = item_view(listed, contents.as_ref(), &self.shown, access.as_ref());
+        link_sign_ins(&mut view, &self.vaults.items(session, &vault));
+        self.item = Some(view);
     }
 
     fn reopen(&mut self) {
@@ -1174,7 +1203,8 @@ impl Space {
                 }
             }
         };
-        self.editor = Some(EditorView { vault, item, draft: draft(&contents), saving: false, problem: None });
+        let sign_in = self.session.as_mut().map(|session| sign_in_choices(&self.vaults.items(session, &vault), item.as_deref())).unwrap_or_default();
+        self.editor = Some(EditorView { vault, item, draft: draft(&contents), sign_in, saving: false, problem: None });
     }
 
     fn save(&mut self, draft: Draft) {
@@ -1337,6 +1367,7 @@ impl Space {
         let (listed, contents) = self.vaults.item(session, vault, item)?;
         let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
         let mut view = item_view(listed, contents.as_ref(), shown, access.as_ref());
+        link_sign_ins(&mut view, &self.vaults.items(session, vault));
         stamp_codes(&mut view, &contents.as_ref().map(codes).unwrap_or_default());
         Some(view)
     }

@@ -217,6 +217,7 @@ pub struct FieldView {
     pub kind: String,
     pub brand: Option<String>,
     pub one_time: Option<OneTimeCode>,
+    pub linked: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -283,6 +284,7 @@ pub struct LinkDraft {
     pub label: String,
     pub url: String,
     pub origin: Option<u32>,
+    pub fill: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -311,6 +313,7 @@ pub struct Draft {
     pub username: String,
     pub password: String,
     pub url: String,
+    pub url_fill: String,
     pub urls: Vec<LinkDraft>,
     pub totp: String,
     pub sections: Vec<SectionDraft>,
@@ -320,10 +323,17 @@ pub struct Draft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ChoiceRow {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EditorView {
     pub vault: String,
     pub item: Option<String>,
     pub draft: Draft,
+    pub sign_in: Vec<ChoiceRow>,
     pub saving: bool,
     pub problem: Option<String>,
 }

@@ -229,7 +229,7 @@ final class AppModel {
         }
         if screen.scope == nil, vault != screen.selected { engine.selectVault(id: vault) }
         engine.newItemFrom(draft: Draft(
-            title: pending.link.issuer, kind: .login, itemType: "", username: pending.link.account, password: "", url: "",
+            title: pending.link.issuer, kind: .login, itemType: "", username: pending.link.account, password: "", url: "", urlFill: "",
             urls: [], totp: pending.url, sections: [], notes: "", tags: [], favorite: false
         ))
     }

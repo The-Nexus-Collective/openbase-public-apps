@@ -1,6 +1,6 @@
 {
   "generic": { "symbol": "square.dashed", "icon": "square" },
-  "concealed": ["password", "pin", "cardNumber", "cvv", "otp"],
+  "concealed": ["password", "pin", "cardNumber", "cvv", "otp", "securityAnswer"],
   "cardTypes": { "visa": "Visa", "mc": "Mastercard", "amex": "American Express", "discover": "Discover", "jcb": "JCB", "diners": "Diners Club", "carteblanche": "Carte Blanche", "unionpay": "UnionPay", "maestro": "Maestro", "visaelectron": "Visa Electron", "laser": "Laser", "solo": "Solo", "switch": "Switch" },
   "types": [
     { "name": "Login", "label": "Login", "kind": "login", "symbol": "person.badge.key", "icon": "lock", "creatable": true },

@@ -589,8 +589,8 @@ fn a_draft_adds_and_removes_websites_and_keeps_what_it_does_not_know_on_the_ones
     let mut edited = draft(&contents);
     assert_eq!(edited.urls.iter().map(|l| l.origin).collect::<Vec<_>>(), [Some(0), Some(1)]);
     edited.urls.remove(0);
-    edited.urls.push(LinkDraft { label: " Sign in ".into(), url: "https://login.example".into(), origin: None });
-    edited.urls.push(LinkDraft { label: "Blank".into(), url: "  ".into(), origin: None });
+    edited.urls.push(LinkDraft { label: " Sign in ".into(), url: "https://login.example".into(), origin: None, fill: String::new() });
+    edited.urls.push(LinkDraft { label: "Blank".into(), url: "  ".into(), origin: None, fill: String::new() });
     apply(edited, &mut contents);
     assert_eq!(
         serde_json::to_value(&contents).unwrap()["urls"],

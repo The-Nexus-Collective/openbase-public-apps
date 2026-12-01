@@ -109,6 +109,9 @@ enum Walkthrough {
             "phone": "+47 22 33 44 55",
             "date": IsoDay.text(Date().addingTimeInterval(10 * 86_400)),
             "otp": "otpauth://totp/Tracker:walker?secret=JBSWY3DPEHPK3PXP&issuer=Tracker",
+            "securityAnswer": "violet-harbour-lantern",
+            "address": "Storgata 1\n0155 Oslo",
+            "signIn": tracker.id,
         ]
         let kinds = TypedField.allCases.map(\.kind)
         let moved = Array(kinds.dropFirst()) + [kinds[0]]
@@ -119,7 +122,7 @@ enum Walkthrough {
                 && fields.first { $0.kind == "otp" }?.oneTime != nil && model.watchtower.expiring.contains { $0.id == tracker.id } && item.tags.contains("tracker") && item.tags.contains { $0.caseInsensitiveCompare("work") == .orderedSame }
         }) {
             guard var draft = model.screen.editor?.draft else { return }
-            draft.urls.append(LinkDraft(label: "Status", url: "https://status.example.com", origin: nil))
+            draft.urls.append(LinkDraft(label: "Status", url: "https://status.example.com", origin: nil, fill: "host"))
             draft.sections.append(SectionDraft(
                 title: "Support",
                 fields: TypedField.allCases.map { FieldDraft(label: $0.name, value: samples[$0.kind] ?? "", concealed: $0.concealed, origin: nil, kind: $0.kind, id: "", expiryAlert: $0.kind == "date") },

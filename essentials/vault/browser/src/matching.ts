@@ -1,5 +1,5 @@
 import { parse as parseDomain } from 'tldts'
-import type { Contents } from '../../src/item'
+import type { Contents, FillRule } from '../../src/item'
 
 export type ServiceKind = 'domain' | 'url'
 export type Site = { secure: boolean; host: string; port: number; domain: string | null }
@@ -57,15 +57,21 @@ export function matches(item: Site, page: Site): boolean {
 
 const same = (a: Site, b: Site) => a.secure === b.secure && a.host === b.host && a.port === b.port && a.domain === b.domain
 
-export function sites(contents: Pick<Contents, 'url' | 'urls'>): Site[] {
+function ruled(text: string, rule: FillRule | undefined): Site | null {
+  if (rule === 'never') return null
+  const found = site(text)
+  return found && rule === 'host' ? { ...found, domain: null } : found
+}
+
+export function sites(contents: Pick<Contents, 'url' | 'urls' | 'urlMatch'>): Site[] {
   const found: Site[] = []
-  for (const text of [contents.url, ...contents.urls.map((link) => link.url)]) {
-    const s = site(text)
+  for (const [text, rule] of [[contents.url, contents.urlMatch], ...contents.urls.map((link) => [link.url, link.match] as const)] as const) {
+    const s = ruled(text, rule)
     if (s && !found.some((f) => same(f, s))) found.push(s)
   }
   return found
 }
 
-export function fits(contents: Pick<Contents, 'kind' | 'url' | 'urls'>, pages: Site[]): boolean {
+export function fits(contents: Pick<Contents, 'kind' | 'url' | 'urls' | 'urlMatch'>, pages: Site[]): boolean {
   return contents.kind === 'login' && sites(contents).some((item) => pages.some((page) => matches(item, page)))
 }

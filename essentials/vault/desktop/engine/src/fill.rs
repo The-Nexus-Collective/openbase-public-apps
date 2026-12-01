@@ -185,7 +185,7 @@ impl<S: DeviceStore> Browse<S> {
                     record: matching::record(&workspace, &listed.vault, &listed.item),
                     title: listed.title,
                     username: c.username.clone(),
-                    host: matching::sites(c).first().map(|site| matching::host(site).to_string()).unwrap_or_default(),
+                    host: matching::fill_sites(c).first().map(|site| matching::host(site).to_string()).unwrap_or_default(),
                     matched: matching::fits(c, pages),
                     has_password,
                     has_code,
