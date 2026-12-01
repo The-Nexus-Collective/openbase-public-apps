@@ -83,6 +83,16 @@ describe('deciding', () => {
     expect((await as('member').collection('requests').list({ where: { observers: people.member.id }, limit: 100 })).map((r) => r.id)).toContain(made.id)
   })
 
+  it('[S31] observers and admins get the request without its confidential lines; a colleague does not get it at all', async () => {
+    const role = await admin.action<{ id: string }>('saveRole', { name: unique('HR'), people: [people.member.id] })
+    const kind = await policy([{ sources: [person('manager')] }], { observers: [{ type: 'role', role: role.id }] })
+    const made = await ask({ kind, summary: [{ label: 'Salary', value: '5000', confidential: true }] })
+    expect((await as('member').collection('requests').get(made.id))?.confidential ?? null).toBeNull()
+    expect((await admin.collection('requests').get(made.id))?.confidential ?? null).toBeNull()
+    expect(await as('colleague').collection('requests').get(made.id)).toBeNull()
+    expect((await as('colleague').collection('requests').list({ limit: 100 })).map((r) => r.id)).not.toContain(made.id)
+  })
+
   it('[S15] the trail keeps every step in order: asked, approved, the next step, the result', async () => {
     const kind = await policy([{ sources: [person('manager')] }, { sources: [person('colleague')] }])
     const made = await ask({ kind })
@@ -99,6 +109,13 @@ describe('deciding', () => {
     ])
     expect(trail.find((e) => e.what === 'approved' && e.step === 2)?.by).toBe(people.colleague.id)
     await expect(admin.collection('trail').delete(trail[0]!.id)).rejects.toBeTruthy()
+  })
+  it('[S32] someone never asked reads no entry of a request\'s trail; an approval admin reads them all', async () => {
+    const kind = await policy([{ sources: [person('manager')] }])
+    const made = await ask({ kind })
+    await decide('manager', made.id, 'approve')
+    expect((await trailOf(made.id)).length).toBeGreaterThan(0)
+    expect(await as('colleague').collection('trail').list({ where: { request: made.id }, limit: 100 })).toEqual([])
   })
 })
 

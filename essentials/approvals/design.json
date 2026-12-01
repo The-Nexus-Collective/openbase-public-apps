@@ -1069,6 +1069,28 @@
       "given": "HR Core holds a member’s employment with a manager, in a team with a lead",
       "when": "an app asks about the member under a policy of the manager, then the team lead",
       "then": "the manager is asked first, then the lead, each found through their employee’s account; without the employment named the running one is found"
+    },
+    {
+      "id": "S31",
+      "rule": "R10",
+      "covers": [
+        "request"
+      ],
+      "expect": "refused",
+      "given": "a policy with an HR role as observers and a request with a confidential salary line",
+      "when": "the observer, an admin and a colleague read it",
+      "then": "observer and admin read the request without the salary line, and the colleague does not see the request at all"
+    },
+    {
+      "id": "S32",
+      "rule": "R11",
+      "covers": [
+        "decide"
+      ],
+      "expect": "refused",
+      "given": "a decided request",
+      "when": "a colleague who was never asked reads its trail",
+      "then": "the colleague sees no entry of it, while an approval admin reads every entry"
     }
   ],
   "answers": {},
