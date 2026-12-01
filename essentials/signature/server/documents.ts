@@ -63,13 +63,17 @@ function pdfName(name: string): string {
   return /\.pdf$/i.test(clean) ? clean : `${clean}.pdf`
 }
 
-/** A PDF uploaded for the document, or one of the person's drive, as a file of the record. */
-async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: string | null }): Promise<{ file: FileRef; name: string }> {
+/**
+ * A PDF uploaded for the document, or one of the person's drive, as a file of the record. With `copy`
+ * the upload went to another field (the create dialog's one upload for PDF and Word) and is copied into `file`.
+ */
+async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: string | null }, copy = false): Promise<{ file: FileRef; name: string }> {
   if (!input.upload === !input.drive) throw invalid('Give the PDF either as an upload or as a drive file id')
   if (input.upload) {
     const { file, bytes } = await ctx.files.read(input.upload.id)
     await checkPdf(bytes)
-    return { file: input.upload, name: file.name }
+    if (!copy) return { file: input.upload, name: file.name }
+    return { file: await ctx.files.upload({ collection: 'documents', field: 'file', name: pdfName(file.name), contentType: PDF }, bytes), name: file.name }
   }
   let picked
   try {
@@ -224,12 +228,13 @@ function summary(doc: DocumentRecord, signers: SignerRecord[], me: string) {
 export const createDocument = defineAction(
   app,
   {
-    description: 'Creates a draft document (or template) from a PDF (an upload or a PDF of the drive) or from a Word file, which the OS turns into the PDF while `converting` is set; with selfSign the person is its only signer',
+    description: 'Creates a draft document (or template) from a PDF (an upload or a PDF of the drive) or from a Word file (as word, or either one as source), which the OS turns into the PDF while `converting` is set; with selfSign the person is its only signer',
     effect: 'write',
     input: {
       title: f.string({ maxLength: 200 }),
       upload: f.file({ accept: [PDF], description: 'A PDF uploaded for documents.file' }),
       word: f.file({ accept: [DOCX], description: 'A Word file (.docx) uploaded for documents.source, instead of a PDF; its {{keys}} become value keys of a template' }),
+      source: f.file({ accept: [DOCX, PDF], description: 'A PDF or Word file uploaded for documents.source, instead of upload or word: a Word file counts as word, a PDF is copied into documents.file' }),
       drive: f.string({ maxLength: 60, description: 'Id of a PDF in the drive' }),
       kind: f.enum(['document', 'template']),
       language: f.enum(LOCALES),
@@ -239,11 +244,17 @@ export const createDocument = defineAction(
   },
   async (input, ctx) => {
     if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
-    const word = input.word as FileRef | null | undefined
+    const picked = input.source as FileRef | null | undefined
+    if (picked && (input.upload || input.word || input.drive)) throw invalid('Give one file')
+    const word = picked ? (isWord(picked) ? picked : null) : (input.word as FileRef | null | undefined)
     if (word && (input.upload || input.drive)) throw invalid('Give either a PDF or a Word file')
     if (word && !isWord(word)) throw invalid('That is not a Word file (.docx)')
     const wordKeys = word ? await wordKeysOf(ctx, word) : null
-    const { file, name } = word ? { file: await blankPdf(ctx, word.name), name: word.name } : await sourceFile(ctx, input)
+    const { file, name } = word
+      ? { file: await blankPdf(ctx, word.name), name: word.name }
+      : picked
+        ? await sourceFile(ctx, { upload: picked }, true)
+        : await sourceFile(ctx, input)
     const kind = input.kind ?? 'document'
     const d = await defaults(ctx)
     const doc = await ctx.db.collection('documents').insert({

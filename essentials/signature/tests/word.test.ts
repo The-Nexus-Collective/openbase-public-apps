@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { as, client, people, settle, siteSettings } from './helpers'
+import { as, client, people, samplePdf, settle, siteSettings } from './helpers'
 import { DOCX } from '../shared/types'
 
 type Doc = { id: string; status: string; kind: string; converting?: string | null; wordKeys?: string[] | null; source?: { id: string } | null; file: { id: string; name: string } }
@@ -76,5 +76,22 @@ describe('Word templates', () => {
     await expect(colleague.action('sendDocument', { document: id })).rejects.toMatchObject({ status: 409 })
     await settle()
     expect(((await colleague.collection('documents').get(id)) as unknown as Doc).converting ?? null).toBeNull()
+  })
+
+  it('[S42] the one upload of the create dialog takes a PDF or a Word file, and a PDF lands in the file field', async () => {
+    const pdf = await client.files.upload(new Blob([(await samplePdf()) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), { collection: 'documents', field: 'source', name: 'Offer.pdf' })
+    const fromPdf = await client.action<{ id: string }>('createDocument', { source: pdf, kind: 'document' })
+    const doc = (await client.collection('documents').get(fromPdf.id)) as unknown as Doc
+    expect(doc).toMatchObject({ kind: 'document', title: 'Offer' })
+    expect(doc.source ?? null).toBeNull()
+    expect(doc.file.id).not.toBe(pdf.id)
+    expect(doc.file.name).toBe('Offer.pdf')
+
+    const word = await client.files.upload(wordFile(), { collection: 'documents', field: 'source', name: 'Letter.docx' })
+    const fromWord = await client.action<{ id: string }>('createDocument', { source: word, kind: 'template', signers: [{ role: 'Employee' }] })
+    await settle()
+    expect((await client.collection('documents').get(fromWord.id)) as unknown as Doc).toMatchObject({ source: { id: word.id }, wordKeys: ['employee.lastName', 'employment.startDate'] })
+
+    await expect(client.action('createDocument', { source: word, word, kind: 'template' })).rejects.toMatchObject({ status: 422 })
   })
 })

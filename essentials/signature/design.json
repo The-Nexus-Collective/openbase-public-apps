@@ -1547,6 +1547,16 @@
         "createFromTemplate",
         "sendDocument"
       ]
+    },
+    {
+      "id": "S42",
+      "rule": "R20",
+      "given": "The one upload of the create dialog",
+      "when": "The owner creates a document from a PDF and a template from a Word file through it, and then gives a second file alongside",
+      "then": "The PDF lands in the document's PDF field, the Word file is the template's source with its placeholders, and two files at once are refused",
+      "covers": [
+        "createDocument"
+      ]
     }
   ],
   "answers": {},

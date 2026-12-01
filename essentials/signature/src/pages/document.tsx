@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { FileRef } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import {
   Banner,
@@ -6,7 +7,6 @@ import {
   Checkbox,
   Dialog,
   EmptyState,
-  FileLink,
   List,
   ListItem,
   Menu,
@@ -26,6 +26,7 @@ import { LOCALES } from '../../shared/types'
 import { fill, useFormat, useStrings } from '../i18n'
 import { DOC_COLLECTIONS, problem, type DocumentView, type SignerRow } from '../model'
 import { SignersDialog } from './signers'
+import { PreviewDialog } from './preview'
 import { UseTemplateDialog } from './template'
 
 const LANGUAGES: Record<string, string> = { en: 'English', de: 'Deutsch', pl: 'Polski', nb: 'Norsk bokmål' }
@@ -54,6 +55,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
   const [address, setAddress] = useState('')
   const [addFields, setAddFields] = useState(true)
   const [renewName, setRenewName] = useState('')
+  const [preview, setPreview] = useState<{ file: FileRef; label: string } | null>(null)
 
   if (error) return <Page title={t.titles.document}><EmptyState title={t.common.error} icon="document" /></Page>
   if (!data) return <Page title={t.titles.document} />
@@ -62,6 +64,10 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
   const draft = doc.status === 'draft'
   const editable = doc.mine && draft
   const activityText = publicStrings(f.locale).activity as Record<string, string>
+  const files = [
+    doc.signedFile ? { file: doc.signedFile, label: t.doc.signedPdf } : { file: doc.file, label: t.doc.currentPdf },
+    ...(doc.certificate ? [{ file: doc.certificate, label: t.doc.certificate }] : []),
+  ]
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     try {
@@ -205,10 +211,11 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
         </Section>
 
         <Section title={t.doc.files}>
-          <Stack gap="sm">
-            {doc.signedFile ? <FileLink file={doc.signedFile} label={t.doc.signedPdf} /> : <FileLink file={doc.file} label={t.doc.currentPdf} />}
-            {doc.certificate ? <FileLink file={doc.certificate} label={t.doc.certificate} /> : null}
-          </Stack>
+          <List>
+            {files.map((x) => (
+              <ListItem key={x.file.id} title={x.label} subtitle={x.file.name} icon="file" onPress={() => setPreview(x)} />
+            ))}
+          </List>
         </Section>
 
         <Section title={t.doc.settings}>
@@ -395,6 +402,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
         </Dialog>
       ) : null}
 
+      <PreviewDialog file={preview?.file ?? null} title={preview ? `${doc.title} · ${preview.label}` : ''} onClose={() => setPreview(null)} />
       <SignersDialog open={ask === 'signers'} document={id} template={template} signers={signers} onClose={() => (close(), void refresh())} />
       {template ? <UseTemplateDialog open={ask === 'template'} template={doc} roles={signers} fields={data.fields} onClose={close} /> : null}
     </Page>

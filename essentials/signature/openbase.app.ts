@@ -99,7 +99,7 @@ export const documents = defineCollection({
     public: f.boolean({ label: 'Everyone may use it', description: 'Templates only: every member may start documents from it.' }),
     language: f.enum(LOCALES, { required: true, label: 'Language of the mails and the signing page' }),
     file: f.file({ required: true, accept: ['application/pdf'], maxSizeMb: 25, label: 'PDF' }),
-    source: f.file({ accept: [DOCX], maxSizeMb: 25, label: 'Word file', description: 'A template written in Word, or a document filled from one; the OS turns it into the PDF (ADR 0057).' }),
+    source: f.file({ accept: [DOCX, 'application/pdf'], maxSizeMb: 25, label: 'Word file', description: 'A template written in Word, or a document filled from one; the OS turns it into the PDF (ADR 0057). The create dialog\'s one upload lands here too; a PDF is copied into `file` and never stays here.' }),
     wordKeys: f.json<string[]>({ label: 'Placeholders', description: 'The {{keys}} the Word file asks for, read when it was uploaded.' }),
     converting: f.string({ maxLength: 60, label: 'Converting', description: 'The file job turning the Word file into the PDF; empty once it ended.' }),
     sendWhenReady: f.json<{ expiresAt: string | null }>({ label: 'Send when ready', description: 'A request from a Word template goes out once its PDF is made.' }),
