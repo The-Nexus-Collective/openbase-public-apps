@@ -139,7 +139,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       {view === 'time' ? <TimeView data={data} onChange={() => setDialog('time')} /> : null}
       {view === 'pay' && data.payVisible ? <PersonPay employee={person.id} /> : null}
       {view === 'details' && data.detailsVisible ? <DetailsView data={data} /> : null}
-      {view === 'documents' ? <PersonDocuments employee={person.id} /> : null}
+      {view === 'documents' ? <PersonDocuments employee={person.id} account={person.account ?? null} /> : null}
       {view === 'notes' && data.canNotes ? <NotesView data={data} /> : null}
       {view === 'reminders' && hr ? <Reminders employee={person.id} privateDates={data.detailsVisible} /> : null}
       {view === 'history' && hr ? <HistoryView data={data} current={current} /> : null}

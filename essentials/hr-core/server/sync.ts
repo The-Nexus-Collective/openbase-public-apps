@@ -122,7 +122,7 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
  * person, and as readers the person and managers the category allows.
  */
 export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>[], employments?: readonly Rec<'employments'>[]): Promise<void> {
-  const [persons, all, teams, details, changes, notes, reminders, documents, categories, proposals] = await Promise.all([
+  const [persons, all, teams, details, changes, notes, reminders, documents, categories, proposals, signings] = await Promise.all([
     people ?? listAll(ctx, 'employees'),
     employments ?? listAll(ctx, 'employments'),
     listAll(ctx, 'hrTeams'),
@@ -133,6 +133,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
     listAll(ctx, 'personnelDocuments'),
     listAll(ctx, 'documentCategories'),
     listAll(ctx, 'proposals', { state: 'inApproval' }),
+    listAll(ctx, 'signings'),
   ])
   const readers = await grantedApps(ctx)
   // Members of teams that cover their own place: each one's own running employment.
@@ -189,6 +190,10 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   for (const p of proposals) {
     const next = p.area === 'personalDetails' ? privateOf(p.employee) : teamOf(p.employee)
     if (!same(next, [...(p.readers ?? [])].sort())) await ctx.db.collection('proposals').update(p.id, { readers: next })
+  }
+  for (const s of signings) {
+    const next = teamOf(s.employee)
+    if (!same(next, [...(s.hr ?? [])].sort())) await ctx.db.collection('signings').update(s.id, { hr: next })
   }
   for (const n of notes) {
     const next = notesOf(n.employee)

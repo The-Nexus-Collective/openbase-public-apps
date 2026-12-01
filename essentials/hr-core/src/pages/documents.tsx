@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
 import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { SendToSign, SentToSign } from '../components/send-to-sign'
 import {
   Badge,
   Banner,
@@ -107,7 +108,7 @@ function ExpiryBadge({ validUntil, noticeDays }: { validUntil: string | null; no
 }
 
 /** The documents of one person's file: per category, with adding, changing, deleting, confirming and downloading all of them. */
-export function PersonDocuments({ employee }: { employee: string }) {
+export function PersonDocuments({ employee, account = null }: { employee: string; account?: string | null }) {
   const { t, locale } = useT()
   const client = useClient(app)
   const { data, loading, error } = useReadAction<PersonnelFile>(app, 'personnelFile', { employee }, { collections: FILE_COLLECTIONS })
@@ -161,12 +162,16 @@ export function PersonDocuments({ employee }: { employee: string }) {
             {t('downloadAll')}
           </Button>
         ) : null}
+        {data.manage && addable.length ? (
+          <SendToSign employee={employee} personName={data.person.name} account={account} categories={addable.map((c) => ({ id: c.id, name: categoryName(t, c) }))} contractCategory={addable.find((c) => c.system === 'contract')?.id ?? null} />
+        ) : null}
         {addable.length ? (
           <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
             {t('addDocument')}
           </Button>
         ) : null}
       </Stack>
+      {data.manage ? <SentToSign employee={employee} /> : null}
       {groups.length ? (
         groups.map(({ c, docs }) => (
           <Section key={c.id} title={categoryName(t, c)} description={c.health ? t('healthData') : undefined}>

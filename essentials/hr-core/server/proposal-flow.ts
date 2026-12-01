@@ -6,7 +6,8 @@ import { APPROVAL_KINDS, HEALTH_FIELDS, type ProposalReason } from '../shared/pr
 import { LABELS, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
 import { forbidden, hrOfPerson, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
 import { nameOf, orgDateIssue, planOrgChange, writeDetails } from './people'
-import { selfModes } from './proposals'
+import { asApprovalsSees, selfModes } from './proposals'
+import { approvals, type Line, type Step } from './approvals'
 import { companyHr } from './reminders'
 import { writeWorkingTime } from './time'
 
@@ -20,18 +21,8 @@ const PEOPLE_KEYS = new Set(['manager', 'dottedLineManager'])
 /** Inputs that only carry how a change is applied, never something an approver decides on. */
 const HIDDEN_KEYS = new Set(['template', 'rotation', 'keepsSplit', 'split'])
 
-type Line = { label: string; value: string; confidential?: boolean }
 
-type Step = { mode: 'all' | 'any'; sources: ({ type: 'manager' } | { type: 'person'; person: string })[] }
-type Called<T> = { status: 'ok'; result: T } | { status: 'none' }
 
-/** `ctx.formats` for approval@1, which the SDK does not type: HR Core asks it as its manifest says. */
-type Approvals = {
-  call(format: 'approval@1', action: 'request', input: { subject: string; requestedBy: string | null; kind: string; target: string; title: string; summary: Line[]; observers?: string[]; fallback?: Step[] }, options: { idempotencyKey: string }): Promise<Called<{ id: string; state: string }>>
-  call(format: 'approval@1', action: 'withdraw', input: { approval: string }, options: { idempotencyKey: string }): Promise<Called<{ id: string; state: string }>>
-  get(ref: string): Promise<Record<string, unknown> | null>
-}
-const approvals = (ctx: Ctx): Approvals => ctx.formats as unknown as Approvals
 
 const word = (key: string, lang: ProposalLanguage) => VALUES[key]?.[lang] ?? key
 
@@ -208,16 +199,6 @@ export const approvalRejected = defineTrigger(
   },
 )
 
-export const approvalWithdrawn = defineTrigger(
-  app,
-  { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'Closes a proposed change whose request was withdrawn in the Approvals app' },
-  async (event, ctx) => {
-    if (event.kind !== 'contract') return
-    const found = await proposalOf(ctx, event.ref)
-    if (found?.p.state === 'inApproval') await ctx.db.collection('proposals').transition(found.p.id, 'withdraw', { data: { decidedAt: new Date().toISOString(), decidedBy: found.decision.by, note: found.decision.note } })
-  },
-)
-
 export const withdrawProposal = defineAction(
   app,
   {
@@ -249,7 +230,7 @@ export const personProposals = defineAction(
   async (input, ctx) => {
     const person = await ctx.db.collection('employees').get(input.employee)
     if (!person) throw notFound('Person')
-    const all = await listAll(ctx, 'proposals', { employee: person.id })
+    const all = await Promise.all((await listAll(ctx, 'proposals', { employee: person.id })).map((p) => asApprovalsSees(ctx, p)))
     const open = all.filter((p) => p.state === 'inApproval').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const decided = all.filter((p) => p.state !== 'inApproval').sort((a, b) => (b.decidedAt ?? b.updatedAt).localeCompare(a.decidedAt ?? a.updatedAt)).slice(0, 20)
     const self = Boolean(person.account) && person.account === ctx.user.id

@@ -2,7 +2,7 @@
 
 Status: confirmed.
 
-HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; locations can switch off holidays; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, legal entities can be dissolved, and HR gets the list of severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. No import or signing yet.
+HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends signing templates filled by HR Core and files the signed PDF. No import yet.
 
 ## Rules
 
@@ -200,6 +200,12 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: assign, bulkAssign, legalEntities.approveOrgChanges
 - **R97** A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.
   - Enforced by: proposals.access, personProposals
+- **R98** HR of a person sends a template of the signing app to sign for one of their employments, as themself. HR Core fills the template's value keys from what the sender may read, never a masked field, and in the template's language; the sender adds what is missing and names one signer per role. Without a signing app nothing is sent.
+  - Enforced by: signingTemplates, sendToSign
+- **R99** Once everyone signed, HR Core files a copy of the signed PDF into the person's file under the category chosen, as the person who sent it. If the PDF does not reach HR Core, the signing stays completed for HR to file by hand. A request that ends without signature (declined, withdrawn, expired) shows so with its reason, read from the signing app, and nothing is filed.
+  - Enforced by: sendToSign, signings.document
+- **R100** What was sent to sign is read by HR of the person and whoever sent it; only the sender withdraws it.
+  - Enforced by: signings.access, cancelSigning, personSignings
 
 ## Scenarios
 
@@ -1217,6 +1223,55 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR plans another working time from that same day, and then the manager approves the proposal
 - Then The proposal fails with the reason and HR's plan stays
 - Covers: proposals.fail
+
+### S150 (R98)
+
+- Given A workspace without a signing app
+- When HR opens the templates for a new hire
+- Then HR Core says there is no signing app, and nothing can be sent
+- Covers: signingTemplates
+
+### S151 (R98)
+
+- Given A German template with the hire's first name, start date, private city and a notice period
+- When HR opens it for a hire
+- Then HR Core fills the name, the start date written out in German and the city, and leaves the notice period to HR
+- Covers: signingTemplates
+
+### S152 (R98)
+
+- Given A template that needs a notice period HR Core does not know
+- When HR sends it without it, then with it and a signer per role
+- Then The first is refused; the second reaches the signing app with HR Core's values, the added one and the signers, and its reference is the signing
+- Covers: sendToSign
+
+### S153 (R99)
+
+- Given A request out for signing
+- When It completes but its signed PDF does not reach HR Core
+- Then The signing shows as completed for HR to file by hand, and nothing is filed
+- Covers: sendToSign
+
+### S154 (R99)
+
+- Given A request out for signing
+- When It ends without signature, with a reason
+- Then HR reads that it ended and why, and nothing is filed
+- Covers: personSignings
+
+### S155 (R100) - refused
+
+- Given A hire someone is not HR of
+- When They open templates, send, withdraw HR's request or read it
+- Then Each is refused or finds nothing; HR, who sent it, withdraws it
+- Covers: signingTemplates, sendToSign, cancelSigning
+
+### S156 (R100)
+
+- Given A document HR sent to sign
+- When HR reads it and the person's signings
+- Then HR reads it, and it is the one signing of that person
+- Covers: personSignings
 
 ## Shared data
 

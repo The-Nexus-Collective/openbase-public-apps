@@ -6,6 +6,7 @@ import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTIO
 import { KEEPING_STATUSES } from './shared/kept-teams'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
+import { SIGNING_STATES } from './shared/signing'
 import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
@@ -786,6 +787,32 @@ export const proposals = defineCollection({
 })
 
 /**
+ * A document HR sent to sign from a person's page through the signing app
+ * (`signature-request@1`, ADR 0015). HR Core keeps which person, which
+ * category of the personnel file and which request, and files the signed PDF
+ * there once everyone signed. Read by HR of the person and whoever sent it.
+ */
+export const signings = defineCollection({
+  label: 'Sent to sign',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR, 'field:hr', 'field:sentBy'], write: [...HR, 'field:hr', 'field:sentBy'] },
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment' }),
+    title: f.string({ required: true, maxLength: 200, label: 'Title' }),
+    template: f.string({ maxLength: 200, label: 'Template', description: 'The template in the signing app.' }),
+    category: f.ref('documentCategories', { required: true, label: 'Files into', description: 'The category of the personnel file the signed PDF goes to.' }),
+    request: f.string({ maxLength: 300, label: 'Request', description: 'The request in the signing app (signature-request@1).' }),
+    sentBy: f.person({ label: 'Sent by' }),
+    state: f.enum(SIGNING_STATES, { required: true, label: 'State', description: 'sent, completed, filed, declined, cancelled, expired or failed.' }),
+    document: f.ref('personnelDocuments', { onDelete: 'nullify', label: 'Filed as' }),
+    note: f.text({ maxLength: 2000, label: 'Note', description: 'Why it was declined or could not be filed.' }),
+    hr: f.people({ label: 'HR who see it', description: 'All HR teams of the person; kept by HR Core.' }),
+  },
+})
+
+/**
  * A group of HR people and where and what they are HR for: the whole company,
  * some legal entities, locations and/or teams, if wanted only for some
  * relationships (e.g. apprentices), each with the rights for exits, personal
@@ -846,10 +873,10 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings },
   contracts: {
     defines: CONTRACTS,
-    asks: ['approval@1'],
+    asks: ['approval@1', 'signature-request@1'],
     holds: {
       'employee@1': {
         collection: 'employees',

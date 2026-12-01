@@ -111,8 +111,20 @@ person and category is valid longer. A document the person adds to their own
 file waits for HR's review: HR is told, accepts it (then only HR changes or
 deletes it) or deletes it with a reason the person reads. Changing, deleting,
 confirming and reviewing documents are API actions; adding and downloading
-are not, because API keys reach no files. Signing comes through
-`signature-request@1` (ADR 0015).
+are not, because API keys reach no files.
+
+HR sends documents to sign from a person's file through the signing app
+(`signature-request@1`, ADR 0015): a template of that app, which HR Core fills
+from the keys it knows (`employee.*`, `employment.*`, `legalEntity.*`,
+`location.*`, `workingTime.*`, `compensation.*`, `personalDetails.*`) with
+what the sender may read, in the template's language. HR adds what is missing,
+names a member or someone by email for each role and the category the signed
+PDF goes to. The request runs as the sender, who owns it in the signing app.
+Once everyone signed, a trigger `as: 'creator'` runs as the sender, opens the
+signed PDF (a `document` grant) and files a copy into the personnel file
+(`signings` keeps which request belongs to which person and category). If the
+PDF does not reach HR Core, the signing shows as signed for HR to file by
+hand; declined, withdrawn and expired requests keep their reason.
 
 ## Pay
 
@@ -156,8 +168,8 @@ waits and what was decided last; whoever proposed it, or HR, withdraws it.
 
 ## Next
 
-Bulk import (ADR 0014), sending documents to sign
-(ADR 0015), `personal-details@1` with its first reader,
+Bulk import (ADR 0014), Word templates for signing (ADR 0015, decision 6),
+`personal-details@1` with its first reader,
 and a history right
 for HR teams (needs a platform piece).
 

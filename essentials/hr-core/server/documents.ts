@@ -1,12 +1,12 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { DEFAULT_EXPIRY_NOTICE_DAYS, documentDeleteFrom, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, type CategorySettings } from '../shared/documents'
+import { DEFAULT_EXPIRY_NOTICE_DAYS, DOCUMENT_SOURCES, documentDeleteFrom, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES, SYSTEM_DEFAULTS, type CategorySettings } from '../shared/documents'
 import { addDays } from '../shared/dates'
 import { companyHr, dateIn, type Lang } from './reminders'
 import { conflict, forbidden, hasRight, hrOfPerson, hrScope, invalid, isAnyHr, listAll, notFound, requireAnyHr, requireHr, teamMembers, today, type Ctx, type HrScope, type Rec } from './model'
 
-type Category = Rec<'documentCategories'>
+export type Category = Rec<'documentCategories'>
 type Doc = Rec<'personnelDocuments'>
 
 const MAX_LIST = 500
@@ -68,17 +68,17 @@ export async function writeAccess(ctx: Ctx, d: Doc, readers: string[], hr: strin
 }
 
 /** HR of the person for a category: covering them, with the personal-details right for health data. */
-async function hrFor(ctx: Ctx, scope: HrScope, employee: string, category: Category): Promise<boolean> {
+export async function hrFor(ctx: Ctx, scope: HrScope, employee: string, category: Category): Promise<boolean> {
   return isAnyHr(scope) && hrOfPerson(ctx, scope, employee, category.health ? 'personalDetails' : undefined)
 }
 
-async function categoryOf(ctx: Ctx, id: string): Promise<Category> {
+export async function categoryOf(ctx: Ctx, id: string): Promise<Category> {
   const c = await ctx.db.collection('documentCategories').get(id)
   if (!c) throw notFound('Category')
   return c
 }
 
-async function personOf(ctx: Ctx, id: string): Promise<Rec<'employees'>> {
+export async function personOf(ctx: Ctx, id: string): Promise<Rec<'employees'>> {
   const p = await ctx.db.collection('employees').get(id)
   if (!p) throw notFound('Person')
   return p
@@ -273,34 +273,44 @@ export const addDocument = defineAction(
     if (!hr && !(self && category.person === 'upload')) {
       throw forbidden(self ? 'You add documents only to categories that let you upload' : 'Only HR of this person adds documents here; health data needs the personal-details right')
     }
-    const title = input.title.trim()
-    if (!title) throw invalid('A document needs a title', ['title: required'])
-    const date = input.date ?? today()
-    if (input.validUntil && input.validUntil < date) throw invalid('A document cannot expire before its own date', ['validUntil: on or after date'])
-    const file = input.file as FileRef
-    const { bytes } = await ctx.files.read(file.id)
-    const sha256 = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))
-    const members = await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))
-    const doc = await ctx.db.collection('personnelDocuments').insert({
-      employee: person.id,
-      category: category.id,
-      title,
-      date,
-      comment: input.comment?.trim() || null,
-      file,
-      sha256,
-      validUntil: input.validUntil ?? null,
-      addedBy: ctx.user.id,
-      source: hr ? 'hr' : 'person',
-      acknowledge: hr ? Boolean(input.acknowledge) : false,
-      readers: readersOf(category, person),
-      hr: hrOfDocument(category, members),
-    })
-    if (input.notify !== false) await tellAboutDocument(ctx, person, doc, doc.acknowledge ? 'confirm' : 'added')
+    const doc = await fileDocument(ctx, person, category, { ...input, file: input.file as FileRef, source: hr ? 'hr' : 'person', acknowledge: hr ? Boolean(input.acknowledge) : false })
     if (!hr) await tellHrAboutUpload(ctx, person, doc, category)
     return documentView(doc, null)
   },
 )
+
+/** Files a stored file into a person's file and keeps the SHA-256 of its bytes; the caller checked who may. */
+export async function fileDocument(
+  ctx: Ctx,
+  person: Rec<'employees'>,
+  category: Category,
+  input: { title: string; date?: string | null; comment?: string | null; file: FileRef; validUntil?: string | null; acknowledge: boolean; notify?: boolean | null; source: (typeof DOCUMENT_SOURCES)[number] },
+): Promise<Doc> {
+  const title = input.title.trim()
+  if (!title) throw invalid('A document needs a title', ['title: required'])
+  const date = input.date ?? today()
+  if (input.validUntil && input.validUntil < date) throw invalid('A document cannot expire before its own date', ['validUntil: on or after date'])
+  const { bytes } = await ctx.files.read(input.file.id)
+  const sha256 = hex(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))
+  const members = await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))
+  const doc = await ctx.db.collection('personnelDocuments').insert({
+    employee: person.id,
+    category: category.id,
+    title,
+    date,
+    comment: input.comment?.trim() || null,
+    file: input.file,
+    sha256,
+    validUntil: input.validUntil ?? null,
+    addedBy: ctx.user.id,
+    source: input.source,
+    acknowledge: input.acknowledge,
+    readers: readersOf(category, person),
+    hr: hrOfDocument(category, members),
+  })
+  if (input.notify !== false) await tellAboutDocument(ctx, person, doc, doc.acknowledge ? 'confirm' : 'added')
+  return doc
+}
 
 export const updateDocument = defineAction(
   app,

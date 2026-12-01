@@ -1,6 +1,7 @@
 import { DEFAULT_MODES, MODE_FIELDS, strictest, type ProposalArea, type SelfArea, type SelfMode } from '../shared/proposals'
 import { proposalLanguage } from '../shared/proposal-text'
 import { conflict, listAll, teamMembers, type Ctx, type Rec } from './model'
+import { approvals } from './approvals'
 
 /**
  * Proposed changes (package 19, ADR 0009): what a person changes about
@@ -60,7 +61,7 @@ export type NewProposal = {
 
 /** Records a proposal; one per person, area and employment waits at a time. */
 export async function createProposal(ctx: Ctx, p: NewProposal): Promise<Rec<'proposals'>> {
-  const open = await listAll(ctx, 'proposals', { employee: p.employee.id, area: p.area, state: 'inApproval' })
+  const open = (await Promise.all((await listAll(ctx, 'proposals', { employee: p.employee.id, area: p.area, state: 'inApproval' })).map((o) => closeIfWithdrawn(ctx, o)))).filter((o) => o.state === 'inApproval')
   if (open.some((o) => (o.employment ?? null) === (p.employment?.id ?? null))) throw conflict('A change of this kind already waits for approval; withdraw it first')
   return ctx.db.collection('proposals').insert({
     employee: p.employee.id,
@@ -77,4 +78,19 @@ export async function createProposal(ctx: Ctx, p: NewProposal): Promise<Rec<'pro
     needsApproval: p.needsApproval,
     state: 'inApproval',
   })
+}
+
+/** A request withdrawn in the Approvals app (by whoever asked, or an approval admin) closes its proposal here once someone looks: HR Core has no trigger to spare for it. */
+export async function closeIfWithdrawn(ctx: Ctx, p: Rec<'proposals'>): Promise<Rec<'proposals'>> {
+  if (p.state !== 'inApproval' || !p.approval) return p
+  const item = await approvals(ctx).get(p.approval).catch(() => null)
+  if (item?.state !== 'withdrawn') return p
+  return ctx.db.collection('proposals').transition(p.id, 'withdraw', { data: { decidedAt: new Date().toISOString(), decidedBy: typeof item.decidedBy === 'string' ? item.decidedBy : null, note: typeof item.note === 'string' ? item.note : null } }).catch(() => p)
+}
+
+/** A proposal as the Approvals app sees it, without writing: one withdrawn there shows as withdrawn. */
+export async function asApprovalsSees(ctx: Ctx, p: Rec<'proposals'>): Promise<Rec<'proposals'>> {
+  if (p.state !== 'inApproval' || !p.approval) return p
+  const item = await approvals(ctx).get(p.approval).catch(() => null)
+  return item?.state === 'withdrawn' ? { ...p, state: 'withdrawn' } : p
 }

@@ -1,4 +1,5 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
+import { cancelSigning, personSignings, sendToSign, signingCompleted, signingTemplates } from './signing'
 import app from '../openbase.app'
 import { fingerprintOf } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
@@ -12,7 +13,7 @@ import { addNote, disabilityList, personData, removeHire, removeNote } from './r
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
-import { approvalApproved, approvalRejected, approvalWithdrawn, personProposals, proposalChanged, proposalCreated, withdrawProposal } from './proposal-flow'
+import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, withdrawProposal } from './proposal-flow'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
 /**
@@ -264,6 +265,10 @@ export default createWorker(app, {
     proposeWorkingTime,
     withdrawProposal,
     personProposals,
+    signingTemplates,
+    sendToSign,
+    cancelSigning,
+    personSignings,
   },
-  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, approvalWithdrawn },
+  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted },
 })
