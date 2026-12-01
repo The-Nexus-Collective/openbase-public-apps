@@ -23,6 +23,20 @@ describe('views, calendar rules and places', () => {
     await hr.action('deleteView', { view: first.id })
   })
 
+  it('[S173] the documents across people keep their own saved views: one default per list, and a view stays with its list', async () => {
+    const people = await hr.action<View>('saveView', { name: unique('Aktive'), state: { state: 'active' }, isDefault: true })
+    const mine = await colleague.action<View & { list: string }>('saveView', { name: unique('Verträge'), list: 'documents', state: { filter: 'expiring', category: 'all', from: day(-365) } })
+    expect(mine).toMatchObject({ list: 'documents', shared: false, state: { filter: 'expiring' } })
+    const first = await hr.action<View>('saveView', { name: unique('Zu prüfen'), list: 'documents', state: { filter: 'toReview' }, isDefault: true })
+    const second = await hr.action<View>('saveView', { name: unique('Ablaufend'), list: 'documents', state: { filter: 'expiring' }, isDefault: true })
+    expect((await hr.collection('peopleViews').get(first.id))?.isDefault).toBe(false)
+    expect((await hr.collection('peopleViews').get(people.id))?.isDefault).toBe(true)
+    await expect(hr.action('saveView', { view: second.id, list: 'people' })).rejects.toMatchObject({ status: 400 })
+    await expect(employee.action('saveView', { view: mine.id, state: {} })).rejects.toMatchObject({ status: 403 })
+    for (const v of [second, first, people]) await hr.action('deleteView', { view: v.id })
+    await colleague.action('deleteView', { view: mine.id })
+  })
+
   it('[S86] a company day repeats on the nth weekday of a month or relative to Easter, and ends after its last year', async () => {
     expect(nthWeekday(2026, 12, 5, 1)).toBe('2026-12-04')
     expect(nthWeekday(2026, 5, 1, -1)).toBe('2026-05-25')

@@ -3,6 +3,7 @@ import { useAction, useClient, useCollection, useCustomFields, useMe, useReadAct
 import type { CustomField } from '@openbase/app-sdk'
 import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Section, SelectionBar, Skeleton, Stack, Table, Text, TextField, notify, saveFileDialog, useNavigate, usePath, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { listOf } from '../../shared/views'
 import { EMPLOYEE_STATES, type EmployeeState } from '../../shared/hr'
 import { BulkDialog } from '../components/bulk'
 import { HireDialog } from '../components/hire'
@@ -85,7 +86,9 @@ export function PeoplePage() {
     if (next !== path) navigate(next, { replace: true })
   }, [view, viewId])
   const [naming, setNaming] = useState(false)
-  const views = useCollection(app, 'peopleViews', { orderBy: { field: 'name' }, limit: 200 })
+  const saved = useCollection(app, 'peopleViews', { orderBy: { field: 'name' }, limit: 200 })
+  // The documents across people keep their views in the same collection.
+  const views = { loading: saved.loading, items: saved.items.filter((v) => listOf(v) === 'people') }
   const saveView = useAction(app, 'saveView')
   const deleteView = useAction(app, 'deleteView')
   const [hiring, setHiring] = useState(false)
@@ -446,7 +449,7 @@ export function PeoplePage() {
   )
 }
 
-function ViewNameDialog({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (name: string) => Promise<void> }) {
+export function ViewNameDialog({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (name: string) => Promise<void> }) {
   const { t } = useT()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)

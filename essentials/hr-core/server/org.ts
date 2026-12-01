@@ -6,6 +6,7 @@ import { HOLIDAY_CALENDAR_MAX, placeOf } from '../shared/holiday-calendar'
 import { COUNTRY, CURRENCY, RELATIONSHIPS, TEAM_KINDS } from '../shared/hr'
 import { PAY_FOR_MANAGERS } from '../shared/pay'
 import { SELF_MODES } from '../shared/proposals'
+import { listOf, VIEW_LISTS } from '../shared/views'
 
 /** What of their own place an HR team's members may cover. */
 const OWN = ['legalEntity', 'location', 'team']
@@ -226,7 +227,7 @@ export const saveLegalEntity = defineAction(
   {
     title: 'Save legal entity',
     description:
-      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) and whether HR’s org changes need approval (`approveOrgChanges`). Fields left out keep their value; null clears one. Returns the legal entity.',
+      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the further terms of the written statement of the essential terms (`statementTerms`), the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) and whether HR’s org changes need approval (`approveOrgChanges`). Fields left out keep their value; null clears one. Returns the legal entity.',
     effect: 'write',
     input: {
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Leave out to create one.' }),
@@ -247,13 +248,14 @@ export const saveLegalEntity = defineAction(
       selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
       selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default), direct or hr.' }),
       approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'true: HR’s changes of team, manager, location, job title or cost centre wait for the Approvals app; default false.' }),
+      statementTerms: f.text({ maxLength: 10000, label: 'Further terms of the written statement', description: 'The text the statement of the essential terms (essentialTerms) adds for everyone employed here: when and how pay is paid, breaks and rest periods, overtime, training, pension provider, notice procedure, works agreements.' }),
     },
   },
   async (input, ctx) => {
     await requireHr(ctx)
     if (input.name !== undefined && !trimmed(input.name)) throw invalid('A legal entity needs a name', ['name: required'])
     const country = input.country === undefined ? undefined : checkCountry(input.country)
-    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
+    const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city', 'statementTerms'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
     const numbers = {
       ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges']),
       ...texts,
@@ -523,14 +525,15 @@ const VIEW_STATE_LIMIT = 8000
 export const saveView = defineAction(
   app,
   {
-    title: 'Save people view',
+    title: 'Save a view',
     description:
-      'Saves how someone looks at the people list (filters, sort, list or table, columns) under a name, or changes the `view` given. A view is its maker’s; HR may share one with everyone (`shared`) and make one the default (`isDefault`) for everyone who has not chosen another. Returns the view.',
+      'Saves how someone looks at the people list (filters, sort, list or table, columns) or, with `list: documents`, at the documents across people (which documents, category, title, timeframe) under a name, or changes the `view` given. A view is its maker’s; HR may share one with everyone (`shared`) and make one the default of its list (`isDefault`) for everyone who has not chosen another. Returns the view.',
     effect: 'write',
     input: {
       view: f.ref('peopleViews', { label: 'View', description: 'Leave out to save a new one.' }),
+      list: f.enum(VIEW_LISTS, { label: 'List', description: 'people (default) or documents; a saved view stays with its list.' }),
       name: f.string({ maxLength: 100, label: 'Name' }),
-      state: f.json<Record<string, unknown>>({ label: 'View', description: 'Filters, sort, layout and columns as the people list keeps them.' }),
+      state: f.json<Record<string, unknown>>({ label: 'View', description: 'Filters, sort, layout and columns as the list keeps them.' }),
       shared: f.boolean({ label: 'For everyone' }),
       isDefault: f.boolean({ label: 'Default' }),
     },
@@ -544,22 +547,24 @@ export const saveView = defineAction(
     if (input.state !== undefined && JSON.stringify(input.state ?? {}).length > VIEW_STATE_LIMIT) throw invalid('This view holds too much', ['state: fewer filters or columns'])
     const name = input.name === undefined ? current?.name : trimmed(input.name)
     if (!name) throw invalid('A view needs a name', ['name: required'])
+    if (current && input.list && input.list !== listOf(current)) throw invalid('A view stays with its list', ['list: save a new view for the other list'])
+    const list = current ? listOf(current) : (input.list ?? 'people')
     const isDefault = input.isDefault ?? current?.isDefault ?? false
-    // The default is for everyone, so it is shared; one view at most is the default.
+    // The default is for everyone, so it is shared; one view at most is the default of each list.
     if (isDefault) {
-      for (const other of await listAll(ctx, 'peopleViews', { isDefault: true })) if (other.id !== current?.id) await ctx.db.collection('peopleViews').update(other.id, { isDefault: false })
+      for (const other of await listAll(ctx, 'peopleViews', { isDefault: true })) if (other.id !== current?.id && listOf(other) === list) await ctx.db.collection('peopleViews').update(other.id, { isDefault: false })
     }
     const values = { name, state: input.state ?? current?.state ?? {}, shared: isDefault || (input.shared ?? current?.shared ?? false), isDefault }
     if (current) return ctx.db.collection('peopleViews').update(current.id, values)
-    return ctx.db.collection('peopleViews').insert({ ...values, owner: ctx.user.id })
+    return ctx.db.collection('peopleViews').insert({ ...values, list, owner: ctx.user.id })
   },
 )
 
 export const deleteView = defineAction(
   app,
   {
-    title: 'Delete people view',
-    description: 'Deletes a saved view of the people list: one’s own, or for HR a shared one.',
+    title: 'Delete a view',
+    description: 'Deletes a saved view of the people list or the documents: one’s own, or for HR a shared one.',
     effect: 'write',
     input: { view: f.ref('peopleViews', { required: true, label: 'View' }) },
   },

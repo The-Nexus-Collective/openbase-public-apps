@@ -4,8 +4,8 @@ import app from '../openbase.app'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
 import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
-import { changePercent } from '../shared/pay'
-import { managerSees } from './pay'
+import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
+import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
 import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
 import { storedWeeks } from './time'
@@ -611,12 +611,20 @@ const orgInputs = {
   dottedLineManager: ref('Dotted-line manager', 'A second manager (a person of HR Core) who sees the person like the line manager'),
 }
 
+const payInputs = {
+  payAmount: f.money({ label: 'New base pay', description: 'Changes the base pay from the same date as part of this change, as setPay does: gross per payInterval, e.g. { "amount": "4600.00", "currency": "EUR" }. HR with the pay right.' }),
+  payInterval: f.enum(PAY_INTERVALS, { label: 'Pay per', description: 'month or year for a salary, hour for an hourly wage; default the current one, else month.' }),
+  payPaymentsPerYear: f.number({ min: MIN_PAYMENTS, max: MAX_PAYMENTS, integer: true, label: 'Salaries a year', description: 'Monthly salary only; default the current one, else 12.' }),
+  payReason: f.enum(PAY_REASONS, { label: 'Reason for the pay change' }),
+  payNote: f.text({ maxLength: 1000, label: 'Note on the pay change' }),
+}
+
 export const assign = defineAction(
   app,
   {
     title: 'Plan org change',
     description:
-      'Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre (or a split across several) from a date on, as a dated entry: a date today or in the past takes effect at once, a future one on that day. Fields left out keep the value valid on that date; null clears one. With `until`, the change is temporary (a secondment, an acting lead): the day after, the values changed go back. An entry from the same date today or before is replaced, which is how past entries are corrected; a second one ahead is refused (cancel the planned one). Returns the entry; where the legal entity wants org changes approved, it returns `{ proposal }` instead and the change takes effect once the Approvals app approves it.',
+      'Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre (or a split across several) from a date on, as a dated entry: a date today or in the past takes effect at once, a future one on that day. Fields left out keep the value valid on that date; null clears one. With `until`, the change is temporary (a secondment, an acting lead): the day after, the values changed go back. An entry from the same date today or before is replaced, which is how past entries are corrected; a second one ahead is refused (cancel the planned one). With `payAmount` the base pay changes from the same date as part of the same change (HR with the pay right; not with `until`); the team and the other values may then be left out, and it returns `{ assignment, pay }`. Otherwise it returns the entry. Where the legal entity wants org changes approved, it returns `{ proposal }` instead, pay included, and the change takes effect once the Approvals app approves it.',
     effect: 'write',
     api: true,
     input: {
@@ -624,6 +632,7 @@ export const assign = defineAction(
       validFrom: f.date({ required: true, label: 'From', description: 'YYYY-MM-DD, within the employment.' }),
       until: f.date({ label: 'Until', description: 'Last day of a temporary change; the day after, the changed values go back.' }),
       ...orgInputs,
+      ...payInputs,
       language: f.string({ maxLength: 10, label: 'Language', description: 'The language approvers read a proposal in; default English.' }),
     },
   },
@@ -633,19 +642,49 @@ export const assign = defineAction(
     requireHrOf(scope, e)
     const issue = orgDateIssue(e, input.validFrom, input.until)
     if (issue) throw invalid(issue.startsWith('until') ? 'A temporary change ends after it starts' : 'The date lies outside the employment', [issue])
-    const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, today())
-    if (refusal) throw conflict(refusal)
-    const { values, split } = await orgValuesOf(ctx, e, input)
+    const pay = await payPartOf(ctx, scope, e, input)
+    const { employment: _e, validFrom: _f, until: _u, language: _l, payAmount: _a, payInterval: _i, payPaymentsPerYear: _n, payReason: _r, payNote: _t, ...given } = input
+    // A change of pay alone leaves the org values as they are; without pay, an entry with nothing new still corrects the date's entry.
+    const withOrg = !pay || Object.values(given).some((v) => v !== undefined)
+    if (withOrg) {
+      const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, today())
+      if (refusal) throw conflict(refusal)
+    }
+    const { values, split } = withOrg ? await orgValuesOf(ctx, e, input) : { values: {}, split: undefined }
     if (await orgChangesNeedApproval(ctx, e)) {
       const person = await ctx.db.collection('employees').get(e.employee)
       if (person) {
-        const before = Object.fromEntries(Object.keys(values).map((k) => [k, (e as Record<string, unknown>)[k] ?? null]))
-        return { proposal: await createProposal(ctx, { employee: person, employment: e, area: 'org', changes: { values, split: split ?? null, keepsSplit: split === undefined }, before, validFrom: input.validFrom, until: input.until ?? null, language: input.language ?? null, needsApproval: true }) }
+        const before = {
+          ...Object.fromEntries(Object.keys(values).map((k) => [k, (e as Record<string, unknown>)[k] ?? null])),
+          ...(pay ? { pay: await payOn(ctx, e.id, input.validFrom) } : {}),
+        }
+        const changes = { ...(withOrg ? { values, split: split ?? null, keepsSplit: split === undefined } : {}), ...(pay ? { pay } : {}) }
+        // Pay in a proposal is read only by HR with the pay right, as the pay itself.
+        const readers = pay ? await payHrOf(ctx, e) : undefined
+        return { proposal: await createProposal(ctx, { employee: person, employment: e, area: 'org', changes, before, validFrom: input.validFrom, until: input.until ?? null, language: input.language ?? null, needsApproval: true, readers }) }
       }
     }
-    return planOrgChange(ctx, e, input.validFrom, input.until, values, split)
+    const assignment = withOrg ? await planOrgChange(ctx, e, input.validFrom, input.until, values, split) : null
+    if (!pay) return assignment
+    return { assignment, pay: await writePay(ctx, e, input.validFrom, pay) }
   },
 )
+
+type PayInput = { validFrom: string; until?: string | null; payAmount?: PayChange['amount'] | null; payInterval?: PayChange['interval'] | null; payPaymentsPerYear?: number | null; payReason?: PayChange['reason']; payNote?: string | null }
+
+/** The base pay part of an org change, checked before anything is written; none without `payAmount`. */
+async function payPartOf(ctx: Ctx, scope: Awaited<ReturnType<typeof hrScope>>, e: Rec<'employments'>, input: PayInput): Promise<PayChange | null> {
+  if (!input.payAmount) {
+    if (input.payInterval || input.payPaymentsPerYear || input.payReason || input.payNote) throw invalid('Say the new base pay', ['payAmount: required with the other pay fields'])
+    return null
+  }
+  requireHrOf(scope, e, 'pay')
+  if (input.until) throw invalid('A temporary change leaves pay as it is', ['until: leave it out, or change pay on its own'])
+  const now = await payOn(ctx, e.id, input.validFrom)
+  const interval = input.payInterval ?? now?.interval ?? 'month'
+  const paymentsPerYear = interval === 'month' ? (input.payPaymentsPerYear ?? (now?.interval === 'month' ? now.paymentsPerYear : null) ?? MIN_PAYMENTS) : (input.payPaymentsPerYear ?? null)
+  return checkPayChange(ctx, e, input.validFrom, { amount: input.payAmount, interval, paymentsPerYear, reason: input.payReason ?? null, note: input.payNote ?? null })
+}
 
 const MAX_BULK = 200
 

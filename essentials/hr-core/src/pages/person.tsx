@@ -34,9 +34,10 @@ import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issue
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
 import { Reminders } from '../components/reminders'
+import { StatementDialog } from '../components/statement'
 import { PersonDocuments } from './documents'
-import { PersonPay } from './pay'
-import { Proposals, useProposals } from '../components/proposals'
+import { PayChangeFields, PersonPay, payDraftOf, payDraftReady, payInputOf, useEditablePay, type PayDraft } from './pay'
+import { ProposalHistory, Proposals, useProposals } from '../components/proposals'
 import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, todayLocal, useChoices, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
 
@@ -48,7 +49,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   const { data, loading, error } = useReadAction<Overview>(app, 'personOverview', id ? { employee: id } : null, { collections: PERSON_COLLECTIONS })
   const [view, setView] = useState<View>('overview')
-  const [dialog, setDialog] = useState<null | 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire'>(null)
+  const [dialog, setDialog] = useState<null | 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement'>(null)
   const takeBack = useAction(app, 'takeBackExit')
   const updatePerson = useAction(app, 'updatePerson')
   const copy = useCopyOfData()
@@ -89,6 +90,8 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
   // A hire that never started may be deleted; once someone worked here, retention decides.
   const today = todayLocal()
   const neverStarted = data.employments.length > 0 && data.employments.every((e) => e.state === 'hired' && e.startDate > today)
+  // The statement of the essential terms is for the employment that runs, else the one shown.
+  const statementOf = running ?? current
   const actions = hr ? (
     <Menu
       label={t('actions')}
@@ -101,6 +104,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
         { type: 'separator' },
         { id: 'hire', label: t('newEmployment'), icon: 'briefcase' },
         { id: 'name', label: t('nameFrom'), icon: 'user' },
+        ...(statementOf ? [{ id: 'statement', label: t('st_open'), icon: 'file' as const }] : []),
         { id: 'chart', label: person.hiddenInOrgChart ? t('showInChart') : t('hideInChart'), icon: person.hiddenInOrgChart ? 'eye' : 'eye-off' },
         { type: 'separator' },
         { id: 'copy', label: t('copyOfData'), icon: 'download' },
@@ -113,7 +117,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
             ? void attempt(() => updatePerson.run({ employee: person.id, hiddenInOrgChart: !person.hiddenInOrgChart }))
           : choice === 'copy'
             ? void copy(person)
-            : setDialog(choice as 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire')
+            : setDialog(choice as 'hire' | 'assign' | 'exit' | 'time' | 'name' | 'removeHire' | 'statement')
       }
     />
   ) : data.self ? (
@@ -146,6 +150,7 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
       <RemoveHireDialog open={dialog === 'removeHire'} person={person} onClose={() => setDialog(null)} />
       <NameDialog open={dialog === 'name'} person={person} onClose={() => setDialog(null)} />
       <HireDialog open={dialog === 'hire'} employee={{ id: person.id, name: person.name }} onClose={() => setDialog(null)} onHired={() => setView('employments')} />
+      {statementOf ? <StatementDialog open={dialog === 'statement'} employment={statementOf.id} employee={person.id} onClose={() => setDialog(null)} /> : null}
       {running ? (
         <>
           <AssignDialog open={dialog === 'assign'} employment={running} onClose={() => setDialog(null)} />
@@ -534,11 +539,19 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
   const [until, setUntil] = useState('')
   const initialSplit: SplitRow[] = employment.costShares.map((c) => ({ code: c.code, share: String(c.share) }))
   const [split, setSplit] = useState<SplitRow[] | null>(null)
+  // HR with the pay right changes the base pay from the same date, as one change that is approved as one.
+  const pay = useEditablePay(employment.employee, employment.id, open)
+  const [payDraft, setPayDraft] = useState<PayDraft>(payDraftOf(null))
+  // The pay arrives after the dialog opened: its currency and kind are the start, until HR switches the change on.
+  useEffect(() => {
+    if (open) setPayDraft((d) => (d.on ? d : payDraftOf(pay)))
+  }, [pay?.id, pay?.current?.id])
   useEffect(() => {
     if (open) {
       setForm({ ...initial, validFrom: todayLocal() })
       setUntil('')
       setSplit(initialSplit.length ? initialSplit : null)
+      setPayDraft(payDraftOf(pay))
     }
     // The form starts from the employment as it is when the dialog opens.
   }, [open])
@@ -564,6 +577,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
           : initialSplit.length
             ? { costCenter: form.costCenter.trim() || null }
             : changed('costCenter')),
+        ...(until ? {} : payInputOf(payDraft)),
       }),
       t('proposal_orgSent'),
     )
@@ -578,7 +592,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
       actions={
         <>
           <Button onPress={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!form.validFrom} loading={assign.loading}>
+          <Button variant="primary" type="submit" disabled={!form.validFrom || (!until && !payDraftReady(payDraft))} loading={assign.loading}>
             {t('save')}
           </Button>
         </>
@@ -615,6 +629,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
             onChange={(on) => setSplit(on ? (initialSplit.length ? initialSplit : [{ code: form.costCenter, share: '50' }, { code: '', share: '50' }]) : null)}
           />
           {split ? <CostSplitField rows={split} legalEntity={employment.legalEntity} onChange={setSplit} /> : <CostCenterField value={form.costCenter} legalEntity={employment.legalEntity} onChange={set('costCenter')} />}
+          {pay ? <PayChangeFields draft={payDraft} temporary={Boolean(until)} onChange={setPayDraft} /> : null}
         </Stack>
       </Form>
     </Dialog>
@@ -866,6 +881,7 @@ function HistoryView({ data, current }: { data: Overview; current: EmploymentVie
           </Stack>
         </Section>
       ) : null}
+      <ProposalHistory employee={data.person.id} />
     </Stack>
   )
 }

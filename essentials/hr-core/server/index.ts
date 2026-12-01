@@ -13,7 +13,8 @@ import { addNote, disabilityList, personData, removeHire, removeNote } from './r
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
-import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, withdrawProposal } from './proposal-flow'
+import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
+import { essentialTerms } from './statement'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
 /**
@@ -265,6 +266,8 @@ export default createWorker(app, {
     proposeWorkingTime,
     withdrawProposal,
     personProposals,
+    proposalHistory,
+    essentialTerms,
     signingTemplates,
     sendToSign,
     cancelSigning,

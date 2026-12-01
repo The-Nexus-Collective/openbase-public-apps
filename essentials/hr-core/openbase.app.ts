@@ -4,6 +4,7 @@ import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
 import { REMINDER_DATES } from './shared/reminders'
 import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
+import { VIEW_LISTS } from './shared/views'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
 import { SIGNING_STATES } from './shared/signing'
@@ -108,6 +109,11 @@ export const legalEntities = defineCollection({
     selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
     selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default; the manager decides unless the workspace set other steps), direct or hr.' }),
     approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default.' }),
+    statementTerms: f.text({
+      maxLength: 10000,
+      label: 'Further terms of the written statement',
+      description: 'What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements.',
+    }),
   },
 })
 
@@ -845,20 +851,22 @@ export const hrTeams = defineCollection({
 })
 
 /**
- * A saved way of looking at the people list: filters, sort, list or table
- * and the columns shown. Each person keeps their own; HR may share one with
- * everyone and make one the default.
+ * A saved way of looking at the people list (filters, sort, list or table
+ * and the columns shown) or at the documents across people (which documents,
+ * category, title, timeframe). Each person keeps their own; HR may share one
+ * with everyone and make one the default of its list.
  */
 export const peopleViews = defineCollection({
-  label: 'People views',
+  label: 'Saved views',
   classification: 'internal',
   access: { read: ['members', 'app'], write: [...HR, 'field:owner'] },
   fields: {
     name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+    list: f.enum(VIEW_LISTS, { label: 'List', description: 'people (also when empty) or documents.' }),
     owner: f.person({ required: true, label: 'Made by' }),
     shared: f.boolean({ label: 'For everyone', description: 'Everyone sees it under views; only HR shares one.' }),
-    isDefault: f.boolean({ label: 'Default', description: 'Opens first for everyone who has not chosen another view; one at most.' }),
-    state: f.json<Record<string, unknown>>({ label: 'View', description: 'Filters, sort, layout and columns, as the people list keeps them.' }),
+    isDefault: f.boolean({ label: 'Default', description: 'Opens first for everyone who has not chosen another view; one at most per list.' }),
+    state: f.json<Record<string, unknown>>({ label: 'View', description: 'Filters, sort, layout and columns, as the list keeps them.' }),
   },
 })
 

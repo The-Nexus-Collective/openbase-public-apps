@@ -68,16 +68,16 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, assign, saveTeam, saveCostCenter, saveJobTitle
 - **R31** A dotted-line manager sees the person like the line manager, but not the people below them, and approves nothing by default. Teams can be departments or teams.
   - Enforced by: assign, hire, employees.managers
-- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG).
-  - Enforced by: hire, updateEmployment
+- **R32** An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement (§ 2 NachwG) from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone; what HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.
+  - Enforced by: hire, updateEmployment, essentialTerms, legalEntities.statementTerms
 - **R33** Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out.
   - Enforced by: savePersonalDetails, personalDetails.access, personalDetails.disabilityDegree
 - **R34** A new name or private address can take effect from a date: it is kept as a change, applied on its day, and stays in the history; a planned one can be cancelled. Without a date it is a correction.
   - Enforced by: updatePerson, savePersonalDetails, removePersonalChange, personalChanges.applied
 - **R35** Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR.
   - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
-- **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when.
-  - Enforced by: directory.access, updatePerson, listPeople
+- **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.
+  - Enforced by: directory.access, updatePerson, listPeople, proposalHistory
 - **R37** Each working-time entry carries the statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules.
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
@@ -120,8 +120,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
   - Enforced by: personOverview, orgData, disabilityList
-- **R58** Everyone keeps their own views of the people list (filters, sort, list or table, columns); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one is the default.
-  - Enforced by: saveView, deleteView
+- **R58** Everyone keeps their own views of the people list (filters, sort, list or table, columns) and of the documents across people (which documents, category, title, timeframe); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one per list is the default. A view stays with its list.
+  - Enforced by: saveView, deleteView, peopleViews.list
 - **R59** A yearly company day repeats on the same date, on the nth weekday of a month or a number of days from Easter Sunday, from the year of its date up to its last year.
   - Enforced by: saveCompanyDay, personDays
 - **R60** A location may name its coordinates, so apps that check where people clock in can find it.
@@ -196,8 +196,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: proposeWorkingTime, withdrawProposal, proposals.lifecycle, assign
 - **R95** Approvers read a proposal in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.
   - Enforced by: savePersonalDetails, proposeWorkingTime, assign
-- **R96** Where a legal entity wants org changes approved, HR's change of team, manager, location, job title or cost centre waits for the Approvals app; a bulk change of its people is refused.
-  - Enforced by: assign, bulkAssign, legalEntities.approveOrgChanges
+- **R96** One change of an employment from one date may carry its base pay along with team, manager, location, job title or cost centre, or the pay alone; the pay part needs the pay right and is never temporary. Where a legal entity wants org changes approved, HR's change waits for the Approvals app and takes effect as a whole; a bulk change of its people is refused. A proposal carrying pay is read only by HR with the pay right, its pay lines reach only those asked, and the Approvals app's policies may compare `pay` and `payChange`.
+  - Enforced by: assign, bulkAssign, legalEntities.approveOrgChanges, proposals.lifecycle, proposals.readers
 - **R97** A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.
   - Enforced by: proposals.access, personProposals
 - **R98** HR of a person sends a template of the signing app to sign for one of their employments, as themself. HR Core fills the template's value keys from what the sender may read, never a masked field, and in the template's language; the sender adds what is missing and names one signer per role. Without a signing app nothing is sent.
@@ -1272,6 +1272,55 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR reads it and the person's signings
 - Then HR reads it, and it is the one signing of that person
 - Covers: personSignings
+
+### S170 (R96)
+
+- Given An employment with a monthly salary
+- When HR plans a new job title and team from a date with a raise, then a pay change alone
+- Then Both the org entry and the base pay start on that date; the pay alone leaves the org entries as they are
+- Covers: assign
+
+### S171 (R96)
+
+- Given A legal entity whose org changes need approval and an HR team there without the pay right
+- When HR plans a job title with a raise
+- Then One proposal waits that the HR team cannot read; approvers read the pay confidentially with the change in percent; approved, title and pay take effect from the date
+- Covers: assign, proposals.apply
+
+### S172 (R96) - refused
+
+- Given An employment
+- When HR without the pay right adds pay to an org change, or HR adds pay to a temporary change, pay details without an amount or a date before the start
+- Then Each is refused and no pay is written; the org change without pay goes ahead
+- Covers: assign
+
+### S173 (R58)
+
+- Given Saved views of the people list and of the documents
+- When HR makes a documents view the default twice and tries to move one to the people list
+- Then Only the latest documents view is the default, the people default stays, the move is refused, and nobody else changes someone's view
+- Covers: saveView, deleteView
+
+### S174 (R36)
+
+- Given A person's working time proposal the manager approved
+- When HR, the person and a colleague open the history
+- Then HR reads who proposed it, who approved it and when, and the changed hours; the others are refused
+- Covers: proposalHistory
+
+### S175 (R32)
+
+- Given A fixed-term hire with address, location, probation, working time, leave, pay, an allowance, private address and the legal entity's further terms
+- When HR opens the statement
+- Then Every item is there and nothing is missing; the document lists them in the order of the law, escapes the text and carries the further terms
+- Covers: essentialTerms
+
+### S176 (R32) - refused
+
+- Given A hire with pay and a private address, and an HR team without the pay or personal-details right
+- When The HR team opens the statement, and a colleague tries
+- Then Pay and the address stay out and are named missing; the colleague is refused
+- Covers: essentialTerms
 
 ## Shared data
 

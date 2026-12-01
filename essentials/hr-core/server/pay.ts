@@ -3,7 +3,7 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
-import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, yearlyOf, type PayInterval } from '../shared/pay'
+import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
 import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, requireAnyHr, requireHrOf, today, trimmed, type Ctx, type HrScope, type Rec } from './model'
 
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
@@ -95,6 +95,11 @@ export async function dropOrphanPay(ctx: Ctx): Promise<void> {
   for (const name of ['payEntries', 'payComponents'] as const) for (const r of await listAll(ctx, name, { employment: null })) await ctx.db.collection(name).delete(r.id)
 }
 
+/** HR team members with the pay right who cover an employment, e.g. the HR who read a proposal that changes its pay. */
+export async function payHrOf(ctx: Ctx, e: Rec<'employments'>): Promise<string[]> {
+  return (await readersOf(ctx, e)).payHr
+}
+
 /** The readers of an employment's pay as of now, for a record written before the next refresh. */
 async function readersOf(ctx: Ctx, e: Rec<'employments'>): Promise<PayReaders> {
   const [person, teams, entity] = await Promise.all([ctx.db.collection('employees').get(e.employee), listAll(ctx, 'hrTeams'), ctx.db.collection('legalEntities').get(e.legalEntity)])
@@ -130,6 +135,50 @@ async function currencyOf(ctx: Ctx, e: Rec<'employments'>): Promise<string> {
   return entity?.currency ?? 'EUR'
 }
 
+/** A change of base pay from a date: what setPay takes, and what a planned org change carries along (assign). */
+export type PayChange = { amount: Money; interval: PayInterval; paymentsPerYear?: number | null; reason?: PayReason | null; note?: string | null }
+
+/** Checks a base pay change of one employment before anything is written, and returns it with the amount as stored. */
+export async function checkPayChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange): Promise<PayChange> {
+  withinEmployment(e, validFrom, 'validFrom')
+  const amount = checkMoney(pay.amount, 'amount')
+  if (pay.interval !== 'month' && pay.paymentsPerYear) throw invalid('Salaries a year are for a monthly salary only', ['paymentsPerYear: leave it out for a yearly salary or an hourly wage'])
+  const refusal = sameDayRefusal(await listAll(ctx, 'payEntries', { employment: e.id }), validFrom, today())
+  if (refusal) throw conflict(refusal)
+  return { ...pay, amount }
+}
+
+/** The base pay in effect on a day, as a proposal shows it before the change. */
+export async function payOn(ctx: Ctx, employment: string, day: string): Promise<PayChange | null> {
+  const entry = inEffect(await listAll(ctx, 'payEntries', { employment }), day)
+  return entry ? { amount: entry.amount, interval: entry.interval, paymentsPerYear: entry.paymentsPerYear ?? null, reason: entry.reason ?? null } : null
+}
+
+/** Writes a checked base pay change as a dated entry: one from the same date is replaced, the entry before ends the day before. */
+export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: string, pay: PayChange): Promise<Rec<'payEntries'>> {
+  const entries = await listAll(ctx, 'payEntries', { employment: e.id })
+  const place = placeEntry(entries, validFrom)
+  const values = {
+    amount: pay.amount,
+    interval: pay.interval,
+    paymentsPerYear: pay.interval === 'month' ? (pay.paymentsPerYear ?? MIN_PAYMENTS) : null,
+    reason: pay.reason ?? (place.replaces ? (place.replaces.reason ?? null) : place.before ? null : 'hire'),
+    note: trimmed(pay.note),
+    ...(await readersOf(ctx, e)),
+  }
+  const { results } = await ctx.db.atomic({
+    operations: [
+      ...(place.before && !place.replaces && place.before.validTo !== addDays(validFrom, -1)
+        ? [{ op: 'update' as const, collection: 'payEntries' as const, id: place.before.id, patch: { validTo: addDays(validFrom, -1) }, expectedVersion: place.before.version }]
+        : []),
+      place.replaces
+        ? { op: 'update' as const, collection: 'payEntries' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
+        : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom, validTo: place.validTo, ...values } },
+    ],
+  })
+  return results[results.length - 1] as unknown as Rec<'payEntries'>
+}
+
 export const setPay = defineAction(
   app,
   {
@@ -150,32 +199,8 @@ export const setPay = defineAction(
   },
   async (input, ctx) => {
     const { e } = await payEmployment(ctx, input.employment)
-    withinEmployment(e, input.validFrom, 'validFrom')
-    const amount = checkMoney(input.amount, 'amount')
-    if (input.interval !== 'month' && input.paymentsPerYear) throw invalid('Salaries a year are for a monthly salary only', ['paymentsPerYear: leave it out for a yearly salary or an hourly wage'])
-    const entries = await listAll(ctx, 'payEntries', { employment: e.id })
-    const refusal = sameDayRefusal(entries, input.validFrom, today())
-    if (refusal) throw conflict(refusal)
-    const place = placeEntry(entries, input.validFrom)
-    const values = {
-      amount,
-      interval: input.interval,
-      paymentsPerYear: input.interval === 'month' ? (input.paymentsPerYear ?? MIN_PAYMENTS) : null,
-      reason: input.reason ?? (place.replaces ? (place.replaces.reason ?? null) : place.before ? null : 'hire'),
-      note: trimmed(input.note) ?? null,
-      ...(await readersOf(ctx, e)),
-    }
-    const { results } = await ctx.db.atomic({
-      operations: [
-        ...(place.before && !place.replaces && place.before.validTo !== addDays(input.validFrom, -1)
-          ? [{ op: 'update' as const, collection: 'payEntries' as const, id: place.before.id, patch: { validTo: addDays(input.validFrom, -1) }, expectedVersion: place.before.version }]
-          : []),
-        place.replaces
-          ? { op: 'update' as const, collection: 'payEntries' as const, id: place.replaces.id, patch: values, expectedVersion: place.replaces.version }
-          : { op: 'insert' as const, collection: 'payEntries' as const, data: { employment: e.id, validFrom: input.validFrom, validTo: place.validTo, ...values } },
-      ],
-    })
-    return results[results.length - 1] as unknown as Rec<'payEntries'>
+    const pay = await checkPayChange(ctx, e, input.validFrom, input)
+    return writePay(ctx, e, input.validFrom, pay)
   },
 )
 

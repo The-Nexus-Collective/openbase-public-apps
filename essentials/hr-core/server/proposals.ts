@@ -57,6 +57,8 @@ export type NewProposal = {
   language?: string | null
   /** false: the person may make the change at once; HR Core applies it as the app, since they may not write it themself. */
   needsApproval: boolean
+  /** Who reads it instead of the HR of the area, e.g. only HR with the pay right when pay changes along. */
+  readers?: string[]
 }
 
 /** Records a proposal; one per person, area and employment waits at a time. */
@@ -74,7 +76,7 @@ export async function createProposal(ctx: Ctx, p: NewProposal): Promise<Rec<'pro
     changes: p.changes,
     before: p.before ?? {},
     language: proposalLanguage(p.language),
-    readers: await proposalReaders(ctx, p.employee.id, p.area),
+    readers: p.readers ?? (await proposalReaders(ctx, p.employee.id, p.area)),
     needsApproval: p.needsApproval,
     state: 'inApproval',
   })

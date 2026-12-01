@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
 import { attempt, formatDate, formatMoney, formatPercent, todayLocal, type Rec } from '../hr'
@@ -139,6 +139,56 @@ export function PersonPay({ employee }: { employee: string }) {
             employment={employment}
             onClose={() => setDialog(null)}
           />
+        </>
+      ) : null}
+    </Stack>
+  )
+}
+
+/** A base pay change that goes along with an org change (assign): off until HR switches it on. */
+export type PayDraft = { on: boolean; amount: string; currency: string; interval: PayInterval; payments: string; reason: string }
+
+/** The pay of one employment when the viewer may change it, else null: only then may pay go along with an org change. */
+export function useEditablePay(employee: string, employment: string, open: boolean): EmploymentPay | null {
+  const { data } = useReadAction<PersonPayData>(app, 'personPay', open && employee ? { employee } : null, { collections: PAY_COLLECTIONS })
+  return data?.employments.find((e) => e.id === employment && e.canEdit) ?? null
+}
+
+export function payDraftOf(pay: EmploymentPay | null): PayDraft {
+  const now = pay?.current
+  return { on: false, amount: '', currency: now?.amount.currency ?? pay?.currency ?? 'EUR', interval: now?.interval ?? 'month', payments: String(now?.paymentsPerYear ?? MIN_PAYMENTS), reason: 'raise' }
+}
+
+/** What assign takes for a pay change switched on; nothing while it is off or the amount is not one. */
+export function payInputOf(draft: PayDraft) {
+  const value = draft.on ? amountOf(draft.amount) : null
+  if (!value) return {}
+  return {
+    payAmount: { amount: value, currency: draft.currency.trim().toUpperCase() },
+    payInterval: draft.interval,
+    ...(draft.interval === 'month' ? { payPaymentsPerYear: Number(draft.payments) } : {}),
+    ...(draft.reason ? { payReason: draft.reason as PayReason } : {}),
+  }
+}
+
+export const payDraftReady = (draft: PayDraft) => !draft.on || (Boolean(amountOf(draft.amount)) && /^[A-Za-z]{3}$/.test(draft.currency.trim()))
+
+/** The base pay part of an org change: from the same date, never with a temporary change. */
+export function PayChangeFields({ draft, temporary, onChange }: { draft: PayDraft; temporary: boolean; onChange: (draft: PayDraft) => void }) {
+  const { t } = useT()
+  const set = (patch: Partial<PayDraft>) => onChange({ ...draft, ...patch })
+  return (
+    <Stack gap="md">
+      <Switch label={t('pay_alongWithChange')} description={temporary ? t('pay_notTemporary') : t('pay_alongHint')} checked={draft.on && !temporary} disabled={temporary} onChange={(on) => set({ on })} />
+      {draft.on && !temporary ? (
+        <>
+          <Select label={t('pay_kindOfPay')} value={draft.interval} options={PAY_INTERVALS.map((i) => ({ value: i, label: t(`pay_interval_${i}`) }))} onChange={(v) => set({ interval: v as PayInterval })} />
+          <TextField label={t('pay_amount')} description={t('pay_amountHint')} value={draft.amount} onChange={(amount) => set({ amount })} required error={draft.amount && !amountOf(draft.amount) ? t('pay_amountInvalid') : undefined} />
+          <TextField label={t('currency')} value={draft.currency} onChange={(currency) => set({ currency })} required />
+          {draft.interval === 'month' ? (
+            <TextField label={t('pay_paymentsPerYear')} description={t('pay_paymentsHint')} type="number" min={String(MIN_PAYMENTS)} max={String(MAX_PAYMENTS)} step="1" value={draft.payments} onChange={(payments) => set({ payments })} />
+          ) : null}
+          <Select label={t('pay_reason')} value={draft.reason} placeholder={t('none')} options={PAY_REASONS.map((r) => ({ value: r, label: t(`pay_reason_${r}`) }))} onChange={(reason) => set({ reason })} />
         </>
       ) : null}
     </Stack>

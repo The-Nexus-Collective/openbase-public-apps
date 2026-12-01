@@ -303,6 +303,12 @@
           "type": "boolean",
           "label": "Org changes need approval",
           "description": "When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default."
+        },
+        "statementTerms": {
+          "type": "text",
+          "maxLength": 10000,
+          "label": "Further terms of the written statement",
+          "description": "What the statement of essential terms (§ 2 NachwG) adds for everyone employed here: pay date and manner, breaks, shifts, overtime, training, pension provider, notice procedure, works agreements."
         }
       }
     },
@@ -410,7 +416,7 @@
       }
     },
     "peopleViews": {
-      "label": "People views",
+      "label": "Saved views",
       "classification": "internal",
       "access": {
         "read": [
@@ -430,6 +436,15 @@
           "required": true,
           "maxLength": 100,
           "label": "Name"
+        },
+        "list": {
+          "type": "enum",
+          "values": [
+            "people",
+            "documents"
+          ],
+          "label": "List",
+          "description": "people (also when empty) or documents."
         },
         "owner": {
           "type": "person",
@@ -3149,7 +3164,7 @@
     },
     "assign": {
       "effect": "write",
-      "description": "Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre, or splits the costs across cost centres in percent, from a date on as a dated entry: today or before at once, later on that day. Left out keeps the value; null clears it. With until the change is temporary. An entry of the same date today or before is replaced, which corrects it; a second one ahead is refused."
+      "description": "Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre, or splits the costs across cost centres in percent, from a date on as a dated entry: today or before at once, later on that day. Left out keeps the value; null clears it. With until the change is temporary. An entry of the same date today or before is replaced, which corrects it; a second one ahead is refused. It may carry the base pay from the same date (pay right)."
     },
     "removeAssignment": {
       "effect": "write",
@@ -3297,11 +3312,11 @@
     },
     "saveView": {
       "effect": "write",
-      "description": "Saves how someone looks at the people list (filters, sort, list or table, columns) under a name, or changes the view given. A view is its maker’s; HR may share one with everyone and make one the default for everyone who has not chosen another."
+      "description": "Saves how someone looks at the people list (filters, sort, list or table, columns) or the documents across people (which documents, category, title, timeframe) under a name, or changes the view given. A view is its maker’s and stays with its list; HR may share one with everyone and make one the default of its list."
     },
     "deleteView": {
       "effect": "write",
-      "description": "Deletes a saved view of the people list: one’s own, or for HR a shared one."
+      "description": "Deletes a saved view of the people list or the documents: one’s own, or for HR a shared one."
     },
     "saveReminder": {
       "effect": "write",
@@ -3458,6 +3473,14 @@
     "personSignings": {
       "effect": "read",
       "description": "What was sent to sign for a person that the caller may read, with where it stands."
+    },
+    "proposalHistory": {
+      "effect": "read",
+      "description": "For the history of a person: every change proposed about them the caller may read, with who proposed it and when, who decided and when, and what it changes. HR of the person only."
+    },
+    "essentialTerms": {
+      "effect": "read",
+      "description": "What HR Core holds for the written statement of the essential terms of an employment (§ 2 NachwG), item by item, and which items are missing. HR of the employment only."
     }
   },
   "contracts": {
@@ -3778,10 +3801,12 @@
     },
     {
       "id": "R32",
-      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG).",
+      "text": "An employment keeps the job description and the collective agreement that apply, the data the written statement of terms needs (NachwG). HR of the person writes that statement (§ 2 NachwG) from what HR Core holds, in the order of the law, with the legal entity's further terms for what is the same for everyone; what HR Core lacks, or the reader may not read (pay, the private address), is named missing, never guessed.",
       "enforcedBy": [
         "hire",
-        "updateEmployment"
+        "updateEmployment",
+        "essentialTerms",
+        "legalEntities.statementTerms"
       ]
     },
     {
@@ -3814,11 +3839,12 @@
     },
     {
       "id": "R36",
-      "text": "The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when.",
+      "text": "The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.",
       "enforcedBy": [
         "directory.access",
         "updatePerson",
-        "listPeople"
+        "listPeople",
+        "proposalHistory"
       ]
     },
     {
@@ -4017,10 +4043,11 @@
     },
     {
       "id": "R58",
-      "text": "Everyone keeps their own views of the people list (filters, sort, list or table, columns); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one is the default.",
+      "text": "Everyone keeps their own views of the people list (filters, sort, list or table, columns) and of the documents across people (which documents, category, title, timeframe); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one per list is the default. A view stays with its list.",
       "enforcedBy": [
         "saveView",
-        "deleteView"
+        "deleteView",
+        "peopleViews.list"
       ]
     },
     {
@@ -4374,11 +4401,13 @@
     },
     {
       "id": "R96",
-      "text": "Where a legal entity wants org changes approved, HR's change of team, manager, location, job title or cost centre waits for the Approvals app; a bulk change of its people is refused.",
+      "text": "One change of an employment from one date may carry its base pay along with team, manager, location, job title or cost centre, or the pay alone; the pay part needs the pay right and is never temporary. Where a legal entity wants org changes approved, HR's change waits for the Approvals app and takes effect as a whole; a bulk change of its people is refused. A proposal carrying pay is read only by HR with the pay right, its pay lines reach only those asked, and the Approvals app's policies may compare `pay` and `payChange`.",
       "enforcedBy": [
         "assign",
         "bulkAssign",
-        "legalEntities.approveOrgChanges"
+        "legalEntities.approveOrgChanges",
+        "proposals.lifecycle",
+        "proposals.readers"
       ]
     },
     {
@@ -6145,6 +6174,80 @@
       "then": "HR reads it, and it is the one signing of that person",
       "covers": [
         "personSignings"
+      ]
+    },
+    {
+      "id": "S170",
+      "rule": "R96",
+      "given": "An employment with a monthly salary",
+      "when": "HR plans a new job title and team from a date with a raise, then a pay change alone",
+      "then": "Both the org entry and the base pay start on that date; the pay alone leaves the org entries as they are",
+      "covers": [
+        "assign"
+      ]
+    },
+    {
+      "id": "S171",
+      "rule": "R96",
+      "given": "A legal entity whose org changes need approval and an HR team there without the pay right",
+      "when": "HR plans a job title with a raise",
+      "then": "One proposal waits that the HR team cannot read; approvers read the pay confidentially with the change in percent; approved, title and pay take effect from the date",
+      "covers": [
+        "assign",
+        "proposals.apply"
+      ]
+    },
+    {
+      "id": "S172",
+      "rule": "R96",
+      "expect": "refused",
+      "given": "An employment",
+      "when": "HR without the pay right adds pay to an org change, or HR adds pay to a temporary change, pay details without an amount or a date before the start",
+      "then": "Each is refused and no pay is written; the org change without pay goes ahead",
+      "covers": [
+        "assign"
+      ]
+    },
+    {
+      "id": "S173",
+      "rule": "R58",
+      "given": "Saved views of the people list and of the documents",
+      "when": "HR makes a documents view the default twice and tries to move one to the people list",
+      "then": "Only the latest documents view is the default, the people default stays, the move is refused, and nobody else changes someone's view",
+      "covers": [
+        "saveView",
+        "deleteView"
+      ]
+    },
+    {
+      "id": "S174",
+      "rule": "R36",
+      "given": "A person's working time proposal the manager approved",
+      "when": "HR, the person and a colleague open the history",
+      "then": "HR reads who proposed it, who approved it and when, and the changed hours; the others are refused",
+      "covers": [
+        "proposalHistory"
+      ]
+    },
+    {
+      "id": "S175",
+      "rule": "R32",
+      "given": "A fixed-term hire with address, location, probation, working time, leave, pay, an allowance, private address and the legal entity's further terms",
+      "when": "HR opens the statement",
+      "then": "Every item is there and nothing is missing; the document lists them in the order of the law, escapes the text and carries the further terms",
+      "covers": [
+        "essentialTerms"
+      ]
+    },
+    {
+      "id": "S176",
+      "rule": "R32",
+      "expect": "refused",
+      "given": "A hire with pay and a private address, and an HR team without the pay or personal-details right",
+      "when": "The HR team opens the statement, and a colleague tries",
+      "then": "Pay and the address stay out and are named missing; the colleague is refused",
+      "covers": [
+        "essentialTerms"
       ]
     }
   ],

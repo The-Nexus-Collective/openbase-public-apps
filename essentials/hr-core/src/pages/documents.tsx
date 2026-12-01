@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
-import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { SendToSign, SentToSign } from '../components/send-to-sign'
 import {
   Badge,
@@ -31,7 +31,9 @@ import {
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { DEFAULT_EXPIRY_NOTICE_DAYS, expiryNotices, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, type PersonAccess, type RetentionFrom } from '../../shared/documents'
-import { attempt, formatDate, todayLocal, useHr } from '../hr'
+import { listOf } from '../../shared/views'
+import { attempt, formatDate, todayLocal, useHr, type Rec } from '../hr'
+import { ViewNameDialog } from './people'
 import { useT, type T } from '../i18n'
 
 export type CategoryView = {
@@ -400,12 +402,70 @@ type Listed = { documents: (DocumentView & { name: string })[]; more: boolean }
 type HubView = 'all' | 'toReview' | 'expiring' | 'unconfirmed' | 'due' | 'categories'
 type TableFilter = 'all' | 'toReview' | 'expiring' | 'unconfirmed'
 
-/** HR's view across every personnel file they manage: all documents, those waiting for confirmation, those due for deletion, and the categories. */
+/** What a saved view of the documents keeps: which documents, category, title and a timeframe of the document date. */
+type TableState = { filter: TableFilter; category: string; query: string; from: string; until: string }
+
+const TABLE_FILTERS: readonly TableFilter[] = ['all', 'toReview', 'expiring', 'unconfirmed']
+const START: TableState = { filter: 'all', category: 'all', query: '', from: '', until: '' }
+
+function tableState(raw: unknown): TableState {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const text = (k: string) => (typeof v[k] === 'string' ? (v[k] as string) : '')
+  const date = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text(k)) ? text(k) : '')
+  return { filter: TABLE_FILTERS.includes(v.filter as TableFilter) ? (v.filter as TableFilter) : 'all', category: text('category') || 'all', query: text('query'), from: date('from'), until: date('until') }
+}
+
+/** HR's view across every personnel file they manage: all documents, those waiting for confirmation, those due for deletion, and the categories; filters saved as views. */
 export function DocumentsPage() {
   const { t } = useT()
   const { hr } = useHr()
-  const [view, setView] = useState<HubView>('all')
-  const views = [
+  const { user } = useMe(app)
+  const [tab, setTab] = useState<HubView>('all')
+  const [table, setTable] = useState<TableState>(START)
+  const saved = useCollection(app, 'peopleViews', { orderBy: { field: 'name' }, limit: 200 })
+  const views = saved.items.filter((v) => listOf(v) === 'documents')
+  const [viewId, setViewId] = useState<string | null>(null)
+  const [naming, setNaming] = useState(false)
+  const saveView = useAction(app, 'saveView')
+  const deleteView = useAction(app, 'deleteView')
+  const chosen = views.find((v) => v.id === viewId) ?? null
+  const shown = views.filter((v) => v.shared || v.owner === user?.id)
+  const mayChange = (v: Rec<'peopleViews'> | null) => Boolean(v && (v.owner === user?.id || hr))
+  const open = (state: TableState) => {
+    setTable(state)
+    setTab(state.filter)
+  }
+  // The default view of the documents opens first, once.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || saved.loading) return
+    opened.current = true
+    const fallback = views.find((v) => v.isDefault)
+    if (fallback) {
+      setViewId(fallback.id)
+      open(tableState(fallback.state))
+    }
+  }, [saved.loading])
+  async function onViewMenu(id: string) {
+    if (id.startsWith('view:')) {
+      const v = views.find((x) => x.id === id.slice(5))
+      if (v) {
+        setViewId(v.id)
+        open(tableState(v.state))
+      }
+      return
+    }
+    if (id === 'all') {
+      setViewId(null)
+      open(START)
+    }
+    if (id === 'saveAs') setNaming(true)
+    if (id === 'update' && chosen) await attempt(() => saveView.run({ view: chosen.id, state: table }))
+    if (id === 'share' && chosen) await attempt(() => saveView.run({ view: chosen.id, shared: !chosen.shared }))
+    if (id === 'default' && chosen) await attempt(() => saveView.run({ view: chosen.id, isDefault: !chosen.isDefault }))
+    if (id === 'delete' && chosen && (await attempt(() => deleteView.run({ view: chosen.id })))) setViewId(null)
+  }
+  const tabs = [
     { value: 'all', label: t('allDocuments') },
     { value: 'toReview', label: t('toReview') },
     { value: 'expiring', label: t('expiringDocuments') },
@@ -413,37 +473,78 @@ export function DocumentsPage() {
     { value: 'due', label: t('dueForDeletion') },
     ...(hr ? [{ value: 'categories', label: t('documentCategories') }] : []),
   ]
+  const inTable = tab === 'all' || tab === 'toReview' || tab === 'expiring' || tab === 'unconfirmed'
+  const viewMenu = (
+    <Menu
+      label={chosen?.name ?? t('allDocumentsView')}
+      icon="layers"
+      items={[
+        { id: 'all', label: t('allDocumentsView'), checked: !chosen },
+        ...shown.map((v) => ({ id: `view:${v.id}`, label: v.isDefault ? `${v.name} · ${t('defaultView')}` : v.name, checked: v.id === chosen?.id })),
+        { type: 'separator' as const },
+        { id: 'saveAs', label: t('saveViewAs'), icon: 'add' as const },
+        ...(chosen && mayChange(chosen) ? [{ id: 'update', label: t('updateView'), icon: 'save' as const }] : []),
+        ...(chosen && hr ? [{ id: 'share', label: t('shareView'), icon: 'users' as const, checked: Boolean(chosen.shared) }] : []),
+        ...(chosen && hr ? [{ id: 'default', label: t('makeDefaultView'), icon: 'star' as const, checked: Boolean(chosen.isDefault) }] : []),
+        ...(chosen && mayChange(chosen) ? [{ id: 'delete', label: t('delete'), icon: 'trash' as const, tone: 'danger' as const }] : []),
+      ]}
+      onSelect={(id) => void onViewMenu(id)}
+    />
+  )
   return (
-    <Page title={t('documents')} icon="file">
-      <Tabs value={view} tabs={views} label={t('documents')} onChange={(v) => setView(v as HubView)} />
-      {view === 'all' || view === 'toReview' || view === 'expiring' || view === 'unconfirmed' ? <DocumentTable key={view} filter={view} /> : null}
-      {view === 'due' ? <DueDocuments /> : null}
-      {view === 'categories' && hr ? <Categories /> : null}
+    <Page title={t('documents')} icon="file" actions={inTable ? viewMenu : undefined}>
+      <Tabs
+        value={tab}
+        tabs={tabs}
+        label={t('documents')}
+        onChange={(v) => {
+          setTab(v as HubView)
+          if (TABLE_FILTERS.includes(v as TableFilter)) setTable((s) => ({ ...s, filter: v as TableFilter }))
+        }}
+      />
+      {inTable ? <DocumentTable state={{ ...table, filter: tab as TableFilter }} onChange={(patch) => setTable((s) => ({ ...s, ...patch }))} /> : null}
+      {tab === 'due' ? <DueDocuments /> : null}
+      {tab === 'categories' && hr ? <Categories /> : null}
+      <ViewNameDialog
+        open={naming}
+        onClose={() => setNaming(false)}
+        onSave={async (name) => {
+          const made = (await saveView.run({ name, list: 'documents', state: { ...table, filter: tab } })) as { id: string }
+          setViewId(made.id)
+          setNaming(false)
+        }}
+      />
     </Page>
   )
 }
 
 const EMPTY_TEXT = { all: 'noDocuments', toReview: 'noneToReview', expiring: 'noneExpiring', unconfirmed: 'noneWaiting' } as const
 
-function DocumentTable({ filter }: { filter: TableFilter }) {
+function DocumentTable({ state, onChange }: { state: TableState; onChange: (patch: Partial<TableState>) => void }) {
   const { t, locale } = useT()
   const navigate = useNavigate()
-  const [category, setCategory] = useState('all')
-  const [query, setQuery] = useState('')
+  const { filter, category, query, from, until } = state
   const categories = useReadAction<{ categories: CategoryView[] }>(app, 'documentCategoryList', {}, { collections: ['documentCategories'] })
-  const { data, loading, error } = useReadAction<Listed>(app, 'documentList', { category: category === 'all' ? null : category, query: query.trim() || null, unconfirmed: filter === 'unconfirmed', toReview: filter === 'toReview', expiring: filter === 'expiring' }, { collections: FILE_COLLECTIONS })
+  const { data, loading, error } = useReadAction<Listed>(
+    app,
+    'documentList',
+    { category: category === 'all' ? null : category, query: query.trim() || null, from: from || null, until: until || null, unconfirmed: filter === 'unconfirmed', toReview: filter === 'toReview', expiring: filter === 'expiring' },
+    { collections: FILE_COLLECTIONS },
+  )
   const byId = new Map((categories.data?.categories ?? []).map((c) => [c.id, c]))
   if (error && !data) return <EmptyState icon="lock" title={t('documentsHrOnly')} />
   return (
     <Stack gap="md">
-      <Stack direction="horizontal" gap="sm">
-        <TextField label={t('searchDocuments')} size="sm" value={query} onChange={setQuery} />
+      <Stack direction="horizontal" gap="sm" wrap>
+        <TextField label={t('searchDocuments')} size="sm" value={query} onChange={(q) => onChange({ query: q })} />
         <Select
           label={t('documentCategory')}
           value={category}
           options={[{ value: 'all', label: t('allCategories') }, ...(categories.data?.categories ?? []).map((c) => ({ value: c.id, label: categoryName(t, c) }))]}
-          onChange={setCategory}
+          onChange={(c) => onChange({ category: c })}
         />
+        <TextField label={t('documentsFrom')} type="date" size="sm" value={from} onChange={(d) => onChange({ from: d })} />
+        <TextField label={t('documentsUntil')} type="date" size="sm" value={until} onChange={(d) => onChange({ until: d })} />
       </Stack>
       {loading && !data ? (
         <Skeleton lines={6} />

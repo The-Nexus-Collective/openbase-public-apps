@@ -47,6 +47,47 @@ describe('pay', () => {
     expect((await hr.collection('payEntries').get(raise.id))?.validTo ?? null).toBeNull()
   })
 
+  it('[S170] one change from one date moves job title and team and raises the base pay; pay alone leaves the org values as they are', async () => {
+    const made = await hire({ firstName: 'Ole', lastName: unique('Ereignis'), startDate: day(-300), jobTitle: 'Junior' })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-300), amount: eur('3500'), interval: 'month', paymentsPerYear: 13 })
+    const team = await hr.action<{ id: string }>('saveTeam', { name: unique('Plattform') })
+    const done = await hr.action<{ assignment: { id: string; validFrom: string; jobTitle: string; team: string }; pay: Entry }>('assign', {
+      employment: made.id,
+      validFrom: day(30),
+      jobTitle: 'Senior',
+      team: team.id,
+      payAmount: eur('3900'),
+      payReason: 'promotion',
+    })
+    expect(done.assignment).toMatchObject({ validFrom: day(30), jobTitle: 'Senior', team: team.id })
+    expect(done.pay).toMatchObject({ validFrom: day(30), amount: eur('3900.00'), interval: 'month', paymentsPerYear: 13, reason: 'promotion' })
+    expect((await payOf(made.employee)).employments[0]!.entries[0]).toMatchObject({ validFrom: day(30), changePercent: 11.4 })
+
+    const before = await hr.collection('orgAssignments').list({ where: { employment: made.id } })
+    const alone = await hr.action<{ assignment: unknown; pay: Entry }>('assign', { employment: made.id, validFrom: day(60), payAmount: eur('4000'), payReason: 'pay-scale' })
+    expect(alone.assignment).toBeNull()
+    expect(alone.pay).toMatchObject({ validFrom: day(60), amount: eur('4000.00') })
+    expect((await hr.collection('orgAssignments').list({ where: { employment: made.id } })).length).toBe(before.length)
+  })
+
+  it('[S172] pay in an org change needs the pay right, a whole change and no end date', async () => {
+    const made = await hire({ firstName: 'Pia', lastName: unique('Ohne'), startDate: day(-100) })
+    const entity = (await hr.collection('employments').get(made.id))!.legalEntity
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Org'), people: [people.member.id], legalEntities: [entity] })
+    try {
+      await settle()
+      await expect(member.action('assign', { employment: made.id, validFrom: day(10), jobTitle: 'X', payAmount: eur('4000') })).rejects.toMatchObject({ status: 403 })
+      await member.action('assign', { employment: made.id, validFrom: day(10), jobTitle: unique('Ohne Lohn') })
+    } finally {
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settle()
+    }
+    await expect(hr.action('assign', { employment: made.id, validFrom: day(20), until: day(50), jobTitle: 'Interim', payAmount: eur('4000') })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('assign', { employment: made.id, validFrom: day(20), jobTitle: 'Y', payReason: 'raise' })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('assign', { employment: made.id, validFrom: day(-200), payAmount: eur('4000') })).rejects.toMatchObject({ status: 400 })
+    expect(await hr.collection('payEntries').list({ where: { employment: made.id } })).toEqual([])
+  })
+
   it('[S123] a yearly figure for each kind of pay; the hourly wage counts the weekly hours; wrong values are refused', async () => {
     const made = await hire({ firstName: 'Hanno', lastName: unique('Stunde'), startDate: day(-100) })
     await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-100), ...week(4) })

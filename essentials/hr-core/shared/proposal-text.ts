@@ -62,6 +62,25 @@ export const LABELS: Record<string, Texts> = {
   hoursFri: { en: 'Friday', de: 'Freitag', pl: 'Piątek', nb: 'Fredag' },
   hoursSat: { en: 'Saturday', de: 'Samstag', pl: 'Sobota', nb: 'Lørdag' },
   hoursSun: { en: 'Sunday', de: 'Sonntag', pl: 'Niedziela', nb: 'Søndag' },
+  basePay: { en: 'Base pay', de: 'Grundgehalt', pl: 'Wynagrodzenie zasadnicze', nb: 'Grunnlønn' },
+  payReason: { en: 'Reason for the pay change', de: 'Grund der Gehaltsänderung', pl: 'Powód zmiany wynagrodzenia', nb: 'Årsak til lønnsendringen' },
+}
+
+/** Base pay per interval, `{amount}` the formatted amount. */
+export const PAY_PER: Record<'month' | 'year' | 'hour', Texts> = {
+  month: { en: '{amount} a month', de: '{amount} im Monat', pl: '{amount} miesięcznie', nb: '{amount} i måneden' },
+  year: { en: '{amount} a year', de: '{amount} im Jahr', pl: '{amount} rocznie', nb: '{amount} i året' },
+  hour: { en: '{amount} an hour', de: '{amount} pro Stunde', pl: '{amount} za godzinę', nb: '{amount} i timen' },
+}
+
+export const PAY_REASON_TEXT: Record<'hire' | 'raise' | 'promotion' | 'pay-scale' | 'working-time' | 'correction' | 'other', Texts> = {
+  hire: { en: 'Hire', de: 'Einstellung', pl: 'Zatrudnienie', nb: 'Ansettelse' },
+  raise: { en: 'Raise', de: 'Gehaltserhöhung', pl: 'Podwyżka', nb: 'Lønnsøkning' },
+  promotion: { en: 'Promotion', de: 'Beförderung', pl: 'Awans', nb: 'Forfremmelse' },
+  'pay-scale': { en: 'Pay scale', de: 'Tarifanpassung', pl: 'Zmiana stawki z układu zbiorowego', nb: 'Tariffendring' },
+  'working-time': { en: 'Change of working time', de: 'Änderung der Arbeitszeit', pl: 'Zmiana czasu pracy', nb: 'Endret arbeidstid' },
+  correction: { en: 'Correction', de: 'Korrektur', pl: 'Korekta', nb: 'Korrigering' },
+  other: { en: 'Other', de: 'Sonstiges', pl: 'Inne', nb: 'Annet' },
 }
 
 export const VALUES: Record<string, Texts> = {

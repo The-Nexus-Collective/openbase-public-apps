@@ -220,7 +220,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   const [fullTime, setFullTime] = useState('')
   const [next, setNext] = useState('')
   const [keep, setKeep] = useState('')
-  const [office, setOffice] = useState({ legalForm: '', registerNumber: '', street: '', postalCode: '', city: '' })
+  const [office, setOffice] = useState({ legalForm: '', registerNumber: '', street: '', postalCode: '', city: '', statementTerms: '' })
   const [currency, setCurrency] = useState('')
   const [dissolvedOn, setDissolvedOn] = useState('')
   const [payForManagers, setPayForManagers] = useState<PayForManagers>('none')
@@ -237,7 +237,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
     setKeep(existing?.retentionYears ? String(existing.retentionYears) : '')
     setCurrency(existing?.currency ?? 'EUR')
     setDissolvedOn(existing?.dissolvedOn ?? '')
-    setOffice({ legalForm: existing?.legalForm ?? '', registerNumber: existing?.registerNumber ?? '', street: existing?.street ?? '', postalCode: existing?.postalCode ?? '', city: existing?.city ?? '' })
+    setOffice({ legalForm: existing?.legalForm ?? '', registerNumber: existing?.registerNumber ?? '', street: existing?.street ?? '', postalCode: existing?.postalCode ?? '', city: existing?.city ?? '', statementTerms: existing?.statementTerms ?? '' })
     // Filled when another entity is opened, not on every live update of the open one.
   }, [entity === null ? null : (existing?.id ?? 'new')])
   async function submit() {
@@ -268,6 +268,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
             <Select key={area} label={t(`self_${area}`)} value={modes[area]} options={SELF_MODES.map((m) => ({ value: m, label: t(`selfMode_${m}`), description: t(`selfMode_${m}_hint`) }))} onChange={(v) => setModes((all) => ({ ...all, [area]: v as SelfMode }))} />
           ))}
           <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
+          <TextField label={t('statementTerms')} multiline value={office.statementTerms} description={t('statementTermsHint')} onChange={(v) => setOffice((o) => ({ ...o, statementTerms: v }))} />
           {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
         </Stack>
       </Form>

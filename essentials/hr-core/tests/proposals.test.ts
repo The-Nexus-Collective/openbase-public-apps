@@ -164,6 +164,64 @@ describe('proposed changes', () => {
     await settings({ approveOrgChanges: false })
   })
 
+  it('[S171] an org change with pay waits as one: HR without the pay right does not read it, approvers read pay confidentially, approved both take effect from the date', async () => {
+    await settings({ approveOrgChanges: true })
+    await hr.action('setPay', { employment: mine.id, validFrom: day(84), amount: { amount: '4000', currency: 'EUR' }, interval: 'month' })
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR ohne Lohn'), people: [people.member.id], legalEntities: [entity] })
+    try {
+      await settle()
+      const fake = await approvals()
+      const title = unique('Senior')
+      const planned = await hr.action<Proposed>('assign', { employment: mine.id, validFrom: day(85), jobTitle: title, payAmount: { amount: '4400', currency: 'EUR' }, payReason: 'promotion', language: 'de' })
+      await settle()
+      expect(planned.proposal.readers ?? []).not.toContain(people.member.id)
+      expect(await as('member').collection('proposals').get(planned.proposal.id)).toBeNull()
+      const [call] = await requests(fake)
+      expect(call?.input).toMatchObject({ kind: 'org-change', attributes: { pay: 'yes', payChange: 10 } })
+      const lines = (call?.input.summary ?? []) as { label: string; value: string; confidential?: boolean }[]
+      expect(lines.find((l) => l.label === 'Grundgehalt')).toMatchObject({ confidential: true })
+      expect(lines.find((l) => l.label === 'Grundgehalt')?.value).toContain('→')
+      expect(lines.find((l) => l.label === 'Stelle')?.confidential).toBeFalsy()
+      expect(await hr.collection('payEntries').list({ where: { employment: mine.id, validFrom: day(85) } })).toEqual([])
+
+      const decided = await approvals(planned.proposal.id)
+      await decided.raise('approved', decided.refs[0]!)
+      await settle()
+      expect(await proposal(planned.proposal.id)).toMatchObject({ state: 'applied' })
+      const [entry] = await hr.collection('orgAssignments').list({ where: { employment: mine.id, validFrom: day(85) } })
+      expect(entry).toMatchObject({ jobTitle: title })
+      const [pay] = await hr.collection('payEntries').list({ where: { employment: mine.id, validFrom: day(85) } })
+      expect(pay).toMatchObject({ amount: { amount: '4400.00', currency: 'EUR' }, reason: 'promotion', interval: 'month' })
+
+      const plain = await hr.action<Proposed>('assign', { employment: mine.id, validFrom: day(86), jobTitle: unique('Lead') })
+      await settle()
+      expect(plain.proposal.readers).toContain(people.member.id)
+      expect((await requests(fake)).at(-1)?.input).toMatchObject({ attributes: { pay: 'no' } })
+      await hr.action('withdrawProposal', { proposal: plain.proposal.id })
+    } finally {
+      await hr.action('deleteHrTeam', { team: team.id })
+      await settings({ approveOrgChanges: false })
+      await settle()
+    }
+  })
+
+  it('[S174] the history names who proposed a change and who approved it, with what changed; only HR of the person reads it', async () => {
+    await approvals()
+    const asked = await employee.action<Proposed>('proposeWorkingTime', { employment: mine.id, validFrom: day(97), ...week(7) })
+    await settle()
+    const decided = await approvals(asked.proposal.id, { decidedBy: people.manager.id })
+    await decided.raise('approved', decided.refs[0]!)
+    await settle()
+    type Change = { id: string; state: string; requestedBy: string; decidedBy: string | null; decidedAt: string | null; requestedAt: string; lines: { label: string; value: string }[] }
+    const { changes } = await hr.action<{ changes: Change[] }>('proposalHistory', { employee: mine.employee, language: 'de' })
+    const change = changes.find((c) => c.id === asked.proposal.id)
+    expect(change).toMatchObject({ state: 'applied', requestedBy: people.employee.id, decidedBy: people.manager.id })
+    expect(change?.decidedAt).toBeTruthy()
+    expect(change?.lines.find((l) => l.label === 'Montag')?.value).toContain('7')
+    await expect(employee.action('proposalHistory', { employee: mine.employee })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('proposalHistory', { employee: mine.employee })).rejects.toMatchObject({ status: 404 })
+  })
+
   it('[S148] nobody moves a proposal by hand: not the person, not a colleague', async () => {
     await approvals()
     const asked = await employee.action<Proposed>('proposeWorkingTime', { employment: mine.id, validFrom: day(90), ...week(7) })

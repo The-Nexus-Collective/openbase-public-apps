@@ -3,13 +3,15 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sameDayRefusal } from '../shared/hr'
 import { APPROVAL_KINDS, HEALTH_FIELDS, type ProposalReason } from '../shared/proposals'
-import { LABELS, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
+import { LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
+import { changePercent } from '../shared/pay'
 import { forbidden, hrOfPerson, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
 import { nameOf, orgDateIssue, planOrgChange, writeDetails } from './people'
 import { asApprovalsSees, selfModes } from './proposals'
 import { approvals, type Line, type Step } from './approvals'
 import { companyHr } from './reminders'
 import { writeWorkingTime } from './time'
+import { checkPayChange, writePay, type PayChange } from './pay'
 
 /** Approvals takes at most this many lines, sources and observers (approval@1). */
 const MAX_LINES = 20
@@ -41,9 +43,41 @@ async function valueText(ctx: Ctx, key: string, value: unknown, lang: ProposalLa
   return VALUES[text]?.[lang] ?? text
 }
 
+/** The parts of an org change: the org values (none when only pay changes) and the base pay changing along. */
+type OrgChanges = { values?: Record<string, unknown>; split?: unknown; keepsSplit?: boolean; pay?: PayChange }
+
+function payText(pay: PayChange, lang: ProposalLanguage): string {
+  const amount = new Intl.NumberFormat(lang, { style: 'currency', currency: pay.amount.currency }).format(Number(pay.amount.amount))
+  const per = fill(PAY_PER[pay.interval][lang], { amount })
+  return pay.interval === 'month' && pay.paymentsPerYear && pay.paymentsPerYear !== 12 ? `${per} × ${pay.paymentsPerYear}` : per
+}
+
+/** Base pay before and after, with the change in percent, for those asked only: observers do not read pay. */
+function payLines(org: OrgChanges, before: Record<string, unknown>, lang: ProposalLanguage): Line[] {
+  if (!org.pay) return []
+  const was = (before.pay ?? null) as PayChange | null
+  const after = payText(org.pay, lang)
+  const prev = was ? payText(was, lang) : null
+  const pct = changePercent(was, org.pay)
+  const shift = pct === null ? '' : ` (${pct > 0 ? '+' : ''}${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(pct)} %)`
+  return [
+    { label: LABELS.basePay![lang], value: prev && prev !== after ? `${prev} → ${after}${shift}` : after, confidential: true },
+    ...(org.pay.reason ? [{ label: LABELS.payReason![lang], value: PAY_REASON_TEXT[org.pay.reason][lang], confidential: true }] : []),
+  ]
+}
+
+/** What policies of the Approvals app may compare for an org change: whether pay changes along, and by how many percent. */
+function attributesOf(p: Rec<'proposals'>): Record<string, number | string> | undefined {
+  if (p.area !== 'org') return undefined
+  const org = (p.changes ?? {}) as OrgChanges
+  if (!org.pay) return { pay: 'no' }
+  const pct = changePercent((((p.before ?? {}) as Record<string, unknown>).pay ?? null) as PayChange | null, org.pay)
+  return { pay: 'yes', ...(pct === null ? {} : { payChange: pct }) }
+}
+
 /** What approvers read: each changed field, before and after, in the proposer's language; health data only as changed. */
 async function linesOf(ctx: Ctx, p: Rec<'proposals'>, lang: ProposalLanguage): Promise<Line[]> {
-  const changes = (p.area === 'org' ? ((p.changes as { values?: Record<string, unknown> } | null)?.values ?? {}) : (p.changes ?? {})) as Record<string, unknown>
+  const changes = (p.area === 'org' ? ((p.changes as OrgChanges | null)?.values ?? {}) : (p.changes ?? {})) as Record<string, unknown>
   const before = (p.before ?? {}) as Record<string, unknown>
   const confidential = p.area === 'personalDetails'
   const lines: Line[] = []
@@ -56,6 +90,7 @@ async function linesOf(ctx: Ctx, p: Rec<'proposals'>, lang: ProposalLanguage): P
     const was = key in before ? await valueText(ctx, key, before[key], lang) : null
     lines.push({ label: LABELS[key]?.[lang] ?? key, value: was !== null && was !== after ? `${was} → ${after}` : after, ...(confidential ? { confidential } : {}) })
   }
+  if (p.area === 'org') lines.push(...payLines((p.changes ?? {}) as OrgChanges, before, lang))
   return lines.slice(0, MAX_LINES)
 }
 
@@ -90,6 +125,7 @@ export async function askAbout(ctx: Ctx, p: Rec<'proposals'>): Promise<void> {
       target: p.id,
       title: fill(TITLES[p.area][lang], { name: nameOf(person), date }).slice(0, 200),
       summary: await linesOf(ctx, p, lang),
+      ...(attributesOf(p) ? { attributes: attributesOf(p) } : {}),
       ...(observers.length ? { observers } : {}),
       ...(fallback ? { fallback } : {}),
     },
@@ -126,7 +162,8 @@ export async function applyProposal(ctx: Ctx, p: Rec<'proposals'>, reason?: Prop
     } else {
       const e = p.employment ? await ctx.db.collection('employments').get(p.employment) : null
       if (!e || e.state === 'left' || !p.validFrom) throw new Error('The employment has ended')
-      const refusal = sameDayRefusal(await listAll(ctx, p.area === 'org' ? 'orgAssignments' : 'workingTimes', { employment: e.id }), p.validFrom, today())
+      const withOrg = p.area !== 'org' || Boolean((changes as OrgChanges).values)
+      const refusal = withOrg ? sameDayRefusal(await listAll(ctx, p.area === 'org' ? 'orgAssignments' : 'workingTimes', { employment: e.id }), p.validFrom, today()) : null
       if (refusal) throw new Error(refusal)
       if (p.area === 'workingTime') {
         const template = typeof changes.template === 'string' ? await ctx.db.collection('workingTimeTemplates').get(changes.template) : null
@@ -134,8 +171,11 @@ export async function applyProposal(ctx: Ctx, p: Rec<'proposals'>, reason?: Prop
       } else {
         const issue = orgDateIssue(e, p.validFrom, p.until)
         if (issue) throw new Error(issue)
-        const org = changes as { values?: Record<string, unknown>; split?: unknown; keepsSplit?: boolean }
-        await planOrgChange(ctx, e, p.validFrom, p.until, (org.values ?? {}) as never, org.keepsSplit ? undefined : ((org.split ?? null) as never))
+        const org = changes as OrgChanges
+        // Both parts are checked again before either is written: the pay may have been changed meanwhile.
+        const pay = org.pay ? await checkPayChange(ctx, e, p.validFrom, org.pay) : null
+        if (org.values) await planOrgChange(ctx, e, p.validFrom, p.until, org.values as never, org.keepsSplit ? undefined : ((org.split ?? null) as never))
+        if (pay) await writePay(ctx, e, p.validFrom, pay)
       }
     }
   } catch (err) {
@@ -235,5 +275,47 @@ export const personProposals = defineAction(
     const decided = all.filter((p) => p.state !== 'inApproval').sort((a, b) => (b.decidedAt ?? b.updatedAt).localeCompare(a.decidedAt ?? a.updatedAt)).slice(0, 20)
     const self = Boolean(person.account) && person.account === ctx.user.id
     return { open, decided, modes: self ? await selfModes(ctx, person.id) : null }
+  },
+)
+
+export const proposalHistory = defineAction(
+  app,
+  {
+    title: 'Approved and declined changes of a person',
+    description:
+      'For the history of a person: every change proposed about them that the caller may read, newest first, with who proposed it and when, who decided and when (approved, declined, withdrawn, or could not be applied), the employment it was about, and what it changes, before and after, in the given language. A change made at once without approval names no approver. HR of the person only.',
+    effect: 'read',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      language: f.string({ maxLength: 10, label: 'Language', description: 'The language of the lines; default English.' }),
+    },
+  },
+  async (input, ctx) => {
+    const person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+    if (!(await hrOfPerson(ctx, await hrScope(ctx), person.id))) throw forbidden('Only HR of this person reads the history')
+    const lang = proposalLanguage(input.language)
+    const all = await Promise.all((await listAll(ctx, 'proposals', { employee: person.id })).map((p) => asApprovalsSees(ctx, p)))
+    const sorted = all.sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt)).slice(0, 200)
+    const changes = []
+    for (const p of sorted) {
+      changes.push({
+        id: p.id,
+        area: p.area,
+        employment: p.employment ?? null,
+        state: p.state,
+        reason: p.reason ?? null,
+        validFrom: p.validFrom ?? null,
+        until: p.until ?? null,
+        requestedBy: p.requestedBy ?? null,
+        requestedAt: p.createdAt,
+        // Applied at once, a change has no approver: who made it is who proposed it.
+        decidedBy: p.reason === 'direct' ? null : (p.decidedBy ?? null),
+        decidedAt: p.decidedAt ?? null,
+        note: p.note ?? null,
+        lines: await linesOf(ctx, p, lang),
+      })
+    }
+    return { changes }
   },
 )
