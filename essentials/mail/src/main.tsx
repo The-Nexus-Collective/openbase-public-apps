@@ -3,7 +3,7 @@ import { mountApp, useNavigate, usePath, type AppNavigation, type NavAvatarColor
 import type { Account, Folder } from '../shared/mail'
 import { titles, useT } from './i18n'
 import { FOLDER_ICON, folderName, openCompose, useOverview } from './mail'
-import { FolderPage, InboxPage, MessageLinkPage, SearchPage, SettingsPage, StarredPage } from './pages/pages'
+import { MailboxPage, SearchPage, SettingsPage, StarredPage } from './pages/pages'
 
 const FOLDER_PALETTE: readonly NavAvatarColor[] = ['blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'violet', 'indigo']
 
@@ -47,7 +47,7 @@ function ComposePage() {
     openCompose({ mode: 'new', account: primary?.id })
     navigate(lastViewPath || '/', { replace: true })
   }, [navigate, primary?.id])
-  return <InboxPage />
+  return <MailboxPage params={{}} />
 }
 
 function useNavigation(): AppNavigation | null {
@@ -106,13 +106,13 @@ function useNavigation(): AppNavigation | null {
 
 mountApp({
   pages: {
-    '/': { title: 'Inbox', titles: titles('inbox'), icon: 'inbox', component: InboxPage },
+    '/': { title: 'Inbox', titles: titles('inbox'), icon: 'inbox', component: MailboxPage },
     '/starred': { title: 'Starred', titles: titles('starred'), icon: 'star', component: StarredPage },
     '/search': { title: 'Search', titles: titles('search'), icon: 'search', nav: false, component: SearchPage },
     '/compose': { title: 'Compose', titles: titles('compose'), icon: 'edit', nav: false, component: ComposePage },
     '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', nav: false, component: SettingsPage },
-    '/f/:folder': { title: 'Folder', titles: titles('folder'), component: FolderPage },
-    '/m/:folder/:uid': { title: 'Message', titles: titles('message'), component: MessageLinkPage },
+    '/f/:folder': { title: 'Folder', titles: titles('folder'), component: MailboxPage },
+    '/m/:folder/:uid': { title: 'Message', titles: titles('message'), component: MailboxPage },
   },
   navigation: useNavigation,
 })

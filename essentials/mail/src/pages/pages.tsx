@@ -28,7 +28,7 @@ function useOlder(folder: string | null, first: { next: number | null }, unread:
   return { older: applyPatches(older), next: cursor, loadMore, loading: messages.loading }
 }
 
-function FolderScreen({ account, accounts, folderId, initialTarget = null }: { account: Account; accounts: Account[]; folderId: string; initialTarget?: Target | null }) {
+function FolderScreen({ account, accounts, folderId, folderPath, initialTarget = null }: { account: Account; accounts: Account[]; folderId: string; folderPath: string; initialTarget?: Target | null }) {
   const { t } = useT()
   const folder = account.folders.find((x) => x.id === folderId)
   const [view, setView] = useState('all')
@@ -79,40 +79,31 @@ function FolderScreen({ account, accounts, folderId, initialTarget = null }: { a
       search={searchText}
       onSearchChange={setSearchText}
       initialTarget={initialTarget}
+      folderPath={folderPath}
     />
   )
 }
 
-export function InboxPage() {
-  const { primary, accounts, loading, error } = useOverview()
-  const inbox = primary?.folders.find((x) => x.role === 'inbox')
-  if (!primary || !inbox) return <NoMailbox loading={loading} error={error} />
-  return <FolderScreen account={primary} accounts={accounts} folderId={inbox.id} />
-}
-
-export function FolderPage({ params }: { params: Record<string, string> }) {
-  const { accounts, loading, error } = useOverview()
-  const id = decodeURIComponent(params.folder ?? '')
-  const account = accounts.find((a) => a.folders.some((x) => x.id === id))
-  if (!account) return <NoMailbox loading={loading} error={error} />
-  return <FolderScreen account={account} accounts={accounts} folderId={id} />
-}
-
-export function MessageLinkPage({ params }: { params: Record<string, string> }) {
+export function MailboxPage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const { formFactor } = useShellContext()
   const { settings } = useSettings()
   const { accounts, primary, loading, error } = useOverview()
-  const id = decodeURIComponent(params.folder ?? '')
-  const uid = Number(params.uid)
-  const account = accounts.find((a) => a.folders.some((x) => x.id === id))
+  const inbox = primary?.folders.find((x) => x.role === 'inbox')
+  const id = params.folder !== undefined ? decodeURIComponent(params.folder) : (inbox?.id ?? '')
+  const account = params.folder !== undefined ? accounts.find((a) => a.folders.some((x) => x.id === id)) : primary
   const folder = account?.folders.find((x) => x.id === id)
-  if (!account || !folder || !Number.isInteger(uid)) return <NoMailbox loading={loading} error={error} />
-  if (formFactor !== 'phone' && settings.readingPane === 'split') {
-    return <FolderScreen account={account} accounts={accounts} folderId={id} initialTarget={{ mailbox: id, uid }} />
+  if (!account || !folder) return <NoMailbox loading={loading} error={error} />
+  const folderPath = account.id === primary?.id && folder.role === 'inbox' ? '/' : `/f/${encodeURIComponent(id)}`
+  if (params.uid !== undefined) {
+    const uid = Number(params.uid)
+    if (!Number.isInteger(uid) || uid < 1) return <NoMailbox loading={loading} error={error} />
+    if (formFactor !== 'phone' && settings.readingPane === 'split') {
+      return <FolderScreen key={id} account={account} accounts={accounts} folderId={id} folderPath={folderPath} initialTarget={{ mailbox: id, uid }} />
+    }
+    return <MessageScreen key={`${id}:${uid}`} account={account} accounts={accounts} folderId={id} uid={uid} title={folderName(folder, t)} back={folderPath} />
   }
-  const back = account.id === primary?.id && folder.role === 'inbox' ? '/' : `/f/${encodeURIComponent(id)}`
-  return <MessageScreen key={`${id}:${uid}`} account={account} accounts={accounts} folderId={id} uid={uid} title={folderName(folder, t)} back={back} />
+  return <FolderScreen key={id} account={account} accounts={accounts} folderId={id} folderPath={folderPath} />
 }
 
 export function StarredPage() {

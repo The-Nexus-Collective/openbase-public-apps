@@ -47,6 +47,7 @@ export type ScreenProps = {
   search?: string
   onSearchChange?: (value: string) => void
   initialTarget?: Target | null
+  folderPath?: string
   header?: ReactNode
 }
 
@@ -98,6 +99,7 @@ export function MailScreen(props: ScreenProps) {
     search,
     onSearchChange,
     initialTarget = null,
+    folderPath,
     header,
   } = props
   const i18n = useT()
@@ -112,12 +114,13 @@ export function MailScreen(props: ScreenProps) {
   const [checked, setChecked] = useState<string[]>([])
   const [localSearch, setLocalSearch] = useState('')
   const [quickFilters, setQuickFilters] = useState<string[]>([])
-  const [activeTarget, setActiveTarget] = useState<Target | null>(initialTarget)
+  const [localTarget, setLocalTarget] = useState<Target | null>(initialTarget)
   const [paneSizes, setPaneSizes] = useState<number[]>([36, 64])
-
-  useEffect(() => {
-    if (initialTarget) setActiveTarget(initialTarget)
-  }, [initialTarget?.mailbox, initialTarget?.uid])
+  const activeTarget = folderPath ? (initialTarget ?? null) : localTarget
+  const selectTarget = (target: Target | null, replace = false) => {
+    if (folderPath) navigate(target ? mailPath(target) : folderPath, { replace: replace || Boolean(activeTarget) })
+    else setLocalTarget(target)
+  }
 
   const splitMode = !phone && settings.readingPane === 'split'
   const searchValue = search !== undefined ? search : localSearch
@@ -167,7 +170,7 @@ export function MailScreen(props: ScreenProps) {
     prefetchMail(s, true)
     rememberList(path, convs)
     if (splitMode) {
-      setActiveTarget({ mailbox: s.mailbox, uid: s.uid })
+      selectTarget({ mailbox: s.mailbox, uid: s.uid })
     } else {
       navigate(mailPath(s))
     }
@@ -176,7 +179,7 @@ export function MailScreen(props: ScreenProps) {
   function stepTo(c: Conversation | undefined) {
     if (!c) return
     prefetchMail(c.lead, true)
-    setActiveTarget({ mailbox: c.lead.mailbox, uid: c.lead.uid })
+    selectTarget({ mailbox: c.lead.mailbox, uid: c.lead.uid }, true)
   }
 
   const bulk: MenuEntry[] = [
@@ -332,11 +335,11 @@ export function MailScreen(props: ScreenProps) {
                   newer: newerConv ? () => stepTo(newerConv) : undefined,
                   position,
                 }}
-                onClose={() => setActiveTarget(null)}
+                onClose={() => selectTarget(null, true)}
                 onDone={() => {
                   if (olderConv) stepTo(olderConv)
                   else if (newerConv) stepTo(newerConv)
-                  else setActiveTarget(null)
+                  else selectTarget(null, true)
                 }}
               />
             ) : (
@@ -374,7 +377,7 @@ export function MailScreen(props: ScreenProps) {
                 onRun={() => stepTo(newerConv)}
               />
               {activeTarget ? (
-                <Command label={t('close')} shortcut="Escape" group={t('conversation')} icon="x" onRun={() => setActiveTarget(null)} />
+                <Command label={t('close')} shortcut="Escape" group={t('conversation')} icon="x" onRun={() => selectTarget(null, true)} />
               ) : null}
             </>
           ) : null}

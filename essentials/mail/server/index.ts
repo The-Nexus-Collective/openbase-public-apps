@@ -107,8 +107,11 @@ function strings(value: unknown, max: number, what: string): string[] {
 }
 
 function uidsOf(value: unknown): number[] {
-  if (!Array.isArray(value) || !value.length || value.length > 500 || value.some((v) => !Number.isInteger(v) || v < 1)) throw new OpenBaseError(400, 'invalid', 'uids must be 1 to 500 message numbers')
-  return value as number[]
+  const raw = typeof value === 'string' ? listFrom(value) : typeof value === 'number' ? [value] : value
+  if (!Array.isArray(raw) || !raw.length || raw.length > 500) throw new OpenBaseError(400, 'invalid', 'uids must be 1 to 500 message numbers')
+  const list = raw.map((v) => (typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v))
+  if (list.some((v) => typeof v !== 'number' || !Number.isInteger(v) || v < 1)) throw new OpenBaseError(400, 'invalid', 'uids must be 1 to 500 message numbers')
+  return list as number[]
 }
 
 function addresses(value: unknown, what: string): string[] {
@@ -251,7 +254,7 @@ const message = defineAction(
     input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) },
   },
   async (input, ctx): Promise<Message> => {
-    const [raw, { account }] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox), readNotifications(ctx, input.mailbox, [input.uid])])
+    const [raw, { account }] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox)])
     const mine = account.addresses.map((a) => a.toLowerCase())
     return {
       ...toSummary(raw),
