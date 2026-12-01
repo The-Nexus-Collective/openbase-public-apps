@@ -1,6 +1,7 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { defaultLegalEntity, today } from './model'
+import { fingerprintOf } from '../shared/synced'
+import { defaultLegalEntity, today, type Ctx } from './model'
 import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
@@ -13,12 +14,28 @@ import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspa
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
 import { bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
+/**
+ * Runs `follow` when a record changed beyond what HR Core derives for access,
+ * then notes what it followed up on. HR Core's own writes of reader lists
+ * then find nothing new and stop, instead of starting another full round.
+ */
+async function followUp(ctx: Ctx, collection: 'employments' | 'employees', id: string, follow: () => Promise<void>): Promise<void> {
+  const before = await ctx.db.collection(collection).get(id)
+  if (!before) return
+  if (before.syncedOf === fingerprintOf(collection, before as unknown as Record<string, unknown>)) return
+  await follow()
+  const after = await ctx.db.collection(collection).get(id)
+  if (!after) return
+  const now = fingerprintOf(collection, after as unknown as Record<string, unknown>)
+  if (after.syncedOf !== now) await ctx.db.collection(collection).update(id, { syncedOf: now })
+}
+
 const employmentCreated = defineTrigger(
   app,
   { on: { collection: 'employments', event: 'created' }, as: 'app', description: 'Moves a new employment and its person to the states their dates call for' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await afterEmploymentChange(ctx, event.recordId, today())
+    await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId, today()))
     // The personnel file's categories exist before HR files the first document.
     await ensureCategories(ctx)
   },
@@ -28,7 +45,7 @@ const employmentUpdated = defineTrigger(
   app,
   { on: { collection: 'employments', event: 'updated' }, as: 'app', description: 'Follows changed dates, managers and org values with the states and the reporting lines' },
   async (event, ctx) => {
-    if (event.kind === 'record') await afterEmploymentChange(ctx, event.recordId, today())
+    if (event.kind === 'record') await followUp(ctx, 'employments', event.recordId, () => afterEmploymentChange(ctx, event.recordId, today()))
   },
 )
 
@@ -37,9 +54,11 @@ const personChanged = defineTrigger(
   { on: { collection: 'employees', event: 'updated' }, as: 'app', description: 'Keeps the company directory in step with names and accounts, and who reads the person’s documents with their account and managers' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await refreshDirectory(ctx)
-    await refreshDocumentAccess(ctx, { employee: event.recordId })
-    await followPerson(ctx, event.recordId)
+    await followUp(ctx, 'employees', event.recordId, async () => {
+      await refreshDirectory(ctx)
+      await refreshDocumentAccess(ctx, { employee: event.recordId })
+      await followPerson(ctx, event.recordId)
+    })
   },
 )
 

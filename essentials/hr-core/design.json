@@ -111,6 +111,12 @@
           "type": "apps",
           "label": "Apps that read",
           "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        },
+        "syncedOf": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Followed up",
+          "description": "Kept by HR Core."
         }
       },
       "lifecycle": {
@@ -936,6 +942,12 @@
           "type": "apps",
           "label": "Apps that read",
           "description": "Apps HR lets read this record as themselves; kept by HR Core from readerGrants."
+        },
+        "syncedOf": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Followed up",
+          "description": "Kept by HR Core."
         }
       },
       "lifecycle": {

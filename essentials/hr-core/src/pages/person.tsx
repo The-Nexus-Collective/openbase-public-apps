@@ -799,7 +799,7 @@ function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) 
 }
 
 /** Fields HR Core derives for access; a change of only these is not part of the history people read. */
-const DERIVED = ['teamHr', 'exitHr', 'privateHr', 'viewers', 'managers', 'account']
+const DERIVED = ['teamHr', 'exitHr', 'privateHr', 'viewers', 'managers', 'account', 'readerApps', 'syncedOf']
 
 /** Field names of the history in the viewer's language. */
 const HISTORY_FIELDS = [

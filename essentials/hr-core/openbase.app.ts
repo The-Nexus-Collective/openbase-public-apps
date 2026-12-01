@@ -34,6 +34,9 @@ const privateHr = () => f.people({ label: 'HR with personal details', descriptio
  */
 const readerApps = () => f.apps({ label: 'Apps that read', description: 'Apps HR lets read this record as themselves; kept by HR Core from readerGrants.' })
 
+/** What HR Core last followed up on (`shared/synced.ts`), so its own upkeep of reader lists starts no new round. */
+const syncedOf = () => f.string({ maxLength: 16, label: 'Followed up', description: 'Kept by HR Core.' })
+
 const hours = (label: string) => f.number({ min: 0, max: 24, label, description: 'Target hours on this weekday, e.g. 8 or 4.5.' })
 
 /**
@@ -66,6 +69,7 @@ export const employees = defineCollection({
     hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'e.g. a supervisory board member or an external adviser; their reports show under their manager.' }),
     teamHr: teamHr(),
     readerApps: readerApps(),
+    syncedOf: syncedOf(),
   },
   lifecycle: {
     field: 'state',
@@ -216,6 +220,7 @@ export const employments = defineCollection({
     teamHr: f.people({ label: 'HR of this employment', description: 'Members of the HR teams that cover this employment; kept by HR Core.' }),
     exitHr: f.people({ label: 'HR for exits', description: 'Members of the HR teams covering this employment that have the exits right; kept by HR Core.' }),
     readerApps: readerApps(),
+    syncedOf: syncedOf(),
   },
   lifecycle: {
     field: 'state',
