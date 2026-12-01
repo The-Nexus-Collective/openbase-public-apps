@@ -16,7 +16,7 @@ import { nameVaults } from '../naming'
 import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection } from '../item'
 import { WatchBanners } from '../watch-banners'
-import { addField, addSection, changeField, FIELD_TYPES, mergeTags, moveField, moveSection, newField, placeField, placeSection, removeField, removeSection, renameSection, sortIds, tidySections, type FieldType } from '../fields'
+import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
 import { PasswordGenerator } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
 import type { Slot } from '../recover'
@@ -102,7 +102,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [rotationKeys, setRotationKeys] = useState<Array<{ person: string; publicKey: string; fingerprint: string }> | null>(null)
   const [rotationVerified, setRotationVerified] = useState(false)
   const [generating, setGenerating] = useState(false), [generatingField, setGeneratingField] = useState<[number, number] | null>(null), [history, setHistory] = useState<Item | null>(null)
-  const [oldPasswords, setOldPasswords] = useState<{ slot: Slot; label: string } | null>(null), [arranging, setArranging] = useState<number | 'sections' | null>(null)
+  const [oldPasswords, setOldPasswords] = useState<{ slot: Slot; label: string } | null>(null), [arranging, setArranging] = useState<number | null>(null), [totpOpen, setTotpOpen] = useState(false)
+  useEffect(() => { setTotpOpen(false) }, [editing, editMode])
   const [rows, setRows] = useState<Map<string, Row>>(new Map()), [shown, setShown] = useState(PAGE), [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const opened = useRef<Details | null>(null)
   opened.current = details
@@ -448,8 +449,11 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     {slot && editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setOldPasswords({ slot, label }) }}>{t('passwordHistory')}</Button>}
   </Line>
   const typeLabel = (kind: FieldType) => t(FIELD_TYPE_KEYS[kind])
-  const fieldMenu = [{ id: 'text', label: t('textField') }, { id: 'hidden', label: t('hiddenField') }, ...FIELD_TYPES.map((kind) => ({ id: kind, label: typeLabel(kind) }))]
-  const pickedField = (id: string) => id === 'text' || id === 'hidden' ? newField(id) : newField(id as FieldType, typeLabel(id as FieldType))
+  const fieldMenu = [{ id: 'text', label: t('textField') }, ...FIELD_TYPES.map((kind) => ({ id: kind, label: typeLabel(kind) }))]
+  const addMore = (id: string) => {
+    if (id === 'otp' && draft.kind === 'login' && !draft.totp && !totpOpen) { touch(); setTotpOpen(true); return }
+    editSections((all) => appendField(all, id === 'text' ? newField('text') : newField(id as FieldType, typeLabel(id as FieldType))))
+  }
   const knownTags = mergeTags([], [...rows.values()].flatMap((row) => row.damaged ? [] : row.content.tags))
   const tagOptions = mergeTags(knownTags, draft.tags).map((tag) => ({ value: tag, label: tag }))
   const fieldLabel = (field: Field) => { const fixed = templateField(draft.type, field.id); return fixed ? t(fieldKey(fixed)) : field.label }
@@ -546,49 +550,46 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(editing.updatedAt)} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
       </Stack> : <Stack>
       <TextField label={t('title')} value={draft.title} disabled={!canEdit} onChange={(s) => change('title', s)} />{!draft.type && !draft.passkey && <Select label={t('type')} value={draft.kind} disabled={!canEdit} onChange={(s) => change('kind', s as 'login' | 'note')} options={[{ value: 'login', label: t('login') }, { value: 'note', label: t('secureNote') }]} />}
-      {draft.kind === 'login' && <Section title={t('credentials')}><Stack>{!passwordOnly(draft) && <TextField label={t('username')} value={draft.username} disabled={!canEdit} onChange={(s) => change('username', s)} />}<TextField label={t('password')} type="password" value={draft.password} disabled={!canEdit} onChange={(s) => change('password', s)} /><Stack direction="horizontal" wrap><Button icon="copy" copy={draft.password} onPress={touch} disabled={!draft.password}>{t('copyPassword')}</Button><Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGenerating(true) }}>{t('generatePassword')}</Button></Stack>{!passwordOnly(draft) && <TextField label={t('website')} type="url" value={draft.url} disabled={!canEdit} onChange={(s) => change('url', s)} />}{!passwordOnly(draft) && canEdit && <Button icon="add" onPress={() => change('urls', [...draft.urls, { label: '', url: '' }])}>{t('addWebsite')}</Button>}</Stack></Section>}
+      {draft.kind === 'login' && <Section><Stack>{!passwordOnly(draft) && <TextField label={t('username')} value={draft.username} disabled={!canEdit} onChange={(s) => change('username', s)} />}
+        <Stack direction="horizontal" align="end"><Stack grow><TextField label={t('password')} type="password" value={draft.password} disabled={!canEdit} onChange={(s) => change('password', s)} /></Stack><Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGenerating(true) }}>{t('generatePassword')}</Button></Stack>
+      </Stack></Section>}
       {draft.type && <Text tone="muted">{typeName(draft.type, t)}</Text>}
-      {draft.urls.length > 0 && <Section title={t('websites')}><Stack>{draft.urls.map((link, i) => <Stack key={`url-${i}`} direction="horizontal" wrap align="end">
-        <TextField label={t('fieldLabel')} value={link.label} placeholder={t('website')} disabled={!canEdit} onChange={(s) => changeUrl(i, { label: s })} />
-        <Stack grow><TextField label={link.label || t('website')} type="url" value={link.url} disabled={!canEdit} onChange={(s) => changeUrl(i, { url: s })} /></Stack>
-        {canEdit && <Button icon="trash" variant="danger" onPress={() => change('urls', draft.urls.filter((_, j) => j !== i))}>{t('removeWebsite')}</Button>}
-      </Stack>)}</Stack></Section>}
-      {((draft.kind === 'login' && !passwordOnly(draft)) || !!draft.totp) && <Section title={t('oneTimePassword')}><Stack>
+      {((draft.kind === 'login' && !passwordOnly(draft)) || draft.urls.length > 0) && <Section><Stack>
+        {draft.kind === 'login' && !passwordOnly(draft) && <TextField label={t('website')} type="url" value={draft.url} disabled={!canEdit} onChange={(s) => change('url', s)} />}
+        {draft.urls.map((link, i) => <Stack key={`url-${i}`} direction="horizontal" align="end">
+          <Stack grow><TextField label={link.label || t('website')} type="url" value={link.url} disabled={!canEdit} onChange={(s) => changeUrl(i, { url: s })} /></Stack>
+          {canEdit && <Button icon="trash" variant="ghost" onPress={() => change('urls', draft.urls.filter((_, j) => j !== i))}>{t('removeWebsite')}</Button>}
+        </Stack>)}
+        {canEdit && <Stack direction="horizontal"><Button icon="add" variant="ghost" onPress={() => change('urls', [...draft.urls, { label: '', url: '' }])}>{t('addWebsite')}</Button></Stack>}
+      </Stack></Section>}
+      {(!!draft.totp || totpOpen) && <Section><Stack>
         <TextField label={t('oneTimeSecret')} type="password" value={draft.totp} disabled={!canEdit} onChange={(s) => change('totp', s)} />
         {otp && <Stack direction="horizontal" wrap><Text>{`${otp.code.slice(0, 3)} ${otp.code.slice(3)} · ${otp.remaining}s`}</Text><Button icon="copy" copy={otp.code} onPress={touch}>{t('copyCode')}</Button></Stack>}
         {draft.totp && !otp && <Text tone="muted">{t('totpUnsupported')}</Text>}
       </Stack></Section>}
-      {draft.sections.map((section, i) => <Section key={`section-${i}`} title={section.title || t('details')} actions={canEdit && <Menu label={t('more')} items={[{ id: 'arrange', label: t('arrangeFields'), icon: 'drag', disabled: section.fields.length < 2 }, { id: 'sections', label: t('arrangeSections'), icon: 'drag', disabled: draft.sections.length < 2 }, { id: 'up', label: t('moveUp'), icon: 'arrow-up', disabled: i === 0 }, { id: 'down', label: t('moveDown'), icon: 'arrow-down', disabled: i === draft.sections.length - 1 }, { id: 'remove', label: t('removeSection'), icon: 'trash', tone: 'danger' }]}
-        onSelect={(id) => id === 'arrange' ? setArranging(i) : id === 'sections' ? setArranging('sections') : editSections((all) => id === 'remove' ? removeSection(all, i) : moveSection(all, i, id === 'up' ? -1 : 1))} />}><Stack>
-        <TextField label={t('sectionName')} value={section.title} disabled={!canEdit} onChange={(s) => editSections((all) => renameSection(all, i, s))} />
+      {draft.sections.map((section, i) => section.fields.length > 0 && <Section key={`section-${i}`} title={section.title || undefined} actions={canEdit && section.fields.length > 1 && <Button icon="drag" variant="ghost" onPress={() => { touch(); setArranging(i) }}>{t('arrangeFields')}</Button>}><Stack>
         {section.fields.map((field, j) => {
           const fixed = templateField(draft.type, field.id)
           const warned = warning(field.kind, field.value)
           const multiline = field.kind === 'multiline'
           const strength = field.kind === 'password' && field.value ? passwordStrength(field.value) : null
-          const value = <TextField label={fixed ? fieldLabel(field) : t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
+          const value = <TextField label={fixed ? fieldLabel(field) : field.label || t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
             description={warned ? t(WARNINGS[warned]) : undefined} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))} />
-          const copy = <>
-            {field.kind === 'password' && <Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }}>{t('generatePassword')}</Button>}
-            <Button icon="copy" copy={field.value} onPress={touch} disabled={!field.value}>{t('copy')}</Button>
-          </>
+          const generate = field.kind === 'password' && <Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }}>{t('generatePassword')}</Button>
           const meter = strength && <Stack gap="xs"><Progress value={strength.score} max={3} tone={strength.tone} label={t('passwordStrength')} /><Text size="sm" tone={strength.tone}>{t(STRENGTH_TEXT[strength.label])}</Text></Stack>
           if (fixed) return <Stack key={`field-${i}-${j}`} gap="xs"><Stack direction="horizontal" wrap align="end"><Stack grow>{value}</Stack>
             {fixed.options && canEdit && <Menu label={t('chooseOption')} items={fixed.options.map((option) => ({ id: option, label: option }))} onSelect={(option) => editSections((all) => changeField(all, i, j, { value: option }))} />}
-            {copy}</Stack>{meter}</Stack>
-          return <Stack key={`field-${i}-${j}`} direction="horizontal" wrap align="end">
-          <TextField label={t('fieldLabel')} value={field.label} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { label: s }))} />
-          {value}
-          <Checkbox label={t('hidden')} checked={field.concealed} disabled={!canEdit} onChange={(b) => editSections((all) => changeField(all, i, j, { concealed: b }))} />
-          {(field.kind === 'date' || field.kind === 'expiry') && <Checkbox label={t('expiryAlert')} checked={field.expiryAlert === true} disabled={!canEdit} onChange={(b) => editSections((all) => changeField(all, i, j, { expiryAlert: b || undefined }))} />}
-          {copy}
-          {canEdit && <Menu label={t('more')} items={[{ id: 'up', label: t('moveUp'), icon: 'arrow-up', disabled: j === 0 }, { id: 'down', label: t('moveDown'), icon: 'arrow-down', disabled: j === section.fields.length - 1 }, { id: 'remove', label: t('removeField'), icon: 'trash', tone: 'danger' }]}
-            onSelect={(id) => editSections((all) => id === 'remove' ? removeField(all, i, j) : moveField(all, i, j, id === 'up' ? -1 : 1))} />}
-        </Stack>
+            {generate}</Stack>{meter}</Stack>
+          return <Stack key={`field-${i}-${j}`} gap="xs"><Stack direction="horizontal" wrap align="end">
+            <TextField label={t('fieldLabel')} value={field.label} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { label: s }))} />
+            <Stack grow>{value}</Stack>
+            {(field.kind === 'date' || field.kind === 'expiry') && <Checkbox label={t('expiryAlert')} checked={field.expiryAlert === true} disabled={!canEdit} onChange={(b) => editSections((all) => changeField(all, i, j, { expiryAlert: b || undefined }))} />}
+            {generate}
+            {canEdit && <Button icon="trash" variant="ghost" onPress={() => editSections((all) => removeField(all, i, j))}>{t('removeField')}</Button>}
+          </Stack>{meter}</Stack>
         })}
-        {canEdit && <Menu label={t('addField')} icon="add" items={fieldMenu} onSelect={(id) => editSections((all) => addField(all, i, pickedField(id)))} />}
       </Stack></Section>)}
-      {canEdit && <Menu label={t('addSection')} icon="add" items={fieldMenu} onSelect={(id) => editSections((all) => addSection(all, pickedField(id)))} />}
+      {canEdit && <Menu label={t('addMore')} icon="add" items={fieldMenu} onSelect={addMore} />}
       <Section title={t('notes')}><TextField label={t('notes')} multiline value={draft.notes} disabled={!canEdit} onChange={(s) => change('notes', s)} /></Section>
       <Section title={t('organization')}><Stack>
         <Properties><Property label={t('tags')} type="multi-select" value={draft.tags} options={tagOptions} placeholder={t('addTag')} readOnly={!canEdit}
@@ -601,10 +602,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       if (generatingField) { const [i, j] = generatingField; editSections((all) => changeField(all, i, j, { value })) } else change('password', value)
       setGenerating(false); setGeneratingField(null)
     }} />
-    <Dialog open={arranging !== null && editMode} title={arranging === 'sections' ? t('arrangeSections') : t('arrangeFields')} description={t('arrangeText')} onClose={() => setArranging(null)} actions={<Button variant="primary" onPress={() => setArranging(null)}>{t('done')}</Button>}>
-      {arranging === 'sections'
-        ? <Sortable label={t('arrangeSections')} onReorder={({ from, to }) => editSections((all) => placeSection(all, from, to))}>{sortIds(draft.sections, (section) => JSON.stringify(section)).map((id, i) => <SortableItem key={id} id={id}><Card><Text>{draft.sections[i]!.title || t('details')}</Text></Card></SortableItem>)}</Sortable>
-        : arranging !== null && draft.sections[arranging] && <Sortable label={t('arrangeFields')} onReorder={({ from, to }) => editSections((all) => placeField(all, arranging, from, to))}>{sortIds(draft.sections[arranging]!.fields, (field) => JSON.stringify(field)).map((id, j) => <SortableItem key={id} id={id}><Card><Text>{fieldLabel(draft.sections[arranging]!.fields[j]!) || t('fieldValue')}</Text></Card></SortableItem>)}</Sortable>}
+    <Dialog open={arranging !== null && editMode} title={t('arrangeFields')} description={t('arrangeText')} onClose={() => setArranging(null)} actions={<Button variant="primary" onPress={() => setArranging(null)}>{t('done')}</Button>}>
+      {arranging !== null && draft.sections[arranging] && <Sortable label={t('arrangeFields')} onReorder={({ from, to }) => editSections((all) => placeField(all, arranging, from, to))}>{sortIds(draft.sections[arranging]!.fields, (field) => JSON.stringify(field)).map((id, j) => <SortableItem key={id} id={id}><Card><Text>{fieldLabel(draft.sections[arranging]!.fields[j]!) || t('fieldValue')}</Text></Card></SortableItem>)}</Sortable>}
     </Dialog>
     <PasswordHistory vault={v} item={oldPasswords && editing && editing !== 'new' ? rows.get(editing.id)?.record ?? editing : null} slot={oldPasswords?.slot ?? null} label={oldPasswords?.label ?? ''} t={t} locale={locale} touch={touch} onClose={() => setOldPasswords(null)} />
     <ItemHistory vault={v} item={history} canEdit={canEdit} t={t} locale={locale} name={directory.name} touch={touch} onClose={() => setHistory(null)} onRestored={restoredVersion} />

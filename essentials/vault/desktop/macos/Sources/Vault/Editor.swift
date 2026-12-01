@@ -13,6 +13,7 @@ struct ItemEditor: View {
     @State private var scanDenied = false
     @State private var passwordShown = false
     @State private var generating = false
+    @State private var totpOpen = false
 
     private var passwordOnly: Bool {
         draft.itemType == "Password" && draft.username.isEmpty && draft.url.isEmpty
@@ -38,7 +39,7 @@ struct ItemEditor: View {
                     Text(editor.item == nil ? tr("editor.newItem") : tr("editor.editItem")).font(.title2.weight(.semibold)).textCase(nil)
                 }
                 if draft.kind == .login {
-                    Section(tr("editor.credentials")) {
+                    Section {
                         if !passwordOnly {
                             TextField(tr("item.username"), text: $draft.username)
                         }
@@ -55,46 +56,39 @@ struct ItemEditor: View {
                                 IconButton(symbol: passwordShown ? "eye.slash" : "eye", label: passwordShown ? tr("editor.hidePassword") : tr("editor.showPassword")) {
                                     passwordShown.toggle()
                                 }
-                            }
-                        }
-                        HStack {
-                            Button(tr("editor.copyPassword")) { model.copied(draft.password) }
-                                .disabled(draft.password.isEmpty)
-                            Button(tr("editor.generatePasswordEllipsis")) { generating = true }
-                                .popover(isPresented: $generating, arrowEdge: .bottom) {
-                                    GeneratorPopover { password in
-                                        draft.password = password
-                                        generating = false
+                                IconButton(symbol: "wand.and.stars", label: tr("editor.generatePassword")) { generating = true }
+                                    .popover(isPresented: $generating, arrowEdge: .bottom) {
+                                        GeneratorPopover { password in
+                                            draft.password = password
+                                            generating = false
+                                        }
                                     }
-                                }
-                        }
-                        if !passwordOnly {
-                            TextField(tr("editor.website"), text: $draft.url)
-                            Button(tr("editor.addWebsite")) {
-                                draft.urls.append(LinkDraft(label: "", url: "", origin: nil))
                             }
-                            .buttonStyle(.link)
                         }
                     }
                 }
-                if !draft.urls.isEmpty {
-                    Section(tr("editor.websites")) {
+                if (draft.kind == .login && !passwordOnly) || !draft.urls.isEmpty {
+                    Section {
+                        if draft.kind == .login && !passwordOnly {
+                            TextField(tr("editor.website"), text: $draft.url)
+                        }
                         ForEach(draft.urls.indices, id: \.self) { i in
                             HStack(spacing: 8) {
-                                TextField(tr("editor.label"), text: linkText(i, \.label), prompt: Text(tr("editor.website")))
-                                    .labelsHidden()
-                                    .frame(width: 140)
-                                TextField(tr("editor.website"), text: linkText(i, \.url), prompt: Text(verbatim: "https://"))
-                                    .labelsHidden()
+                                TextField(draft.urls[i].label.isEmpty ? tr("editor.website") : draft.urls[i].label, text: linkText(i, \.url), prompt: Text(verbatim: "https://"))
                                 IconButton(symbol: "minus.circle", label: tr("editor.removeWebsite")) {
                                     if draft.urls.indices.contains(i) { draft.urls.remove(at: i) }
                                 }
+                                .foregroundStyle(.red)
                             }
                         }
+                        Button(tr("editor.addWebsite")) {
+                            draft.urls.append(LinkDraft(label: "", url: "", origin: nil))
+                        }
+                        .buttonStyle(.link)
                     }
                 }
-                if (draft.kind == .login && !passwordOnly) || !draft.totp.isEmpty {
-                    Section(tr("editor.oneTimePassword")) {
+                if totpOpen || !draft.totp.isEmpty {
+                    Section {
                         SecureField(tr("editor.oneTimeSecret"), text: $draft.totp)
                         HStack {
                             Button(tr("editor.scanQr")) { scan() }
@@ -115,57 +109,34 @@ struct ItemEditor: View {
                     }
                 }
                 ForEach(draft.sections.indices, id: \.self) { s in
-                    Section {
-                        HStack {
-                            DragHandle(token: DragToken.section(s), label: tr("editor.dragSection"))
-                            TextField(tr("editor.sectionName"), text: sectionTitle(s), prompt: Text(tr("editor.sectionName")))
-                                .labelsHidden()
-                                .font(.headline)
-                            Menu {
-                                Button(tr("editor.moveSectionUp")) { moveSection(s, by: -1) }
-                                    .disabled(s == 0)
-                                Button(tr("editor.moveSectionDown")) { moveSection(s, by: 1) }
-                                    .disabled(s == draft.sections.count - 1)
-                                Divider()
-                                Button(tr("editor.removeSection"), role: .destructive) { removeSection(s) }
-                            } label: {
-                                Label(tr("editor.sectionOptions"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                    if !draft.sections[s].fields.isEmpty {
+                        Section {
+                            ForEach(draft.sections[s].fields.indices, id: \.self) { f in
+                                FieldRow(
+                                    label: fieldText(s, f, \.label),
+                                    value: fieldText(s, f, \.value),
+                                    expiryAlert: fieldExpiryAlert(s, f),
+                                    concealed: hasField(s, f) && draft.sections[s].fields[f].concealed,
+                                    kind: hasField(s, f) ? draft.sections[s].fields[f].kind : "",
+                                    template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
+                                    drag: DragToken.field(s, f),
+                                    remove: { removeField(s, f) }
+                                )
+                                .disabled(SshKeys.derived.contains(sshField(s, f) ?? ""))
+                                .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveField(token: $0, to: s, f) } || dropKey(tokens, s, f) }
+                                if sshField(s, f) == SshKeys.privateKey {
+                                    SshKeyControls(draft: $draft)
+                                }
                             }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                        }
-                        .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveSection(token: $0, to: s) } }
-                        ForEach(draft.sections[s].fields.indices, id: \.self) { f in
-                            FieldRow(
-                                label: fieldText(s, f, \.label),
-                                value: fieldText(s, f, \.value),
-                                concealed: fieldConcealed(s, f),
-                                expiryAlert: fieldExpiryAlert(s, f),
-                                kind: hasField(s, f) ? draft.sections[s].fields[f].kind : "",
-                                template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
-                                first: f == 0,
-                                last: f == draft.sections[s].fields.count - 1,
-                                drag: DragToken.field(s, f),
-                                move: { moveField(s, f, by: $0) },
-                                remove: { removeField(s, f) }
-                            )
-                            .disabled(SshKeys.derived.contains(sshField(s, f) ?? ""))
-                            .dropDestination(for: String.self) { tokens, _ in tokens.contains { moveField(token: $0, to: s, f) } || dropKey(tokens, s, f) }
-                            if sshField(s, f) == SshKeys.privateKey {
-                                SshKeyControls(draft: $draft)
+                        } header: {
+                            if !draft.sections[s].title.isEmpty {
+                                Text(draft.sections[s].title)
                             }
                         }
-                        addFieldMenu { draft.sections[s].fields.append($0) }
-                            .dropDestination(for: String.self) { tokens, _ in
-                                tokens.contains { moveField(token: $0, to: s, draft.sections.indices.contains(s) ? draft.sections[s].fields.count : 0) }
-                            }
                     }
                 }
                 Section {
-                    addFieldMenu(title: tr("editor.addSectionWithField")) { field in
-                        draft.sections.append(SectionDraft(title: "", fields: [field], origin: nil))
-                    }
+                    addMoreMenu
                 } footer: {
                     Text(tr("editor.emptyLeftOut")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -211,17 +182,31 @@ struct ItemEditor: View {
         }
     }
 
-    private func addFieldMenu(title: String = tr("editor.addField"), add: @escaping (FieldDraft) -> Void) -> some View {
-        Menu(title) {
-            Button(tr("editor.text")) { add(newField(label: "", kind: "", concealed: false)) }
-            Button(tr("editor.hiddenText")) { add(newField(label: "", kind: "", concealed: true)) }
+    private var addMoreMenu: some View {
+        Menu {
+            Button(tr("editor.text")) { addMore(kind: "", label: "", concealed: false) }
             Divider()
             ForEach(TypedField.allCases, id: \.self) { type in
-                Button(type.name) { add(newField(label: type.name, kind: type.kind, concealed: type.concealed)) }
+                Button(type.name) { addMore(kind: type.kind, label: type.name, concealed: type.concealed) }
             }
+        } label: {
+            Label(tr("editor.addMore"), systemImage: "plus")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+    }
+
+    private func addMore(kind: String, label: String, concealed: Bool) {
+        if kind == "otp" && draft.kind == .login && draft.totp.isEmpty && !totpOpen {
+            totpOpen = true
+            return
+        }
+        let field = newField(label: label, kind: kind, concealed: concealed)
+        if let last = draft.sections.indices.last, draft.sections[last].title.trimmingCharacters(in: .whitespaces).isEmpty {
+            draft.sections[last].fields.append(field)
+        } else {
+            draft.sections.append(SectionDraft(title: "", fields: [field], origin: nil))
+        }
     }
 
     private func newField(label: String, kind: String, concealed: Bool) -> FieldDraft {
@@ -233,12 +218,6 @@ struct ItemEditor: View {
             get: { draft.urls.indices.contains(i) ? draft.urls[i][keyPath: path] : "" },
             set: { if draft.urls.indices.contains(i) { draft.urls[i][keyPath: path] = $0 } }
         )
-    }
-
-    private func moveSection(token: String, to s: Int) -> Bool {
-        guard case .section(let from) = DragToken(token), draft.sections.indices.contains(from), draft.sections.indices.contains(s), from != s else { return false }
-        draft.sections.insert(draft.sections.remove(at: from), at: s)
-        return true
     }
 
     private func moveField(token: String, to s: Int, _ f: Int) -> Bool {
@@ -260,24 +239,10 @@ struct ItemEditor: View {
         return true
     }
 
-    private func sectionTitle(_ s: Int) -> Binding<String> {
-        Binding(
-            get: { draft.sections.indices.contains(s) ? draft.sections[s].title : "" },
-            set: { if draft.sections.indices.contains(s) { draft.sections[s].title = $0 } }
-        )
-    }
-
     private func fieldText(_ s: Int, _ f: Int, _ path: WritableKeyPath<FieldDraft, String>) -> Binding<String> {
         Binding(
             get: { hasField(s, f) ? draft.sections[s].fields[f][keyPath: path] : "" },
             set: { if hasField(s, f) { draft.sections[s].fields[f][keyPath: path] = $0 } }
-        )
-    }
-
-    private func fieldConcealed(_ s: Int, _ f: Int) -> Binding<Bool> {
-        Binding(
-            get: { hasField(s, f) && draft.sections[s].fields[f].concealed },
-            set: { if hasField(s, f) { draft.sections[s].fields[f].concealed = $0 } }
         )
     }
 
@@ -286,22 +251,6 @@ struct ItemEditor: View {
             get: { hasField(s, f) && draft.sections[s].fields[f].expiryAlert },
             set: { if hasField(s, f) { draft.sections[s].fields[f].expiryAlert = $0 } }
         )
-    }
-
-    private func moveSection(_ s: Int, by step: Int) {
-        let to = s + step
-        guard draft.sections.indices.contains(s), draft.sections.indices.contains(to) else { return }
-        draft.sections.swapAt(s, to)
-    }
-
-    private func removeSection(_ s: Int) {
-        guard draft.sections.indices.contains(s) else { return }
-        draft.sections.remove(at: s)
-    }
-
-    private func moveField(_ s: Int, _ f: Int, by step: Int) {
-        guard hasField(s, f), hasField(s, f + step) else { return }
-        draft.sections[s].fields.swapAt(f, f + step)
     }
 
     private func removeField(_ s: Int, _ f: Int) {
@@ -351,14 +300,11 @@ struct ItemEditor: View {
 private struct FieldRow: View {
     @Binding var label: String
     @Binding var value: String
-    @Binding var concealed: Bool
     @Binding var expiryAlert: Bool
+    let concealed: Bool
     let kind: String
     let template: TemplateFieldView?
-    let first: Bool
-    let last: Bool
     let drag: String
-    let move: (Int) -> Void
     let remove: () -> Void
     @State private var revealed = false
     @State private var generating = false
@@ -471,24 +417,12 @@ private struct FieldRow: View {
                 .labelsHidden()
                 .frame(width: 140)
             input(prompt: tr("editor.value"))
-            Menu {
-                Toggle(tr("editor.hidden"), isOn: $concealed)
-                if kind == "date" || kind == "expiry" {
-                    Toggle(tr("editor.expiryAlert"), isOn: $expiryAlert)
-                }
-                Divider()
-                Button(tr("editor.moveUp")) { move(-1) }
-                    .disabled(first)
-                Button(tr("editor.moveDown")) { move(1) }
-                    .disabled(last)
-                Divider()
-                Button(tr("editor.removeField"), role: .destructive, action: remove)
-            } label: {
-                Label(tr("editor.fieldOptions"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            if kind == "date" || kind == "expiry" {
+                IconButton(symbol: expiryAlert ? "bell.fill" : "bell", label: tr("editor.expiryAlert")) { expiryAlert.toggle() }
+                    .help(tr("editor.expiryAlert"))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            IconButton(symbol: "minus.circle", label: tr("editor.removeField"), action: remove)
+                .foregroundStyle(.red)
         }
     }
 }
@@ -522,7 +456,6 @@ enum TypedField: CaseIterable {
 }
 
 enum DragToken: Equatable {
-    case section(Int)
     case field(Int, Int)
 
     private static let prefix = "vault-editor:"
@@ -530,14 +463,10 @@ enum DragToken: Equatable {
     init?(_ token: String) {
         guard token.hasPrefix(Self.prefix) else { return nil }
         let parts = token.dropFirst(Self.prefix.count).split(separator: ":").compactMap { Int($0) }
-        switch parts.count {
-        case 1: self = .section(parts[0])
-        case 2: self = .field(parts[0], parts[1])
-        default: return nil
-        }
+        guard parts.count == 2 else { return nil }
+        self = .field(parts[0], parts[1])
     }
 
-    static func section(_ s: Int) -> String { "\(prefix)\(s)" }
     static func field(_ s: Int, _ f: Int) -> String { "\(prefix)\(s):\(f)" }
 }
 
