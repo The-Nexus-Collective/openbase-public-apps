@@ -1,6 +1,6 @@
 import type { RecordOf, Where } from '@openbase/app-sdk'
 import type { pages } from '../openbase.app'
-import { notFound, type Ctx } from './engine'
+import { notFound, pathOf, type Ctx } from './engine'
 import { namedOn } from './space-rules'
 import { rowAtAddress } from './addresses'
 
@@ -78,18 +78,20 @@ export async function searchPages(ctx: Ctx, input: { query: string; limit?: numb
   if (atAddress?.status === 'active') found.unshift({ record: atAddress, snippets: [] })
   if (sort !== 'best') found.sort((a, b) => (sort === 'created' ? b.record.createdAt.localeCompare(a.record.createdAt) : b.record.updatedAt.localeCompare(a.record.updatedAt)))
   const me = await ctx.access.me()
+  const candidates = found.filter(({ record }) => (!by || record.createdBy === by) && (!phrases.length || holdsPhrases(input.titleOnly ? record.title : `${record.title}\n${record.body ?? ''}`, phrases)))
   const hits: SearchHit[] = []
-  for (const { record, snippets } of found) {
-    if (by && record.createdBy !== by) continue
-    if (phrases.length && !holdsPhrases(input.titleOnly ? record.title : `${record.title}\n${record.body ?? ''}`, phrases)) continue
-    const chain = await col.path(record.id)
-    const above = chain.filter((p) => p.id !== record.id)
-    if (within && record.id !== within && !above.some((p) => p.id === within)) continue
-    if (hiddenFrom(me, [...above, record])) continue
-    const snippet = snippets.find((s) => s.field === 'body') ?? snippets.find((s) => s.field === 'summary')
-    const excerpt = snippet ? excerptOf(snippet.text) : phrases.length ? phraseExcerpt(record.body ?? '', phrases[0]!) : ''
-    hits.push({ page: record.id, title: record.title, icon: record.icon ?? null, ...(excerpt ? { excerpt } : {}), path: above.map((p) => p.title), by: record.createdBy, updatedAt: record.updatedAt, createdAt: record.createdAt })
-    if (hits.length === limit) break
+  for (let next = 0; next < candidates.length && hits.length < limit; ) {
+    const batch = candidates.slice(next, next + limit - hits.length)
+    next += batch.length
+    const chains = await Promise.all(batch.map(({ record }) => pathOf(ctx, record.id)))
+    batch.forEach(({ record, snippets }, i) => {
+      const above = chains[i]!.filter((p) => p.id !== record.id)
+      if (within && record.id !== within && !above.some((p) => p.id === within)) return
+      if (hiddenFrom(me, [...above, record])) return
+      const snippet = snippets.find((s) => s.field === 'body') ?? snippets.find((s) => s.field === 'summary')
+      const excerpt = snippet ? excerptOf(snippet.text) : phrases.length ? phraseExcerpt(record.body ?? '', phrases[0]!) : ''
+      hits.push({ page: record.id, title: record.title, icon: record.icon ?? null, ...(excerpt ? { excerpt } : {}), path: above.map((p) => p.title), by: record.createdBy, updatedAt: record.updatedAt, createdAt: record.createdAt })
+    })
   }
   return { hits }
 }

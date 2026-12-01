@@ -29,6 +29,7 @@ import {
   type Cascade,
   type Ctx,
   type PageState,
+  pathOf,
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
 import { pendingSuggestionsAction, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
@@ -130,7 +131,7 @@ const readPage = defineAction(
       aliases: page.aliases,
       markdown: pageMarkdown(page),
       backlinks: page.status === 'active' ? await backlinks(ctx, page.slug, page.id) : [],
-      path: (await col.path(page.id)).filter((p) => p.id !== page.id).map((p) => ({ id: p.id, title: p.title })),
+      path: (await pathOf(ctx, page.id)).filter((p) => p.id !== page.id).map((p) => ({ id: p.id, title: p.title })),
       children: page.status === 'active'
         ? (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title }))
         : [],
@@ -206,7 +207,7 @@ const pageView = defineAction(
       col.can(page.id),
       ctx.access.me(),
       sharing(ctx, page.id),
-      col.path(page.id),
+      pathOf(ctx, page.id),
       col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 }),
       backlinks(ctx, page.slug, page.id),
       linkedPages(ctx, page.body),

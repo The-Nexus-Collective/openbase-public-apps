@@ -23,6 +23,7 @@ import {
   syncRow,
   type Ctx,
   type PageState,
+  pathOf,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
@@ -83,7 +84,7 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 export async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
   const chain = [r]
   if (r.restricted === true) return chain
-  for (const p of (await ctx.db.collection('pages').path(r.id)).reverse()) {
+  for (const p of (await pathOf(ctx, r.id)).reverse()) {
     chain.push(p)
     if (p.restricted === true) break
   }
@@ -92,7 +93,7 @@ export async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
 
 async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
   if (!r.parent) return null
-  const above = (await ctx.db.collection('pages').path(r.id)).reverse()
+  const above = (await pathOf(ctx, r.id)).reverse()
   const out: Inherited = { from: above[0] ? { id: above[0].id, title: above[0].title } : null, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', admins: false }
   for (const a of above) {
     const s = sharingOf(a, '')
@@ -227,7 +228,7 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
   const parent = pageState(place)
   if (parent.status !== 'active') throw refused('parent_archived', 'The page it should sit in is archived')
   if (parent.kind === 'row') throw refused('row_holds_none', 'A row of a database holds no pages')
-  const [writable, path] = await Promise.all([canWrite(ctx, parent.id), col.path(parent.id)])
+  const [writable, path] = await Promise.all([canWrite(ctx, parent.id), pathOf(ctx, parent.id)])
   if (!writable) throw forbidden('You may not add pages here')
   await requireArrange(ctx, place)
   if (path.length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)

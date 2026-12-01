@@ -9,6 +9,16 @@ import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
 import { noteChanges, noteUpdate } from './updates'
 
 export type Ctx = ActionContext<(typeof app)['collections']>
+
+const inFlight = new WeakMap<Ctx, Map<string, Promise<PageRecord[]>>>()
+
+export function pathOf(ctx: Ctx, id: string): Promise<PageRecord[]> {
+  const open = inFlight.get(ctx) ?? new Map<string, Promise<PageRecord[]>>()
+  inFlight.set(ctx, open)
+  const pending = open.get(id) ?? ctx.db.collection('pages').path(id).finally(() => open.delete(id))
+  open.set(id, pending)
+  return pending.then((chain) => chain.slice())
+}
 type PageRecord = RecordOf<typeof pages>
 type RevisionRecord = RecordOf<typeof revisions>
 type AttachmentRecord = RecordOf<typeof attachments>
@@ -145,7 +155,7 @@ export function requireUnlocked(page: PageState): void {
 export type Root = { id: string; kind: 'shared' | 'private' | 'partial' }
 
 export async function rootOf(ctx: Ctx, page: PageState): Promise<Root> {
-  const [first] = await ctx.db.collection('pages').path(page.id)
+  const [first] = await pathOf(ctx, page.id)
   const top = first ? pageState(first) : page
   if (top.kind === 'space') return { id: top.id, kind: top.privateOf.length ? 'private' : 'shared' }
   return { id: top.id, kind: top.kind === null && !top.parent ? 'shared' : 'partial' }

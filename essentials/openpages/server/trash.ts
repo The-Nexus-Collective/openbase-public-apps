@@ -1,5 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { canWrite, forbidden, notFound, refused, trashDays, type Ctx } from './engine'
+import { canWrite, forbidden, notFound, refused, trashDays, pathOf, type Ctx } from './engine'
 import { dropReminders } from './reminders'
 import { fullAccess } from './tree'
 
@@ -36,7 +36,7 @@ export async function deletedPages(ctx: Ctx, filter: { query: string | null; by:
   const all: DeletedPage[] = []
   const inside = new Map<string, string[]>()
   const places = new Map<string, { id: string; title: string }>()
-  const read = await Promise.all(rows.map((r) => Promise.all([col.path(r.id), canWrite(ctx, r.id), r.trashRoot === r.id ? mayErase(ctx, r.id) : false])))
+  const read = await Promise.all(rows.map((r) => Promise.all([pathOf(ctx, r.id), canWrite(ctx, r.id), r.trashRoot === r.id ? mayErase(ctx, r.id) : false])))
   for (const [i, r] of rows.entries()) {
     const [trail, restorable, erasable] = read[i]!
     const path = trail.filter((p) => p.id !== r.id)

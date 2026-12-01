@@ -1,6 +1,6 @@
 import type { RecordOf } from '@openbase/app-sdk'
 import type { pages } from '../openbase.app'
-import { continueLater, forbidden, isConflict, refused, requireSpaceAdmin, pageState, spend, stepBudget, type Ctx, type Step } from './engine'
+import { continueLater, forbidden, isConflict, refused, requireSpaceAdmin, pageState, spend, stepBudget, pathOf, type Ctx, type Step } from './engine'
 
 type PageRecord = RecordOf<typeof pages>
 
@@ -24,7 +24,7 @@ const ownAccess = (r: PageRecord) =>
   r.kind !== 'space' && (r.restricted === true || r.membersView === true || r.membersComment === true || r.membersContribute === true || r.membersEdit === true || r.adminManaged === true || SHARED_WITH.some((k) => (r[k] ?? []).length > 0))
 
 export async function spaceAbove(ctx: Ctx, pageId: string): Promise<PageRecord | null> {
-  const chain = await ctx.db.collection('pages').path(pageId)
+  const chain = await pathOf(ctx, pageId)
   const top = chain[0] ?? (await ctx.db.collection('pages').get(pageId))
   if (!top) return null
   if (top.kind === 'space') return sharedSpace(top) ? top : null
@@ -72,7 +72,7 @@ export async function keepSpaceRules(ctx: Ctx, r: PageRecord): Promise<void> {
     return
   }
   if (!ownAccess(r) && !MIRRORED.some((key) => r[key] === true)) return
-  const [top] = await col.path(r.id)
+  const [top] = await pathOf(ctx, r.id)
   const patch = rulesFrom(r, ownAccess(r) && sharedSpace(top) ? top : null)
   if (Object.keys(patch).length) await col.update(r.id, patch)
 }

@@ -1,5 +1,5 @@
 import type { Block, Inline, StyledText, TableContent } from '../shared/blocks/types'
-import { notFound, pageById, pageState, refused, requireChange, type Ctx, type PageState } from './engine'
+import { notFound, pageById, pageState, refused, requireChange, pathOf, type Ctx, type PageState } from './engine'
 
 export type Variables = { today: string; me: { id: string; label: string } }
 
@@ -85,7 +85,7 @@ export async function templatesOf(ctx: Ctx): Promise<TemplateLink[]> {
     rows
       .filter((r) => r.kind !== 'row')
       .map(async (r) => {
-        const path = await ctx.db.collection('pages').path(r.id)
+        const path = await pathOf(ctx, r.id)
         return { id: r.id, title: r.title, icon: r.icon ?? null, space: path[0]?.id ?? null }
       }),
   )

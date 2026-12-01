@@ -1,5 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { editorOf, forbidden, isConflict, refused, requireChange, type Ctx, type PageState } from './engine'
+import { editorOf, forbidden, isConflict, refused, requireChange, pathOf, type Ctx, type PageState } from './engine'
 
 export const WIKI_PROPERTY = 'wiki'
 const VERIFIED_DAYS_MAX = 400
@@ -13,7 +13,7 @@ const isPlain = (page: PageState) => page.kind === 'page' || page.kind === null
 
 async function rootOf(ctx: Ctx, page: PageState): Promise<{ id: string; title: string } | null> {
   if (!isPlain(page)) return null
-  const above = (await ctx.db.collection('pages').path(page.id)).filter((p) => p.id !== page.id)
+  const above = (await pathOf(ctx, page.id)).filter((p) => p.id !== page.id)
   const root = [...above].reverse().find((p) => p.wiki === true && p.status === 'active')
   return root ? { id: root.id, title: root.title } : null
 }
