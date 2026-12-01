@@ -482,7 +482,7 @@ async function viewsOf(ctx: Ctx, databases: string[]): Promise<TreeView[]> {
   return out
 }
 
-export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeView[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
+async function treeRows(ctx: Ctx): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
   const rows: PageRecord[] = []
   for (let offset = 0; offset < TREE_MAX; offset += TREE_PAGE) {
@@ -490,10 +490,17 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeVi
     rows.push(...batch)
     if (batch.length < TREE_PAGE) break
   }
+  return rows
+}
+
+export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; views: TreeView[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
+  const [rows, me] = await Promise.all([treeRows(ctx), ctx.access.me()])
   const company = rows.find((r) => r.defaultSpace === true)?.id ?? null
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
-  const shown = await withoutDeletedPlaces(ctx, rows)
-  const [views, me] = await Promise.all([viewsOf(ctx, shown.filter((r) => r.kind === 'database').map((r) => r.id)), ctx.access.me()])
+  const databases = (list: PageRecord[]) => list.filter((r) => r.kind === 'database').map((r) => r.id)
+  const [shown, allViews] = await Promise.all([withoutDeletedPlaces(ctx, rows), viewsOf(ctx, databases(rows))])
+  const shownDatabases = databases(shown)
+  const views = shownDatabases.length === databases(rows).length ? allViews : await viewsOf(ctx, shownDatabases)
   return {
     views,
     nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, changed: r.updatedAt, edited: r.updatedAt })),

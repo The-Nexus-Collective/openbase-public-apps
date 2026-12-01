@@ -23,9 +23,9 @@ async function rootOf(ctx: Ctx, page: PageState, path: PageRecord[] | null = nul
 }
 
 export async function wikiOf(ctx: Ctx, page: PageState, path: PageRecord[] | null = null): Promise<WikiState | null> {
-  const root = await rootOf(ctx, page, path)
+  if (!isPlain(page)) return null
+  const [root, [v]] = await Promise.all([rootOf(ctx, page, path), ctx.db.collection('verifications').list({ where: { page: page.id, property: WIKI_PROPERTY }, limit: 1 })])
   if (!root) return null
-  const [v] = await ctx.db.collection('verifications').list({ where: { page: page.id, property: WIKI_PROPERTY }, limit: 1 })
   return { root, owner: page.owner, verified: v ? { by: v.by as string, at: v.at, until: v.until ?? null, expired: v.expired === true } : null }
 }
 

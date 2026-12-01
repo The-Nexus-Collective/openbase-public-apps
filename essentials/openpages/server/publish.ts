@@ -423,8 +423,8 @@ export async function publishedListing(ctx: Ctx): Promise<PublishedListing[]> {
   return out
 }
 export async function publishSettings(ctx: Ctx): Promise<{ membersPublish: boolean; admin: boolean }> {
-  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
-  return { membersPublish: s?.membersPublish !== false, admin: (await ctx.access.me()).isAdmin }
+  const [[s], me] = await Promise.all([ctx.db.collection('settings').list({ limit: 1 }), ctx.access.me()])
+  return { membersPublish: s?.membersPublish !== false, admin: me.isAdmin }
 }
 
 export async function setPublishSettings(ctx: Ctx, membersPublish: boolean): Promise<{ membersPublish: boolean }> {
@@ -726,9 +726,11 @@ export async function keepPublished(ctx: Ctx, page: PageState): Promise<unknown>
 }
 
 export async function webPlaces(ctx: Ctx): Promise<string[]> {
-  const pubs = (await every((offset) => ctx.db.collection('publications').list({ where: { inside: true }, limit: PAGE, offset }))) as PubRow[]
-  if (!pubs.length) return []
-  const live = new Set((await every((offset) => ctx.db.collection('published').list({ where: { live: true }, limit: PAGE, offset }))).map((r) => r.id))
+  const [pubs, published] = await Promise.all([
+    every((offset) => ctx.db.collection('publications').list({ where: { inside: true }, limit: PAGE, offset })) as Promise<PubRow[]>,
+    every((offset) => ctx.db.collection('published').list({ where: { live: true }, limit: PAGE, offset })),
+  ])
+  const live = new Set(published.map((r) => r.id))
   return pubs.filter((p) => live.has(p.published)).map((p) => p.page)
 }
 

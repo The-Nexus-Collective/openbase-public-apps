@@ -59,7 +59,6 @@ export async function searchPages(ctx: Ctx, input: { query: string; limit?: numb
   const within = input.within ?? null
   const by = input.by ?? null
   const sort = input.sort ?? 'best'
-  if (within && (await col.get(within))?.status !== 'active') throw notFound('Page')
   const { phrases, rest } = phrasesOf(input.query)
   const words = rest || phrases.join(' ')
   const where: Where = { status: 'active' }
@@ -68,16 +67,20 @@ export async function searchPages(ctx: Ctx, input: { query: string; limit?: numb
   const orderBy = { field: sort === 'created' ? 'createdAt' : 'updatedAt', direction: 'desc' as const }
   const listed = async (...alternatives: Record<string, { contains: string }>[]): Promise<Found[]> =>
     (await col.list({ where: alternatives.length === 1 ? { ...where, ...alternatives[0] } : { ...where, or: alternatives }, orderBy, limit: pool })).map((record) => ({ record, snippets: [] }))
-  const found: Found[] = input.titleOnly
-    ? await listed({ title: { contains: phrases[0] ?? words } })
-    : phrases.length
-      ? await listed({ title: { contains: phrases[0]! } }, { body: { contains: phrases[0]! } })
-      : (await col.search({ semantic: words, where, limit: pool })).items
-  const addressed = await rowAtAddress(ctx, input.query)
+  const [place, found, addressed, me] = await Promise.all([
+    within ? col.get(within) : null,
+    input.titleOnly
+      ? listed({ title: { contains: phrases[0] ?? words } })
+      : phrases.length
+        ? listed({ title: { contains: phrases[0]! } }, { body: { contains: phrases[0]! } })
+        : col.search({ semantic: words, where, limit: pool }).then((r): Found[] => r.items),
+    rowAtAddress(ctx, input.query),
+    ctx.access.me(),
+  ])
+  if (within && place?.status !== 'active') throw notFound('Page')
   const atAddress = addressed && !found.some((f) => f.record.id === addressed) ? await col.get(addressed) : null
   if (atAddress?.status === 'active') found.unshift({ record: atAddress, snippets: [] })
   if (sort !== 'best') found.sort((a, b) => (sort === 'created' ? b.record.createdAt.localeCompare(a.record.createdAt) : b.record.updatedAt.localeCompare(a.record.updatedAt)))
-  const me = await ctx.access.me()
   const candidates = found.filter(({ record }) => (!by || record.createdBy === by) && (!phrases.length || holdsPhrases(input.titleOnly ? record.title : `${record.title}\n${record.body ?? ''}`, phrases)))
   const hits: SearchHit[] = []
   for (let next = 0; next < candidates.length && hits.length < limit; ) {

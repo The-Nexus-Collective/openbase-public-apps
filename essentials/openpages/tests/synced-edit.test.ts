@@ -52,6 +52,16 @@ describe('editing a synced block where it is shown', () => {
     await expect(employee.action('editSyncedBlock', { page: host, source, block: block.id, blocks: [words(block, 'Locked out')] })).rejects.toMatchObject({ status: 409 })
   })
 
+  it('shows the synced blocks of content saved before the body has its text', async () => {
+    const [record, { company }] = await Promise.all([employee.collection('pages').get(at.host), employee.action<{ company: string }>('enter', {})])
+    const [saved, copy] = await Promise.all([employee.files.download((record!.content as FileRef).id).then((r) => r.text()), employee.action<{ id: string }>('createPage', { parent: company, title: 'Team copy' })])
+    const file = await employee.files.upload(new Blob([saved], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+    await employee.collection('pages').update(copy.id, { content: file })
+    const shown = await employee.action<Synced>('syncedBlocks', { page: copy.id })
+    expect(shown.synced.map((s) => [s.page, s.block])).toEqual([[at.source, at.block.id]])
+    expect(shown.synced[0]!.blocks).toHaveLength(1)
+  })
+
   it('refuses a block with another id', async () => {
     await expect(employee.action('editSyncedBlock', { page: at.host, source: at.source, block: at.block.id, blocks: [{ ...words(at.block, 'Other'), id: 'other' }] })).rejects.toMatchObject({ status: 422 })
   })

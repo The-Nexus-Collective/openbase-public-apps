@@ -100,9 +100,8 @@ export async function dropReminders(ctx: Ctx, pageId: string): Promise<void> {
 }
 
 export async function remindersOf(ctx: Ctx, pageId: string): Promise<{ reminders: Reminder[] }> {
-  const page = await pageById(ctx, pageId)
+  const [page, rows] = await Promise.all([pageById(ctx, pageId), ctx.db.collection('reminders').list({ where: { page: pageId, person: ctx.user.id }, limit: PERSON_MAX })])
   if (!page) throw notFound('Page')
-  const rows = await ctx.db.collection('reminders').list({ where: { page: page.id, person: ctx.user.id }, limit: PERSON_MAX })
   const now = Date.now()
   return { reminders: rows.map((r) => ({ mention: r.mention, remind: r.remind, at: r.at, due: r.done === true || Date.parse(r.at) <= now, by: r.by ?? null })) }
 }

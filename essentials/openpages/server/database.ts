@@ -2772,6 +2772,8 @@ async function tilesOf(ctx: Ctx, input: { database: string; timeZone?: string | 
 
 const LINKED_MAX = 300
 const COVERS_MAX = 200
+const COVER_PAGES_IN = 50
+const COVER_ASSETS_READ = 500
 
 async function linkedTitles(ctx: Ctx, schema: DatabaseSchema, rows: { values: RowValues }[]): Promise<QueriedView['linked']> {
   const relations = schema.properties.filter((p) => p.type === 'relation')
@@ -2798,10 +2800,15 @@ export function excerptOf(body: string | null | undefined): string {
 async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excerpts: boolean }): Promise<Pick<QueriedView, 'covers' | 'coverYs' | 'excerpts'>> {
   if (!want.covers && !want.excerpts) return { covers: {}, coverYs: {}, excerpts: {} }
   const pages = await Promise.all(rows.slice(0, COVERS_MAX).map((r) => ctx.db.collection('pages').get(r.id)))
+  const covered = want.covers ? pages.filter((p): p is NonNullable<typeof p> => !!p?.cover) : []
+  const parts = Array.from({ length: Math.ceil(covered.length / COVER_PAGES_IN) }, (_, i) => covered.slice(i * COVER_PAGES_IN, (i + 1) * COVER_PAGES_IN))
+  const listed = await Promise.all(parts.map((part) => ctx.db.collection('assets').list({ where: { page: { in: part.map((p) => p.id) } }, limit: COVER_ASSETS_READ })))
+  const cover = new Map(covered.map((p) => [p.cover, p.id]))
+  const held = new Map(listed.flat().flatMap((a) => (cover.get(a.id) === a.page ? [[a.page, a.file] as const] : [])))
   const found = await Promise.all(
-    pages.map(async (p) => {
-      if (!want.covers || !p?.cover) return null
-      const asset = await ctx.db.collection('assets').get(p.cover)
+    covered.map(async (p) => {
+      if (held.has(p.id)) return [p.id, held.get(p.id)!] as const
+      const asset = await ctx.db.collection('assets').get(p.cover!)
       return asset?.page === p.id ? ([p.id, asset.file] as const) : null
     }),
   )

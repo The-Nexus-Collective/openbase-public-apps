@@ -3,7 +3,7 @@ import { parseEnvelope } from '../shared/blocks/envelope'
 import { digestOf } from '../shared/digest'
 import type { Block, Envelope } from '../shared/blocks/types'
 import { readEnvelope } from './content'
-import { canWrite, commit, isConflict, pageById, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
+import { canWrite, commit, hydrate, isConflict, pageById, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
 import { relinked } from './look'
 import { copyFiles, filesIn } from './move'
 
@@ -156,7 +156,7 @@ export async function editSynced(ctx: Ctx, host: PageState, input: { source: str
 }
 
 export async function syncedOf(ctx: Ctx, host: PageState, extra: { page: string; block: string }[] = []): Promise<SyncedSource[]> {
-  const refs = [...syncedRefs(host.body), ...extra].filter((r, i, all) => all.findIndex((o) => o.page === r.page && o.block === r.block) === i).slice(0, SYNCED_MAX)
+  const refs = [...syncedRefs((await hydrate(ctx, host)).body), ...extra].filter((r, i, all) => all.findIndex((o) => o.page === r.page && o.block === r.block) === i).slice(0, SYNCED_MAX)
   const pages = new Map<string, Promise<{ page: PageState; blocks: Block[]; writable: boolean } | null>>()
   const load = (id: string) => {
     if (!pages.has(id))

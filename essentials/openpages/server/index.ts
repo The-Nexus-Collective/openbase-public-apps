@@ -1362,10 +1362,10 @@ const rowTemplatesAction = defineAction(
     input: { database: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
-    const db = await requirePage(ctx, input.database)
-    if (db.kind !== 'database') throw notFound('Database')
-    const r = await ctx.db.collection('pages').get(db.id)
-    return { templates: await rowTemplatesOf(ctx, db.id), defaultTemplate: schemaOf(r).defaultTemplate ?? null }
+    const [r, templates] = await Promise.all([ctx.db.collection('pages').get(input.database), rowTemplatesOf(ctx, input.database)])
+    if (!r) throw notFound('Page')
+    if (r.kind !== 'database') throw notFound('Database')
+    return { templates, defaultTemplate: schemaOf(r).defaultTemplate ?? null }
   },
 )
 

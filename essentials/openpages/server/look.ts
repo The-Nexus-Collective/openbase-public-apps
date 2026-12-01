@@ -195,7 +195,8 @@ export async function pageFromTemplate(ctx: Ctx, template: PageState, input: { p
 const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon, ...(page.template && page.kind === 'row' && page.parent ? { template: page.parent } : {}) })
 
 async function listed(ctx: Ctx, ids: string[]): Promise<PageLink[]> {
-  const pages = await Promise.all(ids.map((id) => pageById(ctx, id)))
+  const pages: (PageState | null)[] = []
+  for (let i = 0; i < ids.length; i += LISTED) pages.push(...(await Promise.all(ids.slice(i, i + LISTED).map((id) => pageById(ctx, id)))))
   return pages.filter((page): page is PageState => page?.status === 'active').map(linkOf)
 }
 
