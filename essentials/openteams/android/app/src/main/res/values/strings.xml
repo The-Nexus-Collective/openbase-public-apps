@@ -199,4 +199,30 @@
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
     </plurals>
+    <!-- Catch up -->
+    <string name="keep_unread">Keep unread</string>
+    <string name="mark_as_read">Mark as read</string>
+    <string name="undo">Undo</string>
+    <string name="all_caught_up">You’re all caught up</string>
+    <string name="nothing_new_to_read">Nothing new to read.</string>
+    <plurals name="left">
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <plurals name="new_mentions">
+        <item quantity="one">%1$d mention</item>
+        <item quantity="other">%1$d mentions</item>
+    </plurals>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d new message</item>
+        <item quantity="other">%1$d new messages</item>
+    </plurals>
+    <plurals name="conversations_count">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="stay_unread">
+        <item quantity="one">%1$d conversation stays unread for later.</item>
+        <item quantity="other">%1$d conversations stay unread for later.</item>
+    </plurals>
 </resources>

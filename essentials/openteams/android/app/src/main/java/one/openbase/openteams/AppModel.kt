@@ -77,6 +77,8 @@ class AppModel(context: Context, val demo: Boolean) {
     /** Whose profile is open, as the engine knows them now. */
     var profile by mutableStateOf<ProfileView?>(null)
     var editingStatus by mutableStateOf(false)
+    /** Catch up's stack of unread conversations is open. */
+    var catchingUp by mutableStateOf(false)
     var notice by mutableStateOf<String?>(null); private set
     /** A message from another conversation, shown at the top while the app is in front. */
     var banner by mutableStateOf<AlertView?>(null); private set
@@ -147,6 +149,7 @@ class AppModel(context: Context, val demo: Boolean) {
                         Push.start(this)
                         (host?.get() as? MainActivity)?.askForNotifications()
                     }
+                    if (account.phase != Phase.READY) catchingUp = false
                 }
                 Topic.SIDEBAR -> {
                     val before = sidebar.selected

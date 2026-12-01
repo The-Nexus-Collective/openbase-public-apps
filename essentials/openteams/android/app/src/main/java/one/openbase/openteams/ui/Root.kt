@@ -63,12 +63,16 @@ fun Root(model: AppModel) {
                     Phase.SIGNED_OUT, Phase.SIGNING_IN -> SignIn(model)
                     Phase.READY -> Main(model)
                 }
+                val catchingUp = model.catchingUp && model.account.phase == Phase.READY
+                if (catchingUp) CatchUpScreen(model)
                 Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp).align(Alignment.TopCenter)) {
                     val ring = model.ring
                     AnimatedVisibility(ring != null && model.account.phase == Phase.READY, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
                         if (ring != null) RingCard(model, ring)
                     }
-                    val banner = model.banner
+                    // Catch up covers the banners, as a screen over the app: opening one would
+                    // take the conversation Catch up is showing.
+                    val banner = model.banner?.takeIf { !catchingUp }
                     AnimatedVisibility(banner != null, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
                         if (banner != null) AlertBanner(model, banner)
                     }

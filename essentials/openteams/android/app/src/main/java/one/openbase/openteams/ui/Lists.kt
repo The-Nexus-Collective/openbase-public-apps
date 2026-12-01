@@ -228,7 +228,7 @@ private fun AddChannelRow(open: (ListSheet) -> Unit) {
     }
 }
 
-/** Shortcuts above the lists: catching up opens the next unread conversation. */
+/** Shortcuts above the lists: catching up goes through the unread conversations one by one. */
 @Composable
 private fun QuickTiles(model: AppModel, unread: List<RowView>, open: (ListSheet) -> Unit) {
     val mentioned = model.rows.filter { it.mentions > 0u }
@@ -236,7 +236,7 @@ private fun QuickTiles(model: AppModel, unread: List<RowView>, open: (ListSheet)
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Tile(Icons.Filled.Inbox, stringResource(R.string.catch_up), if (unread.isEmpty()) stringResource(R.string.all_read) else stringResource(R.string.n_new, unread.size), unread.isNotEmpty()) {
-                unread.firstOrNull()?.let { model.open(it.id) }
+                model.catchingUp = true
             }
         }
         item {

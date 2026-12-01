@@ -207,4 +207,40 @@
         <item quantity="many">%1$d plików</item>
         <item quantity="other">%1$d pliku</item>
     </plurals>
+    <!-- Catch up -->
+    <string name="keep_unread">Zostaw nieprzeczytane</string>
+    <string name="mark_as_read">Oznacz jako przeczytane</string>
+    <string name="undo">Cofnij</string>
+    <string name="all_caught_up">Jesteś na bieżąco</string>
+    <string name="nothing_new_to_read">Nic nowego do przeczytania.</string>
+    <plurals name="left">
+        <item quantity="one">%1$d do przejrzenia</item>
+        <item quantity="few">%1$d do przejrzenia</item>
+        <item quantity="many">%1$d do przejrzenia</item>
+        <item quantity="other">%1$d do przejrzenia</item>
+    </plurals>
+    <plurals name="new_mentions">
+        <item quantity="one">%1$d wzmianka</item>
+        <item quantity="few">%1$d wzmianki</item>
+        <item quantity="many">%1$d wzmianek</item>
+        <item quantity="other">%1$d wzmianki</item>
+    </plurals>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d nowa wiadomość</item>
+        <item quantity="few">%1$d nowe wiadomości</item>
+        <item quantity="many">%1$d nowych wiadomości</item>
+        <item quantity="other">%1$d nowej wiadomości</item>
+    </plurals>
+    <plurals name="conversations_count">
+        <item quantity="one">%1$d rozmowa</item>
+        <item quantity="few">%1$d rozmowy</item>
+        <item quantity="many">%1$d rozmów</item>
+        <item quantity="other">%1$d rozmowy</item>
+    </plurals>
+    <plurals name="stay_unread">
+        <item quantity="one">%1$d rozmowa zostaje nieprzeczytana na później.</item>
+        <item quantity="few">%1$d rozmowy zostają nieprzeczytane na później.</item>
+        <item quantity="many">%1$d rozmów zostaje nieprzeczytanych na później.</item>
+        <item quantity="other">%1$d rozmowy zostaje nieprzeczytanej na później.</item>
+    </plurals>
 </resources>

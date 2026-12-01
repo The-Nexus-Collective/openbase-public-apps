@@ -315,7 +315,7 @@ private fun ConversationStart(conv: ConversationView) {
 
 /** Grey lines where messages will be, while a conversation loads for the first time. */
 @Composable
-private fun SkeletonRows() {
+fun SkeletonRows() {
     val shade = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val loading = stringResource(R.string.loading)
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 24.dp).semantics { contentDescription = loading }, verticalArrangement = Arrangement.spacedBy(20.dp)) {

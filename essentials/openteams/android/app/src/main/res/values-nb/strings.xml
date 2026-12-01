@@ -199,4 +199,30 @@
         <item quantity="one">%1$d fil</item>
         <item quantity="other">%1$d filer</item>
     </plurals>
+    <!-- Catch up -->
+    <string name="keep_unread">Behold ulest</string>
+    <string name="mark_as_read">Merk som lest</string>
+    <string name="undo">Angre</string>
+    <string name="all_caught_up">Du er à jour</string>
+    <string name="nothing_new_to_read">Ingenting nytt å lese.</string>
+    <plurals name="left">
+        <item quantity="one">%1$d igjen</item>
+        <item quantity="other">%1$d igjen</item>
+    </plurals>
+    <plurals name="new_mentions">
+        <item quantity="one">%1$d omtale</item>
+        <item quantity="other">%1$d omtaler</item>
+    </plurals>
+    <plurals name="new_messages">
+        <item quantity="one">%1$d ny melding</item>
+        <item quantity="other">%1$d nye meldinger</item>
+    </plurals>
+    <plurals name="conversations_count">
+        <item quantity="one">%1$d samtale</item>
+        <item quantity="other">%1$d samtaler</item>
+    </plurals>
+    <plurals name="stay_unread">
+        <item quantity="one">%1$d samtale forblir ulest til senere.</item>
+        <item quantity="other">%1$d samtaler forblir uleste til senere.</item>
+    </plurals>
 </resources>
