@@ -1,15 +1,12 @@
 import { useMe } from '@openbase/app-sdk/react'
-import { notify, useShellContext } from '@openbase/app-sdk/ui'
+import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { languageOf, textFor, type Key } from '../shared/i18n'
-
-export { titles } from '../shared/i18n'
+import { strings, type Key } from '../shared/strings'
 
 export function useT() {
-  const { locale } = useShellContext()
-  const lang = languageOf(locale)
-  return { t: textFor(lang), locale: locale || lang, lang }
+  const { t, locale } = useStrings(strings)
+  return { t, locale }
 }
 
 export type T = ReturnType<typeof useT>['t']

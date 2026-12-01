@@ -1,7 +1,7 @@
 import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
-import { LANGUAGES, textFor, type Key } from '../shared/i18n'
+import { strings, type Key } from '../shared/strings'
 import type { TrailEvent } from '../shared/states'
 
 export type Collections = (typeof app)['collections']
@@ -71,11 +71,12 @@ export async function tell(ctx: Ctx, to: string[], req: Pick<Request, 'id' | 'ti
   const people = unique(to)
   if (!people.length) return
   const all = { title: req.title, ...vars }
-  const translations = Object.fromEntries(LANGUAGES.filter((l) => l !== 'en').map((l) => [l, { title: textFor(l)(key, all) }]))
+  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, all)
+  const translations = Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }]))
   await ctx.notify({
     to: people,
     record: { collection: 'requests', id: req.id },
-    title: textFor('en')(key, all),
+    title,
     translations,
     path: `/requests/${req.id}`,
     key: notifyKey,

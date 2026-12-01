@@ -4,7 +4,7 @@ import { Badge, Banner, Button, Dialog, EmptyState, List, ListItem, Page, People
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { asked as askedIn, readPlan, type PlannedStep } from '../../shared/rules'
-import type { Key } from '../../shared/i18n'
+import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useAdmin, useT, type T } from '../i18n'
 
 type Req = RecordOf<(typeof app)['collections']['requests']>
