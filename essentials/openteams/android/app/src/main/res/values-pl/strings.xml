@@ -67,6 +67,7 @@
     <string name="hide">Ukryj</string>
     <string name="home">Start</string>
     <string name="huddle">Huddle</string>
+    <string name="huddle_calls">Połączenia huddle</string>
     <string name="huddle_going_on">Trwa huddle</string>
     <string name="huddle_invite">zaprasza cię na huddle</string>
     <string name="italic">Kursywa</string>

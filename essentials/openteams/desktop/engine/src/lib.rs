@@ -48,8 +48,8 @@ use crate::assistant::Ask;
 use crate::core::{Command, Input, Meet, Shared};
 use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
-use crate::space::Devices;
 pub use crate::secrets::{SecretStore, use_secret_store};
+use crate::space::Devices;
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
     AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RingView, RowKind,
@@ -243,25 +243,17 @@ impl Engine {
         self.send(Command::OpenPath(workspace, path));
     }
 
-    /// Registers the device for push in every workspace of the account, now and as they come.
+    /// Registers the device for push through Apple in every workspace of the account, now and as
+    /// they come.
     pub fn register_push(&self, device: PushDevice) {
-        let mut body: Value = json!({
-            "installation": device.installation,
-            "kind": "apns",
-            "platform": "ios",
-            "permission": if device.token.is_some() { "granted" } else { "denied" },
-            "topic": device.topic,
-            "sandbox": device.sandbox,
-            "app": STEM,
-            "label": device.label,
-        });
-        if let Some(token) = device.token {
-            body["token"] = json!(token);
-        }
-        if let Some(token) = device.call_token {
-            body["callToken"] = json!(token);
-        }
-        self.send(Command::RegisterPush(body));
+        self.send(Command::RegisterPush(push_body(device, "apns", "ios")));
+    }
+
+    /// Registers an Android device for push through Firebase, as `register_push` does: `token`
+    /// is the registration token, `topic` the app's package name; calls ring through the same
+    /// token, so `call_token` stays empty.
+    pub fn register_android_push(&self, device: PushDevice) {
+        self.send(Command::RegisterPush(push_body(device, "fcm", "android")));
     }
 
     pub fn listen(&self, listener: Box<dyn Listener>) {
@@ -980,6 +972,27 @@ pub fn status_suggestions() -> Vec<StatusSuggestion> {
 #[uniffi::export]
 pub fn quick_reactions() -> Vec<String> {
     ["👍", "❤️", "😂", "🎉", "👀", "🙏"].into_iter().map(str::to_string).collect()
+}
+
+/// What the server's device registration takes for a push device of `kind` on `platform`.
+fn push_body(device: PushDevice, kind: &str, platform: &str) -> Value {
+    let mut body: Value = json!({
+        "installation": device.installation,
+        "kind": kind,
+        "platform": platform,
+        "permission": if device.token.is_some() { "granted" } else { "denied" },
+        "topic": device.topic,
+        "sandbox": device.sandbox,
+        "app": STEM,
+        "label": device.label,
+    });
+    if let Some(token) = device.token {
+        body["token"] = json!(token);
+    }
+    if let Some(token) = device.call_token {
+        body["callToken"] = json!(token);
+    }
+    body
 }
 
 /// What a form holds, by action id: one value as text, several as a list, none as null.

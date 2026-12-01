@@ -808,3 +808,23 @@ fn a_meeting_started_in_a_channel_opens_in_the_program() {
     engine.leave_meeting();
     until(&engine, &rx, "closed", |e| e.meeting().is_none().then_some(()));
 }
+
+#[test]
+fn an_android_device_registers_for_firebase_and_an_iphone_for_apple() {
+    let device = |call_token: Option<&str>| crate::PushDevice {
+        installation: "i".repeat(20),
+        token: Some("t".into()),
+        topic: "one.openbase.openteams".into(),
+        sandbox: false,
+        label: "Pixel".into(),
+        call_token: call_token.map(str::to_string),
+    };
+    let android = crate::push_body(device(None), "fcm", "android");
+    assert_eq!(
+        (android["kind"].as_str(), android["platform"].as_str(), android["permission"].as_str()),
+        (Some("fcm"), Some("android"), Some("granted"))
+    );
+    assert!(android.get("callToken").is_none());
+    let iphone = crate::push_body(device(Some("c")), "apns", "ios");
+    assert_eq!((iphone["kind"].as_str(), iphone["callToken"].as_str(), iphone["app"].as_str()), (Some("apns"), Some("c"), Some(crate::STEM)));
+}

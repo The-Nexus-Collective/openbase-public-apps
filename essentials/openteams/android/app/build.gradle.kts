@@ -5,6 +5,9 @@
 //   OPENTEAMS_ANDROID_ID        application id (one.openbase.openteams)
 //   OPENTEAMS_ANDROID_BUILD     version code; the version name stays as it is here
 //   OPENBASE_ORIGIN             another server than openbase.one (empty: the default)
+//   OPENTEAMS_ANDROID_FIREBASE_APP_ID, _API_KEY, _PROJECT_ID, _SENDER_ID
+//                               the Firebase project OpenBase.one pushes through (FCM_SERVICE_ACCOUNT
+//                               on the server); without them the app has no push
 //   OPENTEAMS_ANDROID_KEYSTORE  upload keystore for release builds, with
 //                               OPENTEAMS_ANDROID_KEYSTORE_PASSWORD, OPENTEAMS_ANDROID_KEY_ALIAS
 //                               and OPENTEAMS_ANDROID_KEY_PASSWORD; without it a release is signed
@@ -28,6 +31,9 @@ android {
         versionCode = env("OPENTEAMS_ANDROID_BUILD")?.toInt() ?: 1
         versionName = "1.0"
         buildConfigField("String", "OPENBASE_ORIGIN", "\"${env("OPENBASE_ORIGIN") ?: ""}\"")
+        for (field in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
+            buildConfigField("String", "FIREBASE_$field", "\"${env("OPENTEAMS_ANDROID_FIREBASE_$field") ?: ""}\"")
+        }
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -87,6 +93,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.lifecycle:lifecycle-process:2.9.4")
+    implementation(platform("com.google.firebase:firebase-bom:34.6.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    // Firebase brings an old Fragment, whose activity results the permission request cannot use.
+    implementation("androidx.fragment:fragment:1.8.9")
     // The engine's Kotlin bindings call it through JNA.
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     debugImplementation("androidx.compose.ui:ui-tooling")

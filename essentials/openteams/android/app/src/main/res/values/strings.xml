@@ -67,6 +67,7 @@
     <string name="hide">Hide</string>
     <string name="home">Home</string>
     <string name="huddle">Huddle</string>
+    <string name="huddle_calls">Huddle calls</string>
     <string name="huddle_going_on">Huddle going on</string>
     <string name="huddle_invite">is inviting you to a huddle</string>
     <string name="italic">Italic</string>

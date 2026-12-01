@@ -207,9 +207,13 @@ other apps (`ACTION_SEND`), and light, dark or as the system. What differs from 
   intent filter). The account is kept by the engine's `use_secret_store`: encrypted with an AES key
   of the Android Keystore that never leaves the device (`KeystoreSecrets.kt`). The app is not
   backed up, so neither the account nor the store goes to another device.
-- **No push yet.** OpenBase.one pushes to Apple (`apns`) and to the OpenBase.one app (`expo`), not
-  yet to a native Android app; while the app is in front the live connection shows new messages
-  as a banner, and huddles ring with the card and the device's ringtone.
+- **Push straight from OpenBase.one through Firebase** (device kind `fcm`, `Push.kt`), for the
+  Firebase project the build names (`OPENTEAMS_ANDROID_FIREBASE_*`; without it, no push). The
+  messages carry data only and the app draws them: a message as a notification of its
+  conversation (gone once the conversation is open), a huddle's call with the system's call
+  style, on the full screen while locked, with *Answer* (`answer_call`) and *Decline*
+  (`decline_call`), taken away when the server says the call ended. While the app is in front the
+  live connection shows new messages as a banner and the ring card rings, so pushes show nothing.
 - **Huddles and meetings open in the browser.** The engine is built without `media` for Android,
   so `open_huddle`, `join_ring` and *Join* hand the room's address to the browser, as the engine
   does wherever it cannot run a call (`meetings_here`).

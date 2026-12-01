@@ -67,6 +67,7 @@
     <string name="hide">Skjul</string>
     <string name="home">Hjem</string>
     <string name="huddle">Huddle</string>
+    <string name="huddle_calls">Huddle-anrop</string>
     <string name="huddle_going_on">Huddle pågår</string>
     <string name="huddle_invite">inviterer deg til en huddle</string>
     <string name="italic">Kursiv</string>

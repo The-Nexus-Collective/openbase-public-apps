@@ -58,6 +58,7 @@ data class Draft(val text: String, val mentions: Map<String, PersonView>)
  */
 class AppModel(context: Context, val demo: Boolean) {
     private val app = context.applicationContext
+    val context: Context get() = app
     private val main = Handler(Looper.getMainLooper())
     /** Work the person started that must finish after its screen is gone, such as sending a share. */
     private val work: CoroutineScope = MainScope()
@@ -139,7 +140,14 @@ class AppModel(context: Context, val demo: Boolean) {
     private fun refresh(topics: List<Topic>) {
         for (topic in topics) {
             when (topic) {
-                Topic.ACCOUNT -> account = engine.account()
+                Topic.ACCOUNT -> {
+                    val wasReady = account.phase == Phase.READY
+                    account = engine.account()
+                    if (account.phase == Phase.READY && !wasReady && !demo) {
+                        Push.start(this)
+                        (host?.get() as? MainActivity)?.askForNotifications()
+                    }
+                }
                 Topic.SIDEBAR -> {
                     val before = sidebar.selected
                     sidebar = engine.sidebar()
@@ -149,7 +157,10 @@ class AppModel(context: Context, val demo: Boolean) {
                         follow(now)
                     }
                 }
-                Topic.CONVERSATION -> conversation = engine.conversation()
+                Topic.CONVERSATION -> {
+                    conversation = engine.conversation()
+                    conversation?.let { Push.read(app, it.channel) }
+                }
                 Topic.THREAD -> thread = engine.thread()
                 Topic.SEARCH -> search = engine.searchResults()
                 Topic.BROWSE -> browse = engine.browseResults()
@@ -230,6 +241,20 @@ class AppModel(context: Context, val demo: Boolean) {
         val channel = notice.channel
         if (channel != null) set(Tab.ACTIVITY, listOf(Route.Conversation(channel))) else awaitingOpen = true
         engine.openNotice(notice.id)
+    }
+
+    /** A notification the person tapped: the engine opens what it points to, in its workspace. */
+    fun openPush(workspace: String, path: String) {
+        // In the workspace in front the conversation may be the selected one already, and the
+        // selection would not change to say so.
+        val channel = Push.channelOf(path)
+        if (channel != null && account.current == workspace) follow(channel) else awaitingOpen = true
+        engine.openPush(workspace, path)
+    }
+
+    /** *Join* on a huddle's call that rang while the app was closed. */
+    fun answerCall(workspace: String, channel: String) {
+        engine.answerCall(workspace, channel)
     }
 
     /** Opens a search hit's conversation at once, also when it is the one already selected. */

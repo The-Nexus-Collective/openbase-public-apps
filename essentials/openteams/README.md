@@ -52,7 +52,8 @@ call notification (`huddle:<session>`, `call: true`), which their status keeps q
 the iPhone it rings with the system's call screen (`ios/OpenTeams/Calls.swift`, PushKit and
 CallKit), also locked: *Accept* goes into the huddle (`answer_call`), *Decline* is *Not now*
 (`decline_call`). The trigger withdraws it once the person is in the huddle or it ended, and
-`dismissHuddle` withdraws it for them, so it stops ringing on every phone. The web app rings
+`dismissHuddle` withdraws it for them, so it stops ringing on every phone. On Android it rings
+with the system's call style, on the full screen while locked (`android/…/Push.kt`, Firebase). The web app rings
 with the shell's notice and *Join*: the shell gives an app neither more buttons in a notice nor
 sound.
 

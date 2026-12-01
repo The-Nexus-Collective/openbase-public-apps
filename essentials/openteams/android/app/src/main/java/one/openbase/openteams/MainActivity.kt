@@ -6,12 +6,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import java.lang.ref.WeakReference
 import one.openbase.openteams.ui.Root
 
 class MainActivity : ComponentActivity() {
     private lateinit var model: AppModel
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Push.permissionChanged() }
+
+    /** Asks once whether OpenTeams may notify; the device is registered either way. */
+    fun askForNotifications() {
+        if (Push.needsPermission(this)) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -35,6 +42,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent) {
         when (intent.action) {
+            Push.OPEN -> {
+                val workspace = intent.getStringExtra("workspace") ?: return
+                model.openPush(workspace, intent.getStringExtra("target") ?: return)
+            }
+            Push.ANSWER -> {
+                val workspace = intent.getStringExtra("workspace") ?: return
+                val channel = intent.getStringExtra("target") ?: return
+                intent.getStringExtra("id")?.let { Push.stopRinging(this, it) }
+                model.answerCall(workspace, channel)
+            }
             Intent.ACTION_VIEW -> intent.data?.let { model.signedIn(it) }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 val files = buildList {

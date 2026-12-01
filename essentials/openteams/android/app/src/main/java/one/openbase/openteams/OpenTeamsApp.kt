@@ -12,6 +12,11 @@ import androidx.lifecycle.ProcessLifecycleOwner
 class OpenTeamsApp : Application() {
     private var model: AppModel? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        Push.setUp(this)
+    }
+
     fun model(demo: Boolean): AppModel = model ?: AppModel(this, demo).also { created ->
         model = created
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
