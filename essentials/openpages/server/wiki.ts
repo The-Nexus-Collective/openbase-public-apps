@@ -74,3 +74,16 @@ export function parseWikiLinks(markdown: string): WikiLink[] {
 
 /** A revert writes `revert_to:<n>` as its change, so the history can show what it went back to. */
 export const REVERT_PREFIX = 'revert_to:'
+
+export async function mapLimited<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      out[i] = await run(items[i]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}

@@ -1,4 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
+import type { RecordOf } from '@openbase/app-sdk'
+import type { pages } from '../openbase.app'
 import { editorOf, forbidden, isConflict, refused, requireChange, pathOf, type Ctx, type PageState } from './engine'
 
 export const WIKI_PROPERTY = 'wiki'
@@ -6,20 +8,22 @@ const VERIFIED_DAYS_MAX = 400
 const DAY_MS = 86_400_000
 const verifyKey = (page: string) => `verify:${page}:${WIKI_PROPERTY}`
 
+type PageRecord = RecordOf<typeof pages>
+
 export type Verified = { by: string; at: string; until: string | null; expired: boolean }
 export type WikiState = { root: { id: string; title: string }; owner: string | null; verified: Verified | null }
 
 const isPlain = (page: PageState) => page.kind === 'page' || page.kind === null
 
-async function rootOf(ctx: Ctx, page: PageState): Promise<{ id: string; title: string } | null> {
+async function rootOf(ctx: Ctx, page: PageState, path: PageRecord[] | null = null): Promise<{ id: string; title: string } | null> {
   if (!isPlain(page)) return null
-  const above = (await pathOf(ctx, page.id)).filter((p) => p.id !== page.id)
+  const above = (path ?? (await pathOf(ctx, page.id))).filter((p) => p.id !== page.id)
   const root = [...above].reverse().find((p) => p.wiki === true && p.status === 'active')
   return root ? { id: root.id, title: root.title } : null
 }
 
-export async function wikiOf(ctx: Ctx, page: PageState): Promise<WikiState | null> {
-  const root = await rootOf(ctx, page)
+export async function wikiOf(ctx: Ctx, page: PageState, path: PageRecord[] | null = null): Promise<WikiState | null> {
+  const root = await rootOf(ctx, page, path)
   if (!root) return null
   const [v] = await ctx.db.collection('verifications').list({ where: { page: page.id, property: WIKI_PROPERTY }, limit: 1 })
   return { root, owner: page.owner, verified: v ? { by: v.by as string, at: v.at, until: v.until ?? null, expired: v.expired === true } : null }

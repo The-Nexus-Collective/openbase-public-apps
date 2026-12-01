@@ -2,7 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import app, { type attachments, type PageFont, type PageShow, type pages, type revisions } from '../openbase.app'
 import { syncedTargets } from './synced'
-import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
+import { bodyFits, fitBody, mapLimited, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
 
 import type { Envelope } from '../shared/blocks/types'
 import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
@@ -555,22 +555,25 @@ export type Backlink = { id: string; slug: string; title: string }
 
 export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promise<Backlink[]> {
   const rows = await ctx.db.collection('links').list({ where: { target: slug }, limit: 200 })
-  const out: Backlink[] = []
-  for (const id of new Set(rows.map((r) => r.page))) {
-    if (id === exclude) continue
-    const page = await pageById(ctx, id)
-    if (page && page.status === 'active') out.push({ id: page.id, slug: page.slug, title: page.title })
-  }
+  const ids = [...new Set(rows.map((r) => r.page))].filter((id) => id !== exclude)
+  const pages = await mapLimited(ids, BACKLINKS_AT_ONCE, (id) => pageById(ctx, id))
+  const out = pages.filter((page): page is PageState => page !== null && page.status === 'active').map((page) => ({ id: page.id, slug: page.slug, title: page.title }))
   return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 50)
 }
+
+const BACKLINKS_AT_ONCE = 20
+const SLUGS_AT_ONCE = 50
 
 export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }
 
 export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string, LinkedPage>> {
+  const slugs = parseWikiLinks(body).slice(0, 100).map((l) => l.slug)
+  const parts = Array.from({ length: Math.ceil(slugs.length / SLUGS_AT_ONCE) }, (_, i) => slugs.slice(i * SLUGS_AT_ONCE, (i + 1) * SLUGS_AT_ONCE))
+  const found = new Map((await Promise.all(parts.map((part) => ctx.db.collection('pages').list({ where: { slug: { in: part } }, limit: SLUGS_AT_ONCE })))).flat().map((r) => [r.slug, r]))
   const out: Record<string, LinkedPage> = {}
-  for (const { slug } of parseWikiLinks(body).slice(0, 100)) {
-    const p = await pageBySlug(ctx, slug)
-    if (p) out[slug] = { id: p.id, title: p.title, status: p.status }
+  for (const slug of slugs) {
+    const r = found.get(slug)
+    if (r) out[slug] = { id: r.id, title: r.title, status: r.status }
   }
   return out
 }
@@ -579,19 +582,27 @@ export async function assetsOf(ctx: Ctx, pageId: string): Promise<FileRef[]> {
   return (await assetRecords(ctx, pageId)).map((a) => a.file)
 }
 
-async function assetRecords(ctx: Ctx, pageId: string) {
-  return ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
+const ASSETS_LISTED = 500
+
+export async function assetRecords(ctx: Ctx, pageId: string) {
+  return ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: ASSETS_LISTED })
 }
 
 export type PageLook = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null; coverY: number | null }
 
-export async function lookOf(ctx: Ctx, page: PageState): Promise<PageLook> {
-  const wanted = [page.iconImage, page.cover].filter((id): id is string => Boolean(id))
+type AssetRecord = Awaited<ReturnType<typeof assetRecords>>[number]
+
+export async function lookOf(ctx: Ctx, page: PageState, listed: AssetRecord[] | null = null): Promise<PageLook> {
+  const wanted = [...new Set([page.iconImage, page.cover].filter((id): id is string => Boolean(id)))]
   const files = new Map<string, FileRef>()
-  for (const id of wanted) {
-    const asset = await ctx.db.collection('assets').get(id)
-    if (asset?.page === page.id) files.set(id, asset.file)
-  }
+  const known = new Map((listed ?? []).map((a) => [a.id, a]))
+  const whole = listed !== null && listed.length < ASSETS_LISTED
+  await Promise.all(
+    wanted.map(async (id) => {
+      const asset = known.get(id) ?? (whole ? null : await ctx.db.collection('assets').get(id))
+      if (asset?.page === page.id) files.set(id, asset.file)
+    }),
+  )
   return { icon: page.icon, iconImage: page.iconImage ? (files.get(page.iconImage) ?? null) : null, cover: page.cover ? (files.get(page.cover) ?? null) : null, coverY: page.coverY }
 }
 

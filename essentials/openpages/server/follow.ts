@@ -48,13 +48,14 @@ export type FollowComments = 'all' | 'replies'
 export const NOTIFY_LEVELS = ['updates', 'comments', 'replies'] as const
 export type NotifyLevel = (typeof NOTIFY_LEVELS)[number]
 
-export async function following(ctx: Ctx, page: string): Promise<boolean> {
-  return (await own(ctx, page, ctx.user.id))?.on === true
+type FollowRow = Awaited<ReturnType<typeof own>>
+
+export function followState(row: FollowRow): { following: boolean; notify: 'off' | 'updates' | FollowComments } {
+  return { following: row?.on === true, notify: row?.on !== true ? 'off' : row.updates === true ? 'updates' : row.comments === 'replies' ? 'replies' : 'all' }
 }
 
-export async function notifyLevel(ctx: Ctx, page: string): Promise<'off' | 'updates' | FollowComments> {
-  const row = await own(ctx, page, ctx.user.id)
-  return row?.on !== true ? 'off' : row.updates === true ? 'updates' : row.comments === 'replies' ? 'replies' : 'all'
+export async function followOf(ctx: Ctx, page: string): Promise<FollowRow> {
+  return own(ctx, page, ctx.user.id)
 }
 
 function chosen(comments?: FollowComments | null, level?: NotifyLevel | null): { comments: FollowComments; updates: boolean } | null {

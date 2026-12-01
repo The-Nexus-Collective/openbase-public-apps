@@ -1,4 +1,4 @@
-import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
+import { APP_ACTOR_ID, type AccessInfo, type RecordOf } from '@openbase/app-sdk'
 import type { pages, SPACE_ACCESS, SPACE_TYPES } from '../openbase.app'
 import {
   blankPage,
@@ -81,19 +81,19 @@ const higher = (a: SpaceAccess, b: SpaceAccess): SpaceAccess => (LEVELS.indexOf(
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
 /** The page, then the places above it it takes access from, nearest first, up to the first that stops inheriting. */
-export async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
+export async function placesOf(ctx: Ctx, r: PageRecord, path: PageRecord[] | null = null): Promise<PageRecord[]> {
   const chain = [r]
   if (r.restricted === true) return chain
-  for (const p of (await pathOf(ctx, r.id)).reverse()) {
+  for (const p of (path?.slice() ?? (await pathOf(ctx, r.id))).reverse()) {
     chain.push(p)
     if (p.restricted === true) break
   }
   return chain
 }
 
-async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
+async function inheritedOf(ctx: Ctx, r: PageRecord, path: PageRecord[] | null = null): Promise<Inherited | null> {
   if (!r.parent) return null
-  const above = (await pathOf(ctx, r.id)).reverse()
+  const above = (path?.slice() ?? (await pathOf(ctx, r.id))).reverse()
   const out: Inherited = { from: above[0] ? { id: above[0].id, title: above[0].title } : null, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', admins: false }
   for (const a of above) {
     const s = sharingOf(a, '')
@@ -113,9 +113,9 @@ async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
 }
 
 /** Full access, as in Notion: whoever may change the page and is named for full access on it or on a place above it. */
-export async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
+export async function fullAccess(ctx: Ctx, r: PageRecord, known: Known | null = null): Promise<boolean> {
   const col = ctx.db.collection('pages')
-  const [access, me, places] = await Promise.all([col.can(r.id), ctx.access.me(), placesOf(ctx, r)])
+  const [access, me, places] = await Promise.all([known?.can ?? col.can(r.id), known?.me ?? ctx.access.me(), placesOf(ctx, r, known?.path)])
   if (!access.write) return false
   if (
     places.some(
@@ -141,8 +141,8 @@ export type Reach = 'private' | 'shared' | 'workspace'
 
 const LISTS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams'] as const
 
-async function reachLabel(ctx: Ctx, r: PageRecord): Promise<Reach> {
-  const places = await placesOf(ctx, r)
+async function reachLabel(ctx: Ctx, r: PageRecord, path: PageRecord[] | null = null): Promise<Reach> {
+  const places = await placesOf(ctx, r, path)
   if (places.some((p) => p.membersView === true || p.membersComment === true || p.membersContribute === true || p.membersEdit === true)) return 'workspace'
   if (places.some((p) => LISTS.some((k) => (p[k] ?? []).length > 0) || (p.privateOf ?? []).length > 1)) return 'shared'
   const space = places.find((p) => p.kind === 'space' && (p.privateOf ?? []).length === 0)
@@ -174,10 +174,12 @@ function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inher
   }
 }
 
-export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
-  const r = await ctx.db.collection('pages').get(id)
+export type Known = { record: PageRecord; can: { read: boolean; comment: boolean; write: boolean }; me: AccessInfo; path: PageRecord[] }
+
+export async function sharing(ctx: Ctx, id: string, known: Known | null = null): Promise<Sharing> {
+  const r = known?.record ?? (await ctx.db.collection('pages').get(id))
   if (!r) throw notFound('Page')
-  const [full, inherited, reach] = await Promise.all([fullAccess(ctx, r), inheritedOf(ctx, r), reachLabel(ctx, r)])
+  const [full, inherited, reach] = await Promise.all([fullAccess(ctx, r, known), inheritedOf(ctx, r, known?.path), reachLabel(ctx, r, known?.path)])
   return sharingOf(r, ctx.user.id, full, inherited, reach)
 }
 

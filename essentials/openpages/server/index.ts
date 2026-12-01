@@ -3,7 +3,7 @@ import { f, type FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SITE_ICON_TYPES, ROLLUP_AGGREGATES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
-  assetsOf,
+  assetRecords,
   cascade,
   attachmentsOf,
   backlinks,
@@ -40,7 +40,7 @@ import { nameVersion, versionDiff, versionHistory } from './versions'
 import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './wikis'
 import { translatePage } from './translate'
 import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
-import { autoFollow, changedBy, followNew, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
+import { autoFollow, changedBy, followNew, followOf, followState, isPerson, NOTIFY_LEVELS, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { editSynced, syncedCopies, syncedOf, unsyncAll, unsyncCopy } from './synced'
@@ -184,10 +184,14 @@ const listBacklinks = defineAction(
 // Pages and history, as the screens use them
 // ---------------------------------------------------------------------------
 
-async function lastEdit(ctx: Ctx, page: string, revision: { createdAt: string; actor?: string | null } | null): Promise<{ at: string; by: string | null } | null> {
-  const [edit] = await ctx.db.collection('edits').list({ where: { page }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 })
+function lastEdit(edit: { at: string; by?: string | null } | undefined, revision: { createdAt: string; actor?: string | null } | null): { at: string; by: string | null } | null {
   if (edit && (!revision || edit.at >= revision.createdAt)) return { at: edit.at, by: edit.by ?? null }
   return revision ? { at: revision.createdAt, by: revision.actor ?? null } : null
+}
+
+const handled = <T,>(p: Promise<T>): Promise<T> => {
+  p.catch(() => undefined)
+  return p
 }
 
 const pageView = defineAction(
@@ -199,44 +203,59 @@ const pageView = defineAction(
     input: { id: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
-    const page = await hydrate(ctx, await requirePage(ctx, input.id))
     const col = ctx.db.collection('pages')
-    const revisions = ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
-    const [revs, access, me, shared, path, children, back, links, attachments, assets, look, wiki, favorite, follows, notify, edited] = await Promise.all([
+    const id = input.id
+    const record = col.get(id)
+    const revisions = handled(ctx.db.collection('revisions').list({ where: { page: id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 }))
+    const edits = handled(ctx.db.collection('edits').list({ where: { page: id }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 }))
+    const can = handled(col.can(id))
+    const me = handled(ctx.access.me())
+    const path = handled(pathOf(ctx, id))
+    const children = handled(col.list({ where: { parent: id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 }))
+    const attachments = handled(attachmentsOf(ctx, id))
+    const assets = handled(assetRecords(ctx, id))
+    const favorite = handled(isFavorite(ctx, id))
+    const follow = handled(followOf(ctx, id))
+    const r = await record
+    if (!r) throw notFound('Page')
+    const base = pageState(r)
+    const hydrated = hydrate(ctx, base)
+    const [page, revs, edit, access, who, shared, steps, kids, back, links, attached, assetRows, look, wiki, favored, followRow] = await Promise.all([
+      hydrated,
       revisions,
-      col.can(page.id),
-      ctx.access.me(),
-      sharing(ctx, page.id),
-      pathOf(ctx, page.id),
-      col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 }),
-      backlinks(ctx, page.slug, page.id),
-      linkedPages(ctx, page.body),
-      attachmentsOf(ctx, page.id),
-      assetsOf(ctx, page.id),
-      lookOf(ctx, page),
-      wikiOf(ctx, page),
-      isFavorite(ctx, page.id),
-      following(ctx, page.id),
-      notifyLevel(ctx, page.id),
-      revisions.then((revs) => lastEdit(ctx, page.id, revs[0] ?? null)),
+      edits,
+      can,
+      me,
+      Promise.all([can, me, path]).then(([c, m, p]) => sharing(ctx, id, { record: r, can: c, me: m, path: p })),
+      path,
+      children,
+      backlinks(ctx, base.slug, base.id),
+      hydrated.then((p) => linkedPages(ctx, p.body)),
+      attachments,
+      assets,
+      assets.then((rows) => lookOf(ctx, base, rows)),
+      path.then((p) => wikiOf(ctx, base, p)),
+      favorite,
+      follow,
     ])
+    const { following: follows, notify } = followState(followRow)
     return {
       page,
       access,
-      admin: me.isAdmin,
+      admin: who.isAdmin,
       sharing: shared,
-      path: path.map((p) => ({ id: p.id, title: p.title })),
-      children: children.map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
+      path: steps.map((p) => ({ id: p.id, title: p.title })),
+      children: kids.map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
       backlinks: back,
       links,
-      attachments: attachments.map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
-      assets,
+      attachments: attached.map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
+      assets: assetRows.map((a) => a.file),
       look,
       wiki,
-      favorite,
+      favorite: favored,
       following: follows,
       notify,
-      edited,
+      edited: lastEdit(edit[0], revs[0] ?? null),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
