@@ -225,6 +225,7 @@ export const InlineContext = createContext<{
   views: boolean
   placeView?: (name: string, element: HTMLElement, data?: unknown) => () => void
   link?: (block: string) => void
+  shown?: () => void
 }>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {}, views: false })
 
 export function Breadcrumb() {
@@ -276,8 +277,11 @@ export function SubpageBlock({ block }: RenderProps) {
 
 export function DatabaseBlock({ block }: RenderProps) {
   const words = useWords()
-  const { databases, failed, open, retry, views, placeView } = useContext(InlineContext)
+  const { databases, failed, open, retry, views, placeView, shown } = useContext(InlineContext)
   const id = block.props.page ?? ''
+  useEffect(() => {
+    if (id) shown?.()
+  }, [id])
   if (!id && failed.includes(block.id)) {
     return (
       <div className="inline-database inline-database-note" contentEditable={false}>
@@ -303,8 +307,11 @@ export function DatabaseBlock({ block }: RenderProps) {
 
 export function LinkedViewBlock({ block }: RenderProps) {
   const words = useWords()
-  const { databases, open, views, placeView, link } = useContext(InlineContext)
+  const { databases, open, views, placeView, link, shown } = useContext(InlineContext)
   const id = block.props.page ?? ''
+  useEffect(() => {
+    if (id) shown?.()
+  }, [id])
   if (!id) {
     return (
       <div className="inline-database inline-database-note" contentEditable={false}>
@@ -400,11 +407,12 @@ export const ReuseContext = createContext<{
   synced: SyncedView[]
   templates: TemplateChoice[]
   need: (ref: { page: string; block: string }) => void
+  want: () => void
   open: (id: string) => void
   fromTemplate: (id: string) => void
   unsync: (ref: { at: string; page: string; block: string }) => void
   edit: (change: { page: string; block: string; blocks: unknown[]; base: string }) => void
-}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} })
+}>({ synced: [], templates: [], need: () => {}, want: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} })
 
 export const SYNCED_KEY = 'openpages.syncedBlock'
 const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
@@ -573,9 +581,13 @@ function withoutIds(blocks: unknown[]): unknown[] {
 
 export function TemplateButton({ block, editor }: RenderProps) {
   const words = useWords()
-  const { templates, fromTemplate } = useContext(ReuseContext)
+  const { templates, fromTemplate, want } = useContext(ReuseContext)
   const ed = editor as ButtonEditor
   const open = block.props.open === 'true'
+  const setup = open && editor.isEditable
+  useEffect(() => {
+    if (setup) want()
+  }, [setup])
   const mode = block.props.mode === 'page' ? 'page' : 'insert'
   const press = () => {
     if (mode === 'page') {

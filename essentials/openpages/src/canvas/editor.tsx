@@ -46,6 +46,7 @@ import { guardStore } from './guard'
 import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from './newer'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
+import { batched } from './batch'
 import { InlineContext, ReuseContext, placeUnsynced, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type QuoteMark, type TextAnchor } from './anchors'
 import { boundOf, spanAt, spanOf } from './spans'
@@ -141,7 +142,9 @@ export type EditorMessage =
   | DatabaseMoveMessage
   | PageInMessage
   | { type: 'fromTemplate'; template: string }
-  | { type: 'syncedNeeded'; page: string; block: string }
+  | { type: 'syncedNeeded'; refs: { page: string; block: string }[] }
+  | { type: 'menus' }
+  | { type: 'databases' }
   | { type: 'createDatabase'; block: string; view?: NewView; full?: boolean }
   | { type: 'linkView'; block: string }
   | { type: 'createSubpage'; block: string }
@@ -277,6 +280,23 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const collab = document.collaboration
   const host = useRef({ props, emit, files, readFile, saveFile })
   host.current = { props, emit, files, readFile, saveFile }
+  const [menus] = useState(() => {
+    let asked = false
+    return () => {
+      if (asked) return
+      asked = true
+      host.current.emit({ type: 'menus' })
+    }
+  })
+  const [shown] = useState(() => {
+    let told = false
+    return () => {
+      if (told) return
+      told = true
+      host.current.emit({ type: 'databases' })
+    }
+  })
+  const [need] = useState(() => batched<{ page: string; block: string }>((refs) => host.current.emit({ type: 'syncedNeeded', refs })))
   const [held] = useState(() =>
     pageFiles({
       files: () => host.current.files,
@@ -477,20 +497,22 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       link: (block: string) => host.current.emit({ type: 'linkView', block }),
       views: context.views === true,
       placeView,
+      shown,
     }),
-    [props?.databases, props?.pages, props?.groups, props?.trail, props?.failed, context.views, placeView],
+    [props?.databases, props?.pages, props?.groups, props?.trail, props?.failed, context.views, placeView, shown],
   )
   const reuse = useMemo(
     () => ({
       synced: props?.synced ?? [],
       templates: props?.templates ?? [],
-      need: (ref: { page: string; block: string }) => host.current.emit({ type: 'syncedNeeded', ...ref }),
+      need,
+      want: menus,
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       fromTemplate: (template: string) => host.current.emit({ type: 'fromTemplate', template }),
       unsync: (ref: { at: string; page: string; block: string }) => host.current.emit({ type: 'unsync', ...ref }),
       edit: (change: { page: string; block: string; blocks: unknown[]; base: string }) => host.current.emit({ type: 'editSynced', ...change }),
     }),
-    [props?.synced, props?.templates],
+    [props?.synced, props?.templates, need, menus],
   )
   const pdfReader = useMemo(
     () => ({
@@ -590,7 +612,10 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
           label: editorWords.skills,
           edit: editorWords.editSkill,
           none: editorWords.noSkills,
-          list: () => host.current.props?.skills ?? [],
+          list: () => {
+            menus()
+            return host.current.props?.skills ?? []
+          },
           run: (block, skill) => host.current.emit({ type: 'ai', block: block.id, selection: textOf(block.content).slice(0, 8_000), anchor: null, mode: 'edit', instruction: skill.prompt }),
           manage: () => host.current.emit({ type: 'manageSkills' }),
         },
@@ -748,8 +773,9 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             />}
             <SuggestionMenuController
               triggerCharacter="/"
-              getItems={async (query) =>
-                withSuggested(
+              getItems={async (query) => {
+                menus()
+                return withSuggested(
                   slashItems(editor, words, {
                     more,
                     editorWords,
@@ -767,13 +793,14 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                   query,
                   editorWords,
                 )
-              }
+              }}
             />
             <SuggestionMenuController triggerCharacter={ACTIONS} getItems={async (query) => filterSuggestionItems(actionItems(editor as PageEditor, words, actionHooks, actionTargets.current, more2, editorWords), query)} />
             <SuggestionMenuController
               triggerCharacter="@"
-              getItems={async (query) =>
-                mentionItems(
+              getItems={async (query) => {
+                menus()
+                return mentionItems(
                   query,
                   filterSuggestionItems(
                     (host.current.props?.pages ?? []).map((page) => ({
@@ -806,7 +833,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     invite: () => {},
                   }).pages,
                 )
-              }
+              }}
             />
             <SuggestionMenuController triggerCharacter=":" minQueryLength={2} shouldOpen={afterSpace} getItems={async (query) => emojiItems(editor as PageEditor, query, editorWords)} />
             <SuggestionMenuController

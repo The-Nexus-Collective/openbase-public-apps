@@ -14,20 +14,20 @@ import { usePageIn } from './page-in'
 
 type ExtrasPage = { id: string; status: string }
 
-export function useEditorExtras(page: ExtrasPage | null) {
+export function useEditorExtras(route: string, page: ExtrasPage | null, menus: boolean) {
   const { locale } = useShellContext()
   const words = editorWordsFor(locale)
   const id = page?.status === 'active' ? page.id : ''
-  const copies = useReadAction<{ copies: SyncedOriginal[] }>(app, 'syncedCopies', id ? { page: id } : null, { collections: ['pages'] })
+  const copies = useReadAction<{ copies: SyncedOriginal[] }>(app, 'syncedCopies', route ? { page: route } : null, { collections: ['pages'] })
   const unsync = useAction<{ unsynced: number; skipped: number }>(app, 'unsyncAll')
   const unsyncCopy = useAction<{ blocks: unknown[] }>(app, 'unsyncCopy')
   const editSynced = useAction<{ blocks: unknown[] }>(app, 'editSyncedBlock')
   const [unsynced, setUnsynced] = useState<EditorProps['unsynced']>(null)
   const toDatabase = useAction<{ id: string; title: string }>(app, 'tableToDatabase')
   const createPage = useAction<{ id: string; slug: string }>(app, 'createPage')
-  const teams = useTeams(app)
+  const teams = useTeams(app, menus ? undefined : { ids: [] })
   const navigate = useNavigate()
-  const skills = useReadAction<{ skills: SavedSkill[] }>(app, 'aiSkills', {}, { collections: ['aiSkills'] })
+  const skills = useReadAction<{ skills: SavedSkill[] }>(app, 'aiSkills', menus ? {} : null, { collections: ['aiSkills'] })
   const saveSkill = useAction(app, 'saveAiSkill')
   const deleteSkill = useAction(app, 'deleteAiSkill')
   const [managing, setManaging] = useState(false)

@@ -170,7 +170,7 @@ describe('synced blocks', () => {
     const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
     const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: true, blocks: [{ id: 'rota', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }] }]
     const asked: { at: string; page: string; block: string }[] = []
-    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: (ref: { at: string; page: string; block: string }) => asked.push(ref), edit: () => {} }
+    const reuse = { synced, templates: [], need: () => {}, want: () => {}, open: () => {}, fromTemplate: () => {}, unsync: (ref: { at: string; page: string; block: string }) => asked.push(ref), edit: () => {} }
     const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
     await act(async () => button(host, more.unsync).click())
     expect(asked).toEqual([{ at: 'copy', page: 'source', block: 'rota' }])
@@ -185,7 +185,7 @@ describe('synced blocks', () => {
     const original = { id: 'rota', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'On call: Ann', styles: {} }], children: [] }
     const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: true, blocks: [original] }]
     const sent: { page: string; block: string; blocks: unknown[]; base: string }[] = []
-    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: (change: (typeof sent)[number]) => sent.push(change) }
+    const reuse = { synced, templates: [], need: () => {}, want: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: (change: (typeof sent)[number]) => sent.push(change) }
     const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
     await act(async () => button(host, moreWordsFor('en').syncedEdit).click())
     await act(async () => button(document.body, moreWordsFor('en').syncedSave).click())
@@ -195,7 +195,7 @@ describe('synced blocks', () => {
   it('offers no editing where shown when the original may not be changed', async () => {
     const editor = editorWith([{ id: 'copy', type: 'synced', props: { page: 'source', block: 'rota' } }])
     const synced: SyncedView[] = [{ page: 'source', block: 'rota', title: 'Rota', icon: null, writable: false, blocks: [{ id: 'rota', type: 'paragraph', props: {}, content: [], children: [] }] }]
-    const reuse = { synced, templates: [], need: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} }
+    const reuse = { synced, templates: [], need: () => {}, want: () => {}, open: () => {}, fromTemplate: () => {}, unsync: () => {}, edit: () => {} }
     const host = await render(createElement(ReuseContext.Provider, { value: reuse }, view(editor)))
     expect([...host.querySelectorAll('button')].some((b) => b.textContent === moreWordsFor('en').syncedEdit)).toBe(false)
   })

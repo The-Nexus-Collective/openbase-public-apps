@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   conversation: null as any,
   visitor: false,
   here: [] as string[],
+  teams: [] as unknown[],
 }))
 
 vi.mock('@openbase/app-sdk/react', async () => {
@@ -79,7 +80,10 @@ vi.mock('@openbase/app-sdk/react', async () => {
     },
     useClient: () => client,
     usePeople: () => ({ people: [], byId: new Map(), name: () => '', loading: false, error: null }),
-    useTeams: () => ({ teams: [], byId: new Map(), name: () => '', loading: false, error: null }),
+    useTeams: (_app: unknown, query?: unknown) => {
+      h.teams.push(query)
+      return { teams: [], byId: new Map(), name: () => '', loading: false, error: null }
+    },
     usePresence: () => ({ here: h.here, typing: [], setTyping: () => {} }),
     useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
   }
@@ -177,12 +181,12 @@ vi.mock('@openbase/app-sdk/ui', async () => {
 vi.mock('../openbase.app', async (original) => ({ ...(await original<Record<string, unknown>>()), default: {} }))
 
 const file = (id: string) => ({ id, name: 'Page.json', size: 10, contentType: 'application/json' })
-type Stored = { id: string; title: string; status: 'active' | 'archived'; content: ReturnType<typeof file> | null; write: boolean }
+type Stored = { id: string; title: string; status: 'active' | 'archived'; content: ReturnType<typeof file> | null; write: boolean; body?: string }
 
 const server: { pages: Record<string, Stored>; versions: Record<string, { id: string; current: boolean }[]> } = { pages: {}, versions: {} }
 
 const view = (p: Stored) => ({
-  page: { id: p.id, slug: p.id.toLowerCase(), title: p.title, summary: '', body: `body of ${p.id}`, aliases: [], status: p.status, kind: 'page', content: p.content, defaultSpace: false },
+  page: { id: p.id, slug: p.id.toLowerCase(), title: p.title, summary: '', body: p.body ?? `body of ${p.id}`, aliases: [], status: p.status, kind: 'page', content: p.content, defaultSpace: false },
   access: { read: true, comment: p.write, write: p.write },
   admin: false,
   sharing: { own: false, private: false, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', adminManaged: false, mayShare: p.write, restricted: false, inherited: null },
@@ -269,6 +273,7 @@ describe('the page screen with the editor', () => {
     h.calls.length = 0
     h.navigations.length = 0
     h.refreshers.clear()
+    h.teams.length = 0
     h.formFactor = 'desktop'
     h.writable = true
     h.visitor = false
@@ -635,6 +640,116 @@ describe('the page screen with the editor', () => {
     await until(() => expect(editor().props.jump).toMatchObject({ person: 'p2' }))
     act(() => editor().onMessage({ type: 'jumped', at: editor().props.jump.at, found: false }))
     await until(() => expect(h.notes).toEqual(['This person has no cursor on the page right now']))
+    unmount()
+  })
+
+  it('starts the suggestions and synced copies of a page from its address, before the page itself arrives', async () => {
+    const shown = h.handlers.pageView!
+    h.handlers.pageView = async (input) => {
+      const result = await shown(input)
+      h.calls.push({ name: 'pageView:done', input })
+      return result
+    }
+    h.handlers.pendingSuggestions = async () => ({ suggestions: [] })
+    h.handlers.syncedCopies = async () => ({ copies: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const at = (name: string) => h.calls.findIndex((c) => c.name === name)
+    expect(at('pendingSuggestions')).toBeGreaterThan(-1)
+    expect(at('pendingSuggestions')).toBeLessThan(at('pageView:done'))
+    expect(at('syncedCopies')).toBeLessThan(at('pageView:done'))
+    expect(h.calls.find((c) => c.name === 'syncedCopies')?.input).toEqual({ page: 'A' })
+    unmount()
+  })
+
+  it('loads templates, saved skills and teams only once the editor opens a menu', async () => {
+    h.handlers.templates = async () => ({ templates: [{ id: 'T1', title: 'Meeting', icon: null, space: null }] })
+    h.handlers.aiSkills = async () => ({ skills: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    expect(h.calls.map((c) => c.name)).not.toContain('templates')
+    expect(h.calls.map((c) => c.name)).not.toContain('aiSkills')
+    expect(h.teams.every((q) => JSON.stringify(q) === '{"ids":[]}')).toBe(true)
+    act(() => editor().onMessage({ type: 'menus' }))
+    await until(() => expect(editor().props.templates).toEqual([{ id: 'T1', title: 'Meeting', icon: null }]))
+    expect(h.calls.filter((c) => c.name === 'aiSkills')).toHaveLength(1)
+    expect(h.teams.at(-1)).toBeUndefined()
+    unmount()
+  })
+
+  it('loads templates for "New from template" opened before any editor menu, saying it is loading until they arrive', async () => {
+    let answer: (value: unknown) => void = () => {}
+    h.handlers.templates = () => new Promise((done) => (answer = done))
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    expect(h.calls.map((c) => c.name)).not.toContain('templates')
+    await press(el, '[data-menu="fromTemplate"]')
+    await until(() => expect(h.calls.map((c) => c.name)).toContain('templates'))
+    const dialog = () => el.querySelector('[data-el="dialog"]') as HTMLElement
+    expect(dialog().textContent).toContain('Loading…')
+    expect(dialog().textContent).not.toContain('No templates yet')
+    await act(async () => answer({ templates: [{ id: 'T1', title: 'Weekly', icon: null, space: null }] }))
+    await until(() => expect(dialog().querySelector('[data-item="Weekly"]')).not.toBeNull())
+    expect(dialog().textContent).not.toContain('Loading…')
+    unmount()
+  })
+
+  it('reads database previews once the editor shows a database block however it arrived', async () => {
+    h.handlers.databasePreviews = async () => ({ databases: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    expect(h.calls.map((c) => c.name)).not.toContain('databasePreviews')
+    act(() => editor().onMessage({ type: 'databases' }))
+    await until(() => expect(h.calls.filter((c) => c.name === 'databasePreviews').map((c) => c.input)).toEqual([{ page: 'A' }]))
+    unmount()
+  })
+
+  it('reads database previews and reminders only for a page that holds them, or once the editor adds one', async () => {
+    server.pages.B!.body = 'Plan [Tasks](/pages/D1 "database") due @2026-12-03'
+    const made: string[] = []
+    h.handlers.databasePreviews = async ({ page }) => ({ databases: (page === 'B' ? ['D1'] : made).map((id) => ({ id, title: 'Tasks', icon: null, columns: [], rows: [], total: 0 })) })
+    h.handlers.reminders = async () => ({ reminders: [] })
+    h.handlers.setReminder = async () => ({})
+    h.handlers.createDatabase = async () => {
+      made.push('D9')
+      return { id: 'D9', view: 'v9' }
+    }
+    const { el, go, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    const asked = (name: string) => h.calls.filter((c) => c.name === name).map((c) => c.input.page)
+    expect(asked('databasePreviews')).toEqual([])
+    expect(asked('reminders')).toEqual([])
+
+    await go('B')
+    await showing(el, 'b1')
+    expect(asked('databasePreviews')).toContain('B')
+    expect(asked('reminders')).toContain('B')
+
+    await go('A')
+    await showing(el, 'a1')
+    expect(asked('databasePreviews')).not.toContain('A')
+    act(() => editor().onMessage({ type: 'setReminder', mention: 'm1', date: '2026-12-03', time: '', remind: 'day', zone: 'UTC' }))
+    await until(() => expect(asked('reminders')).toContain('A'))
+    act(() => editor().onMessage({ type: 'createDatabase', block: 'blk', view: { type: 'table' } }))
+    await until(() => expect(editor().props.made).toMatchObject({ block: 'blk', page: 'D9' }))
+    expect(editor().props.databases.map((d: { id: string }) => d.id)).toEqual(['D9'])
+    unmount()
+  })
+
+  it('asks for the synced blocks the editor needs together, in one read', async () => {
+    h.handlers.syncedBlocks = async () => ({ synced: [] })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    const before = h.calls.filter((c) => c.name === 'syncedBlocks').length
+    act(() => editor().onMessage({ type: 'syncedNeeded', refs: [{ page: 'S', block: 'x' }, { page: 'S', block: 'y' }, { page: 'S', block: 'x' }] }))
+    await settle()
+    const reads = h.calls.filter((c) => c.name === 'syncedBlocks').slice(before)
+    expect(reads).toHaveLength(1)
+    expect(reads[0]!.input).toEqual({ page: 'A', extra: [{ page: 'S', block: 'x' }, { page: 'S', block: 'y' }] })
     unmount()
   })
 })

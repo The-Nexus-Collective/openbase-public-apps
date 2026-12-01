@@ -219,6 +219,18 @@ describe('a database inside the page', () => {
     expect(host.querySelector('.inline-database-title')?.textContent).toBe('Tasks')
   })
 
+  it('tells the page a database or linked view is shown, so its previews load however the block arrived', async () => {
+    let told = 0
+    const value = { ...inline(false, () => () => {}), shown: () => told++ }
+    const editor = BlockNoteEditor.create({ schema, initialContent: [{ id: 'b1', type: 'database', props: { page: 'D1', title: 'Tasks' } }, { id: 'l1', type: 'linkedView', props: { page: 'D1', title: 'Tasks' } }, { id: 'l2', type: 'linkedView', props: { page: '', title: '' } }] as never }) as unknown as PageEditor
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    await act(async () => root.render(createElement(InlineContext.Provider, { value }, createElement(BlockNoteView, { editor: editor as never }))))
+    expect(told).toBe(2)
+  })
+
   it('reserves the place of a linked view with its block, and asks for a data source while it has none', async () => {
     const placed: { name: string; data: unknown }[] = []
     const asked: string[] = []

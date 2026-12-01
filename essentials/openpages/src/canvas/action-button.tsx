@@ -74,11 +74,15 @@ export function ActionButton({ block, editor }: RenderProps) {
   const more = useEditorWords()
   const hooks = useContext(ButtonContext)
   const { pages } = useContext(InlineContext)
-  const { templates } = useContext(ReuseContext)
+  const { templates, want } = useContext(ReuseContext)
   const [picking, setPicking] = useState(false)
   const pickRef = useDismiss(picking, () => setPicking(false))
   const p = block.props
   const open = p.open === 'true'
+  const setup = open && editor.isEditable
+  useEffect(() => {
+    if (setup) want()
+  }, [setup])
   const actions = parseActions(p.actions ?? '')
   const set = (props: Record<string, string>) => editor.updateBlock(block, { props })
   const url = WEB.test(p.url ?? '') ? p.url! : ''

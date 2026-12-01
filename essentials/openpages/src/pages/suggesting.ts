@@ -11,11 +11,11 @@ const MENU_ID = 'suggest'
 
 export type SuggestingPage = { id: string; kind: string | null; status: string; locked: boolean }
 
-export function useSuggesting(page: SuggestingPage | null, access: { write: boolean; comment: boolean } | null, me: string | null) {
+export function useSuggesting(route: string, page: SuggestingPage | null, access: { write: boolean; comment: boolean } | null, me: string | null) {
   const { locale } = useShellContext()
   const words = moreWordsFor(locale)
   const id = page?.id ?? ''
-  const pending = useReadAction<{ suggestions: PendingSuggestion[] }>(app, 'pendingSuggestions', id ? { page: id } : null, { collections: ['suggestions'] })
+  const pending = useReadAction<{ suggestions: PendingSuggestion[] }>(app, 'pendingSuggestions', route ? { page: route } : null, { collections: ['suggestions'] })
   const send = useAction<{ kept: string[]; stale: string[] }>(app, 'suggestEdits')
   const settle = useAction<{ settled: number }>(app, 'settleSuggestions')
   const sendChange = useAction<{ id: string }>(app, 'suggestBlockChange')

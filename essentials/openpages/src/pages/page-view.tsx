@@ -51,6 +51,7 @@ import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
 import { useEditorExtras } from './editor-extras'
+import { needsOf, othersVisiting, type Needs } from './page-reads'
 import type { LinkCard } from '../canvas/link-cards'
 import type { CloudCard } from '../canvas/cloud-file'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -159,6 +160,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   const askedThread = /[?&]thread=([A-Za-z0-9-]{1,64})/.exec(usePath())?.[1] ?? null
   const view = useReadAction<PageViewResult>(app, 'pageView', id ? { id } : null, { collections: WATCHED })
+  const [menus, setMenus] = useState(false)
+  const [wanted, setWanted] = useState<{ page: string } & Needs>({ page: id, databases: false, dates: false })
+  const written = needsOf(view.data?.page.id === id ? view.data.page.body : '')
+  const wants = { databases: written.databases || (wanted.page === id && wanted.databases), dates: written.dates || (wanted.page === id && wanted.dates) }
+  const want = (need: keyof Needs) => setWanted((now) => ({ ...(now.page === id ? now : { databases: false, dates: false }), page: id, [need]: true }))
   const customEmoji = useReadAction<{ emoji: CustomEmoji[] }>(app, 'customEmoji', {}, { collections: ['emoji'] })
   const coverFromLink = useAction(app, 'coverFromLink')
   const translate = useAction<{ id: string; mode: 'copy' | 'replace' }>(app, 'translatePage')
@@ -198,12 +204,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const move = useAction(app, 'movePage')
   const moveBlocks = useAction<{ page: string }>(app, 'moveBlocks')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
-  const reminders = useReadAction<{ reminders: { mention: string; remind: string; due: boolean }[] }>(app, 'reminders', id ? { page: id } : null, { collections: ['reminders'] })
+  const reminders = useReadAction<{ reminders: { mention: string; remind: string; due: boolean }[] }>(app, 'reminders', id && wants.dates ? { page: id } : null, { collections: ['reminders'] })
   const setReminder = useAction(app, 'setReminder')
-  const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
+  const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id && wants.databases ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
+  const latest = useRef({ previews, reminders })
+  latest.current = { previews, reminders }
   const [needed, setNeeded] = useState<{ page: string; block: string }[]>([])
   const synced = useReadAction<{ synced: SyncedView[] }>(app, 'syncedBlocks', id ? { page: id, extra: needed } : null, { collections: ['pages'] })
-  const templates = useReadAction<{ templates: (TemplateChoice & { space: string | null })[] }>(app, 'templates', {}, { collections: ['pages'] })
+  const templates = useReadAction<{ templates: (TemplateChoice & { space: string | null })[] }>(app, 'templates', menus ? {} : null, { collections: ['pages'] })
   const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
   const fromStarter = useAction<{ id: string }>(app, 'fromStarter')
   const setTemplate = useAction(app, 'setTemplate')
@@ -228,7 +236,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [newDb, setNewDb] = useState<{ block: string | null } | null>(null)
   const linkView = useAction(app, 'createView')
   const quickDatabase = useQuickDatabase(t, id, async (made) => {
-    await previews.refresh().catch(() => null)
+    await latest.current.previews.refresh().catch(() => null)
     setMade(made)
   }, (block) => setFailed((now) => [...now, block]))
   const followPage = useAction(app, 'follow')
@@ -286,9 +294,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
   const writes = data?.access.write === true
-  const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'] })
-  const suggesting = useSuggesting(data?.page ?? null, data?.access ?? null, myId)
-  const extras = useEditorExtras(data?.page ?? null)
+  const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'], touches: othersVisiting(id, myId) })
+  const suggesting = useSuggesting(id, data?.page ?? null, data?.access ?? null, myId)
+  const extras = useEditorExtras(id, data?.page ?? null, menus)
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
   const nodes = tree?.nodes ?? []
@@ -501,6 +509,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const placed = async (file: FileRef) => (await attach.run({ page: page.id, file })).id
 
   const onEditor = (message: EditorMessage) => {
+    if (message.type === 'menus') return setMenus(true)
+    if (message.type === 'databases') return want('databases')
+    if (message.type === 'createDatabase' || message.type === 'linkView' || message.type === 'tableToDatabase') want('databases')
+    if (message.type === 'setReminder') want('dates')
     if (suggesting.message(message)) return
     if (extras.message(message)) return
     if (message.type === 'open') {
@@ -561,7 +573,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       const { type: _type, ...ask } = message
       void run(async () => {
         await setReminder.run({ page: page.id, ...ask })
-        await reminders.refresh()
+        await latest.current.reminders.refresh()
       })
     }
     else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}), ...(message.instruction ? { instruction: message.instruction } : {}), ...(message.question ? { question: message.question } : {}) })
@@ -631,8 +643,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       })()
     }
     else if (message.type === 'syncedNeeded') {
-      const ref = { page: message.page, block: message.block }
-      setNeeded((now) => (now.some((r) => r.page === ref.page && r.block === ref.block) ? now : [...now, ref].slice(-20)))
+      const refs = message.refs
+      setNeeded((now) => {
+        const next = refs.reduce((list, ref) => (list.some((r) => r.page === ref.page && r.block === ref.block) ? list : [...list, ref]), now)
+        return next === now ? now : next.slice(-20)
+      })
     } else if (message.type === 'fromTemplate') void startFromTemplate(message.template, page.id)
     else if (message.type === 'restored' && restoring?.at === message.at) {
       setRestoring(null)
@@ -894,7 +909,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
     if (choice === 'notion') void importNotion()
     if (choice === 'template') void run(() => setTemplate.run({ page: page.id, on: !page.template }), page.template ? t.templateOff : t.templateOn)
-    if (choice === 'fromTemplate') setPicking(true)
+    if (choice === 'fromTemplate') {
+      setMenus(true)
+      setPicking(true)
+    }
     if (choice === 'share') openSharing()
     if (choice === 'rename') setRenaming(page.title)
     if (choice === 'editText') setDraft({ title: page.title, summary: page.summary, body: page.body })
@@ -1690,7 +1708,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         }}
       />
       <Dialog open={picking} title={t.newFromTemplate} onClose={() => setPicking(false)}>
-        {(templates.data?.templates ?? []).length ? (
+        {!templates.data && !templates.error ? (
+          <Text tone="muted">{t.loading}</Text>
+        ) : (templates.data?.templates ?? []).length ? (
           <List>
             {(templates.data?.templates ?? []).map((tpl) => (
               <ListItem
