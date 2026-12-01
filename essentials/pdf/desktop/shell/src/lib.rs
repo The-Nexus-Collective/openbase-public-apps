@@ -201,9 +201,9 @@ impl Shell {
             let stem = name.strip_suffix(".pdf").unwrap_or(&name);
             let label = format!("{stem} (Version {version}).pdf");
             let path = WorkingCopy::path_for(&tenant, &format!("{id}-v{version}"), &label);
-            let result = desktop.call(&tenant, |api, t| api.version_content(t, &id, version)).map_err(|e| e.to_string()).and_then(|bytes| {
-                std::fs::create_dir_all(path.parent().expect("has a folder")).and_then(|()| std::fs::write(&path, bytes)).map_err(|e| e.to_string())
-            });
+            let result = std::fs::create_dir_all(path.parent().expect("has a folder"))
+                .map_err(|e| e.to_string())
+                .and_then(|()| desktop.call(&tenant, |api, t| api.version_content_to(t, &id, version, &path)).map_err(|e| e.to_string()));
             Msg::Version(result.map(|()| (WorkingCopy::adopt(&tenant, &id, &label, &path), workspace)))
         });
     }

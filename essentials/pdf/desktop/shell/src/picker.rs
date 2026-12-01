@@ -92,9 +92,7 @@ fn store(shell: &mut Shell) {
     shell.picker = None;
     let workspace = shell.workspace_name(&tenant);
     shell.spawn(move |desktop| {
-        let result = std::fs::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| desktop.call(&tenant, |api, t| api.upload(t, &name, &bytes, folder.as_deref())).map_err(|e| e.to_string()));
+        let result = desktop.call(&tenant, |api, t| api.upload(t, &name, std::path::Path::new(&path), folder.as_deref())).map_err(|e| e.to_string());
         Msg::Stored(result.map(|id| (WorkingCopy::adopt(&tenant, &id, &name, std::path::Path::new(&path)), workspace)))
     });
 }
