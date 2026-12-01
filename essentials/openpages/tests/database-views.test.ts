@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { as, client, people, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; name: string; type: string; slot: string }
@@ -218,5 +218,21 @@ describe('database views', () => {
     expect(read.databases[0]!.rows.map((r) => [r.title, r.cells[1]])).toEqual([['Write notes', '✓'], ['Send notes', '']])
     expect(read.databases[0]!.rows[0]!.cells[0]).not.toBe('')
     expect(ours.databases.map((d) => d.title)).toEqual(['Mine'])
+  })
+
+  it('finds a linked database at the end of a page whose text is too long to keep whole', async () => {
+    const { company } = await places()
+    const paragraph = (i: number) => ({ id: `p${i}`, type: 'paragraph', props: {}, content: [{ type: 'text', text: `${i}. ${'ж'.repeat(1_000)}`, styles: {} }], children: [] })
+    const [page, db] = await Promise.all([employee.action<Made>('createPage', { parent: company, title: 'Long Notes' }).then((m) => m.id), employee.action<Made>('createDatabase', { parent: company, title: 'Far Tasks' }).then((m) => m.id)])
+    const envelope = { v: 1, blocks: [...Array.from({ length: 40 }, (_, i) => paragraph(i)), { id: 'far', type: 'linkedView', props: { page: db, title: 'Far Tasks' }, content: [], children: [] }], provenance: {} }
+    const file = await employee.files.upload(new Blob([JSON.stringify(envelope)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+    await employee.collection('pages').update(page, { content: file })
+    await settle()
+    await client.triggers.fire('extract', `extract:${page}`)
+    await settle()
+    const [stored, read] = await Promise.all([employee.collection('pages').get(page), employee.action<{ databases: Preview[] }>('databasePreviews', { page })])
+    expect(stored).toMatchObject({ bodyTruncated: true })
+    expect(stored?.body).not.toContain(db)
+    expect(read.databases.map((d) => d.id)).toEqual([db])
   })
 })

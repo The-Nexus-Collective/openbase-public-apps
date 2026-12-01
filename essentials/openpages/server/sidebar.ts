@@ -2,7 +2,7 @@ import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { MOST_SHORTCUTS } from '../shared/shortcuts'
-import { queryView } from './database'
+import { leanView, loadDatabase, type LoadedDatabase } from './database'
 import { isConflict, type Ctx } from './engine'
 
 const MOST_VIEWS = 20
@@ -11,15 +11,22 @@ const ID = /^[A-Za-z0-9-]{1,64}$/
 
 export type SidebarView = { id: string; name: string; database: { id: string; title: string }; rows: { id: string; title: string; icon: string | null }[]; total: number }
 
-async function sidebarView(ctx: Ctx, id: string): Promise<SidebarView | null> {
-  const view = await ctx.db.collection('views').get(id)
-  if (!view || view.holder) return null
-  try {
-    const read = await queryView(ctx, { database: view.database, view: id, mine: true })
-    return { id, name: read.view.name, database: { id: read.database.id, title: read.database.title }, rows: read.rows.slice(0, MOST_ROWS).map((r) => ({ id: r.id, title: r.title, icon: r.icon })), total: read.total }
-  } catch {
-    return null
-  }
+async function sidebarViews(ctx: Ctx, ids: string[]): Promise<SidebarView[]> {
+  const records = await Promise.all(ids.map((id) => ctx.db.collection('views').get(id)))
+  const databases = new Map<string, Promise<LoadedDatabase>>()
+  const found = await Promise.all(
+    records.map(async (view): Promise<SidebarView | null> => {
+      if (!view || view.holder) return null
+      if (!databases.has(view.database)) databases.set(view.database, loadDatabase(ctx, view.database, null, false))
+      try {
+        const read = await leanView(ctx, databases.get(view.database)!, view.id)
+        return { id: view.id, name: read.view.name, database: { id: read.database.id, title: read.database.title }, rows: read.rows.slice(0, MOST_ROWS).map((r) => ({ id: r.id, title: r.title, icon: r.icon })), total: read.total }
+      } catch {
+        return null
+      }
+    }),
+  )
+  return found.filter((v): v is SidebarView => v !== null)
 }
 
 export const sidebarViewsAction = defineAction(
@@ -32,8 +39,7 @@ export const sidebarViewsAction = defineAction(
   async (input, ctx) => {
     const ids = Array.isArray(input.views) ? input.views : null
     if (!ids || ids.length > MOST_VIEWS || !ids.every((id): id is string => typeof id === 'string' && ID.test(id))) throw new OpenBaseError(422, 'invalid', `Give up to ${MOST_VIEWS} view ids`, ['views'])
-    const found = await Promise.all([...new Set(ids)].map((id) => sidebarView(ctx, id)))
-    return { views: found.filter((v): v is SidebarView => v !== null) }
+    return { views: await sidebarViews(ctx, [...new Set(ids)]) }
   },
 )
 

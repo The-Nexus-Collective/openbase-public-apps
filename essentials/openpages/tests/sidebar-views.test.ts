@@ -35,6 +35,30 @@ describe('database views in the sidebar', () => {
     ])
     expect(other.views.map((v) => v.id)).toEqual([view.id])
   })
+
+  it('keeps the rows and their order of views that filter and sort by a formula, a title or the person\'s own filter, as the view itself reads them', async () => {
+    const { company } = await employee.action<{ company: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Prices', setup: { properties: [{ name: 'Price', type: 'number' }], views: [] } })).id
+    const [price, double] = await Promise.all([
+      employee.action<{ properties: { id: string; name: string }[] }>('queryView', { database: db }).then((q) => q.properties.find((p) => p.name === 'Price')!.id),
+      employee.action<Made>('addProperty', { database: db, name: 'Double', type: 'formula', formula: 'prop("Price") * 2' }).then((p) => p.id),
+    ])
+    await Promise.all(([['Apples', 3], ['Pears', 1], ['Plums', 5], ['Figs', 4]] as const).map(([title, n]) => employee.action('addRow', { database: db, title, values: { [price]: n } })))
+    const [dear, named, mine] = await Promise.all([
+      employee.action<Made>('createView', { database: db, name: 'Dear', type: 'table', filters: [{ property: double, op: 'gt', value: 4 }], sorts: [{ property: double, direction: 'desc' }] }),
+      employee.action<Made>('createView', { database: db, name: 'By name', type: 'list', sorts: [{ property: 'title', direction: 'asc' }] }),
+      employee.action<Made>('createView', { database: db, name: 'Mine', type: 'table' }),
+    ])
+    await employee.action('setMyView', { view: mine.id, filters: [{ property: price, op: 'lt', value: 4 }], sorts: [{ property: double, direction: 'asc' }] })
+
+    const [read, ...views] = await Promise.all([employee.action<Sidebar>('sidebarViews', { views: [dear.id, named.id, mine.id] }), ...[dear, named, mine].map((v) => employee.action<{ rows: { title: string }[] }>('queryView', { database: db, view: v.id }))])
+    expect(read.views.map((v) => [v.name, v.total, v.rows.map((r) => r.title)])).toEqual([
+      ['Dear', 3, ['Plums', 'Figs', 'Apples']],
+      ['By name', 4, ['Apples', 'Figs', 'Pears', 'Plums']],
+      ['Mine', 2, ['Pears', 'Apples']],
+    ])
+    expect(read.views.map((v) => v.rows.map((r) => r.title))).toEqual(views.map((v) => v.rows.map((r) => r.title)))
+  })
 })
 
 describe('sidebar shortcuts', () => {
