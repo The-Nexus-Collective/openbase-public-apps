@@ -79,7 +79,7 @@
 "editor.datePrompt" = "ÅÅÅÅ-MM-DD";
 "editor.dragField" = "Dra for å flytte feltet";
 "editor.editItem" = "Rediger element";
-"editor.emptyLeftOut" = "Tomme felt og seksjoner uten felt utelates når du lagrer.";
+"editor.emptyLeftOut" = "Tomme felt utelates når du lagrer.";
 "editor.expiryAlert" = "Utløpsvarsel";
 "editor.expiryPrompt" = "MM/ÅÅ";
 "editor.favorite" = "Favoritt";

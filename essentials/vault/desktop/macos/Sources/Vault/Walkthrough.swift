@@ -70,7 +70,7 @@ enum Walkthrough {
     }
 
     private static let shots: Set<String> = [
-        "open GitHub", "item Cloud Console", "edit Issue Tracker", "new item", "vault settings", "item history", "import sheet",
+        "open GitHub", "item Cloud Console", "edit Issue Tracker", "edit Issue Tracker with every field type", "new item", "vault settings", "item history", "import sheet",
         "keyboard shortcuts", "Large Type", "Recently Deleted", "watchtower passkey issues", "password generator PIN", "settings",
         "Lock hot key", "Quick Access with recent items", "Quick Access: Tab shows the detail row",
         "a request while locked shows the unlock prompt, not the main window",
@@ -408,6 +408,10 @@ enum Walkthrough {
             model.engine.saveItem(draft: draft)
         }
         await editorCompleteness(model, tracker: tracker)
+        await step(model, "edit Issue Tracker with every field type", until: { model.screen.editor?.item == tracker.id }) {
+            model.engine.editItem(vault: tracker.vault, item: tracker.id)
+        }
+        await step(model, "cancel editing Issue Tracker", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
         await step(model, "new item", until: { model.screen.editor != nil && model.screen.editor?.item == nil }) { model.engine.newItem() }
         await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
 

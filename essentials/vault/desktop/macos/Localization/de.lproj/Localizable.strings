@@ -79,7 +79,7 @@
 "editor.datePrompt" = "JJJJ-MM-TT";
 "editor.dragField" = "Ziehen, um das Feld zu verschieben";
 "editor.editItem" = "Eintrag bearbeiten";
-"editor.emptyLeftOut" = "Leere Felder und Abschnitte ohne Felder werden beim Speichern weggelassen.";
+"editor.emptyLeftOut" = "Leere Felder werden beim Speichern weggelassen.";
 "editor.expiryAlert" = "Ablaufwarnung";
 "editor.expiryPrompt" = "MM/JJ";
 "editor.favorite" = "Favorit";

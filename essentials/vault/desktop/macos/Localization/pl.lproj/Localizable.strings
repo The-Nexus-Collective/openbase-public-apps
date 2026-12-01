@@ -107,7 +107,7 @@
 "editor.datePrompt" = "RRRR-MM-DD";
 "editor.dragField" = "Przeciągnij, aby przenieść pole";
 "editor.editItem" = "Edytuj element";
-"editor.emptyLeftOut" = "Puste pola i sekcje bez pól zostaną pominięte przy zapisywaniu.";
+"editor.emptyLeftOut" = "Puste pola zostaną pominięte przy zapisywaniu.";
 "editor.expiryAlert" = "Ostrzeżenie o wygaśnięciu";
 "editor.expiryPrompt" = "MM/RR";
 "editor.favorite" = "Ulubiony";

@@ -79,7 +79,7 @@
 "editor.datePrompt" = "YYYY-MM-DD";
 "editor.dragField" = "Drag to move the field";
 "editor.editItem" = "Edit item";
-"editor.emptyLeftOut" = "Empty fields and sections without fields are left out when you save.";
+"editor.emptyLeftOut" = "Empty fields are left out when you save.";
 "editor.expiryAlert" = "Expiry Alert";
 "editor.expiryPrompt" = "MM/YY";
 "editor.favorite" = "Favorite";
