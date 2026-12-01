@@ -200,14 +200,15 @@ async function tell(ctx: Ctx, page: PageState, id: string, mentions: string[], t
 }
 
 export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments: CommentView[]; onWords: WordsReaction[]; truncated: boolean; commenting: boolean }> {
-  const page = await readable(ctx, pageId)
-  const [access, rows, reacted, files, states] = await Promise.all([
-    ctx.db.collection('pages').can(page.id),
-    ctx.db.collection('comments').list({ where: { page: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: LIST_MAX + 1 }),
-    reactionsOn(ctx, page.id),
-    filesOn(ctx, page.id),
-    statesOf(ctx, page.id),
+  const [page, access, rows, reacted, files, states] = await Promise.all([
+    pageById(ctx, pageId),
+    ctx.db.collection('pages').can(pageId),
+    ctx.db.collection('comments').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: LIST_MAX + 1 }),
+    reactionsOn(ctx, pageId),
+    filesOn(ctx, pageId),
+    statesOf(ctx, pageId),
   ])
+  if (!page) throw notFound('Page')
   const writes = access.write
   const kept = rows.slice(0, LIST_MAX)
   return {

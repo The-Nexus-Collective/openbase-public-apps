@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { summarize } from '../server/analytics'
+import { fresh, summarize } from '../server/analytics'
 import type { Analytics } from '../server/analytics'
 import { as, people } from './helpers'
 
@@ -42,6 +42,12 @@ describe('who viewed a page, counted by day', () => {
     const quarter = summarize(rows, 90, NOW, true)
     expect([quarter.days.length, quarter.views, quarter.viewers]).toEqual([90, 4, 3])
     expect(summarize(rows, 30, NOW, false).people).toEqual([])
+  })
+
+  it('counts a view within five minutes of the last one with it', () => {
+    expect(fresh('2026-11-25T14:56:00.000Z', NOW)).toBe(true)
+    expect(fresh('2026-11-25T14:55:00.000Z', NOW)).toBe(false)
+    expect(fresh('not a time', NOW)).toBe(false)
   })
 })
 
@@ -115,10 +121,13 @@ describe('page analytics', () => {
     expect(await order(page)).toEqual([people.manager.id, people.colleague.id])
   })
 
-  it('lists the person who viewed last first', async () => {
+  it('lists the person who viewed last first, a view within minutes of their last one counting with it', async () => {
     const page = await visited()
+    await employee.action('visit', { page })
     await colleague.action('visit', { page })
-    expect(await order(page)).toEqual([people.colleague.id, people.manager.id])
+    const seen = await employee.action<Analytics>('pageAnalytics', { page })
+    expect(seen.people.map((p) => p.person)).toEqual([people.employee.id, people.manager.id, people.colleague.id])
+    expect([seen.views, seen.viewers]).toEqual([3, 3])
   })
 
   it('lets only workspace admins turn view history off for every page', async () => {
@@ -149,6 +158,19 @@ describe('faces at the top of a page', () => {
     ])
     expect(seen.people.map((p) => p.person)).toEqual([people.manager.id, people.colleague.id])
     expect(reader.people).toEqual([])
+  })
+
+  it('shows nobody to someone who may comment on the page but not change it', async () => {
+    const page = await create('Retro Notes')
+    await employee.action('sharePage', { id: page, commenters: [people.colleague.id], editors: [people.manager.id] })
+    await Promise.all([colleague.action('visit', { page }), manager.action('visit', { page })])
+    const [commenter, editor] = await Promise.all([
+      colleague.action<{ people: unknown[] }>('pageVisitors', { page }),
+      manager.action<{ people: { person: string }[] }>('pageVisitors', { page }),
+      expect(member.action('pageVisitors', { page })).rejects.toMatchObject({ status: 404 }),
+    ])
+    expect(commenter.people).toEqual([])
+    expect(editor.people.map((p) => p.person)).toEqual([people.colleague.id])
   })
 })
 

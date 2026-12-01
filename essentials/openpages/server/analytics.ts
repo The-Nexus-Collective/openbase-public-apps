@@ -1,4 +1,4 @@
-import { editorOf, forbidden, isConflict, refused, requireChange, type Ctx, type PageState } from './engine'
+import { editorOf, forbidden, isConflict, notFound, refused, requireChange, type Ctx, type PageState } from './engine'
 
 export const ANALYTICS_SPANS = [30, 90] as const
 export type Span = (typeof ANALYTICS_SPANS)[number]
@@ -13,6 +13,9 @@ const EDITORS_SHOWN = 10
 const EDITS_READ = 200
 const VISITORS_DAYS = 30
 const VISITORS_SHOWN = 8
+const FRESH_MS = 5 * 60_000
+
+export const fresh = (at: string, now: number) => now - Date.parse(at) < FRESH_MS
 
 export type ViewRow = { person: string; day: string; at: string }
 export type Viewer = { person: string; at: string; days: number }
@@ -41,23 +44,30 @@ async function pageHistory(ctx: Ctx, page: string): Promise<boolean> {
   return (await ctx.db.collection('pages').get(page))?.viewHistory !== false
 }
 
-export async function recordView(ctx: Ctx, page: PageState, now = Date.now()): Promise<void> {
-  if (page.status !== 'active' || !(await workspaceHistory(ctx)) || !(await pageHistory(ctx, page.id))) return
+export type ViewToday = { workspace: boolean; row: { id: string; at: string } | null }
+
+export async function viewToday(ctx: Ctx, page: string, now: number): Promise<ViewToday> {
+  const [workspace, [row]] = await Promise.all([workspaceHistory(ctx), ctx.db.collection('pageViews').list({ where: { page, person: ctx.user.id, day: dayOf(now) }, limit: 1 })])
+  return { workspace, row: row ? { id: row.id, at: row.at } : null }
+}
+
+export async function recordView(ctx: Ctx, page: PageState, on: boolean, today: ViewToday['row'], now: number): Promise<void> {
+  if (page.status !== 'active' || !on) return
   const col = ctx.db.collection('pageViews')
   const day = dayOf(now)
   const at = new Date(now).toISOString()
-  const [have] = await col.list({ where: { page: page.id, person: ctx.user.id, day }, limit: 1 })
-  if (have) {
-    await col.update(have.id, { at })
+  if (today) {
+    if (!fresh(today.at, now)) await col.update(today.id, { at })
     return
   }
-  const made = await col.insert({ page: page.id, person: ctx.user.id, day, at }).catch((err: unknown) => {
-    if (isConflict(err)) return null
-    throw err
-  })
-  if (!made) return
-  const old = await col.list({ where: { person: ctx.user.id, at: { lt: new Date(startOf(day) - KEPT_DAYS * DAY_MS).toISOString() } }, orderBy: { field: 'at', direction: 'asc' }, limit: PRUNED })
-  for (const row of old) await col.delete(row.id)
+  const [made, old] = await Promise.all([
+    col.insert({ page: page.id, person: ctx.user.id, day, at }).catch((err: unknown) => {
+      if (isConflict(err)) return null
+      throw err
+    }),
+    col.list({ where: { person: ctx.user.id, at: { lt: new Date(startOf(day) - KEPT_DAYS * DAY_MS).toISOString() } }, orderBy: { field: 'at', direction: 'asc' }, limit: PRUNED }),
+  ])
+  if (made) await Promise.all(old.map((row) => col.delete(row.id)))
 }
 
 export async function hiddenViewers(ctx: Ctx, people: string[]): Promise<Set<string>> {
@@ -135,10 +145,16 @@ export async function pageAnalytics(ctx: Ctx, page: PageState, span: Span, now =
   return { span, ...summarize(rows, span, now, workspace && own, hidden), history: { page: own, workspace, admin: me.isAdmin, mine: mine.shown }, editors, truncated }
 }
 
-export async function recentVisitors(ctx: Ctx, page: PageState, now = Date.now()): Promise<{ people: { person: string; at: string }[] }> {
-  if (!(await workspaceHistory(ctx)) || !(await pageHistory(ctx, page.id))) return { people: [] }
+export async function recentVisitors(ctx: Ctx, page: string, now = Date.now()): Promise<{ people: { person: string; at: string }[] }> {
   const since = new Date(startOf(dayOf(now)) - (VISITORS_DAYS - 1) * DAY_MS).toISOString()
-  const rows = await ctx.db.collection('pageViews').list({ where: { page: page.id, at: { gte: since } }, orderBy: { field: 'at', direction: 'desc' }, limit: ROWS_PAGE })
+  const [record, access, workspace, rows] = await Promise.all([
+    ctx.db.collection('pages').get(page),
+    ctx.db.collection('pages').can(page),
+    workspaceHistory(ctx),
+    ctx.db.collection('pageViews').list({ where: { page, at: { gte: since } }, orderBy: { field: 'at', direction: 'desc' }, limit: ROWS_PAGE }),
+  ])
+  if (!record) throw notFound('Page')
+  if (!access.write || !workspace || record.viewHistory === false) return { people: [] }
   const last = new Map<string, string>()
   for (const r of rows) if (r.person !== ctx.user.id && !last.has(r.person as string)) last.set(r.person as string, r.at)
   const hidden = await hiddenViewers(ctx, [...last.keys()])

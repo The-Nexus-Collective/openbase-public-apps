@@ -34,7 +34,7 @@ import {
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
 import { pendingSuggestionsAction, settleSuggestionsAction, suggestBlockChangeAction, suggestEditsAction } from './suggestions'
 import { setShortcutsAction, shortcutsAction, sidebarViewsAction } from './sidebar'
-import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
+import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
 import { nameVersion, versionDiff, versionHistory } from './versions'
 import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './wikis'
@@ -2426,9 +2426,7 @@ const visitAction = defineAction(
     input: { page: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
-    const page = await requirePage(ctx, input.page)
-    await visit(ctx, page)
-    await recordView(ctx, page)
+    await visit(ctx, input.page)
     return { ok: true }
   },
 )
@@ -2455,7 +2453,7 @@ const pageVisitorsAction = defineAction(
     effect: 'read',
     input: { page: f.ref('pages', { required: true }) },
   },
-  async (input, ctx) => recentVisitors(ctx, await requirePage(ctx, input.page)),
+  async (input, ctx) => recentVisitors(ctx, input.page),
 )
 
 const setViewHistoryAction = defineAction(

@@ -6,6 +6,7 @@ import { newPage, placeBefore, siblingsIn } from './tree'
 import { noteUpdate } from './updates'
 import { copyHeldViews } from './database'
 import { requireDesign } from './access'
+import { fresh, recordView, viewToday } from './analytics'
 
 const linkedViewBlocks = (blocks: Block[]): string[] => blocks.flatMap((b) => [...(b.type === 'linkedView' ? [b.id] : []), ...linkedViewBlocks(b.children ?? [])])
 
@@ -222,17 +223,27 @@ export async function isFavorite(ctx: Ctx, pageId: string): Promise<boolean> {
   return (await ctx.db.collection('favorites').list({ where: { person: ctx.user.id, page: pageId }, limit: 1 })).length > 0
 }
 
-export async function visit(ctx: Ctx, page: PageState): Promise<void> {
+export async function visit(ctx: Ctx, id: string, now = Date.now()): Promise<void> {
   const col = ctx.db.collection('visits')
-  const at = new Date().toISOString()
-  const [have] = await col.list({ where: { person: ctx.user.id, page: page.id }, limit: 1 })
-  if (have) {
-    await col.update(have.id, { at })
-    return
+  const at = new Date(now).toISOString()
+  const [record, [newest], [have], view] = await Promise.all([
+    ctx.db.collection('pages').get(id),
+    col.list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 }),
+    col.list({ where: { person: ctx.user.id, page: id }, limit: 1 }),
+    viewToday(ctx, id, now),
+  ])
+  if (!record) throw notFound('Page')
+  const page = pageState(record)
+  const noted = async () => {
+    if (have) {
+      if (newest?.id !== have.id || !fresh(have.at, now)) await col.update(have.id, { at })
+      return
+    }
+    await col.insert({ page: page.id, person: ctx.user.id, at }).catch((err: unknown) => {
+      if (!isConflict(err)) throw err
+    })
   }
-  await col.insert({ page: page.id, person: ctx.user.id, at }).catch(async (err: unknown) => {
-    if (!isConflict(err)) throw err
-  })
+  await Promise.all([noted(), recordView(ctx, page, view.workspace && record.viewHistory !== false, view.row, now)])
 }
 
 export async function recentOf(ctx: Ctx): Promise<PageLink[]> {
