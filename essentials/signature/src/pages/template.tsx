@@ -8,9 +8,14 @@ import { blankSigner, SignerFields, toInput, type SignerDraft } from './signers'
 
 type ValueKey = { key: string; required: boolean; label: string | null }
 
-/** The value keys of a template in reading order, each once; a key is required when one of its fields is. */
-function valueKeysOf(fields: FieldRow[]): ValueKey[] {
+/**
+ * The value keys of a template, each once, as the server checks them: a Word
+ * template's placeholders first, each required, then its value fields in
+ * reading order; a key is required when one of its fields is.
+ */
+export function valueKeysOf(fields: FieldRow[], wordKeys: readonly string[] | null = null): ValueKey[] {
   const keys = new Map<string, ValueKey>()
+  for (const key of wordKeys ?? []) keys.set(key, { key, required: true, label: null })
   for (const f of [...fields].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)) {
     if (f.type !== 'value' || !f.key) continue
     const seen = keys.get(f.key)
@@ -20,14 +25,14 @@ function valueKeysOf(fields: FieldRow[]): ValueKey[] {
 }
 
 /** A new document from a template: one signer for each of its roles, and the text of its value fields. */
-export function UseTemplateDialog({ open, template, roles, fields, onClose }: { open: boolean; template: { id: string; title: string }; roles: SignerRow[]; fields: FieldRow[]; onClose: () => void }) {
+export function UseTemplateDialog({ open, template, roles, fields, onClose }: { open: boolean; template: { id: string; title: string; wordKeys?: string[] | null }; roles: SignerRow[]; fields: FieldRow[]; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createFromTemplate')
   const [title, setTitle] = useState(template.title)
   const [rows, setRows] = useState<SignerDraft[]>([])
   const [values, setValues] = useState<Record<string, string>>({})
-  const keys = useMemo(() => valueKeysOf(fields), [fields])
+  const keys = useMemo(() => valueKeysOf(fields, template.wordKeys ?? null), [fields, template.wordKeys])
   useEffect(() => {
     if (!open) return
     setTitle(template.title)

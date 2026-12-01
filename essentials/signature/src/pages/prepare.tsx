@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Canvas, EmptyState, Page, Stack, notify, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Canvas, Card, EmptyState, Page, Progress, Skeleton, Stack, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { DOC_COLLECTIONS, problem, type DocumentView } from '../model'
@@ -66,7 +66,13 @@ export function PreparePage({ params }: { params: Record<string, string> }) {
       }
     >
       {doc.converting ? (
-        <Banner tone="info">{t.create.converting}</Banner>
+        // Where the pages will show: work under way, and the page's text taking shape.
+        <Card padding="lg">
+          <Stack gap="lg">
+            <Progress label={t.create.converting} />
+            <Skeleton lines={12} />
+          </Stack>
+        </Card>
       ) : (
         <Canvas<PrepareProps, PrepareMessage> entry="prepare" fill label={t.titles.prepare} files={[data.document.file]} props={props} onMessage={(m) => void onMessage(m)} />
       )}
