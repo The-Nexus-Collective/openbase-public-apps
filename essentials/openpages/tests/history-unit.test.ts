@@ -41,12 +41,12 @@ describe('translating a page', () => {
 })
 
 describe('the icon picker', () => {
-  it('filters emoji by name and keyword, gives a skin tone to the ones that take it, and picks a random one', () => {
-    expect(matching('rocket').map((e) => e.emoji)).toContain('🚀')
-    expect(matching('   ')).toEqual([])
+  it('filters emoji by name and keyword, gives a skin tone to the ones that take it, and picks a random one', async () => {
+    expect((await matching('rocket')).map((e) => e.emoji)).toContain('🚀')
+    expect(await matching('   ')).toEqual([])
     expect(withTone('👋', 3)).toBe('👋🏽')
     expect(withTone('👋', 0)).toBe('👋')
-    expect(randomEmoji(() => 0)).not.toBe('')
+    expect(await randomEmoji(() => 0)).not.toBe('')
     expect(randomCover(() => 0)).toBe('#e03e3e')
     expect(Array.isArray(randomCover(() => 0.99))).toBe(true)
   })

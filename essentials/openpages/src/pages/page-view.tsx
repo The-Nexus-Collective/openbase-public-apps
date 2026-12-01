@@ -46,7 +46,7 @@ import {
   type CanvasViewPlace,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
+import type { CommentsResult, PageBasicsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
@@ -86,6 +86,7 @@ import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
 import type { PdfExport, PdfSize } from '../../server/pdf'
 import { isNoAccess, NoAccess } from './no-access'
+import { useBatched } from './batched'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
 const PRESENCE_SHOWN = 5
@@ -97,6 +98,7 @@ type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: 
 const VERSIONS_SHOWN = 50
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const RESTORE_WAIT_MS = 20_000
+const EDITOR_KEY = 'editor'
 
 type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; rowEditors: string[]; rowEditorTeams: string[]; hideInSearch: boolean; everyone: Everyone }
@@ -165,6 +167,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const written = needsOf(view.data?.page.id === id ? view.data.page.body : '')
   const wants = { databases: written.databases || (wanted.page === id && wanted.databases), dates: written.dates || (wanted.page === id && wanted.dates) }
   const want = (need: keyof Needs) => setWanted((now) => ({ ...(now.page === id ? now : { databases: false, dates: false }), page: id, [need]: true }))
+  const basics = useReadAction<PageBasicsResult>(app, 'pageBasics', id && !view.data ? { id } : null, { collections: [] }).data
   const customEmoji = useReadAction<{ emoji: CustomEmoji[] }>(app, 'customEmoji', {}, { collections: ['emoji'] })
   const coverFromLink = useAction(app, 'coverFromLink')
   const translate = useAction<{ id: string; mode: 'copy' | 'replace' }>(app, 'translatePage')
@@ -293,7 +296,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const data = view.data
   const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
-  const writes = data?.access.write === true
+  const writes = (data?.access ?? (basics?.id === id ? basics.access : null))?.write === true
   const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'], touches: othersVisiting(id, myId) })
   const suggesting = useSuggesting(id, data?.page ?? null, data?.access ?? null, myId)
   const extras = useEditorExtras(id, data?.page ?? null, menus)
@@ -388,6 +391,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const asked = restoring?.page === id ? restoring : null
   const page = data?.page
   const look = data?.look
+  const basicsHere = basics?.id === id ? basics : null
+  const known = (page?.id === id ? page : null) ?? basicsHere
+  const shownLook = (page?.id === id ? look : null) ?? basicsHere?.look
   const justMade = useMemo(() => madeNow.has(id), [id])
   useEffect(() => {
     madeNow.delete(id)
@@ -396,16 +402,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     () => ({
       pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
-      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, coverY: look?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes && !page?.locked, fresh: justMade },
+      head: { title: known?.title ?? '', icon: shownLook?.icon ?? null, iconImage: shownLook?.iconImage?.id ?? null, cover: shownLook?.cover?.id ?? null, coverY: shownLook?.coverY ?? null, emoji: (customEmoji.data?.emoji ?? []).map((e) => ({ id: e.id, name: e.name, file: e.file.id })), mayChange: writes && known?.locked === false, fresh: justMade },
       undo,
       present: presentAsk,
       jump,
-      fullWidth: page?.fullWidth ?? false,
-      smallText: page?.smallText ?? false,
-      font: page?.font ?? 'default',
-      floatingToc: page?.floatingToc ?? true,
-      inlineComments: page?.inlineComments ?? true,
-      locked: (page?.locked ?? false) && unlockedFor !== id,
+      fullWidth: known?.fullWidth ?? false,
+      smallText: known?.smallText ?? false,
+      font: known?.font ?? 'default',
+      floatingToc: known?.floatingToc ?? true,
+      inlineComments: known?.inlineComments ?? true,
+      locked: (known?.locked ?? true) && unlockedFor !== id,
       databases: previews.data?.databases ?? [],
       made,
       turned,
@@ -429,10 +435,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ...extras.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, known?.title, shownLook?.icon, shownLook?.iconImage?.id, shownLook?.cover?.id, writes, justMade, known?.fullWidth, known?.smallText, known?.font, known?.floatingToc, known?.inlineComments, known?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, shownLook?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
+  const sentProps = useBatched(editorProps, `${id}:${fresh}:${known?.content?.id ?? ''}`)
+  const earlyMessages = useRef<{ page: string; message: EditorMessage }[]>([])
+  const onEditorNow = useRef<((message: EditorMessage) => void) | null>(null)
+  useEffect(() => {
+    const handle = onEditorNow.current
+    if (!data || !handle) return
+    const waiting = earlyMessages.current.splice(0)
+    for (const early of waiting) if (early.page === data.page.id) handle(early.message)
+  }, [data?.page.id])
 
   const savePdf = async (file: FileRef, name: string) => {
     try {
@@ -454,11 +469,36 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else void notify(state.error ?? t.exportPdfFailed)
   }, [printed.data, printing])
 
+  const onEarly = (message: EditorMessage) => {
+    if (message.type === 'menus') return setMenus(true)
+    if (message.type === 'databases') return want('databases')
+    earlyMessages.current.push({ page: id, message })
+  }
+
   if (!data || !page) {
+    const early = !view.error && basicsHere && basicsHere.status === 'active' && basicsHere.kind !== 'space' && basicsHere.kind !== 'database' ? basicsHere.content : null
+    if (early && pinned.current?.page !== id) pinned.current = { page: id, file: early, fresh }
+    const opening = early && pinned.current?.page === id ? pinned.current.file : null
     return (
-      <Page title={t.page}>
+      <Page title={t.page} width={opening ? 'full' : undefined}>
         <QuickFind />
         {view.error && id && isNoAccess(view.error) ? <NoAccess page={id} /> : view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
+        {opening ? (
+          <Canvas<EditorProps, EditorMessage>
+            key={EDITOR_KEY}
+            entry="editor"
+            autoFocus={justMade}
+            fill
+            seamless
+            label={t.page}
+            document={{ collection: 'pages', record: id, field: 'content', file: opening }}
+            props={sentProps}
+            files={editorFiles}
+            saveTo={{ collection: 'assets', field: 'file' }}
+            onMessage={onEarly}
+            onOpened={(opened) => setWritable(opened.writable)}
+          />
+        ) : null}
       </Page>
     )
   }
@@ -1294,6 +1334,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     </>
   )
 
+  onEditorNow.current = onEditor
   return (
     <Page
       width={editing || reading || page.kind === 'database' ? 'full' : undefined}
@@ -1320,13 +1361,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         <SourcedDatabase database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
       ) : otherTab ? null : editing ? (
         <Canvas<EditorProps, EditorMessage>
+          key={EDITOR_KEY}
           entry="editor"
           autoFocus={justMade}
           fill
           seamless
           label={page.title}
           document={{ collection: 'pages', record: page.id, field: 'content', file: editing }}
-          props={editorProps}
+          props={sentProps}
           files={editorFiles}
           saveTo={{ collection: 'assets', field: 'file' }}
           onMessage={onEditor}

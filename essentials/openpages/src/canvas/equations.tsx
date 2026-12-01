@@ -1,10 +1,8 @@
-import 'katex/dist/katex.min.css'
 import { createExtension, type BlockNoteEditor } from '@blocknote/core'
 import { SourceBlockWithPreviewExtension } from '@blocknote/core/extensions'
 import { SourceBlockWithPreview, SourceInlineContentWithPreview } from '@blocknote/react'
-import katex from 'katex'
 import { TextSelection } from 'prosemirror-state'
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PageEditor } from './schema'
 import { useWords } from './words'
 
@@ -25,7 +23,31 @@ export function openInlineEquation(editor: PageEditor) {
   editor.focus()
 }
 
-function rendered(tex: string, display: boolean): { html: string } | { error: string } {
+type Katex = (typeof import('katex'))['default']
+
+let katex: Katex | null = null
+let loading: Promise<Katex> | null = null
+
+function loadKatex(): Promise<Katex> {
+  loading ??= Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(
+    ([module]) => (katex = module.default),
+    (error: unknown) => {
+      loading = null
+      throw error
+    },
+  )
+  return loading
+}
+
+function useKatex(source: string): Katex | null {
+  const [ready, setReady] = useState(katex)
+  useEffect(() => {
+    if (!ready) void loadKatex().then(setReady, () => {})
+  }, [ready, source])
+  return ready
+}
+
+function rendered(katex: Katex, tex: string, display: boolean): { html: string } | { error: string } {
   try {
     return { html: katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: 'ignore', trust: false, maxSize: 50, maxExpand: 500 }) }
   } catch (error) {
@@ -35,9 +57,11 @@ function rendered(tex: string, display: boolean): { html: string } | { error: st
 
 function usePreview(source: string, display: boolean): { preview?: ReactNode; error?: string } {
   const good = useRef<string | undefined>(undefined)
-  const result = useMemo(() => (source.trim() ? rendered(source, display) : null), [source, display])
+  const katex = useKatex(source)
+  const result = useMemo(() => (katex && source.trim() ? rendered(katex, source, display) : null), [katex, source, display])
   if (result && 'html' in result) good.current = result.html
   const html = result && 'html' in result ? result.html : good.current
+  if (!katex && source.trim()) return { preview: <span className={display ? 'equation-preview equation-block' : 'equation-preview'}>{source}</span> }
   return {
     preview: html ? <span className={display ? 'equation-preview equation-block' : 'equation-preview'} dangerouslySetInnerHTML={{ __html: html }} /> : undefined,
     error: result && 'error' in result ? result.error : undefined,

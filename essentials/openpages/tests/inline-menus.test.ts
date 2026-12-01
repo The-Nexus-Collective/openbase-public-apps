@@ -57,15 +57,15 @@ const inline = (pages = PAGES, groups: { id: string; name: string }[] = []) => (
 const cursorAt = (editor: PageEditor, at: number) => editor.transact((tr) => tr.setSelection(TextSelection.create(tr.doc, at)))
 
 describe('typing to insert inline', () => {
-  it('finds an emoji by name after a colon, only where a word starts', () => {
+  it('finds an emoji by name after a colon, only where a word starts', async () => {
     const editor = editorWith([{ id: 'a', type: 'paragraph', content: 'Hot ' }])
     editor.setTextCursorPosition('a', 'end')
-    const items = emojiItems(editor, 'fire', more)
+    const items = await emojiItems(editor, 'fire', more)
     expect(items[0]).toMatchObject({ group: more.emoji })
     const fire = items.slice(0, 3).find((i) => (i.icon as { props: { children: string } }).props.children === '🔥')
     fire!.onItemClick()
     expect(editor.document[0]!.content).toMatchObject([{ text: 'Hot 🔥' }])
-    expect(emojiItems(editor, '', more).length).toBeGreaterThan(0)
+    expect((await emojiItems(editor, '', more)).length).toBeGreaterThan(0)
 
     const word = editorWith([{ id: 'b', type: 'paragraph', content: '10' }])
     word.setTextCursorPosition('b', 'end')

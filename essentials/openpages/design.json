@@ -1898,6 +1898,10 @@
       "effect": "read",
       "description": "Everything known about one page: record, links, backlinks, attachments and revision history."
     },
+    "pageBasics": {
+      "effect": "read",
+      "description": "Just enough about one page to start showing it: its content file, kind, status, title, look, layout, whether it is locked and what the person may do with it."
+    },
     "revision": {
       "effect": "read",
       "description": "One earlier state of a page as a given revision left it."
@@ -2442,6 +2446,7 @@
         "readPage",
         "listBacklinks",
         "pageView",
+        "pageBasics",
         "revision"
       ]
     },
@@ -3330,6 +3335,17 @@
       "given": "a page with a link and history",
       "when": "a member opens its full view",
       "then": "the record, its links and its revisions newest first"
+    },
+    {
+      "id": "S904",
+      "rule": "R18",
+      "covers": [
+        "pageBasics"
+      ],
+      "expect": "allowed",
+      "given": "a page its owner set to full width and locked, shared with a colleague to view",
+      "when": "the owner, the colleague and a member it is not shared with ask for what is needed to start showing it",
+      "then": "the owner and the colleague get its content file, kind, status, title, layout and that it is locked; the owner may change it and the colleague may only read it; the member is refused"
     },
     {
       "id": "S35",

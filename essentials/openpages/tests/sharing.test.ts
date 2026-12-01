@@ -60,6 +60,18 @@ describe('sharing a page', () => {
     expect(memberPlan).toBeNull()
   })
 
+  it('[S904] gives the owner and a viewer just enough to start showing a locked page, and refuses anyone it is not shared with', async () => {
+    const ids = await sharedOffsite()
+    await employee.action('setPageOptions', { id: ids.plan, fullWidth: true, locked: true })
+    type Basics = { id: string; kind: string; status: string; content: { id: string } | null; title: string; locked: boolean; fullWidth: boolean; access: { read: boolean; write: boolean } }
+    const [own, viewed] = await Promise.all([employee.action<Basics>('pageBasics', { id: ids.plan }), colleague.action<Basics>('pageBasics', { id: ids.plan })])
+    expect(own).toMatchObject({ id: ids.plan, kind: 'page', status: 'active', title: 'Offsite Plan', locked: true, fullWidth: true, access: { read: true, write: true } })
+    expect(own.content?.id).toBeTruthy()
+    expect(viewed).toMatchObject({ id: ids.plan, title: 'Offsite Plan', locked: true, access: { read: true, write: false } })
+    expect(viewed.content?.id).toBe(own.content?.id)
+    await expect(member.action('pageBasics', { id: ids.plan })).rejects.toMatchObject({ status: 404 })
+  })
+
   it('[S49] refuses sharing by someone who may only view the page', async () => {
     const ids = await sharedOffsite()
     await Promise.all([

@@ -20,14 +20,14 @@ export function afterSpace(tr: Transaction): boolean {
   return /\s/.test($from.parent.textBetween($from.parentOffset - 1, $from.parentOffset, ' ', ' '))
 }
 
-export function emojiItems(editor: PageEditor, query: string, words: EditorWords): DefaultReactSuggestionItem[] {
+export async function emojiItems(editor: PageEditor, query: string, words: EditorWords): Promise<DefaultReactSuggestionItem[]> {
   const wanted = query.trim().toLowerCase()
   const rank = (said: string) => {
     const names = said.split(' ')
     return names[0] === wanted ? 0 : names.includes(wanted) ? 1 : names.some((n) => n.startsWith(wanted)) ? 2 : 3
   }
   const found = wanted
-    ? matching(wanted)
+    ? (await matching(wanted))
         .map((e, i) => ({ e, i, r: rank(e.words) }))
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(({ e }) => ({ emoji: e.emoji, name: e.words.split(' ').slice(0, 4).join(' ') }))

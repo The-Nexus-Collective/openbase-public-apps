@@ -1,7 +1,5 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import { EMOJI_CATEGORIES } from './emoji-data'
-import { ICONS } from './icon-data'
 import { useWords, type Words } from './words'
 
 export type CustomEmoji = { id: string; name: string; file: string }
@@ -36,15 +34,49 @@ export const COVER_GRADIENTS: [string, string][] = [
   ['#0f2027', '#2c5364'],
 ]
 
-const ENTRIES: { id: string; entries: Entry[] }[] = EMOJI_CATEGORIES.map((c) => ({
-  id: c.id,
-  entries: c.entries.split('\n').map((line) => {
-    const [emoji = '', skins = '0', words = ''] = line.split('\t')
-    return { emoji, skins: skins === '1', words }
-  }),
-}))
-const EVERY = ENTRIES.flatMap((c) => c.entries)
-const STARTERS = ENTRIES.filter((c) => c.id !== 'flags' && c.id !== 'people').flatMap((c) => c.entries).map((e) => e.emoji)
+type PickerData = { entries: { id: string; entries: Entry[] }[]; every: Entry[]; starters: string[]; icons: [string, string][] }
+
+let data: PickerData | null = null
+let loading: Promise<PickerData> | null = null
+
+function pickerData(): Promise<PickerData> {
+  loading ??= Promise.all([import('./emoji-data'), import('./icon-data')]).then(
+    ([emoji, icons]) => {
+      const entries = emoji.EMOJI_CATEGORIES.map((c) => ({
+        id: c.id,
+        entries: c.entries.split('\n').map((line) => {
+          const [emoji = '', skins = '0', words = ''] = line.split('\t')
+          return { emoji, skins: skins === '1', words }
+        }),
+      }))
+      const every = entries.flatMap((c) => c.entries)
+      const starters = entries.filter((c) => c.id !== 'flags' && c.id !== 'people').flatMap((c) => c.entries).map((e) => e.emoji)
+      data = { entries, every, starters, icons: icons.ICONS }
+      return data
+    },
+    (error: unknown) => {
+      loading = null
+      throw error
+    },
+  )
+  return loading
+}
+
+function usePickerData(): PickerData | null {
+  const [ready, setReady] = useState(data)
+  useEffect(() => {
+    if (!ready) void pickerData().then(setReady, () => {})
+  }, [ready])
+  return ready
+}
+
+function matchingIn(from: PickerData, query: string): Entry[] {
+  const wanted = query.trim().toLowerCase()
+  if (!wanted) return []
+  return from.every.filter((e) => e.words.includes(wanted))
+}
+
+const starterIn = (from: PickerData, pick = Math.random) => from.starters[Math.floor(pick() * from.starters.length)] ?? '📄'
 
 function catLabel(words: Words, id: string): string {
   const label = words[`cat_${id}` as keyof Words]
@@ -58,13 +90,11 @@ export function withTone(emoji: string, tone: number): string {
   return `${first}${mod}${rest.filter((c, i) => !(i === 0 && c === '️')).join('')}`
 }
 
-export function matching(query: string): Entry[] {
-  const wanted = query.trim().toLowerCase()
-  if (!wanted) return []
-  return EVERY.filter((e) => e.words.includes(wanted))
+export async function matching(query: string): Promise<Entry[]> {
+  return query.trim() ? matchingIn(await pickerData(), query) : []
 }
 
-export const randomEmoji = (pick = Math.random) => STARTERS[Math.floor(pick() * STARTERS.length)] ?? '📄'
+export const randomEmoji = async (pick = Math.random) => starterIn(await pickerData(), pick)
 
 export function iconSvg(markup: string, color: string, size = 24): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`
@@ -167,11 +197,12 @@ function Tabs<T extends string>({ tabs, value, onChange, end }: { tabs: { id: T;
 }
 
 function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji }: Pick<IconPickerProps, 'custom' | 'customUrls' | 'onEmoji' | 'onCustom' | 'onManageEmoji'> & { words: Words }) {
+  const loaded = usePickerData()
   const [query, setQuery] = useState('')
   const [tone, setTone] = useState(savedTone)
   const [toning, setToning] = useState(false)
   const cells = useRef<HTMLDivElement>(null)
-  const found = useMemo(() => matching(query), [query])
+  const found = useMemo(() => (loaded ? matchingIn(loaded, query) : []), [loaded, query])
   const lowered = query.trim().toLowerCase()
   const customFound = lowered ? custom.filter((e) => e.name.includes(lowered)) : custom
   const pick = (e: Entry) => onEmoji(e.skins ? withTone(e.emoji, tone) : e.emoji)
@@ -196,7 +227,7 @@ function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji 
     <>
       <div className="picker-row">
         <input className="picker-filter" type="search" value={query} placeholder={words.filterIcons} aria-label={words.filterIcons} onChange={(ev: ChangeEvent<HTMLInputElement>) => setQuery(ev.target.value)} autoFocus />
-        <button type="button" className="picker-square" title={words.randomIcon} aria-label={words.randomIcon} onClick={() => onEmoji(randomEmoji())}>
+        <button type="button" className="picker-square" title={words.randomIcon} aria-label={words.randomIcon} disabled={!loaded} onClick={() => loaded && onEmoji(starterIn(loaded))}>
           🎲
         </button>
         <span className="picker-tone">
@@ -239,7 +270,7 @@ function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji 
               ) : null}
             </div>
             {customs}
-            {ENTRIES.map((c) => (
+            {(loaded?.entries ?? []).map((c) => (
               <div key={c.id}>
                 <div className="picker-section" data-category={c.id}>
                   <span>{catLabel(words, c.id)}</span>
@@ -255,7 +286,7 @@ function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji 
           <button type="button" className="picker-square" title={words.cat_custom} aria-label={words.cat_custom} onClick={() => jump('custom')}>
             ★
           </button>
-          {ENTRIES.map((c) => (
+          {(loaded?.entries ?? []).map((c) => (
             <button key={c.id} type="button" className="picker-square" title={catLabel(words, c.id)} aria-label={catLabel(words, c.id)} onClick={() => jump(c.id)}>
               {CATEGORY_ICONS[c.id] ?? '•'}
             </button>
@@ -267,10 +298,11 @@ function EmojiTab({ words, custom, customUrls, onEmoji, onCustom, onManageEmoji 
 }
 
 function IconsTab({ words, busy, onIcon }: { words: Words; busy: boolean; onIcon: IconPickerProps['onIcon'] }) {
+  const icons = usePickerData()?.icons ?? []
   const [query, setQuery] = useState('')
   const [color, setColor] = useState<keyof typeof ICON_COLORS>('gray')
   const lowered = query.trim().toLowerCase()
-  const shown = lowered ? ICONS.filter(([name]) => name.includes(lowered)) : ICONS
+  const shown = lowered ? icons.filter(([name]) => name.includes(lowered)) : icons
   const hex = ICON_COLORS[color] ?? '#787774'
   const pick = ([name, markup]: [string, string]) => {
     void iconPicture(markup, hex).then((blob) => onIcon(blob, `${name}.png`), () => {})
@@ -280,7 +312,7 @@ function IconsTab({ words, busy, onIcon }: { words: Words; busy: boolean; onIcon
       <div className="picker-row">
         <input className="picker-filter" type="search" value={query} placeholder={words.filterIcons} aria-label={words.filterIcons} onChange={(ev: ChangeEvent<HTMLInputElement>) => setQuery(ev.target.value)} autoFocus />
         <button type="button" className="picker-square" title={words.randomIcon} aria-label={words.randomIcon} disabled={busy} onClick={() => {
-          const one = ICONS[Math.floor(Math.random() * ICONS.length)]
+          const one = icons[Math.floor(Math.random() * icons.length)]
           if (one) pick(one)
         }}>
           🎲

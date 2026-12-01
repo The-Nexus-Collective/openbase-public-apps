@@ -199,11 +199,16 @@ const view = (p: Stored) => ({
   revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: p.title, at: '2026-11-18T10:00:00Z' }],
 })
 
+const basicsOf = (p: Stored, more: Record<string, unknown> = {}) => ({ id: p.id, kind: 'page', status: p.status, content: p.content, access: { read: true, comment: p.write, write: p.write }, locked: false, title: p.title, look: { icon: null, iconImage: null, cover: null, coverY: null }, fullWidth: false, smallText: false, font: 'default', floatingToc: true, inlineComments: true, ...more })
+
 const tick = async (turns: number) => {
   for (let i = 0; i < turns; i++) await new Promise((done) => setTimeout(done, 0))
 }
 const LAG = 2
-const settle = () => act(() => vi.advanceTimersByTimeAsync(100))
+const settle = async () => {
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  await act(() => vi.advanceTimersByTimeAsync(100))
+}
 
 async function mount(id: string, block?: string) {
   const { PageView } = await import('../src/pages/page-view')
@@ -321,6 +326,119 @@ describe('the page screen with the editor', () => {
   afterEach(() => {
     vi.useRealTimers()
     document.body.innerHTML = ''
+  })
+
+  it('opens the editor from the page basics before the page view answers, keeps the same editor when it does and handles what it said meanwhile', async () => {
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((done) => (answer = done))
+    h.handlers.pageView = async ({ id }) => {
+      await answered
+      return view(server.pages[id]!)
+    }
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!)
+    h.handlers.renamePage = async () => ({})
+    const { el, unmount } = await mount('A')
+    const early = el.querySelector('[data-canvas="a1"]')
+    expect(early).not.toBeNull()
+    act(() => h.canvas.at(-1).onMessage({ type: 'title', title: 'Alpha two' }))
+    expect(h.calls.some((c) => c.name === 'renamePage')).toBe(false)
+
+    answer()
+    await settle()
+    expect(el.querySelector('[data-canvas="a1"]')).toBe(early)
+    expect(h.calls.find((c) => c.name === 'renamePage')?.input).toEqual({ id: 'A', title: 'Alpha two' })
+    unmount()
+  })
+
+  it('loads what the early editor asks for its menus and databases before the page view answers', async () => {
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((done) => (answer = done))
+    h.handlers.pageView = async ({ id }) => {
+      await answered
+      return view(server.pages[id]!)
+    }
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!)
+    h.handlers.templates = async () => ({ templates: [] })
+    h.handlers.databasePreviews = async () => ({ databases: [] })
+    h.handlers.setReminder = async () => ({})
+    const { el, unmount } = await mount('A')
+    expect(el.querySelector('[data-canvas="a1"]')).not.toBeNull()
+    act(() => h.canvas.at(-1).onMessage({ type: 'menus' }))
+    act(() => h.canvas.at(-1).onMessage({ type: 'databases' }))
+    await settle()
+    expect(h.calls.some((c) => c.name === 'templates')).toBe(true)
+    expect(h.calls.find((c) => c.name === 'databasePreviews')?.input).toEqual({ page: 'A' })
+    expect(h.calls.some((c) => c.name === 'pageView' && c.input.id === 'A')).toBe(true)
+    answer()
+    await settle()
+    expect(h.calls.filter((c) => c.name === 'templates')).toHaveLength(1)
+    unmount()
+  })
+
+  it('keeps a locked page locked in the editor opened from the page basics, and shows its title and layout from the start', async () => {
+    h.handlers.pageView = () => new Promise(() => {})
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!, { locked: true, fullWidth: true, look: { icon: '🚀', iconImage: null, cover: null, coverY: null } })
+    const locked = await mount('A')
+    expect(locked.el.querySelector('[data-canvas="a1"]')).not.toBeNull()
+    const early = h.canvas.filter((c) => c.document)
+    expect(early.length).toBeGreaterThan(0)
+    for (const c of early) {
+      expect(c.props.locked).toBe(true)
+      expect(c.props.head.mayChange).toBe(false)
+    }
+    expect(early.at(-1).props).toMatchObject({ fullWidth: true, head: { title: 'Alpha', icon: '🚀' } })
+    locked.unmount()
+
+    h.canvas.length = 0
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!)
+    const open = await mount('A')
+    expect(h.canvas.at(-1).props).toMatchObject({ locked: false, head: { title: 'Alpha', mayChange: true } })
+    open.unmount()
+  })
+
+  it('gives the editor of another page the props of that page from its first draw', async () => {
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!)
+    const { el, go, unmount } = await mount('A')
+    await showing(el, 'a1')
+    h.canvas.length = 0
+    go('B')
+    await showing(el, 'b1')
+    const onB = h.canvas.filter((c) => c.document?.file.id === 'b1')
+    expect(onB.length).toBeGreaterThan(0)
+    for (const c of onB) expect(c.props).toMatchObject({ page: 'B', head: { title: 'Beta' } })
+    unmount()
+  })
+
+  it('waits for the page view before opening a deleted page, a space or a page the person may not open', async () => {
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((done) => (answer = done))
+    h.handlers.pageView = async ({ id }) => {
+      await answered
+      return view(server.pages[id]!)
+    }
+    server.pages.A!.status = 'archived'
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!)
+    const deleted = await mount('A')
+    expect(deleted.el.querySelector('[data-canvas]')).toBeNull()
+    answer()
+    await settle()
+    expect(deleted.el.querySelector('[data-canvas]')).toBeNull()
+    expect(deleted.el.querySelector('[data-reader="a1"]')).not.toBeNull()
+    deleted.unmount()
+
+    h.handlers.pageBasics = async ({ id }) => basicsOf(server.pages[id]!, { kind: 'space', status: 'active' })
+    h.handlers.pageView = () => new Promise(() => {})
+    const space = await mount('B')
+    expect(space.el.querySelector('[data-canvas]')).toBeNull()
+    space.unmount()
+
+    const { OpenBaseError } = await import('@openbase/app-sdk')
+    const refused = () => Promise.reject(new OpenBaseError(404, 'not_found', 'Page not found'))
+    h.handlers.pageBasics = refused
+    h.handlers.pageView = refused
+    const hidden = await mount('B')
+    expect(hidden.el.querySelector('[data-canvas]')).toBeNull()
+    hidden.unmount()
   })
 
   it('opens the editor on the content an action rewrote: a revert, deleting and restoring', async () => {

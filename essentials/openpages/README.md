@@ -1371,6 +1371,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `search` | read | Pages by what they say (`query`), best first, at most `limit` (10, up to 20), optionally `within` one page and the pages inside it, titles only (`titleOnly`), pages one person made (`by`) or pages changed since a time (`since`). Each hit: the page, its title and icon, who made it, when it last changed, the passage that matched and the titles of the pages above it. Deleted pages are left out; the pages above a hit are named only as far as the person may read them. |
 | `listBacklinks` | read | Active pages linking to a page. |
 | `pageView` | read | A page with links, backlinks, attachments and history (the page screen). |
+| `pageBasics` | read | Just a page's content file, kind, status, title, look, layout, lock and the person's access, so the page screen can open the editor before `pageView` answers. |
 | `revision` | read | One earlier state of a page. |
 | `editPage` | write | A person's own text for a page; the previous state stays in the history. |
 | `openPage` | write | Gets a page ready for the editor: writes its content from its text when it has none. |

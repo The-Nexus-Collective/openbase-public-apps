@@ -305,7 +305,7 @@ export function PageHead({ head, files, readFile, saveFile, emit, onEnter }: Pro
         {head.mayChange ? (
           <div className="head-actions">
             {hasIcon ? null : (
-              <button type="button" className="head-button" onClick={() => emit({ type: 'icon', icon: randomEmoji() })}>
+              <button type="button" className="head-button" onClick={() => void randomEmoji().then((icon) => emit({ type: 'icon', icon }), () => {})}>
                 {words.addIcon}
               </button>
             )}

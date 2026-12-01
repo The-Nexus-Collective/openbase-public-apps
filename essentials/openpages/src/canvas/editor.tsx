@@ -88,6 +88,7 @@ import { usePageIn, type PageInMessage, type PageInProps } from './page-in'
 import { useDatabaseMoves, type DatabaseMoveMessage, type DatabaseMoveProps } from './database-moves'
 import { databaseItems, withSuggested, type NewView } from './slash-more'
 import { AiBlockContext } from './ai-block'
+import { useKept } from './kept'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -835,7 +836,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                 )
               }}
             />
-            <SuggestionMenuController triggerCharacter=":" minQueryLength={2} shouldOpen={afterSpace} getItems={async (query) => emojiItems(editor as PageEditor, query, editorWords)} />
+            <SuggestionMenuController triggerCharacter=":" minQueryLength={2} shouldOpen={afterSpace} getItems={(query) => emojiItems(editor as PageEditor, query, editorWords)} />
             <SuggestionMenuController
               triggerCharacter="+"
               shouldOpen={afterSpace}
@@ -1569,5 +1570,6 @@ function Unreadable(props: Props & { document: CanvasDocument }) {
 }
 
 export function Editor(props: Props) {
-  return props.document ? <PageEditor key={props.document.key} {...props} document={props.document} /> : null
+  const kept = useKept(props.props)
+  return props.document ? <PageEditor key={props.document.key} {...props} props={kept} document={props.document} /> : null
 }

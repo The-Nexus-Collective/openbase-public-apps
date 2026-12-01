@@ -270,6 +270,34 @@ const pageView = defineAction(
   },
 )
 
+const pageBasicsAction = defineAction(
+  app,
+  {
+    description: 'Just enough about one page to start showing it: its content file, kind, status, title, look, layout, whether it is locked and what the person may do with it.',
+    effect: 'read',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    const [access, look] = await Promise.all([ctx.db.collection('pages').can(page.id), lookOf(ctx, page)])
+    return {
+      id: page.id,
+      kind: page.kind ?? 'page',
+      status: page.status,
+      content: page.content,
+      access,
+      locked: page.locked,
+      title: page.title,
+      look,
+      fullWidth: page.fullWidth,
+      smallText: page.smallText,
+      font: page.font,
+      floatingToc: page.floatingToc,
+      inlineComments: page.inlineComments,
+    }
+  },
+)
+
 const revision = defineAction(
   app,
   {
@@ -2793,6 +2821,7 @@ const continueWork = defineTrigger(
 )
 
 export type PageViewResult = Awaited<ReturnType<typeof pageView>>
+export type PageBasicsResult = Awaited<ReturnType<typeof pageBasicsAction>>
 export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type DeletedResult = Awaited<ReturnType<typeof deletedPagesAction>>
@@ -2818,6 +2847,7 @@ export default createWorker(app, {
     search,
     listBacklinks,
     pageView,
+    pageBasics: pageBasicsAction,
     revision,
     editPage: editPageAction,
     openPage: openPageAction,
