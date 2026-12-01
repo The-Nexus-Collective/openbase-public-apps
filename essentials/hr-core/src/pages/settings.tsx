@@ -3,6 +3,7 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Dialog, Form, List, ListItem, Page, PeopleField, Section, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { PAY_FOR_MANAGERS, type PayForManagers } from '../../shared/pay'
+import { DEFAULT_MODES, MODE_FIELDS, SELF_AREAS, SELF_MODES, type SelfArea, type SelfMode } from '../../shared/proposals'
 import { MAX_WEEKS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, rotationOf, weekFigures, weeksOf, type WeekHours } from '../../shared/hr'
 import { attempt, formatDate, formatDayMonth, formatHours, teamPaths, useHr, type Rec } from '../hr'
 import { pluralKey, useT } from '../i18n'
@@ -223,9 +224,13 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   const [currency, setCurrency] = useState('')
   const [dissolvedOn, setDissolvedOn] = useState('')
   const [payForManagers, setPayForManagers] = useState<PayForManagers>('none')
+  const [modes, setModes] = useState<Record<SelfArea, SelfMode>>(DEFAULT_MODES)
+  const [approveOrg, setApproveOrg] = useState(false)
   useEffect(() => {
     setName(existing?.name ?? '')
     setPayForManagers(existing?.payForManagers ?? 'none')
+    setModes({ contact: existing?.selfContact ?? DEFAULT_MODES.contact, personalDetails: existing?.selfDetails ?? DEFAULT_MODES.personalDetails, workingTime: existing?.selfWorkingTime ?? DEFAULT_MODES.workingTime })
+    setApproveOrg(Boolean(existing?.approveOrgChanges))
     setCountry(existing?.country ?? 'DE')
     setFullTime(existing?.fullTimeHours ? String(existing.fullTimeHours) : '')
     setNext(existing?.nextPersonnelNumber ? String(existing.nextPersonnelNumber) : '')
@@ -238,7 +243,7 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   async function submit() {
     const number = (v: string) => (v.trim() ? Number(v.replace(',', '.')) : null)
     const ok = await attempt(() =>
-      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...office }),
+      save.run({ ...(existing ? { legalEntity: existing.id } : {}), name: name.trim(), country: country.trim().toUpperCase() || null, fullTimeHours: number(fullTime), nextPersonnelNumber: number(next), retentionYears: number(keep), currency: currency.trim().toUpperCase() || null, dissolvedOn: dissolvedOn || null, payForManagers, ...Object.fromEntries(SELF_AREAS.map((a) => [MODE_FIELDS[a], modes[a]])), approveOrgChanges: approveOrg, ...office }),
     )
     if (ok) onClose()
   }
@@ -258,6 +263,11 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
           <TextField label={t('retentionYears')} type="number" min="1" max="30" step="1" value={keep} placeholder="3" description={t('retentionYearsHint')} onChange={setKeep} />
           <TextField label={t('currency')} value={currency} placeholder="EUR" description={t('currencyHint')} onChange={setCurrency} />
           <Select label={t('payForManagers')} value={payForManagers} options={PAY_FOR_MANAGERS.map((v) => ({ value: v, label: t(`payForManagers_${v}`), description: t(`payForManagers_${v}_hint`) }))} onChange={(v) => setPayForManagers(v as PayForManagers)} />
+          <Text tone="muted">{t('selfServiceHint')}</Text>
+          {SELF_AREAS.map((area) => (
+            <Select key={area} label={t(`self_${area}`)} value={modes[area]} options={SELF_MODES.map((m) => ({ value: m, label: t(`selfMode_${m}`), description: t(`selfMode_${m}_hint`) }))} onChange={(v) => setModes((all) => ({ ...all, [area]: v as SelfMode }))} />
+          ))}
+          <Switch label={t('approveOrgChanges')} description={t('approveOrgChangesHint')} checked={approveOrg} onChange={setApproveOrg} />
           {existing ? <TextField label={t('dissolvedOn')} type="date" value={dissolvedOn} description={t('dissolvedOnHint')} onChange={setDissolvedOn} /> : null}
         </Stack>
       </Form>

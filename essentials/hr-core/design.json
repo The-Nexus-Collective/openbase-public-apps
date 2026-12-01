@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. HR Core also holds legal entities, teams, locations with their holiday calendar and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back before their end, end fixed terms by themselves and remind HR and managers ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; locations can switch off holidays; HR exports the people list and reduces or deletes former people after the retention period; the main actions, a person’s days and the organisation are callable with an API key. Org changes may be temporary, legal entities can be dissolved, and HR gets the list of severely disabled people. The people list can be a table with saved views; company days repeat by weekday or Easter rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders about people’s dates, changes several people at once and splits costs across cost centres; the org chart shows people or teams with open positions, a spotlight, pictures and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. No import or signing yet.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; locations can switch off holidays; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, legal entities can be dissolved, and HR gets the list of severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. No import or signing yet.",
   "collections": {
     "employees": {
       "label": "People",
@@ -268,6 +268,41 @@
           ],
           "label": "Managers see pay",
           "description": "none (default), line: the line manager, chain: everyone above in the reporting line; read only, while the employment runs."
+        },
+        "selfContact": {
+          "type": "enum",
+          "values": [
+            "direct",
+            "approval",
+            "hr"
+          ],
+          "label": "People change their contact",
+          "description": "How its people change how they are called and their work phone: direct (default), approval (a proposal through the Approvals app) or hr (only HR)."
+        },
+        "selfDetails": {
+          "type": "enum",
+          "values": [
+            "direct",
+            "approval",
+            "hr"
+          ],
+          "label": "People change their personal details",
+          "description": "direct (default), approval or hr."
+        },
+        "selfWorkingTime": {
+          "type": "enum",
+          "values": [
+            "direct",
+            "approval",
+            "hr"
+          ],
+          "label": "People change their working time",
+          "description": "approval (default; the manager decides unless the workspace set other steps), direct or hr."
+        },
+        "approveOrgChanges": {
+          "type": "boolean",
+          "label": "Org changes need approval",
+          "description": "When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default."
         }
       }
     },
@@ -2777,6 +2812,216 @@
           "label": "HR who see it"
         }
       }
+    },
+    "proposals": {
+      "label": "Proposed changes",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:readers",
+          "field:requestedBy"
+        ],
+        "write": [
+          "role:hr",
+          "app",
+          "field:requestedBy"
+        ],
+        "sensitive": [
+          "field:person",
+          "role:hr",
+          "app",
+          "field:readers",
+          "field:requestedBy"
+        ]
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "inApproval",
+        "transitions": {
+          "apply": {
+            "from": [
+              "inApproval"
+            ],
+            "to": "applied",
+            "label": "Apply",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "reason"
+            ]
+          },
+          "decline": {
+            "from": [
+              "inApproval"
+            ],
+            "to": "declined",
+            "label": "Decline",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "reason"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "inApproval"
+            ],
+            "to": "withdrawn",
+            "label": "Withdraw",
+            "by": [
+              "field:requestedBy",
+              "role:hr",
+              "app",
+              "field:readers"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          },
+          "fail": {
+            "from": [
+              "inApproval"
+            ],
+            "to": "failed",
+            "label": "Could not apply",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "decidedAt",
+              "note"
+            ]
+          }
+        }
+      },
+      "fields": {
+        "employee": {
+          "type": "ref",
+          "collection": "employees",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "ref",
+          "collection": "employments",
+          "onDelete": "nullify",
+          "label": "Employment",
+          "description": "For working time and org changes."
+        },
+        "person": {
+          "type": "person",
+          "label": "Account",
+          "description": "The account of the person it is about."
+        },
+        "requestedBy": {
+          "type": "person",
+          "label": "Proposed by"
+        },
+        "area": {
+          "type": "enum",
+          "values": [
+            "contact",
+            "personalDetails",
+            "workingTime",
+            "org"
+          ],
+          "required": true,
+          "label": "Area",
+          "description": "contact, personalDetails, workingTime or org."
+        },
+        "validFrom": {
+          "type": "date",
+          "label": "From"
+        },
+        "until": {
+          "type": "date",
+          "label": "Until",
+          "description": "Last day of a temporary org change."
+        },
+        "changes": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Changes",
+          "description": "The fields and their new values, as the action that applies them takes them."
+        },
+        "before": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Before",
+          "description": "The values the changed fields had when it was proposed."
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 5,
+          "label": "Language",
+          "description": "The proposer’s language, in which approvers read the request."
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Approval",
+          "description": "The request in the Approvals app (approval@1)."
+        },
+        "readers": {
+          "type": "people",
+          "label": "HR who see it",
+          "description": "For personal details the HR with that right, else all HR teams of the person; kept by HR Core."
+        },
+        "needsApproval": {
+          "type": "boolean",
+          "label": "Needs approval",
+          "description": "false: the person may make it at once, and HR Core applies it as the app."
+        },
+        "reason": {
+          "type": "enum",
+          "values": [
+            "direct",
+            "noApprovals",
+            "noAccount"
+          ],
+          "label": "Why so",
+          "description": "direct: applied at once; noApprovals: no Approvals app to ask; noAccount: the person has no account to ask about."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "inApproval",
+            "applied",
+            "declined",
+            "withdrawn",
+            "failed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        }
+      }
     }
   },
   "roles": {
@@ -3090,6 +3335,18 @@
     "personPay": {
       "effect": "read",
       "description": "A person’s pay for themself, HR with the pay right and the managers their legal entity lets read it: per employment the base pay entries with the yearly figure and the change in percent, the one valid today, recurring components and one-time payments, and what recurring ones add up to a year."
+    },
+    "proposeWorkingTime": {
+      "effect": "write",
+      "description": "A person proposes their own working time from a date for one of their running employments; as their legal entity says it is applied at once, waits for the Approvals app (default) or is refused (HR only). Returns the proposal."
+    },
+    "withdrawProposal": {
+      "effect": "write",
+      "description": "Takes back a change that waits for approval, by whoever proposed it or HR of the person; the request in Approvals is withdrawn too."
+    },
+    "personProposals": {
+      "effect": "read",
+      "description": "The changes proposed about a person that the caller may read, waiting and the last decided; for the person also how they may change contact, personal details and working time."
     }
   },
   "contracts": {
@@ -3192,7 +3449,7 @@
     },
     {
       "id": "R8",
-      "text": "HR, which is the workspace admins and the people with the HR role, reads and changes all master data. Nobody else changes any.",
+      "text": "HR, which is the workspace admins and the people with the HR role, reads and changes all master data. Nobody else changes any, except what a person proposes about themself (R93), which HR Core applies.",
       "enforcedBy": [
         "employees.access",
         "employments.access",
@@ -3972,6 +4229,53 @@
         "legalEntities.payForManagers",
         "personPay",
         "payEntries.payManagers"
+      ]
+    },
+    {
+      "id": "R93",
+      "text": "A person changes how they are called and their work phone, their personal details and their own working time as their legal entity says: at once, through the Approvals app, or only through HR. With several employments the strictest setting holds. Without one, contact and personal details change at once and working time through approval. Their work email, account and everything else stay HR's.",
+      "enforcedBy": [
+        "updatePerson",
+        "savePersonalDetails",
+        "proposeWorkingTime",
+        "saveLegalEntity",
+        "legalEntities.selfWorkingTime"
+      ]
+    },
+    {
+      "id": "R94",
+      "text": "A proposal waits until the Approvals app decides. Approved, HR Core applies it with the checks HR's own change has; a change that no longer fits fails with the reason. Rejected, nothing changes and the reason stays. Whoever proposed it, or HR, withdraws it, and the request with it. One proposal per person, area and employment waits at a time. Without the Approvals app a person's proposal waits for HR, and HR's own change goes ahead.",
+      "enforcedBy": [
+        "proposeWorkingTime",
+        "withdrawProposal",
+        "proposals.lifecycle",
+        "assign"
+      ]
+    },
+    {
+      "id": "R95",
+      "text": "Approvers read a proposal in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.",
+      "enforcedBy": [
+        "savePersonalDetails",
+        "proposeWorkingTime",
+        "assign"
+      ]
+    },
+    {
+      "id": "R96",
+      "text": "Where a legal entity wants org changes approved, HR's change of team, manager, location, job title or cost centre waits for the Approvals app; a bulk change of its people is refused.",
+      "enforcedBy": [
+        "assign",
+        "bulkAssign",
+        "legalEntities.approveOrgChanges"
+      ]
+    },
+    {
+      "id": "R97",
+      "text": "A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.",
+      "enforcedBy": [
+        "proposals.access",
+        "personProposals"
       ]
     }
   ],
@@ -5493,6 +5797,144 @@
       "covers": [
         "saveLegalEntity",
         "personPay"
+      ]
+    },
+    {
+      "id": "S138",
+      "rule": "R94",
+      "given": "A workspace without the Approvals app",
+      "when": "A person proposes their working time, and HR plans an org change where the legal entity wants approval",
+      "then": "The person's proposal waits for HR, closed as not possible without Approvals; HR's change goes ahead",
+      "covers": [
+        "proposeWorkingTime",
+        "assign"
+      ]
+    },
+    {
+      "id": "S139",
+      "rule": "R93",
+      "given": "A person whose legal entity keeps the default",
+      "when": "They propose fewer hours from next month, in German, and the manager approves",
+      "then": "Approvals is asked with the manager as the fallback step and German lines before and after; nothing changes until the approval, then the working time is written",
+      "covers": [
+        "proposeWorkingTime",
+        "proposals.apply"
+      ]
+    },
+    {
+      "id": "S140",
+      "rule": "R94",
+      "expect": "refused",
+      "given": "A proposal of working time that waits",
+      "when": "The person proposes another, and then the manager rejects the first with a reason",
+      "then": "The second is refused while the first waits; after the rejection nothing changed and the reason stays",
+      "covers": [
+        "proposeWorkingTime",
+        "proposals.decline"
+      ]
+    },
+    {
+      "id": "S141",
+      "rule": "R95",
+      "given": "A legal entity that wants personal details approved",
+      "when": "A person changes their city and degree of disability and agrees to show their birthday",
+      "then": "The birthday shows at once; the request carries only confidential lines and says the disability changed without its value; once approved both values are written",
+      "covers": [
+        "savePersonalDetails",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S142",
+      "rule": "R93",
+      "expect": "refused",
+      "given": "A person whose legal entity keeps the default",
+      "when": "They change their work phone, then their work email, then HR sets contact to HR only and they change how they are called",
+      "then": "The phone changes at once; the work email and, once HR only, the name they are called by are refused",
+      "covers": [
+        "updatePerson",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S143",
+      "rule": "R94",
+      "given": "A proposal that waits",
+      "when": "A colleague and then the person who proposed it withdraw it",
+      "then": "The colleague is refused; the person's withdrawal closes it with their note and withdraws the request in Approvals",
+      "covers": [
+        "withdrawProposal",
+        "proposals.withdraw"
+      ]
+    },
+    {
+      "id": "S144",
+      "rule": "R97",
+      "expect": "allowed",
+      "given": "A proposal of working time that waits",
+      "when": "The person and HR read it",
+      "then": "Both read it, and the person finds it among their open proposals",
+      "covers": [
+        "personProposals"
+      ]
+    },
+    {
+      "id": "S145",
+      "rule": "R96",
+      "given": "A legal entity that wants org changes approved",
+      "when": "HR plans a new job title, tries a bulk change, and Approvals approves the single one",
+      "then": "Nothing changes until the approval, the bulk change is refused, then the org entry is written",
+      "covers": [
+        "assign",
+        "bulkAssign",
+        "saveLegalEntity"
+      ]
+    },
+    {
+      "id": "S146",
+      "rule": "R93",
+      "expect": "refused",
+      "given": "Someone else's employment",
+      "when": "A person without HR rights proposes working time or a work phone for it",
+      "then": "Both are refused; they cannot even see it",
+      "covers": [
+        "proposeWorkingTime",
+        "updatePerson"
+      ]
+    },
+    {
+      "id": "S147",
+      "rule": "R97",
+      "expect": "refused",
+      "given": "A proposal of working time that waits",
+      "when": "A colleague reads it or the person's proposals",
+      "then": "They get neither",
+      "covers": [
+        "personProposals"
+      ]
+    },
+    {
+      "id": "S148",
+      "rule": "R94",
+      "expect": "refused",
+      "given": "A proposal of working time that waits",
+      "when": "The person tries to apply, decline or fail it themself, and a colleague tries to withdraw it",
+      "then": "Every one is refused; only HR Core moves a proposal on the decision of Approvals",
+      "covers": [
+        "proposals.apply",
+        "proposals.decline",
+        "proposals.fail",
+        "proposals.withdraw"
+      ]
+    },
+    {
+      "id": "S149",
+      "rule": "R94",
+      "given": "A proposal of working time from a day ahead",
+      "when": "HR plans another working time from that same day, and then the manager approves the proposal",
+      "then": "The proposal fails with the reason and HR's plan stays",
+      "covers": [
+        "proposals.fail"
       ]
     }
   ],

@@ -5,6 +5,7 @@ import { isTimeZone } from '../shared/dates'
 import { HOLIDAY_CALENDAR_MAX, placeOf } from '../shared/holiday-calendar'
 import { COUNTRY, CURRENCY, RELATIONSHIPS, TEAM_KINDS } from '../shared/hr'
 import { PAY_FOR_MANAGERS } from '../shared/pay'
+import { SELF_MODES } from '../shared/proposals'
 
 /** What of their own place an HR team's members may cover. */
 const OWN = ['legalEntity', 'location', 'team']
@@ -225,7 +226,7 @@ export const saveLegalEntity = defineAction(
   {
     title: 'Save legal entity',
     description:
-      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the currency, `dissolvedOn`, from when nobody is hired into it, and `payForManagers`, which managers read the pay of its people (none, line or chain). Fields left out keep their value; null clears one. Returns the legal entity.',
+      'Creates a legal entity of the group (a company people are employed by), or changes one when `legalEntity` is given: name, country, the full-time week (hours a week, the base of FTE; default 40), the next personnel number when hires should be numbered automatically, legal form, commercial register, the address of the registered office, the currency, `dissolvedOn`, from when nobody is hired into it, `payForManagers`, which managers read the pay of its people (none, line or chain), how its people change their own contact, personal details and working time (`selfContact`, `selfDetails`, `selfWorkingTime`: direct, approval or hr) and whether HR’s org changes need approval (`approveOrgChanges`). Fields left out keep their value; null clears one. Returns the legal entity.',
     effect: 'write',
     input: {
       legalEntity: f.ref('legalEntities', { label: 'Legal entity', description: 'Leave out to create one.' }),
@@ -242,6 +243,10 @@ export const saveLegalEntity = defineAction(
       currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. EUR.' }),
       dissolvedOn: f.date({ label: 'Dissolved on', description: 'From this day nobody is hired into it; null if it is not.' }),
       payForManagers: f.enum(PAY_FOR_MANAGERS, { label: 'Managers see pay', description: 'none, line (the line manager) or chain (everyone above in the reporting line); read only, while the employment runs.' }),
+      selfContact: f.enum(SELF_MODES, { label: 'People change their contact', description: 'direct (default), approval (through the Approvals app) or hr (only HR): how its people change how they are called and their work phone.' }),
+      selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
+      selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default), direct or hr.' }),
+      approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'true: HR’s changes of team, manager, location, job title or cost centre wait for the Approvals app; default false.' }),
     },
   },
   async (input, ctx) => {
@@ -250,7 +255,7 @@ export const saveLegalEntity = defineAction(
     const country = input.country === undefined ? undefined : checkCountry(input.country)
     const texts = Object.fromEntries((['legalForm', 'registerNumber', 'street', 'postalCode', 'city'] as const).filter((k) => input[k] !== undefined).map((k) => [k, trimmed(input[k])]))
     const numbers = {
-      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers']),
+      ...patchOf(input, ['fullTimeHours', 'nextPersonnelNumber', 'retentionYears', 'dissolvedOn', 'payForManagers', 'selfContact', 'selfDetails', 'selfWorkingTime', 'approveOrgChanges']),
       ...texts,
       ...(input.currency !== undefined ? { currency: checkCurrency(input.currency) } : {}),
     }

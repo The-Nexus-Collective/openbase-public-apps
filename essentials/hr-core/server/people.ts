@@ -10,6 +10,8 @@ import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, ful
 import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
+import { createProposal, orgChangesNeedApproval, selfModeOf } from './proposals'
+import { CONTACT_FIELDS } from '../shared/proposals'
 
 const REF_HELP = 'The record’s id, or its ref from a contract call.'
 const ref = (label: string, what: string) => f.string({ maxLength: 200, label, description: `${what}. ${REF_HELP}` })
@@ -281,7 +283,7 @@ export const updatePerson = defineAction(
   {
     title: 'Change person',
     description:
-      'Changes a person’s name, title, how they are called, their work email and phone, the Openbase account linked to them or whether their card shows in the org chart. With `validFrom` a new first or last name is a change from that date (e.g. after a marriage): kept in the history, and applied on its day when it lies ahead. Without it the name is corrected. Fields left out keep their value; null clears an optional one. Returns the person.',
+      'Changes a person’s name, title, how they are called, their work email and phone, the Openbase account linked to them or whether their card shows in the org chart. With `validFrom` a new first or last name is a change from that date (e.g. after a marriage): kept in the history, and applied on its day when it lies ahead. Without it the name is corrected. Fields left out keep their value; null clears an optional one. Returns the person. A person who is not HR changes only how they are called and their work phone, as their legal entity lets them: it returns `{ proposal }`, applied at once or once the Approvals app approves it.',
     effect: 'write',
     api: true,
     input: {
@@ -295,11 +297,14 @@ export const updatePerson = defineAction(
       title: f.string({ maxLength: 40, label: 'Title', description: 'Academic title before the name, e.g. Dr.' }),
       account: f.person({ label: 'Openbase account' }),
       hiddenInOrgChart: f.boolean({ label: 'Hidden in the org chart', description: 'true takes the card out of the org chart; their reports show under their manager.' }),
+      language: f.string({ maxLength: 10, label: 'Language', description: 'The person’s language, in which approvers read a proposal; default English.' }),
     },
   },
   async (input, ctx) => {
     const person = await ctx.db.collection('employees').get(input.employee)
     if (!person) throw notFound('Person')
+    const self = Boolean(person.account) && person.account === ctx.user.id
+    if (self && !(await hrOfPerson(ctx, await hrScope(ctx), person.id))) return proposeContact(ctx, person, input)
     await requireHrOfPerson(ctx, person.id)
     if (input.firstName !== undefined && !trimmed(input.firstName)) throw invalid('The first name cannot be empty')
     if (input.lastName !== undefined && !trimmed(input.lastName)) throw invalid('The last name cannot be empty')
@@ -337,6 +342,20 @@ export const updatePerson = defineAction(
     return updated
   },
 )
+
+/** A person changes how they are called or their work phone: they may not write their record, so HR Core applies it as the app, at once or once approved. */
+async function proposeContact(ctx: Ctx, person: Rec<'employees'>, input: Record<string, unknown>): Promise<{ proposal: Rec<'proposals'> }> {
+  const given = Object.keys(input).filter((k) => k !== 'employee' && k !== 'language' && input[k] !== undefined)
+  if (!given.length) throw invalid('Say what changes', [CONTACT_FIELDS.join(', ')])
+  if (given.some((k) => !(CONTACT_FIELDS as readonly string[]).includes(k))) throw forbidden('You change how you are called and your work phone; HR changes the rest')
+  const mode = await selfModeOf(ctx, person.id, 'contact')
+  if (mode === 'hr') throw forbidden('HR changes your contact details; ask HR')
+  const changes: Record<string, unknown> = {}
+  if (input.displayName !== undefined) changes.displayName = trimmed(input.displayName as string | null)
+  if (input.workPhone !== undefined) changes.workPhone = checkPhone('workPhone', input.workPhone as string | null)
+  const before = Object.fromEntries(Object.keys(changes).map((k) => [k, (person as Record<string, unknown>)[k] ?? null]))
+  return { proposal: await createProposal(ctx, { employee: person, area: 'contact', changes, before, language: (input.language as string | undefined) ?? null, needsApproval: mode === 'approval' }) }
+}
 
 export const updateEmployment = defineAction(
   app,
@@ -506,7 +525,7 @@ type OrgInput = {
 }
 
 /** Why an org change cannot be written for this employment, or null when it can. */
-function orgDateIssue(e: Rec<'employments'>, validFrom: string, until?: string | null): string | null {
+export function orgDateIssue(e: Rec<'employments'>, validFrom: string, until?: string | null): string | null {
   if (validFrom < e.startDate || (e.exitDate && validFrom > e.exitDate)) return `validFrom: between ${e.startDate} and ${e.exitDate ?? 'its end'}`
   if (until && until < validFrom) return 'until: on or after validFrom'
   return null
@@ -561,7 +580,7 @@ export async function setShares(ctx: Ctx, entry: string, shares: readonly CostSh
 }
 
 /** Writes an org change of one employment from a date, temporary with `until`, and applies it when it takes effect today or before. */
-async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, until: string | null | undefined, given: Partial<OrgValues>, split?: CostShare[] | null): Promise<Rec<'orgAssignments'>> {
+export async function planOrgChange(ctx: Ctx, e: Rec<'employments'>, validFrom: string, until: string | null | undefined, given: Partial<OrgValues>, split?: CostShare[] | null): Promise<Rec<'orgAssignments'>> {
   const back = until && (!e.exitDate || until < e.exitDate) ? addDays(until, 1) : null
   const entries = await listAll(ctx, 'orgAssignments', { employment: e.id })
   const base = inEffect(entries, validFrom)
@@ -597,7 +616,7 @@ export const assign = defineAction(
   {
     title: 'Plan org change',
     description:
-      'Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre (or a split across several) from a date on, as a dated entry: a date today or in the past takes effect at once, a future one on that day. Fields left out keep the value valid on that date; null clears one. With `until`, the change is temporary (a secondment, an acting lead): the day after, the values changed go back. An entry from the same date today or before is replaced, which is how past entries are corrected; a second one ahead is refused (cancel the planned one). Returns the entry.',
+      'Changes an employment’s team, manager, dotted-line manager, location, work mode, job title or cost centre (or a split across several) from a date on, as a dated entry: a date today or in the past takes effect at once, a future one on that day. Fields left out keep the value valid on that date; null clears one. With `until`, the change is temporary (a secondment, an acting lead): the day after, the values changed go back. An entry from the same date today or before is replaced, which is how past entries are corrected; a second one ahead is refused (cancel the planned one). Returns the entry; where the legal entity wants org changes approved, it returns `{ proposal }` instead and the change takes effect once the Approvals app approves it.',
     effect: 'write',
     api: true,
     input: {
@@ -605,6 +624,7 @@ export const assign = defineAction(
       validFrom: f.date({ required: true, label: 'From', description: 'YYYY-MM-DD, within the employment.' }),
       until: f.date({ label: 'Until', description: 'Last day of a temporary change; the day after, the changed values go back.' }),
       ...orgInputs,
+      language: f.string({ maxLength: 10, label: 'Language', description: 'The language approvers read a proposal in; default English.' }),
     },
   },
   async (input, ctx) => {
@@ -616,6 +636,13 @@ export const assign = defineAction(
     const refusal = sameDayRefusal(await listAll(ctx, 'orgAssignments', { employment: e.id }), input.validFrom, today())
     if (refusal) throw conflict(refusal)
     const { values, split } = await orgValuesOf(ctx, e, input)
+    if (await orgChangesNeedApproval(ctx, e)) {
+      const person = await ctx.db.collection('employees').get(e.employee)
+      if (person) {
+        const before = Object.fromEntries(Object.keys(values).map((k) => [k, (e as Record<string, unknown>)[k] ?? null]))
+        return { proposal: await createProposal(ctx, { employee: person, employment: e, area: 'org', changes: { values, split: split ?? null, keepsSplit: split === undefined }, before, validFrom: input.validFrom, until: input.until ?? null, language: input.language ?? null, needsApproval: true }) }
+      }
+    }
     return planOrgChange(ctx, e, input.validFrom, input.until, values, split)
   },
 )
@@ -668,6 +695,9 @@ export const bulkAssign = defineAction(
     if (!input.fromStart && !input.validFrom) throw invalid('Say from when', ['validFrom: a date, or fromStart'])
     const dateOf = (e: Rec<'employments'>) => (input.fromStart ? e.startDate : input.validFrom!)
     const targets = await bulkTargets(ctx, input.employments, dateOf, input.until)
+    const approved: string[] = []
+    for (const e of targets) if (await orgChangesNeedApproval(ctx, e)) approved.push(e.id)
+    if (approved.length) throw conflict(`${approved.length} of these employments belong to a legal entity whose org changes need approval; change them one by one`)
     const { employments: _ids, validFrom: _from, fromStart: _start, until: _until, ...values } = input
     if (!Object.values(values).some((v) => v !== undefined)) throw invalid('Say what changes', ['team, manager, location, workMode, jobTitle, costCenter, costShares or dottedLineManager'])
     const planned: [Rec<'employments'>, Awaited<ReturnType<typeof orgValuesOf>>][] = []
@@ -714,7 +744,7 @@ export const savePersonalDetails = defineAction(
   {
     title: 'Save personal details',
     description:
-      'Saves a person’s private details: date of birth, gender, nationality, private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details.',
+      'Saves a person’s private details: date of birth, gender, nationality, private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details. When the person changes their own and their legal entity asks for approval, it returns `{ proposal }` instead: the change waits for the Approvals app (sharing the birthday never waits).',
     effect: 'write',
     input: {
       employee: f.ref('employees', { required: true, label: 'Person' }),
@@ -738,51 +768,84 @@ export const savePersonalDetails = defineAction(
       disabilityEqualStatus: f.boolean({ label: 'Equal status' }),
       disabilityValidUntil: f.date({ label: 'Disability valid until' }),
       shareBirthday: f.boolean({ label: 'Share birthday', description: 'Colleagues see day and month. Only the person turns it on; HR may turn it off.' }),
+      language: f.string({ maxLength: 10, label: 'Language', description: 'The person’s language, in which approvers read a proposal; default English.' }),
     },
   },
   async (input, ctx) => {
     const person = await ctx.db.collection('employees').get(input.employee)
     if (!person) throw notFound('Person')
     const self = Boolean(person.account) && person.account === ctx.user.id
-    if (!self && !(await hrOfPerson(ctx, await hrScope(ctx), person.id, 'personalDetails'))) throw forbidden('Only the person themself and HR with the personal-details right change personal details')
-    if (input.dateOfBirth && (input.dateOfBirth > today() || input.dateOfBirth < '1900-01-01')) throw invalid('That date of birth cannot be right', ['dateOfBirth: between 1900-01-01 and today'])
-    if (input.privateEmail && !EMAIL.test(input.privateEmail)) throw invalid('That is no email address', ['privateEmail: expected an address such as ada@example.com'])
+    const hr = await hrOfPerson(ctx, await hrScope(ctx), person.id, 'personalDetails')
+    if (!self && !hr) throw forbidden('Only the person themself and HR with the personal-details right change personal details')
     if (input.shareBirthday && !self) throw forbidden('Only the person themself agrees to share their birthday')
-    checkPhone('privatePhone', input.privatePhone)
-    for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) {
-      const v = trimmed(input[k])?.toUpperCase()
-      if (v && !COUNTRY.test(v)) throw invalid('A country is its two-letter ISO code', [`${k}: e.g. DE, AT, PL`])
+    const patch = detailsPatch(input)
+    if (self && !hr) {
+      const mode = await selfModeOf(ctx, person.id, 'personalDetails')
+      if (mode === 'hr') throw forbidden('HR changes your personal details; ask HR')
+      if (mode === 'approval') {
+        // Agreeing to show the birthday is the person's own consent, never something to approve.
+        const consent = 'shareBirthday' in patch ? { shareBirthday: patch.shareBirthday } : null
+        delete patch.shareBirthday
+        if (consent) await writeDetails(ctx, person, consent, null, false)
+        if (!Object.keys(patch).length) return { proposal: null }
+        const current = await detailsOf(ctx, person.id)
+        const before = Object.fromEntries(Object.keys(patch).map((k) => [k, (current as Record<string, unknown> | null)?.[k] ?? null]))
+        return { proposal: await createProposal(ctx, { employee: person, area: 'personalDetails', changes: patch, before, validFrom: input.validFrom ?? null, language: input.language ?? null, needsApproval: true }) }
+      }
     }
-    const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'birthPlace', 'birthCountry', ...ADDRESS])
-    for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
-    for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
-    const [found] = await ctx.db.collection('personalDetails').list({ where: { employee: person.id }, limit: 1 })
-    const allowed = (await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))).private
-    const current = found ?? (await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed }))
-    const moving = input.validFrom && ADDRESS.some((k) => k in patch)
-    if (moving) {
-      const value = (k: (typeof ADDRESS)[number]) => (k in patch ? (patch[k] as string | null) : ((current[k] as string | null | undefined) ?? null))
-      const change = await ctx.db.collection('personalChanges').insert({
-        employee: person.id,
-        person: person.account ?? null,
-        teamHr: allowed,
-        kind: 'address',
-        validFrom: input.validFrom!,
-        applied: false,
-        street: value('privateAddress'),
-        postalCode: value('privatePostalCode'),
-        city: value('privateCity'),
-        country: value('privateCountry'),
-      })
-      for (const k of ADDRESS) delete patch[k]
-      if (input.validFrom! <= today()) await applyPersonalChange(ctx, change)
-    }
-    if (!Object.keys(patch).length) return (await ctx.db.collection('personalDetails').get(current.id)) ?? current
-    const saved = await ctx.db.collection('personalDetails').update(current.id, patch as Partial<Rec<'personalDetails'>>)
-    if (!self) await tellPerson(ctx, person.id, 'details', `details:${saved.id}:${saved.version}`)
-    return saved
+    return writeDetails(ctx, person, patch, input.validFrom ?? null, !self)
   },
 )
+
+/** The checked and normalised fields of a personal-details change; refuses what cannot be right. */
+function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | null; privateEmail?: string | null; privatePhone?: string | null }): Record<string, unknown> {
+  if (input.dateOfBirth && (input.dateOfBirth > today() || input.dateOfBirth < '1900-01-01')) throw invalid('That date of birth cannot be right', ['dateOfBirth: between 1900-01-01 and today'])
+  if (input.privateEmail && !EMAIL.test(input.privateEmail)) throw invalid('That is no email address', ['privateEmail: expected an address such as ada@example.com'])
+  checkPhone('privatePhone', input.privatePhone)
+  for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) {
+    const v = trimmed(input[k] as string | null | undefined)?.toUpperCase()
+    if (v && !COUNTRY.test(v)) throw invalid('A country is its two-letter ISO code', [`${k}: e.g. DE, AT, PL`])
+  }
+  const patch: Record<string, unknown> = patchOf(input, ['dateOfBirth', 'gender', 'nationality', 'privateEmail', 'privatePhone', 'emergencyContact', 'workPermit', 'workPermitValidUntil', 'disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil', 'shareBirthday', 'birthName', 'birthPlace', 'birthCountry', ...ADDRESS])
+  for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
+  for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
+  return patch
+}
+
+export async function detailsOf(ctx: Ctx, employee: string): Promise<Rec<'personalDetails'> | null> {
+  const [found] = await ctx.db.collection('personalDetails').list({ where: { employee }, limit: 1 })
+  return found ?? null
+}
+
+/** Writes checked personal details; with `validFrom` a new address is a move from that day. `tell` tells the person, when someone else changed them. */
+export async function writeDetails(ctx: Ctx, person: Rec<'employees'>, given: Record<string, unknown>, validFrom: string | null, tell: boolean): Promise<Rec<'personalDetails'>> {
+  const patch = { ...given }
+  const found = await detailsOf(ctx, person.id)
+  const allowed = (await teamMembers(ctx, await listAll(ctx, 'employments', { employee: person.id }))).private
+  const current = found ?? (await ctx.db.collection('personalDetails').insert({ employee: person.id, person: person.account ?? null, privateHr: allowed }))
+  const moving = validFrom && ADDRESS.some((k) => k in patch)
+  if (moving) {
+    const value = (k: (typeof ADDRESS)[number]) => (k in patch ? (patch[k] as string | null) : ((current[k] as string | null | undefined) ?? null))
+    const change = await ctx.db.collection('personalChanges').insert({
+      employee: person.id,
+      person: person.account ?? null,
+      teamHr: allowed,
+      kind: 'address',
+      validFrom,
+      applied: false,
+      street: value('privateAddress'),
+      postalCode: value('privatePostalCode'),
+      city: value('privateCity'),
+      country: value('privateCountry'),
+    })
+    for (const k of ADDRESS) delete patch[k]
+    if (validFrom <= today()) await applyPersonalChange(ctx, change)
+  }
+  if (!Object.keys(patch).length) return (await ctx.db.collection('personalDetails').get(current.id)) ?? current
+  const saved = await ctx.db.collection('personalDetails').update(current.id, patch as Partial<Rec<'personalDetails'>>)
+  if (tell) await tellPerson(ctx, person.id, 'details', `details:${saved.id}:${saved.version}`)
+  return saved
+}
 
 export const removePersonalChange = defineAction(
   app,

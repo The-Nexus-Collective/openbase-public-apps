@@ -36,7 +36,8 @@ import { HireDialog } from '../components/hire'
 import { Reminders } from '../components/reminders'
 import { PersonDocuments } from './documents'
 import { PersonPay } from './pay'
-import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, costCenterText, formatDate, formatHours, formatPercent, todayLocal, useChoices, type EmploymentView, type Overview } from '../hr'
+import { Proposals, useProposals } from '../components/proposals'
+import { EMPLOYEE_TONES, EMPLOYMENT_TONES, PERSON_COLLECTIONS, attempt, attemptChange, costCenterText, formatDate, formatHours, formatPercent, todayLocal, useChoices, type EmploymentView, type Overview } from '../hr'
 import { pluralKey, useT, type T } from '../i18n'
 
 /** HR Core's own tabs, or another app's view (`ext:…`). */
@@ -157,13 +158,17 @@ export function PersonPage({ params }: { params: Record<string, string> }) {
 }
 
 function OverviewView({ data, current, onExit }: { data: Overview; current: EmploymentView | null; onExit: () => void }) {
-  const { t, locale } = useT()
+  const { t, locale, lang } = useT()
   const update = useAction(app, 'updatePerson')
   const remove = useAction(app, 'removeAssignment')
   const { person, hr } = data
   const single = data.employments.length === 1
   const qualifications = useCustomFields(app, 'employees').fields.filter((f) => f.place === 'qualifications')
-  const save = (field: string) => (value: string | string[]) => void attempt(() => update.run({ employee: person.id, [field]: typeof value === 'string' ? value.trim() || null : value }))
+  const proposals = useProposals(person.id)
+  const save = (field: string) => (value: string | string[]) =>
+    void attemptChange(() => update.run({ employee: person.id, [field]: typeof value === 'string' ? value.trim() || null : value, ...(hr ? {} : { language: lang }) }), t('proposal_sent'))
+  // The person changes how they are called and their work phone as their legal entity lets them; HR Core applies it or asks Approvals.
+  const ownContact = !hr && data.self && proposals.modes !== null && proposals.modes.contact !== 'hr'
   const today = todayLocal()
   return (
     <Stack gap="lg">
@@ -175,14 +180,15 @@ function OverviewView({ data, current, onExit }: { data: Overview; current: Empl
             .join(' · ')}
         </Banner>
       ) : null}
-      <Section title={t('person')}>
+      <Proposals employee={person.id} data={proposals} />
+      <Section title={t('person')} {...(ownContact && proposals.modes?.contact === 'approval' ? { description: t('contactNeedsApproval') } : {})}>
         <Properties>
           <Property label={t('title')} value={person.title ?? ''} placeholder={t('titleExample')} readOnly={!hr} onChange={hr ? save('title') : undefined} />
           <Property label={t('firstName')} value={person.firstName} readOnly={!hr} onChange={hr ? save('firstName') : undefined} />
           <Property label={t('lastName')} value={person.lastName} readOnly={!hr} onChange={hr ? save('lastName') : undefined} />
-          <Property label={t('displayName')} value={person.displayName ?? ''} placeholder={t('sameAsName')} readOnly={!hr} onChange={hr ? save('displayName') : undefined} />
+          <Property label={t('displayName')} value={person.displayName ?? ''} placeholder={t('sameAsName')} readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('displayName') : undefined} />
           <Property label={t('workEmail')} value={person.workEmail ?? ''} readOnly={!hr} onChange={hr ? save('workEmail') : undefined} />
-          <Property label={t('workPhone')} value={person.workPhone ?? ''} placeholder="+49 30 1234567" readOnly={!hr} onChange={hr ? save('workPhone') : undefined} />
+          <Property label={t('workPhone')} value={person.workPhone ?? ''} placeholder="+49 30 1234567" readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('workPhone') : undefined} />
           <Property label={t('account')} type="person" value={person.account ?? ''} placeholder={t('noAccount')} readOnly={!hr} onChange={hr ? save('account') : undefined} />
           <Property label={t('state')} type="badge" value={t(`state_${person.state}`)} tones={{ [t(`state_${person.state}`)]: EMPLOYEE_TONES[person.state] }} readOnly />
         </Properties>
@@ -511,7 +517,7 @@ function EmploymentPanel({ employment: e, hr, onClose }: { employment: Employmen
 }
 
 function AssignDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const assign = useAction(app, 'assign')
   const choices = useChoices()
   const initial = {
@@ -539,8 +545,9 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
   const set = (k: keyof typeof initial) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   const changed = (k: Exclude<keyof typeof initial, 'validFrom'>) => (form[k] !== initial[k] ? { [k]: form[k].trim() || null } : {})
   async function submit() {
-    const ok = await attempt(() =>
+    const ok = await attemptChange(() =>
       assign.run({
+        language: lang,
         employment: employment.id,
         validFrom: form.validFrom,
         ...(until ? { until } : {}),
@@ -558,6 +565,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
             ? { costCenter: form.costCenter.trim() || null }
             : changed('costCenter')),
       }),
+      t('proposal_orgSent'),
     )
     if (ok) onClose()
   }
@@ -689,9 +697,10 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
 
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
 
-function WorkingTimeDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
-  const { t } = useT()
+function WorkingTimeDialog({ open, employment, onClose, propose = false }: { open: boolean; employment: EmploymentView; onClose: () => void; propose?: boolean }) {
+  const { t, lang } = useT()
   const setTime = useAction(app, 'setWorkingTime')
+  const proposeTime = useAction(app, 'proposeWorkingTime')
   const choices = useChoices()
   const [validFrom, setValidFrom] = useState('')
   const [template, setTemplate] = useState('')
@@ -709,35 +718,37 @@ function WorkingTimeDialog({ open, employment, onClose }: { open: boolean; emplo
   const number = (v: string | undefined) => (v === undefined || v.trim() === '' ? undefined : Number(v.replace(',', '.')))
   async function submit() {
     const given = Object.fromEntries(WEEKDAYS.flatMap((d) => (number(hours[d]) === undefined ? [] : [[d, number(hours[d])]])))
-    const ok = await attempt(() =>
-      setTime.run({ employment: employment.id, validFrom, ...(template ? { template } : {}), ...(kind ? { kind } : {}), ...given, ...(number(leave) !== undefined ? { leaveEntitlement: number(leave) } : {}) }),
-    )
+    const ok = propose
+      ? await attemptChange(() => proposeTime.run({ employment: employment.id, validFrom, ...(template ? { template } : {}), ...(kind ? { kind: kind as (typeof WORKING_TIME_KINDS)[number] } : {}), ...given, language: lang }), t('proposal_sent'))
+      : await attempt(() =>
+          setTime.run({ employment: employment.id, validFrom, ...(template ? { template } : {}), ...(kind ? { kind } : {}), ...given, ...(number(leave) !== undefined ? { leaveEntitlement: number(leave) } : {}) }),
+        )
     if (ok) onClose()
   }
   return (
     <Dialog
       open={open}
-      title={t('changeWorkingTime')}
-      description={t('changeWorkingTimeHint')}
+      title={propose ? t('proposeWorkingTime') : t('changeWorkingTime')}
+      description={propose ? t('proposeWorkingTimeHint') : t('changeWorkingTimeHint')}
       onClose={onClose}
       actions={
         <>
           <Button onPress={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!validFrom} loading={setTime.loading}>
-            {t('save')}
+          <Button variant="primary" type="submit" disabled={!validFrom} loading={setTime.loading || proposeTime.loading}>
+            {propose ? t('propose') : t('save')}
           </Button>
         </>
       }
     >
       <Form onSubmit={() => void submit()}>
         <Stack gap="md">
-          <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} required />
+          <TextField label={t('validFrom')} type="date" value={validFrom} {...(propose ? { min: todayLocal() } : {})} onChange={setValidFrom} required />
           <Select label={t('template')} value={template} placeholder={choices.templates.length ? t('keepAsIs') : t('noTemplatesYet')} options={choices.templateOptions} onChange={setTemplate} />
           <Select label={t('kind')} value={kind} placeholder={t('keepAsIs')} options={WORKING_TIME_KINDS.map((k) => ({ value: k, label: t(`kind_${k}`) }))} onChange={setKind} />
           {WEEKDAYS.map((d) => (
             <TextField key={d} label={t(DAY_KEYS[d])} type="number" min="0" max="24" step="0.25" suffix="h" value={hours[d] ?? ''} placeholder={t('keepAsIs')} onChange={(v) => setHours((h) => ({ ...h, [d]: v }))} />
           ))}
-          <TextField label={t('leaveEntitlement')} type="number" min="0" max="366" value={leave} placeholder={t('keepAsIs')} onChange={setLeave} />
+          {propose ? null : <TextField label={t('leaveEntitlement')} type="number" min="0" max="366" value={leave} placeholder={t('keepAsIs')} onChange={setLeave} />}
         </Stack>
       </Form>
     </Dialog>
@@ -749,6 +760,8 @@ type Planned = { date: string; hours: number; scheduled: number; reason: Planned
 function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) {
   const { t, locale, lang } = useT()
   const remove = useAction(app, 'removeWorkingTime')
+  const proposals = useProposals(data.person.id)
+  const [proposing, setProposing] = useState(false)
   const [chosen, setChosen] = useState(data.current ?? data.employments[0]?.id ?? '')
   const [day, setDay] = useState(todayLocal())
   const employment = data.employments.find((e) => e.id === chosen) ?? null
@@ -765,7 +778,13 @@ function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) 
       ) : null}
       <Section
         title={t('workingTime')}
-        actions={employment.hr && employment.state !== 'left' ? <Button icon="edit" onPress={onChange}>{t('changeWorkingTime')}</Button> : undefined}
+        actions={
+          employment.hr && employment.state !== 'left' ? (
+            <Button icon="edit" onPress={onChange}>{t('changeWorkingTime')}</Button>
+          ) : data.self && employment.state !== 'left' && proposals.modes && proposals.modes.workingTime !== 'hr' ? (
+            <Button icon="edit" onPress={() => setProposing(true)}>{proposals.modes.workingTime === 'approval' ? t('proposeWorkingTime') : t('changeWorkingTime')}</Button>
+          ) : undefined
+        }
       >
         {employment.workingTimes.length ? (
           <List>
@@ -788,6 +807,7 @@ function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) 
           </Banner>
         )}
       </Section>
+      {data.self && !employment.hr ? <WorkingTimeDialog open={proposing} employment={employment} propose onClose={() => setProposing(false)} /> : null}
       <Section title={t('plannedHours')} description={t('plannedHoursHint')}>
         <Stack gap="md">
           <TextField label={t('day')} type="date" value={day} onChange={setDay} />
@@ -876,7 +896,8 @@ function DetailsView({ data }: { data: Overview }) {
   const masked = new Set(d?.masked ?? [])
   const editable = data.hr || data.self
   const added = useCustomFields(app, 'personalDetails').fields
-  const run = (patch: Record<string, unknown>) => void attempt(() => save.run({ employee: data.person.id, ...patch }))
+  const { lang } = useT()
+  const run = (patch: Record<string, unknown>) => void attemptChange(() => save.run({ employee: data.person.id, ...patch, ...(data.self ? { language: lang } : {}) }), t('proposal_sent'))
   const field = (label: string, key: DetailKey, type?: 'date') => (
     <Property
       label={label}
@@ -988,7 +1009,7 @@ function DetailsView({ data }: { data: Overview }) {
 }
 
 function AddressDialog({ open, employee, onClose }: { open: boolean; employee: string; onClose: () => void }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const save = useAction(app, 'savePersonalDetails')
   const empty = { validFrom: '', street: '', postalCode: '', city: '', country: 'DE' }
   const [form, setForm] = useState(empty)
@@ -997,15 +1018,18 @@ function AddressDialog({ open, employee, onClose }: { open: boolean; employee: s
   }, [open])
   const set = (k: keyof typeof empty) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   async function submit() {
-    const ok = await attempt(() =>
-      save.run({
-        employee,
-        validFrom: form.validFrom,
-        privateAddress: form.street.trim() || null,
-        privatePostalCode: form.postalCode.trim() || null,
-        privateCity: form.city.trim() || null,
-        privateCountry: form.country.trim().toUpperCase() || null,
-      }),
+    const ok = await attemptChange(
+      () =>
+        save.run({
+          employee,
+          validFrom: form.validFrom,
+          privateAddress: form.street.trim() || null,
+          privatePostalCode: form.postalCode.trim() || null,
+          privateCity: form.city.trim() || null,
+          privateCountry: form.country.trim().toUpperCase() || null,
+          language: lang,
+        }),
+      t('proposal_sent'),
     )
     if (ok) onClose()
   }

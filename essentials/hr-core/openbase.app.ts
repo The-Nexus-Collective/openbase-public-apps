@@ -5,6 +5,7 @@ import { REMINDER_DATES } from './shared/reminders'
 import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
+import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
 import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
@@ -102,6 +103,10 @@ export const legalEntities = defineCollection({
     currency: f.string({ maxLength: 3, label: 'Currency', description: 'ISO 4217, e.g. EUR; the default of its locations.' }),
     dissolvedOn: f.date({ label: 'Dissolved on', description: 'From this day nobody is hired into it; its people and their history stay.' }),
     payForManagers: f.enum(PAY_FOR_MANAGERS, { label: 'Managers see pay', description: 'none (default), line: the line manager, chain: everyone above in the reporting line; read only, while the employment runs.' }),
+    selfContact: f.enum(SELF_MODES, { label: 'People change their contact', description: 'How its people change how they are called and their work phone: direct (default), approval (a proposal through the Approvals app) or hr (only HR).' }),
+    selfDetails: f.enum(SELF_MODES, { label: 'People change their personal details', description: 'direct (default), approval or hr.' }),
+    selfWorkingTime: f.enum(SELF_MODES, { label: 'People change their working time', description: 'approval (default; the manager decides unless the workspace set other steps), direct or hr.' }),
+    approveOrgChanges: f.boolean({ label: 'Org changes need approval', description: 'When on, a change of team, manager, location, job title or cost centre HR plans goes through the Approvals app before it takes effect; off by default.' }),
   },
 })
 
@@ -735,6 +740,52 @@ export const personalChanges = defineCollection({
 })
 
 /**
+ * A change someone proposed instead of making it: a person about their own
+ * contact, personal details or working time, or HR about an employment's org
+ * values where the legal entity asks for approval. HR Core asks the Approvals
+ * app (`approval@1`) and applies the change once it is approved. Read by the
+ * person, the HR who would make the change (`readers`, kept by HR Core) and HR
+ * of the workspace.
+ */
+export const proposals = defineCollection({
+  label: 'Proposed changes',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['field:person', ...HR, 'field:readers', 'field:requestedBy'], write: [...HR, 'field:requestedBy'], sensitive: ['field:person', ...HR, 'field:readers', 'field:requestedBy'] },
+  lifecycle: {
+    field: 'state',
+    initial: 'inApproval',
+    transitions: {
+      apply: { from: ['inApproval'], to: 'applied', label: 'Apply', by: ['app'], sets: ['decidedBy', 'decidedAt', 'note', 'reason'] },
+      decline: { from: ['inApproval'], to: 'declined', label: 'Decline', by: ['app'], sets: ['decidedBy', 'decidedAt', 'note', 'reason'] },
+      withdraw: { from: ['inApproval'], to: 'withdrawn', label: 'Withdraw', by: ['field:requestedBy', ...HR, 'field:readers'], sets: ['decidedBy', 'decidedAt', 'note'] },
+      fail: { from: ['inApproval'], to: 'failed', label: 'Could not apply', by: ['app'], sets: ['decidedAt', 'note'] },
+    },
+    // No final states: a person reduced or deleted after their retention takes their proposals along, which final records would refuse. Only HR Core's actions write, and every transition leaves inApproval, so a decided proposal stays as decided.
+  },
+  fields: {
+    employee: f.ref('employees', { required: true, label: 'Person' }),
+    employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment', description: 'For working time and org changes.' }),
+    person: f.person({ label: 'Account', description: 'The account of the person it is about.' }),
+    requestedBy: f.person({ label: 'Proposed by' }),
+    area: f.enum(PROPOSAL_AREAS, { required: true, label: 'Area', description: 'contact, personalDetails, workingTime or org.' }),
+    validFrom: f.date({ label: 'From' }),
+    until: f.date({ label: 'Until', description: 'Last day of a temporary org change.' }),
+    changes: f.json<Record<string, unknown>>({ sensitive: 'personal', label: 'Changes', description: 'The fields and their new values, as the action that applies them takes them.' }),
+    before: f.json<Record<string, unknown>>({ sensitive: 'personal', label: 'Before', description: 'The values the changed fields had when it was proposed.' }),
+    language: f.string({ maxLength: 5, label: 'Language', description: 'The proposer’s language, in which approvers read the request.' }),
+    approval: f.string({ maxLength: 200, label: 'Approval', description: 'The request in the Approvals app (approval@1).' }),
+    readers: f.people({ label: 'HR who see it', description: 'For personal details the HR with that right, else all HR teams of the person; kept by HR Core.' }),
+    needsApproval: f.boolean({ label: 'Needs approval', description: 'false: the person may make it at once, and HR Core applies it as the app.' }),
+    reason: f.enum(PROPOSAL_REASONS, { label: 'Why so', description: 'direct: applied at once; noApprovals: no Approvals app to ask; noAccount: the person has no account to ask about.' }),
+    state: f.enum(PROPOSAL_STATES, { required: true, label: 'State' }),
+    decidedBy: f.person({ label: 'Decided by' }),
+    decidedAt: f.datetime({ label: 'Decided at' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+  },
+})
+
+/**
  * A group of HR people and where and what they are HR for: the whole company,
  * some legal entities, locations and/or teams, if wanted only for some
  * relationships (e.g. apprentices), each with the rights for exits, personal
@@ -795,9 +846,10 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals },
   contracts: {
     defines: CONTRACTS,
+    asks: ['approval@1'],
     holds: {
       'employee@1': {
         collection: 'employees',

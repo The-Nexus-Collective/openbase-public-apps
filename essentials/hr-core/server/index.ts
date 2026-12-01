@@ -12,7 +12,8 @@ import { addNote, disabilityList, personData, removeHire, removeNote } from './r
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
-import { bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
+import { approvalApproved, approvalRejected, approvalWithdrawn, personProposals, proposalChanged, proposalCreated, withdrawProposal } from './proposal-flow'
+import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
 /**
  * Runs `follow` when a record changed beyond what HR Core derives for access,
@@ -260,6 +261,9 @@ export default createWorker(app, {
     deletePlaceholder,
     planTeamChange,
     cancelTeamChange,
+    proposeWorkingTime,
+    withdrawProposal,
+    personProposals,
   },
-  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily },
+  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, approvalWithdrawn },
 })

@@ -7,7 +7,8 @@ import { HOLIDAY_CALENDAR_MAX } from '../shared/holiday-calendar'
 import { DAY_RULES, MAX_WEEKS, sameDayRefusal, WEEKDAYS, WORKING_TIME_KINDS, fteOf, placeEntry, rotationIssues, rotationOf, weekFigures, weekIndex, weekdayField, weeksOf, type PlannedReason, type RotationInput, type WeekHours } from '../shared/hr'
 import { holidayBook } from './holidays'
 import { tellPerson } from './tell'
-import { conflict, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, today, trimmed, type Ctx, type Rec } from './model'
+import { conflict, forbidden, fullTimeFor, invalid, listAll, notFound, patchOf, requireAnyHr, requireHr, requireHrOf, today, trimmed, type Ctx, type Rec } from './model'
+import { createProposal, selfModeOf } from './proposals'
 
 const hourInput = (day: string) => f.number({ min: 0, max: 24, label: day, description: `Target hours on ${day}, e.g. 8 or 4.5.` })
 const weekInputs = {
@@ -83,10 +84,10 @@ export const setWorkingTime = defineAction(
   },
 )
 
-type TimeInput = { validFrom: string; template?: string | null; model?: string | null; kind?: (typeof WORKING_TIME_KINDS)[number] | null; leaveEntitlement?: number | null; rotation?: RotationInput | null } & Partial<Record<(typeof WEEKDAYS)[number], number | null>>
+export type TimeInput = { validFrom: string; template?: string | null; model?: string | null; kind?: (typeof WORKING_TIME_KINDS)[number] | null; leaveEntitlement?: number | null; rotation?: RotationInput | null } & Partial<Record<(typeof WEEKDAYS)[number], number | null>>
 
 /** Writes one employment's working time from a date as a dated entry, filled from the template, else from the entry valid then, and tells the person. */
-async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template: Rec<'workingTimeTemplates'> | null, input: TimeInput): Promise<Rec<'workingTimes'>> {
+export async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template: Rec<'workingTimeTemplates'> | null, input: TimeInput, tell = true): Promise<Rec<'workingTimes'>> {
   const entries = await listAll(ctx, 'workingTimes', { employment: e.id })
   const base = template ?? inEffect(entries, input.validFrom)
   const hours = Object.fromEntries(WEEKDAYS.map((d) => [d, input[d] ?? base?.[d] ?? 0])) as WeekHours
@@ -122,11 +123,51 @@ async function writeWorkingTime(ctx: Ctx, e: Rec<'employments'>, template: Rec<'
   })
   const entry = results[results.length - 1] as unknown as Rec<'workingTimes'>
   await replaceWeeks(ctx, 'workingTimeWeeks', { field: 'workingTime', id: entry.id }, rotation)
-  await tellPerson(ctx, e.employee, 'workingTime', `workingTime:${entry.id}:${entry.version}`)
+  if (tell) await tellPerson(ctx, e.employee, 'workingTime', `workingTime:${entry.id}:${entry.version}`)
   return entry
 }
 
 export { storedWeeks }
+
+export const proposeWorkingTime = defineAction(
+  app,
+  {
+    title: 'Propose own working time',
+    description:
+      'A person proposes their own working time from a date on, for one of their employments that has not ended: hours per weekday, kind, optionally weeks of a repeating pattern, or a template. Their legal entity decides what happens: approval (default) asks the Approvals app (the manager decides unless the workspace set other steps) and HR Core applies it once approved; direct applies it at once; hr refuses (HR changes it). One proposal per employment waits at a time. Returns `{ proposal }`.',
+    effect: 'write',
+    input: {
+      employment: f.ref('employments', { required: true, label: 'Employment' }),
+      validFrom: f.date({ required: true, label: 'From', description: 'YYYY-MM-DD, today or later, within the employment.' }),
+      template: f.ref('workingTimeTemplates', { label: 'Template' }),
+      kind: f.enum(WORKING_TIME_KINDS, { label: 'Kind' }),
+      ...weekInputs,
+      ...rotationInputs,
+      language: f.string({ maxLength: 10, label: 'Language', description: 'The person’s language, in which approvers read the proposal; default English.' }),
+    },
+  },
+  async (input, ctx) => {
+    const e = await ctx.db.collection('employments').get(input.employment)
+    if (!e) throw notFound('Employment')
+    const person = await ctx.db.collection('employees').get(e.employee)
+    if (!person?.account || person.account !== ctx.user.id) throw forbidden('You propose only your own working time; HR changes it for others')
+    if (e.state === 'left') throw invalid('This employment has ended')
+    if (input.validFrom < today() || input.validFrom < e.startDate || (e.exitDate && input.validFrom > e.exitDate)) {
+      throw invalid('Pick a day from today on, within the employment', [`validFrom: between ${today() > e.startDate ? today() : e.startDate} and ${e.exitDate ?? 'its end'}`])
+    }
+    const refusal = sameDayRefusal(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom, today())
+    if (refusal) throw conflict(refusal)
+    if (input.template && !(await ctx.db.collection('workingTimeTemplates').get(input.template))) throw notFound('Working-time template')
+    const issues = rotationIssues(input.rotation)
+    if (issues.length) throw invalid('The weeks of the model are not right', issues)
+    const mode = await selfModeOf(ctx, person.id, 'workingTime')
+    if (mode === 'hr') throw forbidden('HR changes your working time; ask HR')
+    const changes: Record<string, unknown> = Object.fromEntries(Object.entries(patchOf(input, ['template', 'kind', 'rotation', ...WEEKDAYS])).filter(([, v]) => v !== undefined))
+    const current = inEffect(await listAll(ctx, 'workingTimes', { employment: e.id }), input.validFrom)
+    const before = { weeklyHours: current?.weeklyHours ?? null, kind: current?.kind ?? null, ...Object.fromEntries(WEEKDAYS.map((d) => [d, current?.[d] ?? null])) }
+    return { proposal: await createProposal(ctx, { employee: person, employment: e, area: 'workingTime', changes, before, validFrom: input.validFrom, language: input.language ?? null, needsApproval: mode === 'approval' }) }
+  },
+)
 
 export const bulkWorkingTime = defineAction(
   app,

@@ -87,6 +87,19 @@ export async function attempt(run: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
+/** A change that may become a proposal: tells the person when it waits for approval. Returns whether it went through. */
+export async function attemptChange(run: () => Promise<unknown>, waiting: string): Promise<boolean> {
+  try {
+    const result = (await run()) as { proposal?: { state?: string; needsApproval?: boolean | null } | null } | null
+    const p = result?.proposal
+    if (p?.needsApproval && p.state === 'inApproval') void notify({ message: waiting, tone: 'success' })
+    return true
+  } catch (err) {
+    void notify({ message: errorText(err), tone: 'danger' })
+    return false
+  }
+}
+
 /** The cost centre, or a split as "K-100 60 % · K-200 40 %" in the person's number format. */
 export function costCenterText(e: { costCenter?: string | null; costShares?: readonly { code: string; share: number }[] | null }, locale: string): string {
   if (!e.costShares?.length) return e.costCenter ?? ''

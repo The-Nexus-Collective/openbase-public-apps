@@ -133,6 +133,27 @@ page shows a Pay tab and base pay changes in the timeline. Salary bands and
 raise rounds belong to a later planning app, which will write through an
 `adjust` action (ADR 0007 §7).
 
+## Proposed changes
+
+A person changes how they are called and their work phone, their personal
+details and their own working time as each legal entity sets it
+(`selfContact`, `selfDetails`, `selfWorkingTime`): at once, with approval, or
+only through HR. By default contact and personal details change at once and
+working time needs approval; with several employments the strictest setting
+holds. A legal entity can also have HR's org changes approved
+(`approveOrgChanges`, off by default). Such a change becomes a record of
+`proposals`, and HR Core asks the Approvals app (`approval@1`) as itself. While
+the workspace set no steps for HR Core, HR with the personal-details right
+decides contact and personal details, and the manager decides working time and
+org changes. Approvers read the change before and after in the proposer's
+language; personal-details lines are confidential and health values never
+leave HR Core. Once approved, HR Core applies the change as the app with the
+checks HR's own change has; rejected, nothing changes and the reason stays.
+Without the Approvals app a person's change waits for HR and HR's own change
+goes ahead. A person may not write their record, so even changes that apply at
+once are recorded as a proposal HR Core applies. The person page lists what
+waits and what was decided last; whoever proposed it, or HR, withdraws it.
+
 ## Next
 
 Bulk import (ADR 0014), sending documents to sign
