@@ -54,6 +54,27 @@ its field out. Value fields exist only on templates; `saveAsTemplate` turns
 keyed text back into value fields. The prepare canvas places them under "Fixed
 text and values" with their key.
 
+## Word templates
+
+A template may also be a Word file (`.docx`, uploaded for `documents.source`;
+ADR 0015, decision 6). Wherever a value belongs, its text says
+`{{employee.lastName}}`. Each placeholder is a required value key, next to the
+value fields placed on the PDF, and `listTemplates` names it like one. The OS
+turns the Word file into the template's PDF (`ctx.files.convert`, ADR 0057).
+Until the job ends, the record holds a blank page and `converting` names the
+job; the trigger `wordConverted` (`on: { files: true }`) then takes the PDF
+in. Signature fields are placed on that PDF as on any other.
+
+A document from a Word template is the Word file with every placeholder
+replaced by its value (`shared/word.ts`). Word often splits typed text into
+several runs, so a placeholder is found in the text of the whole paragraph
+and written into the run where it starts, with that run's formatting. The
+filled file is turned into the document's PDF, and the template's fields keep
+their places. A request (`sendFromTemplate`, `signature-request@1` `request`)
+from a Word template answers at once as a draft and goes out when its PDF is
+made. A draft is not sent before that. If the conversion fails, the owner is
+told and nothing is sent.
+
 ## Contract: `signature-request@1`
 
 OpenSignature defines and holds `signature-request@1` (`contract.ts`, ADR 0015)

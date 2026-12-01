@@ -325,6 +325,31 @@
           "type": "json",
           "label": "Waiting for",
           "description": "The roles, or names, of the signers whose turn it is."
+        },
+        "source": {
+          "type": "file",
+          "accept": [
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ],
+          "maxSizeMb": 25,
+          "label": "Word file",
+          "description": "A template written in Word, or a document filled from one; the OS turns it into the PDF (ADR 0057)."
+        },
+        "wordKeys": {
+          "type": "json",
+          "label": "Placeholders",
+          "description": "The {{keys}} the Word file asks for, read when it was uploaded."
+        },
+        "converting": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Converting",
+          "description": "The file job turning the Word file into the PDF; empty once it ended."
+        },
+        "sendWhenReady": {
+          "type": "json",
+          "label": "Send when ready",
+          "description": "A request from a Word template goes out once its PDF is made."
         }
       },
       "lifecycle": {
@@ -1075,6 +1100,17 @@
         "documents.waitingFor",
         "documents.cancel"
       ]
+    },
+    {
+      "id": "R20",
+      "text": "A template may be a Word file with placeholders {{key}} in its text. Each placeholder is a required value key. A document from it is the Word file filled with the values and turned into a PDF by the OS; its signature fields stay where they were placed on the template's PDF. A request from a Word template goes out once its PDF is made, and a draft is not sent before that.",
+      "enforcedBy": [
+        "createDocument",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "sendDocument",
+        "listTemplates"
+      ]
     }
   ],
   "scenarios": [
@@ -1477,6 +1513,40 @@
       "given": "a request out for signing that a colleague sent",
       "when": "another member tries to withdraw it, then the colleague withdraws it, then tries again",
       "then": "the other member is refused, the request is withdrawn with nobody waiting, and the second withdrawal is refused"
+    },
+    {
+      "id": "S39",
+      "rule": "R20",
+      "given": "A Word file with two placeholders, one split over three runs",
+      "when": "The owner creates a template from it",
+      "then": "The template asks for both keys as required and gets its PDF from the OS",
+      "covers": [
+        "createDocument",
+        "listTemplates"
+      ]
+    },
+    {
+      "id": "S40",
+      "rule": "R20",
+      "given": "A Word template offered to every member",
+      "when": "A colleague sends a request from it with both values",
+      "then": "It waits as a draft while its PDF is made, then goes out; its Word file holds the values as text, escaped, and no placeholder is left",
+      "covers": [
+        "sendFromTemplate"
+      ]
+    },
+    {
+      "id": "S41",
+      "rule": "R20",
+      "expect": "refused",
+      "given": "A Word template",
+      "when": "A colleague sends it without one value, and sends a draft from it before its PDF is made",
+      "then": "Both are refused",
+      "covers": [
+        "sendFromTemplate",
+        "createFromTemplate",
+        "sendDocument"
+      ]
     }
   ],
   "answers": {},

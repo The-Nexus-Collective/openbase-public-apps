@@ -1,3 +1,6 @@
+/** A Word file (.docx), the format of Word templates (ADR 0015, decision 6). */
+export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 export type Locale = (typeof LOCALES)[number]
 

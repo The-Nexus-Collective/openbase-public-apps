@@ -2,8 +2,10 @@ import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sha256Hex } from '../shared/bytes'
-import { DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MAX_KEY, MAX_SIGNERS, MAX_VALUE, VALUE_KEY, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
+import { DOCX, DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MAX_KEY, MAX_SIGNERS, MAX_VALUE, VALUE_KEY, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
 import { embed, pageCount, PdfError } from './pdf'
+import { fillDocx } from '../shared/word'
+import { blankPdf, convertWord, isWord, wordKeysOf } from './word'
 import { check, blocked, fieldsFor, refuse, signingField } from './sign'
 import {
   byToken,
@@ -222,11 +224,12 @@ function summary(doc: DocumentRecord, signers: SignerRecord[], me: string) {
 export const createDocument = defineAction(
   app,
   {
-    description: 'Creates a draft document (or template) from a PDF: an upload or a PDF of the drive; with selfSign the person is its only signer',
+    description: 'Creates a draft document (or template) from a PDF (an upload or a PDF of the drive) or from a Word file, which the OS turns into the PDF while `converting` is set; with selfSign the person is its only signer',
     effect: 'write',
     input: {
       title: f.string({ maxLength: 200 }),
       upload: f.file({ accept: [PDF], description: 'A PDF uploaded for documents.file' }),
+      word: f.file({ accept: [DOCX], description: 'A Word file (.docx) uploaded for documents.source, instead of a PDF; its {{keys}} become value keys of a template' }),
       drive: f.string({ maxLength: 60, description: 'Id of a PDF in the drive' }),
       kind: f.enum(['document', 'template']),
       language: f.enum(LOCALES),
@@ -236,20 +239,26 @@ export const createDocument = defineAction(
   },
   async (input, ctx) => {
     if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
-    const { file, name } = await sourceFile(ctx, input)
+    const word = input.word as FileRef | null | undefined
+    if (word && (input.upload || input.drive)) throw invalid('Give either a PDF or a Word file')
+    if (word && !isWord(word)) throw invalid('That is not a Word file (.docx)')
+    const wordKeys = word ? await wordKeysOf(ctx, word) : null
+    const { file, name } = word ? { file: await blankPdf(ctx, word.name), name: word.name } : await sourceFile(ctx, input)
     const kind = input.kind ?? 'document'
     const d = await defaults(ctx)
     const doc = await ctx.db.collection('documents').insert({
-      title: (input.title?.trim() || name.replace(/\.pdf$/i, '')).slice(0, 200),
+      title: (input.title?.trim() || name.replace(/\.(pdf|docx)$/i, '')).slice(0, 200),
       kind,
       owner: ctx.user.id,
       language: input.language ?? 'en',
       file,
+      ...(word ? { source: word, wordKeys } : {}),
       status: 'draft',
       order: 'sequential',
       remindEvery: d.remindEvery,
       expiresIn: d.expiresIn,
     })
+    if (word) await convertWord(ctx, doc, word, null)
     const signers = input.selfSign && kind === 'document' ? [{ person: ctx.user.id }] : (input.signers ?? [])
     if (signers.length) await replaceSigners(ctx, doc, signers)
     return { id: doc.id }
@@ -342,8 +351,9 @@ export const sendDocument = defineAction(
 )
 
 /** Sends a draft the person owns: writes the fixed texts into the PDF and starts signing; `expiresAt` overrides the signing period. */
-async function sendDraft(ctx: Ctx, doc: DocumentRecord, opts: { addSignatureFields: boolean; expiresAt?: string }): Promise<DocumentRecord> {
+export async function sendDraft(ctx: Ctx, doc: DocumentRecord, opts: { addSignatureFields: boolean; expiresAt?: string }): Promise<DocumentRecord> {
   if (doc.kind !== 'document') throw conflict('Templates are not sent; start a document from it', 'template')
+  if (doc.converting) throw conflict('The Word file is still being turned into a PDF; send it once it is done', 'converting')
   const signers = await signersOf(ctx, doc.id)
   if (!signers.length) throw invalid('Add at least one signer')
   const incomplete = signers.filter((s) => !s.person && !(s.address && s.name))
@@ -531,8 +541,10 @@ export const markViewed = defineAction(
 )
 
 /** The value keys of a template's fields, in reading order: whether a key needs a value, and the hint its first field gives. */
-function valueKeys(fields: FieldRecord[]): Map<string, { required: boolean; label: string | null }> {
+function valueKeys(fields: FieldRecord[], wordKeys: readonly string[] = []): Map<string, { required: boolean; label: string | null }> {
   const keys = new Map<string, { required: boolean; label: string | null }>()
+  // A placeholder in a Word template's text needs its value: the text around it reads wrong without one.
+  for (const k of wordKeys) keys.set(k, { required: true, label: null })
   const ordered = fields.filter((x) => x.type === 'value' && x.key).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)
   for (const x of ordered) {
     const seen = keys.get(x.key!)
@@ -569,7 +581,7 @@ async function usableTemplate(ctx: Ctx, id: string): Promise<DocumentRecord> {
   return template
 }
 
-type FromTemplate = { title?: string | null; message?: string | null; reference?: string | null; expiresIn?: number | null; signers: SignerInput[]; values?: unknown }
+type FromTemplate = { title?: string | null; message?: string | null; reference?: string | null; expiresIn?: number | null; signers: SignerInput[]; values?: unknown; send?: { expiresAt: string | null } }
 
 /**
  * A draft from a template: its PDF, settings and fields, the signers in its
@@ -581,9 +593,19 @@ async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: From
   const roles = await signersOf(ctx, template.id)
   if (input.signers.length !== roles.length) throw invalid(`The template has ${roles.length} role(s); give one signer for each`, roles.map((r) => r.role ?? ''))
   const fields = await fieldsOf(ctx, template.id)
-  const values = checkValues(valueKeys(fields), input.values)
-  const { file, bytes } = await ctx.files.read(template.file.id)
-  const copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: file.name, contentType: PDF }, bytes)
+  const values = checkValues(valueKeys(fields, template.source ? (template.wordKeys ?? []) : []), input.values)
+  let copy: FileRef
+  let source: FileRef | null = null
+  if (template.source) {
+    // A Word template is filled in its text, then turned into this document's PDF.
+    const word = await ctx.files.read(template.source.id)
+    const filled = fillDocx(new Uint8Array(word.bytes), Object.fromEntries(values))
+    source = await ctx.files.upload({ collection: 'documents', field: 'source', name: word.file.name, contentType: DOCX }, filled)
+    copy = await blankPdf(ctx, word.file.name)
+  } else {
+    const { file, bytes } = await ctx.files.read(template.file.id)
+    copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: file.name, contentType: PDF }, bytes)
+  }
   const doc = await ctx.db.collection('documents').insert({
     title: (input.title?.trim() || template.title).slice(0, 200),
     message: input.message?.trim() || template.message || null,
@@ -591,6 +613,7 @@ async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: From
     owner: ctx.user.id,
     language: template.language,
     file: copy,
+    ...(source ? { source } : {}),
     status: 'draft',
     order: template.order,
     verifyEmail: template.verifyEmail ?? false,
@@ -612,11 +635,12 @@ async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: From
       }
     }
     await replaceFields(ctx, doc, placements)
+    if (source) await convertWord(ctx, doc, source, input.send ?? null)
   } catch (err) {
     await discard(ctx, doc.id)
     throw err
   }
-  return doc
+  return (await ctx.db.collection('documents').get(doc.id)) ?? doc
 }
 
 export const createFromTemplate = defineAction(
@@ -664,7 +688,7 @@ export const listTemplates = defineAction(
         language: d.language,
         order: d.order,
         roles: signersBy.get(d.id)!.map((s, i) => s.role ?? `${i + 1}`),
-        values: [...valueKeys(fieldsBy.get(d.id)!)].map(([key, v]) => ({ key, required: v.required, label: v.label })),
+        values: [...valueKeys(fieldsBy.get(d.id)!, d.source ? (d.wordKeys ?? []) : [])].map(([key, v]) => ({ key, required: v.required, label: v.label })),
       })),
     }
   },
@@ -720,7 +744,9 @@ export const sendFromTemplate = defineAction(
       expiresAt = new Date(Date.parse(input.expiresAt)).toISOString()
       expiresIn = Math.max(1, Math.ceil(until / DAY))
     }
-    const doc = await draftFromTemplate(ctx, template, { title: input.title, message: input.message, reference: input.reference, expiresIn, signers, values: input.values })
+    const doc = await draftFromTemplate(ctx, template, { title: input.title, message: input.message, reference: input.reference, expiresIn, signers, values: input.values, ...(template.source ? { send: { expiresAt: expiresAt ?? null } } : {}) })
+    // A Word template's PDF is still being made; the request goes out when it is.
+    if (template.source) return { id: doc.id, status: doc.status }
     try {
       const sent = await sendDraft(ctx, doc, { addSignatureFields: true, expiresAt })
       return { id: sent.id, status: sent.status }
@@ -879,6 +905,8 @@ export const readDocument = defineAction(
         public: !!doc.public,
         reference: doc.reference ?? null,
         mine: owns(ctx, doc),
+        converting: Boolean(doc.converting),
+        wordKeys: doc.source ? (doc.wordKeys ?? []) : null,
       },
       signers: await Promise.all(
         signers.map(async (s) => ({

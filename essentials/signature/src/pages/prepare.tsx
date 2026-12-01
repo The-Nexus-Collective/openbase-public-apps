@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Canvas, EmptyState, Page, Stack, notify, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Canvas, EmptyState, Page, Stack, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { DOC_COLLECTIONS, problem, type DocumentView } from '../model'
@@ -65,7 +65,11 @@ export function PreparePage({ params }: { params: Record<string, string> }) {
         </Stack>
       }
     >
-      <Canvas<PrepareProps, PrepareMessage> entry="prepare" fill label={t.titles.prepare} files={[data.document.file]} props={props} onMessage={(m) => void onMessage(m)} />
+      {doc.converting ? (
+        <Banner tone="info">{t.create.converting}</Banner>
+      ) : (
+        <Canvas<PrepareProps, PrepareMessage> entry="prepare" fill label={t.titles.prepare} files={[data.document.file]} props={props} onMessage={(m) => void onMessage(m)} />
+      )}
       <SignersDialog open={editing} document={id} template={doc.kind === 'template'} signers={data.signers} onClose={() => (setEditing(false), void refresh())} />
     </Page>
   )

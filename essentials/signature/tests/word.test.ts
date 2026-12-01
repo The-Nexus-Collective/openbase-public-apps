@@ -1,0 +1,80 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { as, client, people, settle, siteSettings } from './helpers'
+import { DOCX } from '../shared/types'
+
+type Doc = { id: string; status: string; kind: string; converting?: string | null; wordKeys?: string[] | null; source?: { id: string } | null; file: { id: string; name: string } }
+type Template = { id: string; title: string; roles: string[]; values: Array<{ key: string; required: boolean }> }
+
+const colleague = as('colleague')
+
+beforeAll(siteSettings)
+
+/** A minimal Word file whose first placeholder Word split over three runs, as it does after an edit. */
+function wordFile(): Blob {
+  const body =
+    '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+    '<w:p><w:r><w:t>Dear {{</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>employee.</w:t></w:r><w:r><w:t>lastName}},</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:t xml:space="preserve">you start on {{employment.startDate}}.</w:t></w:r></w:p>' +
+    '</w:body></w:document>'
+  const bytes = zipSync({ '[Content_Types].xml': strToU8('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'), 'word/document.xml': strToU8(body) })
+  return new Blob([bytes], { type: DOCX })
+}
+
+async function wordTemplate(): Promise<string> {
+  const word = await client.files.upload(wordFile(), { collection: 'documents', field: 'source', name: 'Contract.docx' })
+  const { id } = await client.action<{ id: string }>('createDocument', { word, kind: 'template', title: 'Contract from Word', signers: [{ role: 'Employee' }, { role: 'Company' }] })
+  await settle()
+  await client.action('updateDocument', { document: id, public: true })
+  return id
+}
+
+describe('Word templates', () => {
+  it('[S39] a template from a Word file asks for its placeholders and gets its PDF from the OS', async () => {
+    const id = await wordTemplate()
+    const doc = (await client.collection('documents').get(id)) as unknown as Doc
+    expect(doc).toMatchObject({ kind: 'template', wordKeys: ['employee.lastName', 'employment.startDate'] })
+    expect(doc.converting ?? null).toBeNull()
+    expect(doc.file.name).toMatch(/\.pdf$/)
+    const { templates } = await colleague.action<{ templates: Template[] }>('listTemplates', {})
+    expect(templates.find((t) => t.id === id)?.values).toEqual([
+      { key: 'employee.lastName', required: true, label: null },
+      { key: 'employment.startDate', required: true, label: null },
+    ])
+  })
+
+  it('[S40] a request from a Word template fills the text and goes out once its PDF is made', async () => {
+    const template = await wordTemplate()
+    const sent = await colleague.action<{ id: string; status: string }>('sendFromTemplate', {
+      template,
+      values: { 'employee.lastName': 'Lovelace & Co', 'employment.startDate': '1 March 2027' },
+      signers: [{ role: 'Employee', name: 'Ada', address: 'ada@example.com' }, { role: 'Company', person: people.colleague.id }],
+      reference: 'employment-1',
+    })
+    expect(sent.status).toBe('draft')
+    await settle()
+    const doc = (await colleague.collection('documents').get(sent.id)) as unknown as Doc
+    expect(doc.status).toBe('sent')
+    const filled = new Uint8Array(await (await colleague.files.download(doc.source!.id)).arrayBuffer())
+    // The text as Word shows it: the runs of each paragraph joined, without the XML around them.
+    const text = strFromU8(unzipSync(filled)['word/document.xml']!).replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+    expect(text).toContain('Dear Lovelace &amp; Co,')
+    expect(text).toContain('you start on 1 March 2027.')
+    expect(text).not.toContain('{{')
+  })
+
+  it('[S41] a Word template is not sent without every placeholder, and a draft is not sent while its PDF is still being made', async () => {
+    const template = await wordTemplate()
+    await expect(
+      colleague.action('sendFromTemplate', { template, values: { 'employee.lastName': 'Lovelace' }, signers: [{ role: 'Employee', name: 'Ada', address: 'ada@example.com' }, { role: 'Company', person: people.colleague.id }] }),
+    ).rejects.toMatchObject({ status: 422 })
+    const { id } = await colleague.action<{ id: string }>('createFromTemplate', {
+      template,
+      values: { 'employee.lastName': 'Lovelace', 'employment.startDate': 'today' },
+      signers: [{ name: 'Ada', address: 'ada@example.com' }, { person: people.colleague.id }],
+    })
+    await expect(colleague.action('sendDocument', { document: id })).rejects.toMatchObject({ status: 409 })
+    await settle()
+    expect(((await colleague.collection('documents').get(id)) as unknown as Doc).converting ?? null).toBeNull()
+  })
+})

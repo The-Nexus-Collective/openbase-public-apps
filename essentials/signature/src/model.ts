@@ -56,6 +56,8 @@ export type DocumentView = {
     public: boolean
     reference: string | null
     mine: boolean
+    converting: boolean
+    wordKeys: string[] | null
   }
   signers: SignerRow[]
   fields: FieldRow[]

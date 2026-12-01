@@ -28,12 +28,14 @@ import {
   signingLinkAction,
   signingTask,
   updateDocument,
+  sendDraft,
 } from './documents'
 import { decline, sendCode, sign, signing } from './guest'
 import { compose, deliver, finishedFiles, syncMail } from './mail'
 import { forbidden, invalid, loadSettings, log, notFound, personName, signerName, signersOf, syncProgress, turn } from './model'
 import type { Ctx, DocumentRecord } from './model'
 import { verifyPdf as verify } from './pdfsign'
+import { wordConverted as convertedTrigger } from './word'
 import { applyDecline, applySignature } from './sign'
 
 const DAY = 86_400_000
@@ -137,6 +139,15 @@ async function tellOwner(ctx: Ctx, doc: DocumentRecord, key: string, body: strin
     // The owner sees the state in the app either way.
   }
 }
+
+const wordConverted = convertedTrigger(
+  async (ctx, doc, expiresAt) => {
+    await sendDraft(ctx, doc, { addSignatureFields: true, ...(expiresAt ? { expiresAt } : {}) })
+  },
+  async (ctx, doc) => {
+    await tellOwner(ctx, doc, `word:${doc.id}`, publicStrings(doc.language).activity.word_failed)
+  },
+)
 
 async function planTimers(ctx: Ctx, doc: DocumentRecord): Promise<void> {
   const sent = new Date(doc.sentAt ?? Date.now()).getTime()
@@ -270,5 +281,5 @@ export default createWorker(app, {
     settings: settingsAction,
     checkMail,
   },
-  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire },
+  triggers: { sendersOnCreate, sendersOnUpdate, documentMoved, signerChanged, forwarded, remind, expire, wordConverted },
 })
