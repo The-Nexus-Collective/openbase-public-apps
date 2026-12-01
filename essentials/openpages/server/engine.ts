@@ -228,11 +228,14 @@ async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<P
 }
 
 /** A page from before content files gets one written from its body; the text stays as it is. */
+export function emptyEnvelope(): Envelope {
+  return { v: 1, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', props: {}, content: [], children: [] }], provenance: {} }
+}
+
 export async function ensureContent(ctx: Ctx, page: PageState): Promise<PageState> {
   if (page.content) return page
-  const start: Envelope = { v: 1, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', props: {}, content: [], children: [] }], provenance: {} }
   try {
-    return await writePage(ctx, page, page.body.trim() ? { body: page.body } : { envelope: start })
+    return await writePage(ctx, page, page.body.trim() ? { body: page.body } : { envelope: emptyEnvelope() })
   } catch (err) {
     if (!isConflict(err)) throw err
     return (await pageById(ctx, page.id)) ?? page

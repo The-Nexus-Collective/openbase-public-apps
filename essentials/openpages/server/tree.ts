@@ -26,6 +26,7 @@ import {
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
+import type { Stored } from './content'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
 export type SpaceType = (typeof SPACE_TYPES)[number]
@@ -236,10 +237,10 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
 type SpacePlacement = { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean; spaceType?: SpaceType; icon?: string | null } & ShareInput
 type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
 
-export async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise<PageState> {
+export async function insertNew(ctx: Ctx, title: string, placement: Placement, stored: Stored | null = null): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
     try {
-      const created = pageState(await ctx.db.collection('pages').insert({ ...blankPage(title, slug), position: Date.now(), ...placement }))
+      const created = pageState(await ctx.db.collection('pages').insert({ ...blankPage(title, slug), position: Date.now(), ...placement, ...stored }))
       const person = ctx.user.id === APP_ACTOR_ID || ctx.user.app || ctx.user.role === 'visitor' ? null : ctx.user.id
       await snapshot(ctx, created, 0, { kind: 'create', actorKind: person ? 'user' : 'system', actor: person, changeSummary: `Created "${title}"` })
       return created
@@ -250,10 +251,10 @@ export async function insertNew(ctx: Ctx, title: string, placement: Placement): 
   throw refused('title_taken', 'This title could not be used; choose another one')
 }
 
-export async function newPage(ctx: Ctx, input: { parent: string; title: string }): Promise<PageState> {
+export async function newPage(ctx: Ctx, input: { parent: string; title: string }, content: Promise<Stored | null> | null = null): Promise<PageState> {
   const parent = await writableParent(ctx, input.parent)
   if (parent.kind === 'database') throw refused('database_rows', 'A database holds rows; add a row instead')
-  return insertNew(ctx, input.title, { parent: parent.id, kind: 'page' })
+  return insertNew(ctx, input.title, { parent: parent.id, kind: 'page' }, await content)
 }
 
 export async function importFile(ctx: Ctx, input: { parent: string; file: string }): Promise<PageState> {

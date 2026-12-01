@@ -52,6 +52,8 @@ describe('a page in the editor', () => {
     const made = await employee.action<Made & { content?: { id: string } | null }>('createPage', { parent: company, title: 'Ready Rota', ready: true })
     const page = await employee.collection('pages').get(made.id)
     expect(page?.content?.id).toBe(made.content?.id)
+    const plain = await employee.action<Made>('createPage', { parent: company, title: 'Plain Rota' })
+    expect(page?.version).toBe((await employee.collection('pages').get(plain.id))?.version)
     const started = JSON.parse(await (await employee.files.download(page!.content!.id)).text())
     expect(started).toMatchObject({ v: 1, blocks: [{ type: 'paragraph', content: [] }] })
     expect((await employee.action<Opened>('openPage', { id: made.id })).content?.id).toBe(page?.content?.id)

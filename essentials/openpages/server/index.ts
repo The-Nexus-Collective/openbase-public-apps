@@ -8,6 +8,7 @@ import {
   attachmentsOf,
   backlinks,
   editPage,
+  emptyEnvelope,
   ensureContent,
   extract,
   findPage,
@@ -62,7 +63,7 @@ import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, not
 import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
 import { checkCopy, copyLanguage, sendCopy } from './form-copy'
 import { stripComments } from './wiki'
-import { laidOutMarkdown, readEnvelope } from './content'
+import { laidOutMarkdown, readEnvelope, storeContent } from './content'
 import { moveBlocks } from './move'
 import { dropPublished, extendPublished, keepPublished, mayPublish, rewritePublished, webPlaces, republishSoon, sealPublished, publicationOf, previewOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, AI_TONES, writeWithAi } from './ai'
@@ -493,8 +494,8 @@ const createPageAction = defineAction(
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
-    const blank = await newPage(ctx, { parent: input.parent, title })
-    const made = input.ready === true ? await ensureContent(ctx, blank).catch(() => blank) : blank
+    const content = input.ready === true ? storeContent(ctx.files, title, null, { envelope: emptyEnvelope() }).catch(() => null) : null
+    const made = await newPage(ctx, { parent: input.parent, title }, content)
     const place = async () => {
       const parent = await pageById(ctx, input.parent)
       if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
