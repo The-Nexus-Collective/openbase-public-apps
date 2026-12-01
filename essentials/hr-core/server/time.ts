@@ -252,7 +252,10 @@ async function planOf(ctx: Ctx, e: Rec<'employments'>) {
     ctx.db.collection('legalEntities').get(e.legalEntity),
   ])
   const repeating = times.filter((t) => (t.weeks ?? 1) > 1).map((t) => t.id)
-  const rows = repeating.length ? await listAll(ctx, 'workingTimeWeeks', { workingTime: { in: repeating.slice(0, 200) } }) : []
+  const wanted = repeating.slice(0, 200)
+  const parts: string[][] = []
+  for (let i = 0; i < wanted.length; i += 50) parts.push(wanted.slice(i, i + 50))
+  const rows = (await Promise.all(parts.map((part) => listAll(ctx, 'workingTimeWeeks', { workingTime: { in: part } })))).flat()
   const weeks = new Map(times.map((t) => [t.id, weeksOf(t, rotationOf(rows.filter((r) => r.workingTime === t.id)))]))
   const locations = new Map<string, Rec<'locations'> | null>()
   const locationOf = async (id: string | null) => {
