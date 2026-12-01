@@ -4,6 +4,7 @@ import { Button, Canvas, EmptyState, Page, Stack, notify, useNavigate } from '@o
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { DOC_COLLECTIONS, problem, type DocumentView } from '../model'
+import { FIXED } from '../../shared/types'
 import type { EditorField, PrepareMessage, PrepareProps } from '../canvas/types'
 import { SignersDialog } from './signers'
 
@@ -23,9 +24,10 @@ export function PreparePage({ params }: { params: Record<string, string> }) {
     return {
       source: { file: data.document.file },
       signers: data.signers.map((s) => ({ id: s.id, label: s.role ? `${s.role}${data.document.kind === 'document' ? ` – ${s.name}` : ''}` : s.name })),
-      fields: data.fields.map((f) => ({ key: f.id, id: f.id, signer: f.signer, type: f.type, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, required: f.required, label: f.label, options: f.options, value: f.value })),
+      fields: data.fields.map((f) => ({ key: f.id, id: f.id, signer: f.signer, type: f.type, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, required: f.required, label: f.label, options: f.options, value: f.value, valueKey: f.key })),
       saving: save.loading,
       savedAt,
+      template: data.document.kind === 'template',
     }
     // Only a save brings the server's fields back into the editor, so typing is never overwritten.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -37,7 +39,7 @@ export function PreparePage({ params }: { params: Record<string, string> }) {
   const onMessage = async (m: PrepareMessage) => {
     if (m.type === 'dirty') return setDirty(m.dirty)
     try {
-      await save.run({ document: id, fields: m.fields.map(({ key: _key, ...f }: EditorField) => ({ ...f, signer: f.type === 'label' ? null : f.signer })) })
+      await save.run({ document: id, fields: m.fields.map(({ key: _key, valueKey, ...f }: EditorField) => ({ ...f, signer: FIXED.includes(f.type) ? null : f.signer, key: valueKey })) })
       await refresh()
       setSavedAt(Date.now())
       void notify(t.prepare.saved)

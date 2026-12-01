@@ -156,3 +156,34 @@ export function requireOwner(ctx: Ctx, doc: DocumentRecord): void {
 export function requireDraft(doc: DocumentRecord): void {
   if (doc.status !== 'draft') throw conflict('The document was sent already; it can no longer be changed', 'not_draft')
 }
+
+/** Whether the person may start documents from a template: their own, one shared with them, or one offered to every member. */
+export function mayUse(ctx: Ctx, doc: DocumentRecord): boolean {
+  if (ctx.user.role === 'visitor' || doc.kind !== 'template') return false
+  return doc.owner === ctx.user.id || !!doc.public || (doc.viewers ?? []).includes(ctx.user.id)
+}
+
+export type Progress = { signerCount: number; signedCount: number; waitingFor: string[] }
+
+/** How far signing got, as other apps read it: how many sign, how many signed, and the roles (or names) whose turn it is. */
+export async function progressOf(ctx: Ctx, doc: Pick<DocumentRecord, 'order' | 'status'>, signers: SignerRecord[]): Promise<Progress> {
+  return {
+    signerCount: signers.length,
+    signedCount: signers.filter((s) => s.status === 'signed').length,
+    waitingFor: await Promise.all(turn(doc, signers).map(async (s) => (s.role ?? (await signerName(ctx, s))).slice(0, 120))),
+  }
+}
+
+/** Writes how far signing got into a document out for signing, when it changed. Runs as the app. */
+export async function syncProgress(ctx: Ctx, id: string): Promise<void> {
+  const doc = await ctx.db.collection('documents').get(id)
+  if (!doc || doc.kind !== 'document' || doc.status !== 'sent') return
+  const next = await progressOf(ctx, doc, await signersOf(ctx, doc.id))
+  if (doc.signerCount === next.signerCount && doc.signedCount === next.signedCount && JSON.stringify(doc.waitingFor ?? []) === JSON.stringify(next.waitingFor)) return
+  try {
+    await ctx.db.collection('documents').update(doc.id, next)
+  } catch (err) {
+    // A document that ended meanwhile keeps the progress its end wrote.
+    if ((await ctx.db.collection('documents').get(doc.id))?.status === 'sent') throw err
+  }
+}

@@ -37,7 +37,7 @@ export type SignerRow = {
   fields: number
 }
 
-export type FieldRow = { id: string; signer: string | null; type: FieldType; page: number; x: number; y: number; w: number; h: number; required: boolean; label: string | null; options: string | null; value: string | null; filled: boolean }
+export type FieldRow = { id: string; signer: string | null; type: FieldType; page: number; x: number; y: number; w: number; h: number; required: boolean; label: string | null; options: string | null; value: string | null; key: string | null; filled: boolean }
 
 export type DocumentView = {
   document: Summary & {
@@ -54,6 +54,7 @@ export type DocumentView = {
     certificate: FileRef | null
     viewers: string[]
     public: boolean
+    reference: string | null
     mine: boolean
   }
   signers: SignerRow[]

@@ -6,12 +6,14 @@ import { fill, publicStrings } from '../shared/strings'
 import { advance, ensureKey } from './complete'
 import {
   cancelDocument,
+  cancelRequest,
   createDocument,
   createFromTemplate,
   declineAsMember,
   deleteDocument,
   forwardDocument,
   listDocuments,
+  listTemplates,
   markViewed,
   readDocument,
   remindSigners,
@@ -20,6 +22,7 @@ import {
   saveFields,
   saveToDrive,
   sendDocument,
+  sendFromTemplate,
   setSigners,
   signAsMember,
   signingLinkAction,
@@ -28,7 +31,7 @@ import {
 } from './documents'
 import { decline, sendCode, sign, signing } from './guest'
 import { compose, deliver, finishedFiles, syncMail } from './mail'
-import { forbidden, invalid, loadSettings, log, notFound, personName, signerName, signersOf, turn } from './model'
+import { forbidden, invalid, loadSettings, log, notFound, personName, signerName, signersOf, syncProgress, turn } from './model'
 import type { Ctx, DocumentRecord } from './model'
 import { verifyPdf as verify } from './pdfsign'
 import { applyDecline, applySignature } from './sign'
@@ -190,6 +193,7 @@ const signerChanged = defineTrigger(
     const fresh = (await ctx.db.collection('signers').get(s.id)) ?? s
     if (fresh.viewedAt && !(await ctx.db.collection('activities').count({ signer: fresh.id, kind: 'viewed' }))) await log(ctx, { document: doc.id, kind: 'viewed', signer: fresh })
     if (fresh.status === 'signed') await tellOwner(ctx, doc, `signed:${fresh.id}`, fill('{name}: {what}', { name: await signerName(ctx, fresh), what: publicStrings(doc.language).activity.signed }))
+    await syncProgress(ctx, doc.id)
     await advance(ctx, doc.id)
     await syncMail(ctx, doc.id)
   },
@@ -229,7 +233,7 @@ const expire = defineTrigger(app, { on: { timer: true }, as: 'app', description:
   const id = (event.data as { document?: string } | null)?.document
   const doc = id ? await ctx.db.collection('documents').get(id) : null
   if (!doc || doc.status !== 'sent') return
-  await ctx.db.collection('documents').transition(doc.id, 'expire', { data: { endedAt: new Date().toISOString() } })
+  await ctx.db.collection('documents').transition(doc.id, 'expire', { data: { endedAt: new Date().toISOString(), waitingFor: [] } })
   await log(ctx, { document: doc.id, kind: 'expired' })
 })
 
@@ -255,6 +259,9 @@ export default createWorker(app, {
     declineAsMember,
     createFromTemplate,
     saveAsTemplate,
+    listTemplates,
+    sendFromTemplate,
+    cancelRequest,
     forwardDocument,
     saveToDrive,
     listDocuments,

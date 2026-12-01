@@ -1,8 +1,24 @@
 export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 export type Locale = (typeof LOCALES)[number]
 
-export const FIELD_TYPES = ['signature', 'initials', 'name', 'email', 'company', 'jobTitle', 'date', 'text', 'number', 'checkbox', 'dropdown', 'label'] as const
+export const FIELD_TYPES = ['signature', 'initials', 'name', 'email', 'company', 'jobTitle', 'date', 'text', 'number', 'checkbox', 'dropdown', 'label', 'value'] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
+
+/** Fields nobody signs: fixed text, and on templates the values a document is started with. */
+export const FIXED: readonly FieldType[] = ['label', 'value']
+
+/**
+ * The key of a value field: a dotted path in the style of contract fields,
+ * e.g. `employee.firstName` or `employment.startDate`, so a template reads
+ * the same for every app that fills it.
+ */
+export const VALUE_KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,39}(\.[a-zA-Z][a-zA-Z0-9_]{0,39}){0,5}$/
+export const MAX_KEY = 120
+export const MAX_VALUE = 500
+
+/** What a signature request asks for; OpenSignature gives `simple` signatures only (ADR 0015). */
+export const LEVELS = ['simple', 'advanced', 'qualified'] as const
+export type Level = (typeof LEVELS)[number]
 
 /** Fields drawn by hand or typed in a handwriting style. */
 export const DRAWN: readonly FieldType[] = ['signature', 'initials']
@@ -30,6 +46,7 @@ export type Placement = {
   label?: string | null
   options?: string | null
   value?: string | null
+  key?: string | null
 }
 
 /** A field as a signer sees it while signing. */
@@ -66,6 +83,6 @@ export function defaultSize(type: FieldType): { w: number; h: number } {
   if (type === 'signature') return { w: 0.28, h: 0.07 }
   if (type === 'initials') return { w: 0.12, h: 0.06 }
   if (type === 'checkbox') return { w: 0.03, h: 0.022 }
-  if (type === 'label') return { w: 0.3, h: 0.03 }
+  if (type === 'label' || type === 'value') return { w: 0.3, h: 0.03 }
   return { w: 0.25, h: 0.03 }
 }

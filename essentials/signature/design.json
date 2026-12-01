@@ -300,6 +300,31 @@
           "label": "Link key",
           "sensitive": "personal",
           "maxLength": 64
+        },
+        "reference": {
+          "type": "string",
+          "label": "Reference",
+          "description": "The id the app that sent the request keeps for it, e.g. the ref of an employment.",
+          "maxLength": 200
+        },
+        "signerCount": {
+          "type": "number",
+          "label": "Signers",
+          "min": 0,
+          "max": 50,
+          "integer": true
+        },
+        "signedCount": {
+          "type": "number",
+          "label": "Signed",
+          "min": 0,
+          "max": 50,
+          "integer": true
+        },
+        "waitingFor": {
+          "type": "json",
+          "label": "Waiting for",
+          "description": "The roles, or names, of the signers whose turn it is."
         }
       },
       "lifecycle": {
@@ -334,7 +359,9 @@
               "signed",
               "certificate",
               "sha256",
-              "completedAt"
+              "completedAt",
+              "signedCount",
+              "waitingFor"
             ]
           },
           "decline": {
@@ -348,7 +375,8 @@
             ],
             "sets": [
               "reason",
-              "endedAt"
+              "endedAt",
+              "waitingFor"
             ]
           },
           "cancel": {
@@ -362,7 +390,8 @@
             ],
             "sets": [
               "reason",
-              "endedAt"
+              "endedAt",
+              "waitingFor"
             ]
           },
           "expire": {
@@ -375,7 +404,8 @@
               "app"
             ],
             "sets": [
-              "endedAt"
+              "endedAt",
+              "waitingFor"
             ]
           }
         },
@@ -576,7 +606,8 @@
             "number",
             "checkbox",
             "dropdown",
-            "label"
+            "label",
+            "value"
           ]
         },
         "page": {
@@ -634,6 +665,12 @@
           "type": "text",
           "label": "Value",
           "maxLength": 2000
+        },
+        "key": {
+          "type": "string",
+          "label": "Key",
+          "description": "Value fields of templates: what fills them, as a dotted path such as employee.firstName.",
+          "maxLength": 120
         },
         "drawing": {
           "type": "json",
@@ -801,7 +838,7 @@
     },
     "createFromTemplate": {
       "effect": "write",
-      "description": "Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order"
+      "description": "Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order, and the given text in its value fields"
     },
     "saveAsTemplate": {
       "effect": "write",
@@ -834,6 +871,18 @@
     "checkMail": {
       "effect": "write",
       "description": "Has the app check again which shared mailboxes it can send from"
+    },
+    "listTemplates": {
+      "effect": "read",
+      "description": "The templates the person may start documents from (their own, shared with them, or offered to every member), each with its roles in signing order and its value keys, and whether a key needs a value"
+    },
+    "sendFromTemplate": {
+      "effect": "write",
+      "description": "Sends a document to sign from a template in one step, as the person: the values fill its value fields, one signer per role. Refuses a level other than simple, a template the person may not use and a missing value for a required key. signature-request@1 request runs this."
+    },
+    "cancelRequest": {
+      "effect": "write",
+      "description": "Withdraws a document out for signing, as its owner; signature-request@1 cancel runs this"
     }
   },
   "rules": [
@@ -993,6 +1042,38 @@
       "enforcedBy": [
         "activities.journal",
         "activities.access"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "A template may carry value fields. Each names a key, a dotted path such as employee.firstName; a document started from the template gets the text given for the key written into its PDF as fixed text. A required key needs a text, an optional one without a text leaves its field out. Value fields belong to templates only, and keys that are no dotted path are refused.",
+      "enforcedBy": [
+        "saveFields",
+        "createFromTemplate",
+        "sendFromTemplate",
+        "saveAsTemplate",
+        "fields.key"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Other apps send documents to sign through signature-request@1, always for a person and with that person's rights: templates lists only the templates the person may use, and request starts and sends a document from one in a single step, owned by that person. It refuses a level other than simple, a template the person may not use, a role without a signer and a required key without a text, and then leaves no draft behind.",
+      "enforcedBy": [
+        "listTemplates",
+        "sendFromTemplate",
+        "documents.access",
+        "documents.owner"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "A request keeps the reference the sending app gave it and shows how far signing got: how many sign, how many signed and whose turn it is, until it is completed, declined, withdrawn or expired. Only its owner withdraws it.",
+      "enforcedBy": [
+        "cancelRequest",
+        "documents.reference",
+        "documents.signedCount",
+        "documents.waitingFor",
+        "documents.cancel"
       ]
     }
   ],
@@ -1310,8 +1391,102 @@
       "given": "a sent document with its trail",
       "when": "the owner tries to change, delete or add trail entries",
       "then": "every attempt is refused"
+    },
+    {
+      "id": "S32",
+      "rule": "R17",
+      "covers": [
+        "saveFields",
+        "createFromTemplate",
+        "readDocument",
+        "saveAsTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a template offered to everyone with a required value field employee.firstName and an optional one employment.startDate",
+      "when": "a colleague starts a document from it with a text for employee.firstName only, and the owner saves that document as a template again",
+      "then": "the draft has employee.firstName as fixed text with the given text and no field for employment.startDate; the new template asks for employee.firstName again"
+    },
+    {
+      "id": "S33",
+      "rule": "R17",
+      "covers": [
+        "saveFields",
+        "createFromTemplate"
+      ],
+      "expect": "refused",
+      "given": "a draft document and a template",
+      "when": "the owner places a value field on the document, a value field without a dotted key on the template, or starts a document from the template without the required text or with a key it does not have",
+      "then": "each is refused and no draft is left behind"
+    },
+    {
+      "id": "S34",
+      "rule": "R18",
+      "covers": [
+        "listTemplates",
+        "updateDocument"
+      ],
+      "expect": "allowed",
+      "given": "templates of one person: one offered to everyone, one shared with a colleague and one kept to themselves",
+      "when": "the colleague and another employee ask which templates they may use",
+      "then": "the colleague gets the offered and the shared one, the employee only the offered one, each with its roles in order and its value keys and which need a text"
+    },
+    {
+      "id": "S35",
+      "rule": "R18",
+      "covers": [
+        "sendFromTemplate",
+        "readDocument"
+      ],
+      "expect": "allowed",
+      "given": "a template offered to everyone with the roles Employee and Company and a required value key",
+      "when": "a colleague sends it with the text, a signer per role named by role in any order, a reference, a message and a date until which signing is open",
+      "then": "the document is out for signing, owned by the colleague, with the signers in the template's order, the text as fixed text in the PDF, the reference and the given end of signing"
+    },
+    {
+      "id": "S36",
+      "rule": "R18",
+      "covers": [
+        "sendFromTemplate"
+      ],
+      "expect": "refused",
+      "given": "a template offered to everyone with a required value key, and a template someone keeps to themselves",
+      "when": "a colleague asks for an advanced or qualified signature, uses the kept template, leaves out the required text, leaves a role without a signer or names a role the template lacks",
+      "then": "each request is refused and the colleague has no new draft"
+    },
+    {
+      "id": "S37",
+      "rule": "R19",
+      "covers": [
+        "sendFromTemplate",
+        "sign",
+        "documents.complete"
+      ],
+      "expect": "allowed",
+      "given": "a request out for signing, one after the other, to an employee and the company, both outside the workspace",
+      "when": "the employee signs, then the company",
+      "then": "it shows nobody signed and the employee's turn, then one of two signed and the company's turn, then two of two signed, completed and nobody waiting"
+    },
+    {
+      "id": "S38",
+      "rule": "R19",
+      "covers": [
+        "cancelRequest",
+        "documents.cancel"
+      ],
+      "expect": "allowed",
+      "given": "a request out for signing that a colleague sent",
+      "when": "another member tries to withdraw it, then the colleague withdraws it, then tries again",
+      "then": "the other member is refused, the request is withdrawn with nobody waiting, and the second withdrawal is refused"
     }
   ],
   "answers": {},
-  "confirmed": true
+  "confirmed": true,
+  "contracts": {
+    "holds": {
+      "signature-request@1": {
+        "collection": "documents",
+        "consumer": "HR Core (employment contracts, filed on completed), Applicant management (offer letters) and any app that sends documents to sign from a template"
+      }
+    }
+  }
 }

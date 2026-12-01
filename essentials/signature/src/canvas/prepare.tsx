@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
-import { FIELD_TYPES, defaultSize, type FieldType } from '../../shared/types'
+import { FIELD_TYPES, FIXED, MAX_KEY, VALUE_KEY, defaultSize, type FieldType } from '../../shared/types'
 import { stringsFor } from '../strings'
 import { Notice, PdfPages, usePdf } from './pdfview'
 import { colorOf, type EditorField, type PrepareMessage, type PrepareProps } from './types'
 
-const SIGNER_TYPES = FIELD_TYPES.filter((t) => t !== 'label')
+const SIGNER_TYPES = FIELD_TYPES.filter((t) => !FIXED.includes(t))
 const EVERYONE = '__everyone__'
 const MIN = 0.012
 
@@ -13,6 +13,7 @@ let counter = 0
 const newKey = () => `new-${Date.now().toString(36)}-${++counter}`
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const keyOk = (key: string | null) => !!key && key.length <= MAX_KEY && VALUE_KEY.test(key)
 
 type Drag = { key: string; mode: 'move' | 'resize'; startX: number; startY: number; field: EditorField; pageW: number; pageH: number }
 
@@ -83,7 +84,7 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
     const size = defaultSize(tool)
     const x = clamp((e.clientX - r.left) / r.width - size.w / 2, 0, 1 - size.w)
     const y = clamp((e.clientY - r.top) / r.height - size.h / 2, 0, 1 - size.h)
-    const everyone = tool === 'label'
+    const everyone = FIXED.includes(tool)
     const field: EditorField = {
       key: newKey(),
       signer: everyone ? null : signer === EVERYONE ? (signers[0]?.id ?? null) : signer,
@@ -93,10 +94,11 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
       y,
       w: size.w,
       h: size.h,
-      required: tool === 'signature' || tool === 'initials',
+      required: tool === 'signature' || tool === 'initials' || tool === 'value',
       label: null,
       options: tool === 'dropdown' ? 'A\nB' : null,
-      value: everyone ? t.fieldTypes.label : null,
+      value: tool === 'label' ? t.fieldTypes.label : null,
+      valueKey: null,
     }
     change((all) => [...all, field])
     setSelected(field.key)
@@ -128,7 +130,7 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
       .map((f) => {
         const color = colorFor(f)
         const active = f.key === selected
-        const name = f.type === 'label' ? (f.value ?? '') : (f.label ?? t.fieldTypes[f.type])
+        const name = f.type === 'label' ? (f.value ?? '') : f.type === 'value' ? (f.valueKey ? `{{${f.valueKey}}}` : t.fieldTypes.value) : (f.label ?? t.fieldTypes[f.type])
         return (
           <div
             key={f.key}
@@ -170,7 +172,8 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
       })
 
   const current = fields.find((f) => f.key === selected) ?? null
-  const types = signer === EVERYONE ? (['label'] as FieldType[]) : SIGNER_TYPES
+  const types: readonly FieldType[] = signer === EVERYONE ? (props.template ? FIXED : ['label']) : SIGNER_TYPES
+  const badKeys = fields.some((f) => f.type === 'value' && !keyOk(f.valueKey))
   const counts = new Map<string, number>()
   for (const f of fields) counts.set(f.signer ?? EVERYONE, (counts.get(f.signer ?? EVERYONE) ?? 0) + 1)
 
@@ -180,7 +183,7 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
         <div style={small}>{t.prepare.for}</div>
         {signers.length ? null : <div style={{ color: 'var(--ob-muted-foreground, #666)' }}>{t.prepare.noSigners}</div>}
         <div style={{ display: 'grid', gap: 4 }}>
-          {[...signers.map((s, i) => ({ id: s.id, label: s.label, color: colorOf(i) })), { id: EVERYONE, label: t.prepare.everyone, color: '#475569' }].map((s) => (
+          {[...signers.map((s, i) => ({ id: s.id, label: s.label, color: colorOf(i) })), { id: EVERYONE, label: props.template ? t.prepare.everyoneTemplate : t.prepare.everyone, color: '#475569' }].map((s) => (
             <button
               key={s.id}
               type="button"
@@ -204,7 +207,7 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
               type="button"
               aria-pressed={tool === type}
               onClick={() => setTool(tool === type ? null : type)}
-              disabled={type !== 'label' && !signers.length}
+              disabled={!FIXED.includes(type) && !signers.length}
               style={{ padding: '6px 4px', borderRadius: 6, border: `1px solid ${tool === type ? 'var(--ob-primary, #7c3aed)' : 'var(--ob-border, #ddd)'}`, background: tool === type ? 'var(--ob-primary, #7c3aed)' : 'var(--ob-background, #fff)', color: tool === type ? 'var(--ob-primary-foreground, #fff)' : 'inherit', font: '13px var(--ob-font, system-ui)', cursor: 'pointer' }}
             >
               {t.fieldTypes[type]}
@@ -215,7 +218,26 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
         {current ? (
           <div style={{ display: 'grid', gap: 8, borderTop: '1px solid var(--ob-border, #e5e5e5)', paddingTop: 12 }}>
             <div style={small}>{t.fieldTypes[current.type]}</div>
-            {current.type !== 'label' ? (
+            {current.type === 'value' ? (
+              <>
+                <input
+                  value={current.valueKey ?? ''}
+                  onChange={(e) => update(current.key, { valueKey: e.target.value.trim() || null })}
+                  placeholder={t.prepare.key}
+                  aria-label={t.prepare.key}
+                  aria-invalid={!keyOk(current.valueKey)}
+                  maxLength={MAX_KEY}
+                  spellCheck={false}
+                  style={{ ...control, fontFamily: 'var(--ob-font-mono, ui-monospace, monospace)', borderColor: keyOk(current.valueKey) ? undefined : '#b91c1c' }}
+                />
+                <div style={{ color: keyOk(current.valueKey) ? 'var(--ob-muted-foreground, #666)' : '#b91c1c', fontSize: 12, lineHeight: 1.4 }}>{keyOk(current.valueKey) ? t.prepare.keyHint : t.prepare.badKey}</div>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input type="checkbox" checked={current.required} onChange={(e) => update(current.key, { required: e.target.checked })} />
+                  {t.prepare.required}
+                </label>
+                <input value={current.label ?? ''} onChange={(e) => update(current.key, { label: e.target.value || null })} placeholder={t.prepare.label} maxLength={80} style={control} />
+              </>
+            ) : current.type !== 'label' ? (
               <>
                 <select value={current.signer ?? ''} onChange={(e) => update(current.key, { signer: e.target.value })} style={control} aria-label={t.prepare.for}>
                   {signers.map((s) => (
@@ -242,9 +264,9 @@ export function Prepare({ props, emit, readFile, context }: CanvasComponentProps
         <span style={{ flex: 1 }} />
         <button
           type="button"
-          disabled={!dirty || props.saving}
+          disabled={!dirty || props.saving || badKeys}
           onClick={() => emit({ type: 'save', fields })}
-          style={{ padding: '10px 12px', borderRadius: 8, border: 'none', background: 'var(--ob-primary, #7c3aed)', color: 'var(--ob-primary-foreground, #fff)', font: '600 14px var(--ob-font, system-ui)', cursor: 'pointer', opacity: !dirty || props.saving ? 0.5 : 1 }}
+          style={{ padding: '10px 12px', borderRadius: 8, border: 'none', background: 'var(--ob-primary, #7c3aed)', color: 'var(--ob-primary-foreground, #fff)', font: '600 14px var(--ob-font, system-ui)', cursor: 'pointer', opacity: !dirty || props.saving || badKeys ? 0.5 : 1 }}
         >
           {dirty ? t.prepare.save : t.prepare.saved}
         </button>

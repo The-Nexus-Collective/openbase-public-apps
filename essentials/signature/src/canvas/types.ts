@@ -20,9 +20,12 @@ export type EditorField = {
   label: string | null
   options: string | null
   value: string | null
+  /** What fills a value field of a template, e.g. `employee.firstName`. */
+  valueKey: string | null
 }
 
-export type PrepareProps = { source: PdfSource; signers: EditorSigner[]; fields: EditorField[]; saving: boolean; savedAt: number }
+/** `template`: value fields may be placed, which documents started from it fill. */
+export type PrepareProps = { source: PdfSource; signers: EditorSigner[]; fields: EditorField[]; saving: boolean; savedAt: number; template: boolean }
 export type PrepareMessage = { type: 'save'; fields: EditorField[] } | { type: 'dirty'; dirty: boolean }
 
 export type Download = { name: string; base64: string; label: string }

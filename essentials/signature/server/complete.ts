@@ -104,7 +104,7 @@ export async function complete(ctx: Ctx, doc: DocumentRecord, signers: SignerRec
   const signedRef = await ctx.files.upload({ collection: 'documents', field: 'signed', name: `${base} - signed.pdf`, contentType: 'application/pdf' }, signed)
   const certRef = await ctx.files.upload({ collection: 'documents', field: 'certificate', name: `${base} - certificate.pdf`, contentType: 'application/pdf' }, certificate)
   try {
-    await ctx.db.collection('documents').transition(doc.id, 'complete', { data: { signed: signedRef, certificate: certRef, sha256, completedAt: at } })
+    await ctx.db.collection('documents').transition(doc.id, 'complete', { data: { signed: signedRef, certificate: certRef, sha256, completedAt: at, signedCount: signers.length, waitingFor: [] } })
   } catch (err) {
     // Two signer updates can finish together; the first run completes, the other one stops here.
     if ((await ctx.db.collection('documents').get(doc.id))?.status === 'completed') return

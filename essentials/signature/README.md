@@ -35,6 +35,52 @@ owner can withdraw (`cancelDocument`), and the `expire` timer ends documents
 whose signing period ran out. The `remind` timer reminds the signers whose
 turn it is every few days.
 
+## Templates and value fields
+
+A template is a `documents` record with `kind: 'template'`: a PDF, signers
+that stand for roles (`role`), a signing order and fields per role. Its owner
+uses it, colleagues it is shared with (`viewers`) and, when `public`, every
+member (`mayUse`).
+
+A template may carry value fields (`type: 'value'`). Each names a `key`, a
+dotted path in the style of contract fields (`employee.firstName`,
+`employment.startDate`; `VALUE_KEY` in `shared/types.ts`), and is required or
+optional. A document started from the template (`createFromTemplate`,
+`sendFromTemplate`) gets the text given for each key as fixed text: the value
+field becomes a `label` that keeps its `key`, and `sendDocument` writes it into
+the PDF. A required key without a text, or a key the template does not have,
+is refused, and no draft is left behind. An optional key without a text leaves
+its field out. Value fields exist only on templates; `saveAsTemplate` turns
+keyed text back into value fields. The prepare canvas places them under "Fixed
+text and values" with their key.
+
+## Contract: `signature-request@1`
+
+OpenSignature defines and holds `signature-request@1` (`contract.ts`, ADR 0015)
+on `documents`, so other apps send documents to sign without building signing
+themselves. Every call runs as the person behind it, never as an app: the
+document belongs to that person, and the templates are the ones they may use.
+
+| Action | Server action | What it does |
+| --- | --- | --- |
+| `templates` | `listTemplates` | The templates the person may use, with their roles in order and value keys (`required`) |
+| `request` | `sendFromTemplate` | Starts and sends a document from a template in one step: `values` by key, one signer per `role` (a member or a name and address), optional `title`, `message`, `expiresAt`, `reference` and `level`. Refuses `advanced` and `qualified`, a template the person may not use and a missing required value. Answers the request's ref |
+| `cancel` | `cancelRequest` | Withdraws a request out for signing, as its owner |
+
+The record carries `title`, `message`, `owner`, `order`, `reference` (the
+caller's own id, for `where` and to match events), how far signing got
+(`signerCount`, `signedCount`, `waitingFor`: the roles whose turn it is) and
+its dates, and once completed `signed`: the sealed PDF as a `document`, a
+grant for the reading person that they open with `ctx.files.openDocument`
+(ADR 0015, decision 5). States: `sent`, then `completed`, `declined`,
+`cancelled` or `expired`; each final state raises the event of the same name.
+A caller files the signed PDF with a trigger `as: 'creator'`, which runs as
+the person who sent the request even when OpenSignature completed it as
+itself. Drafts and templates are records of the collection without a contract
+state.
+
+Not yet in the contract: requests with a finished PDF the caller made.
+
 ## Mail
 
 Every mail goes through the OpenBase.one mail service (`ctx.mailboxes`), from a
@@ -80,7 +126,7 @@ name requires. Characters outside these scripts (Chinese, Arabic, …) become
 | --- | --- |
 | `documents` | Documents and templates (`kind`), lifecycle draft → sent → completed / declined / cancelled / expired |
 | `signers` | One per signer, in order; unique per address and per member |
-| `fields` | Fields on the pages, per signer, with their values |
+| `fields` | Fields on the pages, per signer, with their values; value fields of templates with their `key` |
 | `activities` | The audit trail, a journal |
 | `keys` | The workspace's signing key and certificate |
 | `settings` | Signing page address, reminder and expiry defaults, mailbox check |

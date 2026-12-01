@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { CONTRACTS } from './contract'
 import type { Drawing, Submission } from './shared/types'
-import { FIELD_TYPES, LOCALES } from './shared/types'
+import { FIELD_TYPES, LOCALES, MAX_KEY } from './shared/types'
 
 export const DOCUMENT_STATUSES = ['draft', 'sent', 'completed', 'declined', 'cancelled', 'expired'] as const
 export const SIGNER_STATUSES = ['pending', 'signed', 'declined'] as const
@@ -82,10 +83,10 @@ export const documents = defineCollection({
     initial: 'draft',
     transitions: {
       send: { from: ['draft'], to: 'sent', label: 'Send', by: ['owner'], sets: ['sentAt', 'expiresAt', 'fileSha256'] },
-      complete: { from: ['sent'], to: 'completed', label: 'Complete', by: ['app'], sets: ['signed', 'certificate', 'sha256', 'completedAt'] },
-      decline: { from: ['sent'], to: 'declined', label: 'Decline', by: ['app'], sets: ['reason', 'endedAt'] },
-      cancel: { from: ['sent'], to: 'cancelled', label: 'Cancel', by: ['owner'], sets: ['reason', 'endedAt'] },
-      expire: { from: ['sent'], to: 'expired', label: 'Expire', by: ['app'], sets: ['endedAt'] },
+      complete: { from: ['sent'], to: 'completed', label: 'Complete', by: ['app'], sets: ['signed', 'certificate', 'sha256', 'completedAt', 'signedCount', 'waitingFor'] },
+      decline: { from: ['sent'], to: 'declined', label: 'Decline', by: ['app'], sets: ['reason', 'endedAt', 'waitingFor'] },
+      cancel: { from: ['sent'], to: 'cancelled', label: 'Cancel', by: ['owner'], sets: ['reason', 'endedAt', 'waitingFor'] },
+      expire: { from: ['sent'], to: 'expired', label: 'Expire', by: ['app'], sets: ['endedAt', 'waitingFor'] },
     },
     final: ['completed', 'declined', 'cancelled', 'expired'],
   },
@@ -113,6 +114,10 @@ export const documents = defineCollection({
     fileSha256: f.string({ maxLength: 64, label: 'SHA-256 of the working copy', description: 'Each signature is refused when the PDF changed since the app last wrote it.' }),
     sha256: f.string({ maxLength: 64, label: 'SHA-256 of the signed PDF' }),
     linkKey: f.string({ maxLength: 64, sensitive: 'personal', label: 'Link key' }),
+    reference: f.string({ maxLength: 200, label: 'Reference', description: 'The id the app that sent the request keeps for it, e.g. the ref of an employment.' }),
+    signerCount: f.number({ integer: true, min: 0, max: 50, label: 'Signers' }),
+    signedCount: f.number({ integer: true, min: 0, max: 50, label: 'Signed' }),
+    waitingFor: f.json<string[]>({ label: 'Waiting for', description: 'The roles, or names, of the signers whose turn it is.' }),
   },
 })
 
@@ -176,6 +181,7 @@ export const fields = defineCollection({
     label: f.string({ maxLength: 120, label: 'Label' }),
     options: f.text({ maxLength: 2_000, label: 'Choices', description: 'Dropdowns: one choice per line.' }),
     value: f.text({ maxLength: 2_000, label: 'Value' }),
+    key: f.string({ maxLength: MAX_KEY, label: 'Key', description: 'Value fields of templates: what fills them, as a dotted path such as employee.firstName.' }),
     drawing: f.json<Drawing>({ label: 'Drawing', description: 'A drawn signature or initials as an SVG path.' }),
     filledAt: f.datetime({ label: 'Filled in' }),
   },
@@ -212,4 +218,30 @@ export default defineApp({
   upstream: { repo: 'https://github.com/OpenSignLabs/OpenSign', tag: 'v3.1.1', license: 'AGPL-3.0-only' },
   collections: { settings, keys, documents, signers, fields, activities },
   services: ['mailboxes'],
+  contracts: {
+    defines: CONTRACTS,
+    holds: {
+      'signature-request@1': {
+        collection: 'documents',
+        fields: {
+          title: 'title',
+          message: 'message',
+          owner: 'owner',
+          order: 'order',
+          reference: 'reference',
+          signerCount: 'signerCount',
+          signedCount: 'signedCount',
+          waitingFor: 'waitingFor',
+          sentAt: 'sentAt',
+          expiresAt: 'expiresAt',
+          completedAt: 'completedAt',
+          endedAt: 'endedAt',
+          reason: 'reason',
+          signed: 'signed',
+        },
+        actions: { templates: 'listTemplates', request: 'sendFromTemplate', cancel: 'cancelRequest' },
+        states: { sent: ['sent'], completed: ['completed'], declined: ['declined'], cancelled: ['cancelled'], expired: ['expired'] },
+      },
+    },
+  },
 })

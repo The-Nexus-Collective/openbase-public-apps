@@ -1,27 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Stack, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Stack, Text, TextField, notify, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, useStrings } from '../i18n'
-import { problem, type SignerRow } from '../model'
+import { problem, type FieldRow, type SignerRow } from '../model'
 import { blankSigner, SignerFields, toInput, type SignerDraft } from './signers'
 
-/** A new document from a template: one signer for each of its roles. */
-export function UseTemplateDialog({ open, template, roles, onClose }: { open: boolean; template: { id: string; title: string }; roles: SignerRow[]; onClose: () => void }) {
+type ValueKey = { key: string; required: boolean; label: string | null }
+
+/** The value keys of a template in reading order, each once; a key is required when one of its fields is. */
+function valueKeysOf(fields: FieldRow[]): ValueKey[] {
+  const keys = new Map<string, ValueKey>()
+  for (const f of [...fields].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)) {
+    if (f.type !== 'value' || !f.key) continue
+    const seen = keys.get(f.key)
+    keys.set(f.key, { key: f.key, required: !!seen?.required || f.required, label: seen?.label ?? f.label })
+  }
+  return [...keys.values()]
+}
+
+/** A new document from a template: one signer for each of its roles, and the text of its value fields. */
+export function UseTemplateDialog({ open, template, roles, fields, onClose }: { open: boolean; template: { id: string; title: string }; roles: SignerRow[]; fields: FieldRow[]; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createFromTemplate')
   const [title, setTitle] = useState(template.title)
   const [rows, setRows] = useState<SignerDraft[]>([])
+  const [values, setValues] = useState<Record<string, string>>({})
+  const keys = useMemo(() => valueKeysOf(fields), [fields])
   useEffect(() => {
     if (!open) return
     setTitle(template.title)
     setRows(roles.map((r) => ({ ...blankSigner(), role: r.role ?? '' })))
+    setValues({})
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     try {
-      const { id } = await create.run({ template: template.id, title: title.trim() || undefined, signers: rows.map((r) => toInput(r, false)) })
+      const given = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()))
+      const { id } = await create.run({ template: template.id, title: title.trim() || undefined, signers: rows.map((r) => toInput(r, false)), ...(keys.length ? { values: given } : {}) })
       onClose()
       navigate(`/documents/${id}`)
     } catch (err) {
@@ -51,6 +68,15 @@ export function UseTemplateDialog({ open, template, roles, onClose }: { open: bo
         {rows.map((r, i) => (
           <SignerFields key={r.key} value={r} template={false} roleLabel={r.role || `${i + 1}.`} onChange={(v) => setRows((all) => all.map((x, j) => (j === i ? v : x)))} />
         ))}
+        {keys.length ? (
+          <Stack gap="sm">
+            <Text weight="semibold">{t.doc.values}</Text>
+            <Text tone="muted">{t.doc.valuesHint}</Text>
+            {keys.map((k) => (
+              <TextField key={k.key} label={`${k.label ?? k.key}${k.required ? ' *' : ''}`} value={values[k.key] ?? ''} onChange={(v) => setValues((all) => ({ ...all, [k.key]: v }))} />
+            ))}
+          </Stack>
+        ) : null}
       </Stack>
     </Dialog>
   )

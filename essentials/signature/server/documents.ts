@@ -2,7 +2,7 @@ import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sha256Hex } from '../shared/bytes'
-import { DRAWN, EMAIL, FIELD_TYPES, LOCALES, MAX_FIELDS, MAX_SIGNERS, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
+import { DRAWN, EMAIL, FIELD_TYPES, FIXED, LEVELS, LOCALES, MAX_FIELDS, MAX_KEY, MAX_SIGNERS, MAX_VALUE, VALUE_KEY, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
 import { embed, pageCount, PdfError } from './pdf'
 import { check, blocked, fieldsFor, refuse, signingField } from './sign'
 import {
@@ -14,10 +14,12 @@ import {
   listAll,
   loadSettings,
   log,
+  mayUse,
   newSecret,
   notFound,
   owns,
   personName,
+  progressOf,
   requireDocument,
   requireDraft,
   requireOwner,
@@ -26,7 +28,7 @@ import {
   signingLink,
   turn,
 } from './model'
-import type { Ctx, DocumentRecord, SignerRecord } from './model'
+import type { Ctx, DocumentRecord, FieldRecord, SignerRecord } from './model'
 
 const PDF = 'application/pdf'
 const DAY = 86_400_000
@@ -36,7 +38,8 @@ export type SignerInput = { id?: string; name?: string | null; address?: string 
 const SIGNERS_HELP =
   'Signers in signing order: a member {"person": "<person id>"} or someone outside {"name": "Ada", "address": "ada@example.com"}; "role" names a signer of a template, e.g. "Customer". Keep "id" of signers that stay.'
 const FIELDS_HELP =
-  'All fields, replacing the earlier ones: {"id"?, "signer": signer id (null for a label), "type", "page": 1-based, "x", "y", "w", "h": shares 0..1 of the page from its top left, "required"?, "label"?, "options"?: dropdown choices one per line, "value"?: text of a label}.'
+  'All fields, replacing the earlier ones: {"id"?, "signer": signer id or null, "type", "page": 1-based, "x", "y", "w", "h": shares 0..1 of the page from its top left, "required"?, "label"?, "options"?: dropdown choices per line, "value"?: label text, "key"?: value field key}.'
+const TEMPLATE_VALUES_HELP = 'Text for the value fields of the template, by key: {"employee.firstName": "Ada"}. Every required key needs a value.'
 const VALUES_HELP =
   'Values by field id: {"text": "Ada Lovelace"} for text fields and typed signatures, {"checked": true} for checkboxes, {"drawing": {"d": "M10 40 L60 12", "w": 600, "h": 200}} for drawn signatures.'
 
@@ -133,6 +136,15 @@ export async function replaceSigners(ctx: Ctx, doc: DocumentRecord, list: Signer
   return signersOf(ctx, doc.id)
 }
 
+/** The key a field names: null for none, false for one that is no dotted path. */
+function keyOf(p: Placement): string | null | false {
+  if (p.key === undefined || p.key === null) return null
+  if (typeof p.key !== 'string') return false
+  const key = p.key.trim()
+  if (!key) return null
+  return key.length <= MAX_KEY && VALUE_KEY.test(key) ? key : false
+}
+
 /** Replaces a draft's fields after checking them against its signers and pages. */
 export async function replaceFields(ctx: Ctx, doc: DocumentRecord, list: Placement[]): Promise<number> {
   if (!Array.isArray(list)) throw invalid('fields must be a list')
@@ -143,30 +155,39 @@ export async function replaceFields(ctx: Ctx, doc: DocumentRecord, list: Placeme
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
   for (const [i, p] of list.entries()) {
     const at = `field ${i + 1}`
+    const key = keyOf(p)
     if (!(FIELD_TYPES as readonly string[]).includes(p.type)) issues.push(`${at}: unknown type`)
     if (!Number.isInteger(p.page) || p.page < 1 || p.page > pages) issues.push(`${at}: the PDF has pages 1 to ${pages}`)
     if (![p.x, p.y, p.w, p.h].every(num) || p.x < 0 || p.y < 0 || p.w < 0.005 || p.h < 0.005 || p.x + p.w > 1.001 || p.y + p.h > 1.001) issues.push(`${at}: outside the page`)
-    if (p.type === 'label' ? !p.value?.trim() : !p.signer || !signers.has(p.signer)) issues.push(p.type === 'label' ? `${at}: a label needs its text` : `${at}: not one of the document's signers`)
+    if (p.type === 'label') {
+      if (!p.value?.trim()) issues.push(`${at}: a label needs its text`)
+    } else if (p.type === 'value') {
+      if (doc.kind !== 'template') issues.push(`${at}: value fields belong on templates; a document started from one gets their text`)
+      if (!key) issues.push(`${at}: a value field needs its key, e.g. employee.firstName`)
+    } else if (!p.signer || !signers.has(p.signer)) issues.push(`${at}: not one of the document's signers`)
+    if (key === false) issues.push(`${at}: keys are dotted paths of letters and digits such as employee.firstName, at most ${MAX_KEY} characters`)
     if (p.type === 'dropdown' && !(p.options ?? '').split('\n').some((o) => o.trim())) issues.push(`${at}: a dropdown needs choices`)
-    if ((p.label?.length ?? 0) > 120 || (p.options?.length ?? 0) > 2_000 || (p.value?.length ?? 0) > 500) issues.push(`${at}: text too long`)
+    if ((p.label?.length ?? 0) > 120 || (p.options?.length ?? 0) > 2_000 || (p.value?.length ?? 0) > MAX_VALUE) issues.push(`${at}: text too long`)
   }
   if (issues.length) throw invalid('Some fields do not fit', issues.slice(0, 20))
   const existing = await fieldsOf(ctx, doc.id)
   const kept = new Set(list.map((p) => p.id).filter((id): id is string => !!id && existing.some((e) => e.id === id)))
   for (const e of existing.filter((e) => !kept.has(e.id))) await ctx.db.collection('fields').delete(e.id)
   for (const p of list) {
+    const key = FIXED.includes(p.type) ? keyOf(p) || null : null
     const data = {
-      signer: p.type === 'label' ? null : p.signer,
+      signer: FIXED.includes(p.type) ? null : p.signer,
       type: p.type,
       page: p.page,
       x: Math.min(1, Math.max(0, p.x)),
       y: Math.min(1, Math.max(0, p.y)),
       w: Math.min(1, p.w),
       h: Math.min(1, p.h),
-      required: p.type === 'label' ? false : (p.required ?? DRAWN.includes(p.type)),
+      required: p.type === 'value' ? (p.required ?? true) : p.type === 'label' ? !!(key && p.required) : (p.required ?? DRAWN.includes(p.type)),
       label: p.label?.trim() || null,
       options: p.type === 'dropdown' ? (p.options ?? '').trim() : null,
       value: p.type === 'label' ? p.value!.trim() : null,
+      key,
     }
     if (p.id && kept.has(p.id)) await ctx.db.collection('fields').update(p.id, data)
     else await ctx.db.collection('fields').insert({ document: doc.id, ...data })
@@ -314,40 +335,54 @@ export const sendDocument = defineAction(
     const doc = await requireDocument(ctx, input.document)
     requireOwner(ctx, doc)
     requireDraft(doc)
-    if (doc.kind !== 'document') throw conflict('Templates are not sent; start a document from it', 'template')
-    const signers = await signersOf(ctx, doc.id)
-    if (!signers.length) throw invalid('Add at least one signer')
-    const incomplete = signers.filter((s) => !s.person && !(s.address && s.name))
-    if (incomplete.length) throw invalid('Every signer needs a name and mail address, or must be a member')
-    let fields = await fieldsOf(ctx, doc.id)
-    const without = signers.filter((s) => !fields.some((x) => x.signer === s.id))
-    if (without.length) {
-      if (!input.addSignatureFields) throw invalid('Some signers have no field to sign', without.map((s) => s.id))
-      await addSignatureFields(ctx, doc, without)
-      fields = await fieldsOf(ctx, doc.id)
-    }
-    let file = doc.file
-    let { bytes } = await ctx.files.read(doc.file.id)
-    const labels = fields.filter((x) => x.type === 'label' && x.value)
-    if (labels.length) {
-      try {
-        bytes = await embed(bytes, labels.map((l) => ({ type: l.type, page: l.page, x: l.x, y: l.y, w: l.w, h: l.h, value: { text: l.value! } })))
-      } catch (e) {
-        refusePdf(e)
-      }
-      file = await ctx.files.upload({ collection: 'documents', field: 'file', name: doc.file.name, contentType: PDF }, bytes)
-    }
-    for (const s of signers) await ctx.db.collection('signers').update(s.id, { nonce: newSecret(12), status: 'pending', mailedKey: null, mailState: null, remindAt: null })
-    const now = new Date()
-    await ctx.db.collection('documents').update(doc.id, { file, linkKey: newSecret(32) })
-    const sent = await ctx.db.collection('documents').transition(doc.id, 'send', {
-      data: { sentAt: now.toISOString(), expiresAt: new Date(now.getTime() + (doc.expiresIn ?? 30) * DAY).toISOString(), fileSha256: await sha256Hex(bytes) },
-    })
-    await log(ctx, { document: doc.id, kind: 'sent', actor: ctx.user.id, sha256: sent.fileSha256 ?? null })
+    const sent = await sendDraft(ctx, doc, { addSignatureFields: !!input.addSignatureFields })
     const mine = turn(sent, await signersOf(ctx, doc.id)).find((s) => s.person === ctx.user.id)
     return { status: sent.status, signNow: mine?.id ?? null }
   },
 )
+
+/** Sends a draft the person owns: writes the fixed texts into the PDF and starts signing; `expiresAt` overrides the signing period. */
+async function sendDraft(ctx: Ctx, doc: DocumentRecord, opts: { addSignatureFields: boolean; expiresAt?: string }): Promise<DocumentRecord> {
+  if (doc.kind !== 'document') throw conflict('Templates are not sent; start a document from it', 'template')
+  const signers = await signersOf(ctx, doc.id)
+  if (!signers.length) throw invalid('Add at least one signer')
+  const incomplete = signers.filter((s) => !s.person && !(s.address && s.name))
+  if (incomplete.length) throw invalid('Every signer needs a name and mail address, or must be a member')
+  let fields = await fieldsOf(ctx, doc.id)
+  const without = signers.filter((s) => !fields.some((x) => x.signer === s.id))
+  if (without.length) {
+    if (!opts.addSignatureFields) throw invalid('Some signers have no field to sign', without.map((s) => s.id))
+    await addSignatureFields(ctx, doc, without)
+    fields = await fieldsOf(ctx, doc.id)
+  }
+  let file = doc.file
+  let { bytes } = await ctx.files.read(doc.file.id)
+  const labels = fields.filter((x) => x.type === 'label' && x.value)
+  if (labels.length) {
+    try {
+      bytes = await embed(bytes, labels.map((l) => ({ type: l.type, page: l.page, x: l.x, y: l.y, w: l.w, h: l.h, value: { text: l.value! } })))
+    } catch (e) {
+      refusePdf(e)
+    }
+    file = await ctx.files.upload({ collection: 'documents', field: 'file', name: doc.file.name, contentType: PDF }, bytes)
+  }
+  for (const s of signers) await ctx.db.collection('signers').update(s.id, { nonce: newSecret(12), status: 'pending', mailedKey: null, mailState: null, remindAt: null })
+  const now = new Date()
+  const progress = await progressOf(ctx, { order: doc.order, status: 'sent' }, signers.map((s) => ({ ...s, status: 'pending' as const })))
+  await ctx.db.collection('documents').update(doc.id, { file, linkKey: newSecret(32), ...progress })
+  const sent = await ctx.db.collection('documents').transition(doc.id, 'send', {
+    data: { sentAt: now.toISOString(), expiresAt: opts.expiresAt ?? new Date(now.getTime() + (doc.expiresIn ?? 30) * DAY).toISOString(), fileSha256: await sha256Hex(bytes) },
+  })
+  await log(ctx, { document: doc.id, kind: 'sent', actor: ctx.user.id, sha256: sent.fileSha256 ?? null })
+  return sent
+}
+
+/** Removes a draft that could not be made or sent, with its signers and fields. */
+async function discard(ctx: Ctx, id: string): Promise<void> {
+  for (const fl of await fieldsOf(ctx, id)) await ctx.db.collection('fields').delete(fl.id)
+  for (const s of await signersOf(ctx, id)) await ctx.db.collection('signers').delete(s.id)
+  await ctx.db.collection('documents').delete(id)
+}
 
 export const deleteDocument = defineAction(
   app,
@@ -356,9 +391,7 @@ export const deleteDocument = defineAction(
     const doc = await requireDocument(ctx, input.document)
     requireOwner(ctx, doc)
     requireDraft(doc)
-    for (const fl of await fieldsOf(ctx, doc.id)) await ctx.db.collection('fields').delete(fl.id)
-    for (const s of await signersOf(ctx, doc.id)) await ctx.db.collection('signers').delete(s.id)
-    await ctx.db.collection('documents').delete(doc.id)
+    await discard(ctx, doc.id)
     return { deleted: true }
   },
 )
@@ -366,16 +399,18 @@ export const deleteDocument = defineAction(
 export const cancelDocument = defineAction(
   app,
   { description: 'Withdraws a sent document; signers who were asked to sign get a mail that they no longer need to', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), reason: f.string({ maxLength: 500 }) } },
-  async (input, ctx) => {
-    const doc = await requireDocument(ctx, input.document)
-    requireOwner(ctx, doc)
-    if (doc.status !== 'sent') throw conflict('Only a document out for signing can be withdrawn', 'not_sent')
-    const reason = input.reason?.trim() || null
-    const done = await ctx.db.collection('documents').transition(doc.id, 'cancel', { data: { reason, endedAt: new Date().toISOString() } })
-    await log(ctx, { document: doc.id, kind: 'cancelled', actor: ctx.user.id, detail: reason })
-    return { status: done.status }
-  },
+  async (input, ctx) => ({ status: (await withdraw(ctx, input.document, input.reason)).status }),
 )
+
+async function withdraw(ctx: Ctx, id: string, why: string | null | undefined): Promise<DocumentRecord> {
+  const doc = await requireDocument(ctx, id)
+  requireOwner(ctx, doc)
+  if (doc.kind !== 'document' || doc.status !== 'sent') throw conflict('Only a document out for signing can be withdrawn', 'not_sent')
+  const reason = why?.trim() || null
+  const done = await ctx.db.collection('documents').transition(doc.id, 'cancel', { data: { reason, endedAt: new Date().toISOString(), waitingFor: [] } })
+  await log(ctx, { document: doc.id, kind: 'cancelled', actor: ctx.user.id, detail: reason })
+  return done
+}
 
 export const remindSigners = defineAction(
   app,
@@ -495,39 +530,217 @@ export const markViewed = defineAction(
   },
 )
 
+/** The value keys of a template's fields, in reading order: whether a key needs a value, and the hint its first field gives. */
+function valueKeys(fields: FieldRecord[]): Map<string, { required: boolean; label: string | null }> {
+  const keys = new Map<string, { required: boolean; label: string | null }>()
+  const ordered = fields.filter((x) => x.type === 'value' && x.key).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x)
+  for (const x of ordered) {
+    const seen = keys.get(x.key!)
+    keys.set(x.key!, { required: !!seen?.required || !!x.required, label: seen?.label ?? x.label ?? null })
+  }
+  return keys
+}
+
+/** The text for each value key, checked against the template: no unknown keys, text only, every required key filled. */
+function checkValues(keys: Map<string, { required: boolean }>, given: unknown): Map<string, string> {
+  const values = given ?? {}
+  if (typeof values !== 'object' || Array.isArray(values)) throw invalid('values must be an object of texts by key')
+  const out = new Map<string, string>()
+  const unknown: string[] = []
+  const bad: string[] = []
+  for (const [k, v] of Object.entries(values)) {
+    if (!keys.has(k)) unknown.push(k.slice(0, MAX_KEY))
+    else if (v !== null && (typeof v !== 'string' || v.length > MAX_VALUE)) bad.push(k)
+    else if (typeof v === 'string' && v.trim()) out.set(k, v.trim())
+  }
+  if (unknown.length) throw invalid('Some values fill no field of the template', unknown.slice(0, 20))
+  if (bad.length) throw invalid(`Values are texts of at most ${MAX_VALUE} characters`, bad.slice(0, 20))
+  const missing = [...keys].filter(([k, d]) => d.required && !out.has(k)).map(([k]) => k)
+  if (missing.length) throw invalid('Some required values are missing', missing.slice(0, 20))
+  return out
+}
+
+/** A template the person may start documents from, or not found for everyone else. */
+async function usableTemplate(ctx: Ctx, id: string): Promise<DocumentRecord> {
+  if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
+  const template = await requireDocument(ctx, id)
+  if (template.kind !== 'template') throw invalid('Not a template')
+  if (!mayUse(ctx, template)) throw notFound('Template')
+  return template
+}
+
+type FromTemplate = { title?: string | null; message?: string | null; reference?: string | null; expiresIn?: number | null; signers: SignerInput[]; values?: unknown }
+
+/**
+ * A draft from a template: its PDF, settings and fields, the signers in its
+ * roles in order, and each value field turned into fixed text with its value
+ * (optional ones without a value are left out). Nothing is left behind when
+ * a signer or value is refused.
+ */
+async function draftFromTemplate(ctx: Ctx, template: DocumentRecord, input: FromTemplate): Promise<DocumentRecord> {
+  const roles = await signersOf(ctx, template.id)
+  if (input.signers.length !== roles.length) throw invalid(`The template has ${roles.length} role(s); give one signer for each`, roles.map((r) => r.role ?? ''))
+  const fields = await fieldsOf(ctx, template.id)
+  const values = checkValues(valueKeys(fields), input.values)
+  const { file, bytes } = await ctx.files.read(template.file.id)
+  const copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: file.name, contentType: PDF }, bytes)
+  const doc = await ctx.db.collection('documents').insert({
+    title: (input.title?.trim() || template.title).slice(0, 200),
+    message: input.message?.trim() || template.message || null,
+    kind: 'document',
+    owner: ctx.user.id,
+    language: template.language,
+    file: copy,
+    status: 'draft',
+    order: template.order,
+    verifyEmail: template.verifyEmail ?? false,
+    remindEvery: template.remindEvery ?? null,
+    expiresIn: input.expiresIn ?? template.expiresIn ?? null,
+    reference: input.reference?.trim() || null,
+  })
+  try {
+    const signers = await replaceSigners(ctx, doc, input.signers.map((s, i) => ({ ...s, id: undefined, role: roles[i]!.role ?? null })))
+    const byRole = new Map(roles.map((r, i) => [r.id, signers[i]!.id]))
+    const placements: Placement[] = []
+    for (const x of fields) {
+      const at = { page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, label: x.label ?? null }
+      if (x.type === 'value') {
+        const text = values.get(x.key ?? '')
+        if (text) placements.push({ ...at, signer: null, type: 'label', value: text, key: x.key, required: !!x.required })
+      } else {
+        placements.push({ ...at, signer: x.signer ? (byRole.get(x.signer) ?? null) : null, type: x.type, required: !!x.required, options: x.options ?? null, value: x.type === 'label' ? (x.value ?? null) : null, key: x.key ?? null })
+      }
+    }
+    await replaceFields(ctx, doc, placements)
+  } catch (err) {
+    await discard(ctx, doc.id)
+    throw err
+  }
+  return doc
+}
+
 export const createFromTemplate = defineAction(
   app,
   {
-    description: 'Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order',
+    description: 'Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order, and the given text in its value fields',
     effect: 'write',
-    input: { template: f.string({ required: true, maxLength: 40 }), title: f.string({ maxLength: 200 }), signers: f.json<SignerInput[]>({ required: true, description: `One signer per role of the template, in its order: ${SIGNERS_HELP.slice(SIGNERS_HELP.indexOf(':') + 2)}` }) },
+    input: {
+      template: f.string({ required: true, maxLength: 40 }),
+      title: f.string({ maxLength: 200 }),
+      signers: f.json<SignerInput[]>({ required: true, description: `One signer per role of the template, in its order: ${SIGNERS_HELP.slice(SIGNERS_HELP.indexOf(':') + 2)}` }),
+      values: f.json<Record<string, string>>({ description: TEMPLATE_VALUES_HELP }),
+    },
   },
   async (input, ctx) => {
-    if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
-    const template = await requireDocument(ctx, input.template)
-    if (template.kind !== 'template') throw invalid('Not a template')
-    const roles = await signersOf(ctx, template.id)
-    if (!Array.isArray(input.signers) || input.signers.length !== roles.length) throw invalid(`The template has ${roles.length} role(s); give one signer for each`, roles.map((r) => r.role ?? ''))
-    const { file, bytes } = await ctx.files.read(template.file.id)
-    const copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: file.name, contentType: PDF }, bytes)
-    const doc = await ctx.db.collection('documents').insert({
-      title: (input.title?.trim() || template.title).slice(0, 200),
-      message: template.message ?? null,
-      kind: 'document',
-      owner: ctx.user.id,
-      language: template.language,
-      file: copy,
-      status: 'draft',
-      order: template.order,
-      verifyEmail: template.verifyEmail ?? false,
-      remindEvery: template.remindEvery ?? null,
-      expiresIn: template.expiresIn ?? null,
-    })
-    const signers = await replaceSigners(ctx, doc, input.signers.map((s, i) => ({ ...s, id: undefined, role: roles[i]!.role ?? null })))
-    const byRole = new Map(roles.map((r, i) => [r.id, signers[i]!.id]))
-    const placements = (await fieldsOf(ctx, template.id)).map((x) => ({ signer: x.signer ? (byRole.get(x.signer) ?? null) : null, type: x.type, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.type === 'label' ? (x.value ?? null) : null }))
-    await replaceFields(ctx, doc, placements)
+    const template = await usableTemplate(ctx, input.template)
+    if (!Array.isArray(input.signers)) throw invalid('signers must be a list')
+    const doc = await draftFromTemplate(ctx, template, { title: input.title, signers: input.signers, values: input.values })
     return { id: doc.id }
+  },
+)
+
+export const listTemplates = defineAction(
+  app,
+  {
+    description: 'The templates the person may start documents from (their own, shared with them, or offered to every member), each with its roles in signing order and its value keys, and whether a key needs a value',
+    effect: 'read',
+  },
+  async (_input, ctx) => {
+    if (ctx.user.role === 'visitor') return { templates: [] }
+    const docs = (await listAll(ctx, 'documents', { kind: 'template' }, { field: 'title', direction: 'asc' })).filter((d) => mayUse(ctx, d))
+    const ids = docs.map((d) => d.id)
+    const parts = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50))
+    const signersBy = new Map<string, SignerRecord[]>(ids.map((id) => [id, []]))
+    const fieldsBy = new Map<string, FieldRecord[]>(ids.map((id) => [id, []]))
+    for (const part of parts) {
+      const [signers, fields] = await Promise.all([listAll(ctx, 'signers', { document: { in: part } }, { field: 'position', direction: 'asc' }), listAll(ctx, 'fields', { document: { in: part }, type: 'value' })])
+      for (const s of signers) signersBy.get(s.document)?.push(s)
+      for (const x of fields) fieldsBy.get(x.document)?.push(x)
+    }
+    return {
+      templates: docs.map((d) => ({
+        id: d.id,
+        title: d.title,
+        language: d.language,
+        order: d.order,
+        roles: signersBy.get(d.id)!.map((s, i) => s.role ?? `${i + 1}`),
+        values: [...valueKeys(fieldsBy.get(d.id)!)].map(([key, v]) => ({ key, required: v.required, label: v.label })),
+      })),
+    }
+  },
+)
+
+/** The signers in the order of the template's roles, each matched by the role it names; two signers for one role name fill its places in order. */
+function inRoleOrder(roles: SignerRecord[], given: SignerInput[]): SignerInput[] {
+  const norm = (r: unknown) => (typeof r === 'string' ? r.trim().toLowerCase() : '')
+  const left = [...given]
+  const out: SignerInput[] = []
+  const missing: string[] = []
+  for (const r of roles) {
+    const i = left.findIndex((s) => norm(s.role) === norm(r.role))
+    if (i < 0) missing.push(r.role ?? '')
+    else out.push(left.splice(i, 1)[0]!)
+  }
+  if (missing.length || left.length) {
+    throw invalid('Give one signer for each role of the template, named by its role', [...missing.map((r) => `no signer for ${r}`), ...left.map((s) => `${String(s.role ?? '').slice(0, 80)} is no role of the template`)].slice(0, 20))
+  }
+  return out
+}
+
+const REQUEST_SIGNERS_HELP =
+  'One signer per role of the template: {"role": "Employee", "person": "<member id>"} or {"role": "Employee", "name": "Ada", "address": "ada@example.com"}.'
+
+export const sendFromTemplate = defineAction(
+  app,
+  {
+    description:
+      'Sends a document to sign from a template in one step, as the person: the values fill its value fields, one signer per role. Refuses a level other than simple, a template the person may not use and a missing value for a required key. signature-request@1 request runs this.',
+    effect: 'write',
+    input: {
+      template: f.string({ required: true, maxLength: 40 }),
+      values: f.json<Record<string, string>>({ description: TEMPLATE_VALUES_HELP }),
+      signers: f.json<SignerInput[]>({ required: true, description: REQUEST_SIGNERS_HELP }),
+      title: f.string({ maxLength: 200 }),
+      message: f.text({ maxLength: 2_000 }),
+      level: f.enum(LEVELS),
+      expiresAt: f.datetime(),
+      reference: f.string({ maxLength: 200 }),
+    },
+  },
+  async (input, ctx) => {
+    if (input.level && input.level !== 'simple') throw invalid(`OpenSignature gives simple electronic signatures only, not ${input.level} ones`, ['level: simple'])
+    const template = await usableTemplate(ctx, input.template)
+    if (!Array.isArray(input.signers) || input.signers.some((s) => !s || typeof s !== 'object')) throw invalid('signers must be a list of signers')
+    const signers = inRoleOrder(await signersOf(ctx, template.id), input.signers)
+    let expiresAt: string | undefined
+    let expiresIn: number | null = null
+    if (input.expiresAt) {
+      const until = Date.parse(input.expiresAt) - Date.now()
+      if (!(until > 0) || until > 365 * DAY) throw invalid('expiresAt lies within the next 365 days')
+      expiresAt = new Date(Date.parse(input.expiresAt)).toISOString()
+      expiresIn = Math.max(1, Math.ceil(until / DAY))
+    }
+    const doc = await draftFromTemplate(ctx, template, { title: input.title, message: input.message, reference: input.reference, expiresIn, signers, values: input.values })
+    try {
+      const sent = await sendDraft(ctx, doc, { addSignatureFields: true, expiresAt })
+      return { id: sent.id, status: sent.status }
+    } catch (err) {
+      await discard(ctx, doc.id)
+      throw err
+    }
+  },
+)
+
+export const cancelRequest = defineAction(
+  app,
+  {
+    description: 'Withdraws a document out for signing, as its owner; signature-request@1 cancel runs this',
+    effect: 'write',
+    input: { request: f.string({ required: true, maxLength: 40 }), reason: f.string({ maxLength: 500 }) },
+  },
+  async (input, ctx) => {
+    const done = await withdraw(ctx, input.request, input.reason)
+    return { id: done.id, status: done.status }
   },
 )
 
@@ -557,8 +770,12 @@ export const saveAsTemplate = defineAction(
     const from = await signersOf(ctx, doc.id)
     const roles = await replaceSigners(ctx, template, await Promise.all(from.map(async (s, i) => ({ role: s.role ?? (s.person ? await signerName(ctx, s) : null) ?? `Signer ${i + 1}` }))))
     const byId = new Map(from.map((s, i) => [s.id, roles[i]!.id]))
-    const placements = (await fieldsOf(ctx, doc.id)).map((x) => ({ signer: x.signer ? (byId.get(x.signer) ?? null) : null, type: x.type, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.type === 'label' ? (x.value ?? null) : null }))
-    await replaceFields(ctx, template, placements.filter((p) => p.type === 'label' || p.signer))
+    // Text a value filled in becomes a value field again, so the template asks for it anew.
+    const placements = (await fieldsOf(ctx, doc.id)).map((x): Placement => {
+      const filled = x.type === 'label' && !!x.key
+      return { signer: x.signer ? (byId.get(x.signer) ?? null) : null, type: filled ? 'value' : x.type, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.type === 'label' && !filled ? (x.value ?? null) : null, key: x.key ?? null }
+    })
+    await replaceFields(ctx, template, placements.filter((p) => FIXED.includes(p.type) || p.signer))
     return { id: template.id }
   },
 )
@@ -660,6 +877,7 @@ export const readDocument = defineAction(
         certificate: doc.certificate ?? null,
         viewers: doc.viewers ?? [],
         public: !!doc.public,
+        reference: doc.reference ?? null,
         mine: owns(ctx, doc),
       },
       signers: await Promise.all(
@@ -679,7 +897,7 @@ export const readDocument = defineAction(
           fields: fields.filter((x) => x.signer === s.id).length,
         })),
       ),
-      fields: fields.map((x) => ({ id: x.id, signer: x.signer ?? null, type: x.type as FieldType, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.value ?? null, filled: !!x.filledAt })),
+      fields: fields.map((x) => ({ id: x.id, signer: x.signer ?? null, type: x.type as FieldType, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.value ?? null, key: x.key ?? null, filled: !!x.filledAt })),
       activity: trail.map((a) => ({ at: a.createdAt, kind: a.kind, name: a.name ?? null, address: a.address ?? null, actor: a.actor ?? null, detail: a.detail ?? null })),
     }
   },

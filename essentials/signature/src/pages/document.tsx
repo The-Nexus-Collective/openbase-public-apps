@@ -396,7 +396,7 @@ export function DocumentPage({ params }: { params: Record<string, string> }) {
       ) : null}
 
       <SignersDialog open={ask === 'signers'} document={id} template={template} signers={signers} onClose={() => (close(), void refresh())} />
-      {template ? <UseTemplateDialog open={ask === 'template'} template={doc} roles={signers} onClose={close} /> : null}
+      {template ? <UseTemplateDialog open={ask === 'template'} template={doc} roles={signers} fields={data.fields} onClose={close} /> : null}
     </Page>
   )
 }

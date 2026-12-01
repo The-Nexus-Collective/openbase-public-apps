@@ -145,7 +145,7 @@ export async function applyDecline(ctx: Ctx, signerId: string, reason: string, n
   const at = now.toISOString()
   const text = reason.trim().slice(0, 500)
   await ctx.db.collection('signers').update(signer.id, { status: 'declined', declinedAt: at, reason: text || null, submission: null })
-  await ctx.db.collection('documents').transition(doc.id, 'decline', { data: { reason: text || null, endedAt: at } })
+  await ctx.db.collection('documents').transition(doc.id, 'decline', { data: { reason: text || null, endedAt: at, waitingFor: [] } })
   await ctx.db.collection('activities').insert({
     document: doc.id,
     signer: signer.id,
