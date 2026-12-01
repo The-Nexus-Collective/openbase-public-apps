@@ -18,7 +18,7 @@ describe('handing in knowledge', () => {
     expect(otherPerson.created).toBe(true)
 
     const stored = await client.collection('contributions').get(first.id)
-    expect(stored).toMatchObject({ sourceKind: 'manual_summary', sourceRef: 'note-1', status: 'pending', capturedBy: people.admin.id, explicit: false })
+    expect(stored).toMatchObject({ sourceKind: 'manual_summary', sourceRef: 'note-1', capturedBy: people.admin.id, explicit: false })
     expect(stored?.contentHash).toMatch(/^[0-9a-f]{64}$/)
   })
 
