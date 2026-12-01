@@ -2726,7 +2726,7 @@
     },
     {
       "id": "R49",
-      "text": "A view's filters, sorts and grouping fit the database's properties; a board groups by a select, checkbox or people property, and a database keeps at least one view. A view is refused when saved if the platform could not read its filters; every filter of a view applies, also several on one property; selects sort in the order of their options.",
+      "text": "A view's filters, sorts and grouping fit the database's properties; a board groups by a select, checkbox or people property, and a database keeps at least one view. A view is refused when saved if the platform could not read its filters; every filter of a view applies, also several on one property; selects sort in the order of their options; whoever may change the database puts its views in another order.",
       "enforcedBy": [
         "createView",
         "updateView",
@@ -2746,7 +2746,7 @@
     },
     {
       "id": "R51",
-      "text": "A gallery card shows the cover of its row page only to people who may read the row, and a linked row is named only to people who may read it; others see neither.",
+      "text": "A gallery or board card shows the cover of its row page, cut where the page shows it, only to people who may read the row, and a linked row is named only to people who may read it; others see neither.",
       "enforcedBy": [
         "queryView"
       ]
@@ -2990,7 +2990,7 @@
     },
     {
       "id": "R74",
-      "text": "A view groups its rows by a select, status, checkbox or people property and each group once more by another; it keeps which groups are collapsed or hidden, the calculation shown under each property (computed over every row the view keeps, not only the rows on screen), wrapped cells, frozen columns, card size and preview, timeline zoom and table, and calendar weekends and week or month. Whoever may change the database changes them; whoever reads it sees them.",
+      "text": "A view groups its rows by a select, status, checkbox or people property and each group once more by another; it keeps which groups are collapsed or hidden, the calculation shown under each property (computed over every row the view keeps, not only the rows on screen), wrapped cells, frozen columns, card size and preview, timeline zoom and table, and calendar weekends and week or month, and whether the view tabs show icons, text or both; on a board the sub-groups are lanes across its columns, and it keeps which lanes are collapsed. Whoever may change the database changes them; whoever reads it sees them.",
       "enforcedBy": [
         "createView",
         "updateView",
@@ -5680,6 +5680,58 @@
       "given": "a workspace with pages",
       "when": "an employee starts a workspace export, then an admin does twice while it runs, it finishes, and the admin starts again",
       "then": "the employee is refused; the second start returns the running export; once done its parts name each page once with its path in the archive, the employee reads none of it, and the new export replaces the last"
+    },
+    {
+      "id": "S900",
+      "rule": "R49",
+      "covers": [
+        "createView",
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database with three views shared with a colleague who may only read it",
+      "when": "its owner moves the last view between the first two by its position, and the colleague tries to move one",
+      "then": "everyone sees the views in the new order, and the colleague's move is refused"
+    },
+    {
+      "id": "S901",
+      "rule": "R74",
+      "covers": [
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database view",
+      "when": "someone who may change the database shows its tabs as icons only, then changes another display setting, and tries a value that is not icon, text or both",
+      "then": "the view keeps icons only next to the other setting, and the unknown value is refused"
+    },
+    {
+      "id": "S902",
+      "rule": "R74",
+      "covers": [
+        "createView",
+        "updateView",
+        "setCells",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a board grouped by status and sub-grouped by team",
+      "when": "rows are added with and without a team, one is moved to another column and lane, a lane is collapsed and the sub-grouping is taken away",
+      "then": "each lane lists the rows with its team and rows without one sit in the no-value lane, the moved row has both new values, the collapse is kept, and without a sub-group the board has no lanes"
+    },
+    {
+      "id": "S903",
+      "rule": "R51",
+      "covers": [
+        "createView",
+        "setPageLook",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a board showing card covers and a row whose page has a cover positioned near its top",
+      "when": "the board is read",
+      "then": "the card gets the cover and the position the page shows it at"
     }
   ],
   "answers": {},

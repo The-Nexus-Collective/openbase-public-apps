@@ -40,6 +40,7 @@ import {
   useNavigationLayout,
   useShellContext,
   type BoardColumn,
+  type BoardLane,
   type BoardMove,
   type DropDetail,
   type MenuEntry,
@@ -66,7 +67,7 @@ import { DataSourcesDialog } from './data-sources'
 import { RowAccessDialog } from './row-access'
 import { PeekRow } from './peek-comments'
 import { columnWraps, descriptionDraft, headerChoice, headerEntries, subItemLines, wrapToggle } from './row-extras'
-import { calculationOf, displayChoice, displayMenu, formatCalc, GROUPABLE, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
+import { calculationOf, displayChoice, displayMenu, formatCalc, GROUPABLE, groupChange, groupLabel as labelOfGroup, GroupSections, reorderedPosition, tintOf, toggled, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, EmptyRowHint, PeekToolbar, RowSelection } from './database-rows'
 import { ButtonExtras, extrasDraft, extrasSpec, usePressFlow, type ExtrasDraft, type PressExtra } from './button-steps'
@@ -179,6 +180,7 @@ const dayOf = (iso: string) => {
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
 const NO_VALUE = '__none'
+const LANE = 'lane:'
 const ZOOMS: TimelineScale[] = ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year']
 const GALLERY_COLUMNS = { small: 4, medium: 3, large: 2 } as const
 const shortDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString()
@@ -825,7 +827,7 @@ function filledByFilters(properties: DatabaseProperty[], view: { filters: ViewFi
 
 type Choices = { rows: { id: string; title: string; icon: string | null; cells?: string[] }[]; more: boolean }
 
-export type DatabaseTabs = { title: string; views: PageView[]; view: string; showTitle: boolean; add?: () => void }
+export type DatabaseTabs = { title: string; views: PageView[]; view: string; showTitle: boolean; display: 'both' | 'icon' | 'text'; add?: () => void; reorder?: (values: string[]) => void }
 
 const linkIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
@@ -874,7 +876,7 @@ export function InlineDatabase({ database, run, holder }: { database: string; ru
       </Stack>
       {tabs ? (
         <Stack direction="horizontal" align="center">
-          <Tabs value={tabs.view} tabs={tabs.views} label={t.views} onChange={setViewId} />
+          <Tabs value={tabs.view} tabs={tabs.views} label={t.views} onChange={setViewId} display={tabs.display} {...(tabs.reorder ? { movable: true, onReorder: tabs.reorder } : {})} />
           {tabs.add ? <Button icon="add" variant="ghost" onPress={tabs.add}>{t.newView}</Button> : null}
         </Stack>
       ) : null}
@@ -975,10 +977,18 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   const sidebarLayout = useNavigationLayout()
 
   const data = query.data
-  const tabsKey = data ? `${data.view.id}|${data.view.display?.showTitle !== false}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}:${v.display?.icon ?? ''}`).join(',')}` : ''
+  const tabsKey = data ? `${data.view.id}|${data.view.display?.showTitle !== false}|${data.view.display?.tabs ?? ''}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}:${v.position}:${v.display?.icon ?? ''}`).join(',')}` : ''
   useEffect(() => {
     if (!data) return
-    onTabs(data.views.length ? { title: data.database.title, views: data.views.map((v) => ({ value: v.id, label: v.display?.icon ? `${v.display.icon} ${v.name}` : v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, showTitle: data.view.display?.showTitle !== false, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
+    const views = data.views
+    const reorder = (values: string[]) => {
+      const moved = reorderedPosition(views, values)
+      if (moved) void run(async () => {
+        await updateView.run(moved)
+        await query.refresh()
+      })
+    }
+    onTabs(views.length ? { title: data.database.title, views: views.map((v) => ({ value: v.id, label: v.display?.icon ? `${v.display.icon} ${v.name}` : v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, showTitle: data.view.display?.showTitle !== false, display: data.view.display?.tabs ?? 'both', ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }), reorder } : {}) } : null)
   }, [tabsKey, data?.database.writable, data?.database.title])
   useEffect(() => () => onTabs(null), [])
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
@@ -1393,21 +1403,34 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     if (patch) changeView(patch)
   }
   const listed = (p: DatabaseProperty) => p.type === 'person' || p.type === 'multi' || p.type === 'relation'
-  const groupValue = (columnId: string): unknown => {
-    if (!groupProp) return null
-    if (groupProp.type === 'checkbox') return columnId === 'true'
-    if (columnId === NO_VALUE) return listed(groupProp) ? [] : null
-    if (listed(groupProp)) return [columnId]
-    if (groupProp.type === 'number') return Number(columnId)
-    if (groupProp.type === 'date') return /^\d{4}(-\d{2}){0,2}$/.test(columnId) ? `${columnId}${columnId.length === 4 ? '-01-01' : columnId.length === 7 ? '-01' : ''}` : undefined
+  const groupValue = (columnId: string, prop: DatabaseProperty | null | undefined = groupProp): unknown => {
+    if (!prop) return null
+    if (prop.type === 'checkbox') return columnId === 'true'
+    if (columnId === NO_VALUE) return listed(prop) ? [] : null
+    if (listed(prop)) return [columnId]
+    if (prop.type === 'number') return Number(columnId)
+    if (prop.type === 'date') return /^\d{4}(-\d{2}){0,2}$/.test(columnId) ? `${columnId}${columnId.length === 4 ? '-01-01' : columnId.length === 7 ? '-01' : ''}` : undefined
     return columnId
   }
-  const movedValue = (cardId: string, from: string, to: string): unknown => {
-    if (!groupProp || !listed(groupProp)) return groupValue(to)
-    const now = (rows.find((r) => r.id === cardId)?.values as Values | undefined)?.[groupProp.id]
+  const movedValue = (cardId: string, from: string, to: string, prop: DatabaseProperty | null | undefined = groupProp): unknown => {
+    if (!prop || !listed(prop)) return groupValue(to, prop)
+    const now = (rows.find((r) => r.id === cardId)?.values as Values | undefined)?.[prop.id]
     const kept = (Array.isArray(now) ? (now as string[]) : []).filter((p) => p !== from)
     return to === NO_VALUE || kept.includes(to) ? kept : [...kept, to]
   }
+  const laneProp = view.type === 'board' && data.lanes ? subProp : null
+  const laneOf = new Map<string, string>()
+  for (const lane of laneProp ? (data.lanes ?? []) : []) for (const id of lane.rows) if (!laneOf.has(id)) laneOf.set(id, lane.id)
+  const firstLane = data.lanes?.[0]?.id
+  const lanes: BoardLane[] | undefined = laneProp && data.lanes
+    ? data.lanes.filter((l) => !display.hideEmpty || l.rows.length > 0).map((l) => ({
+        id: l.id,
+        label: labelOfGroup(laneProp, l.id, l.label, t, { ...groupContext, display: {} }),
+        count: l.rows.length,
+        collapsed: (display.collapsed ?? []).includes(`${LANE}${l.id}`),
+        ...(l.color && COLOR_HEX[l.color] ? { color: COLOR_HEX[l.color] } : {}),
+      }))
+    : undefined
   const placeCard = async (cardId: string, before: string | null, after: string | null) => {
     if (view.sorts.length) return
     const order = rows.map((r) => r.id).filter((id) => id !== cardId)
@@ -1419,8 +1442,12 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     if (!groupProp) return
     const value = move.from === move.to ? undefined : movedValue(move.cardId, move.from, move.to)
     if (move.from !== move.to && value === undefined) return void notify(t.groupNoMove)
+    const fromLane = laneOf.get(move.cardId) ?? firstLane
+    const lane = laneProp && move.lane !== undefined && fromLane !== undefined && move.lane !== fromLane ? movedValue(move.cardId, fromLane, move.lane, laneProp) : undefined
+    if (laneProp && move.lane !== undefined && move.lane !== fromLane && lane === undefined) return void notify(t.groupNoMove)
     void act(async () => {
-      if (value !== undefined) await setCell.run({ row: move.cardId, property: groupProp.id, value })
+      if (laneProp && lane !== undefined) await setCells.run({ row: move.cardId, values: { ...(value !== undefined ? { [groupProp.id]: value } : {}), [laneProp.id]: lane } })
+      else if (value !== undefined) await setCell.run({ row: move.cardId, property: groupProp.id, value })
       await placeCard(move.cardId, move.before, move.after)
     })
   }
@@ -1453,7 +1480,8 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
         id: r.id,
         title: r.title,
         caption: idOf(r),
-        ...(preview === 'cover' ? { cover: display.cardFiles ? pictureOf(r) : (data.covers?.[r.id] ?? pictureOf(r)) } : preview === 'content' ? { excerpt: data.excerpts?.[r.id] } : {}),
+        ...(preview === 'cover' ? { cover: display.cardFiles ? pictureOf(r) : (data.covers?.[r.id] ?? pictureOf(r)), ...(!display.cardFiles && data.covers?.[r.id] && data.coverYs?.[r.id] !== undefined ? { coverY: data.coverYs[r.id] } : {}) } : preview === 'content' ? { excerpt: data.excerpts?.[r.id] } : {}),
+        ...(lanes ? { lane: laneOf.get(r.id) ?? firstLane } : {}),
         tags: [...tags, ...(attached ? [{ label: `📎 ${attached}` }] : []), ...(verifiedOf(r) ? [{ label: `✓ ${t.verified}` }] : []), ...subsOf(r.id).map((label) => ({ label }))],
         people: person ? ((r.values as Values)[person.id] as string[]) : undefined,
         date: date ? ((r.values as Values)[date.id] as { start: string } | null)?.start : undefined,
@@ -1525,10 +1553,11 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
     <Grid columns={GALLERY_COLUMNS[size]}>
       {list.map((r) => {
         const cover = preview === 'cover' ? (display.cardFiles ? pictureOf(r) : (data.covers?.[r.id] ?? pictureOf(r))) : null
+        const coverY = preview === 'cover' && !display.cardFiles && data.covers?.[r.id] ? data.coverYs?.[r.id] : undefined
         const excerpt = preview === 'content' ? data.excerpts?.[r.id] : undefined
         const card = (
           <Card key={r.id} padding="none" label={r.title} onPress={() => openRow(r.id)} {...colorOf(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
-            {cover ? <Image file={cover} alt="" fit={display.fitImage ? 'contain' : 'cover'} aspect={size === 'small' ? 'square' : 'video'} /> : null}
+            {cover ? <Image file={cover} alt="" fit={display.fitImage ? 'contain' : 'cover'} aspect={size === 'small' ? 'square' : 'video'} {...(coverY !== undefined ? { positionY: coverY } : {})} /> : null}
             <Stack gap="xs">
               <Text weight="medium" truncate>
                 {r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled}
@@ -1783,8 +1812,9 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
             onCardPress={(id) => openRow(id)}
             {...(pressEntries.length ? { cardMenu: pressEntries, onCardAction: ({ cardId, actionId }: { cardId: string; actionId: string }) => pressEntry(cardId, actionId) } : {})}
             onMove={moveCard}
+            {...(lanes ? { lanes, onLaneToggle: ({ id, collapsed }: { id: string; collapsed: boolean }) => setDisplay({ collapsed: toggled(display.collapsed, `${LANE}${id}`, collapsed) }) } : {})}
             {...(writable ? { groupMenu: [{ id: 'left', label: t.moveGroupLeft, icon: 'arrow-left' as const }, { id: 'right', label: t.moveGroupRight, icon: 'arrow-right' as const }], onGroupMenu: ({ groupId, id }: { groupId: string; id: string }) => shiftGroup(groupId, id === 'left' ? -1 : 1) } : {})}
-            onAdd={writable ? ({ columnId, title }) => void act(() => addRow.run({ database, title, values: { [groupProp.id]: groupValue(columnId) }, ...viewTemplate })) : undefined}
+            onAdd={writable ? ({ columnId, title, lane }) => void act(() => addRow.run({ database, title, values: { [groupProp.id]: groupValue(columnId), ...(laneProp && lanes && lane !== undefined ? { [laneProp.id]: groupValue(lane, laneProp) } : {}) }, ...viewTemplate })) : undefined}
           />
         ) : (
           <EmptyState icon="layout" title={t.boardNeedsGroup} description={t.boardNeedsGroupHint} />
@@ -1802,11 +1832,12 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
             events={events}
             editable={writable}
             onSelect={(id) => openRow(id)}
-            onMove={({ id, start }) => {
+            onMove={({ id, start, end: to }) => {
               const row = rows.find((r) => r.id === id)
               const before = row ? startOf(row) : null
               const from = dayOf(start)
               const end = row ? endOf(row) : null
+              if (before?.start && from === dayOf(before.start) && to && dayOf(to) !== dayOf(end ?? before.start)) return reschedule(id, before.start, dayOf(to))
               reschedule(id, from, before?.start && end ? shift(end, daysBetween(before.start, from)) : null)
             }}
             onCreate={writable ? ({ start }) => void act(() => addRow.run({ database, title: t.untitled, values: { [dateProp.id]: dayOf(start) }, ...viewTemplate })) : undefined}

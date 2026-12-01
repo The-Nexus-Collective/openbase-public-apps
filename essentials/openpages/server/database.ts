@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, TAB_DISPLAYS, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
 import { requireDesign } from './access'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
@@ -2247,6 +2247,8 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   }
   const zoom = pick('zoom', TIMELINE_ZOOMS)
   if (zoom) next.zoom = zoom
+  const tabs = pick('tabs', TAB_DISPLAYS)
+  if (tabs) next.tabs = tabs
   const calendarView = pick('calendarView', ['month', 'week'] as const)
   if (calendarView) next.calendarView = calendarView
   const groupDate = pick('groupDate', GROUP_DATES)
@@ -2527,10 +2529,11 @@ function startingTiles(schema: DatabaseSchema, sources: ViewState[]): DashboardT
   ]
 }
 
-export async function updateView(ctx: Ctx, input: ViewInput & { view: string }): Promise<ViewState> {
+export async function updateView(ctx: Ctx, input: ViewInput & { view: string; position?: number | null }): Promise<ViewState> {
   const view = await viewById(ctx, input.view)
   const { schema } = await changeableDatabase(ctx, view.database)
-  return viewState(await ctx.db.collection('views').update(view.id, viewPatch(schema, input, input.type ?? view.type, view) as never))
+  if (input.position !== undefined && input.position !== null && !Number.isFinite(input.position)) throw invalid('A view position is a number', ['position'])
+  return viewState(await ctx.db.collection('views').update(view.id, { ...viewPatch(schema, input, input.type ?? view.type, view), ...(typeof input.position === 'number' ? { position: input.position } : {}) } as never))
 }
 
 export async function duplicateView(ctx: Ctx, input: { view: string; name: string }): Promise<ViewState> {
@@ -2612,6 +2615,7 @@ export type ViewRow = { id: string; title: string; icon: string | null; values: 
 export type PostComment = { id: string; by: string | null; text: string; at: string }
 export type Post = { preview: string; by: string | null; at: string; more: boolean; comments?: PostComment[]; commentCount?: number }
 export type ViewGroup = { id: string; label: string; color: string | null; rows: ViewRow[] }
+export type ViewLane = { id: string; label: string; color: string | null; rows: string[] }
 /** A group of a view as the client draws it: `value` is the group's value (`__none` for none), `rows` the ids, `calculations` over its rows. */
 export type ViewSection = { id: string; value: string; label: string; color: string | null; count: number; rows: string[]; calculations: Record<string, CalcValue>; sections?: ViewSection[] }
 export type QueriedView = {
@@ -2627,8 +2631,10 @@ export type QueriedView = {
   groups: ViewGroup[] | null
   linked: Record<string, { title: string; icon: string | null }>
   covers: Record<string, FileRef>
+  coverYs: Record<string, number>
   excerpts: Record<string, string>
   sections: ViewSection[] | null
+  lanes: ViewLane[] | null
   calculations: Record<string, CalcValue>
   chart: ChartData | null
   posts: Record<string, Post>
@@ -2789,8 +2795,8 @@ export function excerptOf(body: string | null | undefined): string {
     .slice(0, EXCERPT)
 }
 
-async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excerpts: boolean }): Promise<Pick<QueriedView, 'covers' | 'excerpts'>> {
-  if (!want.covers && !want.excerpts) return { covers: {}, excerpts: {} }
+async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excerpts: boolean }): Promise<Pick<QueriedView, 'covers' | 'coverYs' | 'excerpts'>> {
+  if (!want.covers && !want.excerpts) return { covers: {}, coverYs: {}, excerpts: {} }
   const pages = await Promise.all(rows.slice(0, COVERS_MAX).map((r) => ctx.db.collection('pages').get(r.id)))
   const found = await Promise.all(
     pages.map(async (p) => {
@@ -2799,8 +2805,10 @@ async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excer
       return asset?.page === p.id ? ([p.id, asset.file] as const) : null
     }),
   )
+  const covers = Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null))
   return {
-    covers: Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null)),
+    covers,
+    coverYs: Object.fromEntries(pages.flatMap((p) => (p && covers[p.id] && typeof p.coverY === 'number' ? [[p.id, p.coverY] as const] : []))),
     excerpts: want.excerpts ? Object.fromEntries(pages.flatMap((p) => (p ? [[p.id, excerptOf(p.body)] as const] : [])).filter(([, text]) => text)) : {},
   }
 }
@@ -3154,7 +3162,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const linked = await linkedTitles(ctx, schema, rows)
   const groupBy: GroupBy = { display: view.display, today: scopeOf(zone, ctx.user.id, input.today).today, linked }
   const preview = view.display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
-  const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, excerpts: {} }
+  const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, coverYs: {}, excerpts: {} }
+  const laneProp = groupProp && view.subGroupBy && view.subGroupBy !== groupProp.id ? (schema.properties.find((p) => p.id === view.subGroupBy) ?? null) : null
   const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), everyRow, (iso) => dayIn(iso, zone)) : null
   const tiles = view.type === 'dashboard' ? await tilesOf(ctx, input, schema, view, all, zone, view.filters.length || view.groups.length || input.search?.trim() ? new Set(everyRow.map((r) => r.id)) : null) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
@@ -3170,6 +3179,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     rows,
     groups: groupProp ? groupsOf(groupProp, rows, groupBy) : null,
     sections: grouping ? sectionsOf(grouping, subProp, allRows, calc, groupBy) : null,
+    lanes: laneProp ? groupsOf(laneProp, rows, { ...groupBy, display: { ...groupBy.display, groupOrder: [], groupSort: undefined } }).map((g) => ({ id: g.id, label: g.label, color: g.color, rows: g.rows.map((r) => r.id) })) : null,
     calculations,
     linked,
     ...cards,

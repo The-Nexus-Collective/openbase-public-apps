@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { stringsFor } from '../src/i18n'
-import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, viewGroups, type Section } from '../src/pages/view-display'
+import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, reorderedPosition, viewGroups, type Section } from '../src/pages/view-display'
 import type { DatabaseProperty } from '../openbase.app'
 
 const t = stringsFor('en')
@@ -41,9 +41,12 @@ describe('view display in OpenPages', () => {
   it('lists group, sub-group and view type settings in the view options, and turns a choice into a view change', () => {
     const props = [{ id: 's', name: 'Stage', type: 'status' }, { id: 'p', name: 'Priority', type: 'select' }] as DatabaseProperty[]
     const table = displayMenu('table', props, { groupBy: 's', subGroupBy: null, display: {} }, [{ key: 'title', label: 'Title' }], t)
-    expect(table.map((e) => ('id' in e ? e.id : e.type))).toEqual(['group', 'sub', 'gsort', 'hideEmpty', 'separator', 'showTitle', 'showIcons', 'wrap', 'verticalLines', 'freeze'])
-    expect(displayMenu('calendar', props, { groupBy: null, subGroupBy: null, display: { showIcons: false } }, [], t)).toEqual([{ id: 'showTitle', label: 'Show data source title', checked: true }, { id: 'showIcons', label: 'Show page icon', checked: false }])
-    expect(displayMenu('chart', props, { groupBy: 's', subGroupBy: null, display: {} }, [], t).map((e) => ('id' in e ? e.id : e.type))).toEqual(['showTitle'])
+    expect(table.map((e) => ('id' in e ? e.id : e.type))).toEqual(['group', 'sub', 'gsort', 'hideEmpty', 'separator', 'showTitle', 'tabs', 'showIcons', 'wrap', 'verticalLines', 'freeze'])
+    const tabs = { id: 'tabs', label: 'View tabs', items: [{ id: 'tabs:both', label: 'Icon and text', checked: false }, { id: 'tabs:icon', label: 'Icon only', checked: true }, { id: 'tabs:text', label: 'Text only', checked: false }] }
+    expect(displayMenu('calendar', props, { groupBy: null, subGroupBy: null, display: { showIcons: false, tabs: 'icon' } }, [], t)).toEqual([{ id: 'showTitle', label: 'Show data source title', checked: true }, tabs, { id: 'showIcons', label: 'Show page icon', checked: false }])
+    expect(displayMenu('chart', props, { groupBy: 's', subGroupBy: null, display: {} }, [], t).map((e) => ('id' in e ? e.id : e.type))).toEqual(['showTitle', 'tabs'])
+    expect(displayMenu('board', props, { groupBy: 's', subGroupBy: 'p', display: {} }, [], t).find((e) => 'id' in e && e.id === 'sub')).toMatchObject({ items: [{ id: 'sub:', checked: false }, { id: 'sub:p', checked: true }] })
+    expect(displayChoice('tabs:text', { display: {} })).toEqual({ display: { tabs: 'text' } })
     expect(displayChoice('group:p', { display: {} })).toEqual({ groupBy: 'p' })
     expect(displayChoice('sub:', { display: {} })).toEqual({ clearSubGroup: true })
     expect(displayChoice('freeze:2', { display: {} })).toEqual({ display: { frozen: 2 } })
@@ -52,5 +55,13 @@ describe('view display in OpenPages', () => {
     expect(displayChoice('showTitle', { display: {} })).toEqual({ display: { showTitle: false } })
     expect(displayChoice('showIcons', { display: { showIcons: false } })).toEqual({ display: { showIcons: true } })
     expect(displayChoice('verticalLines', { display: {} })).toEqual({ display: { verticalLines: true } })
+  })
+
+  it('places a dragged view tab between its new neighbours, or one past the end it lands at', () => {
+    const views = [{ id: 'a', position: 1 }, { id: 'b', position: 2 }, { id: 'c', position: 3 }]
+    expect(reorderedPosition(views, ['a', 'c', 'b'])).toEqual({ view: 'c', position: 1.5 })
+    expect(reorderedPosition(views, ['b', 'c', 'a'])).toEqual({ view: 'a', position: 4 })
+    expect(reorderedPosition(views, ['c', 'a', 'b'])).toEqual({ view: 'c', position: 0 })
+    expect(reorderedPosition(views, ['a', 'b', 'c'])).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Disclosure, List, ListItem, Menu, TINTS, type MenuEntry, type TableColumn, type Tint, type ViewGroup, type ViewGroupChange } from '@openbase/app-sdk/ui'
-import type { Calculation, DatabaseProperty, PropertyType, ViewDisplay } from '../../openbase.app'
+import { TAB_DISPLAYS, type Calculation, type DatabaseProperty, type PropertyType, type ViewDisplay } from '../../openbase.app'
 import { calculationsFor, type CalcValue } from '../../shared/calculations'
 import { fill, type Strings } from '../i18n'
 
@@ -77,6 +77,20 @@ export function viewGroups(sections: Section[], display: ViewDisplay, label: (se
     }))
 }
 
+export function reorderedPosition(views: { id: string; position: number }[], values: string[]): { view: string; position: number } | null {
+  const before = views.map((v) => v.id)
+  const at = before.findIndex((id, i) => id !== values[i])
+  if (at < 0) return null
+  const without = (list: string[], id: string) => list.filter((x) => x !== id)
+  const moved = without(before, values[at]!).join() === without(values, values[at]!).join() ? values[at]! : before[at]!
+  const to = values.indexOf(moved)
+  const of = (id: string | undefined) => views.find((v) => v.id === id)?.position
+  const prev = of(values[to - 1])
+  const next = of(values[to + 1])
+  const position = prev !== undefined && next !== undefined ? (prev + next) / 2 : prev !== undefined ? prev + 1 : next !== undefined ? next - 1 : null
+  return position === null ? null : { view: moved, position }
+}
+
 export function groupChange(display: ViewDisplay, change: ViewGroupChange): DisplayPatch {
   return {
     ...(change.collapsed !== undefined ? { collapsed: toggled(display.collapsed, change.id, change.collapsed) } : {}),
@@ -135,6 +149,9 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
       out.push({ id: 'sub', label: t.subGroupBy, icon: 'layers', items: [{ id: 'sub:', label: t.groupNone, checked: !view.subGroupBy }, ...groupable.filter((p) => p.id !== view.groupBy).map((p) => ({ id: `sub:${p.id}`, label: p.name, checked: view.subGroupBy === p.id }))] })
     }
   }
+  if (kind === 'board' && view.groupBy && groupable.length > 1) {
+    out.push({ id: 'sub', label: t.subGroupBy, icon: 'layers', items: [{ id: 'sub:', label: t.groupNone, checked: !view.subGroupBy }, ...groupable.filter((p) => p.id !== view.groupBy).map((p) => ({ id: `sub:${p.id}`, label: p.name, checked: view.subGroupBy === p.id }))] })
+  }
   if (view.groupBy && (GROUPED.includes(kind) || kind === 'board')) {
     const by = properties.find((p) => p.id === view.groupBy)
     out.push({ id: 'gsort', label: t.sortGroups, icon: 'arrow-up', items: (['manual', 'asc', 'desc'] as const).map((s) => ({ id: `gsort:${s}`, label: t[`sortGroups_${s}`], checked: (d.groupSort ?? 'manual') === s })) })
@@ -144,6 +161,7 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
   }
   if (out.length) out.push({ type: 'separator' })
   out.push({ id: 'showTitle', label: t.showDataSourceTitle, checked: d.showTitle !== false })
+  out.push({ id: 'tabs', label: t.tabDisplay, items: TAB_DISPLAYS.map((s) => ({ id: `tabs:${s}`, label: t[`tabDisplay_${s}`], checked: (d.tabs ?? 'both') === s })) })
   if (mixable && MIXABLE.includes(kind)) out.push({ id: 'mixed', label: t.mixSources, checked: d.mixed === true })
   if (ICONED.includes(kind)) out.push({ id: 'showIcons', label: t.showPageIcon, checked: d.showIcons !== false })
   if (kind === 'table') {
@@ -176,6 +194,7 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id === 'wrap') return { display: { wrap: !d.wrap, ...(Object.keys(d.wrapColumns ?? {}).length ? { wrapColumns: {} } : {}) } }
   if (id === 'verticalLines') return { display: { verticalLines: !d.verticalLines } }
   if (id === 'mixed') return { display: { mixed: !d.mixed } }
+  if (id.startsWith('tabs:')) return { display: { tabs: id.slice(5) } }
   if (id === 'showTitle') return { display: { showTitle: d.showTitle === false } }
   if (id === 'showIcons') return { display: { showIcons: d.showIcons === false } }
   if (id.startsWith('freeze:')) return { display: { frozen: Number(id.slice(7)) } }

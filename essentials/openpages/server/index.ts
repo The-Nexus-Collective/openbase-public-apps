@@ -2051,7 +2051,7 @@ const viewInput = {
   coverBy: f.enum(['page', 'none']),
   chart: f.json(),
   subGroupBy: f.string({ maxLength: 20 }),
-  display: f.json({ description: 'Keys of the view display to change: collapsed, hidden, hideEmpty, calculations, wrap, frozen, cardSize, cardPreview, fitImage, zoom, showTable, weekends, calendarView, showTitle, showIcons, verticalLines, colors: up to 10 rules [{ color, match, filters, groups }], the first a row matches colours it.' }),
+  display: f.json({ description: 'Display keys to change: collapsed, hidden, hideEmpty, calculations, wrap, frozen, cardSize, cardPreview, fitImage, zoom, showTable, weekends, calendarView, showTitle, tabs, showIcons, verticalLines, colors: up to 10 rules [{ color, match, filters, groups }], the first a row matches colours it.' }),
   openIn: f.enum(OPEN_IN),
   limit: f.number({ integer: true, min: 0, max: 100, description: 'How many rows a table, list or gallery loads at first: 10, 25, 50 or 100; 0 for all.' }),
   description: f.string({ maxLength: 500, description: 'A line about the view shown under the view tabs; an empty one removes it.' }),
@@ -2061,7 +2061,7 @@ const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form, feed or dashboard (charts and numbers of its other views, see setDashboard); `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind (column, bar, line, donut, or number: one figure), groupBy, stackBy, step, measure, of, order, labels, legend, hideEmpty, palette, byValue }; `display` (see the field). Calculations cover every row of the view. A form view gets a form (setForm). `holder` makes it a view of a linked view block (`<page>:<block>`). Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form, feed or dashboard (charts and numbers of its other views, see setDashboard); `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; on a board the sub-groups are lanes across its columns); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind (column, bar, line, donut, or number: one figure), groupBy, stackBy, step, measure, of, order, labels, legend, hideEmpty, palette, byValue }; `display` (see the field). Calculations cover every row of the view. A form view gets a form (setForm). `holder` makes it a view of a linked view block (`<page>:<block>`). Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }), holder: f.string({ maxLength: 200 }) },
   },
@@ -2076,9 +2076,9 @@ const createViewAction = defineAction(
 const updateViewAction = defineAction(
   app,
   {
-    description: 'Changes a view of a database: its name, description, type, filters, sorts, grouping and sub-grouping, shown properties, dates, card picture, chart or display, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away, `clearGroup` the grouping and `clearSubGroup` the sub-grouping. Only someone who may change the database does.',
+    description: 'Changes a view of a database: its name, description, type, filters, sorts, grouping and sub-grouping, shown properties, dates, card picture, chart or display, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels, or `position`, where the view stands among the views of its database (they are listed by it, lowest first). `clearEnd` takes a timeline\'s `endBy` away, `clearGroup` the grouping and `clearSubGroup` the sub-grouping. Only someone who may change the database does.',
     effect: 'write',
-    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearSubGroup: f.boolean(), clearEnd: f.boolean() },
+    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, position: f.number({ description: 'Where the view stands among the views of its database, lowest first; to move it between two views, the middle of their positions.' }), clearGroup: f.boolean(), clearSubGroup: f.boolean(), clearEnd: f.boolean() },
   },
   async (input, ctx) => {
     const view = await ctx.db.collection('views').get(input.view)

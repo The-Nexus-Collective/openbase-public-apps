@@ -99,6 +99,7 @@ export const CALCULATIONS = ['countAll', 'countValues', 'countUnique', 'countEmp
 export type Calculation = (typeof CALCULATIONS)[number]
 export const CARD_SIZES = ['small', 'medium', 'large'] as const
 export const CARD_PREVIEWS = ['cover', 'content', 'none'] as const
+export const TAB_DISPLAYS = ['both', 'icon', 'text'] as const
 export const TIMELINE_ZOOMS = ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year'] as const
 export const ROW_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
 export type RowColor = (typeof ROW_COLORS)[number]
@@ -120,6 +121,7 @@ export type ViewDisplay = {
   calendarView?: 'month' | 'week'
   colors?: ColorRule[]
   showTitle?: boolean
+  tabs?: (typeof TAB_DISPLAYS)[number]
   showIcons?: boolean
   verticalLines?: boolean
   mixed?: boolean

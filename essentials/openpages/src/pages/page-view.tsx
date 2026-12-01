@@ -1284,7 +1284,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       breadcrumbs={phone ? undefined : headerTrail(data.path)}
       onRefresh={view.refresh}
       actions={actions}
-      {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }), ...(tabs.add ? { onViewAdd: tabs.add, viewAddLabel: t.newView } : {}) } : {})}
+      {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }), viewsDisplay: tabs.display, ...(tabs.add ? { onViewAdd: tabs.add, viewAddLabel: t.newView } : {}), ...(tabs.reorder ? { viewsMovable: true, onViewsReorder: tabs.reorder } : {}) } : {})}
     >
       <QuickFind ask={findAsk} />
       {editing ? <Command label={t.present} shortcut="Mod+Alt+P" icon="presentation" group={t.page} onRun={() => setPresentAsk(Date.now())} /> : null}
