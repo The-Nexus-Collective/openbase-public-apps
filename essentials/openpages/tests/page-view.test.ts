@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   handlers: {} as Record<string, (input: any) => Promise<any>>,
   refreshers: new Set<() => Promise<void>>(),
   canvas: [] as any[],
+  canvasMounts: 0,
   notes: [] as string[],
   navigations: [] as string[],
   formFactor: 'desktop',
@@ -114,6 +115,9 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
+        if (props.document) h.canvasMounts++
+      }, [])
+      React.useEffect(() => {
         if (props.document) props.onOpened?.({ file: props.document.file, app: { slug: 'openpages', name: 'OpenPages' }, writable: h.writable })
       }, [props.document?.file.id])
       return props.document ? e('div', { 'data-canvas': props.document.file.id }, props.children) : e('div', { 'data-reader': props.props.content.id, 'data-files': props.files.map((f: any) => f.id).join() })
@@ -151,7 +155,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     },
     openFileDialog: async () => null,
     saveFileDialog: async () => null,
-    Page: ({ title, children, actions }: any) => e('div', { 'data-el': 'page' }, e('h1', null, title), actions, children),
+    Page: ({ title, children, actions }: any) => e('div', { 'data-el': 'page' }, e('h1', null, title), e('div', null, children, ...(actions !== undefined && actions !== null && actions !== false ? [e('div', { key: 'slot-actions' }, actions)] : []))),
     PeopleField: () => null,
     RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
     RichTextField: ({ value }: any) => e('textarea', { 'data-body': '1', value, readOnly: true }),
@@ -274,6 +278,7 @@ describe('the page screen with the editor', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     h.canvas.length = 0
+    h.canvasMounts = 0
     h.notes.length = 0
     h.calls.length = 0
     h.navigations.length = 0
@@ -346,6 +351,7 @@ describe('the page screen with the editor', () => {
     answer()
     await settle()
     expect(el.querySelector('[data-canvas="a1"]')).toBe(early)
+    expect(h.canvasMounts).toBe(1)
     expect(h.calls.find((c) => c.name === 'renamePage')?.input).toEqual({ id: 'A', title: 'Alpha two' })
     unmount()
   })

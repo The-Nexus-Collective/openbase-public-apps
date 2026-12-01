@@ -480,7 +480,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (early && pinned.current?.page !== id) pinned.current = { page: id, file: early, fresh }
     const opening = early && pinned.current?.page === id ? pinned.current.file : null
     return (
-      <Page title={t.page} width={opening ? 'full' : undefined}>
+      <Page title={t.page} width={opening ? 'full' : undefined} actions={opening ? <></> : undefined}>
         <QuickFind />
         {view.error && id && isNoAccess(view.error) ? <NoAccess page={id} /> : view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
         {opening ? (
