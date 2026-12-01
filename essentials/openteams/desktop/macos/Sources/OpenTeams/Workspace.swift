@@ -15,11 +15,20 @@ struct WorkspacePane: View {
             HStack(spacing: 0) {
                 RailPane()
                 Divider()
-                // Switched at once, as in Slack: the column's list is replaced, never slid.
-                switch model.place {
-                case .home: SidebarPane(sheet: $sheet)
-                case .direct: DirectPane(sheet: $sheet)
-                case .activity: ActivityPane()
+                Group {
+                    // Switched at once, as in Slack: the column's list is replaced, never slid.
+                    switch model.place {
+                    case .home: SidebarPane(sheet: $sheet)
+                    case .direct: DirectPane(sheet: $sheet)
+                    case .activity: ActivityPane()
+                    }
+                }
+                // An inset, not a row under the list: the list stays as tall as the window and
+                // scrolls above the hint.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if model.notificationsBlocked && !model.notificationsHintClosed {
+                        NotificationsHint()
+                    }
                 }
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
@@ -225,6 +234,34 @@ struct OwnAvatar: View {
                 RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(0.1))
             }
         }
+    }
+}
+
+/// Under the sidebar while macOS keeps OpenTeams from alerting or badging the Dock icon: only
+/// the person can allow it, in System Settings, so the app asks for it as Slack does.
+struct NotificationsHint: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(L("Notifications are off"), systemImage: "bell.slash.fill")
+                .font(.callout.weight(.semibold))
+            Text(L("Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button(L("Open System Settings")) { Notifier.shared.openSettings() }
+                    .buttonStyle(.borderedProminent)
+                Button(L("Not now")) { model.notificationsHintClosed = true }
+                    .buttonStyle(.borderless)
+            }
+            .controlSize(.small)
+            .padding(.top, 2)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(10)
     }
 }
 

@@ -19,9 +19,41 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         self.model = model
         guard let center else { return }
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { Notifier.shared.check() } }
+        }
         let join = UNNotificationAction(identifier: Self.join, title: L("Join"), options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: Self.meetingCategory, actions: [join], intentIdentifiers: [])])
+        // The person may just have changed it in System Settings.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Notifier.shared.check() }
+        }
+    }
+
+    /// Whether macOS lets the app alert and badge its Dock icon. While the person has not
+    /// answered the system's question yet, it counts as allowed.
+    func check() {
+        guard let center else { return }
+        center.getNotificationSettings { settings in
+            let blocked = switch settings.authorizationStatus {
+            case .denied: true
+            case .authorized: settings.alertSetting == .disabled || settings.badgeSetting == .disabled
+            default: false
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if Notifier.shared.model?.notificationsBlocked != blocked { Notifier.shared.model?.notificationsBlocked = blocked }
+                }
+            }
+        }
+    }
+
+    /// The app's own page under Notifications in System Settings.
+    func openSettings() {
+        let id = Bundle.main.bundleIdentifier ?? ""
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func post(_ alert: AlertView) {

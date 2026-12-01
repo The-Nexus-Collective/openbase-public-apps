@@ -312,3 +312,5 @@
 "Remove admin" = "Fjern som administrator";
 "Remove from channel" = "Fjern fra kanalen";
 "More" = "Mer";
+"Notifications are off" = "Varslinger er slått av";
+"Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock." = "Slå dem på for å se nye meldinger som varsler og som en rød prikk på OpenTeams-symbolet i Dock.";

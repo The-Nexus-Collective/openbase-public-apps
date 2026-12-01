@@ -30,6 +30,10 @@ enum Tour {
             try? await Task.sleep(for: .seconds(1.5))
             shot("02b-activity", folder)
             model.place = .home
+            model.notificationsBlocked = true
+            try? await Task.sleep(for: .seconds(1))
+            shot("02c-notifications-off", folder)
+            model.notificationsBlocked = false
             if let m = model.conversation?.messages.last(where: { $0.replies > 0 }) {
                 model.engine.openThread(message: m.id)
                 try? await Task.sleep(for: .seconds(2.5))

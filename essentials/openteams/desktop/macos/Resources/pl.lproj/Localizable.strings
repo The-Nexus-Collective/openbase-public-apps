@@ -312,3 +312,5 @@
 "Remove admin" = "Odbierz uprawnienia administratora";
 "Remove from channel" = "Usuń z kanału";
 "More" = "Więcej";
+"Notifications are off" = "Powiadomienia są wyłączone";
+"Turn them on to see new messages as alerts and as a red dot on the OpenTeams icon in the Dock." = "Włącz je, aby widzieć nowe wiadomości jako powiadomienia i jako czerwoną kropkę na ikonie OpenTeams w Docku.";

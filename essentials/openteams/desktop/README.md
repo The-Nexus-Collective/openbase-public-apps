@@ -30,7 +30,10 @@ again and redraws the rows whose content changed.
 - **Workspace rail** with each workspace's unread direct messages and mentions; every workspace
   keeps its own connection, so switching is instant and badges stay current in the background.
   On the Mac only the other workspaces show their count: the open one's is in Home, DMs and
-  Activity below.
+  Activity below. The Mac's Dock icon counts mentions and direct messages of all workspaces and
+  shows a dot for any other unread, as Slack does. macOS draws it only while OpenTeams may alert and
+  badge its icon, so while either is off in System Settings a card under the sidebar says so and
+  opens the app's page there; *Not now* hides it until the next start.
 - **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
   the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
   sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
