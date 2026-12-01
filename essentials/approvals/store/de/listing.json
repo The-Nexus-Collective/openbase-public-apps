@@ -1,0 +1,6 @@
+{
+  "name": "Freigaben",
+  "subtitle": "Ein Eingang für jede Freigabe",
+  "description": "Freigaben aus allen Apps deines Workspace in einem Eingang, im Web und auf dem Handy. Lege Schritte pro App und Art fest: nacheinander, alle oder eine von genannten Personen, Rollen wie HR oder Führungskraft und Teamleitung aus HR Core, mit Bedingungen wie mehr als fünf Tage. Wer anfragt, gibt nie selbst frei. Vertretungen springen ein, Säumige werden an Arbeitstagen erinnert, Schritte eskalieren zur Frist. Vertrauliches sehen nur die Entscheidenden; jeder Schritt steht im Verlauf.",
+  "releaseNotes": "Freigaben als experimentelle App: Anfragen anderer Apps über approval@1, Regeln mit bis zu sechs Schritten, Rollen, Führungskräfte und Teamleitungen aus HR Core, Vertretungen, Erinnerungen und Eskalation an Arbeitstagen, ein Eingang und ein revisionssicherer Verlauf."
+}

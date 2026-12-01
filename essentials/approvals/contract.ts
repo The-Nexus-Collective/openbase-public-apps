@@ -1,0 +1,105 @@
+import type { ContractDefinition } from '@openbase/app-sdk'
+import { CONTRACT_SOURCES, MAX_ATTRIBUTES, MAX_OBSERVERS, MAX_RECORDS, MAX_SOURCES, MAX_STEPS, MAX_SUMMARY } from './shared/rules'
+
+/**
+ * `approval@1`, which Approvals defines and holds (ADR 0009). A request
+ * about one record of the calling app; the calling app asks as itself and
+ * hears the result through the contract's events. A global name: Approvals
+ * is published in the App Store.
+ */
+
+const person = { type: 'string', format: 'uuid' } as const
+
+export const approvalContract: ContractDefinition = {
+  label: { en: 'approvals', de: 'Freigaben', nb: 'godkjenninger', pl: 'zatwierdzenia' },
+  fields: {
+    subject: { type: 'person', required: true },
+    requestedBy: { type: 'person' },
+    kind: { type: 'string', required: true },
+    target: { type: 'string' },
+    title: { type: 'string', required: true },
+    approvers: { type: 'people' },
+    step: { type: 'number' },
+    steps: { type: 'number' },
+    decidedBy: { type: 'person' },
+    decidedAt: { type: 'datetime' },
+    note: { type: 'text' },
+  },
+  actions: {
+    request: {
+      description:
+        'Asks for an approval about one record of the calling app, which calls as itself (a trigger or schedule as the app). `subject` is the person the record is about, `requestedBy` who asks; neither ever approves. `kind` is the caller’s word for what is approved (e.g. `absence`, `personal-data`), which picks the workspace’s policy; `target` the caller’s ref or path of its record. `summary` lines show approvers what they decide; a `confidential` line only reaches requester, subject and those asked. `attributes` are numbers and words policy conditions compare (e.g. `days`, `amount`). `records` are refs of contract records whose person fields name approvers, e.g. the `employment@1` the request is about. `observers` are people who read the request without deciding, as the caller scopes them (e.g. the HR team covering the subject). `fallback` steps apply while the workspace has no policy for the app and kind. Asking again for the same `target` while a request is pending answers that request. Answers the request with its state and the people asked now.',
+      apps: true,
+      input: {
+        type: 'object',
+        properties: {
+          subject: person,
+          requestedBy: person,
+          kind: { type: 'string', minLength: 1, maxLength: 60 },
+          target: { type: 'string', maxLength: 500 },
+          title: { type: 'string', minLength: 1, maxLength: 200 },
+          summary: {
+            type: 'array',
+            maxItems: MAX_SUMMARY,
+            items: {
+              type: 'object',
+              properties: { label: { type: 'string', minLength: 1, maxLength: 80 }, value: { type: 'string', maxLength: 500 }, confidential: { type: 'boolean' } },
+              required: ['label', 'value'],
+            },
+          },
+          attributes: { type: 'object', properties: {}, additionalProperties: { type: ['number', 'string'], maxLength: 200 }, maxProperties: MAX_ATTRIBUTES },
+          records: { type: 'array', maxItems: MAX_RECORDS, items: { type: 'string', maxLength: 200 } },
+          observers: { type: 'array', maxItems: MAX_OBSERVERS, items: person },
+          fallback: {
+            type: 'array',
+            minItems: 1,
+            maxItems: MAX_STEPS,
+            items: {
+              type: 'object',
+              properties: {
+                mode: { type: 'string', enum: ['all', 'any'] },
+                sources: {
+                  type: 'array',
+                  minItems: 1,
+                  maxItems: MAX_SOURCES,
+                  items: { type: 'object', properties: { type: { type: 'string', enum: ['person', ...CONTRACT_SOURCES] }, person }, required: ['type'] },
+                },
+              },
+              required: ['sources'],
+            },
+          },
+        },
+        required: ['subject', 'kind', 'title'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'approval@1' },
+          state: { type: 'string', enum: ['pending', 'approved', 'rejected', 'withdrawn'] },
+          approvers: { type: 'array', items: person, maxItems: 500 },
+        },
+        required: ['id', 'state'],
+      },
+    },
+    withdraw: {
+      description: 'Withdraws a pending request: by the calling app that asked, or by the person who asked. Those asked are told; a decided request stays as it was decided.',
+      apps: true,
+      input: {
+        type: 'object',
+        properties: { approval: { type: 'string', ref: 'approval@1' }, note: { type: 'string', maxLength: 1000 } },
+        required: ['approval'],
+      },
+      output: { type: 'object', properties: { id: { type: 'string', ref: 'approval@1' }, state: { type: 'string', enum: ['pending', 'approved', 'rejected', 'withdrawn'] } }, required: ['id', 'state'] },
+      target: 'approval',
+    },
+  },
+  states: { pending: {}, approved: { final: true }, rejected: { final: true }, withdrawn: { final: true } },
+  events: {
+    approved: { when: 'enters approved' },
+    rejected: { when: 'enters rejected' },
+    withdrawn: { when: 'enters withdrawn' },
+    changed: {},
+  },
+}
+
+export const CONTRACTS = { 'approval@1': approvalContract }

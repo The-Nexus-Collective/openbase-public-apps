@@ -1,0 +1,88 @@
+# Approvals
+
+Approvals for every app of a workspace ([ADR 0009](../../docs/adr/0009-approvals-across-apps.md)).
+It defines and holds `approval@1`: a calling app asks as itself about one of
+its records, Approvals runs the steps the workspace set up, and the calling
+app hears the result through the contract's events.
+
+## What people do
+
+- **Inbox** (`/`): what to decide, one's own requests and those about one,
+  what one watches as an observer, what one decided; approval admins also
+  see every open request with how many escalated.
+- **Request** (`/requests/:id`): summary, confidential lines for those who
+  decide, the steps with who is asked, substitutes and escalation, the
+  trail, and Approve, Reject or Withdraw.
+- **Delegations**: hand one's approvals to a substitute for a period, for
+  some calling apps or all. Approval admins set them for others too.
+- **Policies**, **Roles**, **Apps** (approval admins): steps per calling app
+  and kind, roles as named groups of people, and which apps may ask.
+
+## How a request runs
+
+1. The calling app asks from a trigger or schedule `as: 'app'`
+   (`approval@1` `request`), with `subject`, `requestedBy`, `kind`,
+   `target`, `title`, `summary`, `attributes`, and optionally `records`,
+   `observers` (people who read without deciding, as the caller scopes
+   them) and `fallback`. A person's call is refused. An approval admin allows the
+   app first under Apps (`callers` of the contract).
+2. The steps come from the policy for that app and kind, else for every kind
+   of the app (`*`), else the caller's `fallback`, else the subject's
+   manager. Each step is resolved to people now: named people, roles, and
+   the `manager` of the subject's `employment@1` and the `lead`, `coLead` or
+   `deputyLead` of its `team@1`, read through each employee's `account`.
+   Requester, subject and non-members are dropped. A step whose condition
+   on the attributes fails is left out. With no step left the request is
+   approved only when the policy says no approval is needed; otherwise the
+   subject's manager decides.
+3. A step names nobody: it goes at once to its escalation, else the approval
+   admins. Running delegations add substitutes next to the approvers.
+4. People decide. `all` needs every approver (or their substitute), `any`
+   one; an escalation approver settles the step. One rejection rejects.
+5. A daily schedule at 07:00 asks a step's sources again when an approver
+   left the workspace (or escalates when they name nobody), adds
+   substitutes whose delegation starts that day, reminds open approvers once per working day from `remindAfter`, and
+   escalates at `escalateAfter` working days (`ctx.calendar.workingDays`).
+   Approval admins can give an open step to others (`reassignStep`).
+6. The request enters `approved`, `rejected` or `withdrawn`; the contract
+   raises the event of that name, which reaches the calling app because the
+   request names it in `callerApp`.
+
+## Data
+
+| Collection | What |
+|---|---|
+| `requests` | One request per record asked about; holds `approval@1`. Revision-safe, kept 10 years from its decision. `confidential` has field access (ADR 0031). |
+| `trail` | Every request, step, substitute, reminder, escalation and decision, in `stamp` order. Revision-safe, kept 10 years. |
+| `policies` | Steps per calling app and kind, and observers. |
+| `roles` | Named groups of people a step or observers name. |
+| `delegations` | Approver, substitute, period, optional calling apps. |
+| `connections` | The apps allowed to ask (`callers` of `approval@1`). |
+
+## Contracts
+
+- Defines and holds `approval@1` (`contract.ts`).
+- Asks for `employee@1`, `employment@1` and `team@1` (HR Core, ADR 0007).
+  HR Core grants Approvals read on them once HR names it in "apps that read people" (`readerGrants`, `saveReaderApps`; `readerApps` on employees, employments and teams, PR #1024); until then manager and lead
+  sources name nobody and those steps escalate. Without HR Core, named
+  people and roles still work.
+- Not yet `absence@1`: Approvals asks for it once Leave defines it with
+  `absentOn(person, date)` (ADR 0009, decision 7).
+
+## Test
+
+```bash
+DATABASE_URL=... npx tsx scripts/essentials/test.ts approvals
+git add -N essentials/approvals && npx tsx scripts/essentials/publish.ts --dry-run approvals; git reset -q
+```
+
+Tests are named by the scenarios of `design.json`. The test run installs
+HR Core's manifest, so its contracts resolve and `fakeHolder` stands in for
+HR Core's records (S30 in `tests/sources.test.ts`); S25 tests the lookup's
+edge cases against an in-memory reader.
+
+## Release
+
+Held back (`essentials/held.json`): published hidden and installed only in
+the OpenBase.one workspace, like HR Core, until it is tried there. Its
+publish waits for HR Core's, whose contracts it asks for.

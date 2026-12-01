@@ -1,0 +1,1076 @@
+{
+  "summary": "Approvals asks people to approve records of other apps of the workspace and holds approval@1 (ADR 0009). A calling app, allowed by an approval admin, asks as itself about one of its records: who it is about, who asks, its kind, a summary and attributes. The policy for that app and kind (or every kind of it) gives up to six steps in order, each all or any of its approvers: named people, roles kept in Approvals, or the manager and team leads of the subject from HR Core (employment@1, team@1). Without HR Core those name nobody and the step goes to its escalation or the approval admins. Requester and subject never approve. Steps are resolved when asked; a step whose condition on the attributes fails is left out. Substitutes come from delegations for a period, optionally per app, and are asked next to the approver. A daily schedule reminds open approvers once per working day from a step’s reminder day and escalates at its deadline; nothing is decided by time. One rejection rejects; after the last step the request is approved, and the calling app hears it through the contract’s events. Requester, subject, those asked, the policy’s observers, approval admins and the calling app read a request; confidential summary lines only the first three. Requests and their trail are revision-safe and kept ten years. One inbox shows what to decide, one’s own requests, what one watches and, for admins, all open requests.",
+  "collections": {
+    "requests": {
+      "label": "Requests",
+      "access": {
+        "owner": "requestedBy",
+        "read": [
+          "owner",
+          "field:subject",
+          "field:asked",
+          "field:observers",
+          "role:approvalAdmin",
+          "app",
+          "field:callerApp"
+        ],
+        "write": [
+          "owner",
+          "field:asked",
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "subject": {
+          "type": "person",
+          "required": true,
+          "label": "About",
+          "description": "The person the request is about; never approves it."
+        },
+        "requestedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Requested by",
+          "description": "Who asks; never approves it."
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Kind",
+          "description": "The calling app’s word for what is approved, e.g. absence; picks the policy."
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Record",
+          "description": "The calling app’s ref or path of its record."
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Title"
+        },
+        "summary": {
+          "type": "json",
+          "label": "Summary",
+          "description": "Label and value lines the approvers decide on, as the calling app sent them: [{ label, value }]."
+        },
+        "confidential": {
+          "type": "json",
+          "label": "Confidential lines",
+          "description": "Summary lines only the requester, the subject and those asked read: [{ label, value }].",
+          "access": {
+            "read": [
+              "owner",
+              "field:subject",
+              "field:asked",
+              "app"
+            ],
+            "write": [
+              "app"
+            ]
+          }
+        },
+        "attributes": {
+          "type": "json",
+          "label": "Attributes",
+          "description": "Numbers and words the calling app passed for policy conditions, e.g. { \"days\": 3 }."
+        },
+        "records": {
+          "type": "json",
+          "label": "Records",
+          "description": "Refs of contract records whose person fields named approvers, e.g. an employment."
+        },
+        "callerApp": {
+          "type": "apps",
+          "label": "Calling app",
+          "description": "The app that asked; it reads the request and hears its events."
+        },
+        "callerName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Calling app name"
+        },
+        "policy": {
+          "type": "ref",
+          "collection": "policies",
+          "onDelete": "nullify",
+          "label": "Policy",
+          "description": "The policy whose steps the request follows; empty: the calling app’s fallback or the subject’s manager."
+        },
+        "plan": {
+          "type": "json",
+          "label": "Steps",
+          "description": "Each step as resolved when asked: mode, approvers, escalation, substitutes, who approved, deadlines."
+        },
+        "step": {
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "integer": true,
+          "label": "Step",
+          "description": "The step asked now, from 1; 0 once no step is open."
+        },
+        "steps": {
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "integer": true,
+          "label": "Steps"
+        },
+        "approvers": {
+          "type": "people",
+          "label": "Asked now",
+          "description": "The people who may decide now: open approvers, their substitutes and the escalation."
+        },
+        "asked": {
+          "type": "people",
+          "label": "Asked",
+          "description": "Everyone asked at any step, substitutes included; they keep reading the request."
+        },
+        "observers": {
+          "type": "people",
+          "label": "Observers",
+          "description": "People who read the request without deciding: those the policy names (e.g. HR for leave) and those the calling app passed (e.g. the HR team covering the subject)."
+        },
+        "remindedOn": {
+          "type": "date",
+          "label": "Last reminded"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "approved",
+            "rejected",
+            "withdrawn"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note",
+          "description": "The reason given with the decision or the withdrawal."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "pending",
+        "transitions": {
+          "approve": {
+            "from": [
+              "pending"
+            ],
+            "to": "approved",
+            "label": "Approve",
+            "by": [
+              "field:approvers",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "plan",
+              "step",
+              "approvers",
+              "asked"
+            ]
+          },
+          "reject": {
+            "from": [
+              "pending"
+            ],
+            "to": "rejected",
+            "label": "Reject",
+            "by": [
+              "field:approvers"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "step",
+              "approvers"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "pending"
+            ],
+            "to": "withdrawn",
+            "label": "Withdraw",
+            "by": [
+              "owner",
+              "role:approvalAdmin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "step",
+              "approvers"
+            ]
+          }
+        },
+        "final": [
+          "approved",
+          "rejected",
+          "withdrawn"
+        ]
+      },
+      "guarantees": {
+        "revision": true,
+        "retention": {
+          "years": 10,
+          "from": "final"
+        }
+      },
+      "opens": "/requests/:id"
+    },
+    "trail": {
+      "label": "Trail",
+      "access": {
+        "read": [
+          "role:approvalAdmin",
+          "app"
+        ],
+        "write": [
+          "role:approvalAdmin",
+          "app"
+        ],
+        "inherit": [
+          "request"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "request": {
+          "type": "ref",
+          "collection": "requests",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Request"
+        },
+        "stamp": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Stamp",
+          "description": "When it happened, in milliseconds, rising within one action; entries of one action share their creation time."
+        },
+        "what": {
+          "type": "enum",
+          "values": [
+            "requested",
+            "asked",
+            "substitute",
+            "reminded",
+            "escalated",
+            "reassigned",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "completed"
+          ],
+          "required": true,
+          "label": "What"
+        },
+        "by": {
+          "type": "person",
+          "label": "By",
+          "description": "Who did it; empty for the calling app or the schedule."
+        },
+        "step": {
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "integer": true,
+          "label": "Step"
+        },
+        "people": {
+          "type": "people",
+          "label": "People",
+          "description": "Who was asked, reminded or added."
+        },
+        "forPerson": {
+          "type": "person",
+          "label": "For",
+          "description": "The approver a substitute was added for."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Note"
+        }
+      },
+      "guarantees": {
+        "revision": true,
+        "retention": {
+          "years": 10
+        }
+      }
+    },
+    "policies": {
+      "label": "Policies",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "callerApp": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "App",
+          "description": "The id of the calling app."
+        },
+        "callerName": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "App name"
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Kind",
+          "description": "The calling app’s kind, or * for every kind of that app without a policy of its own."
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "steps": {
+          "type": "json",
+          "label": "Steps",
+          "description": "Up to six steps in order: [{ mode: all | any, sources, escalation, remindAfter, escalateAfter, when }]."
+        },
+        "observers": {
+          "type": "json",
+          "label": "Observers",
+          "description": "People and roles who read every request of this policy without deciding: [{ type: person | role, ... }]."
+        },
+        "noneNeeded": {
+          "type": "boolean",
+          "label": "No approval needed when no step applies",
+          "description": "When every step’s condition fails, the request is approved at once; without it, the subject’s manager is asked."
+        }
+      },
+      "unique": [
+        [
+          "callerApp",
+          "kind"
+        ]
+      ]
+    },
+    "roles": {
+      "label": "Roles",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "search": true,
+          "label": "Name"
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Description"
+        },
+        "people": {
+          "type": "people",
+          "label": "People"
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
+    },
+    "delegations": {
+      "label": "Delegations",
+      "access": {
+        "owner": "from",
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "from": {
+          "type": "person",
+          "required": true,
+          "label": "Approver"
+        },
+        "to": {
+          "type": "person",
+          "required": true,
+          "label": "Substitute"
+        },
+        "startsOn": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "endsOn": {
+          "type": "date",
+          "required": true,
+          "label": "Until"
+        },
+        "apps": {
+          "type": "json",
+          "label": "Only for apps",
+          "description": "Ids of calling apps the delegation covers; empty: all."
+        }
+      }
+    },
+    "connections": {
+      "label": "Connected apps",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:approvalAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "label": "Apps",
+          "description": "Apps that may ask for approvals."
+        }
+      }
+    }
+  },
+  "roles": {
+    "approvalAdmin": {
+      "label": "Approval admin",
+      "description": "Sets up policies, roles and which apps may ask, reads every request and withdraws one that is stuck.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "request": {
+      "effect": "write",
+      "description": "Asks for an approval about a record of the calling app (approval@1 request). Only an app calling as itself asks; the workspace’s policy for that app and kind decides the steps. Answers the request with its state and the people asked now."
+    },
+    "withdraw": {
+      "effect": "write",
+      "description": "Withdraws a pending request (approval@1 withdraw): the calling app that asked, the person who asked, or an approval admin. Those asked now are told."
+    },
+    "decide": {
+      "effect": "write",
+      "description": "Approves or rejects the step of a request the caller is asked in, with an optional note. An approval counts for the caller and for every approver they stand in for; once a step has what it needs the next step is asked, and after the last the request is approved. One rejection rejects the request."
+    },
+    "reassignStep": {
+      "effect": "write",
+      "description": "Approval admins give the open step of a pending request to other people, e.g. when an approver is away for long without a substitute. Approvals the remaining approvers already gave still count; the new people are told, and the step’s reminder and deadline start again. The requester and the person it is about are never asked."
+    },
+    "savePolicy": {
+      "effect": "write",
+      "description": "Creates or changes the steps for one calling app and kind (or * for every kind of that app): up to six steps in order, each all or any of its approvers (named people, roles, the subject’s manager or team leads), with an optional condition on the request’s attributes, working days until a reminder and until escalation, and whom it escalates to. Observers read every request of the policy without deciding. With noneNeeded, a request no step applies to needs no approval; otherwise the subject’s mana"
+    },
+    "deletePolicy": {
+      "effect": "write",
+      "description": "Deletes a policy. Requests already asked keep their steps; new ones of that app and kind follow the policy for every kind, the app’s fallback or the subject’s manager."
+    },
+    "saveRole": {
+      "effect": "write",
+      "description": "Creates or changes a role of Approvals: a named group of people a policy step asks, such as HR or Finance. Requests already asked keep the people they asked."
+    },
+    "deleteRole": {
+      "effect": "write",
+      "description": "Deletes a role no policy names. Requests already asked keep the people they asked."
+    },
+    "saveDelegation": {
+      "effect": "write",
+      "description": "Hands the caller’s approvals to a substitute for a period, optionally only for some calling apps; approval admins also set one for someone else. The substitute is asked next to the approver, whose own decision still counts. Answers the delegation."
+    },
+    "endDelegation": {
+      "effect": "write",
+      "description": "Ends a delegation: a running one ends yesterday, a future one is removed. Substitutes already asked stay on the requests they were asked in."
+    },
+    "allowApp": {
+      "effect": "write",
+      "description": "Lets a calling app ask for approvals (allowed: true) or stops it (false). Requests it already asked stay and finish."
+    },
+    "callingApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for approval@1 first, with whether they may ask now and how many policies they have."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "approval@1": {
+        "collection": "requests",
+        "consumer": "HR Core, Leave, Expenses and On-/offboarding: every app whose records need someone’s approval"
+      }
+    },
+    "asks": {
+      "employee@1": {
+        "for": "finding the subject’s person record by Openbase account, and an approver’s account from an employee ref"
+      },
+      "employment@1": {
+        "for": "the manager of the subject’s running employment, or of the employment the request names"
+      },
+      "team@1": {
+        "for": "the lead, co-lead and deputy lead of the subject’s team"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only an app calling as itself asks for an approval (approval@1 request), and only once an approval admin allowed it; a person asking through another app is refused, with how to ask instead.",
+      "enforcedBy": [
+        "request",
+        "allowApp"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A calling app has at most one pending request per record: asking again for the same target answers the open request.",
+      "enforcedBy": [
+        "request"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "The steps come from the policy for the calling app and kind, else the policy for every kind of that app, else the steps the app passes, else the subject’s manager. They are resolved to people when the request is made and kept on it; only an approver who left the workspace makes a step resolve again (R18).",
+      "enforcedBy": [
+        "request",
+        "savePolicy"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The requester and the person the request is about are never asked and never decide it; the requester owns the request.",
+      "enforcedBy": [
+        "request",
+        "decide",
+        "requests.access"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A step that names nobody goes at once to its escalation, else to the approval admins. Nothing is approved because nobody was found.",
+      "enforcedBy": [
+        "request"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Steps run in order. A step of all needs every approver, a step of any needs one; a substitute’s approval counts for the approver they stand in for, an escalation approver settles the step. After the last step the request is approved.",
+      "enforcedBy": [
+        "decide",
+        "requests.approve"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "One rejection rejects the request. The requester and the person it is about are told the result.",
+      "enforcedBy": [
+        "decide",
+        "requests.reject"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Only someone asked in the current step decides it, and once.",
+      "enforcedBy": [
+        "decide",
+        "requests.approve",
+        "requests.reject"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A pending request is withdrawn by the calling app that asked, the requester or an approval admin; those asked now are told. A decided request stays as decided.",
+      "enforcedBy": [
+        "withdraw",
+        "requests.withdraw"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A request is read by the requester, the person it is about, everyone asked at any step, the policy’s observers, the observers the calling app passes (members only), approval admins and the calling app; nobody else. Confidential summary lines are read only by the requester, the person it is about and those asked.",
+      "enforcedBy": [
+        "requests.access",
+        "requests.confidential"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The trail records the request, each step asked, substitutes, reminders, escalations and decisions in order. Trail entries are only added, never changed or deleted; decided requests never change; both are kept ten years.",
+      "enforcedBy": [
+        "trail.writes",
+        "trail.access",
+        "requests.lifecycle"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A step whose condition on the request’s attributes (equals, at least, above) does not hold is left out. When no step is left, the request is approved at once only if the policy says no approval is needed; otherwise the subject’s manager decides, or the approval admins when that names nobody.",
+      "enforcedBy": [
+        "request",
+        "savePolicy"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "While a delegation runs, its substitute is asked next to the approver, also when it starts after the request was made; the approver may still decide. People delegate their own approvals, approval admins also those of others; never to themselves, the requester or the subject.",
+      "enforcedBy": [
+        "saveDelegation",
+        "endDelegation"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "From a step’s reminder day on, its open approvers are reminded once per working day; at its deadline, counted in working days, the step adds its escalation, who may decide. Nothing is decided by time alone.",
+      "enforcedBy": [
+        "requests.lifecycle",
+        "requests.plan"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Only approval admins (workspace admins and the role Approval admin) set up policies, roles and calling apps. A policy has one to six valid steps, names roles that exist and is the only one for its app and kind; a role a policy names cannot be deleted.",
+      "enforcedBy": [
+        "savePolicy",
+        "deletePolicy",
+        "saveRole",
+        "deleteRole",
+        "allowApp",
+        "callingApps"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "The manager is the manager of the subject’s running employment (or the employment the request names) and team leads are the lead, co-lead or deputy lead of its team, each read through that employee’s Openbase account in HR Core; without a holder of those contracts they name nobody.",
+      "enforcedBy": [
+        "request"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Approval admins give the open step of a pending request to other members; approvals already given by those who stay count, the new people are told, and the step’s reminder and deadline start again. The requester and the subject are never given it.",
+      "enforcedBy": [
+        "reassignStep"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Only members of the workspace are asked. When an approver of the open step is no longer a member, the step asks its sources again, or escalates when they name nobody, so it never hangs.",
+      "enforcedBy": [
+        "request",
+        "decide"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "request"
+      ],
+      "expect": "refused",
+      "given": "an employee in another app",
+      "when": "they ask for an approval through approval@1 as themselves",
+      "then": "the request is refused: apps ask as themselves"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a policy asking the manager for an app’s kind",
+      "when": "the app asks about the employee’s holiday",
+      "then": "a pending request names the app, the employee owns it, the manager is asked and told in German, and the trail shows requested and asked"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a pending request of an app about one absence",
+      "when": "the app asks again for the same absence",
+      "then": "it gets the open request back, not a second one"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": [
+        "request",
+        "savePolicy",
+        "deletePolicy"
+      ],
+      "expect": "allowed",
+      "given": "a policy for expenses and one for every kind of the app",
+      "when": "the app asks about an expense and about another kind",
+      "then": "the expense follows its two steps, the other kind the policy for every kind"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "no policy for the app and kind",
+      "when": "the app passes a fallback step with the manager and a colleague",
+      "then": "both are asked; a fallback naming a role is refused"
+    },
+    {
+      "id": "S6",
+      "rule": "R5",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "no policy, and no app holding HR Core’s contracts",
+      "when": "the app asks about a schedule change",
+      "then": "the manager step names nobody and goes at once to the approval admins"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "decide"
+      ],
+      "expect": "refused",
+      "given": "a policy naming the requester, the subject and the manager",
+      "when": "the requester and the subject try to approve",
+      "then": "only the manager is asked, and both are refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R12",
+      "covers": [
+        "request",
+        "savePolicy",
+        "requests.approve"
+      ],
+      "expect": "allowed",
+      "given": "a second step only when days are above 5, and two policies only for amounts of at least 500, one saying no approval is needed otherwise",
+      "when": "requests of 2 and 10 days and two expenses of 20 are made",
+      "then": "the short one has one step, the long one two; the first small expense goes to the manager (the admins, without HR Core), the second is approved at once"
+    },
+    {
+      "id": "S9",
+      "rule": "R6",
+      "covers": [
+        "decide",
+        "requests.approve"
+      ],
+      "expect": "allowed",
+      "given": "a first step of all of manager and colleague, a second of any of member and admin",
+      "when": "the manager, then the colleague, then the member approve",
+      "then": "the second step starts after both, the member’s approval approves the request with the note, and the requester is told"
+    },
+    {
+      "id": "S10",
+      "rule": "R7",
+      "covers": [
+        "decide",
+        "requests.reject"
+      ],
+      "expect": "allowed",
+      "given": "a step of all of manager and colleague",
+      "when": "the colleague rejects with a reason",
+      "then": "the request is rejected with the reason, the manager can no longer approve and the requester is told"
+    },
+    {
+      "id": "S11",
+      "rule": "R8",
+      "covers": [
+        "decide",
+        "requests.approve",
+        "requests.reject"
+      ],
+      "expect": "refused",
+      "given": "a request in its first step asking the manager",
+      "when": "the colleague of step two, a member and the calling app try to decide, and the manager decides twice",
+      "then": "all but the manager’s first decision are refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R9",
+      "covers": [
+        "withdraw",
+        "requests.withdraw"
+      ],
+      "expect": "allowed",
+      "given": "two pending requests",
+      "when": "the app withdraws one and the requester the other with a reason",
+      "then": "both are withdrawn, the manager asked is told, and the reason and who withdrew are kept"
+    },
+    {
+      "id": "S13",
+      "rule": "R9",
+      "covers": [
+        "withdraw",
+        "requests.withdraw"
+      ],
+      "expect": "refused",
+      "given": "a pending request",
+      "when": "the approver or an outsider tries to withdraw it",
+      "then": "both are refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R10",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a policy with an HR role as observers and a request with a confidential salary line",
+      "when": "the manager, the requester, the observer, an admin and a colleague read it",
+      "then": "manager and requester read the salary line, observer and admin read the request without it, the colleague does not see it"
+    },
+    {
+      "id": "S15",
+      "rule": "R11",
+      "covers": [
+        "decide"
+      ],
+      "expect": "allowed",
+      "given": "a request with two steps",
+      "when": "both steps are approved",
+      "then": "the trail reads requested, asked, approved, asked, approved, completed with who approved, and no entry can be deleted"
+    },
+    {
+      "id": "S16",
+      "rule": "R13",
+      "covers": [
+        "saveDelegation",
+        "endDelegation",
+        "decide"
+      ],
+      "expect": "allowed",
+      "given": "the colleague delegated to a member for this week",
+      "when": "a request asks all of colleague and manager and the member approves",
+      "then": "the member is asked and told as substitute, the approval counts for the colleague, and only the manager is left"
+    },
+    {
+      "id": "S17",
+      "rule": "R13",
+      "covers": [
+        "saveDelegation",
+        "endDelegation"
+      ],
+      "expect": "allowed",
+      "given": "a pending request asking the manager",
+      "when": "the manager delegates to the colleague from today for this app and the daily schedule runs",
+      "then": "the colleague is asked too and approves the request"
+    },
+    {
+      "id": "S18",
+      "rule": "R13",
+      "covers": [
+        "saveDelegation",
+        "endDelegation"
+      ],
+      "expect": "refused",
+      "given": "an employee and a planned delegation of the manager set by an admin",
+      "when": "the employee delegates for the manager, to themselves or ending before it starts, and tries to end the manager’s",
+      "then": "all are refused; the manager removes the planned delegation"
+    },
+    {
+      "id": "S19",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a step reminding after 0 working days",
+      "when": "the daily schedule runs twice on one day",
+      "then": "the manager is reminded once, in German, and the request stays pending"
+    },
+    {
+      "id": "S20",
+      "rule": "R14",
+      "covers": [
+        "decide"
+      ],
+      "expect": "allowed",
+      "given": "a step escalating after 0 working days to a colleague",
+      "when": "the daily schedule runs",
+      "then": "the colleague is asked next to the manager and told, and approves the request; nothing was decided by time"
+    },
+    {
+      "id": "S21",
+      "rule": "R15",
+      "covers": [
+        "savePolicy",
+        "saveRole",
+        "allowApp",
+        "callingApps"
+      ],
+      "expect": "refused",
+      "given": "an employee who is no approval admin",
+      "when": "they save a policy or a role, allow an app or list the calling apps",
+      "then": "all are refused; members still read the policies"
+    },
+    {
+      "id": "S22",
+      "rule": "R15",
+      "covers": [
+        "savePolicy",
+        "deletePolicy"
+      ],
+      "expect": "allowed",
+      "given": "an approval admin",
+      "when": "they save a policy without steps, with an unknown role, with a reminder after the deadline, and twice for one app and kind",
+      "then": "those are refused; a valid policy is saved, renamed and deleted"
+    },
+    {
+      "id": "S23",
+      "rule": "R15",
+      "covers": [
+        "saveRole",
+        "deleteRole"
+      ],
+      "expect": "allowed",
+      "given": "a role Finance a policy names",
+      "when": "an admin deletes the role, and makes a second role of that name",
+      "then": "both are refused until the policy is gone; then the role is deleted"
+    },
+    {
+      "id": "S24",
+      "rule": "R1",
+      "covers": [
+        "allowApp",
+        "callingApps"
+      ],
+      "expect": "allowed",
+      "given": "an app of the workspace",
+      "when": "an admin allows it, stops it and allows it again, and allows an id that is no app",
+      "then": "the list of calling apps follows, and the unknown app is not found"
+    },
+    {
+      "id": "S25",
+      "rule": "R16",
+      "covers": [],
+      "expect": "allowed",
+      "given": "HR Core holds Ada with a running employment under a manager in a team with a lead, and an employment that ended",
+      "when": "Approvals looks up the manager and the leads of Ada",
+      "then": "it finds the manager and the lead by their accounts, the earlier manager only for the ended employment the request names, and nobody without a holder or when the holder refuses"
+    },
+    {
+      "id": "S26",
+      "rule": "R6",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a step of all of two approvers, one with a substitute, and an escalation",
+      "when": "conditions are compared and approvals counted",
+      "then": "conditions compare equals, at least and above; the substitute’s approval covers their approver; the escalation settles the step"
+    },
+    {
+      "id": "S27",
+      "rule": "R10",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a request whose calling app passes a colleague and a guest as observers, with a confidential line",
+      "when": "the colleague reads it and tries to approve",
+      "then": "the colleague reads it without the confidential line and cannot decide; the guest is left out"
+    },
+    {
+      "id": "S28",
+      "rule": "R17",
+      "covers": [
+        "reassignStep",
+        "decide"
+      ],
+      "expect": "allowed",
+      "given": "a step of all of manager and colleague, which the colleague approved",
+      "when": "the manager and an admin naming the requester try to reassign, then an admin gives it to a member and the colleague",
+      "then": "the first two are refused; the member is asked and told, the colleague’s approval still counts, the manager no longer decides, and the member approves"
+    },
+    {
+      "id": "S29",
+      "rule": "R18",
+      "covers": [
+        "request"
+      ],
+      "expect": "allowed",
+      "given": "a step whose approver is not a member of the workspace",
+      "when": "the step is planned and its people are checked",
+      "then": "the non-member is dropped and the step asks its sources again, or escalates to the approval admins when nobody is left"
+    },
+    {
+      "id": "S30",
+      "rule": "R16",
+      "covers": [
+        "request",
+        "decide"
+      ],
+      "expect": "allowed",
+      "given": "HR Core holds a member’s employment with a manager, in a team with a lead",
+      "when": "an app asks about the member under a policy of the manager, then the team lead",
+      "then": "the manager is asked first, then the lead, each found through their employee’s account; without the employment named the running one is found"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

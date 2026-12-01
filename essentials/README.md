@@ -27,6 +27,7 @@ them against the SDK of the same commit.
 | [`trends`](trends/README.md) | OpenTrends: listens to YouTube Shorts, Instagram Reels and TikTok for a team's topics, scores posts against each creator's usual views and writes content ideas that reviewers hand to OpenPost; in the OpenGTM bundle; experimental |
 | [`hr-core`](hr-core/README.md) | HR Core: people, their employments with dated changes, teams, locations with public holidays, working time and personal details; defines and holds `employee@1`, `employment@1`, `legal-entity@1`, `team@1`, `location@1`, `working-time@1`, `org-assignment@1`, `compensation@1`; held back; experimental |
 | [`hr-analytics`](hr-analytics/README.md) | HR Analytics: headcount, FTE and turnover on any day and over time, change reports, templates, saved and shared reports, from HR Core's contracts, pay included; held back; experimental |
+| [`approvals`](approvals/README.md) | Approvals: requests other apps send for approval, steps per app and kind with managers and team leads from HR Core, roles, delegations, reminders and escalation on working days, one inbox and a revision-safe trail; defines and holds `approval@1` (ADR 0009); held back; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
