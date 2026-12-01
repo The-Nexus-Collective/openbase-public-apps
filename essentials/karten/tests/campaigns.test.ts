@@ -23,11 +23,13 @@ const summary = (campaign: string) => client.action<Summary>('campaignSummary', 
 const statusOf = async (campaign: string) => (await client.collection('campaigns').get(campaign))!.status
 
 describe('campaigns', () => {
-  it('[S22] keeps contacts and campaigns to people with the Campaigns role and one contact per address', async () => {
+  it('[S22][S31] keeps contacts and campaigns to people with the Campaigns role and one contact per address', async () => {
     const address = email('unique')
-    await client.collection('contacts').insert({ emailAddress: address, firstName: 'Una' })
+    const contact = await client.collection('contacts').insert({ emailAddress: address, firstName: 'Una' })
     await expect(client.collection('contacts').insert({ emailAddress: address, firstName: 'Twice' })).rejects.toBeTruthy()
     const { campaign } = await client.action<{ campaign: string }>('createCampaign', { name: 'Intern' })
+    expect(await client.collection('contacts').get(contact.id)).toMatchObject({ emailAddress: address })
+    expect(await client.collection('campaigns').get(campaign)).toMatchObject({ id: campaign })
 
     const employee = as('employee')
     expect(await employee.collection('contacts').list().catch(() => [])).toHaveLength(0)

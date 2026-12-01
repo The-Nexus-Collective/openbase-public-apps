@@ -290,7 +290,8 @@
         "bookings",
         "addBooking",
         "removeBooking",
-        "hideBookings"
+        "hideBookings",
+        "bookings.access"
       ]
     }
   ],
@@ -298,6 +299,7 @@
     {
       "id": "S1",
       "rule": "R1",
+      "expect": "refused",
       "given": "a person saved a signature",
       "when": "a colleague lists the mail settings",
       "then": "the colleague sees none of them and cannot change them"
@@ -366,6 +368,7 @@
     {
       "id": "S7",
       "rule": "R5",
+      "expect": "refused",
       "given": "a person",
       "when": "they try to write a kept attachment record directly",
       "then": "it is refused"
@@ -415,6 +418,14 @@
       "given": "bookings another person kept for their mail",
       "when": "they write kept bookings directly or a colleague lists them",
       "then": "writing is refused and the colleague sees none"
+    },
+    {
+      "id": "S12",
+      "rule": "R1",
+      "expect": "allowed",
+      "given": "a person saved a signature",
+      "when": "a colleague has tried to change it and the person opens their mail settings",
+      "then": "they see the signature they saved"
     }
   ],
   "answers": {},

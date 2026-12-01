@@ -1934,7 +1934,11 @@
       "enforcedBy": [
         "jiraConnect",
         "jiraOverview",
-        "jiraStep"
+        "jiraStep",
+        "jiraSites.access",
+        "jiraPeople.access",
+        "jiraFiles.access",
+        "jiraSites.token"
       ]
     },
     {
@@ -2521,6 +2525,15 @@
       "then": "the second is refused as a conflict, and the colleague neither sees nor changes it"
     },
     {
+      "id": "S154",
+      "rule": "R20",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a person's last filters for a space",
+      "when": "they open the view again",
+      "then": "they get back their own filters"
+    },
+    {
       "id": "S29",
       "rule": "R21",
       "covers": [
@@ -2549,8 +2562,20 @@
       ],
       "expect": "refused",
       "given": "a workspace",
-      "when": "an employee connects Jira, an admin connects an address that is not Jira Cloud, then a Jira site, and both read the overview",
-      "then": "the employee and the address are refused, the admin sees the site and the two origins waiting, and the token is never in the answer"
+      "when": "an employee connects Jira or reads the connection, and an admin connects an address that is not Jira Cloud",
+      "then": "the employee and the address are refused"
+    },
+    {
+      "id": "S155",
+      "rule": "R22",
+      "covers": [
+        "jiraConnect",
+        "jiraOverview"
+      ],
+      "expect": "allowed",
+      "given": "a workspace",
+      "when": "an admin connects a Jira site and reads the connection",
+      "then": "the admin sees the site, its stored token and the two origins waiting, and the token is never in the overview"
     },
     {
       "id": "S32",

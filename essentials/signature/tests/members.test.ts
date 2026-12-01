@@ -38,7 +38,7 @@ describe('members sign in the app', () => {
     expect(doc.activity.map((a) => a.kind)).toEqual(expect.arrayContaining(['sent', 'viewed', 'signed', 'completed']))
   })
 
-  it('[S13] a colleague asked to sign sees the document, and its turn comes after the guest before them', async () => {
+  it('[S13][S25] a colleague asked to sign sees the document, and its turn comes after the guest before them', async () => {
     const { id, signers } = await draft([{ name: 'Ada', address: email() }, { person: people.colleague.id }])
     await send(id)
     const mine = signers[1]!.id
@@ -47,10 +47,12 @@ describe('members sign in the app', () => {
     const task = await colleague.action<Task>('signingTask', { signer: mine })
     expect(task.blocked).toBe('not_your_turn')
     await expect(colleague.action('signAsMember', { signer: mine, values: {} })).rejects.toMatchObject({ status: 409 })
+    expect(await colleague.collection('signers').get(mine)).toMatchObject({ id: mine })
 
     // Someone else neither sees the document nor can act for the colleague.
     await expect(member.action('readDocument', { document: id })).rejects.toMatchObject({ status: 404 })
     await expect(member.action('signingTask', { signer: mine })).rejects.toMatchObject({ status: 404 })
+    expect(await member.collection('signers').get(mine).catch(() => null)).toBeNull()
     await expect(visitor.collection('documents').list({})).rejects.toMatchObject({ status: 401 })
   })
 

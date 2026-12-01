@@ -46,7 +46,7 @@ describe('reminders', () => {
     await hr.action('deleteReminder', { reminder: r.id })
   })
 
-  it('[S89] reminders about a birthday or a work permit stay with HR that has the personal-details right', async () => {
+  it('[S89][S132] reminders about a birthday or a work permit stay with HR that has the personal-details right', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Erinnerung GmbH') })
     const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Erinnerung'), people: [people.member.id], legalEntities: [entity.id] })
     try {

@@ -1583,6 +1583,17 @@
         "analyzeCallTranscript",
         "calls.lifecycle"
       ]
+    },
+    {
+      "id": "R8",
+      "text": "Suppressions, touches, proposals, the buyers invited to a deal room and deal calls are read only by Account Executives, admins and the app.",
+      "enforcedBy": [
+        "suppressions.access",
+        "touches.access",
+        "proposals.access",
+        "roomBuyers.access",
+        "calls.access"
+      ]
     }
   ],
   "scenarios": [
@@ -1782,6 +1793,24 @@
       "given": "a scheduled deal call and an employee without the rep role",
       "when": "the employee attempts call lifecycle transitions",
       "then": "both restricted call transitions are refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R8",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a lead with a touch, a proposal and a suppression, and a deal with an invited buyer and a call",
+      "when": "an Account Executive opens them",
+      "then": "they see the touch, the proposal, the suppression, the buyer and the call"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "covers": [],
+      "expect": "refused",
+      "given": "the same records and an employee without the Account Executive role",
+      "when": "the employee opens them",
+      "then": "the employee sees none of them"
     }
   ],
   "answers": {},

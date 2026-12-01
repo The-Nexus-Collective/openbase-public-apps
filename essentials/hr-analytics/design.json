@@ -378,13 +378,22 @@
       "id": "S14",
       "rule": "R11",
       "given": "HR saved a report",
-      "when": "a member looks for it, HR shares it with the member and with themselves, and the member tries to change and delete it",
-      "then": "the member sees it only once shared, the saver is not on the list, a manager it is not shared with does not see it, the member is refused both, and HR deletes it for everyone",
+      "when": "HR shares it with the member and with themselves, and the member tries to change and delete it",
+      "then": "the member sees it once shared, the saver is not on the list, the member is refused both, and HR deletes it for everyone",
       "covers": [
         "saveReport",
         "deleteReport",
         "runReport"
       ]
+    },
+    {
+      "id": "S23",
+      "rule": "R11",
+      "expect": "refused",
+      "given": "HR saved a report",
+      "when": "a member looks for it before it is shared, and a manager it is not shared with looks for it after",
+      "then": "neither sees it",
+      "covers": []
     },
     {
       "id": "S15",

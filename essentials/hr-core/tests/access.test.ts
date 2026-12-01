@@ -65,6 +65,16 @@ describe('who sees what', () => {
     expect(outsider.people.map((x) => x.id)).not.toContain(lead.employee)
   })
 
+  it('[S136][S137] a planned move is seen by the person and HR, never by their manager', async () => {
+    await employee.action('savePersonalDetails', { employee: lead.employee, privateAddress: 'Torstraße 5', privateCity: 'Berlin', privateCountry: 'DE', validFrom: day(40) })
+    const own = (await employee.collection('personalChanges').list({ where: { employee: lead.employee } })).find((c) => c.kind === 'address' && c.validFrom === day(40))
+    expect(own).toMatchObject({ applied: false, street: 'Torstraße 5', city: 'Berlin' })
+    expect(await hr.collection('personalChanges').get(own!.id)).toMatchObject({ street: 'Torstraße 5', city: 'Berlin' })
+    expect(await manager.collection('personalChanges').get(own!.id)).toBeNull()
+    expect(await manager.collection('personalChanges').list({ where: { employee: lead.employee } })).toEqual([])
+    await employee.action('removePersonalChange', { change: own!.id })
+  })
+
   it('[S21] only HR changes master data', async () => {
     await expect(employee.action('hire', { firstName: 'Eve', lastName: unique('Intruder'), startDate: day(1) })).rejects.toMatchObject({ status: 403 })
     await expect(manager.action('assign', { employment: dev.id, validFrom: day(1), jobTitle: 'Boss' })).rejects.toMatchObject({ status: 403 })
@@ -93,7 +103,7 @@ type Scoped = People & { hrLimits: { legalEntities: string[]; locations: string[
 type Team = { id: string }
 
 describe('field access and HR of one legal entity', () => {
-  it('[S61] managers see how someone works here, not the terms of their contract', async () => {
+  it('[S61][S129] managers see how someone works here, not the terms of their contract', async () => {
     await hr.action('updateEmployment', { employment: dev.id, seniorityDate: day(-900), collectiveAgreement: 'TV-L E9' })
     await settle()
     const seen = (await manager.collection('employments').get(dev.id)) as Employment | null

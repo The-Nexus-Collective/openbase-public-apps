@@ -154,12 +154,15 @@ describe('personal details', () => {
 })
 
 describe('who sees what, later', () => {
-  it('[S53] a manager sees only the employment that runs, never earlier ones; the person sees all of theirs', async () => {
+  it('[S53][S135] a manager sees only the employment that runs, never earlier ones; the person sees all of theirs', async () => {
     const first = await hire({ firstName: 'Rosalind', lastName: unique('Franklin'), startDate: day(-400), exitDate: day(-100), manager: boss.employee })
     const again = await hire({ employee: first.employee, startDate: day(-10), manager: boss.employee })
     await settle()
     expect(await manager.collection('employments').get(again.id)).not.toBeNull()
     expect(await manager.collection('employments').get(first.id)).toBeNull()
+    expect((await manager.collection('orgAssignments').list({ where: { employment: again.id } })).length).toBeGreaterThan(0)
+    expect((await hr.collection('orgAssignments').list({ where: { employment: first.id } })).length).toBeGreaterThan(0)
+    expect(await manager.collection('orgAssignments').list({ where: { employment: first.id } })).toEqual([])
     const view = await manager.action<Overview>('personOverview', { employee: first.employee })
     expect(view.employments.map((e) => e.id)).toEqual([again.id])
     expect((await hr.action<Overview>('personOverview', { employee: first.employee })).employments.length).toBe(2)

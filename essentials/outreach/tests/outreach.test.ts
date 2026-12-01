@@ -993,7 +993,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     expect(consent).toMatchObject({ enrolled: 0, skipped: { consent_required: 1 } })
   })
 
-  it('[S15] [S16] lets admins paste many mailboxes at once, keeps credentials from operators, and ramps each new mailbox up from 10 a day', async () => {
+  it('[S15] [S16] [S17] lets admins paste many mailboxes at once, keeps credentials from operators but shows them to admins, and ramps each new mailbox up from 10 a day', async () => {
     const adm = admin()
     const op = operator()
     const emp = employee()

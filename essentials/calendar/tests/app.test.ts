@@ -104,7 +104,7 @@ describe('calendar', () => {
     expect(c.columns).toBe(1)
   })
 
-  it('[S7] calendar preferences are the person’s own', async () => {
+  it('[S7][S14] calendar preferences are the person’s own', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const colleague = createTestClient(app, { as: 'colleague' })
     const mine = await admin.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, view: 'month', weekStart: 'monday', duration: 30 })
@@ -113,6 +113,7 @@ describe('calendar', () => {
     expect(seen.find((p) => p.id === mine.id)).toBeUndefined()
     const refused = await failure(colleague.collection('prefs').update(mine.id, { view: 'day' }))
     expect(refused.status).toBeGreaterThanOrEqual(400)
+    expect((await admin.collection('prefs').get(mine.id))?.view).toBe('month')
     const bad = await failure(admin.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, duration: 2 }))
     expect(bad.status).toBe(400)
   })
@@ -200,7 +201,7 @@ describe('calendar', () => {
     expect((await failure(colleague.action('call', { id: 'someone-elses-meeting' }))).status).toBe(404)
   })
 
-  it('[S13] changing "this and following" of a series with a video meeting gives the new series a meeting of its own', async () => {
+  it('[S13][S15] changing "this and following" of a series with a video meeting gives the new series a meeting of its own', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
     const mine = calendars.find((c) => c.own)

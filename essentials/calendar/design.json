@@ -380,6 +380,7 @@
     {
       "id": "S7",
       "rule": "R7",
+      "expect": "refused",
       "given": "a person saved calendar preferences",
       "when": "a colleague lists or changes them",
       "then": "the colleague sees none and is refused"
@@ -467,6 +468,25 @@
       "given": "a daily meeting with a video meeting in a person's own calendar",
       "when": "they change the second occurrence and all following ones",
       "then": "the new series has a video meeting of its own with its own link, which its organizer joins, and the old series keeps its own"
+    },
+    {
+      "id": "S14",
+      "rule": "R7",
+      "expect": "allowed",
+      "given": "a person saved calendar preferences",
+      "when": "they open them again",
+      "then": "they see them as they saved them"
+    },
+    {
+      "id": "S15",
+      "rule": "R11",
+      "expect": "allowed",
+      "given": "an event with a video meeting in a person's own calendar",
+      "when": "its organizer lists the meeting and joins it",
+      "then": "they see the meeting and get in",
+      "covers": [
+        "join"
+      ]
     }
   ],
   "answers": {},

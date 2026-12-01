@@ -812,7 +812,7 @@
       ],
       "given": "Alice saved her sort and idle lock time",
       "when": "Bob or a workspace admin reads her preferences record, or Alice saves a lock time Vault does not offer",
-      "then": "The record is inaccessible to them and the unoffered time is refused; Alice reads back what she saved, a second save updates her one record, and Bob reads his own"
+      "then": "The record is inaccessible to them and the unoffered time is refused"
     },
     {
       "id": "S23",
@@ -836,6 +836,18 @@
       "given": "Alice saved her sort with an encrypted list of the items she opened recently",
       "when": "She sends the list as plain text, Bob or a workspace admin reads her record, or she later saves only her sort",
       "then": "The plain-text list is refused and the record is inaccessible to them; a save without a list keeps the encrypted one, and she reads back exactly the envelope she saved"
+    },
+    {
+      "id": "S25",
+      "rule": "R10",
+      "expect": "allowed",
+      "given": "Alice saved her sort and idle lock time",
+      "when": "She saves them again and reads her preferences, and Bob saves and reads his own",
+      "then": "Alice reads back what she saved, the second save updates her one record, and Bob reads his own",
+      "covers": [
+        "getPreferences",
+        "savePreferences"
+      ]
     }
   ],
   "answers": {

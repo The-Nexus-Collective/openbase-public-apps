@@ -1159,13 +1159,24 @@
       "covers": [
         "readDocument",
         "signingTask",
-        "listDocuments",
-        "signAsMember"
+        "listDocuments"
       ],
       "expect": "refused",
       "given": "a document sent to a person outside first and then to a colleague",
-      "when": "the colleague tries to sign early, another member opens it or the colleague's request, and a visitor lists documents",
-      "then": "the colleague is told it is not their turn, the other member finds nothing and the visitor is refused"
+      "when": "another member opens it or the colleague's request, and a visitor lists documents",
+      "then": "the other member finds nothing and the visitor is refused"
+    },
+    {
+      "id": "S25",
+      "rule": "R8",
+      "covers": [
+        "signingTask",
+        "signAsMember"
+      ],
+      "expect": "allowed",
+      "given": "a document sent to a person outside first and then to a colleague",
+      "when": "the colleague opens their request and tries to sign early",
+      "then": "the colleague sees the request and is told it is not their turn"
     },
     {
       "id": "S14",

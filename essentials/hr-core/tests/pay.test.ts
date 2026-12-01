@@ -62,7 +62,7 @@ describe('pay', () => {
     await expect(hr.action('setPay', { employment: made.id, validFrom: day(-150), amount: eur('3000'), interval: 'month' })).rejects.toMatchObject({ status: 400 })
   })
 
-  it('[S124] the person and HR with the pay right read pay; managers and HR without it do not', async () => {
+  it('[S124][S134] the person and HR with the pay right read pay; managers and HR without it do not', async () => {
     const self = await personOf('employee')
     const start = (await hr.collection('employments').get(self.id))!.startDate
     await hr.action('setPay', { employment: self.id, validFrom: start, amount: eur('3800'), interval: 'month' })
@@ -85,6 +85,7 @@ describe('pay', () => {
     expect(await lead.collection('employments').get(report.id)).not.toBeNull()
     expect(await lead.collection('payEntries').list({ where: { employment: report.id } })).toEqual([])
     await expect(payOf(report.employee, lead)).rejects.toMatchObject({ status: 403 })
+    await expect(lead.action('setPay', { employment: report.id, validFrom: day(-1), amount: eur('9999'), interval: 'month' })).rejects.toMatchObject({ status: 403 })
     expect(await lead.action<Overview>('personOverview', { employee: report.employee })).toMatchObject({ payVisible: false, payChanges: [] })
 
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Lohn GmbH'), currency: 'EUR' })

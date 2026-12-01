@@ -44,7 +44,7 @@ describe('records HR keeps complete and in the open', () => {
     expect(seen?.issues).toEqual([])
   })
 
-  it('[S67] HR notes stay with HR: neither the person nor their manager reads them', async () => {
+  it('[S67][S131] HR notes stay with HR: neither the person nor their manager reads them', async () => {
     const dev = await personOf('colleague')
     const note = await hr.action<{ id: string }>('addNote', { employee: dev.employee, text: 'Asked for a bike lease; decide in March.' })
     expect(await colleague.collection('notes').get(note.id)).toBeNull()

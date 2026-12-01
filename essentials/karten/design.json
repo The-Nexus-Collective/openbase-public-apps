@@ -2067,6 +2067,15 @@
       "then": "every step is refused or finds nothing"
     },
     {
+      "id": "S30",
+      "rule": "R1",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a card of one member and a person in their address book",
+      "when": "the member opens them",
+      "then": "the member sees their card and the person"
+    },
+    {
       "id": "S18",
       "rule": "R14",
       "covers": [],
@@ -2116,6 +2125,15 @@
       "given": "a contact with an address, and a person without the Campaigns role",
       "when": "the person reads contacts or makes a campaign, and someone adds the same address again",
       "then": "the person is refused and the second contact with the address is refused"
+    },
+    {
+      "id": "S31",
+      "rule": "R16",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a person with the Campaigns role who added a contact and made a campaign",
+      "when": "they read the contacts and the campaign",
+      "then": "they see the contact and the campaign"
     },
     {
       "id": "S23",

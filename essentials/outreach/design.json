@@ -1237,7 +1237,10 @@
         "addMailboxes",
         "assignMailbox",
         "providerConfig.access",
-        "mailboxes.access"
+        "mailboxes.access",
+        "providerConfig.inboxkitApiKey",
+        "mailboxes.oauthClientSecret",
+        "mailboxes.oauthRefreshToken"
       ]
     },
     {
@@ -1571,6 +1574,15 @@
       "given": "an operator and a member",
       "when": "they try to add mailboxes, start one, or read a mailbox's OAuth credentials",
       "then": "adding and starting are refused and the credentials never reach them"
+    },
+    {
+      "id": "S17",
+      "rule": "R1",
+      "covers": [],
+      "expect": "allowed",
+      "given": "mailboxes an admin added with their OAuth credentials",
+      "when": "the admin opens one of them",
+      "then": "the admin sees its stored refresh token"
     }
   ],
   "answers": {},

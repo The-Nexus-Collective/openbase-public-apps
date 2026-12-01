@@ -501,7 +501,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(await bob.collection('profiles').get(profile.id)).toBeNull()
     expect(await admin.collection('profiles').get(profile.id)).toBeNull()
   })
-  it('[S22] only the person reads and changes their own sort and idle lock time', async () => {
+  it('[S22][S25] only the person reads and changes their own sort and idle lock time', async () => {
     await Promise.all([
       alice.action('savePreferences', { sortBy: 'modified', ascending: false, idleMinutes: 60 }),
       expect(alice.action('savePreferences', { sortBy: 'title', ascending: true, idleMinutes: 7 })).rejects.toThrow(/lock times/),

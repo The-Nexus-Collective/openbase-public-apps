@@ -1374,7 +1374,7 @@ describe('comments and subscribers', () => {
     expect((await employee().collection('tasks').get(t.id))?.labels).toEqual([])
   })
 
-  it('[S28] each person keeps their own last filters per view, which nobody else sees', async () => {
+  it('[S28][S154] each person keeps their own last filters per view, which nobody else sees', async () => {
     const view = `space:${newKey()}`
     const filters = { group: 'active', stage: '', assignee: EMPLOYEE, priority: '3', label: '', sort: null }
     const saved = await employee().collection('views').insert({ person: EMPLOYEE, view, filters })

@@ -269,11 +269,12 @@ describe('heartbeat', () => {
 })
 
 describe('sources', () => {
-  it('[S12] saves keys only for admins, never shows them, and asks for the origin to be approved', async () => {
+  it('[S12][S38] saves keys only for admins, shows them to nobody else, and asks for the origin to be approved', async () => {
     const err = await failure(manager().action('saveProvider', { provider: 'youtube', key: 'x' }))
     expect(err.status).toBe(403)
     const saved = (await admin().action('saveProvider', { provider: 'youtube', key: 'test-youtube-key', dailyUnits: 100_000 })) as Record<string, unknown>
     expect(JSON.stringify(saved)).not.toContain('test-youtube-key')
+    expect(await admin().collection('providers').list({ where: { provider: 'youtube' } })).toEqual([expect.objectContaining({ key: 'test-youtube-key', dailyUnits: 100_000 })])
     expect(await employee().collection('providers').list({ limit: 5 }).catch(() => [])).toHaveLength(0)
     const overview = (await employee().action('overview')) as { sources: { youtube: { saved: boolean; limit: number | null } } }
     expect(overview.sources.youtube).toMatchObject({ saved: true, limit: null })

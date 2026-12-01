@@ -538,6 +538,14 @@
         "import"
       ],
       "expect": "refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R9",
+      "expect": "allowed",
+      "given": "a person with favourites, labels, preferences and dismissed suggestions",
+      "when": "a colleague has tried to change them and the person opens them",
+      "then": "the person sees each of them as they saved it"
     }
   ],
   "answers": {},

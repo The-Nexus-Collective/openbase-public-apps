@@ -24,7 +24,7 @@ describe('mail', () => {
   const admin = createTestClient(app, { as: 'admin' })
   const colleague = createTestClient(app, { as: 'colleague' })
 
-  it('[S1] a signature is the person’s own', async () => {
+  it('[S1][S12] a signature is the person’s own', async () => {
     const mine = await admin.collection('settings').insert({ person: TEST_PEOPLE.admin.id, signature: 'Best regards\nAda', undoSeconds: 10, density: 'compact' })
     expect(mine.signature).toBe('Best regards\nAda')
     const seen = await colleague.collection('settings').list()

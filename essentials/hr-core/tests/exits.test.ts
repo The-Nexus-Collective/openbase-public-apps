@@ -23,7 +23,7 @@ describe('exits, fixed terms and probation', () => {
     await expect(hr.action('updateEmployment', { employment: first.id, contractEndDate: day(150) })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S36] HR records how and why someone leaves; the manager sees the end and the last working day, never the reason', async () => {
+  it('[S36][S130] HR records how and why someone leaves; the manager sees the end and the last working day, never the reason', async () => {
     const made = await hire({ firstName: 'Katherine', lastName: unique('Johnson'), startDate: day(-400), manager: boss.employee })
     await hr.action('endEmployment', {
       employment: made.id,

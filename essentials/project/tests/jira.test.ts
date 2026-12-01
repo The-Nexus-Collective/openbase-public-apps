@@ -123,7 +123,7 @@ describe('jira mapping', () => {
 })
 
 describe('jira import', () => {
-  it('[S31] only workspace admins connect, and the site must be a Jira Cloud address', async () => {
+  it('[S31][S155] only workspace admins connect and see the connection, and the site must be a Jira Cloud address', async () => {
     const [refused, intranet] = await Promise.all([
       failure(employee().action('jiraConnect', { site: 'mr.atlassian.net', email: 'a@b.example', token: 't' })),
       failure(admin().action('jiraConnect', { site: 'intranet.example', email: 'a@b.example', token: 't' })),
@@ -137,6 +137,9 @@ describe('jira import', () => {
     expect(overview.origins.map((o) => o.origin)).toEqual(expect.arrayContaining(['https://api.media.atlassian.com', SITE]))
     expect(JSON.stringify(overview)).not.toContain('secret-token')
     expect(hidden).toMatchObject({ code: 'forbidden' })
+    const [stored, closed] = await Promise.all([admin().collection('jiraSites').list({ where: { site: SITE } }), employee().collection('jiraSites').list().catch(() => [])])
+    expect(stored[0]).toMatchObject({ site: SITE, token: 'secret-token' })
+    expect(closed).toHaveLength(0)
   })
 
   it('[S32] imports a project into a new space with its numbers, stages, people, labels, subtasks and times', async () => {

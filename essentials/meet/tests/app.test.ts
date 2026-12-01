@@ -164,7 +164,7 @@ describe('meet', () => {
     expect(back.guestUrl).not.toBe(before)
   })
 
-  it('[S9] join preferences are the person’s own', async () => {
+  it('[S9][S20] join preferences are the person’s own', async () => {
     const a = admin()
     const pref = await a.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, camera: false })
     const c = colleague()

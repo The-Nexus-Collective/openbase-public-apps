@@ -35,7 +35,7 @@ describe('saved reports', () => {
     await expect(hr.action('saveReport', { name: '   ', kind: 'trend' })).rejects.toMatchObject({ status: 400 })
   })
 
-  it('[S14] a report is the saver’s own until they share it; only they change or delete it', async () => {
+  it('[S14][S23] a report is the saver’s own until they share it; only they change or delete it', async () => {
     const saved = await hr.action<Saved>('saveReport', { name: 'Exits this year', kind: 'changes', settings: { period: 'thisYear', kinds: ['left'] } })
     expect(await member.collection('reports').get(saved.id)).toBeNull()
     await expect(member.action('runReport', { report: saved.id })).rejects.toMatchObject({ status: 404 })

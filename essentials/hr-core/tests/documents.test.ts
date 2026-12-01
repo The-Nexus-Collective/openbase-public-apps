@@ -86,7 +86,7 @@ describe('the personnel file', () => {
     expect(await hr.collection('personnelDocuments').get(mine.id)).toBeNull()
   })
 
-  it('[S111] health documents: only HR with the personal-details right, never managers', async () => {
+  it('[S111][S133] health documents: only HR with the personal-details right, never managers', async () => {
     const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Gesund GmbH') })
     const boss = await personOf('manager')
     const sick = await hire({ firstName: 'Hanna', lastName: unique('Krank'), legalEntity: entity.id, manager: boss.employee, startDate: day(-100) })

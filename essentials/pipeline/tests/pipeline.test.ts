@@ -515,4 +515,44 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     const summary = (await ae.action('myQueue', {})) as { wonAmount: number }
     expect(summary.wonAmount).toBe(48000)
   })
+
+  it('[S14] [S15] shows suppressions, touches, proposals, deal room buyers and deal calls to Account Executives only', async () => {
+    const ae = manager()
+    const emp = employee()
+
+    const lead = (await ae.action('ingestLead', { email: 'dana@reader-check.com', name: 'Dana Reed', basis: 'opt_out' })) as { id: string }
+    await ae.action('logTouch', { lead: lead.id, channel: 'email', direction: 'outbound', kind: 'sent', summary: 'First note' })
+    const proposal = (await ae.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'cold_step_1',
+      subject: 'Hello',
+      body: 'Hi Dana',
+    })) as { proposalId: string }
+    await ae.action('suppressAddress', { email: 'gone@reader-check-other.com', reason: 'unsubscribe' })
+
+    const acc = (await ae.action('upsertAccount', { name: 'Reader Check', domain: 'reader-check.com' })) as { id: string }
+    const deal = (await ae.action('openDeal', { title: 'Reader Check Deal', account: acc.id })) as { id: string }
+    const room = (await ae.action('createDealRoomLink', { deal: deal.id, headline: 'Plan' })) as { roomId: string }
+    const buyer = (await ae.action('inviteBuyerToRoom', {
+      roomId: room.roomId,
+      buyerName: 'Ben Buyer',
+      buyerEmail: 'ben@reader-check.com',
+      buyerRole: 'procurement',
+    })) as { id: string }
+    const call = (await ae.action('scheduleDealCall', { dealId: deal.id, callTitle: 'Reader Check Call' })) as { id: string }
+
+    const touches = await ae.collection('touches').list({ where: { lead: lead.id } })
+    expect(touches).toHaveLength(1)
+    expect(await ae.collection('proposals').get(proposal.proposalId)).toMatchObject({ lead: lead.id })
+    expect(await ae.collection('suppressions').list({ where: { targetKey: 'gone@reader-check-other.com' } })).toHaveLength(1)
+    expect(await ae.collection('roomBuyers').get(buyer.id)).toMatchObject({ buyerName: 'Ben Buyer' })
+    expect(await ae.collection('calls').get(call.id)).toMatchObject({ callTitle: 'Reader Check Call' })
+
+    expect(await emp.collection('touches').get(touches[0]!.id).catch(() => null)).toBeNull()
+    expect(await emp.collection('proposals').get(proposal.proposalId).catch(() => null)).toBeNull()
+    expect(await emp.collection('suppressions').list().catch(() => [])).toHaveLength(0)
+    expect(await emp.collection('roomBuyers').get(buyer.id).catch(() => null)).toBeNull()
+    expect(await emp.collection('calls').get(call.id).catch(() => null)).toBeNull()
+  })
 })

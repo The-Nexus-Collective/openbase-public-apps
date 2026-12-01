@@ -3217,14 +3217,19 @@
         "employees.access",
         "employments.viewers",
         "employments.access",
-        "personalDetails.access"
+        "personalDetails.access",
+        "orgAssignments.access",
+        "workingTimes.access",
+        "workingTimeWeeks.access",
+        "costShares.access"
       ]
     },
     {
       "id": "R11",
       "text": "Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.",
       "enforcedBy": [
-        "personalDetails.access"
+        "personalDetails.access",
+        "personalChanges.access"
       ]
     },
     {
@@ -3681,7 +3686,8 @@
       "enforcedBy": [
         "saveReminder",
         "listReminders",
-        "reminders.hr"
+        "reminders.hr",
+        "reminders.access"
       ]
     },
     {
@@ -3933,7 +3939,9 @@
         "hrTeams.pay",
         "payEntries.payHr",
         "payComponents.payHr",
-        "payEntries.payManagers"
+        "payEntries.payManagers",
+        "payEntries.access",
+        "payComponents.access"
       ]
     },
     {
@@ -4216,6 +4224,23 @@
       ]
     },
     {
+      "id": "S136",
+      "rule": "R11",
+      "given": "the employee plans a move to a new address next month",
+      "when": "they and HR look at the planned change",
+      "then": "both see it with the new address",
+      "covers": []
+    },
+    {
+      "id": "S137",
+      "rule": "R11",
+      "expect": "refused",
+      "given": "the employee plans a move to a new address next month",
+      "when": "their manager looks for it",
+      "then": "the manager sees no planned change",
+      "covers": []
+    },
+    {
       "id": "S21",
       "rule": "R8",
       "expect": "refused",
@@ -4376,12 +4401,21 @@
       "id": "S36",
       "rule": "R23",
       "given": "Katherine reports to a manager and resigns: she ends in 60 days, works her last day in 20 days, and HR notes the reason and that it is regretted",
-      "when": "HR records the exit and the manager opens her employment",
-      "then": "HR sees every detail; the manager sees the end and the last working day but not the type, notice date, reason or regretted; her planned hours after the last working day are zero, released",
+      "when": "HR records the exit",
+      "then": "HR sees every detail; her planned hours after the last working day are zero, released",
       "covers": [
         "endEmployment",
         "plannedHours"
       ]
+    },
+    {
+      "id": "S130",
+      "rule": "R23",
+      "expect": "refused",
+      "given": "HR recorded that Katherine, who reports to a manager, resigns, with the reason and that it is regretted",
+      "when": "the manager opens her employment",
+      "then": "the manager sees the end and the last working day but not the type, notice date, reason or regretted",
+      "covers": []
     },
     {
       "id": "S37",
@@ -4557,11 +4591,20 @@
       "rule": "R10",
       "given": "Rosalind left a year ago and is back under the same manager",
       "when": "the manager and HR look at her",
-      "then": "the manager sees only the employment that runs now, HR sees both",
+      "then": "the manager sees the employment that runs now with its org entries, HR sees both",
       "covers": [
         "personOverview",
         "hire"
       ]
+    },
+    {
+      "id": "S135",
+      "rule": "R10",
+      "expect": "refused",
+      "given": "Rosalind left a year ago and is back under the same manager",
+      "when": "the manager looks for her earlier employment and its org entries",
+      "then": "the manager gets neither",
+      "covers": []
     },
     {
       "id": "S54",
@@ -4643,12 +4686,21 @@
       "id": "S61",
       "rule": "R40",
       "given": "Dev's employment counts from an earlier date and falls under TV-L",
-      "when": "Dev's manager and Dev open the employment",
-      "then": "the manager sees it without seniority date and collective agreement and cannot set them; Dev sees both",
+      "when": "Dev opens the employment",
+      "then": "Dev sees the seniority date and the collective agreement",
       "covers": [
         "updateEmployment",
         "personOverview"
       ]
+    },
+    {
+      "id": "S129",
+      "rule": "R40",
+      "expect": "refused",
+      "given": "Dev's employment counts from an earlier date and falls under TV-L",
+      "when": "Dev's manager opens the employment and tries to change the collective agreement",
+      "then": "the manager sees it without seniority date and collective agreement and cannot set them",
+      "covers": []
     },
     {
       "id": "S62",
@@ -4711,13 +4763,22 @@
       "id": "S67",
       "rule": "R44",
       "given": "HR notes that Dev asked for a bike lease",
-      "when": "Dev and Dev's manager look for it",
-      "then": "neither reads it; HR sees it on Dev's page and deletes it",
+      "when": "HR opens Dev's page and deletes the note",
+      "then": "HR sees it on Dev's page, and then it is gone",
       "covers": [
         "addNote",
         "removeNote",
         "personOverview"
       ]
+    },
+    {
+      "id": "S131",
+      "rule": "R44",
+      "expect": "refused",
+      "given": "HR notes that Dev asked for a bike lease",
+      "when": "Dev and Dev's manager look for it, and Dev tries to add a note",
+      "then": "neither reads it, and Dev is refused",
+      "covers": []
     },
     {
       "id": "S68",
@@ -4958,12 +5019,21 @@
       "id": "S89",
       "rule": "R62",
       "given": "Bea’s birthday is in three days and she does not share it; an HR team covers her without the personal-details right",
-      "when": "The team sets up a birthday reminder, HR sets one up to HR and the manager",
-      "then": "The team is refused and does not see HR’s reminder; HR is told, the manager is not",
+      "when": "HR sets up a birthday reminder to HR and the manager, and the team one for her start",
+      "then": "HR is told of the birthday; the team sees the reminder it set up",
       "covers": [
         "saveReminder",
         "listReminders"
       ]
+    },
+    {
+      "id": "S132",
+      "rule": "R62",
+      "expect": "refused",
+      "given": "Bea’s birthday is in three days and she does not share it; an HR team covers her without the personal-details right",
+      "when": "The team sets up a birthday reminder and looks for the one HR set up to HR and the manager",
+      "then": "The team is refused and does not see HR’s reminder; the manager is not told",
+      "covers": []
     },
     {
       "id": "S90",
@@ -5211,12 +5281,21 @@
       "id": "S111",
       "rule": "R78",
       "given": "An HR team for one legal entity without the personal-details right, a manager, and a health category that would let managers see",
-      "when": "They read a sick note and a letter, then the team gets the right",
-      "then": "The manager never reads it; the team reads the letter, and the sick note only with the right",
+      "when": "The team reads a sick note and a letter, then gets the right",
+      "then": "The team reads the letter, and the sick note once it has the right",
       "covers": [
         "addDocument",
         "personnelFile"
       ]
+    },
+    {
+      "id": "S133",
+      "rule": "R78",
+      "expect": "refused",
+      "given": "An HR team for one legal entity without the personal-details right, a manager, and a health category that would let managers see",
+      "when": "The manager and the team look for a sick note, and the team tries to file one",
+      "then": "Neither reads it, and the team is refused",
+      "covers": []
     },
     {
       "id": "S112",
@@ -5357,13 +5436,22 @@
       "id": "S124",
       "rule": "R89",
       "given": "A person with pay, their manager, and an HR team without the pay right",
-      "when": "Each of them reads the pay, then the HR team gets the pay right",
-      "then": "The person reads their own pay and its change in the timeline; the manager and the HR team read nothing and change nothing; with the right the HR team reads and changes it",
+      "when": "The person reads their pay, then the HR team gets the pay right",
+      "then": "The person reads their own pay and its change in the timeline but cannot change it; with the right the HR team reads and changes it",
       "covers": [
         "personPay",
         "personOverview",
         "saveHrTeam"
       ]
+    },
+    {
+      "id": "S134",
+      "rule": "R89",
+      "expect": "refused",
+      "given": "A person with pay, their manager, and an HR team without the pay right",
+      "when": "The manager and the HR team read the pay and try to change it",
+      "then": "They read nothing and change nothing",
+      "covers": []
     },
     {
       "id": "S125",

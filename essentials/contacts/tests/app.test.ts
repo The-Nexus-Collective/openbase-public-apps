@@ -125,18 +125,23 @@ describe('contacts', () => {
     expect(parseCard(withYear).birthday).toBe('1990-03-05')
   })
 
-  it('[S5] favourites, labels and preferences are the person’s own', async () => {
+  it('[S5][S14] favourites, labels and preferences are the person’s own', async () => {
     const admin = createTestClient(app, { as: 'admin' })
     const colleague = createTestClient(app, { as: 'colleague' })
     const label = await admin.collection('labels').insert({ person: TEST_PEOPLE.admin.id, name: 'Kunden' })
     const star = await admin.collection('starred').insert({ person: TEST_PEOPLE.admin.id, addressbook: 'book', uid: 'u1' })
     const pref = await admin.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, sortBy: 'last' })
-    await admin.collection('labelled').insert({ person: TEST_PEOPLE.admin.id, label: label.id, addressbook: 'book', uid: 'u1' })
-    await admin.collection('dismissed').insert({ person: TEST_PEOPLE.admin.id, group: 'book|u1\nbook|u2' })
+    const labelled = await admin.collection('labelled').insert({ person: TEST_PEOPLE.admin.id, label: label.id, addressbook: 'book', uid: 'u1' })
+    const dismissed = await admin.collection('dismissed').insert({ person: TEST_PEOPLE.admin.id, group: 'book|u1\nbook|u2' })
     for (const name of ['labels', 'starred', 'prefs', 'labelled', 'dismissed'] as const) expect(await colleague.collection(name).list()).toEqual([])
     expect((await failure(colleague.collection('labels').update(label.id, { name: 'Mine' }))).status).toBeGreaterThanOrEqual(400)
     expect((await failure(colleague.collection('starred').delete(star.id))).status).toBeGreaterThanOrEqual(400)
     expect((await failure(colleague.collection('prefs').update(pref.id, { sortBy: 'first' }))).status).toBeGreaterThanOrEqual(400)
+    expect((await admin.collection('labels').get(label.id))?.name).toBe('Kunden')
+    expect((await admin.collection('starred').get(star.id))?.uid).toBe('u1')
+    expect((await admin.collection('prefs').get(pref.id))?.sortBy).toBe('last')
+    expect((await admin.collection('labelled').get(labelled.id))?.label).toBe(label.id)
+    expect((await admin.collection('dismissed').get(dismissed.id))?.group).toBe('book|u1\nbook|u2')
   })
 
   it('[S6] a contact without name, company, mail address or phone, or with a broken address, is refused', async () => {

@@ -126,9 +126,11 @@ describe('making a card', () => {
     await expect(as('colleague').action('arrangeElement', { element: heart.id, move: 'front' })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('[S17] keeps cards, versions and the address book private to the person who made them', async () => {
+  it('[S17][S30] keeps cards, versions and the address book private to the person who made them', async () => {
     const card = await illustrated()
     const person = await client.collection('recipients').insert({ name: 'Grandpa Joe', address: 'Hauptstraße 1, Berlin' })
+    expect(await client.collection('cards').get(card.id)).toMatchObject({ id: card.id })
+    expect(await client.collection('recipients').get(person.id)).toMatchObject({ name: 'Grandpa Joe' })
     const colleague = as('colleague')
     expect(await colleague.collection('cards').get(card.id).catch(() => null)).toBeNull()
     expect(await colleague.collection('cards').list()).toHaveLength(0)

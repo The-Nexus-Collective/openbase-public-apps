@@ -692,6 +692,14 @@
       "given": "a meeting another app asked for, open to the workspace, and one only for invited people",
       "when": "a colleague's program joins each of them",
       "then": "in the open one they get in as with its link; in the closed one they wait until the host decides, and once the host declines they are told so"
+    },
+    {
+      "id": "S20",
+      "rule": "R8",
+      "expect": "allowed",
+      "given": "a person saved join preferences",
+      "when": "a colleague has tried to change them and the person opens them",
+      "then": "they see them as they saved them"
     }
   ],
   "answers": {},

@@ -1454,9 +1454,20 @@
         "overview"
       ],
       "expect": "refused",
-      "given": "a workspace admin and a member",
-      "when": "the member tries to save a key and the admin saves one",
-      "then": "the member is refused; the admin's key is saved, the provider's address is put up for approval, and no answer or readable record shows the key"
+      "given": "a workspace admin who saved a key, and a member",
+      "when": "the member tries to save a key and reads the source accounts",
+      "then": "the member is refused and sees no key; no answer or record readable by the member shows it"
+    },
+    {
+      "id": "S38",
+      "rule": "R3",
+      "covers": [
+        "saveProvider"
+      ],
+      "expect": "allowed",
+      "given": "a workspace admin",
+      "when": "they save a YouTube key and open the source accounts",
+      "then": "the key is saved and shown to them, and the provider's address is put up for approval; the answer to saving does not show the key"
     },
     {
       "id": "S13",
