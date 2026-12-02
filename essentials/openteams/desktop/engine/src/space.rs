@@ -1350,7 +1350,8 @@ impl Space {
         });
     }
 
-    /// The status the server answered, also on the person's own card at once.
+    /// The status the server answered, at once on the person's own card and beside their name
+    /// wherever it shows, as when anyone else's card changes.
     fn own_status_came(&mut self, status: OwnStatus) {
         if let Some(me) = self.me.as_deref()
             && let Some(p) = self.people.get_mut(me)
@@ -1358,7 +1359,7 @@ impl Space {
             p.availability = Some(status.availability.clone()).filter(|a| !a.is_empty());
             p.status_text = status.text.clone();
             p.status_emoji = status.emoji.clone();
-            self.dirty |= PEOPLE;
+            self.dirty |= ALL & !NOTICE;
         }
         self.own_status = Some(status);
         self.dirty |= ACCOUNT;

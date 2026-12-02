@@ -62,7 +62,8 @@ fn a_busy_channel_pages_and_a_sent_message_comes_back() {
     assert_eq!(conv.messages.len(), 50);
     assert!(conv.has_older && !conv.has_newer);
     assert!(conv.messages.iter().any(|m| m.compact), "groups");
-    assert!(conv.messages.iter().any(|m| m.author.name != "…"), "names arrive");
+    // The names are a request of their own and may land after the page.
+    until(&engine, &rx, "names arrive", |e| e.conversation().filter(|c| c.messages.iter().any(|m| m.author.name != "…")));
     let oldest = conv.messages[0].id.clone();
 
     engine.load_older(false);
@@ -357,6 +358,23 @@ fn the_person_sets_a_status_until_a_time_and_clears_it() {
     assert_eq!((cleared.text.as_str(), cleared.until, cleared.until_label.as_str()), ("", None, ""));
     assert_eq!(status_end_label(StatusEnd::Never), "Bis ich ihn ändere");
     assert_eq!(status_end_label(StatusEnd::HalfHour), "30 Minuten");
+}
+
+#[test]
+fn an_own_status_shows_at_once_beside_the_own_name_in_the_open_conversation() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    // A quiet conversation, so nothing else redraws it in between.
+    engine.open("d-chris".into());
+    engine.send_message(false, "Bis gleich".into(), false);
+    let own = |e: &Engine| {
+        e.conversation().filter(|c| c.channel == "d-chris")?.messages.into_iter().rev().find(|m| m.mine && m.delivery == Delivery::Delivered)
+    };
+    until(&engine, &rx, "the own message", own);
+
+    engine.set_status("Im Urlaub".into(), "🌴".into(), false, StatusEnd::Never);
+    until(&engine, &rx, "the emoji above the own picture", |e| e.account().person.filter(|p| p.status_emoji == "🌴"));
+    assert_eq!(own(&engine).map(|m| m.author.status_emoji), Some("🌴".into()), "redrawn with the own picture, not later");
 }
 
 #[test]
