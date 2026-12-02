@@ -12,9 +12,10 @@ type Fixtures = {
   openPopup: () => Promise<Page>
 }
 
-export const test = base.extend<Fixtures>({
-  platform: async ({}, use) => {
-    const { platform, server } = await start()
+export const test = base.extend<Fixtures & { workspaceLocale: string | null }>({
+  workspaceLocale: [null, { option: true }],
+  platform: async ({ workspaceLocale }, use) => {
+    const { platform, server } = await start(workspaceLocale)
     await use(platform)
     server.closeAllConnections()
     server.close()

@@ -13,8 +13,8 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
   return new Request(new URL(incoming.url ?? '/', ORIGIN), { method: incoming.method, headers, ...(body ? { body } : {}) })
 }
 
-export async function start(): Promise<{ platform: Platform; server: Server }> {
-  const platform = await fakePlatform({ origin: ORIGIN, siteUrl: `${ORIGIN}/login` })
+export async function start(locale: string | null = null): Promise<{ platform: Platform; server: Server }> {
+  const platform = await fakePlatform({ origin: ORIGIN, siteUrl: `${ORIGIN}/login`, locale })
   const server = createServer((incoming, outgoing) => {
     toRequest(incoming)
       .then((request) => platform.handle(request))

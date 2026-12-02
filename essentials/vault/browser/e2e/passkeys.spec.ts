@@ -1,14 +1,16 @@
 import type { Frame, Page } from '@playwright/test'
 import { OWNER } from '../fixtures/platform'
+import { translator } from '../src/strings'
 import { expect, test } from './fixtures'
 import { ORIGIN } from './server'
 
-async function unlocked(openPopup: () => Promise<Page>): Promise<void> {
+async function unlocked(openPopup: () => Promise<Page>, locale = 'en'): Promise<void> {
+  const { t } = translator(locale)
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
-  await popup.getByLabel('Master password').fill(OWNER.password)
-  await popup.getByRole('button', { name: 'Unlock' }).click()
-  await expect(popup.getByRole('searchbox', { name: 'Search all vaults' })).toBeVisible()
+  await popup.getByLabel(t('masterPassword')).fill(OWNER.password)
+  await popup.getByRole('button', { name: t('unlock') }).click()
+  await expect(popup.getByRole('searchbox', { name: t('searchAll') })).toBeVisible()
   await popup.close()
 }
 
@@ -46,3 +48,22 @@ test('cancelling the sheet tells the site it was not allowed', async ({ context,
   await (await sheet(site)).getByRole('button', { name: 'Cancel' }).click()
   await expect(site.locator('#status')).toHaveText('failed NotAllowedError')
 })
+
+for (const locale of ['en', 'de', 'pl', 'nb']) {
+  test.describe(locale, () => {
+    test.use({ workspaceLocale: locale })
+
+    test('keeps every passkey save action in view', async ({ context, openPopup }) => {
+      const { t } = translator(locale)
+      await unlocked(openPopup, locale)
+      const site = await context.newPage()
+      await site.goto(`${ORIGIN}/passkeys.html`)
+      await site.getByRole('button', { name: 'Create passkey' }).click()
+      const save = await sheet(site)
+      await expect(save.getByRole('heading', { name: t('passkeySaveTitle') })).toBeVisible()
+      for (const name of [t('passkeySave'), t('passkeyOtherDevice'), t('cancel')]) {
+        await expect(save.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+      }
+    })
+  })
+}

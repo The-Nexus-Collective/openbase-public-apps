@@ -13,6 +13,16 @@ body.in-page {
   border-radius: 12px;
 }
 
+.passkey-frame .actions {
+  flex-wrap: wrap;
+}
+
+.passkey-frame .actions > .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .in-page .generated {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   word-break: break-all;
