@@ -28,19 +28,39 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
 /** One patch of HR Core's upkeep: the record as read, and what changes on it. */
 export type Patch = { collection: keyof Collections & string; id: string; version: number; patch: Record<string, unknown> }
 
+/** A record at the version a round of upkeep read it; an atomic write that names it commits only while it is still at that version. */
+export type Check = { collection: keyof Collections & string; id: string; expectedVersion: number }
+
+/**
+ * What some fields of the patches were derived from: the reader lists from
+ * the reader grant. Those fields are written only in atomic calls that check
+ * the grant is still as the round read it. Once it changed, the round drops
+ * them: whoever changed it runs a round of its own with the new grant, and a
+ * round that read the old one must never write it back.
+ */
+export type Source = { check: Check; fields: readonly string[] }
+
 // An `in` filter takes up to 50 values, so a batch that raced is read again in one call.
 const PATCHES_PER_CALL = 50
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...a].sort() : (a ?? null)) === JSON.stringify(Array.isArray(b) ? [...b].sort() : (b ?? null))
 
-async function writeBatch(ctx: Ctx, batch: readonly Patch[]): Promise<boolean> {
+const without = (patch: Record<string, unknown>, fields: readonly string[]) => Object.fromEntries(Object.entries(patch).filter(([k]) => !fields.includes(k)))
+const only = (patch: Record<string, unknown>, fields: readonly string[]) => Object.fromEntries(Object.entries(patch).filter(([k]) => fields.includes(k)))
+
+async function writeBatch(ctx: Ctx, batch: readonly Patch[], checks: readonly Check[] = []): Promise<boolean> {
   if (!batch.length) return true
   try {
-    await ctx.db.atomic({ operations: batch.map((p) => ({ op: 'update' as const, collection: p.collection, id: p.id, patch: p.patch, expectedVersion: p.version })) })
+    await ctx.db.atomic({ checks: [...checks], operations: batch.map((p) => ({ op: 'update' as const, collection: p.collection, id: p.id, patch: p.patch, expectedVersion: p.version })) })
     return true
   } catch {
     return false
   }
+}
+
+async function changed(ctx: Ctx, check: Check): Promise<boolean> {
+  const now = (await ctx.db.collection(check.collection).get(check.id)) as { version: number } | null
+  return !now || now.version !== check.expectedVersion
 }
 
 /**
@@ -48,12 +68,28 @@ async function writeBatch(ctx: Ctx, batch: readonly Patch[]): Promise<boolean> {
  * atomic call instead of one call each, so a change that reaches every
  * record of a large workspace stays quick. When a record of a batch changed
  * since it was read (another round of upkeep wrote it), the batch is read
- * again and only what still differs is written.
+ * again and only what still differs is written. Fields derived from a
+ * `source` are written only while it is unchanged, checked in the same
+ * atomic call: the platform runs an app's writes one after another, so no
+ * change of the source lands between the check and the write.
  */
-export async function patchAll(ctx: Ctx, patches: readonly Patch[]): Promise<void> {
+export async function patchAll(ctx: Ctx, patches: readonly Patch[], source?: Source): Promise<void> {
+  let live = source ?? null
+  let dropped: readonly string[] = []
+  const stillLive = async () => {
+    if (live && (await changed(ctx, live.check))) {
+      dropped = live.fields
+      live = null
+    }
+    return live
+  }
+  const drop = (batch: readonly Patch[]) => (dropped.length ? batch.map((p) => ({ ...p, patch: without(p.patch, dropped) })).filter((p) => Object.keys(p.patch).length) : [...batch])
+  const checksOf = (batch: readonly Patch[]) => (live && batch.some((p) => live!.fields.some((f) => f in p.patch)) ? [live.check] : [])
   for (let i = 0; i < patches.length; i += PATCHES_PER_CALL) {
-    const batch = patches.slice(i, i + PATCHES_PER_CALL)
-    if (await writeBatch(ctx, batch)) continue
+    let batch = drop(patches.slice(i, i + PATCHES_PER_CALL))
+    if (await writeBatch(ctx, batch, checksOf(batch))) continue
+    await stillLive()
+    batch = drop(batch)
     const fresh: Patch[] = []
     const unread: Patch[] = []
     for (const collection of new Set(batch.map((p) => p.collection))) {
@@ -69,9 +105,28 @@ export async function patchAll(ctx: Ctx, patches: readonly Patch[]): Promise<voi
         if (Object.keys(rest).length) fresh.push({ ...p, version: current.version, patch: rest })
       }
     }
-    const alone = (await writeBatch(ctx, fresh)) ? unread : [...fresh, ...unread]
-    for (const p of alone) await ctx.db.collection(p.collection).update(p.id, p.patch as never)
+    const alone = (await writeBatch(ctx, fresh, checksOf(fresh))) ? unread : [...fresh, ...unread]
+    for (const p of drop(alone)) {
+      const derived = live ? live.fields.filter((f) => f in p.patch) : []
+      const rest = without(p.patch, derived)
+      if (Object.keys(rest).length) await ctx.db.collection(p.collection).update(p.id, rest as never)
+      if (derived.length) await writeChecked(ctx, { ...p, patch: only(p.patch, derived) }, stillLive)
+    }
   }
+}
+
+/** Writes fields derived from the source onto one record at its current version, while the source is unchanged. */
+async function writeChecked(ctx: Ctx, p: Patch, stillLive: () => Promise<Source | null>): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const source = await stillLive()
+    if (!source) return
+    const now = (await ctx.db.collection(p.collection).get(p.id)) as (Record<string, unknown> & { version: number }) | null
+    if (!now) return
+    const patch = Object.fromEntries(Object.entries(p.patch).filter(([k, v]) => !sameValue(now[k], v)))
+    if (!Object.keys(patch).length) return
+    if (await writeBatch(ctx, [{ ...p, version: now.version, patch }], [source.check])) return
+  }
+  throw conflict('A record kept changing while HR Core wrote which apps may read it; the next round of upkeep writes it')
 }
 
 export async function isHr(ctx: Ctx): Promise<boolean> {

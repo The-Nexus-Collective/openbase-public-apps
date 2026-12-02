@@ -5,7 +5,7 @@ import { addDays } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { covers, listAll, nextPersonnelNumber, patchAll, placeOf, type Ctx, type Patch, type Rec } from './model'
+import { conflict, covers, listAll, nextPersonnelNumber, patchAll, placeOf, type Check, type Ctx, type Patch, type Rec } from './model'
 import { sendWorkspaceTeams } from './workspace-teams'
 import { sendWorkspaceGroups } from './workspace-groups'
 
@@ -137,7 +137,8 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
     listAll(ctx, 'proposals', { state: 'inApproval' }),
     listAll(ctx, 'signings'),
   ])
-  const readers = await grantedApps(ctx)
+  const grant = await readerGrant(ctx)
+  const readers = grant.apps
   // Members of teams that cover their own place: each one's own running employment.
   const byAccount = new Map(persons.filter((p) => p.account).map((p) => [p.account!, p.id]))
   const byId = new Map(persons.map((p) => [p.id, p]))
@@ -182,7 +183,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   for (const t of await listAll(ctx, 'teams')) {
     if (!same(readers, [...(t.readerApps ?? [])].sort())) patches.push({ collection: 'teams', id: t.id, version: t.version, patch: { readerApps: readers } })
   }
-  await patchAll(ctx, patches)
+  await patchAll(ctx, patches, grant.check ? { check: grant.check, fields: ['readerApps'] } : undefined)
   for (const d of details) {
     const next = privateOf(d.employee)
     if (!same(next, [...(d.privateHr ?? [])].sort())) await ctx.db.collection('personalDetails').update(d.id, { privateHr: next })
@@ -520,8 +521,34 @@ export function coveredTeams(teams: readonly { id: string; parent?: string | nul
   return out
 }
 
-/** The apps HR lets read people, employments and teams as themselves, sorted. */
-export async function grantedApps(ctx: Ctx): Promise<string[]> {
+/**
+ * The apps HR lets read people, employments and teams as themselves, sorted,
+ * and the grant at the version they were read: whoever writes them onto
+ * records checks it in the same atomic call, so a list read before HR took
+ * an app away is never written after.
+ */
+export type ReaderGrant = { apps: string[]; check: Check | null }
+
+export async function readerGrant(ctx: Ctx): Promise<ReaderGrant> {
   const [grant] = await ctx.db.collection('readerGrants').list({ limit: 1 })
-  return [...(grant?.apps ?? [])].sort()
+  return { apps: [...(grant?.apps ?? [])].sort(), check: grant ? { collection: 'readerGrants', id: grant.id, expectedVersion: grant.version } : null }
+}
+
+export async function grantedApps(ctx: Ctx): Promise<string[]> {
+  return (await readerGrant(ctx)).apps
+}
+
+/** Adds a team that names the apps HR lets read it, as the grant stands when the team is written. */
+export async function insertTeam(ctx: Ctx, data: Record<string, unknown> & { name: string }): Promise<Rec<'teams'>> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const grant = await readerGrant(ctx)
+    try {
+      const { results } = await ctx.db.atomic({ checks: grant.check ? [grant.check] : [], operations: [{ op: 'insert', collection: 'teams', data: { ...data, readerApps: grant.apps } }] })
+      return results[0] as unknown as Rec<'teams'>
+    } catch (err) {
+      const now = await readerGrant(ctx)
+      if (now.check?.expectedVersion === grant.check?.expectedVersion) throw err
+    }
+  }
+  throw conflict('HR changed which apps read people while the team was added; try again')
 }

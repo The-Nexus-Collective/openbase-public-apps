@@ -53,9 +53,10 @@ describe('HR teams for their own place, and team leads', () => {
     await expect(hr.action('setWorkingTime', { employment: made.id, validFrom: day(10), ...week(5) })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S104] HR lets another app read people, employments and teams; the list reaches every record', async () => {
+  it('[S104][S206] HR lets another app read people, employments and teams; the list reaches every record, and taking the app away while upkeep runs leaves it on none', async () => {
     await expect(member.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })).rejects.toMatchObject({ status: 403 })
     await expect(hr.action('saveReaderApps', { apps: ['0e5a7000-0000-4000-8000-0000000000ff'] })).rejects.toMatchObject({ status: 400 })
+    let revoked = false
     try {
       await hr.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })
       const made = await hire({ firstName: 'Ria', lastName: unique('Reader'), startDate: day(-5) })
@@ -65,8 +66,16 @@ describe('HR teams for their own place, and team leads', () => {
       expect((await hr.collection('teams').get(team.id))?.readerApps).toEqual([TEST_APPS.caller.id])
       const listed = await hr.action<{ granted: string[] }>('readerApps', {})
       expect(listed.granted).toEqual([TEST_APPS.caller.id])
-    } finally {
+      // The hire's upkeep has not settled when HR takes the app away.
+      const late = await hr.action<{ id: string; employee: string }>('hire', { relationship: 'employee', firstName: 'Rolf', lastName: unique('Reader'), startDate: day(-5) })
       await hr.action('saveReaderApps', { apps: [] })
+      revoked = true
+      await settle()
+      for (const [collection, id] of [['employees', made.employee], ['employments', made.id], ['employees', late.employee], ['employments', late.id], ['teams', team.id]] as const) {
+        expect((await hr.collection(collection).get(id))?.readerApps ?? []).toEqual([])
+      }
+    } finally {
+      if (!revoked) await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
   })

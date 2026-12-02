@@ -1336,6 +1336,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then The member is refused; the second name is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) and the group is gone
 - Covers: saveWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, deleteWorkspaceGroup
 
+### S206 (R75)
+
+- Given HR lets an app read people, and HR Core’s upkeep has read the workspace with the app still granted
+- When HR takes the app away before that upkeep writes the apps onto the records, also while other upkeep writes the same records, and while a team is added
+- Then No person, employment or team names the app again; the upkeep still writes what else changed, and the revocation’s own upkeep takes the app away from every record
+- Covers: saveReaderApps, saveTeam
+
 ## Shared data
 
 - Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving

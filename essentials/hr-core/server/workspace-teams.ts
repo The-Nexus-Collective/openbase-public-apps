@@ -3,7 +3,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { accountsOf, countsOf, fingerprintOf, keptTeams, missingTeams, type KeepingStatus, type KeptSet } from '../shared/kept-teams'
 import { listAll, requireHr, type Ctx, type Rec } from './model'
-import { grantedApps } from './sync'
+import { insertTeam } from './sync'
 
 /**
  * HR Core keeps the workspace's teams (ADR 0045): after every change of a
@@ -132,9 +132,8 @@ export const importWorkspaceTeams = defineAction(
   async (_input, ctx) => {
     await requireHr(ctx)
     const [teams, os] = await Promise.all([listAll(ctx, 'teams'), ctx.teams.list({ limit: 200 })])
-    const readers = await grantedApps(ctx)
     const added: Rec<'teams'>[] = []
-    for (const t of missingTeams(os, teams)) added.push(await ctx.db.collection('teams').insert({ name: t.name.slice(0, 200), kind: 'department', readerApps: readers }))
+    for (const t of missingTeams(os, teams)) added.push(await insertTeam(ctx, { name: t.name.slice(0, 200), kind: 'department' }))
     return { added: added.map((t) => ({ id: t.id, name: t.name })) }
   },
 )

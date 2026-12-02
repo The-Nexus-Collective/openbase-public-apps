@@ -6927,6 +6927,17 @@
       "then": "The planned entry and its shares are gone; the older entry gets its copy, an entry already right is left alone",
       "covers": [
         "removeAssignment"
+        ]
+      },
+      {
+        "id": "S206",
+      "rule": "R75",
+      "given": "HR lets an app read people, and HR Core’s upkeep has read the workspace with the app still granted",
+      "when": "HR takes the app away before that upkeep writes the apps onto the records, also while other upkeep writes the same records, and while a team is added",
+      "then": "No person, employment or team names the app again; the upkeep still writes what else changed, and the revocation’s own upkeep takes the app away from every record",
+      "covers": [
+        "saveReaderApps",
+        "saveTeam"
       ]
     }
   ],

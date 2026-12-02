@@ -11,7 +11,7 @@ import { listOf, VIEW_LISTS } from '../shared/views'
 /** What of their own place an HR team's members may cover. */
 const OWN = ['legalEntity', 'location', 'team']
 import { holidayBook } from './holidays'
-import { coveredTeams, grantedApps, refreshCoveredTeams, refreshTeamHr } from './sync'
+import { coveredTeams, grantedApps, insertTeam, refreshCoveredTeams, refreshTeamHr } from './sync'
 import { checkCostCenter, conflict, existing, forbidden, invalid, isHr, listAll, notFound, patchOf, requireHr, trimmed, type Ctx, type Rec } from './model'
 
 function checkCountry(country: string | null | undefined): string | null {
@@ -89,7 +89,7 @@ export const saveTeam = defineAction(
     }
     const name = trimmed(input.name)
     if (!name) throw invalid('A team needs a name', ['name: required'])
-    const made = await ctx.db.collection('teams').insert({ name, ...values, readerApps: await grantedApps(ctx) })
+    const made = await insertTeam(ctx, { name, ...values })
     if (made.parent && (await refreshCoveredTeams(ctx))) await refreshTeamHr(ctx)
     return made
   },
