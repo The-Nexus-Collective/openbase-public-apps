@@ -2,7 +2,7 @@ import { base64urlnopad } from '@scure/base'
 import { z } from 'zod'
 import { VaultSession } from '../../src/crypto/session'
 import { parseTotp, totpCode } from '../../src/crypto/totp'
-import { Identity, type Ciphertext, type LockedProfile } from '../../src/crypto/vault'
+import { Identity, publicKeyFingerprint, type Ciphertext, type LockedProfile } from '../../src/crypto/vault'
 import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item'
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
@@ -116,7 +116,6 @@ const itemContext = (vault: VaultRecord, record: ItemRecord) => ({ vaultId: vaul
 export class Keyring {
   #sessions = new Map<string, VaultSession>()
   #held = new Map<string, Held>()
-  #pages = new Map<string, ItemsPage>()
   #vaults = new Map<string, Opened>()
   #listedAt: number | null = null
 
@@ -137,7 +136,6 @@ export class Keyring {
     this.#sessions.forEach((session) => session.lock())
     this.#sessions.clear()
     this.#held.clear()
-    this.#pages.clear()
     this.#vaults.clear()
     this.#listedAt = null
   }
@@ -264,7 +262,6 @@ export class Keyring {
           items.push(...page.items)
         }
         const pageData: ItemsPage = { ...page, items }
-        this.#pages.set(`${slug}/${listed.id}`, pageData)
         const opened = await openVault(trust, session, accessOf(pageData))
         trust = opened.trust
         if (opened.access.kind === 'verify') {
@@ -318,6 +315,7 @@ export class Keyring {
   }
 
   async contents(id: string): Promise<{ contents: Contents; held: Held } | null> {
+    await this.#restoreListing()
     const held = this.#held.get(id)
     if (!held) return null
     const session = await this.#session(held.workspace)
@@ -329,7 +327,7 @@ export class Keyring {
   async search(query: string, language: string): Promise<string[]> {
     const term = query.trim().toLocaleLowerCase(language)
     if (!term) return []
-    if (this.#listedAt === null) await this.list(null)
+    await this.#restoreListing()
     const matches: string[] = []
     for (const id of [...this.#held.keys()]) {
       const item = await this.contents(id)
@@ -409,6 +407,10 @@ export class Keyring {
     return { sites: sites(found.contents), username: found.contents.username, password: found.contents.password }
   }
 
+  async #restoreListing(): Promise<void> {
+    if (this.#listedAt === null) await this.list(null)
+  }
+
   async #fresh(): Promise<void> {
     if (this.#listedAt === null || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.list(null)
   }
@@ -471,6 +473,7 @@ export class Keyring {
   }
 
   async #saveNewItem(destination: string, item: NewItem): Promise<void> {
+    await this.#restoreListing()
     const opened = this.#vaults.get(destination)
     if (!opened?.editable) throw new Error('forbidden')
     const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
@@ -534,6 +537,7 @@ export class Keyring {
       await this.#save(found.held.workspace, vault, session, { ...found.contents, passkey }, found.held.record)
       return
     }
+    await this.#restoreListing()
     const opened = this.#vaults.get(target.vault)
     if (!opened?.editable) throw new Error('forbidden')
     const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
@@ -541,12 +545,17 @@ export class Keyring {
     await this.#save(opened.workspace, vault, session, login, null)
   }
 
-  async trustOwner(slug: string, vault: string): Promise<void> {
-    const page = this.#pages.get(`${slug}/${vault}`)
-    const workspace = await this.store.workspace(slug)
-    if (!page || !workspace) return
-    const trust = confirmOwner(workspace.trust, page.vault.owner, page.senderPublicKey)
-    await this.store.updateWorkspace(slug, (w) => ({ ...w, trust }))
+  async trustOwner(slug: string, vault: string, owner: string, fingerprint: string): Promise<void> {
+    if (!await this.#session(slug)) throw new Error('locked')
+    const page = await this.#page(slug, vault)
+    if (page.vault.id !== vault || page.vault.owner !== owner || await publicKeyFingerprint(page.senderPublicKey) !== fingerprint) {
+      throw new Error('failed')
+    }
+    const saved = await this.store.updateWorkspace(slug, (w) => ({
+      ...w, trust: confirmOwner(w.trust, owner, page.senderPublicKey),
+    }))
+    if (!saved) throw new Error('not_found')
+    this.#listedAt = null
   }
 }
 

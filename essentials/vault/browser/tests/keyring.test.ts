@@ -97,7 +97,9 @@ describe('listing items', () => {
     expect(first.blocked).toEqual([
       { workspace: WORKSPACE.slug, vault: h.platform.vaults[1]!.id, owner: MEMBER.personId, ownerName: 'Marta', kind: 'verify', fingerprint: await publicKeyFingerprint(MEMBER.publicKey) },
     ])
-    await h.keyring.trustOwner(WORKSPACE.slug, h.platform.vaults[1]!.id)
+    await new Keyring(h.store, h.connections).trustOwner(
+      WORKSPACE.slug, h.platform.vaults[1]!.id, MEMBER.personId, await publicKeyFingerprint(MEMBER.publicKey),
+    )
     expect((await h.store.workspace(WORKSPACE.slug))?.trust.pins).toEqual({ [MEMBER.personId]: MEMBER.publicKey })
     const second = await h.keyring.list(null)
     expect(second.blocked).toEqual([])

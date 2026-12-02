@@ -572,7 +572,7 @@ function Verify({ ctx, blocked, onDone, onBack }: { ctx: Ctx; blocked: Verifiabl
   const owner = blocked.ownerName || t('someone')
   async function open() {
     try {
-      await ask({ type: 'trust', workspace: blocked.workspace, vault: blocked.vault })
+      await ask({ type: 'trust', workspace: blocked.workspace, vault: blocked.vault, owner: blocked.owner, fingerprint: blocked.fingerprint })
       onDone()
     } catch (e) {
       setError(problem(codeOf(e), ctx))

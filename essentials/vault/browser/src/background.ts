@@ -218,9 +218,9 @@ const handlers: Handlers = {
     })
     return { filled }
   },
-  trust: async ({ workspace, vault }) => {
+  trust: async ({ workspace, vault, owner, fingerprint }) => {
     await requireUnlocked()
-    await keyring.trustOwner(workspace, vault)
+    await keyring.trustOwner(workspace, vault, owner, fingerprint)
     return null
   },
   lock: async () => {
