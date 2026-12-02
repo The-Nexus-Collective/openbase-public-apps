@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { categoryOf, typeName } from '../../../src/item-types'
 import { monogram } from '../../../src/monogram'
 import { BrandIcon } from '../BrandIcon'
@@ -273,7 +273,7 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
       if (open && event.key === 'Escape') { event.preventDefault(); closePicker(true) }
     }}>
       <div className="item-row-line">
-        <button type="button" className="row item-row" onClick={onOpen}>
+        <button type="button" className="row item-row" data-result onClick={onOpen}>
           <span className="item-avatar" aria-hidden="true">{monogram(entry.title, ctx.language)}</span>
           <span className="item-row-details">
             <span id={titleId} className="row-title">{title}</span>
@@ -313,7 +313,10 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   )
 }
 
-function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx; notice: string; onOpen: (id: string) => void; onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void }) {
+function Home({ ctx, notice, query, onQuery, onOpen, onVerify, onSettings, onLock }: {
+  ctx: Ctx; notice: string; query: string; onQuery: (query: string) => void; onOpen: (id: string) => void
+  onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void
+}) {
   const { t, language } = ctx
   const [data, setData] = useState<Responses['list'] | null>(null)
   const [error, setError] = useState('')
@@ -337,7 +340,8 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
     <Row key={entry.id} entry={entry} ctx={ctx} onOpen={() => onOpen(entry.id)}
       onFill={() => void fill(entry.id, entry.suggested ? 'fill' : 'openAndFill')} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
   )
-  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   const [searchResult, setSearchResult] = useState<{ query: string; ids: string[]; error?: string } | null>(null)
   useEffect(() => {
     ask({ type: 'list' }).then(setData, (e: unknown) => {
@@ -367,6 +371,26 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
   const searching = !!q && searchResult?.query !== q
   const searchError = q && searchResult?.query === q ? searchResult.error : undefined
   const suggested = q ? [] : sorted.filter((e) => e.suggested)
+  function navigate(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const input = searchInput.current
+    if (!input || !results.current) return
+    const fromInput = event.target === input
+    const buttons = [...results.current.querySelectorAll<HTMLButtonElement>('button[data-result]')]
+    const current = buttons.findIndex((button) => button === event.target)
+    if ((!fromInput && current < 0) || !buttons.length) return
+    if (fromInput && event.key === 'Enter') {
+      event.preventDefault()
+      buttons[0]?.click()
+      return
+    }
+    const next = event.key === 'ArrowDown' ? buttons[current + 1]
+      : event.key === 'ArrowUp' ? (fromInput ? buttons.at(-1) : buttons[current - 1] ?? input)
+        : event.key === 'Escape' && !fromInput ? input : undefined
+    if (!next) return
+    event.preventDefault()
+    next.focus()
+  }
   return (
     <>
       <Header title={t('vault')} t={t}>
@@ -382,10 +406,13 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
           {problem(p.code, ctx)}
         </Banner>
       ))}
-      <input className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')} value={query} maxLength={MAX_SEARCH_QUERY} autoFocus onChange={(e) => setQuery(e.target.value)} />
+      <div className="search-dock">
+        <input ref={searchInput} className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')}
+          value={query} maxLength={MAX_SEARCH_QUERY} autoFocus onChange={(e) => onQuery(e.target.value)} onKeyDown={navigate} />
+      </div>
       {!data && !error && <p className="muted">{t('loading')}</p>}
       {data && (
-        <>
+        <div className="search-results" ref={results} onKeyDown={navigate}>
           {suggested.length > 0 && (
             <section>
               <h2 className="section-title">{t('forSite', { site: data.site ?? '' })}</h2>
@@ -422,7 +449,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
               })}
             </ul>
           )}
-        </>
+        </div>
       )}
       <CopyToast notice={copy.notice} />
     </>
@@ -667,6 +694,7 @@ export function App() {
   const [state, setState] = useState<State | null>(null)
   const [failed, setFailed] = useState(false)
   const [view, setView] = useState<View>({ name: 'home' })
+  const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const reload = useCallback(() => {
     ask({ type: 'state' }).then(setState, () => setFailed(true))
@@ -679,7 +707,11 @@ export function App() {
     chrome.storage.session.onChanged.addListener(changed)
     return () => chrome.storage.session.onChanged.removeListener(changed)
   }, [reload])
+  useEffect(() => {
+    if (state && !state.workspaces.some((workspace) => workspace.status === 'unlocked')) setQuery('')
+  }, [state])
   const lock = useCallback(() => {
+    setQuery('')
     setView({ name: 'home' })
     setNotice('')
     ask({ type: 'lock' }).then(reload, reload)
@@ -740,6 +772,8 @@ export function App() {
       <Home
         ctx={ctx}
         notice={notice}
+        query={query}
+        onQuery={setQuery}
         onOpen={(id) => setView({ name: 'item', id })}
         onVerify={(blocked) => setView({ name: 'verify', blocked })}
         onSettings={() => setView({ name: 'settings' })}
