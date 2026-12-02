@@ -76,7 +76,7 @@ describe('listing items', () => {
     expect(await h.keyring.copyFields(login.id)).toEqual([
       { key: 'username', label: '' }, { key: 'password', label: '' }, { key: 'totp', label: '' },
     ])
-    expect(await h.keyring.copyFields(note.id)).toEqual([{ key: 'section:0:0', label: 'Access code' }])
+    expect(await h.keyring.copyFields(note.id)).toEqual([{ key: 'notes', label: '' }, { key: 'section:0:0', label: 'Access code' }])
     expect(card.copyable).toBe(false)
     expect(await h.keyring.copyFields(card.id)).toEqual([])
   })

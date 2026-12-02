@@ -81,6 +81,7 @@ type Opened = { workspace: string; vault: VaultRecord; name: string; editable: b
 
 export type Suggestion = { id: string; title: string; username: string; hasCode: boolean }
 export type Destination = { id: string; name: string; workspaceName: string }
+export type NewItem = ({ kind: 'login' } & NewLogin) | { kind: 'note'; title: string; notes: string }
 export type NewLogin = { title: string; url: string; username: string; password: string }
 export type PasskeyRow = { id: string; credentialId: string; title: string; userName: string; vaultName: string }
 export type PasskeyLogin = { id: string; title: string; username: string; vaultName: string; hasPasskey: boolean }
@@ -94,6 +95,7 @@ function copyFieldsOf(contents: Contents): CopyField[] {
   return [
     ...(contents.username ? [{ key: 'username', label: '' }] : []),
     ...(contents.password ? [{ key: 'password', label: '' }] : []),
+    ...(contents.notes ? [{ key: 'notes', label: '' }] : []),
     ...(parseTotp(contents.totp) ? [{ key: 'totp', label: '' }] : []),
     ...populatedFields(contents).map(({ field, key }) => ({ key, label: field.label })),
   ]
@@ -380,6 +382,7 @@ export class Keyring {
     const { contents } = found
     if (field === 'username') return contents.username || null
     if (field === 'password') return contents.password || null
+    if (field === 'notes') return contents.notes || null
     if (field === 'totp') {
       const totp = parseTotp(contents.totp)
       return totp ? totpCode(totp, this.now()).code : null
@@ -467,11 +470,20 @@ export class Keyring {
     this.#listedAt = null
   }
 
-  async saveLogin(destination: string, login: NewLogin): Promise<void> {
+  async #saveNewItem(destination: string, item: NewItem): Promise<void> {
     const opened = this.#vaults.get(destination)
     if (!opened?.editable) throw new Error('forbidden')
     const { session, vault } = await this.#current(opened.workspace, opened.vault.id)
-    await this.#save(opened.workspace, vault, session, { ...EMPTY, ...login }, null)
+    await this.#save(opened.workspace, vault, session, { ...EMPTY, ...item }, null)
+  }
+
+  saveLogin(destination: string, login: NewLogin): Promise<void> {
+    return this.#saveNewItem(destination, { kind: 'login', ...login })
+  }
+
+  async createItem(destination: string, item: NewItem): Promise<void> {
+    await this.#fresh()
+    await this.#saveNewItem(destination, item)
   }
 
   async updatePassword(id: string, password: string): Promise<void> {

@@ -26,6 +26,7 @@ import {
   type State,
 } from './messages'
 import { Store, type Area } from './store'
+import { website } from './website'
 
 const OFFSCREEN = 'offscreen.html'
 
@@ -163,6 +164,21 @@ const handlers: Handlers = {
     const tab = await activeTab()
     const url = tab?.url && /^https?:/.test(tab.url) ? tab.url : null
     return { ...(await keyring.list(url)), site: url ? siteLabel(url) : null }
+  },
+  itemDestinations: async () => {
+    await requireUnlocked()
+    return keyring.destinations()
+  },
+  createItem: async ({ item, destination }) => {
+    await requireUnlocked()
+    await keyring.createItem(destination, item.kind === 'login' ? { ...item, url: website(item.url)?.href ?? '' } : item)
+    return null
+  },
+  generatePassword: async () => {
+    await requireUnlocked()
+    const value = await generate(recipeOf(DEFAULT_OPTIONS))
+    if (!value) throw new Error('failed')
+    return value
   },
   search: async ({ query }) => {
     await requireUnlocked()

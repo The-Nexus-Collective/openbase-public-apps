@@ -168,6 +168,7 @@ h2 {
 
 .field input:focus-visible,
 .field select:focus-visible,
+.field textarea:focus-visible,
 .search:focus-visible,
 .button:focus-visible,
 .row:focus-visible {
@@ -435,4 +436,15 @@ h2 {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.new-password {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.new-password > .field {
+  flex: 1;
+  min-width: 0;
 }

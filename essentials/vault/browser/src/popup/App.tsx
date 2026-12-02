@@ -9,10 +9,11 @@ import { duration, translator, type T } from '../strings'
 import { website } from '../website'
 import { ask, Refused } from './ask'
 import { IconButton } from './IconButton'
+import { NewItem } from './NewItem'
 
 type Language = ReturnType<typeof translator>['language']
 type Verifiable = Extract<Blocked, { kind: 'verify' }>
-type View = { name: 'home' } | { name: 'item'; id: string } | { name: 'verify'; blocked: Verifiable } | { name: 'settings' }
+type View = { name: 'home' } | { name: 'new' } | { name: 'item'; id: string } | { name: 'verify'; blocked: Verifiable } | { name: 'settings' }
 type Ctx = { t: T; language: Language; state: State; names: Record<string, string> }
 
 const codeOf = (error: unknown) => (error instanceof Refused ? error.message : 'failed')
@@ -267,7 +268,7 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   }
   const label = (field: CopyField) => field.key === 'username' ? t('copyUsername')
     : field.key === 'password' ? t('copyPassword')
-      : field.key === 'totp' ? t('copyCode') : field.label || t('copy')
+      : field.key === 'totp' ? t('copyCode') : field.key === 'notes' ? t('copyNotes') : field.label || t('copy')
   return (
     <li onKeyDown={(event) => {
       if (open && event.key === 'Escape') { event.preventDefault(); closePicker(true) }
@@ -313,9 +314,9 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   )
 }
 
-function Home({ ctx, notice, query, onQuery, onOpen, onVerify, onSettings, onLock }: {
+function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings, onLock }: {
   ctx: Ctx; notice: string; query: string; onQuery: (query: string) => void; onOpen: (id: string) => void
-  onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void
+  onNew: () => void; onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void
 }) {
   const { t, language } = ctx
   const [data, setData] = useState<Responses['list'] | null>(null)
@@ -394,6 +395,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onVerify, onSettings, onLoc
   return (
     <>
       <Header title={t('vault')} t={t}>
+        <button type="button" className="button button-primary" onClick={onNew}>{t('newItem')}</button>
         <IconButton icon="settings" label={t('settings')} onClick={onSettings} />
         <IconButton icon="lock" label={t('lock')} onClick={onLock} />
       </Header>
@@ -556,7 +558,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
             <Line key={`w${i}`} label={t('website')} value={href ? <a className="website-link" href={href} target="_blank" rel="noopener noreferrer">{url}</a> : url} />
           )
         })}
-        {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>} />}
+        {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>}>{copyButton('notes', t('copyNotes'))}</Line>}
       </section>
       <CopyToast notice={copy.notice} />
     </>
@@ -745,7 +747,7 @@ export function App() {
   const unlocked = state.workspaces.some((w) => w.status === 'unlocked')
   const lockable = state.workspaces.some((w) => w.status === 'locked')
   let body: ReactNode
-  if (view.name === 'settings') {
+  if (view.name === 'settings' && (state.workspaces.length || state.suppressedSaveOrigins.length)) {
     body = (
       <>
         {notice && <Banner tone="info">{notice}</Banner>}
@@ -786,6 +788,17 @@ export function App() {
         }}
       />
     )
+  } else if (view.name === 'new') {
+    body = (
+      <>
+        <Header title={t('newItem')} onBack={() => setView({ name: 'home' })} t={t} />
+        <NewItem t={t} onLock={lock} onDone={() => {
+          setQuery('')
+          setNotice(t('newItemSaved'))
+          setView({ name: 'home' })
+        }} />
+      </>
+    )
   } else if (view.name === 'item') {
     body = <Item ctx={ctx} id={view.id} onBack={() => setView({ name: 'home' })} onLock={lock} />
   } else if (view.name === 'verify') {
@@ -797,6 +810,7 @@ export function App() {
         notice={notice}
         query={query}
         onQuery={setQuery}
+        onNew={() => setView({ name: 'new' })}
         onOpen={(id) => setView({ name: 'item', id })}
         onVerify={(blocked) => setView({ name: 'verify', blocked })}
         onSettings={() => setView({ name: 'settings' })}

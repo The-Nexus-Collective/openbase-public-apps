@@ -2,6 +2,7 @@ import type { Locator } from '@playwright/test'
 import { OWNER } from '../fixtures/platform'
 import { translator } from '../src/strings'
 import { expect, test } from './fixtures'
+import { ORIGIN } from './server'
 
 async function expectIcon(button: Locator, label: string) {
   await expect(button).toBeVisible()
@@ -13,7 +14,9 @@ async function expectIcon(button: Locator, label: string) {
 for (const locale of ['en', 'de', 'pl', 'nb']) {
   test.describe(locale, () => {
     test.use({ workspaceLocale: locale })
-    test('popup action icons have localized names and leave room for the item title', async ({ openPopup }) => {
+    test('popup action icons have localized names and leave room for the item title', async ({ context, openPopup }) => {
+      const site = await context.newPage()
+      await site.goto(`${ORIGIN}/forms/login.html`)
       const { t } = translator(locale)
       const popup = await openPopup()
       await popup.getByRole('button', { name: 'Connect', exact: true }).click()

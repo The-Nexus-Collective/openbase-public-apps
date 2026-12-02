@@ -1,19 +1,30 @@
 import { z } from 'zod'
+import { MAX_ITEM_TEXT } from '../../src/item'
+import { website } from './website'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, MAX_SEARCH_QUERY, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
 import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
 import type { Paired } from './pairing'
-import type { Blocked, CopyField, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
+import type { Blocked, CopyField, Destination, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
 import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
 const slug = z.string().min(1).max(200)
+const title = z.string().trim().min(1).max(256)
+const itemDraft = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('login'), title, username: z.string().max(1024), password: z.string().max(1024),
+    url: z.string().trim().max(2048).refine((value) => !value || !!website(value)) }),
+  z.object({ kind: z.literal('note'), title, notes: z.string().max(MAX_ITEM_TEXT) }),
+])
 
 export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state') }),
   z.object({ type: z.literal('connect') }),
   z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('list') }),
+  z.object({ type: z.literal('itemDestinations') }),
+  z.object({ type: z.literal('createItem'), destination: id, item: itemDraft }),
+  z.object({ type: z.literal('generatePassword') }),
   z.object({ type: z.literal('search'), query: z.string().max(MAX_SEARCH_QUERY) }),
   z.object({ type: z.literal('detail'), id, reveal: z.array(z.string().max(40)).max(50) }),
   z.object({ type: z.literal('copyFields'), id }),
@@ -41,6 +52,9 @@ export type Responses = {
   connect: { workspace: string }
   unlock: { unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }
   list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }
+  itemDestinations: Destination[]
+  createItem: null
+  generatePassword: string
   search: string[]
   detail: Detail | null
   copyFields: CopyField[]
