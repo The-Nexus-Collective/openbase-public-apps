@@ -376,7 +376,7 @@ extension AppModel: SshAgentHost {
             case .unlocked:
                 self.sshApprovals.unlocked(by: peer)
                 done(true)
-            case .approved: done(true)
+            case .approved: done(false)
             }
         }
     }

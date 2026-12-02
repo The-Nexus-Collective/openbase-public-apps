@@ -19,6 +19,18 @@ struct RequestAsk {
     var unlockOnly = false
 }
 
+private final class PromptUnlockCompletion: RequestUnlockCompletion, Sendable {
+    let delivery: @MainActor @Sendable (Bool) -> Void
+
+    init(delivery: @escaping @MainActor @Sendable (Bool) -> Void) {
+        self.delivery = delivery
+    }
+
+    func completed(unlocked: Bool) {
+        DispatchQueue.main.async { self.delivery(unlocked) }
+    }
+}
+
 @Observable
 @MainActor
 final class RequestPrompt: NSObject, NSWindowDelegate {
@@ -28,7 +40,8 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     let ask: RequestAsk
     var everyApp = false
     var password = ""
-    @ObservationIgnored private var unlockStarted = false
+    private(set) var unlocking = false
+    @ObservationIgnored private let workspace: String?
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private var done: ((RequestOutcome) -> Void)?
@@ -38,6 +51,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     private init(ask: RequestAsk, model: AppModel, done: @escaping (RequestOutcome) -> Void) {
         self.ask = ask
         self.model = model
+        self.workspace = model.account.current
         self.done = done
     }
 
@@ -70,6 +84,8 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
 
     private func show() {
         guard done != nil, panel == nil else { return }
+        stateChanged()
+        guard done != nil else { return }
         stopWaiting()
         let panel = QuickPanel(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 220),
@@ -111,26 +127,52 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     var offersTouchId: Bool { model.biometrics && model.screen.touchId && model.screen.quickUnlock && model.screen.passwordDue == nil }
 
     func unlock() {
-        guard !password.isEmpty, model.screen.state != .unlocking else { return }
-        unlockStarted = true
-        model.engine.unlock(password: password)
+        guard !password.isEmpty, startUnlock(password: password) else { return }
         password = ""
     }
 
     func touchId() {
-        guard offersTouchId, model.screen.state == .locked else { return }
-        unlockStarted = true
-        model.engine.quickUnlock()
+        guard offersTouchId else { return }
+        _ = startUnlock(password: nil)
+    }
+
+    private func startUnlock(password: String?) -> Bool {
+        guard done != nil, !unlocking, model.screen.state == .locked,
+              let workspace, workspace == model.account.current else { return false }
+        unlocking = true
+        let completion = PromptUnlockCompletion { [weak self] unlocked in
+            guard let self, self.done != nil, self.unlocking else { return }
+            self.unlocking = false
+            guard self.model.engine.account().current == workspace else {
+                self.finish(.denied)
+                return
+            }
+            if unlocked && self.model.engine.screen().state == .unlocked {
+                self.finish(.unlocked)
+            } else {
+                self.stateChanged()
+            }
+        }
+        model.engine.unlockRequest(workspace: workspace, password: password, completion: completion)
+        return true
     }
 
     func stateChanged() {
-        guard !locked else { return }
-        if unlockStarted { finish(.unlocked) } else if ask.unlockOnly { finish(.approved(everyApp: false)) }
+        // App-wide lock state is for rendering only, never proof of approval.
+        if workspace != model.account.current || (ask.unlockOnly && !locked && !unlocking) {
+            finish(.denied)
+        }
+    }
+
+    func approve() {
+        guard !ask.unlockOnly, !locked, !unlocking, workspace == model.account.current else { return }
+        finish(.approved(everyApp: everyApp))
     }
 
     func finish(_ outcome: RequestOutcome) {
         guard let done else { return }
         self.done = nil
+        password = ""
         stopWaiting()
         if Self.shown === self { Self.shown = nil }
         panel?.delegate = nil
@@ -163,11 +205,11 @@ struct RequestView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if prompt.locked {
+            if prompt.locked || prompt.unlocking {
                 SecureField(tr("lock.masterPassword"), text: $prompt.password)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
-                    .disabled(model.screen.state == .unlocking)
+                    .disabled(prompt.unlocking || model.screen.state == .unlocking)
                     .onSubmit { prompt.unlock() }
                 if let problem = model.screen.problem {
                     Text(shown(problem)).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -175,12 +217,13 @@ struct RequestView: View {
                 HStack {
                     if prompt.offersTouchId {
                         Button { prompt.touchId() } label: { Label(tr("lock.touchId"), systemImage: "touchid") }
+                            .disabled(prompt.unlocking || model.screen.state != .locked)
                     }
                     Spacer()
                     Button(prompt.ask.deny) { prompt.finish(.denied) }.keyboardShortcut(.cancelAction)
                     Button(tr("unlock")) { prompt.unlock() }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(prompt.password.isEmpty || model.screen.state == .unlocking)
+                        .disabled(prompt.password.isEmpty || prompt.unlocking || model.screen.state != .locked)
                 }
             } else {
                 if prompt.ask.everyApp {
@@ -189,7 +232,9 @@ struct RequestView: View {
                 HStack {
                     Spacer()
                     Button(prompt.ask.deny) { prompt.finish(.denied) }.keyboardShortcut(.cancelAction)
-                    Button(prompt.ask.approve) { prompt.finish(.approved(everyApp: prompt.everyApp)) }.keyboardShortcut(.defaultAction)
+                    if !prompt.ask.unlockOnly {
+                        Button(prompt.ask.approve) { prompt.approve() }.keyboardShortcut(.defaultAction)
+                    }
                 }
             }
         }
@@ -201,5 +246,6 @@ struct RequestView: View {
             prompt.touchId()
         }
         .onChange(of: model.screen.state) { prompt.stateChanged() }
+        .onChange(of: model.account.current) { prompt.stateChanged() }
     }
 }

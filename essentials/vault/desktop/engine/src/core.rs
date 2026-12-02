@@ -63,6 +63,11 @@ pub enum Command {
     Workspace(String),
     Unlock(Zeroizing<String>),
     QuickUnlock,
+    UnlockRequest {
+        workspace: String,
+        password: Option<Zeroizing<String>>,
+        completion: Box<dyn crate::bridge::RequestUnlockCompletion>,
+    },
     SetQuickUnlock(bool),
     SetMacPassword(bool),
     RequirePassword(u64),
@@ -2039,8 +2044,20 @@ impl Core {
                 }
             }
             Command::Workspace(tenant) => self.show(&tenant),
-            Command::Unlock(password) => self.unlock(&password),
-            Command::QuickUnlock => self.quick_unlock(),
+            Command::Unlock(password) => {
+                self.unlock(&password);
+            }
+            Command::QuickUnlock => {
+                self.quick_unlock();
+            }
+            Command::UnlockRequest { workspace, password, completion } => {
+                let unlocked = self.current.as_deref() == Some(workspace.as_str())
+                    && match password {
+                        Some(password) => self.unlock(&password),
+                        None => self.quick_unlock(),
+                    };
+                completion.completed(unlocked);
+            }
             Command::SetQuickUnlock(enabled) => {
                 let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
                 let clock = Arc::clone(&self.clock);
@@ -2729,28 +2746,36 @@ impl Core {
         Some((tenant, binding))
     }
 
-    fn unlock(&mut self, password: &str) {
-        let Some((tenant, binding)) = self.begin() else { return };
+    fn unlock(&mut self, password: &str) -> bool {
+        let Some((tenant, binding)) = self.begin() else { return false };
         let clock = Arc::clone(&self.clock);
-        let Some(space) = self.spaces.get_mut(&tenant) else { return };
+        let Some(space) = self.spaces.get_mut(&tenant) else { return false };
         match space.unlock(password, binding.as_deref(), self.idle, clock) {
-            Ok(session) => self.opened(&tenant, session),
+            Ok(session) => {
+                self.opened(&tenant, session);
+                true
+            }
             Err(problem) => {
                 space.state = LockState::Locked;
                 space.problem = Some(problem);
+                false
             }
         }
     }
 
-    fn quick_unlock(&mut self) {
-        let Some((tenant, binding)) = self.begin() else { return };
+    fn quick_unlock(&mut self) -> bool {
+        let Some((tenant, binding)) = self.begin() else { return false };
         let clock = Arc::clone(&self.clock);
-        let Some(space) = self.spaces.get_mut(&tenant) else { return };
+        let Some(space) = self.spaces.get_mut(&tenant) else { return false };
         match space.quick_unlock(binding.as_deref(), self.idle, clock) {
-            Ok(session) => self.opened(&tenant, session),
+            Ok(session) => {
+                self.opened(&tenant, session);
+                true
+            }
             Err(problem) => {
                 space.state = LockState::Locked;
                 space.problem = problem;
+                false
             }
         }
     }

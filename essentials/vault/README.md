@@ -24,6 +24,10 @@ with the current version before keeping the current version or explicitly
 replacing it with your draft. If the item changes again, review the new
 version before replacing it.
 
+On Mac, unlocking Vault from an SSH or command-line approval prompt only
+approves that requesting prompt. Unlocking the main window is not a request
+approval.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

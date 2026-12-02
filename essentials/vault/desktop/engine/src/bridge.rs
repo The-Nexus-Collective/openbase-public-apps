@@ -691,6 +691,11 @@ pub trait Listener: Send + Sync {
     fn clipboard(&self, text: String);
 }
 
+#[uniffi::export(callback_interface)]
+pub trait RequestUnlockCompletion: Send + Sync {
+    fn completed(&self, unlocked: bool);
+}
+
 #[derive(uniffi::Object)]
 pub struct Engine {
     tx: Mutex<Sender<Input>>,
@@ -809,6 +814,10 @@ impl Engine {
 
     pub fn quick_unlock(&self) {
         self.send(Command::QuickUnlock);
+    }
+
+    pub fn unlock_request(&self, workspace: String, password: Option<String>, completion: Box<dyn RequestUnlockCompletion>) {
+        self.send(Command::UnlockRequest { workspace, password: password.map(Zeroizing::new), completion });
     }
 
     pub fn set_quick_unlock(&self, enabled: bool) {

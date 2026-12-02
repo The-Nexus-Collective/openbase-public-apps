@@ -987,6 +987,35 @@ mod tests {
     }
 
     #[test]
+    fn walkthrough_request_unlock_reports_its_own_success_in_the_requested_workspace() {
+        use crate::bridge::{LockState, RequestUnlockCompletion};
+        use zeroize::Zeroizing;
+
+        struct Completion(std::sync::mpsc::Sender<bool>);
+        impl RequestUnlockCompletion for Completion {
+            fn completed(&self, unlocked: bool) {
+                self.0.send(unlocked).unwrap();
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.handle(Input::Cmd(Command::Lock));
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        let (sent, received) = channel();
+        core.handle(Input::Cmd(Command::UnlockRequest {
+            workspace: super::TENANT.into(),
+            password: Some(Zeroizing::new(super::PASSWORD.into())),
+            completion: Box::new(Completion(sent)),
+        }));
+        assert_eq!(received.try_recv(), Ok(true));
+        assert_eq!(shared.views().screen.state, LockState::Unlocked);
+    }
+
+    #[test]
     fn walkthrough_secret_references_resolve_unarchived_items_only_while_unlocked() {
         use crate::bridge::Field as Target;
         use crate::item::Contents;
