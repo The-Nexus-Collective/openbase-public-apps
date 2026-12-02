@@ -1,7 +1,7 @@
 //! The OpenBase.one file dialog: the drive of every workspace, with the workspace switcher in it.
 
 use egui::{Align, Layout, RichText};
-use openbase_desktop::{DriveEntry, DriveListing, Place, WorkingCopy};
+use openbase_desktop::{DriveEntry, DriveListing, Place, WorkingCopy, i18n};
 use pdfcraft_ui_egui::theme::Tokens;
 
 use crate::{Msg, Shell};
@@ -84,7 +84,12 @@ fn store(shell: &mut Shell) {
     let Some(folder) = picker.folder() else { return };
     let Some(doc) = shell.active_doc() else { return };
     let Some(path) = doc.path.clone() else {
-        shell.app.notify("Speichere die Datei zuerst auf diesem Computer, dann kann sie in OpenBase.one.");
+        shell.app.notify(i18n::t(
+            "Save the file on this computer first, then it can go to OpenBase.one.",
+            "Najpierw zapisz plik na tym komputerze, potem można go umieścić w OpenBase.one.",
+            "Speichere die Datei zuerst auf diesem Computer, dann kann sie in OpenBase.one.",
+            "Lagre filen på denne datamaskinen først, så kan den legges i OpenBase.one.",
+        ));
         return;
     };
     let name = openbase_desktop::safe_file_name(if picker.name.trim().is_empty() { &doc.name } else { picker.name.trim() });
@@ -107,7 +112,11 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::unique("openbase-drive")).show(ctx, |ui| {
         ui.set_width(620.0);
         ui.horizontal(|ui| {
-            let title = if purpose == Purpose::Open { "Aus OpenBase.one öffnen" } else { "In OpenBase.one speichern" };
+            let title = if purpose == Purpose::Open {
+                i18n::t("Open from OpenBase.one", "Otwórz z OpenBase.one", "Aus OpenBase.one öffnen", "Åpne fra OpenBase.one")
+            } else {
+                i18n::t("Save to OpenBase.one", "Zapisz w OpenBase.one", "In OpenBase.one speichern", "Lagre i OpenBase.one")
+            };
             ui.label(RichText::new(title).strong().size(16.0).color(t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let workspace = shell.tenant().map(|w| shell.workspace_name(&w)).unwrap_or_default();
@@ -117,7 +126,11 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
         ui.add_space(6.0);
         let Some(picker) = shell.picker.as_ref() else { return };
         ui.horizontal(|ui| {
-            for (place, label) in [(Place::Mine, "Meine Dateien"), (Place::Shared, "Mit mir geteilt"), (Place::Drives, "Geteilte Ablagen")] {
+            for (place, label) in [
+                (Place::Mine, i18n::t("My files", "Moje pliki", "Meine Dateien", "Mine filer")),
+                (Place::Shared, i18n::t("Shared with me", "Udostępnione mi", "Mit mir geteilt", "Delt med meg")),
+                (Place::Drives, i18n::t("Shared drives", "Dyski współdzielone", "Geteilte Ablagen", "Delte disker")),
+            ] {
                 if ui.selectable_label(picker.place == place, label).clicked() {
                     action = Some(Box::new(move |s: &mut Shell| go(s, place)));
                 }
@@ -146,7 +159,7 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
                 ui.label(RichText::new(e).color(egui::Color32::from_rgb(0xC6, 0x28, 0x28)));
             }
             Some(Ok(listing)) if listing.items.is_empty() => {
-                ui.label(RichText::new("Hier liegt nichts.").color(t.text_muted));
+                ui.label(RichText::new(i18n::t("Nothing here.", "Nic tu nie ma.", "Hier liegt nichts.", "Ingenting her.")).color(t.text_muted));
             }
             Some(Ok(listing)) => {
                 let mut items: Vec<&DriveEntry> = listing.items.iter().collect();
@@ -178,17 +191,27 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             if purpose == Purpose::Store {
                 if let Some(p) = shell.picker.as_mut() {
-                    ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(300.0).hint_text("Dateiname"));
+                    ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(300.0).hint_text(i18n::t(
+                        "File name",
+                        "Nazwa pliku",
+                        "Dateiname",
+                        "Filnavn",
+                    )));
                 }
-                let button = ui.add_enabled(may, egui::Button::new("Hier speichern"));
+                let button = ui.add_enabled(may, egui::Button::new(i18n::t("Save here", "Zapisz tutaj", "Hier speichern", "Lagre her")));
                 if !may {
-                    button.on_disabled_hover_text("Wähle einen Ordner, in dem du Dateien anlegen darfst.");
+                    button.on_disabled_hover_text(i18n::t(
+                        "Choose a folder in which you may create files.",
+                        "Wybierz folder, w którym możesz tworzyć pliki.",
+                        "Wähle einen Ordner, in dem du Dateien anlegen darfst.",
+                        "Velg en mappe der du kan opprette filer.",
+                    ));
                 } else if button.clicked() {
                     action = Some(Box::new(store));
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Abbrechen").clicked() {
+                if ui.button(i18n::t("Cancel", "Anuluj", "Abbrechen", "Avbryt")).clicked() {
                     action = Some(Box::new(|s: &mut Shell| s.picker = None));
                 }
             });

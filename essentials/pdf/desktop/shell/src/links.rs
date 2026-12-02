@@ -64,7 +64,9 @@ pub fn parse(link: &str) -> Option<Link> {
     }
     let get = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
     let id = |v: String| (v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(v);
-    let name = openbase_desktop::safe_file_name(&get("name").unwrap_or_else(|| "Dokument.pdf".into()));
+    let name = openbase_desktop::safe_file_name(
+        &get("name").unwrap_or_else(|| openbase_desktop::i18n::t("Document.pdf", "Dokument.pdf", "Dokument.pdf", "Dokument.pdf").into()),
+    );
     Some(Link { workspace: id(get("workspace")?)?, file: id(get("file")?)?, name })
 }
 

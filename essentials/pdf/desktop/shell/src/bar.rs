@@ -1,58 +1,52 @@
-//! The OpenBase.one bar above PdfCraft's own chrome: account, workspace, drive and assistant.
+//! The OpenBase.one toolbar above PdfCraft's own chrome, right of the rail: the workspace, the
+//! drive and the assistant.
 
-use egui::{Align, Layout, RichText, Sense};
+use egui::RichText;
+use openbase_desktop::i18n;
+use openbase_desktop_egui::{Toolbar, toolbar};
 use pdfcraft_ui_egui::theme::Tokens;
 
 use crate::Shell;
 use crate::picker::{self, Purpose};
 
-const HEIGHT: f32 = 34.0;
-/// macOS draws the traffic lights over the top left of the window.
-const MAC_TITLE_HEIGHT: f32 = 28.0;
-const MAC_LEFT: i8 = 78;
-/// Room the person menu and the assistant button keep on the right.
-const RIGHT: f32 = 260.0;
+/// Room the assistant button and the updates keep on the right.
+const RIGHT: f32 = 200.0;
+
+/// The toolbar as this window has it: on macOS it is the title bar, beside the rail.
+pub(crate) fn of(shell: &Shell) -> Toolbar {
+    Toolbar { mac_title: shell.mac_title, rail: shell.account.shows_rail() }
+}
 
 pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let p = crate::palette(ui.ctx());
-    let mac = cfg!(target_os = "macos") && shell.app.integrated_titlebar;
-    egui::Panel::top("openbase-bar")
-        .exact_size(if mac { MAC_TITLE_HEIGHT } else { HEIGHT })
-        .frame(egui::Frame::NONE.fill(t.titlebar).inner_margin(egui::Margin { left: if mac { MAC_LEFT } else { 10 }, right: 10, top: 0, bottom: 0 }))
-        .show(ui, |ui| {
-            let drag = ui.interact(ui.max_rect(), ui.scope_id().with("openbase-bar-drag"), Sense::click_and_drag());
-            if drag.drag_started() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    toolbar(ui, &p, of(shell), |ui| {
+        let title = shell.tenant().map_or_else(|| "OpenBase.one".to_string(), |w| shell.workspace_name(&w));
+        ui.label(RichText::new(title).strong().color(t.text));
+        ui.add_space(6.0);
+        if !shell.account.signed_in() {
+            shell.account.sign_in_button(ui, &p);
+        } else {
+            if ui
+                .add(egui::Button::new(i18n::t("Open …", "Otwórz …", "Öffnen …", "Åpne …")).frame_when_inactive(false))
+                .on_hover_text(i18n::t(
+                    "Open a PDF from OpenBase.one",
+                    "Otwórz plik PDF z OpenBase.one",
+                    "Eine PDF aus OpenBase.one öffnen",
+                    "Åpne en PDF fra OpenBase.one",
+                ))
+                .clicked()
+            {
+                picker::open(shell, Purpose::Open);
             }
-            if drag.double_clicked() {
-                let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
-            }
-            ui.horizontal_centered(|ui| {
-                let title = shell.tenant().map_or_else(|| "OpenBase.one".to_string(), |w| shell.workspace_name(&w));
-                ui.label(RichText::new(title).strong().color(t.text));
-                ui.add_space(6.0);
-                if !shell.account.signed_in() {
-                    shell.account.sign_in_button(ui, &p);
-                } else {
-                    if ui.button("Öffnen …").on_hover_text("Eine PDF aus OpenBase.one öffnen").clicked() {
-                        picker::open(shell, Purpose::Open);
-                    }
-                    document_status(shell, ui, &t);
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = if shell.assist.open { shell.assist.called("Assistent ausblenden", "{} ausblenden") } else { shell.assist.name().unwrap_or("Assistent").to_string() };
-                    if ui.add_enabled(shell.account.signed_in(), egui::Button::selectable(shell.assist.open, label)).clicked() {
-                        shell.assist.open = !shell.assist.open;
-                    }
-                    if shell.account.signed_in() && shell.account.person_menu(ui, &p) {
-                        shell.signed_out();
-                    }
-                    shell.updates.button(ui, &p);
-                });
-            });
+            document_status(shell, ui, &t);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let signed_in = shell.account.signed_in();
+            shell.assist.toggle(ui, &p, signed_in);
+            shell.updates.button(ui, &p);
         });
+    });
 }
 
 /// Where the active document lives, and for a file on this computer the way into OpenBase.one.
@@ -71,15 +65,30 @@ fn document_status(shell: &mut Shell, ui: &mut egui::Ui, t: &Tokens) {
         }
         None if doc.path.is_some() => {
             if ui
-                .button("In OpenBase.one speichern …")
-                .on_hover_text("Diese Datei in einem Workspace ablegen; weitere Speicherungen werden dort zu Versionen.")
+                .add(
+                    egui::Button::new(i18n::t(
+                        "Save to OpenBase.one …",
+                        "Zapisz w OpenBase.one …",
+                        "In OpenBase.one speichern …",
+                        "Lagre i OpenBase.one …",
+                    ))
+                    .frame_when_inactive(false),
+                )
+                .on_hover_text(i18n::t(
+                    "Put this file into a workspace; later saves become versions there.",
+                    "Umieść ten plik w workspace'ie; kolejne zapisy staną się tam wersjami.",
+                    "Diese Datei in einem Workspace ablegen; weitere Speicherungen werden dort zu Versionen.",
+                    "Legg denne filen i et arbeidsområde; senere lagringer blir versjoner der.",
+                ))
                 .clicked()
             {
                 picker::open(shell, Purpose::Store);
             }
         }
         None => {
-            ui.label(RichText::new("Noch nicht gespeichert").color(t.text_muted));
+            ui.label(
+                RichText::new(i18n::t("Not saved yet", "Jeszcze nie zapisano", "Noch nicht gespeichert", "Ikke lagret ennå")).color(t.text_muted),
+            );
         }
     }
 }

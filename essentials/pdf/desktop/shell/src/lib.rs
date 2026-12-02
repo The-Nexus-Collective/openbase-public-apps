@@ -1,9 +1,11 @@
 //! OpenPDF: PdfCraft as upstream builds it, inside an OpenBase.one shell.
 //!
 //! [`Shell`] wraps [`PdfCraftApp`] without changing it:
-//! - the workspaces as a rail along the left edge, as in a desktop chat app: the drive, the
-//!   assistant and the bar all work in the workspace chosen there, and a link changes it;
-//! - a bar above PdfCraft's chrome with the workspace, the drive and the account;
+//! - the workspaces and the person as a rail along the whole left edge, as in OpenTeams: the
+//!   drive, the assistant and the toolbar all work in the workspace chosen there, and a link
+//!   changes it;
+//! - a toolbar above PdfCraft's chrome, right of the rail, with the workspace, the drive and the
+//!   assistant's button (⌘J); on macOS it is the title bar;
 //! - the OpenBase.one file dialog, on the drive of the chosen workspace;
 //! - drive files open as working copies, and each save becomes a new version on the drive; one
 //!   window edits a drive file at a time, the others read and say who edits;
@@ -27,6 +29,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use openbase_desktop::i18n::{self, fill};
 use openbase_desktop::{ApiError, Desktop, DriveListing, EditSession, SessionMode, WorkingCopy};
 use openbase_desktop_egui::{Account, Assistant, Change, Palette, Rail, Texts, Updates};
 use pdfcraft_ui_egui::control::ControlClient;
@@ -44,11 +47,23 @@ const STEM: &str = match option_env!("OPENBASE_DESKTOP_STEM") {
 /// Its folders on disk (settings, logs, recovery); never shown.
 pub const FOLDER: &str = "Openbase PDF";
 const STORAGE_KEY: &str = "openbase";
-const TEXTS: Texts = Texts {
-    app: Some("pdf"),
-    intro: "Kennt dieses Fenster und hilft beim Bedienen – oder erledigt es mit dir.",
-    examples: "Zum Beispiel: „Wie schwärze ich Telefonnummern?“, „Fasse Seite 3 zusammen“ oder „Dreh die Seiten 2 bis 4“.",
-};
+fn texts() -> Texts {
+    Texts {
+        app: Some("pdf"),
+        intro: i18n::t(
+            "Knows this window and helps you use it – or does it with you.",
+            "Zna to okno i pomaga ci z niego korzystać – albo robi to razem z tobą.",
+            "Kennt dieses Fenster und hilft beim Bedienen – oder erledigt es mit dir.",
+            "Kjenner dette vinduet og hjelper deg med å bruke det – eller gjør det sammen med deg.",
+        ),
+        examples: i18n::t(
+            "For example: “How do I black out phone numbers?”, “Summarise page 3” or “Turn pages 2 to 4”.",
+            "Na przykład: „Jak zaczernić numery telefonów?”, „Streść stronę 3” albo „Obróć strony od 2 do 4”.",
+            "Zum Beispiel: „Wie schwärze ich Telefonnummern?“, „Fasse Seite 3 zusammen“ oder „Dreh die Seiten 2 bis 4“.",
+            "For eksempel: «Hvordan sladder jeg telefonnumre?», «Oppsummer side 3» eller «Snu sidene 2 til 4».",
+        ),
+    }
+}
 const POINTER: Duration = Duration::from_secs(4);
 
 pub(crate) enum Msg {
@@ -89,6 +104,9 @@ pub(crate) struct ActiveDoc {
 
 pub struct Shell {
     app: PdfCraftApp,
+    /// macOS: the window's content reaches under the title bar, and OpenBase.one's toolbar is the
+    /// title bar.
+    mac_title: bool,
     desktop: Arc<Desktop>,
     control: ControlClient,
     ctx: egui::Context,
@@ -109,22 +127,27 @@ pub struct Shell {
 impl Shell {
     /// `control` is PdfCraft's UI control channel for `app`, which `--control` may share.
     pub fn new(mut app: PdfCraftApp, control: ControlClient, cc: &eframe::CreationContext<'_>) -> Shell {
-        // The OpenBase.one bar sits on top; the window keeps the system's title bar under it, except
-        // on macOS, where the bar carries the traffic lights.
+        // The OpenBase.one toolbar sits on top; the window keeps the system's title bar above it,
+        // except on macOS, where the toolbar is the title bar.
         if !cfg!(target_os = "macos") {
             app.system_title_bar = true;
         }
+        // The toolbar carries the traffic lights, so PdfCraft's tab strip below it needs no room for
+        // them.
+        let mac_title = cfg!(target_os = "macos") && app.integrated_titlebar;
+        app.integrated_titlebar = false;
         let desktop = Desktop::load();
         let (tx, rx) = channel();
         let saved: Value = cc.storage.and_then(|s| s.get_string(STORAGE_KEY)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut shell = Shell {
             app,
+            mac_title,
             control,
             ctx: cc.egui_ctx.clone(),
             tx,
             rx,
             account: Account::new(Arc::clone(&desktop), &cc.egui_ctx),
-            assist: Assistant::new(Arc::clone(&desktop), &cc.egui_ctx, TEXTS),
+            assist: Assistant::new(Arc::clone(&desktop), &cc.egui_ctx, texts()),
             updates: Updates::start(STEM, &cc.egui_ctx),
             desktop,
             picker: None,
@@ -183,7 +206,10 @@ impl Shell {
             return;
         }
         let workspace = self.workspace_name(&tenant);
-        self.app.notify(format!("Lade {name} aus OpenBase.one …"));
+        self.app.notify(fill(
+            i18n::t("Loading {} from OpenBase.one …", "Pobieranie {} z OpenBase.one …", "Lade {} aus OpenBase.one …", "Laster {} fra OpenBase.one …"),
+            &[&name],
+        ));
         self.spawn(move |desktop| {
             let writable = match writable {
                 Some(w) => Ok(w),
@@ -199,7 +225,7 @@ impl Shell {
         let workspace = self.workspace_name(&tenant);
         self.spawn(move |desktop| {
             let stem = name.strip_suffix(".pdf").unwrap_or(&name);
-            let label = format!("{stem} (Version {version}).pdf");
+            let label = fill(i18n::t("{} (version {}).pdf", "{} (wersja {}).pdf", "{} (Version {}).pdf", "{} (versjon {}).pdf"), &[&stem, &version]);
             let path = WorkingCopy::path_for(&tenant, &format!("{id}-v{version}"), &label);
             let result = std::fs::create_dir_all(path.parent().expect("has a folder"))
                 .map_err(|e| e.to_string())
@@ -250,7 +276,15 @@ impl Shell {
                     self.open_path(&path);
                 }
                 Msg::Stored(Ok((copy, workspace))) => {
-                    self.app.notify(format!("{} liegt jetzt in OpenBase.one ({workspace}).", copy.name));
+                    self.app.notify(fill(
+                        i18n::t(
+                            "{} is now in OpenBase.one ({}).",
+                            "{} jest teraz w OpenBase.one ({}).",
+                            "{} liegt jetzt in OpenBase.one ({}).",
+                            "{} ligger nå i OpenBase.one ({}).",
+                        ),
+                        &[&copy.name, &workspace],
+                    ));
                     let session = self.session(&copy, true);
                     self.copies.add(copy, &workspace, true, Some(session));
                 }
@@ -359,8 +393,9 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if !self.app.full_screen {
+            let top = bar::of(self);
+            self.account.workspace_rail(ui, &palette(ui.ctx()), Rail { top: top.height(), drag: top.mac_title, person: true, ..Rail::default() });
             bar::show(self, ui);
-            self.account.workspace_rail(ui, &palette(ui.ctx()), Rail::default());
             if self.assist.open && self.account.signed_in() {
                 let window = tools::Window {
                     control: self.control.clone(),
@@ -394,4 +429,5 @@ pub(crate) fn palette(ctx: &egui::Context) -> Palette {
         danger: egui::Color32::from_rgb(0xC6, 0x28, 0x28),
         radius: t.radius.into(),
     }
+    .with_system_accent()
 }

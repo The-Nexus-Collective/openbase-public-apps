@@ -10,6 +10,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use openbase_desktop::i18n::{self, fill};
 use openbase_desktop::{ClientCall, Desktop, WindowContext, WindowResult, WindowTool};
 use openbase_desktop_egui::Consent;
 use pdfcraft_automation::{Automation, Content};
@@ -79,7 +80,9 @@ impl Info {
                         "It is a file of the OpenBase.one drive of workspace {}; each save in the window stores a new version there ({}).",
                         d.workspace, d.status
                     )),
-                    Some(d) => lines.push(format!("It is a file of the OpenBase.one drive of workspace {} that the person may only read.", d.workspace)),
+                    Some(d) => {
+                        lines.push(format!("It is a file of the OpenBase.one drive of workspace {} that the person may only read.", d.workspace))
+                    }
                     None if doc.path.is_some() => {
                         lines.push("It is a file on this computer, not in OpenBase.one; the bar above offers to store it in OpenBase.one.".into())
                     }
@@ -150,7 +153,8 @@ impl Window {
             "run_command" => {
                 let id = text("id").ok_or("id is missing")?;
                 let label = command_label(&self.ask("ui.commands", json!({}))?, id).ok_or_else(|| format!("PdfCraft has no command {id}."))?;
-                if needs_consent(id, &label) && !consent.ask(format!("„{label}“ ausführen?")) {
+                if needs_consent(id, &label) && !consent.ask(fill(i18n::t("Run “{}”?", "Wykonać „{}”?", "„{}“ ausführen?", "Kjøre «{}»?"), &[&label]))
+                {
                     return Err("The person did not allow this step.".into());
                 }
                 self.ask("ui.command", json!({ "id": id })).map(|v| v.to_string())
@@ -183,7 +187,9 @@ impl Window {
             "click" => {
                 let widget = self.widget(&args)?;
                 let label = widget_label(&widget);
-                if needs_consent("", &label) && !consent.ask(format!("„{label}“ anklicken?")) {
+                if needs_consent("", &label)
+                    && !consent.ask(fill(i18n::t("Click “{}”?", "Kliknąć „{}”?", "„{}“ anklicken?", "Klikke «{}»?"), &[&label]))
+                {
                     return Err("The person did not allow this step.".into());
                 }
                 if let Some(rect) = widget_rect(&widget) {
@@ -229,12 +235,20 @@ impl Window {
                     }
                 };
                 let label = match role {
-                    "viewer" => "lesen",
-                    "commenter" => "kommentieren",
-                    "editor" => "bearbeiten",
-                    _ => "verwalten",
+                    "viewer" => i18n::t("read", "odczyt", "lesen", "lese"),
+                    "commenter" => i18n::t("comment", "komentowanie", "kommentieren", "kommentere"),
+                    "editor" => i18n::t("edit", "edycja", "bearbeiten", "redigere"),
+                    _ => i18n::t("manage", "zarządzanie", "verwalten", "administrere"),
                 };
-                if !consent.ask(format!("„{}“ mit {} teilen ({label})?", d.name, person.display())) {
+                if !consent.ask(fill(
+                    i18n::t(
+                        "Share “{}” with {} ({})?",
+                        "Udostępnić „{}” użytkownikowi {} ({})?",
+                        "„{}“ mit {} teilen ({})?",
+                        "Dele «{}» med {} ({})?",
+                    ),
+                    &[&d.name, &person.display(), &label],
+                )) {
                     return Err("The person did not allow this step.".into());
                 }
                 self.desktop.call(&d.tenant_id, |api, t| api.share(t, &d.file_id, &person.id, role, false)).map_err(|e| e.to_string())?;

@@ -611,21 +611,7 @@ pub struct AssistantView {
     pub waiting: u32,
 }
 
-const PALETTE: [u32; 10] = [0x4F46E5, 0x0EA5E9, 0x10B981, 0xF59E0B, 0xEF4444, 0xEC4899, 0x8B5CF6, 0x14B8A6, 0xF97316, 0x64748B];
-
-/// A colour that stays the same for one person or workspace on every computer.
-pub fn color_of(id: &str) -> u32 {
-    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    PALETTE[(hash % PALETTE.len() as u64) as usize]
-}
-
-pub fn initials(name: &str) -> String {
-    let mut words = name.split_whitespace().filter(|w| w.chars().next().is_some_and(char::is_alphanumeric));
-    let first = words.next().and_then(|w| w.chars().next());
-    let last = words.next_back().and_then(|w| w.chars().next());
-    let out: String = first.into_iter().chain(last).flat_map(char::to_uppercase).collect();
-    if out.is_empty() { "?".into() } else { out }
-}
+pub use openbase_desktop::{color_of, initials};
 
 /// What the views need of a workspace beyond one conversation.
 pub struct Ctx<'a> {

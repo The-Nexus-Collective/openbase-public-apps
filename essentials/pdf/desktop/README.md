@@ -3,10 +3,13 @@
 PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft), MIT OR Apache-2.0) as an
 OpenBase.one desktop app. PdfCraft stays as upstream releases it; OpenBase.one adds a shell around it:
 
-- **Workspace rail** along the left edge, the same in every OpenBase.one program: the drive, the
-  assistant and the bar work in the workspace chosen there; a link switches to its file's.
-- **Bar** above PdfCraft's chrome: the workspace's name, sign-in, *Öffnen …* from the drive, where
-  the active document lives and whether its last save is in OpenBase.one, the account, the assistant.
+- **Workspace rail** along the whole left edge, drawn as OpenTeams draws it: a tile per workspace
+  in the workspace's colour (the same in every OpenBase.one program), the person at the bottom
+  with *Add workspace* and *Sign out*. The drive, the assistant and the toolbar work in the
+  workspace chosen there; a link switches to its file's.
+- **Toolbar** above PdfCraft's chrome, right of the rail (on macOS it is the title bar, beside the
+  traffic lights): the workspace's name, sign-in, *Open …* from the drive, where the active
+  document lives and whether its last save is in OpenBase.one, and *✦ Assistant* (⌘J).
 - **OpenBase.one file dialog** on the drive of the chosen workspace.
   PdfCraft's own Open/Save dialogs keep working for files on this computer.
 - **Working copies**: a drive PDF opens as a local file (cache folder, per workspace and file).
@@ -15,9 +18,9 @@ OpenBase.one desktop app. PdfCraft stays as upstream releases it; OpenBase.one a
 - **One editor at a time**: a window that opens a drive file opens an edit session
   (`openbase_desktop::EditSession`, a 90-second lease renewed every 30 seconds). The first
   window edits; every other window, here or in another OpenPDF, reads and the bar says who
-  edits ("Mia Muster (OpenPDF) bearbeitet die Datei gerade"). Saves carry the session; the
+  edits ("Mia Muster (OpenPDF) is editing the file right now"). Saves carry the session; the
   server refuses a save from a window that doesn't hold the lock (`409 locked`), and the bar
-  shows *Gesperrt*. When the editor closes, the next window to renew takes over.
+  says someone else is editing the file. When the editor closes, the next window to renew takes over.
 - **Links**: `openbase-pdf://open?workspace=<tenant>&file=<id>&name=<name>` opens a drive file in
   a window of its own (`shell/src/links.rs`), from the web app or the launcher.
 - **The person's assistant**, docked on the right: same threads, memory and rights as on the web,

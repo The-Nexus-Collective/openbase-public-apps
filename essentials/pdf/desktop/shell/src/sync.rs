@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use openbase_desktop::i18n::{self, fill};
 use openbase_desktop::{ApiError, EditSession, WorkingCopy};
 
 /// How often the copies are looked at on disk.
@@ -39,13 +40,53 @@ impl Synced {
     pub fn describe(&self) -> String {
         let editor = self.session.as_ref().and_then(|s| s.editor());
         let mut text = match (&self.status, editor) {
-            (Status::Locked, Some(who)) => format!("Nur lesen: {who} bearbeitet die Datei gerade"),
-            (Status::Locked, None) => "Jemand anderes bearbeitet die Datei gerade; deine Änderungen warten".into(),
-            (Status::Stored, Some(who)) if self.writable => format!("{who} bearbeitet die Datei gerade"),
-            (Status::Stored, _) => "In OpenBase.one gespeichert".into(),
-            (Status::Waiting(_) | Status::Storing, _) => "Speichert in OpenBase.one …".into(),
-            (Status::Failed(e, _), _) => format!("Nicht in OpenBase.one gespeichert: {e}"),
-            (Status::ReadOnly, _) => "Nur lesen: Änderungen bleiben auf diesem Computer".into(),
+            (Status::Locked, Some(who)) => fill(
+                i18n::t(
+                    "Read only: {} is editing the file right now",
+                    "Tylko do odczytu: {} edytuje teraz ten plik",
+                    "Nur lesen: {} bearbeitet die Datei gerade",
+                    "Kun lesing: {} redigerer filen akkurat nå",
+                ),
+                &[&who],
+            ),
+            (Status::Locked, None) => i18n::t(
+                "Someone else is editing the file right now; your changes wait",
+                "Ktoś inny edytuje teraz ten plik; twoje zmiany czekają",
+                "Jemand anderes bearbeitet die Datei gerade; deine Änderungen warten",
+                "Noen andre redigerer filen akkurat nå; endringene dine venter",
+            )
+            .into(),
+            (Status::Stored, Some(who)) if self.writable => fill(
+                i18n::t(
+                    "{} is editing the file right now",
+                    "{} edytuje teraz ten plik",
+                    "{} bearbeitet die Datei gerade",
+                    "{} redigerer filen akkurat nå",
+                ),
+                &[&who],
+            ),
+            (Status::Stored, _) => {
+                i18n::t("Saved in OpenBase.one", "Zapisano w OpenBase.one", "In OpenBase.one gespeichert", "Lagret i OpenBase.one").into()
+            }
+            (Status::Waiting(_) | Status::Storing, _) => {
+                i18n::t("Saving to OpenBase.one …", "Zapisywanie w OpenBase.one …", "Speichert in OpenBase.one …", "Lagrer i OpenBase.one …").into()
+            }
+            (Status::Failed(e, _), _) => fill(
+                i18n::t(
+                    "Not saved in OpenBase.one: {}",
+                    "Nie zapisano w OpenBase.one: {}",
+                    "Nicht in OpenBase.one gespeichert: {}",
+                    "Ikke lagret i OpenBase.one: {}",
+                ),
+                &[e],
+            ),
+            (Status::ReadOnly, _) => i18n::t(
+                "Read only: changes stay on this computer",
+                "Tylko do odczytu: zmiany zostają na tym komputerze",
+                "Nur lesen: Änderungen bleiben auf diesem Computer",
+                "Kun lesing: endringene blir på denne datamaskinen",
+            )
+            .into(),
         };
         let state = self.session.as_ref().and_then(|s| s.state());
         let mut others: Vec<String> = state
@@ -57,8 +98,18 @@ impl Synced {
         others.dedup();
         match others.as_slice() {
             [] => {}
-            [one] => text.push_str(&format!(" · auch offen bei {one}")),
-            [one, rest @ ..] => text.push_str(&format!(" · auch offen bei {one} und {} weiteren", rest.len())),
+            [one] => {
+                text.push_str(&fill(i18n::t(" · also open for {}", " · otwarte także u: {}", " · auch offen bei {}", " · også åpen hos {}"), &[one]))
+            }
+            [one, rest @ ..] => text.push_str(&fill(
+                i18n::t(
+                    " · also open for {} and {} more",
+                    " · otwarte także u: {} i {} innych",
+                    " · auch offen bei {} und {} weiteren",
+                    " · også åpen hos {} og {} andre",
+                ),
+                &[one, &rest.len()],
+            )),
         }
         text
     }
@@ -225,6 +276,7 @@ mod tests {
 
     #[test]
     fn a_save_waits_while_someone_else_edits() {
+        openbase_desktop::i18n::set(openbase_desktop::i18n::Lang::En);
         let path = temp("locked");
         std::fs::write(&path, b"one").unwrap();
         let mut copies = Copies::default();
@@ -235,7 +287,7 @@ mod tests {
         assert_eq!(copies.due(now + CHECK + SETTLE).len(), 1);
         copies.stored(&path, Err(ApiError::Locked), now + CHECK + SETTLE);
         assert_eq!(copies.items[0].status, Status::Locked);
-        assert!(copies.items[0].describe().contains("Jemand anderes"));
+        assert!(copies.items[0].describe().contains("Someone else"));
         assert!(matches!(copies.due(now + CHECK * 3 + SETTLE).as_slice(), []));
         assert!(matches!(copies.items[0].status, Status::Waiting(_)), "with nobody holding the lock, the save goes out again");
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
