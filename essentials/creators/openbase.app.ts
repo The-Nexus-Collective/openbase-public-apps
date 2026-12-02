@@ -158,7 +158,7 @@ export default defineApp({
     partnerManager: {
       label: 'Partner & Creator Manager',
       description: 'Enrolls creators and customer advocates, issues briefs, approves deliverables and manages referral payouts.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   surfaces: {

@@ -1,7 +1,12 @@
-import { createApiTestClient, createTestClient, fakeHolder } from '@openbase/app-sdk/testing'
-import { describe, expect, it } from 'vitest'
+import { createApiTestClient, createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../openbase.app'
 import { hashEmail, metaFbc } from '../server/networks'
+
+// Workspace admins hold buyer from the start; the tests give it to the manager persona, as an admin does (ADR 0062).
+beforeAll(async () => {
+  await createTestClient(app, { as: 'admin' }).assignRole('buyer', TEST_PEOPLE.manager.id)
+})
 
 const admin = () => createTestClient(app, { as: 'admin' })
 const buyer = () => createTestClient(app, { as: 'manager' })

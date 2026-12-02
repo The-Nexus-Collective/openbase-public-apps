@@ -268,7 +268,7 @@ export default defineApp({
     analyst: {
       label: 'Signals Analyst',
       description: 'Manages lead sourcing per market, listening streams, TAM enrichment waterfalls, PLG/replay rules and social reply proposals.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   surfaces: {

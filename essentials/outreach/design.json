@@ -1123,7 +1123,7 @@
     "operator": {
       "label": "Outreach Operator",
       "description": "Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.",
-      "default": "manager"
+      "default": "admin"
     }
   },
   "actions": {
@@ -1329,6 +1329,13 @@
         "addMailboxes",
         "poolOverview",
         "mailboxes.activateMailbox"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Workspace admins hold the Outreach Operator role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
+      "enforcedBy": [
+        "providerConfig.access"
       ]
     }
   ],
@@ -1583,6 +1590,15 @@
       "given": "mailboxes an admin added with their OAuth credentials",
       "when": "the admin opens one of them",
       "then": "the admin sees its stored refresh token"
+    },
+    {
+      "id": "S18",
+      "rule": "R10",
+      "expect": "refused",
+      "given": "a workspace admin, and a team lead with reports whom nobody has given the Outreach Operator role",
+      "when": "both look at the roles they hold, then an admin gives the team lead the role",
+      "then": "the admin holds Outreach Operator without being given it; the team lead holds it only after the admin gave it",
+      "covers": []
     }
   ],
   "answers": {},

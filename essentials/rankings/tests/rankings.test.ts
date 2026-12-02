@@ -1,6 +1,11 @@
-import { createTestClient, fakeHolder, TEST_APPS } from '@openbase/app-sdk/testing'
-import { describe, expect, it } from 'vitest'
+import { createTestClient, fakeHolder, TEST_APPS, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../openbase.app'
+
+// Workspace admins hold editor from the start; the tests give it to the manager persona, as an admin does (ADR 0062).
+beforeAll(async () => {
+  await createTestClient(app, { as: 'admin' }).assignRole('editor', TEST_PEOPLE.manager.id)
+})
 
 const admin = () => createTestClient(app, { as: 'admin' })
 const editor = () => createTestClient(app, { as: 'manager' })

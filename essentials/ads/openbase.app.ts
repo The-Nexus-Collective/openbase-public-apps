@@ -196,7 +196,7 @@ export default defineApp({
     buyer: {
       label: 'Media Buyer',
       description: 'Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   surfaces: {

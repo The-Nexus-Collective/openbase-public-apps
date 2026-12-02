@@ -281,7 +281,7 @@ export default defineApp({
     editor: {
       label: 'SEO & Authority Editor',
       description: 'Manages tracked questions and keywords, checks, answer pages, live URL audits and interactive calculators.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   collections: {

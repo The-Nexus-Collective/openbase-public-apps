@@ -480,7 +480,7 @@
     "editor": {
       "label": "SEO & Authority Editor",
       "description": "Manages SEO/GEO prompts, objection-to-page drafts, live URL audits and interactive campaign calculators.",
-      "default": "manager"
+      "default": "admin"
     }
   },
   "actions": {
@@ -577,6 +577,13 @@
         "urlAudits.journal",
         "calculators.lifecycle"
       ]
+    },
+    {
+      "id": "R4",
+      "text": "Workspace admins hold the SEO & Authority Editor role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
+      "enforcedBy": [
+        "visibilityPrompts.access"
+      ]
     }
   ],
   "scenarios": [
@@ -672,6 +679,15 @@
       "given": "an employee without the editor role",
       "when": "they attempt auditUrl, createCalculator or any calculators lifecycle transition",
       "then": "every restricted action and transition is refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "expect": "refused",
+      "given": "a workspace admin, and a team lead with reports whom nobody has given the SEO & Authority Editor role",
+      "when": "both look at the roles they hold, then an admin gives the team lead the role",
+      "then": "the admin holds SEO & Authority Editor without being given it; the team lead holds it only after the admin gave it",
+      "covers": []
     }
   ],
   "answers": {},

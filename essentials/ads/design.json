@@ -669,7 +669,7 @@
     "buyer": {
       "label": "Media Buyer",
       "description": "Manages paid campaigns, ABM audience syncs, ad creative variants and offline conversion uploads.",
-      "default": "manager"
+      "default": "admin"
     }
   },
   "actions": {
@@ -789,6 +789,13 @@
         "accountAdsView",
         "adsOverview",
         "offlineConversions.journal"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Workspace admins hold the Media Buyer role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
+      "enforcedBy": [
+        "networkConfig.access"
       ]
     }
   ],
@@ -917,6 +924,15 @@
       "given": "a direct call to the click hook action, an employee without the buyer role, and a won deal that was sent already",
       "when": "they call handleClickWebhook directly, upload or retry a conversion as employee, or retry the sent one",
       "then": "all of them are refused"
+    },
+    {
+      "id": "S9",
+      "rule": "R4",
+      "expect": "refused",
+      "given": "a workspace admin, and a team lead with reports whom nobody has given the Media Buyer role",
+      "when": "both look at the roles they hold, then an admin gives the team lead the role",
+      "then": "the admin holds Media Buyer without being given it; the team lead holds it only after the admin gave it",
+      "covers": []
     }
   ],
   "answers": {},

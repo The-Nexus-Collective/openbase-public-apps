@@ -414,7 +414,7 @@ export default defineApp({
   color: 'amber',
   category: 'communication',
   collections: { recipients, occasions, contacts, groups, memberships, campaigns, cards, elements, references, photos, artworks, publications, sends, optOuts, imports, senders },
-  roles: { campaigns: { label: 'Campaigns', description: 'Sees the company contacts and makes campaigns.', default: 'manager' } },
+  roles: { campaigns: { label: 'Campaigns', description: 'Sees the company contacts and makes campaigns.', default: 'admin' } },
   services: ['ai', 'mailboxes'],
   models: [...TEXT_MODELS, ...IMAGE_MODELS.map((m) => m.id)],
 })

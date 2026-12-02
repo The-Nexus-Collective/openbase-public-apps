@@ -290,7 +290,7 @@ export default defineApp({
     operator: {
       label: 'Outreach Operator',
       description: 'Manages sequences, enrolls leads, pauses mailboxes, answers escalations and sends warm emails.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   surfaces: {

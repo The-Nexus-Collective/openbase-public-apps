@@ -363,7 +363,7 @@ export default defineApp({
     rep: {
       label: 'Account Executive',
       description: 'Works accounts, leads, the approval queue, video calls and active deals.',
-      default: 'manager',
+      default: 'admin',
     },
   },
   collections: {

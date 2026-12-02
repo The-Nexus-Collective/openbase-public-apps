@@ -1371,7 +1371,7 @@
     "rep": {
       "label": "Account Executive",
       "description": "Works accounts, leads, the approval queue, video calls and active deals.",
-      "default": "manager"
+      "default": "admin"
     }
   },
   "actions": {
@@ -1594,6 +1594,13 @@
         "roomBuyers.access",
         "calls.access"
       ]
+    },
+    {
+      "id": "R9",
+      "text": "Workspace admins hold the Account Executive role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
+      "enforcedBy": [
+        "suppressions.access"
+      ]
     }
   ],
   "scenarios": [
@@ -1811,6 +1818,15 @@
       "given": "the same records and an employee without the Account Executive role",
       "when": "the employee opens them",
       "then": "the employee sees none of them"
+    },
+    {
+      "id": "S16",
+      "rule": "R9",
+      "expect": "refused",
+      "given": "a workspace admin, and a team lead with reports whom nobody has given the Account Executive role",
+      "when": "both look at the roles they hold, then an admin gives the team lead the role",
+      "then": "the admin holds Account Executive without being given it; the team lead holds it only after the admin gave it",
+      "covers": []
     }
   ],
   "answers": {},
