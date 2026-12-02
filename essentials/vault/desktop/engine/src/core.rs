@@ -134,8 +134,16 @@ struct ItemWindow {
     shown: Vec<Field>,
 }
 
+#[derive(Clone, Copy)]
+pub enum WorkspaceJob {
+    Bulk,
+    Import,
+    Manage,
+}
+
 pub enum Input {
     Cmd(Command),
+    ContinueJob(String, WorkspaceJob),
     SignedIn(Result<(), String>),
     Locale(String, Option<String>),
     Range(String, Option<String>),
@@ -1934,6 +1942,11 @@ impl Core {
                     self.recheck(true);
                 }
             }
+            Input::ContinueJob(tenant, job) => match job {
+                WorkspaceJob::Bulk => self.bulk_in(&tenant, BulkAct::Step),
+                WorkspaceJob::Import => self.import_in(&tenant, ImportAct::Step),
+                WorkspaceJob::Manage => self.manage_in(&tenant, Act::Step),
+            },
             Input::Range(prefix, body) => {
                 self.watch.received(prefix, body);
                 self.recheck(false);
@@ -2250,20 +2263,27 @@ impl Core {
     }
 
     fn bulk(&mut self, act: BulkAct) {
+        if let Some(tenant) = self.current.clone() {
+            self.bulk_in(&tenant, act);
+        }
+    }
+
+    fn bulk_in(&mut self, tenant: &str, act: BulkAct) {
         let step = matches!(act, BulkAct::Step);
-        if step && !self.space().is_some_and(|space| space.bulk.running()) {
+        let Some(space) = self.spaces.get_mut(tenant) else { return };
+        if step && !space.bulk.running() {
             return;
         }
-        match self.space().map(|space| space.bulk(act)) {
-            Some(true) => {
-                let _ = self.inbox.send(Input::Cmd(Command::Bulk(BulkAct::Step)));
-            }
-            Some(false) if step => {
-                self.offer_current();
-                self.recheck(true);
-            }
-            _ => {}
+        if space.bulk(act) {
+            self.continue_job(tenant, WorkspaceJob::Bulk);
+        } else if step {
+            self.offer_identities(tenant);
+            self.recheck(true);
         }
+    }
+
+    fn continue_job(&self, tenant: &str, job: WorkspaceJob) {
+        let _ = self.inbox.send(Input::ContinueJob(tenant.into(), job));
     }
 
     fn upload_outbox(&mut self) {
@@ -2346,12 +2366,19 @@ impl Core {
     }
 
     fn manage(&mut self, act: Act) {
-        if matches!(act, Act::Step) && !self.space().is_some_and(|space| space.admin.running()) {
+        if let Some(tenant) = self.current.clone() {
+            self.manage_in(&tenant, act);
+        }
+    }
+
+    fn manage_in(&mut self, tenant: &str, act: Act) {
+        let Some(space) = self.spaces.get_mut(tenant) else { return };
+        if matches!(act, Act::Step) && !space.admin.running() {
             return;
         }
-        let Some(outcome) = self.space().map(|space| space.manage(act)) else { return };
+        let outcome = space.manage(act);
         if outcome.again {
-            let _ = self.inbox.send(Input::Cmd(Command::Manage(Act::Step)));
+            self.continue_job(tenant, WorkspaceJob::Manage);
         }
         if let Some(problem) = outcome.problem {
             self.say(problem);
@@ -2359,11 +2386,18 @@ impl Core {
     }
 
     fn import(&mut self, act: ImportAct) {
-        if matches!(act, ImportAct::Step) && !self.space().is_some_and(|space| space.importer.running()) {
+        if let Some(tenant) = self.current.clone() {
+            self.import_in(&tenant, act);
+        }
+    }
+
+    fn import_in(&mut self, tenant: &str, act: ImportAct) {
+        let Some(space) = self.spaces.get_mut(tenant) else { return };
+        if matches!(act, ImportAct::Step) && !space.importer.running() {
             return;
         }
-        if self.space().is_some_and(|space| space.import(act)) {
-            let _ = self.inbox.send(Input::Cmd(Command::Import(ImportAct::Step)));
+        if space.import(act) {
+            self.continue_job(tenant, WorkspaceJob::Import);
         }
     }
 

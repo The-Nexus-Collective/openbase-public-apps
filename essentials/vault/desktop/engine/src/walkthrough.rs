@@ -711,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bulk_change_runs_through_the_engine_one_item_per_step() {
+    fn bulk_changes_continue_in_their_workspace_when_the_selection_changes() {
         let dir = tempfile::tempdir().unwrap();
         let (tx, rx) = channel();
         let shared = Arc::new(Shared::default());
@@ -728,10 +728,12 @@ mod tests {
         core.publish();
         let started = shared.views().screen.bulk.clone().unwrap();
         assert_eq!((started.total, started.done, started.running), (2, 0, true));
-        while shared.views().screen.bulk.as_ref().is_some_and(|b| b.running) {
+        let owner = core.current.replace("other-workspace".into()).unwrap();
+        while core.spaces[&owner].bulk.running() {
             core.handle(rx.recv_timeout(Duration::from_secs(10)).unwrap());
-            core.publish();
         }
+        core.current = Some(owner);
+        core.publish();
         let screen = shared.views().screen.clone();
         let done = screen.bulk.clone().unwrap();
         assert_eq!((done.done, done.changed, done.failures.len()), (2, 2, 0));
@@ -853,9 +855,11 @@ mod tests {
             core.handle(Input::Cmd(Command::Import(ImportAct::File(Zeroizing::new(bytes.to_vec()), false))));
             core.handle(Input::Cmd(Command::Import(ImportAct::Target(0, target))));
             core.handle(Input::Cmd(Command::Import(ImportAct::Start)));
+            let owner = core.current.replace("other-workspace".into());
             while let Ok(input) = rx.try_recv() {
                 core.handle(input);
             }
+            core.current = owner;
             core.publish();
             let report = shared.views().importing.clone().unwrap();
             core.handle(Input::Cmd(Command::Import(ImportAct::Close)));
