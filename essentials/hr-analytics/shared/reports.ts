@@ -1,8 +1,14 @@
 import { CHANGE_KINDS, DIMENSIONS, type ChangeKind, type Dimension, type Filter } from './analytics'
+import { AHEAD, type Ahead } from './birthdays'
 import { addDays, addMonths, dateOf, isDate } from './dates'
+import { GENDER_GROUPINGS, type GenderGrouping } from './gender'
 
-/** A report looks at one day (`snapshot`), a timeframe month by month (`trend`) or the changes in a timeframe (`changes`). */
-export const REPORT_KINDS = ['snapshot', 'trend', 'changes'] as const
+/**
+ * A report looks at one day (`snapshot`), a timeframe month by month
+ * (`trend`), the changes in a timeframe (`changes`), the next birthdays
+ * people share (`birthdays`) or HR Core's counts and pay by gender (`gender`).
+ */
+export const REPORT_KINDS = ['snapshot', 'trend', 'changes', 'birthdays', 'gender'] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 /** Timeframes a saved report keeps relative to the day it runs, so "the last 12 months" stays the last 12 months. */
@@ -18,6 +24,8 @@ export type ReportSettings = {
   groupBy?: Dimension | null
   kinds?: ChangeKind[]
   filter?: Filter
+  /** birthdays: how many days ahead. */
+  ahead?: Ahead
 }
 
 /** The timeframe a period stands for on `today`; `custom` takes `from` and `until`. */
@@ -63,13 +71,16 @@ export const TEMPLATES = {
   allChanges: { kind: 'changes', settings: { period: 'thisYear' } },
   payByTeam: { kind: 'snapshot', settings: { groupBy: 'team' } },
   payChanges: { kind: 'changes', settings: { period: 'last12Months', kinds: ['pay'] } },
+  birthdays: { kind: 'birthdays', settings: { ahead: 30 } },
+  headcountByGender: { kind: 'gender', settings: { groupBy: 'team' } },
+  genderPayGap: { kind: 'gender', settings: { groupBy: 'legalEntity' } },
 } as const satisfies Record<string, { kind: ReportKind; settings: ReportSettings }>
 
 export type TemplateKey = keyof typeof TEMPLATES
 export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[]
 
 /** Templates about pay: for a reader who may read no pay entry they show that, not the headcount or an empty list. */
-export const PAY_TEMPLATES: readonly TemplateKey[] = ['payByTeam', 'payChanges']
+export const PAY_TEMPLATES: readonly TemplateKey[] = ['payByTeam', 'payChanges', 'genderPayGap']
 
 /** Settings as a client or a saved report sent them, kept to what the app knows; anything else is dropped. */
 export function cleanSettings(raw: unknown): ReportSettings {
@@ -87,9 +98,13 @@ export function cleanSettings(raw: unknown): ReportSettings {
   if (isDate(s.from)) out.from = s.from
   if (isDate(s.until)) out.until = s.until
   if (typeof s.groupBy === 'string' && (DIMENSIONS as readonly string[]).includes(s.groupBy)) out.groupBy = s.groupBy as Dimension
+  if (typeof s.ahead === 'number' && (AHEAD as readonly number[]).includes(s.ahead)) out.ahead = s.ahead as Ahead
   if (Array.isArray(s.kinds)) {
     const kinds = s.kinds.filter((k): k is ChangeKind => typeof k === 'string' && (CHANGE_KINDS as readonly string[]).includes(k))
     if (kinds.length) out.kinds = [...new Set(kinds)]
   }
   return out
 }
+
+/** The grouping a gender report uses: one HR Core counts by, else the company only. */
+export const genderGroupingOf = (groupBy: Dimension | null | undefined): GenderGrouping | null => (groupBy && (GENDER_GROUPINGS as readonly string[]).includes(groupBy) ? (groupBy as GenderGrouping) : null)

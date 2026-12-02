@@ -8,6 +8,7 @@ import { MAX_WEEKS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, rotationOf, wee
 import { attempt, formatDate, formatDayMonth, formatHours, teamPaths, useHr, type Rec } from '../hr'
 import { pluralKey, useT } from '../i18n'
 import { ReaderApps } from '../components/reader-apps'
+import { GenderFigures } from '../components/gender-figures'
 import { WorkspaceTeams } from '../components/workspace-teams'
 import { Reminders } from '../components/reminders'
 
@@ -143,6 +144,7 @@ export function SettingsPage() {
 
         {hr ? <Reminders employee={null} privateDates /> : null}
         {hr ? <ReaderApps /> : null}
+        {hr ? <GenderFigures /> : null}
         {hr ? <WorkspaceTeams /> : null}
         <Section title={t('companyDays')} description={t('companyDaysHint')} actions={add(t('newCompanyDay'), () => setDay('new'))}>
           {days.items.length ? (

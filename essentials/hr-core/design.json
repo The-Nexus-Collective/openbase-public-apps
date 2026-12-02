@@ -1,5 +1,5 @@
 {
-  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends HR Core-filled signing templates to one or many and files the signed PDF. No import yet.",
+  "summary": "HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details are seen only by the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent; gender leaves only as counts above a minimum. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions take an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends filled signing templates to one or many and files the signed PDF. No import yet.",
   "collections": {
     "employees": {
       "label": "People",
@@ -3195,6 +3195,206 @@
           "label": "PDF"
         }
       }
+    },
+    "genderFigures": {
+      "label": "Figures by gender",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app",
+          "field:readers"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "fields": {
+        "measure": {
+          "type": "enum",
+          "values": [
+            "headcount",
+            "pay"
+          ],
+          "required": true,
+          "label": "Measure",
+          "description": "headcount, or pay in one currency."
+        },
+        "dimension": {
+          "type": "enum",
+          "values": [
+            "company",
+            "team",
+            "location",
+            "legalEntity",
+            "relationship"
+          ],
+          "required": true,
+          "label": "Grouping",
+          "description": "company, team, location, legalEntity or relationship."
+        },
+        "group": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Group",
+          "description": "The id of the team, location or legal entity, the relationship, `none` for people without one, or `all` for the company."
+        },
+        "team": {
+          "type": "ref",
+          "collection": "teams",
+          "onDelete": "nullify",
+          "label": "Team"
+        },
+        "location": {
+          "type": "ref",
+          "collection": "locations",
+          "onDelete": "nullify",
+          "label": "Location"
+        },
+        "legalEntity": {
+          "type": "ref",
+          "collection": "legalEntities",
+          "onDelete": "nullify",
+          "label": "Legal entity"
+        },
+        "relationship": {
+          "type": "enum",
+          "values": [
+            "employee",
+            "managing-director",
+            "apprentice",
+            "intern",
+            "working-student",
+            "contractor"
+          ],
+          "label": "Relationship"
+        },
+        "day": {
+          "type": "date",
+          "required": true,
+          "label": "As of"
+        },
+        "minimum": {
+          "type": "number",
+          "required": true,
+          "min": 3,
+          "max": 50,
+          "integer": true,
+          "label": "Minimum group size"
+        },
+        "headcount": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Headcount",
+          "description": "People in the group; headcount rows only."
+        },
+        "female": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Women",
+          "description": "Empty when hidden."
+        },
+        "male": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Men",
+          "description": "Empty when hidden."
+        },
+        "diverse": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Diverse",
+          "description": "Empty when hidden."
+        },
+        "notStated": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Not stated",
+          "description": "No gender recorded or not stated. Empty when hidden."
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 3,
+          "label": "Currency",
+          "description": "Pay rows: the currency of the figures."
+        },
+        "paidFemale": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Women paid"
+        },
+        "paidMale": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Men paid"
+        },
+        "meanFemale": {
+          "type": "money",
+          "label": "Mean, women"
+        },
+        "medianFemale": {
+          "type": "money",
+          "label": "Median, women"
+        },
+        "meanMale": {
+          "type": "money",
+          "label": "Mean, men"
+        },
+        "medianMale": {
+          "type": "money",
+          "label": "Median, men"
+        },
+        "meanGap": {
+          "type": "number",
+          "label": "Gap of the mean",
+          "description": "Men’s mean minus women’s, in percent of men’s."
+        },
+        "medianGap": {
+          "type": "number",
+          "label": "Gap of the median",
+          "description": "Men’s median minus women’s, in percent of men’s."
+        },
+        "readers": {
+          "type": "people",
+          "label": "Readers",
+          "description": "Who may read every person counted, for pay rows every pay counted too; kept by HR Core."
+        }
+      }
+    },
+    "figureSettings": {
+      "label": "Figure settings",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "fields": {
+        "minGroupSize": {
+          "type": "number",
+          "min": 3,
+          "max": 50,
+          "integer": true,
+          "label": "Minimum group size",
+          "description": "The fewest people of one gender a count by gender may show. Default 5."
+        }
+      }
     }
   },
   "roles": {
@@ -3560,6 +3760,10 @@
     "essentialTerms": {
       "effect": "read",
       "description": "What HR Core holds for the written statement of the essential terms of an employment (§ 2 NachwG), item by item, and which items are missing. HR of the employment only."
+    },
+    "saveFigureSettings": {
+      "effect": "write",
+      "description": "HR of the workspace sets the minimum group size for counts by gender (3 to 50, default 5); smaller counts, and those they could be worked out from, stay hidden. Counts again at once."
     }
   },
   "contracts": {
@@ -3595,10 +3799,18 @@
       "compensation@1": {
         "collection": "payEntries",
         "consumer": "HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning"
+      },
+      "birthday@1": {
+        "collection": "birthdays",
+        "consumer": "HR Analytics (upcoming birthdays), later intranet and team apps: day and month of the people who agreed, never the year"
+      },
+      "gender-figures@1": {
+        "collection": "genderFigures",
+        "consumer": "HR Analytics: headcount by gender and the gender pay gap (EU pay transparency), as counts per group above the minimum, never a person’s gender"
       }
     },
     "keeps": {
-      "personalDetails": "Date of birth, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).",
+      "personalDetails": "Date of birth, gender, private address and emergency contact stay inside HR Core (ADR 0007, data minimisation); only consented birthdays (day and month) and counts by gender above a minimum group size leave it.",
       "companyDays": "Company days only shape plannedHours, which HR Core answers itself.",
       "workingTimeTemplates": "Templates only prefill working time inside HR Core."
     }
@@ -3890,11 +4102,14 @@
     },
     {
       "id": "R33",
-      "text": "Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out.",
+      "text": "Personal details also hold gender, nationality, a structured private address, a work permit with its end and a disability (degree, equal status, valid until), as health data; only the person and HR see them. HR, and only HR, is told three months before a work permit runs out. Gender leaves HR Core only as counts per group (company, team, location, legal entity, relationship) counted once a day as the app: a count below the workspace’s minimum group size (default 5, the usual small-cell threshold of statistics offices; HR of the workspace sets 3 to 50), every count of a group of one gender, and any count the headcount or the company’s count would give away stay empty. Pay by gender (mean, median, gap) only where every gender paid reaches it, read by whoever may read every pay counted (gender-figures@1).",
       "enforcedBy": [
         "savePersonalDetails",
         "personalDetails.access",
-        "personalDetails.disabilityDegree"
+        "personalDetails.disabilityDegree",
+        "saveFigureSettings",
+        "genderFigures.access",
+        "figureSettings.access"
       ]
     },
     {
@@ -3909,7 +4124,7 @@
     },
     {
       "id": "R35",
-      "text": "Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR.",
+      "text": "Colleagues see day and month of a person's birthday only while the person agrees and still works here; only the person turns it on, HR may turn it off. The year and the date of birth stay with the person and HR. Other apps read the shared ones as birthday@1: the account and MM-DD, nothing else.",
       "enforcedBy": [
         "savePersonalDetails",
         "birthdays.access",
@@ -6425,6 +6640,86 @@
       "covers": [
         "personPay"
       ]
+    },
+    {
+      "id": "S190",
+      "rule": "R33",
+      "expect": "allowed",
+      "given": "A team of ten women and ten men, all reporting to one manager, next to two smaller teams",
+      "when": "The daily run counts by gender; HR, the manager and a member who reads none of them look",
+      "then": "HR and the manager read women 10 and men 10, no one’s gender; the member reads no row and no personal details",
+      "covers": []
+    },
+    {
+      "id": "S191",
+      "rule": "R33",
+      "given": "A team of three women and one man, and a team of seven women",
+      "when": "The daily run counts by gender",
+      "then": "Both rows show only the headcount: every count by gender is empty",
+      "covers": []
+    },
+    {
+      "id": "S192",
+      "rule": "R33",
+      "given": "A team of six women, seven men and one diverse person",
+      "when": "The daily run counts by gender",
+      "then": "Diverse is hidden, and with it the women, so the headcount gives no count away; men show 7",
+      "covers": []
+    },
+    {
+      "id": "S193",
+      "rule": "R33",
+      "expect": "refused",
+      "given": "The minimum group size is 5",
+      "when": "A member sets it, HR sets 2 or 51, then HR sets 3 and back to 5",
+      "then": "The member is refused, 2 and 51 are invalid, HR’s change counts again at once with the new minimum",
+      "covers": [
+        "saveFigureSettings"
+      ]
+    },
+    {
+      "id": "S194",
+      "rule": "R33",
+      "expect": "allowed",
+      "given": "A team of five women and five men with pay, in a legal entity that keeps pay from managers",
+      "when": "HR and the manager read the figures",
+      "then": "HR reads the means, medians and the gap of 10.5 % in EUR; the manager reads the counts but no pay row",
+      "covers": []
+    },
+    {
+      "id": "S195",
+      "rule": "R33",
+      "given": "A team of five women, five men and one diverse person, all paid, in a legal entity whose managers read pay",
+      "when": "The daily run counts",
+      "then": "The pay row in EUR holds no figures, since the diverse person’s pay would be given away; the manager reads that empty row",
+      "covers": []
+    },
+    {
+      "id": "S196",
+      "rule": "R35",
+      "expect": "allowed",
+      "given": "A person shares their birthday, then stops sharing",
+      "when": "Another member reads the birthdays",
+      "then": "First the account and 04-09 without the year, then nothing",
+      "covers": [
+        "savePersonalDetails"
+      ]
+    },
+    {
+      "id": "S197",
+      "rule": "R33",
+      "given": "Three teams and the company, one team with two diverse people",
+      "when": "HR Core decides which counts show",
+      "then": "No row and no gender across teams has exactly one hidden count that is not zero; whatever shows is a true count of at least the minimum",
+      "covers": []
+    },
+    {
+      "id": "S198",
+      "rule": "R33",
+      "given": "Five women and five men paid in EUR, then one diverse person paid too",
+      "when": "HR Core works out pay by gender",
+      "then": "First the means 42,000 and 47,000 with a gap of 10.6 %; with the diverse person below the minimum, no pay figures",
+      "covers": []
     }
   ],
   "answers": {},

@@ -8,6 +8,7 @@ import { VIEW_LISTS } from './shared/views'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
 import { SIGNING_STATES } from './shared/signing'
+import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from './shared/gender-figures'
 import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
@@ -843,6 +844,65 @@ export const signingPreviews = defineCollection({
 })
 
 /**
+ * Headcount or base pay by gender of one group on a day: the company, a
+ * team, a location, a legal entity or a relationship; pay once per currency.
+ * HR Core counts them as the app, since only the person and HR read a
+ * gender, and writes no person's gender here: a count below the
+ * workspace's minimum, and every count it could be worked out from, stays
+ * empty (shared/gender-figures.ts). Read by HR of the workspace and whoever
+ * may read every person counted, pay rows by whoever may also read every
+ * pay counted. Shared as `gender-figures@1`.
+ */
+export const genderFigures = defineCollection({
+  label: 'Figures by gender',
+  classification: 'personal',
+  access: { read: [...HR, 'field:readers'], write: [...HR] },
+  fields: {
+    measure: f.enum(GENDER_MEASURES, { required: true, label: 'Measure', description: 'headcount, or pay in one currency.' }),
+    dimension: f.enum(GENDER_DIMENSIONS, { required: true, label: 'Grouping', description: 'company, team, location, legalEntity or relationship.' }),
+    group: f.string({ required: true, maxLength: 60, label: 'Group', description: 'The id of the team, location or legal entity, the relationship, `none` for people without one, or `all` for the company.' }),
+    // Removed with the team, location or legal entity, the row waits for the next count; readers skip a row whose group no longer names one.
+    team: f.ref('teams', { onDelete: 'nullify', label: 'Team' }),
+    location: f.ref('locations', { onDelete: 'nullify', label: 'Location' }),
+    legalEntity: f.ref('legalEntities', { onDelete: 'nullify', label: 'Legal entity' }),
+    relationship: f.enum(RELATIONSHIPS, { label: 'Relationship' }),
+    day: f.date({ required: true, label: 'As of' }),
+    minimum: f.number({ required: true, min: MIN_GROUP_FLOOR, max: MIN_GROUP_CEILING, integer: true, label: 'Minimum group size' }),
+    headcount: f.number({ min: 0, integer: true, label: 'Headcount', description: 'People in the group; headcount rows only.' }),
+    female: f.number({ min: 0, integer: true, label: 'Women', description: 'Empty when hidden.' }),
+    male: f.number({ min: 0, integer: true, label: 'Men', description: 'Empty when hidden.' }),
+    diverse: f.number({ min: 0, integer: true, label: 'Diverse', description: 'Empty when hidden.' }),
+    notStated: f.number({ min: 0, integer: true, label: 'Not stated', description: 'No gender recorded or not stated. Empty when hidden.' }),
+    currency: f.string({ maxLength: 3, label: 'Currency', description: 'Pay rows: the currency of the figures.' }),
+    paidFemale: f.number({ min: 0, integer: true, label: 'Women paid', description: 'Pay rows: women with a full-time base pay counted; empty when hidden.' }),
+    paidMale: f.number({ min: 0, integer: true, label: 'Men paid', description: 'Pay rows: men with a full-time base pay counted; empty when hidden.' }),
+    meanFemale: f.money({ label: 'Mean, women', description: 'Full-time yearly base pay.' }),
+    medianFemale: f.money({ label: 'Median, women', description: 'Full-time yearly base pay.' }),
+    meanMale: f.money({ label: 'Mean, men', description: 'Full-time yearly base pay.' }),
+    medianMale: f.money({ label: 'Median, men', description: 'Full-time yearly base pay.' }),
+    meanGap: f.number({ label: 'Gap of the mean', description: 'Men’s mean minus women’s, in percent of men’s.' }),
+    medianGap: f.number({ label: 'Gap of the median', description: 'Men’s median minus women’s, in percent of men’s.' }),
+    readers: f.people({ label: 'Readers', description: 'Who may read every person counted (HR covering them all, managers above them all), for pay rows every pay counted too; kept by HR Core.' }),
+  },
+})
+
+/** Settings of the workspace for figures HR Core shares with other apps; one record, kept by HR of the workspace. */
+export const figureSettings = defineCollection({
+  label: 'Figure settings',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    minGroupSize: f.number({
+      min: MIN_GROUP_FLOOR,
+      max: MIN_GROUP_CEILING,
+      integer: true,
+      label: 'Minimum group size',
+      description: `The fewest people of one gender a count by gender may show; smaller counts stay hidden. Default ${DEFAULT_MIN_GROUP}.`,
+    }),
+  },
+})
+
+/**
  * A group of HR people and where and what they are HR for: the whole company,
  * some legal entities, locations and/or teams, if wanted only for some
  * relationships (e.g. apprentices), each with the rights for exits, personal
@@ -905,7 +965,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings, signingPreviews },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],
@@ -995,6 +1055,36 @@ export default defineApp({
       'compensation@1': {
         collection: 'payEntries',
         fields: { employment: 'employment', validFrom: 'validFrom', validTo: 'validTo', amount: 'amount', interval: 'interval', paymentsPerYear: 'paymentsPerYear', reason: 'reason' },
+        actions: {},
+      },
+      'birthday@1': { collection: 'birthdays', fields: { person: 'person', monthDay: 'monthDay' }, actions: {} },
+      'gender-figures@1': {
+        collection: 'genderFigures',
+        fields: {
+          measure: 'measure',
+          dimension: 'dimension',
+          group: 'group',
+          team: 'team',
+          location: 'location',
+          legalEntity: 'legalEntity',
+          relationship: 'relationship',
+          day: 'day',
+          minimum: 'minimum',
+          headcount: 'headcount',
+          female: 'female',
+          male: 'male',
+          diverse: 'diverse',
+          notStated: 'notStated',
+          currency: 'currency',
+          paidFemale: 'paidFemale',
+          paidMale: 'paidMale',
+          meanFemale: 'meanFemale',
+          medianFemale: 'medianFemale',
+          meanMale: 'meanMale',
+          medianMale: 'medianMale',
+          meanGap: 'meanGap',
+          medianGap: 'medianGap',
+        },
         actions: {},
       },
     },

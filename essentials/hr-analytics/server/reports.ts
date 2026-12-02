@@ -3,8 +3,10 @@ import { defineAction } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { bookOf, changes, CHANGE_KINDS, DIMENSIONS, overview, snapshot, trend, type ChangeKind, type Dimension, type Filter } from '../shared/analytics'
 import { isDate, monthsBetween, todayUtc } from '../shared/dates'
-import { cleanSettings, PERIODS, periodOf, REPORT_KINDS, TEMPLATES, type ReportKind, type ReportSettings, type TemplateKey } from '../shared/reports'
-import { readDataset, type Ctx } from './read'
+import { AHEAD, DEFAULT_AHEAD, upcomingBirthdays, type Ahead } from '../shared/birthdays'
+import { GENDER_GROUPINGS, genderReport } from '../shared/gender'
+import { cleanSettings, genderGroupingOf, PERIODS, periodOf, REPORT_KINDS, TEMPLATES, type ReportKind, type ReportSettings, type TemplateKey } from '../shared/reports'
+import { readBirthdays, readDataset, readGenderFigures, type Ctx } from './read'
 
 const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
 
@@ -51,12 +53,23 @@ function kindsOf(raw: unknown): ChangeKind[] {
 
 /** Runs one report kind over the records the person may read at HR Core. */
 async function run(ctx: Ctx, kind: ReportKind, settings: ReportSettings, today: string) {
+  if (kind === 'gender') {
+    const { records, names } = await readGenderFigures(ctx)
+    return genderReport(records, genderGroupingOf(settings.groupBy), names)
+  }
+  if (kind === 'birthdays') return birthdaysOf(ctx, today, settings.ahead ?? DEFAULT_AHEAD, settings.filter ?? {})
   const book = bookOf(await readDataset(ctx))
   const filter = settings.filter ?? {}
   if (kind === 'snapshot') return snapshot(book, settings.date ?? today, filter, settings.groupBy ?? null)
   const { from, until } = timeframeOf(settings, today)
   if (kind === 'trend') return trend(book, from, until, filter)
   return changes(book, from, until, filter, settings.kinds ?? CHANGE_KINDS)
+}
+
+async function birthdaysOf(ctx: Ctx, today: string, ahead: number, filter: Filter) {
+  const [data, birthdays] = await Promise.all([readDataset(ctx), readBirthdays(ctx)])
+  const accounts = new Map(data.people.filter((p) => p.account).map((p) => [p.account!, p.ref]))
+  return upcomingBirthdays(bookOf(data), birthdays, accounts, today, ahead, filter)
 }
 
 export const analyticsOverview = defineAction(
@@ -133,6 +146,34 @@ export const changeReport = defineAction(
   async (input, ctx) => run(ctx, 'changes', { ...cleanSettings(input), kinds: kindsOf(input.kinds), filter: filterOf(input) }, todayUtc()),
 )
 
+export const birthdaysAhead = defineAction(
+  app,
+  {
+    title: 'Upcoming birthdays',
+    description: `The birthdays from today (or date) to ahead days later (${AHEAD.join(', ')}; default ${DEFAULT_AHEAD}) of the people who work here, whom the caller may read at HR Core and who agreed that colleagues see day and month: name, day and month (MM-DD, never the year or age), the next date, in how many days, team and location.`,
+    effect: 'read',
+    api: true,
+    input: { date: f.date({ label: 'From' }), ahead: f.number({ min: 1, max: 366, integer: true, label: 'Days ahead' }), ...filterInput },
+  },
+  async (input, ctx) => {
+    const ahead = input.ahead ?? DEFAULT_AHEAD
+    if (!(AHEAD as readonly number[]).includes(ahead)) throw invalid('Invalid days ahead', [`ahead: ${AHEAD.join(', ')}`])
+    return run(ctx, 'birthdays', { ahead: ahead as Ahead, filter: filterOf(input) }, dayOf(input.date))
+  },
+)
+
+export const genderFigures = defineAction(
+  app,
+  {
+    title: 'Headcount and pay by gender',
+    description: `HR Core's counts by gender as the caller may read them: for the company and, with groupBy (${GENDER_GROUPINGS.join(', ')}), per group, the headcount and the women, men, diverse and not stated, each empty where it is below the workspace's minimum group size or could be worked out from others; for those who may read every pay counted, per currency the full-time yearly base pay of women and men (count, mean, median) and the gap in percent of men's. Counted by HR Core once a day (day); no one's gender.`,
+    effect: 'read',
+    api: true,
+    input: { groupBy: f.enum(GENDER_GROUPINGS, { label: 'Group by' }) },
+  },
+  async (input, ctx) => run(ctx, 'gender', { groupBy: (input.groupBy ?? null) as Dimension | null }, todayUtc()),
+)
+
 export const runReport = defineAction(
   app,
   {
@@ -174,7 +215,7 @@ export const saveReport = defineAction(
       settings: f.json<ReportSettings>({
         label: 'Settings',
         description:
-          'Object: date (YYYY-MM-DD), period (last12Months, thisYear, lastYear, lastQuarter, thisMonth, lastMonth, custom), from, until, groupBy (a dimension), kinds (kinds of change), filter { team, location, legalEntity, relationship }. E.g. { "period": "lastYear" }.',
+          'Object: date (YYYY-MM-DD), period (last12Months, thisYear, lastYear, lastQuarter, thisMonth, lastMonth, custom), from, until, groupBy (a dimension), kinds (kinds of change), ahead (birthdays: 7, 30, 90 or 365 days), filter { team, location, legalEntity, relationship }. E.g. { "period": "lastYear" }.',
       }),
       sharedWith: f.people({ label: 'Shared with' }),
     },

@@ -1,6 +1,8 @@
 import type { ActionContext } from '@openbase/app-sdk/server'
 import type app from '../openbase.app'
 import type { Dataset, Employment, OrgEntry, PayEntry, Person, Unit, WorkEntry } from '../shared/analytics'
+import type { Birthday } from '../shared/birthdays'
+import type { FigureRecord } from '../shared/gender'
 import type { OpenbaseContracts } from '../openbase.contracts'
 
 export type Ctx = ActionContext<(typeof app)['collections']>
@@ -50,7 +52,7 @@ export async function readDataset(ctx: Ctx): Promise<Dataset> {
     readAll(ctx, 'legal-entity@1'),
   ])
   return {
-    people: people.map((p): Person => ({ ref: p.ref, name: nameOf(p) })),
+    people: people.map((p): Person => ({ ref: p.ref, name: nameOf(p), account: p.account ?? null })),
     employments: employments.map(
       (e): Employment => ({
         ref: e.ref,
@@ -77,4 +79,41 @@ export async function readDataset(ctx: Ctx): Promise<Dataset> {
     locations: locations.map((l): Unit => ({ ref: l.ref, name: l.name })),
     legalEntities: entities.map((l): Unit => ({ ref: l.ref, name: l.name })),
   }
+}
+
+/** The birthdays HR Core shares: day and month of the people who agreed, every one the reader may read there. */
+export async function readBirthdays(ctx: Ctx): Promise<Birthday[]> {
+  return (await readAll(ctx, 'birthday@1')).map((b) => ({ person: b.person, monthDay: b.monthDay }))
+}
+
+/** HR Core's counts by gender the reader may read, with the names of the teams, locations and legal entities they are about. */
+export async function readGenderFigures(ctx: Ctx): Promise<{ records: FigureRecord[]; names: Map<string, string> }> {
+  const [figures, teams, locations, entities] = await Promise.all([readAll(ctx, 'gender-figures@1'), readAll(ctx, 'team@1'), readAll(ctx, 'location@1'), readAll(ctx, 'legal-entity@1')])
+  const names = new Map<string, string>([...teams, ...locations, ...entities].map((u) => [u.ref, u.name]))
+  const records = figures.map((r): FigureRecord => ({
+    measure: r.measure,
+    dimension: r.dimension,
+    group: r.group,
+    team: r.team,
+    location: r.location,
+    legalEntity: r.legalEntity,
+    relationship: r.relationship,
+    day: r.day,
+    minimum: r.minimum,
+    headcount: r.headcount,
+    female: r.female,
+    male: r.male,
+    diverse: r.diverse,
+    notStated: r.notStated,
+    currency: r.currency,
+    paidFemale: r.paidFemale,
+    paidMale: r.paidMale,
+    meanFemale: r.meanFemale,
+    medianFemale: r.medianFemale,
+    meanMale: r.meanMale,
+    medianMale: r.medianMale,
+    meanGap: r.meanGap,
+    medianGap: r.medianGap,
+  }))
+  return { records, names }
 }

@@ -10,7 +10,8 @@ import { addDays, addMonths, endOfMonth, monthsBetween, yearsBetween } from './d
  * the timeframe asked. These functions take those records and do the sums.
  */
 
-export type Person = { ref: string; name: string }
+/** `account`: the person's Openbase account, which shared birthdays name. */
+export type Person = { ref: string; name: string; account?: string | null }
 
 export type Employment = {
   ref: string

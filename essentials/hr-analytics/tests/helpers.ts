@@ -8,6 +8,9 @@ export const people = TEST_PEOPLE
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
+/** The Openbase accounts of Ada to Gil, in that order, which shared birthdays name. */
+export const ACCOUNTS = [101, 102, 103, 104, 105, 106, 107].map(id)
+
 /**
  * A small group as HR Core would share it, with fixed days so the figures
  * stay the same whenever the tests run:
@@ -45,9 +48,9 @@ export async function company() {
   const locations = await fakeHolder('location@1', { records: [{ name: 'Berlin', country: 'DE' }, { name: 'London', country: 'GB' }] })
   const [berlin, london] = locations.refs as [string, string]
   const persons = await fakeHolder('employee@1', {
-    records: ['Ada Lovelace', 'Bo Berg', 'Cy Chen', 'Dee Dunn', 'Eli Ek', 'Fay Fox', 'Gil Gray'].map((n) => {
+    records: ['Ada Lovelace', 'Bo Berg', 'Cy Chen', 'Dee Dunn', 'Eli Ek', 'Fay Fox', 'Gil Gray'].map((n, i) => {
       const [firstName, lastName] = n.split(' ') as [string, string]
-      return { firstName, lastName }
+      return { firstName, lastName, account: ACCOUNTS[i] }
     }),
   })
   const [ada, bo, cy, dee, eli, fay, gil] = persons.refs as [string, string, string, string, string, string, string]

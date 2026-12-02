@@ -4,7 +4,7 @@ import app from '../../openbase.app'
 import { TEMPLATE_KEYS, TEMPLATES, type ReportKind } from '../../shared/reports'
 import { useT, type Key } from '../i18n'
 
-export const KIND_ICONS: Record<ReportKind, string> = { snapshot: 'users', trend: 'chart', changes: 'list' }
+export const KIND_ICONS: Record<ReportKind, string> = { snapshot: 'users', trend: 'chart', changes: 'list', birthdays: 'gift', gender: 'grid' }
 
 export function ReportsPage() {
   const { t, locale } = useT()

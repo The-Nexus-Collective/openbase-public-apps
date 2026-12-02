@@ -1,6 +1,6 @@
 {
   "name": "HR Analytics",
   "subtitle": "Personer, turnover og endringer over tid",
-  "description": "Personer og årsverk på en hvilken som helst dag, per team, lokasjon, selskap, ansettelsesform, stilling eller leder, med verdiene den dagen. Ansettelser, avganger per type og turnover måned for måned, og hver endring av team, leder, lokasjon, stilling og arbeidstid. Ti maler, lagrede og delte rapporter, CSV-eksport. Leser personene fra HR Core uten kopi: HR ser alle, ledere sine egne folk.",
+  "description": "Personer og årsverk på en hvilken som helst dag per team, lokasjon, selskap, ansettelsesform, stilling eller leder. Ansettelser, avganger per type og turnover måned for måned, og hver endring av team, leder, lokasjon, stilling, arbeidstid og lønn. Bursdager (bare dag og måned), antall og lønnsforskjell etter kjønn som antall per gruppe, små grupper skjult. Femten maler, delte rapporter, CSV. Leser HR Core uten kopi: HR ser alle, ledere sine folk.",
   "releaseNotes": "HR Analytics som eksperimentell app: tall for en hvilken som helst dag, turnover over tid, endringsrapporter, maler, lagrede og delte rapporter, CSV-eksport og API-tilgang, alt fra HR Core."
 }

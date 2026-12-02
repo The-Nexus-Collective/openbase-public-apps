@@ -1,6 +1,7 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
 import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
 import { PAY_INTERVALS, PAY_REASONS } from './shared/pay'
+import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
 import { PLANNED_REASONS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /**
@@ -246,6 +247,60 @@ export const compensationContract: ContractDefinition = {
   actions: {},
 }
 
+/**
+ * A birthday colleagues may see (Q11): day and month (`MM-DD`), never the
+ * year, of a person who agreed and still works here. Only the person turns
+ * it on; HR Core removes it once they withdraw or leave. Defined with its
+ * first reader, HR Analytics, which lists upcoming birthdays of the people
+ * the reader may read.
+ */
+export const birthdayContract: ContractDefinition = {
+  label: { en: 'birthdays', de: 'Geburtstage', nb: 'bursdager', pl: 'urodziny' },
+  fields: { person: { type: 'person', required: true }, monthDay: { type: 'string', required: true } },
+  actions: {},
+}
+
+/**
+ * Headcount or full-time base pay by gender of one group, as HR Core counted
+ * them on `day` (Q8, decision of 2026-12-01). No person's gender: a count
+ * below `minimum`, and any count it could be worked out from, is empty.
+ * `group` is `all` for the company, `none` for people without a value in
+ * the grouping, else the record or value named in the grouping's field.
+ * A `pay` row holds one currency: how many women and men were counted, the
+ * mean and median of each and the gap in percent of men's; only whoever may
+ * read every pay counted reads it. Defined with its first reader, HR
+ * Analytics.
+ */
+export const genderFiguresContract: ContractDefinition = {
+  label: { en: 'figures by gender', de: 'Kennzahlen nach Geschlecht', nb: 'tall etter kjønn', pl: 'dane według płci' },
+  fields: {
+    measure: { type: 'enum', values: [...GENDER_MEASURES], required: true },
+    dimension: { type: 'enum', values: [...GENDER_DIMENSIONS], required: true },
+    group: { type: 'string', required: true },
+    team: { type: 'ref', ref: 'team@1' },
+    location: { type: 'ref', ref: 'location@1' },
+    legalEntity: { type: 'ref', ref: 'legal-entity@1' },
+    relationship: { type: 'enum', values: [...RELATIONSHIPS] },
+    day: { type: 'date', required: true },
+    minimum: { type: 'number', required: true },
+    headcount: { type: 'number' },
+    female: { type: 'number' },
+    male: { type: 'number' },
+    diverse: { type: 'number' },
+    notStated: { type: 'number' },
+    currency: { type: 'string' },
+    paidFemale: { type: 'number' },
+    paidMale: { type: 'number' },
+    meanFemale: { type: 'money' },
+    medianFemale: { type: 'money' },
+    meanMale: { type: 'money' },
+    medianMale: { type: 'money' },
+    meanGap: { type: 'number' },
+    medianGap: { type: 'number' },
+  },
+  actions: {},
+}
+
 export const CONTRACTS = {
   'employee@1': employeeContract,
   'employment@1': employmentContract,
@@ -255,4 +310,6 @@ export const CONTRACTS = {
   'working-time@1': workingTimeContract,
   'org-assignment@1': orgAssignmentContract,
   'compensation@1': compensationContract,
+  'birthday@1': birthdayContract,
+  'gender-figures@1': genderFiguresContract,
 }

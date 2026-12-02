@@ -1,5 +1,5 @@
 {
-  "summary": "HR Analytics answers HR’s questions about the company over time: how many people and FTE on any day, by team, location, legal entity, relationship, job title, cost centre, work mode or manager; hires, exits by type and turnover month by month over a timeframe; base pay a year and for full time, with the median per group and per currency; and every change of team, manager, location, job title, cost centre, work mode, legal entity, relationship, working time and base pay, with the value before and after. It keeps no copy of HR data: each figure is worked out from what HR Core shares (employee@1, employment@1, org-assignment@1, working-time@1, compensation@1, team@1, location@1, legal-entity@1), as the person asking may read it there. HR sees the whole company, a manager their reports. Pay only the person themself, HR with the pay right and the managers their legal entity allows read; everyone else simply sees no pay. A hire is a start without another employment of the person the day before; an exit an end without one the day after, so a move to another company of the group is neither. Turnover is exits over the average headcount. People save reports from twelve templates or their own settings, keep timeframes relative (the last 12 months), share them with members, who see the figures their own rights allow, and export them as CSV. The figures are callable with an API key.",
+  "summary": "HR Analytics answers HR’s questions about the company over time: how many people and FTE on any day, by team, location, legal entity, relationship, job title, cost centre, work mode or manager; hires, exits by type and turnover month by month over a timeframe; base pay a year and for full time, with the median per group and per currency; and every change of team, manager, location, job title, cost centre, work mode, legal entity, relationship, working time and base pay, with the value before and after. It keeps no copy of HR data: each figure is worked out from what HR Core shares (employee@1, employment@1, org-assignment@1, working-time@1, compensation@1, team@1, location@1, legal-entity@1, birthday@1, gender-figures@1), as the person asking may read it there. HR sees the whole company, a manager their reports. Pay only the person themself, HR with the pay right and the managers their legal entity allows read; everyone else simply sees no pay. A hire is a start without another employment of the person the day before; an exit an end without one the day after, so a move to another company of the group is neither. Turnover is exits over the average headcount. Upcoming birthdays list day and month of the people who share theirs (birthday@1). Headcount and the pay gap by gender come only as HR Core’s counts per group above a minimum size (gender-figures@1), never anyone’s gender. People save reports from fifteen templates or their own settings, keep timeframes relative (the last 12 months), share them with members, who see the figures their own rights allow, and export them as CSV. The figures are callable with an API key.",
   "collections": {
     "reports": {
       "label": "Reports",
@@ -32,11 +32,13 @@
           "values": [
             "snapshot",
             "trend",
-            "changes"
+            "changes",
+            "birthdays",
+            "gender"
           ],
           "required": true,
           "label": "Kind",
-          "description": "snapshot (one day), trend (a timeframe month by month) or changes (what changed in a timeframe)."
+          "description": "snapshot (one day), trend (a timeframe month by month), changes (what changed in a timeframe), birthdays (the next ones shared) or gender (counts and pay by gender)."
         },
         "template": {
           "type": "string",
@@ -47,7 +49,7 @@
         "settings": {
           "type": "json",
           "label": "Settings",
-          "description": "Day or timeframe, grouping, filters and kinds of change."
+          "description": "Day or timeframe, grouping, filters, kinds of change and days ahead."
         },
         "sharedWith": {
           "type": "people",
@@ -77,6 +79,14 @@
     "changeReport": {
       "effect": "read",
       "description": "Every change in a timeframe on the day it took effect, before and after, optionally of some kinds only; a pay change with its percent and reason. At most 2000. Also callable with an API key."
+    },
+    "birthdaysAhead": {
+      "effect": "read",
+      "description": "The birthdays in the next 7, 30, 90 or 365 days of the people who work here, whom the caller may read at HR Core and who share theirs: name, day and month, in how many days, team and location. Never the year or age."
+    },
+    "genderFigures": {
+      "effect": "read",
+      "description": "HR Core’s counts by gender as the caller may read them, for the company and per team, location, legal entity or relationship, hidden counts empty; for readers of every pay counted, mean and median full-time pay of women and men and the gap per currency."
     },
     "runReport": {
       "effect": "read",
@@ -116,6 +126,12 @@
       },
       "legal-entity@1": {
         "for": "Names of the companies of the group, to group and filter."
+      },
+      "birthday@1": {
+        "for": "Day and month of the birthdays people share, to list the next ones of the people the reader may read."
+      },
+      "gender-figures@1": {
+        "for": "Headcount and full-time base pay by gender per group as HR Core counts them, for headcount by gender and the gender pay gap; HR Analytics never learns anyone’s gender."
       }
     }
   },
@@ -242,6 +258,22 @@
       "text": "A pay change is a later pay entry of an employment whose amount, interval, currency or salaries a year differ from the entry before, shown on the day it takes effect with both entries, the change of the amount in percent when interval and currency stay the same, and HR Core’s reason. The first entry of an employment is its starting pay, not a change, and a move to another legal entity starts a new employment with its own pay.",
       "enforcedBy": [
         "changeReport"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Upcoming birthdays list only the people who share theirs at HR Core (birthday@1), work here on the day asked and whom the reader may read there: name, day and month and in how many days, never the year or age. 29 February falls on the 28th in other years.",
+      "enforcedBy": [
+        "birthdaysAhead",
+        "runReport"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Figures by gender come only from HR Core’s counts (gender-figures@1): HR Analytics counts nothing by gender, shows hidden counts as a dash, leaves out a row whose team, location or legal entity is gone, and shows pay by gender only where HR Core lets the reader read it.",
+      "enforcedBy": [
+        "genderFigures",
+        "runReport"
       ]
     }
   ],
@@ -474,6 +506,55 @@
       "given": "HR Core lets the reader read the people and their working time but no pay entry",
       "when": "they ask for the people on a day grouped by team and for the changes",
       "then": "headcount and FTE are there, every pay figure is empty, the summary has no currency, no pay change is listed, and nothing fails",
+      "covers": []
+    },
+    {
+      "id": "S24",
+      "rule": "R17",
+      "given": "Ada, Cy (left), Eli, Fay, Gil (not readable) and someone HR Core does not share have shared birthdays",
+      "when": "HR asks on 10 March 2026 for the next 30 days, and for a year in Sales, and for 12 days",
+      "then": "Ada in 15 days and Fay in 22; in Sales Fay and Eli in 355 days; 12 days is invalid; no year anywhere",
+      "covers": [
+        "birthdaysAhead"
+      ]
+    },
+    {
+      "id": "S25",
+      "rule": "R17",
+      "given": "Birthdays on 29 February and at the turn of the year",
+      "when": "the next birthday is worked out, and the birthdays template runs on 20 March 2026",
+      "then": "28 February in 2026, 29 February in 2028, 5 January of the next year; the template looks 30 days ahead",
+      "covers": [
+        "runReport"
+      ]
+    },
+    {
+      "id": "S26",
+      "rule": "R18",
+      "given": "HR Core shares counts for the company, Sales, Engineering (women hidden), people without a team and a team that is gone",
+      "when": "HR asks by team, and without a grouping",
+      "then": "The company, then Sales 6/6, Engineering with women empty and no team; the gone team is left out; without a grouping only the company",
+      "covers": [
+        "genderFigures"
+      ]
+    },
+    {
+      "id": "S27",
+      "rule": "R18",
+      "given": "Pay rows for the company and Sales, and one for Engineering the reader may not read",
+      "when": "HR asks by team, and runs the gender pay gap template",
+      "then": "The gaps of the company and Sales only; the template groups by legal entity",
+      "covers": [
+        "genderFigures",
+        "runReport"
+      ]
+    },
+    {
+      "id": "S28",
+      "rule": "R18",
+      "given": "Counts by relationship without a company row",
+      "when": "HR Analytics shapes them",
+      "then": "The groups ordered by headcount with the hidden counts left empty, nothing added",
       "covers": []
     }
   ],

@@ -7,9 +7,11 @@ import { REPORT_KINDS, type ReportSettings } from './shared/reports'
  * HR sees the whole company, a manager their reports and nobody more.
  * `compensation@1` only the person themself, HR with the pay right and the
  * managers HR Core's legal entity lets read it; everyone else gets no records
- * and so no pay figures.
+ * and so no pay figures. `birthday@1` carries day and month of the people
+ * who agreed, never the year; `gender-figures@1` only HR Core's counts by
+ * gender, never a person's gender.
  */
-export const READS = ['employee@1', 'employment@1', 'org-assignment@1', 'working-time@1', 'team@1', 'location@1', 'legal-entity@1', 'compensation@1'] as const
+export const READS = ['employee@1', 'employment@1', 'org-assignment@1', 'working-time@1', 'team@1', 'location@1', 'legal-entity@1', 'compensation@1', 'birthday@1', 'gender-figures@1'] as const
 
 /**
  * A report someone saved: a template or their own settings, with the
@@ -26,16 +28,20 @@ export const reports = defineCollection({
   fields: {
     name: f.string({ required: true, maxLength: 100, label: 'Name', search: true }),
     owner: f.person({ required: true, label: 'Made by' }),
-    kind: f.enum(REPORT_KINDS, { required: true, label: 'Kind', description: 'snapshot (one day), trend (a timeframe month by month) or changes (what changed in a timeframe).' }),
+    kind: f.enum(REPORT_KINDS, {
+      required: true,
+      label: 'Kind',
+      description: 'snapshot (one day), trend (a timeframe month by month), changes (what changed in a timeframe), birthdays (the next ones shared) or gender (counts and pay by gender).',
+    }),
     template: f.string({ maxLength: 40, label: 'Template', description: 'The template it started from, if any.' }),
-    settings: f.json<ReportSettings>({ label: 'Settings', description: 'Day or timeframe, grouping, filters and kinds of change.' }),
+    settings: f.json<ReportSettings>({ label: 'Settings', description: 'Day or timeframe, grouping, filters, kinds of change and days ahead.' }),
     sharedWith: f.people({ label: 'Shared with', description: 'Members who see the report; each sees the figures their own rights allow.' }),
   },
 })
 
 export default defineApp({
   name: 'HR Analytics',
-  description: 'Headcount, FTE, hires, exits and turnover of the company on any day and over any timeframe, base pay for those who may read it, and every change to team, manager, location, job title, working time and pay, worked out from HR Core as the person asking may read it.',
+  description: 'Headcount, FTE, hires, exits and turnover of the company on any day and over any timeframe, base pay for those who may read it, every change to team, manager, location, job title, working time and pay, upcoming birthdays people share and headcount and pay gap by gender, worked out from HR Core as the person asking may read it.',
   subtitle: 'Headcount, turnover and changes over time',
   icon: 'chart',
   color: 'teal',

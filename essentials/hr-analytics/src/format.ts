@@ -109,3 +109,16 @@ export function localToday(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+/** Day and month of a birthday (`MM-DD`) in the person's language, never a year. */
+export function birthdayLabel(locale: string, monthDay: string): string {
+  const [m, d] = monthDay.split('-').map(Number) as [number, number]
+  if (!m || !d) return monthDay
+  // A leap year, so 29 February formats too; the year is not shown.
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, d)))
+}
+
+/** A count by gender, or a dash where HR Core keeps it back. */
+export function genderCount(locale: string, value: number | null): string {
+  return value === null ? '–' : new Intl.NumberFormat(locale).format(value)
+}

@@ -1,10 +1,14 @@
 import type { changes, Dimension, snapshot, trend } from '../shared/analytics'
-import { changeLabel, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
+import type { upcomingBirthdays } from '../shared/birthdays'
+import type { genderReport } from '../shared/gender'
+import { birthdayLabel, changeLabel, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
 import type { T } from './i18n'
 
 export type SnapshotResult = ReturnType<typeof snapshot>
 export type TrendResult = ReturnType<typeof trend>
 export type ChangesResult = ReturnType<typeof changes>
+export type BirthdaysResult = ReturnType<typeof upcomingBirthdays>
+export type GenderResult = ReturnType<typeof genderReport>
 
 /**
  * Semicolons and a byte order mark, so spreadsheet programs in German and
@@ -75,4 +79,38 @@ export function changesCsv(r: ChangesResult, t: T, locale: string, describe: (ro
       ...(pay ? [c.percent === null || c.percent === undefined ? '' : f.change(c.percent), c.kind === 'pay' ? reasonLabel(t, c.reason) : ''] : []),
     ]),
   ])
+}
+
+/** Day and month only, as the person shared them. */
+export function birthdaysCsv(r: BirthdaysResult, t: T, locale: string): string {
+  const f = numbers(locale)
+  return csv([[t('name'), t('birthday'), t('inDaysColumn'), t('team'), t('location')], ...r.birthdays.map((b) => [b.name, birthdayLabel(locale, b.monthDay), f.n(b.inDays), b.teamName, b.locationName])])
+}
+
+/** Hidden counts and figures stay empty, as HR Core shares them. */
+export function genderCsv(r: GenderResult, t: T, locale: string): string {
+  const f = numbers(locale)
+  const name = (key: string, label: string | null) => (key === 'all' ? t('wholeCompany') : r.groupBy ? valueLabel(t, r.groupBy, key, label) : t('wholeCompany'))
+  const n = (v: number | null) => (v === null ? '' : v)
+  const rows: (string | number | null)[][] = [
+    [r.groupBy ? t(r.groupBy) : t('group'), t('headcount'), t('women'), t('men'), t('diverse'), t('notStated')],
+    ...[...(r.company ? [r.company] : []), ...r.groups].map((g) => [name(g.key, g.label), g.headcount, n(g.female), n(g.male), n(g.diverse), n(g.notStated)]),
+  ]
+  if (r.pay.length) {
+    rows.push([])
+    rows.push([r.groupBy ? t(r.groupBy) : t('group'), t('currency'), t('meanWomen'), t('meanMen'), t('meanGap'), t('medianWomen'), t('medianMen'), t('medianGap')])
+    for (const p of r.pay) {
+      rows.push([
+        name(p.key, p.label),
+        p.currency,
+        p.meanFemale?.amount ?? '',
+        p.meanMale?.amount ?? '',
+        p.meanGap === null ? '' : f.one(p.meanGap),
+        p.medianFemale?.amount ?? '',
+        p.medianMale?.amount ?? '',
+        p.medianGap === null ? '' : f.one(p.medianGap),
+      ])
+    }
+  }
+  return csv(rows)
 }

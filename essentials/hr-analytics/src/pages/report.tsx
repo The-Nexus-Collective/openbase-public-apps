@@ -7,6 +7,7 @@ import {
   Dialog,
   EmptyState,
   Filter,
+  FilterBar,
   Form,
   Grid,
   Menu,
@@ -26,13 +27,28 @@ import {
 import app from '../../openbase.app'
 import { CHANGE_KINDS, DIMENSIONS, type ChangeKind, type Dimension } from '../../shared/analytics'
 import { isDate } from '../../shared/dates'
-import { cleanSettings, PAY_TEMPLATES, PERIODS, REPORT_KINDS, TEMPLATES, type Period, type ReportKind, type ReportSettings, type TemplateKey } from '../../shared/reports'
-import { changesCsv, groupsCsv, hasPay, snapshotCsv, trendCsv, type ChangesResult, type SnapshotResult, type TrendResult } from '../csv'
+import { AHEAD, DEFAULT_AHEAD, type Ahead } from '../../shared/birthdays'
+import { GENDER_GROUPINGS } from '../../shared/gender'
+import { cleanSettings, genderGroupingOf, PAY_TEMPLATES, PERIODS, REPORT_KINDS, TEMPLATES, type Period, type ReportKind, type ReportSettings, type TemplateKey } from '../../shared/reports'
+import {
+  birthdaysCsv,
+  changesCsv,
+  genderCsv,
+  groupsCsv,
+  hasPay,
+  snapshotCsv,
+  trendCsv,
+  type BirthdaysResult,
+  type ChangesResult,
+  type GenderResult,
+  type SnapshotResult,
+  type TrendResult,
+} from '../csv'
 import { Filters, filterInput } from '../filters'
-import { changeLabel, describeChange, exitLabel, localToday, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
+import { birthdayLabel, changeLabel, describeChange, exitLabel, genderCount, localToday, numbers, reasonLabel, relationshipLabel, valueLabel } from '../format'
 import { useT, type Key, type T } from '../i18n'
 
-const ACTION: Record<ReportKind, string> = { snapshot: 'headcountOn', trend: 'turnoverOver', changes: 'changeReport' }
+const ACTION: Record<ReportKind, string> = { snapshot: 'headcountOn', trend: 'turnoverOver', changes: 'changeReport', birthdays: 'birthdaysAhead', gender: 'genderFigures' }
 
 type Base = { kind: ReportKind; settings: ReportSettings; template: TemplateKey | null; saved: { id: string; name: string; owner: string; sharedWith: string[] } | null }
 
@@ -40,7 +56,12 @@ const isTemplate = (id: string): id is TemplateKey => Object.hasOwn(TEMPLATES, i
 
 /** What a report asks the server for: the day or the timeframe, grouping or kinds of change, and the filters. */
 function inputOf(kind: ReportKind, s: ReportSettings, today: string): Record<string, unknown> {
+  if (kind === 'gender') {
+    const groupBy = genderGroupingOf(s.groupBy)
+    return groupBy ? { groupBy } : {}
+  }
   const filter = filterInput(s.filter ?? {})
+  if (kind === 'birthdays') return { date: today, ahead: s.ahead ?? DEFAULT_AHEAD, ...filter }
   if (kind === 'snapshot') return { date: s.date ?? today, ...(s.groupBy ? { groupBy: s.groupBy } : {}), ...filter }
   const period = s.period ?? 'last12Months'
   const range = period === 'custom' ? { ...(s.from ? { from: s.from } : {}), ...(s.until ? { until: s.until } : {}) } : {}
@@ -86,8 +107,19 @@ function Report({ base }: { base: Base }) {
   }, [baseKey])
 
   const input = inputOf(kind, settings, today)
-  const { data, loading, error, refresh } = useReadAction<SnapshotResult | TrendResult | ChangesResult>(app, ACTION[kind], input, { collections: [] })
-  const result = data && 'people' in data && kind === 'snapshot' ? data : data && 'months' in data && kind === 'trend' ? data : data && 'changes' in data && kind === 'changes' ? data : null
+  const { data, loading, error, refresh } = useReadAction<SnapshotResult | TrendResult | ChangesResult | BirthdaysResult | GenderResult>(app, ACTION[kind], input, { collections: [] })
+  const result =
+    data && 'people' in data && kind === 'snapshot'
+      ? data
+      : data && 'months' in data && kind === 'trend'
+        ? data
+        : data && 'changes' in data && kind === 'changes'
+          ? data
+          : data && 'birthdays' in data && kind === 'birthdays'
+            ? data
+            : data && 'company' in data && kind === 'gender'
+              ? data
+              : null
   const mine = !base.saved || base.saved.owner === me
   const aboutPay = base.template !== null && PAY_TEMPLATES.includes(base.template)
   const title = base.saved?.name ?? (base.template ? t(`tpl_${base.template}` as Key) : t('report'))
@@ -99,13 +131,17 @@ function Report({ base }: { base: Base }) {
     const target = await saveFileDialog({ name })
     if (!target) return
     const text =
-      kind === 'snapshot'
-        ? settings.groupBy && (result as SnapshotResult).groups.length
-          ? groupsCsv(result as SnapshotResult, settings.groupBy, t, locale)
-          : snapshotCsv(result as SnapshotResult, t, locale)
-        : kind === 'trend'
-          ? trendCsv(result as TrendResult, t, locale)
-          : changesCsv(result as ChangesResult, t, locale, (row, side) => describeChange(t, locale, row, side))
+      kind === 'birthdays'
+        ? birthdaysCsv(result as BirthdaysResult, t, locale)
+        : kind === 'gender'
+          ? genderCsv(result as GenderResult, t, locale)
+          : kind === 'snapshot'
+            ? settings.groupBy && (result as SnapshotResult).groups.length
+              ? groupsCsv(result as SnapshotResult, settings.groupBy, t, locale)
+              : snapshotCsv(result as SnapshotResult, t, locale)
+            : kind === 'trend'
+              ? trendCsv(result as TrendResult, t, locale)
+              : changesCsv(result as ChangesResult, t, locale, (row, side) => describeChange(t, locale, row, side))
     try {
       await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
       void notify({ message: t('exportDone', { name: target.name }), tone: 'success' })
@@ -160,7 +196,14 @@ function Report({ base }: { base: Base }) {
 
   const periodOptions = PERIODS.map((p) => ({ value: p, label: t(`period_${p}` as Key) }))
   const timeframe =
-    kind === 'snapshot' ? (
+    kind === 'birthdays' ? (
+      <Select
+        label={t('ahead')}
+        value={String(settings.ahead ?? DEFAULT_AHEAD)}
+        options={AHEAD.map((n) => ({ value: String(n), label: t('aheadDays', { n }) }))}
+        onChange={(v) => set({ ahead: Number(v) as Ahead })}
+      />
+    ) : kind === 'snapshot' ? (
       <TextField type="date" size="sm" label={t('day')} value={settings.date ?? today} onChange={(v) => isDate(v) && set({ date: v })} />
     ) : (
       <>
@@ -185,32 +228,46 @@ function Report({ base }: { base: Base }) {
       onRefresh={refresh}
       width="wide"
     >
-      <Filters value={settings.filter ?? {}} onChange={(filter) => set({ filter })} onClear={() => set({ kinds: [], groupBy: null })} actions={timeframe}>
-        {kind === 'snapshot' ? (
+      {kind === 'gender' ? (
+        <FilterBar onClear={() => set({ groupBy: null })}>
           <Filter
             id="groupBy"
             label={t('groupBy')}
-            value={settings.groupBy ?? ''}
-            options={DIMENSIONS.map((d) => ({ value: d, label: t(d) }))}
+            value={genderGroupingOf(settings.groupBy) ?? ''}
+            options={GENDER_GROUPINGS.map((d) => ({ value: d, label: t(d) }))}
             onChange={(v) => set({ groupBy: typeof v === 'string' && v ? (v as Dimension) : null })}
           />
-        ) : null}
-        {kind === 'changes' ? (
-          <Filter
-            id="kinds"
-            label={t('kinds')}
-            multiple
-            value={settings.kinds ?? []}
-            options={CHANGE_KINDS.map((k) => ({ value: k, label: changeLabel(t, k) }))}
-            onChange={(v) => set({ kinds: Array.isArray(v) ? (v.filter((k) => (CHANGE_KINDS as readonly string[]).includes(k)) as ChangeKind[]) : [] })}
-          />
-        ) : null}
-      </Filters>
+        </FilterBar>
+      ) : (
+        <Filters value={settings.filter ?? {}} onChange={(filter) => set({ filter })} onClear={() => set({ kinds: [], groupBy: null })} actions={timeframe}>
+          {kind === 'snapshot' ? (
+            <Filter
+              id="groupBy"
+              label={t('groupBy')}
+              value={settings.groupBy ?? ''}
+              options={DIMENSIONS.map((d) => ({ value: d, label: t(d) }))}
+              onChange={(v) => set({ groupBy: typeof v === 'string' && v ? (v as Dimension) : null })}
+            />
+          ) : null}
+          {kind === 'changes' ? (
+            <Filter
+              id="kinds"
+              label={t('kinds')}
+              multiple
+              value={settings.kinds ?? []}
+              options={CHANGE_KINDS.map((k) => ({ value: k, label: changeLabel(t, k) }))}
+              onChange={(v) => set({ kinds: Array.isArray(v) ? (v.filter((k) => (CHANGE_KINDS as readonly string[]).includes(k)) as ChangeKind[]) : [] })}
+            />
+          ) : null}
+        </Filters>
+      )}
       {error && !result ? <Banner tone="danger">{t('loadFailed')}</Banner> : null}
       {loading && !result ? <Skeleton lines={8} /> : null}
       {result && kind === 'snapshot' ? <SnapshotView r={result as SnapshotResult} groupBy={settings.groupBy ?? null} aboutPay={aboutPay} t={t} locale={locale} /> : null}
       {result && kind === 'trend' ? <TrendView r={result as TrendResult} t={t} locale={locale} /> : null}
       {result && kind === 'changes' ? <ChangesView r={result as ChangesResult} aboutPay={aboutPay} t={t} locale={locale} /> : null}
+      {result && kind === 'birthdays' ? <BirthdaysView r={result as BirthdaysResult} t={t} locale={locale} /> : null}
+      {result && kind === 'gender' ? <GenderView r={result as GenderResult} aboutPay={aboutPay} t={t} locale={locale} /> : null}
       <SaveDialog
         open={dialog === 'save' || dialog === 'saveNew'}
         asNew={dialog === 'saveNew'}
@@ -440,6 +497,88 @@ function ChangesView({ r, aboutPay, t, locale }: { r: ChangesResult; aboutPay: b
           reason: c.kind === 'pay' ? reasonLabel(t, c.reason) : '',
         }))}
       />
+    </>
+  )
+}
+
+function BirthdaysView({ r, t, locale }: { r: BirthdaysResult; t: T; locale: string }) {
+  if (!r.birthdays.length) return <EmptyState icon="gift" title={t('noBirthdays')} description={t('noBirthdaysHint')} />
+  const when = (n: number) => (n === 0 ? t('todayWord') : n === 1 ? t('tomorrow') : t('inDays', { n: numbers(locale).n(n) }))
+  return (
+    <Section title={t('kind_birthdays')} description={t('birthdaysHint')}>
+      <Table
+        columns={[
+          { key: 'name', label: t('name') },
+          { key: 'birthday', label: t('birthday') },
+          { key: 'when', label: t('when') },
+          { key: 'team', label: t('team') },
+          { key: 'location', label: t('location') },
+        ]}
+        rows={r.birthdays.map((b) => ({ id: b.employee, name: b.name, birthday: birthdayLabel(locale, b.monthDay), when: when(b.inDays), team: b.teamName ?? '', location: b.locationName ?? '' }))}
+      />
+    </Section>
+  )
+}
+
+function GenderView({ r, aboutPay, t, locale }: { r: GenderResult; aboutPay: boolean; t: T; locale: string }) {
+  const f = numbers(locale)
+  if (!r.company && !r.groups.length) return <EmptyState icon="grid" title={t('noGenderFigures')} description={t('noGenderFiguresHint')} />
+  if (aboutPay && !r.pay.length) return <NoPay t={t} />
+  const groupBy = r.groupBy
+  const label = (key: string, name: string | null) => (key === 'all' ? t('wholeCompany') : groupBy ? valueLabel(t, groupBy, key, name) : t('wholeCompany'))
+  const rows = [...(r.company ? [r.company] : []), ...r.groups]
+  const cell = (v: number | null) => genderCount(locale, v)
+  const money = (v: { amount: string; currency: string } | null) => (v ? f.money(v) : '–')
+  const gap = (v: number | null) => (v === null ? '–' : f.change(v))
+  return (
+    <>
+      {r.day ? <Text tone="muted">{t('genderAsOf', { date: f.day(r.day), n: f.n(r.minimum ?? 0) })}</Text> : null}
+      <Section title={t('headcountByGender')} description={t('genderHint', { n: f.n(r.minimum ?? 0) })}>
+        <Table
+          columns={[
+            { key: 'group', label: groupBy ? t(groupBy) : t('group') },
+            { key: 'headcount', label: t('headcount'), align: 'end' },
+            { key: 'female', label: t('women'), align: 'end' },
+            { key: 'male', label: t('men'), align: 'end' },
+            { key: 'diverse', label: t('diverse'), align: 'end' },
+            { key: 'notStated', label: t('notStated'), align: 'end' },
+          ]}
+          rows={rows.map((g) => ({
+            id: g.key || 'none',
+            group: label(g.key, g.label),
+            headcount: f.n(g.headcount),
+            female: cell(g.female),
+            male: cell(g.male),
+            diverse: cell(g.diverse),
+            notStated: cell(g.notStated),
+          }))}
+        />
+      </Section>
+      {r.pay.length ? (
+        <Section title={t('payGap')} description={t('payGapHint')}>
+          <Table
+            columns={[
+              { key: 'group', label: groupBy ? t(groupBy) : t('group') },
+              { key: 'meanFemale', label: t('meanWomen'), align: 'end' },
+              { key: 'meanMale', label: t('meanMen'), align: 'end' },
+              { key: 'meanGap', label: t('meanGap'), align: 'end' },
+              { key: 'medianFemale', label: t('medianWomen'), align: 'end' },
+              { key: 'medianMale', label: t('medianMen'), align: 'end' },
+              { key: 'medianGap', label: t('medianGap'), align: 'end' },
+            ]}
+            rows={r.pay.map((p) => ({
+              id: `${p.key || 'none'}:${p.currency}`,
+              group: `${label(p.key, p.label)} · ${p.currency}`,
+              meanFemale: money(p.meanFemale),
+              meanMale: money(p.meanMale),
+              meanGap: gap(p.meanGap),
+              medianFemale: money(p.medianFemale),
+              medianMale: money(p.medianMale),
+              medianGap: gap(p.medianGap),
+            }))}
+          />
+        </Section>
+      ) : null}
     </>
   )
 }

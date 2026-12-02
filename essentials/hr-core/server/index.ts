@@ -15,6 +15,7 @@ import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspa
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
+import { refreshGenderFigures, saveFigureSettings } from './gender'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
 /**
@@ -167,7 +168,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies org, name, address and team changes due today, starts and ends employments on their dates, records ending fixed terms, keeps reporting lines and the workspace’s departments, reminds of fixed terms, probation, permits and expiring documents, sends HR’s reminders, drops old signing previews',
+    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines and the workspace’s departments, reminds of fixed terms, probation, permits and documents, sends HR’s reminders, counts by gender, drops old previews',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -183,6 +184,7 @@ const daily = defineTrigger(
     await sendHrReminders(ctx, day)
     await sendDocumentExpiry(ctx, day)
     await refreshBirthdays(ctx)
+    await refreshGenderFigures(ctx, day)
     await sweepPreviews(ctx)
   },
 )
@@ -278,6 +280,7 @@ export default createWorker(app, {
     refreshSigningPreview,
     cancelSigning,
     personSignings,
+    saveFigureSettings,
   },
   triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted },
 })
