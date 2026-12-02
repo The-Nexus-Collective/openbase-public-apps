@@ -11,7 +11,7 @@ const ICON = 18
 type Mounted = { host: HTMLElement; frame: HTMLIFrameElement }
 
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
-let icon: { host: HTMLElement; button: HTMLButtonElement } | null = null
+let icon: { host: HTMLElement; button: HTMLButtonElement; observer: MutationObserver } | null = null
 let menu: Mounted | null = null
 let offer: Mounted | null = null
 let sheet: (Mounted & { token: string }) | null = null
@@ -51,11 +51,16 @@ function placeIcon(input: HTMLInputElement): void {
     if (active) void openMenu()
   })
   root.appendChild(button)
-  icon = { host, button }
+  const observer = new MutationObserver(() => {
+    if (!input.isConnected) removeIcon()
+  })
+  observer.observe(document, { childList: true, subtree: true })
+  icon = { host, button, observer }
   position()
 }
 
 function removeIcon(): void {
+  icon?.observer.disconnect()
   icon?.host.remove()
   icon = null
 }
@@ -135,6 +140,9 @@ function send(root: ParentNode): void {
 }
 
 document.addEventListener('focusin', (e) => track(e.target), true)
+document.addEventListener('focusout', (e) => {
+  if (e.target === active?.input) removeIcon()
+}, true)
 document.addEventListener(
   'click',
   (e) => {
