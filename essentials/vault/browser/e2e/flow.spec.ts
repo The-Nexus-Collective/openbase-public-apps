@@ -32,7 +32,7 @@ test('connect, unlock, search, fill a local page, copy and lock', async ({ conte
   await expect(popup.getByText('correct horse battery')).toHaveCount(0)
   await popup.getByRole('button', { name: 'Show' }).click()
   await expect(popup.getByText('correct horse battery')).toBeVisible()
-  await popup.getByRole('button', { name: 'Copy' }).nth(1).click()
+  await popup.getByRole('button', { name: 'Copy password', exact: true }).click()
   await expect(popup.getByText('Copied. Vault clears the clipboard in 90 seconds.')).toBeVisible()
   expect(await worker.evaluate(async () => !!(await chrome.alarms.get('clipboard-clear')))).toBe(true)
   const copied = await digestOf('correct horse battery')

@@ -7,6 +7,7 @@ import type { Blocked, Detail, Entry } from '../keyring'
 import { MAX_SEARCH_QUERY, type Responses, type State, type WorkspaceState } from '../messages'
 import { duration, translator, type T } from '../strings'
 import { ask, Refused } from './ask'
+import { IconButton } from './IconButton'
 
 type Language = ReturnType<typeof translator>['language']
 type Verifiable = Extract<Blocked, { kind: 'verify' }>
@@ -39,17 +40,13 @@ function Banner({ tone, children }: { tone: 'info' | 'danger'; children: ReactNo
   )
 }
 
-function Header({ title, subtitle, children, onBack, t }: { title: string; subtitle?: string; children?: ReactNode; onBack?: () => void; t: T }) {
+function Header({ title, subtitle, children, onBack, wrapTitle, t }: { title: string; subtitle?: string; children?: ReactNode; onBack?: () => void; wrapTitle?: boolean; t: T }) {
   return (
     <header className="header">
-      {onBack && (
-        <button type="button" className="button button-ghost" onClick={onBack}>
-          {t('back')}
-        </button>
-      )}
+      {onBack && <IconButton icon="back" label={t('back')} onClick={onBack} />}
       <BrandIcon decorative={title === t('vault')} />
       <div className="header-title">
-        <h1>{title}</h1>
+        <h1 className={wrapTitle ? "header-title-wrap" : undefined}>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
       </div>
       <div className="header-actions">{children}</div>
@@ -162,9 +159,7 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
   return (
     <>
       <Header title={t('vault')} subtitle={t('locked')} t={t}>
-        <button type="button" className="button button-ghost" onClick={onSettings}>
-          {t('settings')}
-        </button>
+        <IconButton icon="settings" label={t('settings')} onClick={onSettings} />
       </Header>
       <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />
       <section className="card">
@@ -269,12 +264,8 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
   return (
     <>
       <Header title={t('vault')} t={t}>
-        <button type="button" className="button button-ghost" onClick={onSettings}>
-          {t('settings')}
-        </button>
-        <button type="button" className="button" onClick={onLock}>
-          {t('lock')}
-        </button>
+        <IconButton icon="settings" label={t('settings')} onClick={onSettings} />
+        <IconButton icon="lock" label={t('lock')} onClick={onLock} />
       </Header>
       {notice && <Banner tone="info">{notice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
@@ -336,7 +327,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
 
 function Line({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
   return (
-    <div className="line">
+    <div className="line" role="group" aria-label={label}>
       <div className="line-text">
         <span className="muted small">{label}</span>
         <span className="line-value">{value}</span>
@@ -399,39 +390,36 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
     )
   }
   const copyButton = (field: string, label: string = t('copy')) => (
-    <button type="button" className="button button-small" onClick={() => void copy(field)}>
-      {label}
-    </button>
+    <IconButton icon="copy" label={label} onClick={() => void copy(field)} />
   )
   return (
     <>
-      <Header title={detail.title || t('untitled')} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} t={t}>
-        {detail.kind === 'login' && (
+      <Header title={detail.title || t('untitled')} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} wrapTitle t={t} />
+      {detail.kind === 'login' && (
+        <div className="actions">
           <button type="button" className="button button-primary" onClick={() => void fill()}>
             {t('fill')}
           </button>
-        )}
-      </Header>
+        </div>
+      )}
       {notice && <Banner tone="info">{notice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
       <section className="card lines">
-        {detail.username && <Line label={t('username')} value={detail.username}>{copyButton('username')}</Line>}
+        {detail.username && <Line label={t('username')} value={detail.username}>{copyButton('username', t('copyUsername'))}</Line>}
         {detail.fields.map((field) => {
           const shown = field.value !== null
           return (
             <Line key={field.key} label={field.key === 'password' ? t('password') : field.label} value={shown ? <span className="secret">{field.value}</span> : '••••••••'}>
               {field.concealed && (
-                <button type="button" className="button button-small button-ghost" onClick={() => toggle(field.key)}>
-                  {shown ? t('hide') : t('show')}
-                </button>
+                <IconButton icon={shown ? 'hide' : 'show'} label={shown ? t('hide') : t('show')} onClick={() => toggle(field.key)} />
               )}
-              {copyButton(field.key)}
+              {copyButton(field.key, field.key === 'password' ? t('copyPassword') : undefined)}
             </Line>
           )
         })}
         {detail.totp && (
           <Line label={t('oneTimeCode')} value={<span className="secret">{`${detail.totp.code.slice(0, 3)} ${detail.totp.code.slice(3)} · ${detail.totp.remaining}s`}</span>}>
-            {copyButton('totp')}
+            {copyButton('totp', t('copyCode'))}
           </Line>
         )}
         {detail.websites.map((url, i) => (
@@ -622,9 +610,7 @@ export function App() {
     body = (
       <>
         <Header title={t('vault')} t={t}>
-          <button type="button" className="button button-ghost" onClick={() => setView({ name: 'settings' })}>
-            {t('settings')}
-          </button>
+          <IconButton icon="settings" label={t('settings')} onClick={() => setView({ name: 'settings' })} />
         </Header>
         <Reconnect ctx={ctx} workspaces={state.workspaces} onConnected={reload} />
       </>
