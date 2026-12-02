@@ -19,6 +19,11 @@ the person typed is shown as typed. Messages from the encryption code (the
 unlock check compares them) and the 1Password importer's item text, skip
 reasons and errors stay in English.
 
+In Vault for Mac, if an item changes while you edit it, compare your draft
+with the current version before keeping the current version or explicitly
+replacing it with your draft. If the item changes again, review the new
+version before replacing it.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

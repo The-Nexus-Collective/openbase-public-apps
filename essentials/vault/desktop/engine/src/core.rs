@@ -13,10 +13,10 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::alerts;
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, BulkAction, ChoiceRow, Config, CredentialIdentity, DeletedRow, Draft, EditorView, ExportFormat, Field, FieldDraft, FieldView,
-    HistoryView, IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView,
-    OldPassword, OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft,
-    SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    AccountView, BulkAction, ChoiceRow, Config, CredentialIdentity, DeletedRow, Draft, EditConflict, EditorView, ExportFormat, Field, FieldDraft,
+    FieldView, HistoryView, IdentitySet, ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState,
+    ManageView, OldPassword, OneTimeCode, PasskeyView, PasswordDue, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView,
+    SectionDraft, SectionView, SshAgentItem, SshAgentKey, SshAgentKeys, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
@@ -92,6 +92,11 @@ pub enum Command {
     Edit(Option<(String, String)>),
     NewItem(String),
     Save(Draft),
+    ReplaceConflict {
+        vault: String,
+        item: String,
+        revision: u64,
+    },
     CancelEdit,
     Delete(Option<String>, String, String),
     Duplicate(Option<String>, String, String),
@@ -1214,24 +1219,33 @@ impl Space {
             }
         };
         let sign_in = self.session.as_mut().map(|session| sign_in_choices(&self.vaults.items(session, &vault), item.as_deref())).unwrap_or_default();
-        self.editor = Some(EditorView { vault, item, draft: draft(&contents), sign_in, saving: false, problem: None });
+        let base_revision = item.as_ref().and_then(|id| self.vaults.edit_revision(&vault, id));
+        self.editor = Some(EditorView { vault, item, draft: draft(&contents), sign_in, base_revision, conflict: None, saving: false, problem: None });
     }
 
-    fn save(&mut self, draft: Draft) {
+    fn save(&mut self, draft: Draft, confirmed_revision: Option<u64>) {
         let Some(editor) = self.editor.clone() else { return };
         let Some(session) = self.session.as_mut() else { return };
         let result = if draft.title.trim().is_empty() {
-            Err(msg("itemTitleNeeded"))
+            Err(VaultError::Refused(msg("itemTitleNeeded")))
         } else {
             match &editor.item {
-                Some(item) => self.vaults.edit(session, &editor.vault, item, |contents| apply(draft, contents)),
+                Some(item) => {
+                    let revision = confirmed_revision.or(editor.base_revision);
+                    match self.vaults.edit_revision(&editor.vault, item) {
+                        Some(current) if Some(current) == revision => {
+                            self.vaults.edit(session, &editor.vault, item, |contents| apply(draft, contents))
+                        }
+                        Some(_) => Err(VaultError::Conflict),
+                        None => Err(VaultError::NotFound),
+                    }
+                }
                 None => {
                     let mut contents = blank();
                     apply(draft, &mut contents);
                     self.vaults.create(session, &editor.vault, contents)
                 }
             }
-            .map_err(|e| message(&e))
         };
         match result {
             Ok(id) => {
@@ -1239,10 +1253,27 @@ impl Space {
                 self.shown.clear();
                 self.open_item(editor.vault, id);
             }
-            Err(problem) => {
+            Err(error) => {
+                let latest = if error == VaultError::Conflict {
+                    editor.item.as_ref().and_then(|item| {
+                        let revision = self.vaults.edit_revision(&editor.vault, item)?;
+                        let (listed, contents) = self.vaults.item(session, &editor.vault, item)?;
+                        if !listed.editable {
+                            return None;
+                        }
+                        Some(EditConflict { revision, current: self::draft(&contents?) })
+                    })
+                } else {
+                    None
+                };
                 if let Some(editor) = self.editor.as_mut() {
                     editor.saving = false;
-                    editor.problem = Some(problem);
+                    if latest.is_some() {
+                        editor.conflict = latest;
+                        editor.problem = None;
+                    } else {
+                        editor.problem = Some(message(&error));
+                    }
                 }
                 self.reopen();
             }
@@ -1925,6 +1956,7 @@ impl Core {
                     command,
                     Command::Lock
                         | Command::Save(_)
+                        | Command::ReplaceConflict { .. }
                         | Command::Delete(..)
                         | Command::Archive(..)
                         | Command::IgnoreAlerts(..)
@@ -2117,7 +2149,16 @@ impl Core {
                     space.edit_with(None, template);
                 }
             }
-            Command::Save(draft) => self.save(draft),
+            Command::Save(draft) => self.save(draft, None),
+            Command::ReplaceConflict { vault, item, revision } => {
+                let editor = self.space().and_then(|space| space.editor.as_ref());
+                if let Some(editor) = editor.filter(|editor| {
+                    editor.vault == vault && editor.item.as_ref() == Some(&item) && editor.conflict.as_ref().is_some_and(|c| c.revision == revision)
+                }) {
+                    let draft = editor.draft.clone();
+                    self.save(draft, Some(revision));
+                }
+            }
             Command::CancelEdit => {
                 if let Some(space) = self.space() {
                     space.editor = None;
@@ -2468,9 +2509,9 @@ impl Core {
         }
     }
 
-    fn save(&mut self, draft: Draft) {
+    fn save(&mut self, draft: Draft, confirmed_revision: Option<u64>) {
         let Some(editor) = self.space().and_then(|space| space.editor.as_mut()) else { return };
-        if editor.saving {
+        if editor.saving || (editor.conflict.is_some() && confirmed_revision.is_none()) {
             return;
         }
         editor.saving = true;
@@ -2478,7 +2519,7 @@ impl Core {
         editor.draft = draft.clone();
         self.publish();
         if let Some(space) = self.space() {
-            space.save(draft);
+            space.save(draft, confirmed_revision);
         }
         if let Some(tenant) = self.current.clone() {
             self.offer_identities(&tenant);

@@ -6,6 +6,7 @@ struct ItemEditor: View {
     @Environment(AppModel.self) private var model
     let editor: EditorView
     @State private var draft: Draft
+    @State private var showingCurrent = false
     @State private var tagText = ""
     @State private var deleting = false
     @State private var scanning = false
@@ -26,6 +27,21 @@ struct ItemEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let conflict = editor.conflict {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("editor.conflictExplain")).font(.callout)
+                    Picker(tr("editor.conflictVersion"), selection: $showingCurrent) {
+                        Text(tr("editor.myVersion")).tag(false)
+                        Text(tr("editor.currentVersion")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: showingCurrent) { _, current in
+                        draft = current ? conflict.current : editor.draft
+                        passwordShown = false
+                    }
+                }
+                .padding(16)
+            }
             Form {
                 Section {
                     HStack(spacing: 12) {
@@ -189,9 +205,10 @@ struct ItemEditor: View {
                 }
             }
             .formStyle(.grouped)
+            .disabled(editor.conflict != nil || editor.saving)
             Divider()
             HStack {
-                if editor.item != nil {
+                if editor.item != nil && editor.conflict == nil {
                     Button(tr("delete"), role: .destructive) { deleting = true }
                         .disabled(editor.saving)
                 }
@@ -206,14 +223,32 @@ struct ItemEditor: View {
                 if editor.saving { ProgressView().controlSize(.small) }
                 Button(tr("cancel")) { model.engine.cancelEdit() }
                     .keyboardShortcut(.cancelAction)
-                Button(tr("save")) { model.engine.saveItem(draft: draft.addingTags(from: tagText)) }
-                    .keyboardShortcut("s", modifiers: .command)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let conflict = editor.conflict, let item = editor.item {
+                    Button(tr("editor.useCurrent")) { model.engine.cancelEdit() }
+                        .disabled(editor.saving)
+                    Button(tr("editor.saveMyVersion"), role: .destructive) {
+                        model.engine.replaceConflictingItem(vault: editor.vault, item: item, revision: conflict.revision)
+                    }
+                    .disabled(editor.saving)
+                } else {
+                    Button(tr("save")) { model.engine.saveItem(draft: draft.addingTags(from: tagText)) }
+                        .keyboardShortcut("s", modifiers: .command)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
             .padding(16)
         }
         .frame(minWidth: 520, idealWidth: 560, minHeight: 560, idealHeight: 680)
+        .onChange(of: editor.conflict) { _, conflict in
+            guard let conflict else { return }
+            draft = showingCurrent ? conflict.current : editor.draft
+            tagText = ""
+            passwordShown = false
+            generating = false
+            totpOpen = false
+            scanning = false
+        }
         .onChange(of: draft) { model.engine.touch() }
         .deleteConfirmation(isPresented: $deleting) {
             if let item = editor.item { model.engine.deleteItem(vault: editor.vault, item: item) }

@@ -125,6 +125,12 @@
 "editor.hideValue" = "Ukryj wartość";
 "editor.label" = "Etykieta";
 "editor.login" = "Login";
+"editor.conflictExplain" = "Ten element zmienił się podczas edycji. Porównaj obie wersje, zanim wybierzesz, którą zachować.";
+"editor.conflictVersion" = "Wersja do porównania";
+"editor.myVersion" = "Mój szkic";
+"editor.currentVersion" = "Aktualna wersja";
+"editor.useCurrent" = "Zachowaj aktualną wersję";
+"editor.saveMyVersion" = "Zastąp moim szkicem";
 "editor.newItem" = "Nowy element";
 "editor.oneTimeSecret" = "Sekret hasła jednorazowego";
 "editor.openScreenRecording" = "Otwórz ustawienia nagrywania ekranu";

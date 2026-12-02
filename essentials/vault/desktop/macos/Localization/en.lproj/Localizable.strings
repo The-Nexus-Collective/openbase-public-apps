@@ -97,6 +97,12 @@
 "editor.hideValue" = "Hide value";
 "editor.label" = "Label";
 "editor.login" = "Login";
+"editor.conflictExplain" = "This item changed while you were editing. Compare the versions before choosing which one to keep.";
+"editor.conflictVersion" = "Version to compare";
+"editor.myVersion" = "My draft";
+"editor.currentVersion" = "Current version";
+"editor.useCurrent" = "Keep Current Version";
+"editor.saveMyVersion" = "Replace With My Draft";
 "editor.newItem" = "New item";
 "editor.oneTimeSecret" = "One-time password secret";
 "editor.openScreenRecording" = "Open Screen Recording Settings";

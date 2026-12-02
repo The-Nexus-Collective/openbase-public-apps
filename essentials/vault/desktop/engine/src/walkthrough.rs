@@ -584,6 +584,56 @@ mod tests {
     }
 
     #[test]
+    fn walkthrough_requires_an_explicit_version_choice_for_concurrent_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+
+        let all = send(Command::SelectScope(ItemScope::All));
+        let row = all.items.iter().find(|r| r.title == "Bank").unwrap();
+        let (vault, item) = (row.vault.clone(), row.id.clone());
+        send(Command::OpenItem(vault.clone(), item.clone()));
+        let mut draft = send(Command::Edit(Some((vault.clone(), item.clone())))).editor.unwrap().draft;
+        draft.title = "My bank draft".into();
+
+        // Another ordinary item action commits after the editor opens.
+        send(Command::Favorite(vault.clone(), item.clone(), false));
+        let editing = send(Command::Save(draft.clone())).editor.unwrap();
+        let current = editing.conflict.unwrap();
+        assert_eq!(editing.draft, draft);
+        assert_eq!(current.current.title, "Bank");
+        assert!(!current.current.favorite);
+        assert_eq!(send(Command::Save(draft.clone())).item.unwrap().title, "Bank");
+
+        // A choice refers only to the reviewed revision, not a later edit.
+        send(Command::Favorite(vault.clone(), item.clone(), true));
+        let replace = |revision| Command::ReplaceConflict { vault: vault.clone(), item: item.clone(), revision };
+        let latest = send(replace(current.revision));
+        assert_eq!(latest.item.unwrap().title, "Bank");
+        let latest = latest.editor.unwrap().conflict.unwrap();
+        assert!(latest.revision > current.revision);
+        assert!(latest.current.favorite);
+        let saved = send(replace(latest.revision));
+        assert!(saved.editor.is_none());
+        assert_eq!(saved.item.unwrap().title, "My bank draft");
+
+        // Keeping the current version simply closes the editor and does not write.
+        let mut draft = send(Command::Edit(Some((vault.clone(), item.clone())))).editor.unwrap().draft;
+        draft.title = "Discard this draft".into();
+        send(Command::Favorite(vault.clone(), item.clone(), false));
+        assert!(send(Command::Save(draft)).editor.unwrap().conflict.is_some());
+        let kept = send(Command::CancelEdit);
+        assert!(kept.editor.is_none());
+        assert_eq!(kept.item.unwrap().title, "My bank draft");
+    }
+
+    #[test]
     fn walkthrough_shows_the_github_passkey_filters_by_it_and_deletes_it_through_a_normal_save() {
         let dir = tempfile::tempdir().unwrap();
         let (tx, _rx) = channel();

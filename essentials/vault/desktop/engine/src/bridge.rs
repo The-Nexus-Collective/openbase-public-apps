@@ -329,11 +329,19 @@ pub struct ChoiceRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditConflict {
+    pub revision: u64,
+    pub current: Draft,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EditorView {
     pub vault: String,
     pub item: Option<String>,
     pub draft: Draft,
     pub sign_in: Vec<ChoiceRow>,
+    pub base_revision: Option<u64>,
+    pub conflict: Option<EditConflict>,
     pub saving: bool,
     pub problem: Option<String>,
 }
@@ -913,6 +921,10 @@ impl Engine {
 
     pub fn save_item(&self, draft: Draft) {
         self.send(Command::Save(draft));
+    }
+
+    pub fn replace_conflicting_item(&self, vault: String, item: String, revision: u64) {
+        self.send(Command::ReplaceConflict { vault, item, revision });
     }
 
     pub fn cancel_edit(&self) {

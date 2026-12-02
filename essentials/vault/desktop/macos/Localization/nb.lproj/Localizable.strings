@@ -97,6 +97,12 @@
 "editor.hideValue" = "Skjul verdi";
 "editor.label" = "Etikett";
 "editor.login" = "Pålogging";
+"editor.conflictExplain" = "Elementet ble endret mens du redigerte. Sammenlign versjonene før du velger hvilken du vil beholde.";
+"editor.conflictVersion" = "Versjon å sammenligne";
+"editor.myVersion" = "Mitt utkast";
+"editor.currentVersion" = "Gjeldende versjon";
+"editor.useCurrent" = "Behold gjeldende versjon";
+"editor.saveMyVersion" = "Erstatt med mitt utkast";
 "editor.newItem" = "Nytt element";
 "editor.oneTimeSecret" = "Engangspassordhemmelighet";
 "editor.openScreenRecording" = "Åpne innstillinger for skjermopptak";

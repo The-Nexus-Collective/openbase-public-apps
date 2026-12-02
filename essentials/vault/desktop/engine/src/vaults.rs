@@ -402,6 +402,13 @@ impl<S: DeviceStore> Vaults<S> {
         Some((listed(vault, item, entry, editable(&opened.held.vault, &self.scope.person)), contents))
     }
 
+    pub(crate) fn edit_revision(&self, vault: &str, item: &str) -> Option<u64> {
+        match self.open.get(vault)?.entries.get(item)? {
+            Entry::Item(record, _) => Some(record.version),
+            _ => None,
+        }
+    }
+
     pub fn logins(&mut self, session: &mut Session) -> Vec<(Listed, &Contents)> {
         if !self.unlocked(session) {
             return Vec::new();

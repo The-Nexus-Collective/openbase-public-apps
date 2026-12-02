@@ -97,6 +97,12 @@
 "editor.hideValue" = "Wert verbergen";
 "editor.label" = "Bezeichnung";
 "editor.login" = "Login";
+"editor.conflictExplain" = "Dieser Eintrag wurde während der Bearbeitung geändert. Vergleiche die Versionen, bevor du entscheidest, welche du behalten möchtest.";
+"editor.conflictVersion" = "Version zum Vergleichen";
+"editor.myVersion" = "Mein Entwurf";
+"editor.currentVersion" = "Aktuelle Version";
+"editor.useCurrent" = "Aktuelle Version behalten";
+"editor.saveMyVersion" = "Durch meinen Entwurf ersetzen";
 "editor.newItem" = "Neuer Eintrag";
 "editor.oneTimeSecret" = "Einmalpasswort-Geheimnis";
 "editor.openScreenRecording" = "Einstellungen für Bildschirmaufnahme öffnen";
