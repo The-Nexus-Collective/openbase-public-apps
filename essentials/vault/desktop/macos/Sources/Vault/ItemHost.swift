@@ -173,7 +173,7 @@ extension AppModel {
 
     func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
         let option = flags.intersection([.command, .option, .control, .shift]) == .option
-        if option, held == nil, Preferences.holdsOptionToReveal, let found = keyItem() {
+        if option, held == nil, Preferences.holdsOptionToReveal, let found = keyItem(in: NSApp.keyWindow) {
             let (host, item) = found
             let show = !item.anySecretShown
             let fields = item.secretFields.filter { (item.value(of: $0) != nil) != show }
@@ -186,10 +186,13 @@ extension AppModel {
         }
     }
 
-    private func keyItem() -> (ItemHost, ItemView)? {
-        guard let window = NSApp.keyWindow, window.attachedSheet == nil else { return nil }
+    func keyItem(in window: NSWindow?) -> (ItemHost, ItemView)? {
+        guard let window, window.attachedSheet == nil else { return nil }
         if window == mainWindow {
-            guard screen.state == .unlocked, screen.editor == nil, let item = screen.item else { return nil }
+            guard screen.state == .unlocked, screen.editor == nil, watch == nil, trash == nil,
+                  pickedRows.count <= 1, let item = screen.item,
+                  picked.isEmpty || pickedRows.contains(where: { $0.vault == item.vault && $0.id == item.id })
+            else { return nil }
             return (.main, item)
         }
         guard let key = focusedWindow, let found = itemView(.window(key.workspace), vault: key.vault, item: key.item) else { return nil }

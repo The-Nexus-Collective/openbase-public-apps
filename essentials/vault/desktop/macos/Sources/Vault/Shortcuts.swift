@@ -19,18 +19,33 @@ extension ItemView {
 
 extension AppModel {
     func copyShortcut(in window: NSWindow?) {
-        let selecting = (window?.firstResponder as? NSTextView).map { $0.selectedRange().length > 0 } ?? false
-        guard let window, window.identifier?.rawValue.hasPrefix("main") == true, window.attachedSheet == nil, !selecting,
-              screen.state == .unlocked, screen.item?.username != nil
-        else {
+        if let text = window?.firstResponder as? NSTextView, text.isEditable || text.selectedRange().length > 0 {
             NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
             return
         }
-        copy(.username)
+        copyShortcutField(.username, in: window)
+    }
+
+    func copyShortcutField(_ field: Field, in window: NSWindow?) {
+        guard let (host, item) = keyItem(in: window) else { return }
+        copyField(field, of: item, in: host)
     }
 
     var mainWindow: NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
+    private func bulkDeleteRows(in window: NSWindow?) -> [ItemRow] {
+        guard let window, window == mainWindow, window.attachedSheet == nil,
+              screen.state == .unlocked, screen.editor == nil, watch == nil, trash == nil
+        else { return [] }
+        let rows = pickedRows
+        return rows.count > 1 ? rows : []
+    }
+
+    func canDeleteShortcut(in window: NSWindow?) -> Bool {
+        if let text = window?.firstResponder as? NSTextView, text.isEditable { return true }
+        return !bulkDeleteRows(in: window).isEmpty || keyItem(in: window)?.1.editable == true
     }
 
     func deleteShortcut(in window: NSWindow?) {
@@ -38,10 +53,26 @@ extension AppModel {
             editor.deleteToBeginningOfLine(nil)
             return
         }
-        guard let window, window == mainWindow, window.attachedSheet == nil,
-              screen.state == .unlocked, screen.editor == nil, screen.item?.editable == true
-        else { return }
-        deletingItem = true
+        let rows = bulkDeleteRows(in: window)
+        if !rows.isEmpty {
+            pendingBulk = PendingBulk(rows: rows, action: .delete)
+            return
+        }
+        guard let (host, item) = keyItem(in: window), item.editable else { return }
+        switch host {
+        case .main:
+            deletingItem = true
+        case .window(let workspace):
+            deletingWindowItem = ItemWindowKey(workspace: workspace, vault: item.vault, item: item.id)
+        }
+    }
+
+    func duplicateShortcut(in window: NSWindow?) {
+        guard let (host, item) = keyItem(in: window), item.editable else { return }
+        switch host {
+        case .main: engine.duplicateItem(vault: item.vault, item: item.id)
+        case .window(let workspace): engine.duplicateItemInWorkspace(workspace: workspace, vault: item.vault, item: item.id)
+        }
     }
 
     func focusSearch() {
@@ -60,10 +91,10 @@ extension AppModel {
     }
 
     func toggleSecrets() {
-        guard screen.state == .unlocked, let item = screen.item else { return }
+        guard let (host, item) = keyItem(in: NSApp.keyWindow) else { return }
         let show = !item.anySecretShown
         for field in item.secretFields {
-            engine.reveal(field: field, shown: show)
+            reveal(field, show, of: item, in: host)
         }
     }
 

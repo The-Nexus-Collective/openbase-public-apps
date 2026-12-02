@@ -31,6 +31,13 @@ struct ItemWindowView: View {
         }
         .frame(minWidth: 380, minHeight: 320)
         .navigationTitle(entry.map { shown($0.item.title) } ?? "")
+        .deleteConfirmation(isPresented: Binding(
+            get: { model.deletingWindowItem == key },
+            set: { shown in if !shown && model.deletingWindowItem == key { model.deletingWindowItem = nil } }
+        )) {
+            guard entry?.item.editable == true else { return }
+            model.engine.deleteItemInWorkspace(workspace: key.workspace, vault: key.vault, item: key.item)
+        }
         .onAppear {
             guard model.account.phase == .ready, model.account.current != key.workspace || model.screen.state == .unlocked else {
                 dismiss()
@@ -41,6 +48,7 @@ struct ItemWindowView: View {
         .onDisappear {
             model.engine.closeWindow(workspace: key.workspace, vault: key.vault, item: key.item)
             if model.focusedWindow == key { model.focusedWindow = nil }
+            if model.deletingWindowItem == key { model.deletingWindowItem = nil }
         }
         .onChange(of: entry == nil) { _, missing in
             if !missing {

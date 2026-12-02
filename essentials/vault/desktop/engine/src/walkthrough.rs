@@ -696,7 +696,9 @@ mod tests {
         let (personal, work) = (vault("Personal"), vault("Work"));
 
         let github = send(Command::SelectVault(personal.clone())).items.into_iter().find(|r| r.title == "GitHub").unwrap();
-        let duplicated = send(Command::Duplicate(personal.clone(), github.id.clone()));
+        let wrong_workspace = send(Command::Duplicate(Some("different-workspace".into()), personal.clone(), github.id.clone()));
+        assert!(!titles(&wrong_workspace).contains(&"GitHub copy".to_string()));
+        let duplicated = send(Command::Duplicate(Some(super::TENANT.into()), personal.clone(), github.id.clone()));
         let copy = duplicated.item.clone().unwrap();
         assert_eq!((copy.title.as_str(), copy.vault.as_str()), ("GitHub copy", personal.as_str()));
         assert!(titles(&duplicated).contains(&"GitHub copy".to_string()));
@@ -807,7 +809,7 @@ mod tests {
         editor.draft.tags.extend(["tracker".to_string(), "Work".to_string()]);
         send(Command::Save(editor.draft));
         let github = find("GitHub");
-        let copy = send(Command::Duplicate(personal.clone(), github.id.clone())).item.unwrap();
+        let copy = send(Command::Duplicate(None, personal.clone(), github.id.clone())).item.unwrap();
         let moved = send(Command::Transfer(personal, copy.id, work.clone(), false)).item.unwrap();
         send(Command::Transfer(work, moved.id, family, true));
 

@@ -36,48 +36,65 @@ struct VaultApp: App {
                     .keyboardShortcut("g", modifiers: [.command, .option])
             }
             CommandMenu(tr("menu.item")) {
-                let item = model.screen.state == .unlocked ? model.screen.item : nil
-                Button(tr("menu.copyUsername")) { model.copy(.username) }
-                    .keyboardShortcut("c", modifiers: .command)
+                let target = model.keyItem(in: NSApp.keyWindow)
+                let item = target?.1
+                let inMain = target?.0.isMain == true
+                Button(tr("menu.copyUsername")) { model.copyShortcutField(.username, in: NSApp.keyWindow) }
                     .disabled(item?.username == nil)
-                Button(tr("menu.copyPassword")) { model.copy(.password) }
+                Button(tr("menu.copyPassword")) { model.copyShortcutField(.password, in: NSApp.keyWindow) }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
-                Button(tr("menu.copyCode")) { model.copy(.totp) }
+                Button(tr("menu.copyCode")) { model.copyShortcutField(.totp, in: NSApp.keyWindow) }
                     .keyboardShortcut("c", modifiers: [.command, .option])
                     .disabled(item?.oneTime == nil)
                 Divider()
                 Button(tr("menu.reveal")) { model.toggleSecrets() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(item?.hasSecrets != true)
-                Button(tr("menu.largeType")) { model.largeType() }
-                    .disabled(item?.hasPassword != true)
+                Button(tr("menu.largeType")) {
+                    if let (host, active) = model.keyItem(in: NSApp.keyWindow) {
+                        model.largeType(.password, label: tr("item.password"), of: active, in: host)
+                    }
+                }
+                .disabled(item?.hasPassword != true)
                 Divider()
                 Button(tr("menu.openWindow")) {
-                    if let item { model.openItemWindow(vault: item.vault, item: item.id) }
+                    if let (host, active) = model.keyItem(in: NSApp.keyWindow), host.isMain {
+                        model.openItemWindow(vault: active.vault, item: active.id)
+                    }
                 }
                 .keyboardShortcut("o", modifiers: .command)
-                .disabled(item == nil)
+                .disabled(!inMain)
                 Button(tr("menu.copyLink")) {
-                    if let item { model.copyLink(vault: item.vault, item: item.id) }
+                    if let (host, active) = model.keyItem(in: NSApp.keyWindow) {
+                        switch host {
+                        case .main: model.copyLink(vault: active.vault, item: active.id)
+                        case .window(let workspace): model.copyLink(vault: active.vault, item: active.id, workspace: workspace)
+                        }
+                    }
                 }
                 .disabled(item == nil)
-                if item?.itemType == SshKeys.itemType {
+                if inMain, item?.itemType == SshKeys.itemType {
                     Button(tr("signing.configure")) { model.commitSigningShown = true }
                         .disabled(item.flatMap(SshKeys.publicKey(of:)) == nil)
                 }
                 Divider()
                 Button(tr("scopes.deleteEllipsis")) { model.deleteShortcut(in: NSApp.keyWindow) }
                     .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(!model.canDeleteShortcut(in: NSApp.keyWindow))
+                Button(tr("move.duplicate")) { model.duplicateShortcut(in: NSApp.keyWindow) }
+                    .keyboardShortcut("d", modifiers: .command)
                     .disabled(item?.editable != true)
-                if let item {
-                    ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
+                if inMain, let item {
+                    ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, includesDuplicate: false)
                 }
                 Divider()
                 Button(item?.archived == true ? tr("scopes.restoreItem") : tr("scopes.archiveItem")) {
-                    if let item { model.setArchived(vault: item.vault, item: item.id, !item.archived) }
+                    if let (host, active) = model.keyItem(in: NSApp.keyWindow), host.isMain {
+                        model.setArchived(vault: active.vault, item: active.id, !active.archived)
+                    }
                 }
-                .disabled(item?.editable != true)
+                .disabled(!inMain || item?.editable != true)
             }
             CommandGroup(replacing: .pasteboard) {
                 Button(tr("menu.cut")) { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }

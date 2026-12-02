@@ -93,8 +93,8 @@ pub enum Command {
     NewItem(String),
     Save(Draft),
     CancelEdit,
-    Delete(String, String),
-    Duplicate(String, String),
+    Delete(Option<String>, String, String),
+    Duplicate(Option<String>, String, String),
     Transfer(String, String, String, bool),
     Bulk(BulkAct),
     Retag(BulkAction),
@@ -2110,16 +2110,16 @@ impl Core {
                     space.editor = None;
                 }
             }
-            Command::Delete(vault, item) => match self.space().map(|space| space.delete(&vault, &item)) {
+            Command::Delete(workspace, vault, item) => match self.space_for(workspace.clone()).map(|space| space.delete(&vault, &item)) {
                 Some(Err(e)) => self.say(e),
                 Some(Ok(())) => {
-                    if let Some(tenant) = self.current.clone() {
+                    if let Some(tenant) = workspace.or_else(|| self.current.clone()) {
                         self.offer_identities(&tenant);
                     }
                 }
                 None => {}
             },
-            Command::Duplicate(vault, item) => self.duplicate(&vault, &item),
+            Command::Duplicate(workspace, vault, item) => self.duplicate(workspace, &vault, &item),
             Command::Transfer(from, item, to, keep) => self.transfer(&from, &item, &to, keep),
             Command::Bulk(act) => self.bulk(act),
             Command::Retag(action) => {
@@ -2230,10 +2230,14 @@ impl Core {
         }
     }
 
-    fn duplicate(&mut self, vault: &str, item: &str) {
-        match self.space().map(|space| space.duplicate(vault, item)) {
+    fn duplicate(&mut self, workspace: Option<String>, vault: &str, item: &str) {
+        match self.space_for(workspace.clone()).map(|space| space.duplicate(vault, item)) {
             Some(Err(e)) => self.say(e),
-            Some(Ok(())) => self.offer_current(),
+            Some(Ok(())) => {
+                if let Some(tenant) = workspace.or_else(|| self.current.clone()) {
+                    self.offer_identities(&tenant);
+                }
+            }
             None => {}
         }
     }

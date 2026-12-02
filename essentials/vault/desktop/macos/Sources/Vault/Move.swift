@@ -26,7 +26,7 @@ struct ItemCopyMenu: View {
     let vault: String
     let item: String
     let title: String
-    var shortcut = false
+    var includesDuplicate = true
 
     private var source: VaultRow? { model.screen.vaults.first { $0.id == vault } }
     private var targets: [VaultRow] { model.screen.vaults.filter { $0.id != vault && $0.status == .open } }
@@ -34,12 +34,13 @@ struct ItemCopyMenu: View {
     var body: some View {
         let blocked = source?.blocked
         Divider()
-        Button(blocked.map { tr("move.duplicateBlocked", ["reason": $0]) } ?? tr("move.duplicate")) {
-            Log.info("item duplicate")
-            model.engine.duplicateItem(vault: vault, item: item)
+        if includesDuplicate {
+            Button(blocked.map { tr("move.duplicateBlocked", ["reason": $0]) } ?? tr("move.duplicate")) {
+                Log.info("item duplicate")
+                model.engine.duplicateItem(vault: vault, item: item)
+            }
+            .disabled(blocked != nil)
         }
-        .keyboardShortcut(shortcut ? KeyboardShortcut("d") : nil)
-        .disabled(blocked != nil)
         Menu(tr("move.moveTo")) {
             if let reason = source?.blockedReason {
                 Text(reason)

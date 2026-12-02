@@ -920,11 +920,19 @@ impl Engine {
     }
 
     pub fn delete_item(&self, vault: String, item: String) {
-        self.send(Command::Delete(vault, item));
+        self.send(Command::Delete(None, vault, item));
     }
 
     pub fn duplicate_item(&self, vault: String, item: String) {
-        self.send(Command::Duplicate(vault, item));
+        self.send(Command::Duplicate(None, vault, item));
+    }
+
+    pub fn delete_item_in_workspace(&self, workspace: String, vault: String, item: String) {
+        self.send(Command::Delete(Some(workspace), vault, item));
+    }
+
+    pub fn duplicate_item_in_workspace(&self, workspace: String, vault: String, item: String) {
+        self.send(Command::Duplicate(Some(workspace), vault, item));
     }
 
     pub fn move_item(&self, vault: String, item: String, to: String) {

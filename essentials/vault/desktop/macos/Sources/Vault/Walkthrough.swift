@@ -274,6 +274,10 @@ enum Walkthrough {
         }
         guard let window = model.windows.first else { fail(model, "no item window") }
         let host = ItemHost.window(window.workspace)
+        await step(model, "keyboard commands target the active item window", until: {
+            let target = model.keyItem(in: NSApp.keyWindow)
+            return target?.0 == host && target?.1.id == office.id
+        }) { itemWindows().first?.makeKeyAndOrderFront(nil) }
         let shownInWindow = { model.windows.first?.item.value(of: secret) }
         await step(model, "reveal in the window leaves the main item concealed", until: { shownInWindow() == "Office-WiFi-2026" && model.screen.item?.value(of: secret) == nil }) {
             model.reveal(secret, true, of: window.item, in: host)
@@ -814,6 +818,17 @@ enum Walkthrough {
         await step(model, "cancel the delete", until: { !model.deletingItem && main.attachedSheet == nil && model.screen.item?.id == tracker }) {
             model.deletingItem = false
         }
+        let original = model.picked
+        let selection = Set(model.screen.items.prefix(2).map(\.ref))
+        guard selection.count == 2 else { fail(model, "not enough entries to verify multi-selection") }
+        await step(model, "Command-Delete targets the visible selection, not the hidden item", until: {
+            model.pendingBulk.map { Set($0.rows.map(\.ref)) } == selection && model.keyItem(in: main) == nil && !model.deletingItem
+        }) {
+            model.picked = selection
+            model.deleteShortcut(in: main)
+        }
+        model.pendingBulk = nil
+        model.picked = original
     }
 
     private static func hotKeys(_ model: AppModel) async {
