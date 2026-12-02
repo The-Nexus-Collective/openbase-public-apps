@@ -82,10 +82,15 @@ function position(): void {
     const belowSpace = innerHeight - 8 - rect.bottom
     const aboveSpace = rect.top - 8
     const below = belowSpace >= maxHeight || belowSpace >= aboveSpace
-    const height = Math.max(1, Math.min(maxHeight, below ? belowSpace : aboveSpace))
+    const space = below ? belowSpace : aboveSpace
+    // Keep the guarded panel in its original frame, but let it cover the field
+    // when neither side has room for a scrollable menu.
+    const compact = window.top !== window && space < 88
+    const height = Math.max(1, Math.min(maxHeight, compact ? innerHeight - 8 : space))
     menu.frame.style.height = `${height}px`
     menu.frame.style.left = `${Math.max(4, Math.min(rect.left, innerWidth - menu.frame.offsetWidth - 4))}px`
-    menu.frame.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, below ? rect.bottom + 4 : rect.top - height - 4))}px`
+    const top = compact ? 4 : Math.max(4, Math.min(innerHeight - height - 4, below ? rect.bottom + 4 : rect.top - height - 4))
+    menu.frame.style.top = `${top}px`
   }
 }
 

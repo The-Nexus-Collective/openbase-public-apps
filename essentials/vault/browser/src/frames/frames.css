@@ -42,3 +42,15 @@ body.in-page {
   gap: 6px;
   margin-top: 6px;
 }
+
+@media (max-height: 88px) {
+  .menu-frame .guard-body {
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .menu-frame .search,
+  .menu-frame .row {
+    padding-block: 4px;
+  }
+}

@@ -76,3 +76,19 @@ test('search inline suggestions and open Vault when the item is not suggested', 
   await expect.poll(() => page.frames().some((f) => f.url().includes('/menu.html#'))).toBe(false)
   await expect(page.locator('#pass')).toHaveValue('')
 })
+
+test('the guarded inline menu stays usable in a small sign-in frame', async ({ context, openPopup }) => {
+  const page = await context.newPage()
+  await unlocked(openPopup)
+  await page.goto(`${ORIGIN}/forms/login.html`)
+  await page.setContent('<iframe title="Local sign-in" src="/forms/login.html" style="border: 0; width: 360px; height: 60px"></iframe>')
+  const login = page.frameLocator('iframe[title="Local sign-in"]')
+  await login.locator('#user').click()
+
+  const menu = await frameOf(page, 'menu.html')
+  expect(menu.parentFrame()?.url()).toBe(`${ORIGIN}/forms/login.html`)
+  await expect.poll(() => menu.evaluate(() => window.innerHeight)).toBeGreaterThanOrEqual(50)
+  await expect(menu.locator('.guard')).toHaveJSProperty('inert', false)
+  await menu.getByRole('button', { name: /Example login/ }).click()
+  await expect(login.locator('#user')).toHaveValue('ana@example.com')
+})
