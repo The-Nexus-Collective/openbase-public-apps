@@ -288,7 +288,8 @@ export class Keyring {
   #open(session: VaultSession, vault: VaultRecord, record: ItemRecord): Contents | null {
     try {
       const key = session.vault(vault.keyId, record.keyVersion)
-      return readContents(() => key.decrypt(JSON.parse(record.payload) as Ciphertext, itemContext(vault, record)))
+      const contents = readContents(() => key.decrypt(JSON.parse(record.payload) as Ciphertext, itemContext(vault, record)))
+      return contents?.archived ? null : contents
     } catch {
       return null
     }

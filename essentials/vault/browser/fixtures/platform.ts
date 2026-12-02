@@ -18,7 +18,7 @@ type Grant = { id: string; vault: string; recipient: string; sender: string; key
 
 export type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
-export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string }
+export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean }
 
 export type Platform = {
   handle(request: Request): Promise<Response>
@@ -78,10 +78,10 @@ async function sealedVault(owner: Identity, kind: Vault['kind'], name: string, r
 type Data = { vaults: Vault[]; items: Item[]; grants: Grant[]; login: Contents }
 const built = new Map<string, Promise<Data>>()
 
-async function build(site: string): Promise<Data> {
+async function build(site: string, archiveExampleLogin: boolean): Promise<Data> {
   const owner = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
   const member = await Identity.unlock(MEMBER.profile, MEMBER.personId, new TextEncoder().encode(MEMBER.password))
-  const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP' }
+  const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
   const note: Contents = { ...EMPTY, kind: 'note', title: 'Door code', notes: '1234' }
   const other: Contents = { ...EMPTY, title: 'Bank', username: 'ana', password: 'bank-password', url: 'https://bank.example.org' }
   const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other])
@@ -94,8 +94,10 @@ async function build(site: string): Promise<Data> {
 export async function fakePlatform(options: PlatformOptions): Promise<Platform> {
   const origin = options.origin
   const site = options.siteUrl ?? 'https://example.com/login'
-  if (!built.has(site)) built.set(site, build(site))
-  const data = structuredClone(await built.get(site)!)
+  const archiveExampleLogin = options.archiveExampleLogin ?? false
+  const fixture = JSON.stringify([site, archiveExampleLogin])
+  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin))
+  const data = structuredClone(await built.get(fixture)!)
   const { vaults, items, grants, login } = data
 
   const codes = new Map<string, { challenge: string; redirect: string }>()

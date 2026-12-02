@@ -9,8 +9,8 @@ import { harness, inProcess } from './harness'
 type ProfileVector = { personId: string; password: string; privateKey: string; publicKey: string; profile: LockedProfile }
 const profiles = (JSON.parse(readFileSync(new URL('../../desktop/vectors/profile.json', import.meta.url), 'utf8')) as { profiles: ProfileVector[] }).profiles
 
-async function unlocked() {
-  const h = await harness({ siteUrl: 'https://login.example.com/sign-in' })
+async function unlocked(archiveExampleLogin = false) {
+  const h = await harness({ siteUrl: 'https://login.example.com/sign-in', archiveExampleLogin })
   await h.connections.connect()
   expect(await h.keyring.unlock(OWNER.password, inProcess)).toEqual({ unlocked: [WORKSPACE.slug], wrong: [], problems: [] })
   return h
@@ -63,6 +63,16 @@ describe('listing items', () => {
       ['Bank', 'Personal', false],
     ])
     expect(JSON.stringify(list)).not.toContain('correct horse battery')
+  })
+
+  it('excludes archived items from the list, page suggestions, and filling', async () => {
+    const h = await unlocked(true)
+    const page = 'https://www.example.com/account'
+    const { entries } = await h.keyring.list(page)
+    expect(entries.map((entry) => entry.title)).toEqual(['Door code', 'Bank'])
+    expect(await h.keyring.suggestions(page)).toEqual([])
+    const archived = h.platform.items[0]!
+    expect(await h.keyring.fillable(`${WORKSPACE.slug}/${archived.vault}/${archived.id}`)).toBeNull()
   })
 
   it('keeps a vault shared by someone else closed until their fingerprint is checked, then opens it', async () => {
