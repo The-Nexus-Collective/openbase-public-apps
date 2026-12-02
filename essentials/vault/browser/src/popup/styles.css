@@ -80,6 +80,12 @@ h2 {
   gap: 8px;
 }
 
+.vault-brand-icon {
+  display: block;
+  flex: none;
+  border-radius: 6px;
+}
+
 .header-title {
   flex: 1;
   min-width: 0;

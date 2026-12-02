@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { BrandIcon } from '../BrandIcon'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from '../config'
 import type { Blocked, Detail, Entry } from '../keyring'
 import { MAX_SEARCH_QUERY, type Responses, type State, type WorkspaceState } from '../messages'
@@ -44,6 +45,7 @@ function Header({ title, subtitle, children, onBack, t }: { title: string; subti
           {t('back')}
         </button>
       )}
+      <BrandIcon decorative={title === t('vault')} />
       <div className="header-title">
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}

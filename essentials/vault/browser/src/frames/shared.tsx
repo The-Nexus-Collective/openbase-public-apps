@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEventHandler, type ReactNode } from 'react'
+import { BrandIcon } from '../BrandIcon'
 import type { Answer, FrameRequest, FrameResponses } from '../messages'
 import { translator, type T } from '../strings'
 import '../popup/styles.css'
@@ -85,7 +86,10 @@ export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps)
   }, [visible, focusFirstButton])
   return (
     <div ref={ref} className="guard" inert={!visible || undefined} onKeyDown={onKeyDown}>
-      <div ref={bodyRef} className="guard-body">{children}</div>
+      <div ref={bodyRef} className="guard-body">
+        <BrandIcon />
+        {children}
+      </div>
     </div>
   )
 }
