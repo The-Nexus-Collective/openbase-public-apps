@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Captured, FieldKind } from './forms'
 import type { Destination, Keyring, Suggestion } from './keyring'
 import type { PasskeyResult } from './passkeys'
-import { matches, service } from './matching'
+import { matches, service, siteLabel } from './matching'
 import type { Area } from './store'
 
 export const OFFER_TTL_MS = 5 * 60_000
@@ -102,14 +102,13 @@ export class Inline {
   async menuView(token: string, viewer: Viewer): Promise<MenuView> {
     const menu = await this.#menu(token, viewer)
     if (!(await this.deps.unlocked())) return { state: 'locked' }
-    const site = hostOf(menu.url)
     const entries = await this.deps.keyring.suggestions(menu.url, menu.field === 'code')
     let generated: string | null = null
     if (menu.field === 'new') {
-      generated = (await this.#drafts())[site]?.password ?? menu.generated ?? (await this.deps.generate())
+      generated = (await this.#drafts())[hostOf(menu.url)]?.password ?? menu.generated ?? (await this.deps.generate())
       if (generated !== menu.generated) await this.#write('menus', { ...(await this.#menus()), [token]: { ...menu, generated } })
     }
-    return { state: 'ready', field: menu.field, site, entries: menu.field === 'new' ? [] : entries, generated }
+    return { state: 'ready', field: menu.field, site: siteLabel(menu.url) ?? '', entries: menu.field === 'new' ? [] : entries, generated }
   }
 
   async pick(token: string, viewer: Viewer, choice: Choice): Promise<{ filled: boolean }> {

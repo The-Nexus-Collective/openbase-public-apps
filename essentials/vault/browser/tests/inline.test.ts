@@ -71,6 +71,17 @@ describe('inline menu', () => {
     expect(await inline.menuView(again, { tabId: TAB })).toMatchObject({ generated: 'generated-1' })
   })
 
+  it('shows the same hostname across ports but keeps generated drafts separate', async () => {
+    const { inline, frame } = await setup()
+    const first = await inline.openMenu(frame('http://localhost:4791/signup'), 'new')
+    expect(await inline.menuView(first, { tabId: TAB })).toMatchObject({ site: 'localhost', generated: 'generated-1' })
+    await inline.pick(first, { tabId: TAB }, { kind: 'generated' })
+    const other = await inline.openMenu(frame('http://localhost:4792/signup'), 'new')
+    expect(await inline.menuView(other, { tabId: TAB })).toMatchObject({ site: 'localhost', generated: 'generated-2' })
+    const again = await inline.openMenu(frame('http://localhost:4791/signup'), 'new')
+    expect(await inline.menuView(again, { tabId: TAB })).toMatchObject({ site: 'localhost', generated: 'generated-1' })
+  })
+
   it('asks to unlock while Vault is locked', async () => {
     const { inline, frame } = await setup({ unlock: false })
     const token = await inline.openMenu(frame(), 'login')

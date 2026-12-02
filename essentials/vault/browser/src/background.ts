@@ -8,6 +8,7 @@ import { fillTab } from './fill'
 import { Inline, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
+import { siteLabel } from './matching'
 import { HOST, Pairing } from './pairing'
 import { Passkeys } from './passkeys'
 import {
@@ -157,7 +158,7 @@ const handlers: Handlers = {
     await requireUnlocked()
     const tab = await activeTab()
     const url = tab?.url && /^https?:/.test(tab.url) ? tab.url : null
-    return { ...(await keyring.list(url)), site: url ? new URL(url).hostname : null }
+    return { ...(await keyring.list(url)), site: url ? siteLabel(url) : null }
   },
   search: async ({ query }) => {
     await requireUnlocked()

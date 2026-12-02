@@ -28,6 +28,11 @@ function parseUrl(text: string): URL | null {
   }
 }
 
+// Display only. Matching and saved origins keep their own port handling.
+export function siteLabel(url: string): string | null {
+  return parseUrl(url)?.hostname || null
+}
+
 export function site(input: string): Site | null {
   const text = input.trim()
   if (!text) return null

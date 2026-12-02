@@ -23,7 +23,7 @@ test('the inline menu fills the login for this site into the form', async ({ con
   await site.goto(`${ORIGIN}/forms/login.html`)
   await site.locator('#user').click()
   const menu = await frameOf(site, 'menu.html')
-  await expect(menu.getByText(`For localhost`)).toBeVisible()
+  await expect(menu.getByText('For localhost', { exact: true })).toBeVisible()
   await expect(menu.getByRole('button', { name: /Bank/ })).toHaveCount(0)
   await menu.getByRole('button', { name: /Example login/ }).click()
   await expect(site.locator('#user')).toHaveValue('ana@example.com')
