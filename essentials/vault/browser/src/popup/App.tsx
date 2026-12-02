@@ -435,7 +435,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
               )}
             </section>
           )}
-          {data.blocked.length > 0 && (
+          {!q && data.blocked.length > 0 && (
             <ul className="list">
               {data.blocked.map((b) => {
                 const owner = b.ownerName || t('someone')
