@@ -3,7 +3,7 @@ import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
 import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
 import type { Paired } from './pairing'
-import type { Blocked, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
+import type { Blocked, CopyField, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
 import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
@@ -17,6 +17,7 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('list') }),
   z.object({ type: z.literal('search'), query: z.string().max(MAX_SEARCH_QUERY) }),
   z.object({ type: z.literal('detail'), id, reveal: z.array(z.string().max(40)).max(50) }),
+  z.object({ type: z.literal('copyFields'), id }),
   z.object({ type: z.literal('copy'), id, field: z.string().min(1).max(40) }),
   z.object({ type: z.literal('fill'), id }),
   z.object({ type: z.literal('trust'), workspace: slug, vault: id }),
@@ -41,6 +42,7 @@ export type Responses = {
   list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }
   search: string[]
   detail: Detail | null
+  copyFields: CopyField[]
   copy: { seconds: number }
   fill: { filled: number }
   trust: null

@@ -82,7 +82,10 @@ async function build(site: string, archiveExampleLogin: boolean): Promise<Data> 
   const owner = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
   const member = await Identity.unlock(MEMBER.profile, MEMBER.personId, new TextEncoder().encode(MEMBER.password))
   const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
-  const note: Contents = { ...EMPTY, kind: 'note', title: 'Door code', notes: '1234' }
+  const note: Contents = {
+    ...EMPTY, kind: 'note', title: 'Door code', notes: '1234',
+    sections: [{ title: 'Test fields', fields: [{ label: 'Access code', value: 'sample custom value', concealed: true }] }],
+  }
   const other: Contents = { ...EMPTY, title: 'Bank', username: 'ana', password: 'bank-password', url: 'https://bank.example.org', urls: [{ label: 'Backup', url: 'https://backup.example.net' }], tags: ['family-finance'], notes: 'Quarterly statement' }
   const card: Contents = { ...EMPTY, kind: 'note', type: 'Credit Card', title: 'Travel card', favorite: true }
   const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card])

@@ -168,6 +168,10 @@ const handlers: Handlers = {
     await requireUnlocked()
     return keyring.detail(id, reveal)
   },
+  copyFields: async ({ id }) => {
+    await requireUnlocked()
+    return keyring.copyFields(id)
+  },
   copy: async ({ id, field }) => {
     await requireUnlocked()
     const value = await keyring.secret(id, field)

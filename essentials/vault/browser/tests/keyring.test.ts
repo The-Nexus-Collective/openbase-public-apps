@@ -66,6 +66,21 @@ describe('listing items', () => {
     expect(JSON.stringify(list)).not.toContain('correct horse battery')
   })
 
+  it('reports copyable field keys and labels without any contents', async () => {
+    const h = await unlocked()
+    const { entries } = await h.keyring.list(null)
+    const login = entries.find((entry) => entry.title === 'Example login')!
+    const note = entries.find((entry) => entry.title === 'Door code')!
+    const card = entries.find((entry) => entry.title === 'Travel card')!
+    expect(login.copyable).toBe(true)
+    expect(await h.keyring.copyFields(login.id)).toEqual([
+      { key: 'username', label: '' }, { key: 'password', label: '' }, { key: 'totp', label: '' },
+    ])
+    expect(await h.keyring.copyFields(note.id)).toEqual([{ key: 'section:0:0', label: 'Access code' }])
+    expect(card.copyable).toBe(false)
+    expect(await h.keyring.copyFields(card.id)).toEqual([])
+  })
+
   it('excludes archived items from the list, page suggestions, and filling', async () => {
     const h = await unlocked(true)
     const page = 'https://www.example.com/account'

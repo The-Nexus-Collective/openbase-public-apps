@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { categoryOf, typeName } from '../../../src/item-types'
 import { monogram } from '../../../src/monogram'
 import { BrandIcon } from '../BrandIcon'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from '../config'
-import type { Blocked, Detail, Entry } from '../keyring'
+import type { Blocked, CopyField, Detail, Entry } from '../keyring'
 import { MAX_SEARCH_QUERY, type Responses, type State, type WorkspaceState } from '../messages'
 import { duration, translator, type T } from '../strings'
 import { ask, Refused } from './ask'
@@ -38,6 +38,34 @@ function Banner({ tone, children }: { tone: 'info' | 'danger'; children: ReactNo
       {children}
     </div>
   )
+}
+
+type Notice = { text: string } | null
+
+function CopyToast({ notice }: { notice: Notice }) {
+  return (
+    <div className="copy-toast-region" role="status" aria-atomic="true">
+      {notice && <div className="copy-toast">{notice.text}</div>}
+    </div>
+  )
+}
+
+function useCopyToast({ t, language }: Ctx, failed: (error: unknown) => void) {
+  const [notice, setNotice] = useState<Notice>(null)
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  async function copy(id: string, field: string) {
+    try {
+      const { seconds } = await ask({ type: 'copy', id, field })
+      setNotice({ text: seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly') })
+    } catch (error) {
+      failed(error)
+    }
+  }
+  return { notice, copy, clear: () => setNotice(null) }
 }
 
 function Header({ title, subtitle, children, onBack, wrapTitle, t }: { title: string; subtitle?: string; children?: ReactNode; onBack?: () => void; wrapTitle?: boolean; t: T }) {
@@ -205,24 +233,80 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
   )
 }
 
-function Row({ entry, ctx, onOpen }: { entry: Entry; ctx: Ctx; onOpen: () => void }) {
-  const title = entry.title || ctx.t('untitled')
-  const type = typeName(categoryOf(entry), ctx.t)
+function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
+  entry: Entry; ctx: Ctx; onOpen: () => void; onFill: () => void; onCopy: (field: string) => void; onError: (error: unknown) => void
+}) {
+  const { t } = ctx
+  const title = entry.title || t('untitled')
+  const type = typeName(categoryOf(entry), t)
+  const titleId = useId()
+  const pickerId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const [choices, setChoices] = useState<CopyField[] | null>(null)
+  const request = useRef(0)
+  function closePicker(restoreFocus: boolean) {
+    request.current++
+    setOpen(false)
+    if (restoreFocus) trigger.current?.focus()
+  }
+  function togglePicker() {
+    if (open) { closePicker(false); return }
+    const revision = ++request.current
+    setChoices(null)
+    setOpen(true)
+    void ask({ type: 'copyFields', id: entry.id }).then((fields) => {
+      if (revision === request.current) setChoices(fields)
+    }, (error: unknown) => {
+      if (revision !== request.current) return
+      closePicker(false)
+      onError(error)
+    })
+  }
+  const label = (field: CopyField) => field.key === 'username' ? t('copyUsername')
+    : field.key === 'password' ? t('copyPassword')
+      : field.key === 'totp' ? t('copyCode') : field.label || t('copy')
   return (
-    <li>
-      <button type="button" className="row item-row" onClick={onOpen}>
-        <span className="item-avatar" aria-hidden="true">{monogram(entry.title, ctx.language)}</span>
-        <span className="item-row-details">
-          <span className="row-title">{title}</span>
-          {entry.subtitle && <span className="row-subtitle muted">{entry.subtitle}</span>}
-          <span className="row-subtitle muted">{type} · {entry.vaultName}</span>
-        </span>
-        {entry.favorite && (
-          <svg className="item-favorite" role="img" aria-label={ctx.t('favorite')} width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="m12 2 3.1 6.3 7 .9-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-.9z" />
-          </svg>
+    <li onKeyDown={(event) => {
+      if (open && event.key === 'Escape') { event.preventDefault(); closePicker(true) }
+    }}>
+      <div className="item-row-line">
+        <button type="button" className="row item-row" onClick={onOpen}>
+          <span className="item-avatar" aria-hidden="true">{monogram(entry.title, ctx.language)}</span>
+          <span className="item-row-details">
+            <span id={titleId} className="row-title">{title}</span>
+            {entry.subtitle && <span className="row-subtitle muted">{entry.subtitle}</span>}
+            <span className="row-subtitle muted">{type} · {entry.vaultName}</span>
+          </span>
+          {entry.favorite && (
+            <svg className="item-favorite" role="img" aria-label={ctx.t('favorite')} width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="m12 2 3.1 6.3 7 .9-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-.9z" />
+            </svg>
+          )}
+        </button>
+        {(entry.suggested || entry.copyable) && (
+          <div className="item-row-actions">
+            {entry.suggested && <IconButton icon="fill" label={t('fill')} describedBy={titleId} onClick={onFill} />}
+            {entry.copyable && <IconButton icon="copy" label={t('copy')} describedBy={titleId} expanded={open} controls={pickerId} buttonRef={trigger} onClick={togglePicker} />}
+          </div>
         )}
-      </button>
+      </div>
+      {entry.copyable && (
+        <div id={pickerId} hidden={!open}>
+          {open && (
+            <div className="item-copy-fields" role="group" aria-label={t('copy')}>
+              {choices === null ? <p className="small muted">{t('loading')}</p>
+                : choices.length === 0 ? <p className="small muted">{t('noCopyFields')}</p>
+                  : choices.map((field) => (
+                    <button key={field.key} type="button" className="button button-small" onClick={() => {
+                      closePicker(true)
+                      onCopy(field.key)
+                    }}>{label(field)}</button>
+                  ))}
+            </div>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -231,6 +315,26 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
   const { t, language } = ctx
   const [data, setData] = useState<Responses['list'] | null>(null)
   const [error, setError] = useState('')
+  const [fillNotice, setFillNotice] = useState('')
+  function actionFailed(e: unknown) {
+    if (codeOf(e) === 'locked') onLock()
+    else setError(problem(codeOf(e), ctx))
+  }
+  const copy = useCopyToast(ctx, actionFailed)
+  async function fill(id: string) {
+    setFillNotice('')
+    try {
+      const result = await ask({ type: 'fill', id })
+      if (result.filled) window.close()
+      else setFillNotice(t('fillNothing'))
+    } catch (error) {
+      actionFailed(error)
+    }
+  }
+  const row = (entry: Entry) => (
+    <Row key={entry.id} entry={entry} ctx={ctx} onOpen={() => onOpen(entry.id)}
+      onFill={() => void fill(entry.id)} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
+  )
   const [query, setQuery] = useState('')
   const [searchResult, setSearchResult] = useState<{ query: string; ids: string[]; error?: string } | null>(null)
   useEffect(() => {
@@ -268,6 +372,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
         <IconButton icon="lock" label={t('lock')} onClick={onLock} />
       </Header>
       {notice && <Banner tone="info">{notice}</Banner>}
+      {fillNotice && <Banner tone="info">{fillNotice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
       {searchError && <Banner tone="danger">{searchError}</Banner>}
       {data?.problems.map((p) => (
@@ -283,9 +388,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
             <section>
               <h2 className="section-title">{t('forSite', { site: data.site ?? '' })}</h2>
               <ul className="list">
-                {suggested.map((e) => (
-                  <Row key={e.id} entry={e} ctx={ctx} onOpen={() => onOpen(e.id)} />
-                ))}
+                {suggested.map(row)}
               </ul>
             </section>
           )}
@@ -293,9 +396,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
             {!q && <h2 className="section-title">{t('allItems')}</h2>}
             {searching ? <p className="muted empty">{t('loading')}</p> : found.length ? (
               <ul className="list">
-                {found.map((e) => (
-                  <Row key={e.id} entry={e} ctx={ctx} onOpen={() => onOpen(e.id)} />
-                ))}
+                {found.map(row)}
               </ul>
             ) : (
               <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
@@ -321,6 +422,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
           )}
         </>
       )}
+      <CopyToast notice={copy.notice} />
     </>
   )
 }
@@ -338,11 +440,10 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
 }
 
 function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () => void; onLock: () => void }) {
-  const { t, language } = ctx
+  const { t } = ctx
   const [detail, setDetail] = useState<Detail | null>(null)
   const [revealed, setRevealed] = useState<string[]>([])
   const [notice, setNotice] = useState('')
-  const [copyToast, setCopyToast] = useState<{ text: string } | null>(null)
   const [error, setError] = useState('')
   const failed = useCallback(
     (e: unknown) => {
@@ -362,22 +463,10 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
     const timer = setTimeout(() => void load(), detail.totp.remaining * 1000)
     return () => clearTimeout(timer)
   }, [detail?.totp?.code, load])
-  useEffect(() => {
-    if (!copyToast) return
-    const timer = setTimeout(() => setCopyToast(null), 4000)
-    return () => clearTimeout(timer)
-  }, [copyToast])
+  const copy = useCopyToast(ctx, failed)
   const toggle = (key: string) => setRevealed((r) => (r.includes(key) ? r.filter((k) => k !== key) : [...r, key]))
-  async function copy(field: string) {
-    try {
-      const { seconds } = await ask({ type: 'copy', id, field })
-      setCopyToast({ text: seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly') })
-    } catch (e) {
-      failed(e)
-    }
-  }
   async function fill() {
-    setCopyToast(null)
+    copy.clear()
     setNotice('')
     try {
       const { filled } = await ask({ type: 'fill', id })
@@ -396,7 +485,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
     )
   }
   const copyButton = (field: string, label: string = t('copy')) => (
-    <IconButton icon="copy" label={label} onClick={() => void copy(field)} />
+    <IconButton icon="copy" label={label} onClick={() => void copy.copy(id, field)} />
   )
   return (
     <>
@@ -433,9 +522,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
         ))}
         {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>} />}
       </section>
-      <div className="copy-toast-region" role="status" aria-atomic="true">
-        {copyToast && <div className="copy-toast">{copyToast.text}</div>}
-      </div>
+      <CopyToast notice={copy.notice} />
     </>
   )
 }

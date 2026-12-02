@@ -45,6 +45,7 @@ export type Entry = {
   type: string
   favorite: boolean
   suggested: boolean
+  copyable: boolean
 }
 
 export type Blocked = { workspace: string; vault: string; owner: string; ownerName: string } & (
@@ -54,6 +55,8 @@ export type Blocked = { workspace: string; vault: string; owner: string; ownerNa
 )
 
 export type WorkspaceProblem = { workspace: string; code: string }
+
+export type CopyField = { key: string; label: string }
 
 export type Field = { key: string; label: string; value: string | null; concealed: boolean }
 export type Detail = {
@@ -80,6 +83,19 @@ export type NewLogin = { title: string; url: string; username: string; password:
 export type PasskeyRow = { id: string; credentialId: string; title: string; userName: string; vaultName: string }
 export type PasskeyLogin = { id: string; title: string; username: string; vaultName: string; hasPasskey: boolean }
 export type PasskeyTarget = { vault: string } | { login: string }
+
+const populatedFields = (contents: Contents) => contents.sections.flatMap((section, i) =>
+  section.fields.map((field, j) => ({ field, key: `section:${i}:${j}` })).filter(({ field }) => field.value),
+)
+
+function copyFieldsOf(contents: Contents): CopyField[] {
+  return [
+    ...(contents.username ? [{ key: 'username', label: '' }] : []),
+    ...(contents.password ? [{ key: 'password', label: '' }] : []),
+    ...(parseTotp(contents.totp) ? [{ key: 'totp', label: '' }] : []),
+    ...populatedFields(contents).map(({ field, key }) => ({ key, label: field.label })),
+  ]
+}
 
 const LISTING_FRESH_MS = 30_000
 
@@ -275,6 +291,7 @@ export class Keyring {
             type: contents.type,
             favorite: contents.favorite,
             suggested: !!site && fits(contents, [site]),
+            copyable: copyFieldsOf(contents).length > 0,
           })
         }
       } catch (error) {
@@ -319,6 +336,11 @@ export class Keyring {
     return matches
   }
 
+  async copyFields(id: string): Promise<CopyField[]> {
+    const found = await this.contents(id)
+    return found ? copyFieldsOf(found.contents) : []
+  }
+
   async detail(id: string, reveal: string[]): Promise<Detail | null> {
     const found = await this.contents(id)
     if (!found) return null
@@ -339,12 +361,9 @@ export class Keyring {
       notes: contents.notes,
       fields: [
         ...(contents.password ? [{ key: 'password', label: '', value: reveal.includes('password') ? contents.password : null, concealed: true }] : []),
-        ...contents.sections.flatMap((section, i) =>
-          section.fields
-            .map((field, j) => ({ field, key: `section:${i}:${j}` }))
-            .filter(({ field }) => field.value)
-            .map(({ field, key }) => ({ key, label: field.label, value: !field.concealed || reveal.includes(key) ? field.value : null, concealed: field.concealed })),
-        ),
+        ...populatedFields(contents).map(({ field, key }) => ({
+          key, label: field.label, value: !field.concealed || reveal.includes(key) ? field.value : null, concealed: field.concealed,
+        })),
       ],
     }
   }
