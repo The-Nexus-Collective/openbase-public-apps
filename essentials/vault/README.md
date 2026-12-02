@@ -28,6 +28,9 @@ On Mac, unlocking Vault from an SSH or command-line approval prompt only
 approves that requesting prompt. Unlocking the main window is not a request
 approval.
 
+Removing a browser from Vault for Mac closes that browser's current
+connections to Vault. Reconnecting requires a new approval.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

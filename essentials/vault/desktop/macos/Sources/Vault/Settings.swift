@@ -277,7 +277,7 @@ struct SettingsView: View {
                             HStack {
                                 Text(entry.allowed ? tr("settings.browserAllowed") : tr("settings.browserDenied")).foregroundStyle(.secondary)
                                 Button(tr("settings.removeBrowser")) {
-                                    BrowserApprovals.forget(entry.browser.key)
+                                    model.removeBrowser(entry.browser)
                                     browsers = BrowserApprovals.all()
                                 }
                             }

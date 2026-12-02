@@ -122,12 +122,28 @@ protocol BrowserHost: AnyObject {
     func showUnlock()
 }
 
+private final class BrowserConnection: @unchecked Sendable {
+    let fd: Int32
+    private let writing = NSLock()
+
+    init(_ fd: Int32) { self.fd = fd }
+
+    deinit { close(fd) }
+
+    func disconnect() { _ = shutdown(fd, SHUT_RDWR) }
+
+    func send(_ body: Data) -> Bool {
+        writing.withLock { BrowserServer.writeFrame(fd, body) }
+    }
+}
+
 final class BrowserServer: @unchecked Sendable {
     private let path: String
     private weak var host: (any BrowserHost)?
     private var listener: Int32 = -1
     private let lock = NSLock()
-    private var approved: [Int32] = []
+    private var connections = BrowserConnections<BrowserConnection>()
+    private let broadcasts = DispatchQueue(label: "vault-browser-broadcasts")
 
     init(path: String, host: any BrowserHost) {
         self.path = path
@@ -161,10 +177,21 @@ final class BrowserServer: @unchecked Sendable {
 
     func broadcast(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
-        lock.lock()
-        let targets = approved
-        lock.unlock()
-        for fd in targets { _ = Self.writeFrame(fd, data) }
+        let targets = lock.withLock { connections.approved }
+        // A slow reader must not block Settings or delay a revoke.
+        broadcasts.async {
+            for connection in targets { _ = connection.send(data) }
+        }
+    }
+
+    func revoke(_ browser: String) {
+        lock.withLock {
+            for connection in connections.revoke(browser) { connection.disconnect() }
+        }
+    }
+
+    private func authorized(_ connection: BrowserConnection) -> Bool {
+        lock.withLock { connections.contains(connection) }
     }
 
     private func acceptLoop() {
@@ -176,38 +203,38 @@ final class BrowserServer: @unchecked Sendable {
             }
             var on: Int32 = 1
             setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-            Thread { [self] in serve(connection) }.start()
+            let client = BrowserConnection(connection)
+            Thread { [self, client] in serve(client) }.start()
         }
     }
 
-    private func serve(_ fd: Int32) {
+    private func serve(_ connection: BrowserConnection) {
         defer {
-            lock.lock()
-            approved.removeAll { $0 == fd }
-            lock.unlock()
-            close(fd)
+            connection.disconnect()
+            lock.withLock { connections.remove(connection) }
         }
-        guard let peer = BrowserPeer.check(fd) else { return }
+        guard let peer = BrowserPeer.check(connection.fd) else { return }
         var allowed: Bool?
-        while let frame = Self.readFrame(fd) {
+        while let frame = Self.readFrame(connection.fd) {
             let envelope = (try? JSONSerialization.jsonObject(with: frame)) as? [String: Any] ?? [:]
             guard envelope["origin"] as? String == Browsers.extensionOrigin, let message = envelope["message"] as? [String: Any] else { return }
-            let reply = answer(message, peer: peer, allowed: &allowed, fd: fd)
-            guard let data = try? JSONSerialization.data(withJSONObject: reply), Self.writeFrame(fd, data) else { return }
+            let reply = answer(message, peer: peer, allowed: &allowed, connection: connection)
+            guard let data = try? JSONSerialization.data(withJSONObject: reply), connection.send(data) else { return }
         }
     }
 
-    private func answer(_ message: [String: Any], peer: BrowserPeer, allowed: inout Bool?, fd: Int32) -> [String: Any] {
+    private func answer(_ message: [String: Any], peer: BrowserPeer, allowed: inout Bool?, connection: BrowserConnection) -> [String: Any] {
         guard let browser = peer.browser else { return ["type": "unrecognized_browser"] }
         if allowed == nil {
-            allowed = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.approve(browser) ?? false } }
-            if allowed == true {
-                lock.lock()
-                approved.append(fd)
-                lock.unlock()
+            allowed = DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    guard host?.approve(browser) == true else { return false }
+                    lock.withLock { connections.add(connection, browser: browser.key) }
+                    return true
+                }
             }
         }
-        guard allowed == true else { return ["type": "denied"] }
+        guard allowed == true, authorized(connection) else { return ["type": "denied"] }
         let idle = Preferences.autoLockSeconds
         let unlocked = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.browserUnlocked ?? false } }
         switch message["type"] as? String {
@@ -215,14 +242,21 @@ final class BrowserServer: @unchecked Sendable {
             return ["type": "status", "unlocked": unlocked, "idleSeconds": idle, "browser": browser.name]
         case "unlock":
             guard unlocked else {
-                DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.showUnlock() } }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        if self.authorized(connection) { self.host?.showUnlock() }
+                    }
+                }
                 return ["type": "needs_unlock"]
             }
             let people = (message["people"] as? [[String: Any]] ?? []).prefix(20).compactMap { p -> BrowserPerson? in
                 guard let id = p["personId"] as? String, let key = p["publicKey"] as? String else { return nil }
                 return BrowserPerson(personId: id, publicKey: key)
             }
-            let found = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.identities(Array(people)) ?? [] } }
+            let found = DispatchQueue.main.sync {
+                MainActor.assumeIsolated { authorized(connection) ? host?.identities(Array(people)) : nil }
+            }
+            guard let found else { return ["type": "denied"] }
             return ["type": "identities", "identities": found.map { ["personId": $0.personId, "secret": $0.secret] }, "idleSeconds": idle]
         default:
             return ["type": "unknown"]
@@ -248,7 +282,7 @@ final class BrowserServer: @unchecked Sendable {
         return readExactly(fd, Int(length))
     }
 
-    private static func writeFrame(_ fd: Int32, _ body: Data) -> Bool {
+    fileprivate static func writeFrame(_ fd: Int32, _ body: Data) -> Bool {
         var length = UInt32(body.count).littleEndian
         let frame = withUnsafeBytes(of: &length) { Data($0) } + body
         return frame.withUnsafeBytes { raw in

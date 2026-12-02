@@ -329,6 +329,11 @@ final class AppModel {
         openPendingItemLink()
     }
 
+    func removeBrowser(_ browser: Browsers.Known) {
+        browserServer?.revoke(browser.key)
+        BrowserApprovals.forget(browser.key)
+    }
+
     func copied(_ text: String) {
         let seconds = Preferences.clipboardSeconds
         Clipboard.write(text, clearAfter: seconds)
