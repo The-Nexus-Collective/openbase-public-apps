@@ -2,7 +2,7 @@ import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import app, { type attachments, type PageFont, type PageShow, type pages, type revisions } from '../openbase.app'
 import { syncedTargets } from './synced'
-import { bodyFits, fitBody, mapLimited, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
+import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
 
 import type { Envelope } from '../shared/blocks/types'
 import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
@@ -168,6 +168,23 @@ export async function rootOf(ctx: Ctx, page: PageState): Promise<Root> {
 export async function pageById(ctx: Ctx, id: string): Promise<PageState | null> {
   const r = await ctx.db.collection('pages').get(id)
   return r ? pageState(r) : null
+}
+
+const IDS_IN = 50
+
+export async function recordsByIds(ctx: Ctx, ids: readonly string[]): Promise<Map<string, PageRecord>> {
+  const wanted = [...new Set(ids)]
+  const parts = Array.from({ length: Math.ceil(wanted.length / IDS_IN) }, (_, i) => wanted.slice(i * IDS_IN, (i + 1) * IDS_IN))
+  const found = await Promise.all(parts.map((part) => ctx.db.collection('pages').list({ where: { id: { in: part } }, limit: IDS_IN })))
+  return new Map(found.flat().map((r) => [r.id, r]))
+}
+
+export async function pagesByIds(ctx: Ctx, ids: readonly string[]): Promise<(PageState | null)[]> {
+  const found = await recordsByIds(ctx, ids)
+  return ids.map((id) => {
+    const r = found.get(id)
+    return r ? pageState(r) : null
+  })
 }
 
 export async function pageBySlug(ctx: Ctx, slug: string): Promise<PageState | null> {
@@ -556,12 +573,11 @@ export type Backlink = { id: string; slug: string; title: string }
 export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promise<Backlink[]> {
   const rows = await ctx.db.collection('links').list({ where: { target: slug }, limit: 200 })
   const ids = [...new Set(rows.map((r) => r.page))].filter((id) => id !== exclude)
-  const pages = await mapLimited(ids, BACKLINKS_AT_ONCE, (id) => pageById(ctx, id))
+  const pages = await pagesByIds(ctx, ids)
   const out = pages.filter((page): page is PageState => page !== null && page.status === 'active').map((page) => ({ id: page.id, slug: page.slug, title: page.title }))
   return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 50)
 }
 
-const BACKLINKS_AT_ONCE = 20
 const SLUGS_AT_ONCE = 50
 
 export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }

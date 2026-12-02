@@ -1,5 +1,5 @@
 import type { PageFont, PageShow } from '../openbase.app'
-import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, syncRow, type Ctx, type PageState } from './engine'
+import { archivePage, commit, notFound, isConflict, pageById, pagesByIds, pageState, refused, requireChange, requireUnlocked, syncRow, type Ctx, type PageState } from './engine'
 import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
 import { newPage, placeBefore, siblingsIn } from './tree'
@@ -195,8 +195,7 @@ export async function pageFromTemplate(ctx: Ctx, template: PageState, input: { p
 const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon, ...(page.template && page.kind === 'row' && page.parent ? { template: page.parent } : {}) })
 
 async function listed(ctx: Ctx, ids: string[]): Promise<PageLink[]> {
-  const pages: (PageState | null)[] = []
-  for (let i = 0; i < ids.length; i += LISTED) pages.push(...(await Promise.all(ids.slice(i, i + LISTED).map((id) => pageById(ctx, id)))))
+  const pages = await pagesByIds(ctx, ids)
   return pages.filter((page): page is PageState => page?.status === 'active').map(linkOf)
 }
 
@@ -251,7 +250,7 @@ export async function recentOf(ctx: Ctx): Promise<PageLink[]> {
   const rows = await ctx.db.collection('visits').list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: VISITS_READ })
   const out: PageLink[] = []
   for (let i = 0; i < rows.length && out.length < LISTED; i += LISTED) {
-    const pages = await Promise.all(rows.slice(i, i + LISTED).map((r) => pageById(ctx, r.page)))
+    const pages = await pagesByIds(ctx, rows.slice(i, i + LISTED).map((r) => r.page))
     for (const page of pages) if (out.length < LISTED && page?.status === 'active') out.push(linkOf(page))
   }
   return out

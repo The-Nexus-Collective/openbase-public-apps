@@ -1,4 +1,4 @@
-import type { Ctx } from './engine'
+import { recordsByIds, type Ctx } from './engine'
 import { schemaOf, seqOf } from './database'
 
 const ADDRESS = /^([A-Za-z0-9]{1,10})-(\d{1,9})$/
@@ -17,9 +17,9 @@ export async function rowAtAddress(ctx: Ctx, address: string): Promise<string | 
   for (let offset = 0; offset < SCAN_MAX; offset += BATCH) {
     const cells = await ctx.db.collection('cells').list({ where: { seq: seqOf(parsed.n), status: 'active', template: null } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit: BATCH, offset })
     const unknown = [...new Set(cells.map((c) => c.database))].filter((id) => !prefixed.has(id))
-    const dbs = await Promise.all(unknown.map((id) => ctx.db.collection('pages').get(id)))
-    unknown.forEach((id, i) => {
-      const db = dbs[i]
+    const dbs = await recordsByIds(ctx, unknown)
+    unknown.forEach((id) => {
+      const db = dbs.get(id)
       prefixed.set(id, !!db && db.kind === 'database' && db.status === 'active' && schemaOf(db).properties.some((p) => p.type === 'uniqueId' && p.prefix?.toUpperCase() === parsed.prefix))
     })
     const hit = cells.find((c) => prefixed.get(c.database))

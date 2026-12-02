@@ -3,7 +3,7 @@ import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
 import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, TAB_DISPLAYS, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type pages, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
 import { requireDesign } from './access'
-import { archivePage, canWrite, continueLater, forbidden, hydrate, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
+import { archivePage, canWrite, continueLater, forbidden, hydrate, isConflict, notFound, pageById, pageState, recordsByIds, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
@@ -2806,7 +2806,8 @@ export function excerptOf(body: string | null | undefined): string {
 
 async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excerpts: boolean }): Promise<Pick<QueriedView, 'covers' | 'coverYs' | 'excerpts'>> {
   if (!want.covers && !want.excerpts) return { covers: {}, coverYs: {}, excerpts: {} }
-  const pages = await Promise.all(rows.slice(0, COVERS_MAX).map((r) => ctx.db.collection('pages').get(r.id)))
+  const records = await recordsByIds(ctx, rows.slice(0, COVERS_MAX).map((r) => r.id))
+  const pages = rows.slice(0, COVERS_MAX).map((r) => records.get(r.id) ?? null)
   const covered = want.covers ? pages.filter((p): p is NonNullable<typeof p> => !!p?.cover) : []
   const parts = Array.from({ length: Math.ceil(covered.length / COVER_PAGES_IN) }, (_, i) => covered.slice(i * COVER_PAGES_IN, (i + 1) * COVER_PAGES_IN))
   const listed = await Promise.all(parts.map((part) => ctx.db.collection('assets').list({ where: { page: { in: part.map((p) => p.id) } }, limit: COVER_ASSETS_READ })))
@@ -2871,7 +2872,8 @@ const POST_COMMENTS_READ = 300
 
 async function postsOf(ctx: Ctx, rows: ViewRow[], cells: Map<string, CellRecord>, size: number): Promise<QueriedView['posts']> {
   const shown = rows.slice(0, size)
-  const pages = await Promise.all(shown.map((r) => ctx.db.collection('pages').get(r.id)))
+  const records = await recordsByIds(ctx, shown.map((r) => r.id))
+  const pages = shown.map((r) => records.get(r.id) ?? null)
   const said = new Map<string, PostComment[]>()
   for (let i = 0; i < shown.length; i += IN_MAX) {
     const found = await ctx.db.collection('comments').list({ where: { page: { in: shown.slice(i, i + IN_MAX).map((r) => r.id) }, block: null, property: null, onWords: null } as never, orderBy: { field: 'createdAt', direction: 'desc' }, limit: POST_COMMENTS_READ })

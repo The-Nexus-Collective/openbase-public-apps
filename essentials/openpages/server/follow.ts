@@ -1,6 +1,6 @@
 import { fromMarkdown } from '../shared/blocks/markdown'
 import type { Block, Inline } from '../shared/blocks/types'
-import { isConflict, notFound, pageById, type Ctx, type PageState } from './engine'
+import { isConflict, notFound, pageById, pagesByIds, type Ctx, type PageState } from './engine'
 import { mutedIn } from './comments'
 
 export const NOTICE_MS = 30 * 60_000
@@ -355,7 +355,7 @@ async function followedPages(ctx: Ctx): Promise<PageState[]> {
   for (let offset = 0; offset < UPDATES_FOLLOWS && out.length < UPDATES_PAGES; offset += UPDATES_PAGES) {
     const rows = await ctx.db.collection('follows').list({ where: { person: ctx.user.id, on: true }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: UPDATES_PAGES, offset })
     for (const part of chunks(rows, BATCH)) {
-      const pages = await Promise.all(part.map((r) => pageById(ctx, r.page as string)))
+      const pages = await pagesByIds(ctx, part.map((r) => r.page as string))
       out.push(...pages.filter((p): p is PageState => p !== null && p.status === 'active'))
     }
     if (rows.length < UPDATES_PAGES) break

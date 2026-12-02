@@ -24,6 +24,7 @@ import {
   type Ctx,
   type PageState,
   pathOf,
+  recordsByIds,
 } from './engine'
 import { keepRulesBelow, requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
@@ -517,9 +518,9 @@ async function withoutDeletedPlaces(ctx: Ctx, rows: PageRecord[]): Promise<PageR
   const known = new Set(rows.map((r) => r.id))
   const missing = [...new Set(rows.filter((r) => r.kind && r.parent && !known.has(r.parent)).map((r) => r.parent!))].slice(0, ORPHAN_CHECKS)
   const deleted = new Set<string>()
-  const parents = await Promise.all(missing.map((id) => ctx.db.collection('pages').get(id)))
-  missing.forEach((id, i) => {
-    const parent = parents[i]
+  const parents = await recordsByIds(ctx, missing)
+  missing.forEach((id) => {
+    const parent = parents.get(id)
     if (parent && parent.status !== 'active') deleted.add(id)
   })
   if (!deleted.size) return rows
