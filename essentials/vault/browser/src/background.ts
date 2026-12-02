@@ -5,7 +5,7 @@ import { CLIPBOARD_ALARM, Clipboard } from './clipboard'
 import { Connections } from './connection'
 import { errorCode } from './errors'
 import { fillTab } from './fill'
-import { Inline, type Target, type ToContent } from './inline'
+import { Inline, OFFER_ALARM, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
 import { siteLabel } from './matching'
@@ -45,7 +45,10 @@ const connections = new Connections({
   redirectUri: () => chrome.identity.getRedirectURL(),
 })
 const keyring = new Keyring(store, connections)
-const locks = new Locks(store, chrome.alarms, () => keyring.lock())
+const locks = new Locks(store, chrome.alarms, async () => {
+  keyring.lock()
+  await inline.clearOffers()
+})
 const pairing = new Pairing(
   () => {
     try {
@@ -55,7 +58,7 @@ const pairing = new Pairing(
     }
   },
   (event) => {
-    if (event === 'locked') void locks.lock('app')
+    if (event === 'locked') void locks.lock('app').catch(() => undefined)
     else void pairedUnlock().catch(() => undefined)
   },
 )
@@ -81,6 +84,7 @@ const inline = new Inline({
   send: sendTo,
   now: Date.now,
   token: newToken,
+  setOfferDeadline: (when) => when === null ? chrome.alarms.clear(OFFER_ALARM) : chrome.alarms.create(OFFER_ALARM, { when }),
 })
 
 const passkeys = new Passkeys({ keyring, session: area(chrome.storage.session), unlocked: () => locks.touch(), send: sendTo, now: Date.now, token: newToken })
@@ -371,9 +375,12 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === CLIPBOARD_ALARM) void clipboard.alarm(alarm.name).catch(() => false)
-  else void locks.alarm(alarm.name)
+  else if (alarm.name === OFFER_ALARM) void inline.expireOffers().catch(() => undefined)
+  else void locks.alarm(alarm.name).catch(() => undefined)
 })
 
 chrome.idle.onStateChanged.addListener((idle) => {
-  void locks.idleState(idle)
+  void locks.idleState(idle).catch(() => undefined)
 })
+
+void inline.expireOffers().catch(() => undefined)

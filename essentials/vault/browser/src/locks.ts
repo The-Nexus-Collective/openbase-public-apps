@@ -11,7 +11,7 @@ export class Locks {
   constructor(
     private readonly store: Store,
     private readonly alarms: Alarms,
-    private readonly onLock: () => void,
+    private readonly onLock: () => void | Promise<void>,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -57,6 +57,6 @@ export class Locks {
     await this.store.clearUnlocked()
     await this.alarms.clear(IDLE_ALARM)
     if (wasUnlocked) await this.store.saveLockReason(reason === 'manual' ? null : reason)
-    this.onLock()
+    await this.onLock()
   }
 }

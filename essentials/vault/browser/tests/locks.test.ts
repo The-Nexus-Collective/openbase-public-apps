@@ -9,7 +9,7 @@ async function setup(idleMinutes: 1 | 5 | 60 = 5) {
   let locked = 0
   let locks: Locks | undefined
   const alarms = fakeAlarms((name) => locks!.alarm(name))
-  locks = new Locks(store, alarms, () => locked++)
+  locks = new Locks(store, alarms, () => { locked++ })
   await store.saveUnlocked('acme', { personId: 'p', publicKey: 'k', secret: 's' })
   await locks.unlocked()
   return { store, locks, alarms, locked: () => locked }

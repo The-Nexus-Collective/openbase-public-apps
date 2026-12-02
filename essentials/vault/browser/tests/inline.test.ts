@@ -11,6 +11,7 @@ async function setup(options: { unlock?: boolean } = {}) {
   await h.connections.connect()
   if (options.unlock !== false) await h.keyring.unlock(OWNER.password, inProcess)
   const sent: Array<{ target: Target; message: ToContent }> = []
+  const deadlines: Array<number | null> = []
   let counter = 0
   let generated = 0
   const inline = new Inline({
@@ -24,10 +25,11 @@ async function setup(options: { unlock?: boolean } = {}) {
       sent.push({ target, message })
     },
     now: () => h.clock.now,
+    setOfferDeadline: async (deadline) => { deadlines.push(deadline) },
     token: () => `token-${String(++counter).padStart(16, '0')}`,
   })
   const frame = (url = SITE, tabId = TAB) => ({ tabId, frameId: 3, documentId: 'doc-1', url })
-  return { ...h, inline, sent, frame }
+  return { ...h, inline, sent, frame, deadlines }
 }
 
 describe('inline menu', () => {
@@ -92,6 +94,31 @@ describe('inline menu', () => {
 })
 
 describe('save and update', () => {
+  it('schedules cleanup at the offer deadline and closes obsolete prompts', async () => {
+    const { inline, frame, clock, deadlines, sent, session } = await setup({ unlock: false })
+    await inline.capture(frame(), { username: 'test@example.net', password: 'synthetic input' })
+    const token = await inline.pending(TAB)
+    expect(token).not.toBeNull()
+    expect(deadlines.at(-1)).toBe(clock.now + OFFER_TTL_MS)
+    clock.now += OFFER_TTL_MS
+    await inline.expireOffers()
+    expect(Object.hasOwn(await session.get('offers'), 'offers')).toBe(false)
+    expect(deadlines.at(-1)).toBeNull()
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
+    await inline.offerDismiss(token!, { tabId: TAB })
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
+  })
+
+  it('clears captured offers and cancels their deadline on lock cleanup', async () => {
+    const { inline, frame, deadlines, sent, session } = await setup({ unlock: false })
+    await inline.capture(frame(), { username: 'test@example.net', password: 'synthetic input' })
+    const token = await inline.pending(TAB)
+    await inline.clearOffers()
+    expect(Object.hasOwn(await session.get('offers'), 'offers')).toBe(false)
+    expect(deadlines.at(-1)).toBeNull()
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
+  })
+
   it('suppresses and restores prompts for the exact saved origin only', async () => {
     const { inline, store, sent, frame } = await setup({ unlock: false })
     const form = frame('http://localhost:4791/login')
