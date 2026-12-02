@@ -16,6 +16,8 @@ async function setup(options: { unlock?: boolean } = {}) {
   const inline = new Inline({
     keyring: h.keyring,
     session: h.session,
+    suppressedSaveOrigins: () => h.store.suppressedSaveOrigins(),
+    suppressSaveOrigin: (origin) => h.store.setSavePromptSuppressed(origin, true),
     unlocked: async () => Object.keys(await h.store.unlocked()).length > 0,
     generate: async () => `generated-${++generated}`,
     send: async (target, message) => {
@@ -90,6 +92,26 @@ describe('inline menu', () => {
 })
 
 describe('save and update', () => {
+  it('suppresses and restores prompts for the exact saved origin only', async () => {
+    const { inline, store, sent, frame } = await setup({ unlock: false })
+    const form = frame('http://localhost:4791/login')
+    const details = { username: 'test@example.net', password: 'fixture only' }
+    await inline.capture(form, details)
+    const token = await inline.pending(TAB)
+    expect(token).not.toBeNull()
+    await inline.offerNever(token!, { tabId: TAB })
+    expect(await store.suppressedSaveOrigins()).toEqual(['http://localhost:4791'])
+    expect(await inline.pending(TAB)).toBeNull()
+    const before = sent.length
+    await inline.capture(form, details)
+    expect(sent).toHaveLength(before)
+    await inline.capture(frame('http://localhost:4792/login'), details)
+    expect(sent.at(-1)?.message.type).toBe('offer')
+    await store.setSavePromptSuppressed('http://localhost:4791', false)
+    await inline.capture(form, details)
+    expect(await inline.pending(TAB)).not.toBeNull()
+  })
+
   it('offers to save a new login in the top frame and saves it sealed in the personal vault', async () => {
     const { inline, keyring, platform, sent, frame } = await setup()
     await inline.capture(frame(), { username: 'new@example.com', password: 'brand new' })
@@ -107,7 +129,7 @@ describe('save and update', () => {
     expect(JSON.stringify(platform.items.at(-1))).not.toContain('brand new')
     expect(await keyring.same(SITE, 'new@example.com')).toEqual([{ id: expect.any(String), title: 'example.com', password: 'brand new' }])
     expect(await inline.pending(TAB)).toBeNull()
-    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose' })
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
   })
 
   it('offers an update when the username is known with another password, and keeps the item', async () => {

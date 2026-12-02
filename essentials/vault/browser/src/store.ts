@@ -57,6 +57,8 @@ async function read<T>(area: Area, key: string, schema: z.ZodType<T>, fallback: 
 }
 
 export class Store {
+  #savePromptWrites: Promise<void> = Promise.resolve()
+
   constructor(readonly local: Area, readonly session: Area) {}
 
   workspaces(): Promise<Record<string, Workspace>> {
@@ -88,6 +90,23 @@ export class Store {
     const next = { ...(await this.settings()), ...change }
     await this.local.set({ settings: settingsSchema.parse(next) })
     return next
+  }
+
+  suppressedSaveOrigins(): Promise<string[]> {
+    return read(this.local, 'suppressedSaveOrigins', z.array(z.string().max(512)), [])
+  }
+
+  setSavePromptSuppressed(origin: string, suppressed: boolean): Promise<void> {
+    const url = new URL(origin)
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || origin.length > 512) throw new Error('not_found')
+    const write = this.#savePromptWrites.then(async () => {
+      const current = new Set(await this.suppressedSaveOrigins())
+      if (suppressed) current.add(origin)
+      else current.delete(origin)
+      await this.local.set({ suppressedSaveOrigins: [...current].sort() })
+    })
+    this.#savePromptWrites = write.catch(() => undefined)
+    return write
   }
 
   unlocked(): Promise<Record<string, Unlocked>> {

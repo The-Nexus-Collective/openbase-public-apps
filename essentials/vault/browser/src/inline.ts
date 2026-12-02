@@ -21,7 +21,7 @@ export type ToContent =
   | { type: 'close' }
   | { type: 'menuDismiss'; token: string }
   | { type: 'offer'; token: string }
-  | { type: 'offerClose' }
+  | { type: 'offerClose'; token: string }
   | { type: 'passkeyDone'; token: string; result: PasskeyResult }
 
 export type Target = { tabId: number; frameId?: number; documentId?: string }
@@ -36,6 +36,8 @@ export type OfferView =
   | { state: 'save'; site: string; username: string; title: string; destinations: Destination[] }
   | { state: 'update'; site: string; username: string; title: string }
 
+export type OfferEdits = { title: string; username: string }
+
 export type Choice = { kind: 'login'; id: string } | { kind: 'code'; id: string } | { kind: 'generated' }
 
 const menuSchema = z.object({ tabId: z.number(), frameId: z.number(), documentId: z.string(), url: z.string(), field: z.enum(['login', 'new', 'code']), generated: z.string().nullable(), created: z.number() })
@@ -47,6 +49,8 @@ const draftSchema = z.object({ password: z.string(), created: z.number() })
 export type InlineDeps = {
   keyring: Pick<Keyring, 'suggestions' | 'same' | 'destinations' | 'saveLogin' | 'updatePassword' | 'fillable' | 'secret'>
   session: Area
+  suppressedSaveOrigins: () => Promise<string[]>
+  suppressSaveOrigin: (origin: string) => Promise<void>
   unlocked: () => Promise<boolean>
   generate: () => Promise<string | null>
   send: (target: Target, message: ToContent) => Promise<void>
@@ -142,7 +146,7 @@ export class Inline {
   }
 
   async capture(frame: Frame, captured: Captured): Promise<void> {
-    if (!captured.password || !service('url', frame.url)) return
+    if (!captured.password || !service('url', frame.url) || (await this.#suppressed(frame.url))) return
     const offers = await this.#offers()
     const repeat = Object.values(offers).some((o) => o.tabId === frame.tabId && hostOf(o.url) === hostOf(frame.url) && o.username === captured.username && o.password === captured.password)
     if (repeat) return
@@ -161,7 +165,11 @@ export class Inline {
 
   async pending(tabId: number): Promise<string | null> {
     const found = Object.entries(await this.#offers()).find(([, o]) => o.tabId === tabId)
-    return found?.[0] ?? null
+    return found && !(await this.#suppressed(found[1].url)) ? found[0] : null
+  }
+
+  async #suppressed(url: string): Promise<boolean> {
+    return (await this.deps.suppressedSaveOrigins()).includes(new URL(url).origin)
   }
 
   async #offer(token: string, viewer: Viewer): Promise<Offer | null> {
@@ -171,7 +179,7 @@ export class Inline {
 
   async offerView(token: string, viewer: Viewer): Promise<OfferView> {
     const offer = await this.#offer(token, viewer)
-    if (!offer) return { state: 'gone' }
+    if (!offer || (await this.#suppressed(offer.url))) return { state: 'gone' }
     const site = hostOf(offer.url)
     if (!(await this.deps.unlocked())) return { state: 'locked', site, username: offer.username }
     const [existing] = await this.deps.keyring.same(offer.url, offer.username)
@@ -179,27 +187,45 @@ export class Inline {
     return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
   }
 
-  async offerSave(token: string, viewer: Viewer, destination: string | null): Promise<void> {
+  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits): Promise<void> {
     const offer = await this.#offer(token, viewer)
-    if (!offer) throw new Error('not_found')
+    if (!offer || (await this.#suppressed(offer.url))) throw new Error('not_found')
     if (!(await this.deps.unlocked())) throw new Error('locked')
     const [existing] = await this.deps.keyring.same(offer.url, offer.username)
     if (existing) {
+      if (edits) throw new Error('conflict')
       await this.deps.keyring.updatePassword(existing.id, offer.password)
     } else {
       if (!destination) throw new Error('not_found')
       const page = new URL(offer.url)
-      await this.deps.keyring.saveLogin(destination, { title: page.host.replace(/^www\./, ''), url: page.origin, username: offer.username, password: offer.password })
+      await this.deps.keyring.saveLogin(destination, {
+        title: edits?.title.trim() || page.host.replace(/^www\./, ''), url: page.origin,
+        username: edits?.username ?? offer.username, password: offer.password,
+      })
     }
     await this.#forgetDraft(offer.url, offer.password)
     await this.offerDismiss(token, viewer)
+  }
+
+  async offerNever(token: string, viewer: Viewer): Promise<void> {
+    const offer = await this.#offer(token, viewer)
+    if (!offer) throw new Error('not_found')
+    const origin = new URL(offer.url).origin
+    await this.deps.suppressSaveOrigin(origin)
+    const offers = await this.#offers()
+    const all = Object.entries(offers)
+    const muted = all.filter(([, pending]) => new URL(pending.url).origin === origin)
+    await this.#write('offers', Object.fromEntries(all.filter(([, pending]) => new URL(pending.url).origin !== origin)))
+    await Promise.all(muted.map(([closedToken, pending]) =>
+      this.deps.send({ tabId: pending.tabId, frameId: 0 }, { type: 'offerClose', token: closedToken }).catch(() => undefined),
+    ))
   }
 
   async offerDismiss(token: string, viewer: Viewer): Promise<void> {
     const offers = await this.#offers()
     if (offers[token]?.tabId !== viewer.tabId) return
     await this.#write('offers', Object.fromEntries(Object.entries(offers).filter(([t]) => t !== token)))
-    await this.deps.send({ tabId: viewer.tabId, frameId: 0 }, { type: 'offerClose' }).catch(() => undefined)
+    await this.deps.send({ tabId: viewer.tabId, frameId: 0 }, { type: 'offerClose', token }).catch(() => undefined)
   }
 
   async #forgetDraft(url: string, password: string): Promise<void> {

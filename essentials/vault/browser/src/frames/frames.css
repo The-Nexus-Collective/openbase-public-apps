@@ -16,11 +16,13 @@ body.in-page {
   gap: 8px;
 }
 
-.passkey-frame .actions {
+.passkey-frame .actions,
+.offer-frame .actions {
   flex-wrap: wrap;
 }
 
-.passkey-frame .actions > .button {
+.passkey-frame .actions > .button,
+.offer-frame .actions > .button {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -29,4 +31,10 @@ body.in-page {
 .in-page .generated {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   word-break: break-all;
+}
+
+.offer-login-fields:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
 }

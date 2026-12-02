@@ -5,7 +5,7 @@ import type { ToContent } from './inline'
 import type { PasskeyResult, PasskeyStart } from './passkeys'
 
 const MENU = { width: 320, height: 248 }
-const OFFER = { width: 360, height: 216 }
+const OFFER = { width: 360, height: 340 }
 const SHEET = { width: 360, height: 320 }
 const ICON = 18
 
@@ -275,7 +275,7 @@ chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
     if (field?.isConnected) field.focus({ preventScroll: true })
   }
   else if (message.type === 'offer') showOffer(message.token)
-  else if (message.type === 'offerClose') {
+  else if (message.type === 'offerClose' && offer?.token === message.token) {
     offer?.host.remove()
     offer = null
   }

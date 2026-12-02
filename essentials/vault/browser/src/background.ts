@@ -73,6 +73,8 @@ const newToken = () => base64urlnopad.encode(crypto.getRandomValues(new Uint8Arr
 const inline = new Inline({
   keyring,
   session: area(chrome.storage.session),
+  suppressedSaveOrigins: () => store.suppressedSaveOrigins(),
+  suppressSaveOrigin: (origin) => store.setSavePromptSuppressed(origin, true),
   unlocked: () => locks.touch(),
   generate: () => generate(recipeOf(DEFAULT_OPTIONS)),
   send: sendTo,
@@ -137,6 +139,7 @@ async function state(): Promise<State> {
     })),
     lockReason: await store.lockReason(),
     settings: await store.settings(),
+    suppressedSaveOrigins: await store.suppressedSaveOrigins(),
     language: await language(),
   }
 }
@@ -215,6 +218,10 @@ const handlers: Handlers = {
     await locks.touch()
     return next
   },
+  allowSavePrompt: async ({ origin }) => {
+    await store.setSavePromptSuppressed(origin, false)
+    return null
+  },
   disconnect: async ({ workspace }) => {
     const revoked = await connections.revoke(workspace)
     keyring.forget(workspace)
@@ -245,8 +252,12 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
     return { filled: true }
   },
   offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
-  offerSave: async ({ token, destination }, viewer) => {
-    await inline.offerSave(token, viewer, destination)
+  offerSave: async ({ token, destination, edits }, viewer) => {
+    await inline.offerSave(token, viewer, destination, edits)
+    return null
+  },
+  offerNever: async ({ token }, viewer) => {
+    await inline.offerNever(token, viewer)
     return null
   },
   offerDismiss: async ({ token }, viewer) => {

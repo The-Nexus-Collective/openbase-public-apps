@@ -30,11 +30,12 @@ export const request = z.discriminatedUnion('type', [
     clipboardSeconds: oneOf(CLIPBOARD_CHOICES).optional(),
   }),
   z.object({ type: z.literal('disconnect'), workspace: slug }),
+  z.object({ type: z.literal('allowSavePrompt'), origin: z.string().max(512) }),
 ])
 export type Request = z.infer<typeof request>
 
 export type WorkspaceState = { slug: string; name: string; status: 'locked' | 'unlocked' | 'needs_connect' }
-export type State = { workspaces: WorkspaceState[]; lockReason: LockReason | null; settings: Settings; language: string }
+export type State = { workspaces: WorkspaceState[]; lockReason: LockReason | null; settings: Settings; suppressedSaveOrigins: string[]; language: string }
 
 export type Responses = {
   state: State
@@ -52,6 +53,7 @@ export type Responses = {
   pairedUnlock: { paired: Paired['kind']; unlocked: string[] }
   settings: Settings
   disconnect: { revoked: boolean }
+  allowSavePrompt: null
 }
 
 const token = z.string().min(16).max(100)
@@ -69,7 +71,9 @@ export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menuDismiss'), token }),
   z.object({ type: z.literal('menuPick'), token, choice }),
   z.object({ type: z.literal('offerView'), token }),
-  z.object({ type: z.literal('offerSave'), token, destination: id.nullable() }),
+  z.object({ type: z.literal('offerSave'), token, destination: id.nullable(),
+    edits: z.object({ title: z.string().max(256), username: z.string().max(1024) }).optional() }),
+  z.object({ type: z.literal('offerNever'), token }),
   z.object({ type: z.literal('offerDismiss'), token }),
   z.object({ type: z.literal('passkeyView'), token }),
   z.object({ type: z.literal('passkeyCreate'), token, target: passkeyTarget }),
@@ -87,6 +91,7 @@ export type FrameResponses = {
   menuPick: { filled: boolean }
   offerView: OfferView & { language: string }
   offerSave: null
+  offerNever: null
   offerDismiss: null
   passkeyView: PasskeyView & { language: string }
   passkeyCreate: null

@@ -607,6 +607,9 @@ function SettingsView({ ctx, onBack, reload, notify }: { ctx: Ctx; onBack: () =>
   async function change(values: Partial<SettingsValues>) {
     await ask({ type: 'settings', ...values }).then(reload, (e: unknown) => setError(problem(codeOf(e), ctx)))
   }
+  async function allowSavePrompt(origin: string) {
+    await ask({ type: 'allowSavePrompt', origin }).then(reload, (e: unknown) => setError(problem(codeOf(e), ctx)))
+  }
   async function disconnect(workspace: WorkspaceState) {
     setConfirming(null)
     notify('')
@@ -649,6 +652,20 @@ function SettingsView({ ctx, onBack, reload, notify }: { ctx: Ctx; onBack: () =>
           </select>
         </label>
       </section>
+      {state.suppressedSaveOrigins.length > 0 && (
+        <section className="card stack">
+          <h2>{t('suppressedSavePrompts')}</h2>
+          <ul className="list">
+            {state.suppressedSaveOrigins.map((origin) => (
+              <li key={origin} className="line">
+                <span className="line-text line-value">{origin}</span>
+                <button type="button" className="button button-small" aria-label={t('allowSavePromptFor', { site: origin })}
+                  onClick={() => void allowSavePrompt(origin)}>{t('allowSavePrompt')}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="card stack">
         <h2>{t('connectedWorkspaces')}</h2>
         <ul className="list">
@@ -728,19 +745,23 @@ export function App() {
   const unlocked = state.workspaces.some((w) => w.status === 'unlocked')
   const lockable = state.workspaces.some((w) => w.status === 'locked')
   let body: ReactNode
-  if (!state.workspaces.length) {
-    body = (
-      <>
-        <Header title={t('vault')} t={t} />
-        {notice && <Banner tone="info">{notice}</Banner>}
-        <Connect ctx={ctx} onConnected={reload} />
-      </>
-    )
-  } else if (view.name === 'settings') {
+  if (view.name === 'settings') {
     body = (
       <>
         {notice && <Banner tone="info">{notice}</Banner>}
         <SettingsView ctx={ctx} onBack={() => setView({ name: 'home' })} reload={reload} notify={setNotice} />
+      </>
+    )
+  } else if (!state.workspaces.length) {
+    body = (
+      <>
+        <Header title={t('vault')} t={t}>
+          {state.suppressedSaveOrigins.length > 0 && (
+            <IconButton icon="settings" label={t('settings')} onClick={() => setView({ name: 'settings' })} />
+          )}
+        </Header>
+        {notice && <Banner tone="info">{notice}</Banner>}
+        <Connect ctx={ctx} onConnected={reload} />
       </>
     )
   } else if (!unlocked && !lockable) {
