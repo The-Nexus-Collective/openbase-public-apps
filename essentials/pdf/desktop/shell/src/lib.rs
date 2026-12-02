@@ -4,9 +4,10 @@
 //! - the workspaces and the person as a rail along the whole left edge, as in OpenTeams: the
 //!   drive, the assistant and the toolbar all work in the workspace chosen there, and a link
 //!   changes it;
-//! - a toolbar above PdfCraft's chrome, right of the rail, with the workspace, the drive and the
-//!   assistant's button (⌘J); on macOS it is the title bar;
-//! - the OpenBase.one file dialog, on the drive of the chosen workspace;
+//! - a toolbar above PdfCraft's chrome, right of the rail, with the document's name, where it
+//!   lives, and the assistant's button (⌘J); on macOS it is the title bar;
+//! - Open from and Save to OpenBase.one in PdfCraft's File menu (the native menu bar on macOS),
+//!   which open the OpenBase.one file dialog on the drive of the chosen workspace;
 //! - drive files open as working copies, and each save becomes a new version on the drive; one
 //!   window edits a drive file at a time, the others read and say who edits;
 //! - `openbase-pdf://open?workspace=…&file=…` links (from the web app) open a drive file;
@@ -33,7 +34,7 @@ use openbase_desktop::i18n::{self, fill};
 use openbase_desktop::{ApiError, Desktop, DriveListing, EditSession, SessionMode, WorkingCopy};
 use openbase_desktop_egui::{Account, Assistant, Change, Palette, Rail, Texts, Updates};
 use pdfcraft_ui_egui::control::ControlClient;
-use pdfcraft_ui_egui::{OpenOutcome, PdfCraftApp};
+use pdfcraft_ui_egui::{HostMenuItem, OpenOutcome, PdfCraftApp};
 use serde_json::{Value, json};
 
 pub const APP: &str = "openbase-pdf";
@@ -65,6 +66,8 @@ fn texts() -> Texts {
     }
 }
 const POINTER: Duration = Duration::from_secs(4);
+const OPEN_ITEM: &str = "openbase.open";
+const STORE_ITEM: &str = "openbase.store";
 
 pub(crate) enum Msg {
     Listing {
@@ -297,6 +300,36 @@ impl Shell {
         }
     }
 
+    /// Open from and Save to OpenBase.one in PdfCraft's File menu, enabled as they can run now.
+    fn host_menu(&self) -> Vec<HostMenuItem> {
+        let signed_in = self.account.signed_in();
+        let local = self.active_doc().and_then(|d| d.path).is_some_and(|p| self.copies.by_path(&p).is_none());
+        vec![
+            HostMenuItem {
+                after: "file.open_recent",
+                id: OPEN_ITEM.to_owned(),
+                label: i18n::t("Open from OpenBase.one…", "Otwórz z OpenBase.one…", "Aus OpenBase.one öffnen…", "Åpne fra OpenBase.one…").to_owned(),
+                enabled: signed_in,
+            },
+            HostMenuItem {
+                after: "file.save_as",
+                id: STORE_ITEM.to_owned(),
+                label: i18n::t("Save to OpenBase.one…", "Zapisz w OpenBase.one…", "In OpenBase.one speichern…", "Lagre i OpenBase.one…").to_owned(),
+                enabled: signed_in && local,
+            },
+        ]
+    }
+
+    fn run_menu_clicks(&mut self) {
+        for id in std::mem::take(&mut self.app.host_clicks) {
+            match id.as_str() {
+                OPEN_ITEM => picker::open(self, picker::Purpose::Open),
+                STORE_ITEM => picker::open(self, picker::Purpose::Store),
+                _ => {}
+            }
+        }
+    }
+
     fn store_saves(&mut self) {
         for (mut copy, session) in self.copies.due(Instant::now()) {
             let path = copy.path.clone();
@@ -387,7 +420,12 @@ impl eframe::App for Shell {
         self.store_saves();
         let tenant = self.tenant();
         self.assist.update(tenant.as_deref());
+        // The in-window menu bar (Windows, Linux) takes its clicks in `ui`, the native one in
+        // PdfCraft's `logic`.
+        self.run_menu_clicks();
+        self.app.host_menu = self.host_menu();
         eframe::App::logic(&mut self.app, ctx, frame);
+        self.run_menu_clicks();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -430,4 +468,47 @@ pub(crate) fn palette(ctx: &egui::Context) -> Palette {
         radius: t.radius.into(),
     }
     .with_system_accent()
+}
+
+#[cfg(test)]
+mod tests {
+    use craft_menu::{CommandRef, Node};
+
+    use super::*;
+
+    fn items(enabled: bool) -> Vec<HostMenuItem> {
+        [("file.open_recent", OPEN_ITEM), ("file.save_as", STORE_ITEM)]
+            .map(|(after, id)| HostMenuItem { after, id: id.to_owned(), label: id.to_owned(), enabled })
+            .to_vec()
+    }
+
+    fn position(nodes: &[Node], id: &str) -> Option<usize> {
+        nodes.iter().position(|n| matches!(n, Node::Item(it) if it.command.id == id))
+    }
+
+    #[test]
+    fn the_file_menu_shows_the_shells_items_after_the_commands_they_name() {
+        let ctx = egui::Context::default();
+        let mut app = PdfCraftApp::new();
+        app.host_menu = items(true);
+        let file = app.menu_bar(&ctx).menus.remove(0).children;
+        let open = position(&file, OPEN_ITEM).expect("Open from OpenBase.one is in the File menu");
+        assert!(matches!(file.get(open - 1), Some(Node::Submenu { .. })), "it follows Open Recent");
+        let store = position(&file, STORE_ITEM).expect("Save to OpenBase.one is in the File menu");
+        assert_eq!(position(&file, "file.save_as"), Some(store - 1), "it follows Save as");
+    }
+
+    #[test]
+    fn a_click_reaches_the_shell_only_while_the_item_is_enabled() {
+        let ctx = egui::Context::default();
+        let mut app = PdfCraftApp::new();
+        app.host_menu = items(false);
+        assert!(!app.menu_bar(&ctx).find(&CommandRef::new(STORE_ITEM)).expect("listed").enabled);
+        app.run_menu_command(&ctx, &CommandRef::new(STORE_ITEM));
+        assert!(app.host_clicks.is_empty());
+
+        app.host_menu = items(true);
+        app.run_menu_command(&ctx, &CommandRef::new(STORE_ITEM));
+        assert_eq!(app.host_clicks, vec![STORE_ITEM.to_owned()]);
+    }
 }

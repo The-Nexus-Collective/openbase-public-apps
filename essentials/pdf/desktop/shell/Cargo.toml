@@ -20,3 +20,6 @@ craft-ui = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 url = "2"
+
+[dev-dependencies]
+craft-menu = { workspace = true }

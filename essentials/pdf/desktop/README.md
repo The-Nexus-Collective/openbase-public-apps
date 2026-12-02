@@ -8,10 +8,12 @@ OpenBase.one desktop app. PdfCraft stays as upstream releases it; OpenBase.one a
   with *Add workspace* and *Sign out*. The drive, the assistant and the toolbar work in the
   workspace chosen there; a link switches to its file's.
 - **Toolbar** above PdfCraft's chrome, right of the rail (on macOS it is the title bar, beside the
-  traffic lights): the workspace's name, sign-in, *Open …* from the drive, where the active
-  document lives and whether its last save is in OpenBase.one, and *✦ Assistant* (⌘J).
-- **OpenBase.one file dialog** on the drive of the chosen workspace.
-  PdfCraft's own Open/Save dialogs keep working for files on this computer.
+  traffic lights): as a Mac window's title, the active document's name, where it lives and
+  whether its last save is in OpenBase.one (the workspace's name while no document is open);
+  sign-in; and *✦ Assistant* (⌘J). No commands: those are in the menus.
+- **OpenBase.one file dialog** on the drive of the chosen workspace, from *File › Open from
+  OpenBase.one…* and *File › Save to OpenBase.one…* (the native menu bar on macOS, the window's
+  menu bar elsewhere). PdfCraft's own Open/Save dialogs keep working for files on this computer.
 - **Working copies**: a drive PDF opens as a local file (cache folder, per workspace and file).
   Every save in PdfCraft stores a new version of the drive file. Files the person may only read
   stay local and say so. A local PDF can be stored in a drive folder; later saves become versions.
@@ -51,7 +53,10 @@ From OpenBase.one's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder o
 the name and app id (the bundle id, `OPENBASE_DESKTOP_BUNDLE`, default `one.openbase.openpdf`),
 its own settings/log folders and single-instance socket, one UI control channel shared by
 `--control` and the shell, `links::take` on the arguments before PdfCraft reads them, the Windows
-version info, and `Shell::new(app, …)` around PdfCraft's app. PdfCraft's crates are not changed.
+version info, and `Shell::new(app, …)` around PdfCraft's app. In PdfCraft's crates `sync.sh`
+changes only the name and brand, the update check, and one hook: `PdfCraftApp::host_menu`, File
+menu items the shell adds (shown after the command each names, enabled as the shell says), whose
+clicks come back in `host_clicks`.
 
 `sync.sh` also makes `apps/openbase-pdf/packaging/` from PdfCraft's manifests, which `build.sh`
 packs: `linux/<bundle>.desktop` (PDFs and `x-scheme-handler/openbase-pdf`) and

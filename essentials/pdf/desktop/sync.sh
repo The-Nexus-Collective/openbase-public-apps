@@ -105,6 +105,35 @@ edit "$ui/menus.rs" 1 's/"help\.website", "help\.discord", SEP/"help.website", S
 # OpenBase.one delivers OpenPDF's updates; PdfCraft's own check would offer PdfCraft's releases.
 edit "$main" 1 's/app\.set_startup_update_check\(true\);/app.set_startup_update_check(false);/'
 edit "$ui/menus.rs" 1 's/SEP, "help\.check_updates", SEP, "help\.about"/SEP, "help.about"/'
+# File menu items of the shell (Open from and Save to OpenBase.one), so they live in the menu bar
+# as on a Mac, not in the title bar: PdfCraft shows each after the command it names, enabled as
+# the shell says, and hands the clicks back in host_clicks.
+edit "$ui/lib.rs" 1 's/(\n([ \t]*)pub\(crate\) native_menu: Option<craft_menu::NativeMenu>,\n)/$1$2\/\/\/ File menu items of the program around the app, and their clicks it hasn\x27t taken yet.\n$2pub host_menu: Vec<HostMenuItem>,\n$2pub host_clicks: Vec<String>,\n/'
+edit "$ui/app.rs" 1 's/(\n([ \t]*)native_menu: None,\n)/$1$2host_menu: Vec::new(),\n$2host_clicks: Vec::new(),\n/'
+edit "$ui/menus.rs" 1 's/(\n([ \t]*)nodes\.push\(self\.recent_menu\(\)\);\n)/$1$2nodes.extend(self.host_items("file.open_recent"));\n/'
+edit "$ui/menus.rs" 1 's/(\n([ \t]*)nodes\.push\(node\);\n)([ \t]*match after\.as_str\(\) \{)/$1$2nodes.extend(self.host_items(&after));\n$3/'
+edit "$ui/menus.rs" 1 's/(\n([ \t]*)NO_RECENT => false,\n)/\n$2id if self.host_menu.iter().any(|h| h.id == id) => self.host_menu.iter().any(|h| h.id == id && h.enabled),$1/'
+edit "$ui/menus.rs" 1 's/(\n([ \t]*)DOCUMENT => \{\n[ \t]*if let Some\(i\) = index\.filter)/\n$2id if self.host_menu.iter().any(|h| h.id == id) => self.host_clicks.push(id.to_owned()),$1/'
+cat >>"$ui/lib.rs" <<'RS'
+
+/// A File menu item of the program around the app: shown after the item of command `after`,
+/// greyed unless `enabled`; its clicks land in [`PdfCraftApp::host_clicks`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct HostMenuItem {
+    pub after: &'static str,
+    pub id: String,
+    pub label: String,
+    pub enabled: bool,
+}
+
+impl PdfCraftApp {
+    /// The host's File menu items that follow command `after`.
+    fn host_items(&self, after: &str) -> Vec<craft_menu::Node> {
+        let item = |h: &HostMenuItem| craft_menu::Item::new(craft_menu::CommandRef::new(h.id.clone()), h.label.clone()).into();
+        self.host_menu.iter().filter(|h| h.after == after).map(item).collect()
+    }
+}
+RS
 edit "$dir/crates/engine/src/commands.rs" 1 's/\n[ \t]*c\("help\.check_updates", [^\n]*//'
 edit "$ui/dialogs/preferences.rs" 1 's/\n[ \t]*#\[cfg\(not\(target_arch = "wasm32"\)\)\]\n[ \t]*ctx\.checkbox\(ui, &mut app\.update_check_at_start, [^\n]*//'
 edit "$ui/chrome.rs" 1 's/\n[ \t]*\/\/ One click to the community, from anywhere in the app\.\n[ \t]*if widgets::ghost_button_sized\(ui, "messages-square", "Discord", tab_h\)[^\n]*\n[ \t]*app\.execute\("help\.discord"\);\n[ \t]*\}//'
