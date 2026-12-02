@@ -1,5 +1,6 @@
 import { base64urlnopad } from '@scure/base'
 import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
+import { languageOf } from '../../src/strings'
 import { CLIPBOARD_ALARM, Clipboard } from './clipboard'
 import { Connections } from './connection'
 import { errorCode } from './errors'
@@ -157,6 +158,10 @@ const handlers: Handlers = {
     const tab = await activeTab()
     const url = tab?.url && /^https?:/.test(tab.url) ? tab.url : null
     return { ...(await keyring.list(url)), site: url ? new URL(url).hostname : null }
+  },
+  search: async ({ query }) => {
+    await requireUnlocked()
+    return keyring.search(query, languageOf(await language()))
   },
   detail: async ({ id, reveal }) => {
     await requireUnlocked()

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from '../config'
 import type { Blocked, Detail, Entry } from '../keyring'
-import type { Responses, State, WorkspaceState } from '../messages'
+import { MAX_SEARCH_QUERY, type Responses, type State, type WorkspaceState } from '../messages'
 import { duration, translator, type T } from '../strings'
 import { ask, Refused } from './ask'
 
@@ -222,15 +222,34 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
   const [data, setData] = useState<Responses['list'] | null>(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [searchResult, setSearchResult] = useState<{ query: string; ids: string[]; error?: string } | null>(null)
   useEffect(() => {
     ask({ type: 'list' }).then(setData, (e: unknown) => {
       if (codeOf(e) === 'locked') onLock()
       else setError(problem(codeOf(e), ctx))
     })
   }, [])
-  const q = query.trim().toLocaleLowerCase(language)
+  const q = query.trim()
+  useEffect(() => {
+    if (!data || !q) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      ask({ type: 'search', query: q }).then(
+        (ids) => { if (!cancelled) setSearchResult({ query: q, ids }) },
+        (e: unknown) => {
+          if (cancelled) return
+          if (codeOf(e) === 'locked') onLock()
+          else setSearchResult({ query: q, ids: [], error: problem(codeOf(e), ctx) })
+        },
+      )
+    }, 120)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [q, data, ctx, onLock])
   const sorted = [...(data?.entries ?? [])].sort((a, b) => a.title.localeCompare(b.title, language))
-  const found = q ? sorted.filter((e) => [e.title, e.subtitle, e.vaultName].some((s) => s.toLocaleLowerCase(language).includes(q))) : sorted
+  const matchedIds = new Set(searchResult?.query === q ? searchResult.ids : [])
+  const found = q ? sorted.filter((entry) => matchedIds.has(entry.id)) : sorted
+  const searching = !!q && searchResult?.query !== q
+  const searchError = q && searchResult?.query === q ? searchResult.error : undefined
   const suggested = q ? [] : sorted.filter((e) => e.suggested)
   return (
     <>
@@ -244,12 +263,13 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
       </Header>
       {notice && <Banner tone="info">{notice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
+      {searchError && <Banner tone="danger">{searchError}</Banner>}
       {data?.problems.map((p) => (
         <Banner key={p.workspace} tone="danger">
           {problem(p.code, ctx)}
         </Banner>
       ))}
-      <input className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
+      <input className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')} value={query} maxLength={MAX_SEARCH_QUERY} autoFocus onChange={(e) => setQuery(e.target.value)} />
       {!data && !error && <p className="muted">{t('loading')}</p>}
       {data && (
         <>
@@ -265,7 +285,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
           )}
           <section>
             {!q && <h2 className="section-title">{t('allItems')}</h2>}
-            {found.length ? (
+            {searching ? <p className="muted empty">{t('loading')}</p> : found.length ? (
               <ul className="list">
                 {found.map((e) => (
                   <Row key={e.id} entry={e} ctx={ctx} onOpen={() => onOpen(e.id)} />

@@ -8,12 +8,14 @@ import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
 const slug = z.string().min(1).max(200)
+export const MAX_SEARCH_QUERY = 1024
 
 export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state') }),
   z.object({ type: z.literal('connect') }),
   z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('list') }),
+  z.object({ type: z.literal('search'), query: z.string().max(MAX_SEARCH_QUERY) }),
   z.object({ type: z.literal('detail'), id, reveal: z.array(z.string().max(40)).max(50) }),
   z.object({ type: z.literal('copy'), id, field: z.string().min(1).max(40) }),
   z.object({ type: z.literal('fill'), id }),
@@ -37,6 +39,7 @@ export type Responses = {
   connect: { workspace: string }
   unlock: { unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }
   list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }
+  search: string[]
   detail: Detail | null
   copy: { seconds: number }
   fill: { filled: number }

@@ -304,6 +304,21 @@ export class Keyring {
     return contents ? { contents, held } : null
   }
 
+  async search(query: string, language: string): Promise<string[]> {
+    const term = query.trim().toLocaleLowerCase(language)
+    if (!term) return []
+    if (this.#listedAt === null) await this.list(null)
+    const matches: string[] = []
+    for (const id of [...this.#held.keys()]) {
+      const item = await this.contents(id)
+      if (!item) continue
+      const { contents, held } = item
+      const fields = [contents.title, contents.username, held.name, contents.url, ...contents.urls.map((link) => link.url), ...contents.tags, contents.notes]
+      if (fields.some((text) => text.toLocaleLowerCase(language).includes(term))) matches.push(id)
+    }
+    return matches
+  }
+
   async detail(id: string, reveal: string[]): Promise<Detail | null> {
     const found = await this.contents(id)
     if (!found) return null
