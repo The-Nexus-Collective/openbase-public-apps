@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+import { as, day, hr, people, personOf, settle, unique, week, type Hired } from './helpers'
 import { DEFAULT_MIN_GROUP, payByGender, suppress, type Counts, type Row } from '../shared/gender-figures'
 
 const eur = (amount: string) => ({ amount, currency: 'EUR' })
@@ -29,16 +29,18 @@ type Figures = {
 
 /**
  * A team of its own in a legal entity of its own, everyone reporting to the
- * manager persona, with genders, full-time working time and, if given, a
- * monthly pay per person.
+ * manager persona, with genders, full-time working time from a template
+ * given at the hire and, if given, a monthly pay per person. HR Core's
+ * upkeep after each hire runs while the next people are hired, as when HR
+ * enters a team, and has settled before the team is counted.
  */
 async function team(genders: string[], pay: (i: number, gender: string) => string | null = () => null, payForManagers: 'none' | 'chain' = 'none') {
   const entity = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Zahlen GmbH'), currency: 'EUR', payForManagers })
   const unit = await hr.action<{ id: string }>('saveTeam', { name: unique('Zählteam') })
+  const fullTime = await hr.action<{ id: string }>('saveTemplate', { name: unique('Vollzeit'), kind: 'fixed', ...week(8) })
   const boss = await personOf('manager')
   for (const [i, gender] of genders.entries()) {
-    const made = await hire({ firstName: 'Person', lastName: unique('Zahl'), legalEntity: entity.id, team: unit.id, manager: boss.employee, startDate: day(-200), template: null })
-    await hr.action('setWorkingTime', { employment: made.id, validFrom: day(-200), ...week(8) })
+    const made = await hr.action<Hired>('hire', { relationship: 'employee', firstName: 'Person', lastName: unique('Zahl'), legalEntity: entity.id, team: unit.id, manager: boss.employee, startDate: day(-200), template: fullTime.id })
     if (gender !== 'none') await hr.action('savePersonalDetails', { employee: made.employee, gender })
     const amount = pay(i, gender)
     if (amount) await hr.action('setPay', { employment: made.id, validFrom: day(-200), amount: eur(amount), interval: 'month', paymentsPerYear: 12 })

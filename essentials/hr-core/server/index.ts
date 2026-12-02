@@ -1,7 +1,7 @@
 import { createWorker, defineTrigger } from '@openbase/app-sdk/server'
 import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refreshSigningPreview, sendToSign, sendToSignMany, signingCompleted, signingPlan, signingTemplates, sweepPreviews } from './signing'
 import app from '../openbase.app'
-import { fingerprintOf } from '../shared/synced'
+import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, takeBackExit, updateEmployment, updatePerson } from './people'
@@ -23,6 +23,8 @@ import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, 
  * Runs `follow` when a record changed beyond what HR Core derives for access,
  * then notes what it followed up on. HR Core's own writes of reader lists
  * then find nothing new and stop, instead of starting another full round.
+ * A change someone else made while `follow` ran is not noted: its own run
+ * follows it.
  */
 async function followUp(ctx: Ctx, collection: 'employments' | 'employees', id: string, follow: () => Promise<void>): Promise<void> {
   const before = await ctx.db.collection(collection).get(id)
@@ -31,8 +33,8 @@ async function followUp(ctx: Ctx, collection: 'employments' | 'employees', id: s
   await follow()
   const after = await ctx.db.collection(collection).get(id)
   if (!after) return
-  const now = fingerprintOf(collection, after as unknown as Record<string, unknown>)
-  if (after.syncedOf !== now) await ctx.db.collection(collection).update(id, { syncedOf: now })
+  const now = followedFingerprint(collection, before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>)
+  if (now && after.syncedOf !== now) await ctx.db.collection(collection).update(id, { syncedOf: now })
 }
 
 const employmentCreated = defineTrigger(

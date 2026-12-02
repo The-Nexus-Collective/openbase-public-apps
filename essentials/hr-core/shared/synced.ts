@@ -18,6 +18,39 @@ function stable(value: unknown): string {
   return JSON.stringify(value)
 }
 
+/**
+ * What the follow-up of an employment writes onto the employment itself: its
+ * state (transitions only the app runs), and the personnel number, the
+ * probation outcome and the end of a fixed term, which it only fills in.
+ * The follow-up of a person writes nothing onto the person.
+ */
+const FOLLOW_UP_STATE = 'state'
+const FOLLOW_UP_FILLS: Record<keyof typeof DERIVED_FIELDS, readonly string[]> = {
+  employments: ['personnelNumber', 'probationOutcome', 'exitDate', 'exitType'],
+  employees: [],
+}
+
+const empty = (v: unknown) => v === null || v === undefined
+
+/**
+ * The fingerprint a follow-up may note after it ran on `before` and the
+ * record became `after`, or null. A follow-up reads the whole workspace when
+ * it starts; a change someone else made to the record meanwhile is not in
+ * what it followed, so it notes nothing and that change's own trigger run
+ * follows it, instead of finding it noted and stopping.
+ */
+export function followedFingerprint(collection: keyof typeof DERIVED_FIELDS, before: Record<string, unknown>, after: Record<string, unknown>): string | null {
+  const skip = new Set([...META, ...DERIVED_FIELDS[collection]])
+  const fills = new Set(FOLLOW_UP_FILLS[collection])
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (skip.has(key) || stable(before[key]) === stable(after[key])) continue
+    if (collection === 'employments' && key === FOLLOW_UP_STATE) continue
+    if (fills.has(key) && empty(before[key])) continue
+    return null
+  }
+  return fingerprintOf(collection, after)
+}
+
 /** FNV-1a over the record's own fields, as two 32-bit halves in hex. */
 export function fingerprintOf(collection: keyof typeof DERIVED_FIELDS, record: Record<string, unknown>): string {
   const skip = new Set([...META, ...DERIVED_FIELDS[collection]])

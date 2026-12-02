@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fingerprintOf } from '../shared/synced'
+import { fingerprintOf, followedFingerprint } from '../shared/synced'
 
 describe('follow-up fingerprint', () => {
   const employment = { id: 'e1', version: 3, employee: 'p1', legalEntity: 'l1', startDate: '2026-01-01', team: 't1', teamHr: ['a'], readerApps: [], account: 'x', syncedOf: 'old' }
@@ -20,5 +20,19 @@ describe('follow-up fingerprint', () => {
     const person = { id: 'p1', firstName: 'Ada', lastName: 'Lovelace', managers: ['m1'], teamHr: ['h1'] }
     expect(fingerprintOf('employees', { ...person, teamHr: ['h2'], readerApps: ['app'] })).toBe(fingerprintOf('employees', person))
     expect(fingerprintOf('employees', { ...person, managers: ['m2'] })).not.toBe(fingerprintOf('employees', person))
+  })
+
+  it('notes what the follow-up wrote itself, but not a change someone else made while it ran', () => {
+    const before = { ...employment, state: 'hired', personnelNumber: null }
+    // Its own work: the state, a number filled in, reader lists.
+    const own = { ...before, version: 6, state: 'active', personnelNumber: 'P-7', teamHr: ['b'], viewers: ['v'] }
+    expect(followedFingerprint('employments', before, own)).toBe(fingerprintOf('employments', own))
+    // HR moved the person to another location meanwhile: the move's own run follows it.
+    expect(followedFingerprint('employments', before, { ...own, location: 'l2' })).toBeNull()
+    expect(followedFingerprint('employments', { ...before, personnelNumber: 'P-1' }, { ...own, personnelNumber: 'P-2' })).toBeNull()
+    const person = { id: 'p1', firstName: 'Ada', lastName: 'Lovelace', state: 'active', teamHr: ['h1'] }
+    expect(followedFingerprint('employees', person, { ...person, teamHr: ['h2'] })).toBe(fingerprintOf('employees', person))
+    expect(followedFingerprint('employees', person, { ...person, lastName: 'King' })).toBeNull()
+    expect(followedFingerprint('employees', person, { ...person, state: 'former' })).toBeNull()
   })
 })

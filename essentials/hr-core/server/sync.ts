@@ -5,7 +5,7 @@ import { addDays } from '../shared/dates'
 import { PRIVATE_DATES, type ReminderDate } from '../shared/reminders'
 import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
-import { covers, listAll, nextPersonnelNumber, placeOf, type Ctx, type Rec } from './model'
+import { covers, listAll, nextPersonnelNumber, patchAll, placeOf, type Ctx, type Patch, type Rec } from './model'
 import { sendWorkspaceTeams } from './workspace-teams'
 import { sendWorkspaceGroups } from './workspace-groups'
 
@@ -155,6 +155,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   const managersOf = new Map<string, string[]>()
   for (const x of all) if (x.state !== 'left' && x.manager) managersOf.set(x.employee, [...(managersOf.get(x.employee) ?? []), x.manager])
   const chain = { account: async (employee: string) => byId.get(employee)?.account ?? null, managersOf: async (employee: string) => managersOf.get(employee) ?? [] }
+  const patches: Patch[] = []
   for (const e of all) {
     const team = list(members(e))
     const exits = list(members(e, 'exits'))
@@ -166,7 +167,7 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
     if (!same(readers, [...(e.readerApps ?? [])].sort())) patch.readerApps = readers
     if (!same(exits, [...(e.exitHr ?? [])].sort())) patch.exitHr = exits
     if ((e.account ?? null) !== account) patch.account = account
-    if (Object.keys(patch).length) await ctx.db.collection('employments').update(e.id, patch as Partial<Rec<'employments'>>)
+    if (Object.keys(patch).length) patches.push({ collection: 'employments', id: e.id, version: e.version, patch })
     payReaders.set(e.id, { account, payHr: list(members(e, 'pay')), payManagers: await payManagersOf(e, entities.get(e.legalEntity)?.payForManagers, chain) })
   }
   await refreshPayReaders(ctx, payReaders)
@@ -176,11 +177,12 @@ export async function refreshTeamHr(ctx: Ctx, people?: readonly Rec<'employees'>
   for (const p of persons) {
     const next = teamOf(p.id)
     const patch = { ...(same(next, [...(p.teamHr ?? [])].sort()) ? {} : { teamHr: next }), ...(same(readers, [...(p.readerApps ?? [])].sort()) ? {} : { readerApps: readers }) }
-    if (Object.keys(patch).length) await ctx.db.collection('employees').update(p.id, patch)
+    if (Object.keys(patch).length) patches.push({ collection: 'employees', id: p.id, version: p.version, patch })
   }
   for (const t of await listAll(ctx, 'teams')) {
-    if (!same(readers, [...(t.readerApps ?? [])].sort())) await ctx.db.collection('teams').update(t.id, { readerApps: readers })
+    if (!same(readers, [...(t.readerApps ?? [])].sort())) patches.push({ collection: 'teams', id: t.id, version: t.version, patch: { readerApps: readers } })
   }
+  await patchAll(ctx, patches)
   for (const d of details) {
     const next = privateOf(d.employee)
     if (!same(next, [...(d.privateHr ?? [])].sort())) await ctx.db.collection('personalDetails').update(d.id, { privateHr: next })

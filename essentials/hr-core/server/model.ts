@@ -25,6 +25,55 @@ export async function listAll<K extends keyof Collections & string>(ctx: Ctx, na
   }
 }
 
+/** One patch of HR Core's upkeep: the record as read, and what changes on it. */
+export type Patch = { collection: keyof Collections & string; id: string; version: number; patch: Record<string, unknown> }
+
+// An `in` filter takes up to 50 values, so a batch that raced is read again in one call.
+const PATCHES_PER_CALL = 50
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...a].sort() : (a ?? null)) === JSON.stringify(Array.isArray(b) ? [...b].sort() : (b ?? null))
+
+async function writeBatch(ctx: Ctx, batch: readonly Patch[]): Promise<boolean> {
+  if (!batch.length) return true
+  try {
+    await ctx.db.atomic({ operations: batch.map((p) => ({ op: 'update' as const, collection: p.collection, id: p.id, patch: p.patch, expectedVersion: p.version })) })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Writes the upkeep's patches (reader lists and the like) up to 50 in one
+ * atomic call instead of one call each, so a change that reaches every
+ * record of a large workspace stays quick. When a record of a batch changed
+ * since it was read (another round of upkeep wrote it), the batch is read
+ * again and only what still differs is written.
+ */
+export async function patchAll(ctx: Ctx, patches: readonly Patch[]): Promise<void> {
+  for (let i = 0; i < patches.length; i += PATCHES_PER_CALL) {
+    const batch = patches.slice(i, i + PATCHES_PER_CALL)
+    if (await writeBatch(ctx, batch)) continue
+    const fresh: Patch[] = []
+    const unread: Patch[] = []
+    for (const collection of new Set(batch.map((p) => p.collection))) {
+      const mine = batch.filter((p) => p.collection === collection)
+      const now = new Map(((await ctx.db.collection(collection).list({ where: { id: { in: mine.map((p) => p.id) } }, limit: PATCHES_PER_CALL })) as { id: string; version: number }[]).map((r) => [r.id, r as Record<string, unknown> & { version: number }]))
+      for (const p of mine) {
+        const current = now.get(p.id)
+        if (!current) {
+          unread.push(p)
+          continue
+        }
+        const rest = Object.fromEntries(Object.entries(p.patch).filter(([k, v]) => !sameValue(current[k], v)))
+        if (Object.keys(rest).length) fresh.push({ ...p, version: current.version, patch: rest })
+      }
+    }
+    const alone = (await writeBatch(ctx, fresh)) ? unread : [...fresh, ...unread]
+    for (const p of alone) await ctx.db.collection(p.collection).update(p.id, p.patch as never)
+  }
+}
+
 export async function isHr(ctx: Ctx): Promise<boolean> {
   const me = await ctx.access.me()
   return me.isAdmin || me.roles.includes('hr')

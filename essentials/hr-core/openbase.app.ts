@@ -1135,4 +1135,7 @@ export default defineApp({
       },
     },
   },
+  // In one test environment a platform run took about 16 of its 20 minutes, and upkeep over the
+  // whole workspace (reader apps, the daily count) ran over the records of all 30 test files.
+  tests: { shards: 4 },
 })
