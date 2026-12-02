@@ -13,6 +13,7 @@ type Mounted = { host: HTMLElement; frame: HTMLIFrameElement }
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
 let icon: { host: HTMLElement; button: HTMLButtonElement; observer: MutationObserver } | null = null
 let menu: Mounted | null = null
+let menuRevision = 0
 let offer: Mounted | null = null
 let sheet: (Mounted & { token: string }) | null = null
 const passkeyRequests = new Map<string, string>()
@@ -80,15 +81,18 @@ function position(): void {
 }
 
 async function openMenu(): Promise<void> {
-  if (!active) return
+  const field = active
+  if (!field) return
   closeMenu()
-  const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: active.kind })) as { ok: boolean; value?: { token: string } } | undefined
-  if (!answer?.ok || !answer.value || !active) return
+  const revision = menuRevision
+  const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind })) as { ok: boolean; value?: { token: string } } | undefined
+  if (!answer?.ok || !answer.value || revision !== menuRevision || active !== field || !field.input.isConnected) return
   menu = frameFor('menu.html', answer.value.token, MENU)
   position()
 }
 
 function closeMenu(): void {
+  menuRevision++
   menu?.host.remove()
   menu = null
 }
@@ -163,7 +167,7 @@ document.addEventListener('mousedown', (e) => {
 document.addEventListener(
   'keydown',
   (e) => {
-    if (e.key === 'Escape') closeMenu()
+    if (e.key === 'Escape' || (e.key === 'Tab' && e.isTrusted)) closeMenu()
     if (e.key === 'ArrowDown' && active && e.target === active.input && !menu && e.isTrusted) void openMenu()
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.isTrusted) send(rootOf(e.target))
   },
