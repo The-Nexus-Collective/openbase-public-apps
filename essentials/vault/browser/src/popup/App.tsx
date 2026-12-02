@@ -367,7 +367,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onVerify, onSettings, onLoc
   }, [q, data, ctx, onLock])
   const sorted = [...(data?.entries ?? [])].sort((a, b) => a.title.localeCompare(b.title, language))
   const matchedIds = new Set(searchResult?.query === q ? searchResult.ids : [])
-  const found = q ? sorted.filter((entry) => matchedIds.has(entry.id)) : sorted
+  const found = sorted.filter((entry) => q ? matchedIds.has(entry.id) : !entry.suggested)
   const searching = !!q && searchResult?.query !== q
   const searchError = q && searchResult?.query === q ? searchResult.error : undefined
   const suggested = q ? [] : sorted.filter((e) => e.suggested)
@@ -421,16 +421,18 @@ function Home({ ctx, notice, query, onQuery, onOpen, onVerify, onSettings, onLoc
               </ul>
             </section>
           )}
-          <section>
-            {!q && <h2 className="section-title">{t('allItems')}</h2>}
-            {searching ? <p className="muted empty">{t('loading')}</p> : found.length ? (
-              <ul className="list">
-                {found.map(row)}
-              </ul>
-            ) : (
-              <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
-            )}
-          </section>
+          {(q || found.length > 0 || !suggested.length) && (
+            <section>
+              {!q && <h2 className="section-title">{t('allItems')}</h2>}
+              {searching ? <p className="muted empty">{t('loading')}</p> : found.length ? (
+                <ul className="list">
+                  {found.map(row)}
+                </ul>
+              ) : (
+                <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
+              )}
+            </section>
+          )}
           {data.blocked.length > 0 && (
             <ul className="list">
               {data.blocked.map((b) => {

@@ -21,9 +21,15 @@ test('connect, unlock, search, fill a local page, copy and lock', async ({ conte
   await popup.getByLabel('Master password').fill(OWNER.password)
   await popup.getByRole('button', { name: 'Unlock' }).click()
 
-  await expect(popup.getByRole('heading', { name: `For localhost` })).toBeVisible()
+  const suggestions = popup.getByRole('heading', { name: 'For localhost' }).locator('..')
+  const allItems = popup.getByRole('heading', { name: 'All items' }).locator('..')
+  await expect(suggestions.getByRole('button', { name: /Example login/ })).toHaveCount(1)
+  await expect(allItems.getByRole('button', { name: /Example login/ })).toHaveCount(0)
+  await expect(allItems.getByRole('button', { name: /Bank/ })).toBeVisible()
   await expect(popup.getByRole('button', { name: /From Marta · check to open/ })).toBeVisible()
-  await popup.getByRole('searchbox', { name: 'Search all vaults' }).fill('exam')
+  await popup.getByRole('searchbox', { name: 'Search all vaults' }).fill('ana@example.com')
+  await expect(suggestions).toHaveCount(0)
+  await expect(popup.getByRole('button', { name: /Example login/ })).toHaveCount(1)
   await expect(popup.getByRole('button', { name: /Bank/ })).toHaveCount(0)
   await popup.getByRole('button', { name: /Example login/ }).click()
 
