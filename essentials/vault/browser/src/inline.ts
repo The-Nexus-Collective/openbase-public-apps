@@ -16,6 +16,7 @@ export type Viewer = { tabId: number }
 export type ToContent =
   | { type: 'fill'; origin: string; login?: { username: string; password: string }; generated?: string; code?: string }
   | { type: 'close' }
+  | { type: 'menuDismiss'; token: string }
   | { type: 'offer'; token: string }
   | { type: 'offerClose' }
   | { type: 'passkeyDone'; token: string; result: PasskeyResult }

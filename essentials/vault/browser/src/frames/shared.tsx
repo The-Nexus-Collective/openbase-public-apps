@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEventHandler, type ReactNode } from 'react'
 import type { Answer, FrameRequest, FrameResponses } from '../messages'
 import { translator, type T } from '../strings'
 import '../popup/styles.css'
@@ -33,7 +33,13 @@ export function useView<V extends { language: string }>(load: () => Promise<V>):
 type VisibilityInit = IntersectionObserverInit & { trackVisibility: boolean; delay: number }
 type VisibilityEntry = IntersectionObserverEntry & { isVisible?: boolean }
 
-export function Guarded({ children }: { children: ReactNode }) {
+type GuardedProps = {
+  children: ReactNode
+  focusFirstButton?: boolean
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
+}
+
+export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
@@ -47,8 +53,20 @@ export function Guarded({ children }: { children: ReactNode }) {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  useEffect(() => {
+    if (!visible || !focusFirstButton) return
+    const focus = () => {
+      const panel = ref.current
+      if (panel && document.hasFocus() && !panel.contains(document.activeElement)) {
+        panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+      }
+    }
+    focus()
+    window.addEventListener('focus', focus)
+    return () => window.removeEventListener('focus', focus)
+  }, [visible, focusFirstButton])
   return (
-    <div ref={ref} className="guard" inert={!visible || undefined}>
+    <div ref={ref} className="guard" inert={!visible || undefined} onKeyDown={onKeyDown}>
       {children}
     </div>
   )

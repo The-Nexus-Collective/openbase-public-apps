@@ -58,6 +58,7 @@ const passkeyTarget = z.union([z.object({ vault: id }), z.object({ login: id })]
 
 export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menuView'), token }),
+  z.object({ type: z.literal('menuDismiss'), token }),
   z.object({ type: z.literal('menuPick'), token, choice }),
   z.object({ type: z.literal('offerView'), token }),
   z.object({ type: z.literal('offerSave'), token, destination: id.nullable() }),
@@ -73,6 +74,7 @@ export type FrameRequest = z.infer<typeof frameRequest>
 
 export type FrameResponses = {
   menuView: MenuView & { language: string; passkeys: PasskeyRow[] }
+  menuDismiss: null
   menuPick: { filled: boolean }
   offerView: OfferView & { language: string }
   offerSave: null

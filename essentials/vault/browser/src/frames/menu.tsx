@@ -1,4 +1,4 @@
-import { StrictMode, useCallback } from 'react'
+import { StrictMode, useCallback, type KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { FrameRequest } from '../messages'
 import { ask, Guarded, token, useView } from './shared'
@@ -7,10 +7,27 @@ function Menu() {
   const load = useCallback(() => ask({ type: 'menuView', token }), [])
   const { view, failed, t } = useView(load)
   const pick = (choice: Extract<FrameRequest, { type: 'menuPick' }>['choice']) => void ask({ type: 'menuPick', token, choice }).catch(() => undefined)
+  function navigate(event: KeyboardEvent<HTMLDivElement>): void {
+    if (!event.isTrusted) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      void ask({ type: 'menuDismiss', token }).catch(() => undefined)
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    if (options.length === 0) return
+    event.preventDefault()
+    const current = options.findIndex((option) => option === document.activeElement)
+    const next = event.key === 'ArrowDown'
+      ? (current + 1) % options.length
+      : (current <= 0 ? options.length - 1 : current - 1)
+    options[next]?.focus()
+  }
   if (failed || !view) return null
   if (view.state === 'locked') {
     return (
-      <Guarded>
+      <Guarded focusFirstButton onKeyDown={navigate}>
         <p className="muted">{t('menuLocked')}</p>
         <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
           {t('unlockVault')}
@@ -20,7 +37,7 @@ function Menu() {
   }
   if (view.field === 'new') {
     return (
-      <Guarded>
+      <Guarded focusFirstButton onKeyDown={navigate}>
         {view.generated && (
           <button type="button" className="row" onClick={() => pick({ kind: 'generated' })}>
             <span className="row-title">{t('useGenerated')}</span>
@@ -32,7 +49,7 @@ function Menu() {
     )
   }
   return (
-    <Guarded>
+    <Guarded focusFirstButton onKeyDown={navigate}>
       {view.passkeys.length > 0 && (
         <>
           <p className="section-title">{t('menuPasskeys')}</p>

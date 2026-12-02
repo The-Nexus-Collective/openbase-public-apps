@@ -12,7 +12,7 @@ type Mounted = { host: HTMLElement; frame: HTMLIFrameElement }
 
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
 let icon: { host: HTMLElement; button: HTMLButtonElement; observer: MutationObserver } | null = null
-let menu: Mounted | null = null
+let menu: (Mounted & { token: string }) | null = null
 let menuRevision = 0
 let offer: Mounted | null = null
 let sheet: (Mounted & { token: string }) | null = null
@@ -80,15 +80,21 @@ function position(): void {
   }
 }
 
-async function openMenu(): Promise<void> {
+async function openMenu(keyboard = false): Promise<void> {
   const field = active
   if (!field) return
   closeMenu()
   const revision = menuRevision
   const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind })) as { ok: boolean; value?: { token: string } } | undefined
   if (!answer?.ok || !answer.value || revision !== menuRevision || active !== field || !field.input.isConnected) return
-  menu = frameFor('menu.html', answer.value.token, MENU)
+  const mounted = { ...frameFor('menu.html', answer.value.token, MENU), token: answer.value.token }
+  menu = mounted
   position()
+  if (keyboard) {
+    mounted.frame.addEventListener('load', () => {
+      if (menu === mounted && active === field && document.activeElement === field.input) mounted.frame.focus({ preventScroll: true })
+    }, { once: true })
+  }
 }
 
 function closeMenu(): void {
@@ -168,7 +174,11 @@ document.addEventListener(
   'keydown',
   (e) => {
     if (e.key === 'Escape' || (e.key === 'Tab' && e.isTrusted)) closeMenu()
-    if (e.key === 'ArrowDown' && active && e.target === active.input && !menu && e.isTrusted) void openMenu()
+    if (e.key === 'ArrowDown' && active && e.target === active.input && e.isTrusted) {
+      e.preventDefault()
+      if (menu) menu.frame.focus({ preventScroll: true })
+      else void openMenu(true)
+    }
     if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.isTrusted) send(rootOf(e.target))
   },
   true,
@@ -232,6 +242,11 @@ chrome.runtime.onMessage.addListener((message: ToContent) => {
     if (id) toPage(id, message.result)
   } else if (message.type === 'fill') fill(message)
   else if (message.type === 'close') closeMenu()
+  else if (message.type === 'menuDismiss' && menu?.token === message.token) {
+    const field = active?.input
+    closeMenu()
+    if (field?.isConnected) field.focus({ preventScroll: true })
+  }
   else if (message.type === 'offer') showOffer(message.token)
   else if (message.type === 'offerClose') {
     offer?.host.remove()

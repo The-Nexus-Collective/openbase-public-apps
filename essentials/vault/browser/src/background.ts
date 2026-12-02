@@ -210,6 +210,11 @@ const frameHandlers: FrameHandlers = {
     const offered = view.state === 'ready' && view.field === 'login' ? await passkeys.offered(await inline.menuFrame(token, viewer)) : []
     return { ...view, passkeys: offered, language: await language() }
   },
+  menuDismiss: async ({ token }, viewer) => {
+    const frame = await inline.menuFrame(token, viewer)
+    await sendTo(frame, { type: 'menuDismiss', token })
+    return null
+  },
   menuPick: async ({ token, choice }, viewer) => {
     if (choice.kind !== 'passkey') return inline.pick(token, viewer, choice)
     const frame = await inline.menuFrame(token, viewer)
