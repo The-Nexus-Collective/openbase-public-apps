@@ -839,6 +839,7 @@
 "signInAgain" = "Zaloguj się ponownie.";
 "signInFailed" = "Logowanie się nie powiodło. Spróbuj ponownie.";
 "signOutLocalCleanupFailed" = "Vault nie mógł usunąć wszystkich lokalnych danych obszarów roboczych z tego Maca.";
+"workspaceCleanupFailed" = "Vault nie mógł usunąć wszystkich lokalnych danych obszaru roboczego, do którego nie masz już dostępu.";
 "signInNoBrowser" = "Nie udało się otworzyć przeglądarki.";
 "signInNoWorkspace" = "Nie należysz jeszcze do żadnego obszaru roboczego. Utwórz go w przeglądarce lub poproś o zaproszenie.";
 "signInTimedOut" = "Logowanie w przeglądarce nie zostało dokończone.";

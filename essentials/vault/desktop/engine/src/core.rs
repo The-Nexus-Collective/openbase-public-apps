@@ -1642,6 +1642,7 @@ struct Core {
     spaces: BTreeMap<String, Space>,
     quick: Option<String>,
     quick_selected: Option<(String, String, String)>,
+    pending_revocations: BTreeSet<String>,
     windows: Vec<ItemWindow>,
     recent: Vec<(String, String, String)>,
     opened: Vec<(String, String, String)>,
@@ -1730,6 +1731,20 @@ pub(crate) fn forget_device_workspaces(data_dir: &Path, device: &Device<impl Dev
     complete
 }
 
+pub(crate) fn forget_revoked_workspace(path: &Path, device: &Device<impl DeviceStore>, workspace: &str) -> bool {
+    let keys_removed = device.remove_workspace(workspace).is_ok();
+    let data_removed = Store::open(path).is_ok_and(|mut store| {
+        if let Ok(scopes) = store.scopes() {
+            let outbox = Outbox::beside(path);
+            for scope in scopes.into_iter().filter(|scope| scope.workspace == workspace) {
+                outbox.clear(&scope);
+            }
+        }
+        store.remove_workspace(workspace).is_ok()
+    });
+    keys_removed && data_removed
+}
+
 impl Core {
     fn new(config: Config, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let desktop = config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin);
@@ -1760,6 +1775,7 @@ impl Core {
             spaces: BTreeMap::new(),
             quick: None,
             quick_selected: None,
+            pending_revocations: BTreeSet::new(),
             windows: Vec::new(),
             recent,
             opened,
@@ -1796,6 +1812,7 @@ impl Core {
 
     fn signed_in(&mut self) {
         self.phase = Phase::Ready;
+        self.refresh_memberships();
         if let Some(workspace) = self.desktop.last_workspace() {
             self.show(&workspace.tenant_id);
         }
@@ -2515,6 +2532,7 @@ impl Core {
             }
         }
         self.spaces.clear();
+        self.pending_revocations.clear();
         self.recent.clear();
         self.opened.clear();
         if let Some(path) = &self.store {
@@ -2526,6 +2544,53 @@ impl Core {
         self.unavailable = None;
         self.locale = None;
         self.phase = Phase::SignedOut;
+    }
+
+    fn refresh_memberships(&mut self) {
+        let Ok(current) = self.desktop.refresh_workspaces() else { return };
+        let member: BTreeSet<_> = current.into_iter().map(|workspace| workspace.tenant_id).collect();
+        let mut known = self.spaces.keys().cloned().collect::<BTreeSet<_>>();
+        if let Some(path) = self.store.as_deref()
+            && let Ok(scopes) = Store::open_read_only(path).and_then(|store| store.scopes())
+        {
+            known.extend(scopes.into_iter().map(|scope| scope.workspace));
+        }
+        self.pending_revocations.extend(known.difference(&member).cloned());
+        self.pending_revocations.retain(|workspace| !member.contains(workspace));
+        let revoked: Vec<_> = self.pending_revocations.iter().cloned().collect();
+        if revoked.is_empty() {
+            return;
+        }
+        let device = Device::new(Local::new(self.config.access_group.as_deref(), ""));
+        for workspace in &revoked {
+            self.drop_revoked_workspace(workspace);
+            if self.store.as_deref().is_none_or(|path| forget_revoked_workspace(path, &device, workspace)) {
+                self.pending_revocations.remove(workspace);
+            }
+        }
+        self.keep_recent();
+        self.keep_opened();
+        if !self.pending_revocations.is_empty() {
+            self.say(msg("workspaceCleanupFailed"));
+        }
+    }
+
+    fn drop_revoked_workspace(&mut self, workspace: &str) {
+        if let Some(mut space) = self.spaces.remove(workspace) {
+            space.lock();
+        }
+        self.recent.retain(|(tenant, ..)| tenant != workspace);
+        self.opened.retain(|(tenant, ..)| tenant != workspace);
+        self.windows.retain(|window| window.tenant != workspace);
+        self.shared.views().identities.retain(|set| set.workspace != workspace);
+        if self.quick_selected.as_ref().is_some_and(|(tenant, ..)| tenant == workspace) {
+            self.quick_selected = None;
+        }
+        if self.current.as_deref() == Some(workspace) {
+            self.current = None;
+            self.unavailable = None;
+            self.locale = None;
+        }
     }
 
     fn fetch_locale(&self) {
@@ -2547,7 +2612,16 @@ impl Core {
         match (self.phase, self.desktop.signed_in()) {
             (Phase::Ready, false) => self.forget_all(),
             (Phase::SignedOut, true) => self.signed_in(),
-            (Phase::Ready, true) => self.fetch_locale(),
+            (Phase::Ready, true) => {
+                self.refresh_memberships();
+                if self.current.is_none() {
+                    if let Some(workspace) = self.desktop.last_workspace() {
+                        self.show(&workspace.tenant_id);
+                    }
+                } else {
+                    self.fetch_locale();
+                }
+            }
             _ => {}
         }
     }

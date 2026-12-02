@@ -134,6 +134,22 @@ fn signing_out_clears_all_cached_workspaces_on_the_device() {
 }
 
 #[test]
+fn revoked_workspace_cleanup_preserves_the_other_cached_workspace() {
+    let mac = mac();
+    let local_path = path(mac.dir.path());
+    let revoked = Scope { workspace: "workspace-removed".into(), person: "other-member".into() };
+    mac.app.store.keep_profile(&revoked, "Removed", &mac.world.me.profile).unwrap();
+    mac.trust.write(&scope(), Slot::UnlockKey, b"fixture-retained").unwrap();
+    mac.trust.write(&revoked, Slot::UnlockKey, b"fixture-removed").unwrap();
+
+    assert!(crate::core::forget_revoked_workspace(&local_path, &Device::new(mac.trust), &revoked.workspace));
+    let profiles = Store::open_read_only(&local_path).unwrap().profiles().unwrap();
+    assert_eq!(profiles.into_iter().map(|profile| profile.scope).collect::<Vec<_>>(), vec![scope()]);
+    assert!(mac.trust.read(&revoked, Slot::UnlockKey).unwrap().is_none());
+    assert!(mac.trust.read(&scope(), Slot::UnlockKey).unwrap().is_some());
+}
+
+#[test]
 fn a_password_fill_decrypts_one_item_and_leaves_nothing_unlocked() {
     let mac = mac();
     assert_eq!(pair(mac.fill(&password(), &mac.bank, Want::Password).unwrap()), ("ana".into(), "bank-pw".into()));

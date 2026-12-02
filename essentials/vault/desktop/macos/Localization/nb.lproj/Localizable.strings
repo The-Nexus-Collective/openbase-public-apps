@@ -791,6 +791,7 @@
 "signInAgain" = "Logg inn på nytt.";
 "signInFailed" = "Påloggingen mislyktes. Prøv igjen.";
 "signOutLocalCleanupFailed" = "Vault kunne ikke fjerne alle lokale arbeidsområdedata på denne Macen.";
+"workspaceCleanupFailed" = "Vault kunne ikke fjerne alle lokale data for et arbeidsområde du ikke lenger har tilgang til.";
 "signInNoBrowser" = "Nettleseren kunne ikke åpnes.";
 "signInNoWorkspace" = "Du er ikke med i et arbeidsområde ennå. Opprett et i nettleseren eller bli invitert.";
 "signInTimedOut" = "Påloggingen i nettleseren ble ikke fullført.";
