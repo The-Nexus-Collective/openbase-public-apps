@@ -5,10 +5,16 @@
     <title>Passkey test site</title>
   </head>
   <body>
+    <form id="signup">
+      <label>Email <input type="email" name="username" autocomplete="username"></label>
+      <label>Password <input type="password" name="password" autocomplete="new-password"></label>
+      <button type="submit">Create account</button>
+    </form>
     <button id="register" type="button">Create passkey</button>
     <button id="signin" type="button">Sign in with passkey</button>
     <p id="status"></p>
     <script>
+      document.querySelector('#signup').addEventListener('submit', (event) => event.preventDefault())
       const status = document.querySelector('#status')
       const random = () => crypto.getRandomValues(new Uint8Array(32))
       const raw = (der) => {

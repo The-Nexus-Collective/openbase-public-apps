@@ -88,12 +88,17 @@ function closeMenu(): void {
   menu = null
 }
 
+function syncOfferVisibility(): void {
+  if (offer) offer.host.style.display = sheet ? 'none' : ''
+}
+
 function showOffer(token: string): void {
   if (window.top !== window) return
   offer?.host.remove()
   offer = frameFor('offer.html', token, OFFER)
   offer.frame.style.top = '12px'
   offer.frame.style.right = '12px'
+  syncOfferVisibility()
 }
 
 function rootOf(input: HTMLInputElement | null): ParentNode {
@@ -168,6 +173,7 @@ function closeSheet(token: string): void {
   if (sheet?.token !== token) return
   sheet.host.remove()
   sheet = null
+  syncOfferVisibility()
 }
 
 async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): Promise<void> {
@@ -185,6 +191,7 @@ async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): 
     sheet = { ...frameFor('passkey.html', start.token, SHEET), token: start.token }
     sheet.frame.style.top = '12px'
     sheet.frame.style.right = '12px'
+    syncOfferVisibility()
   }
 }
 
