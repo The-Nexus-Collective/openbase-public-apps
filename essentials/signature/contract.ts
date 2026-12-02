@@ -89,6 +89,7 @@ export const signatureRequestContract: ContractDefinition = {
       output: { type: 'object', properties: { id: request }, required: ['id'] },
     },
     preview: {
+      optional: true,
       description:
         'The document a template becomes with these values, to look at before sending, as the calling person: `template` and `values` make a preview, `preview` asks again for one made before. `status` is `ready` with `file` (the filled PDF as a document), `converting` while a Word template is turned into its PDF (ask again in a few seconds), or `failed`. Missing values stay empty; nothing is sent and nobody is told. The holder deletes a preview after an hour.',
       input: {
