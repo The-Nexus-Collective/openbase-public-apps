@@ -1001,6 +1001,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
   }
   const linked: Linked = data.linked ?? {}
   const writable = data.database.writable
+  const addsRows = data.database.adds
   const refresh = () => query.refresh()
   const act = (call: () => Promise<unknown>, done?: string) => run(async () => {
     await call()
@@ -1681,7 +1682,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
           const gone = id.slice('delete:'.length)
           void act(() => deleteProperty.run({ database, property: gone }), t.propertyDeleted)
         }} /> : null}
-        {writable ? (
+        {addsRows ? (
           <Button variant="primary" icon="add" onPress={() => setNewRow('')}>
             {t.newRow}
           </Button>
@@ -1918,7 +1919,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs, 
             changeView({ layout: next })
           }}
           emptyText={t.noRows}
-          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view), today: localDay(), ...viewTemplate })) : undefined}
+          onAdd={addsRows ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view), today: localDay(), ...viewTemplate })) : undefined}
           addLabel={t.newRow}
           sort={sort}
           onSortChange={(s) => changeQuery({ sorts: [{ property: s.key, direction: s.direction }] })}

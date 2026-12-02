@@ -623,7 +623,7 @@ const importPageAction = defineAction(
 const shareLinksAction = defineAction(
   app,
   {
-    description: 'The share links of a page, newest first, revoked ones included; only someone with full access sees them.',
+    description: 'The share links of a page, newest first, revoked ones included, each with its level (read, comment or write); only someone with full access sees them.',
     effect: 'read',
     input: { page: f.ref('pages', { required: true }) },
   },
@@ -638,9 +638,9 @@ const createShareLinkAction = defineAction(
   app,
   {
     description:
-      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone with full access makes one, and only admins while an admin turned member publishing off. `expiresAt` ends it at that time. Answers the address once.',
+      'Shares a page and every page inside it by link. A `read` link (the default) lets anyone holding it read without signing in; who the people are, comments and the history stay hidden. A `comment` or `write` link is for members of the workspace: they sign in and then comment on or edit the page and what is inside it until the link ends. Only someone with full access makes one, and only admins while an admin turned member publishing off. `expiresAt` ends it at that time. Answers the address once.',
     effect: 'write',
-    input: { page: f.ref('pages', { required: true }), expiresAt: f.datetime() },
+    input: { page: f.ref('pages', { required: true }), expiresAt: f.datetime(), level: f.enum(['read', 'comment', 'write'], { description: 'What holding the link allows: read (anyone), comment or write (members who sign in); read when not given.' }) },
   },
   async (input, ctx) => {
     const page = await requirePage(ctx, input.page)
@@ -648,7 +648,7 @@ const createShareLinkAction = defineAction(
     await requireShare(ctx, page)
     if (!(await mayPublish(ctx))) throw new OpenBaseError(403, 'forbidden', 'Only workspace admins make share links here')
     await requireSpaceAllows(ctx, page.id, 'links')
-    const made = await ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
+    const made = await ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}), ...(input.level ? { level: input.level } : {}) })
     await noteShareLink(ctx, page.id, made.link)
     return made
   },
@@ -900,12 +900,12 @@ const sharePageAction = defineAction(
   app,
   {
     description:
-      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`); on a database `rowEditors` edit content: its rows, not its properties, views or automations. Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`). `everyone` sets what everyone in the workspace may do with the page itself, as Notion\'s general access "Everyone at the workspace": `none`, `view`, `comment`, `edit` or `full`; on a page that takes access from its place it adds to what the place gives. Only someone with full access shares.',
+      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`); on a database `rowEditors` edit content: its rows, not its properties, views or automations, and `adders` can create: they add rows. Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`). `everyone` sets what everyone in the workspace may do with the page itself, as Notion\'s general access "Everyone at the workspace": `none`, `view`, `comment`, `edit` or `full`; on a page that takes access from its place it adds to what the place gives. Only someone with full access shares.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), rowEditors: f.people(), rowEditorTeams: f.teams(), everyone: f.enum(SPACE_ACCESS) },
+    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), rowEditors: f.people(), rowEditorTeams: f.teams(), adders: f.people(), adderTeams: f.teams(), everyone: f.enum(SPACE_ACCESS), everyoneCreates: f.boolean({ description: 'On a database: everyone in the workspace opens it and adds rows, besides what `everyone` gives.' }), ownRows: f.boolean({ description: 'On a database: each row reaches only the people who may change the database, the person who added it and the people named on it.' }) },
   },
   async (input, ctx) =>
-    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams, rowEditors: input.rowEditors, rowEditorTeams: input.rowEditorTeams }, input.everyone ?? undefined),
+    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams, rowEditors: input.rowEditors, rowEditorTeams: input.rowEditorTeams, adders: input.adders, adderTeams: input.adderTeams }, input.everyone ?? undefined, { everyoneCreates: input.everyoneCreates, ownRows: input.ownRows }),
 )
 
 const inviteToPageAction = defineAction(

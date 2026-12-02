@@ -4,7 +4,7 @@ import { placeText } from '../shared/place'
 import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, TAB_DISPLAYS, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type pages, type Converting, type Unmatched, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS, type DashboardTile, SUB_ITEM_FILTERS, ROW_ACCESS_LEVELS, type RowAccessRule } from '../openbase.app'
 import { requireDesign } from './access'
 import { archivePage, canWrite, continueLater, forbidden, hydrate, isConflict, notFound, pageById, pageState, recordsByIds, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
-import { insertNew, rowPosition, writableParent } from './tree'
+import { addsRows, insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
 import { CONVERTIBLE, CONVERTIBLE_FROM, LINKED, converted, isEmail, matchedIds, namesIn, textOf } from './convert'
@@ -1040,7 +1040,8 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   const [writable, last] = await Promise.allSettled([canWrite(ctx, page.id), input.before ? null : rowPosition(ctx, page.id, null)])
   if (writable.status === 'rejected') throw writable.reason
-  if (!writable.value) throw forbidden('You may not add rows to this database')
+  const adder = !writable.value && (await addsRows(ctx, page.id))
+  if (!writable.value && !adder) throw forbidden('You may not add rows to this database')
   requireUnlocked(page)
   const tpl = input.blank ? null : await rowTemplate(ctx, page, input.template ?? schema.defaultTemplate ?? null, !!input.template)
   const vars = await input.vars
@@ -1054,7 +1055,7 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   const pairs = await pairPlan(ctx, page.id, schema, {}, written.relations)
   const position = last.status === 'fulfilled' && last.value !== null ? last.value : await rowPosition(ctx, page.id, input.before ?? null)
   const title = input.title || (tpl ? (vars ? fillTitle(tpl.title, vars) : tpl.title) : '')
-  const row = await insertNew(ctx, title, { parent: page.id, kind: 'row', position })
+  const row = await insertNew(ctx, title, { parent: page.id, kind: 'row', position, ...(adder ? { contributors: [ctx.user.id] } : {}) })
   try {
     await ctx.db.collection('cells').insert({ page: row.id, database: page.id, title: row.title, status: 'active', position, ...written.cells } as never)
     if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').insert({ page: row.id, database: page.id, ...written.relations } as never)
@@ -2626,7 +2627,7 @@ export type ViewLane = { id: string; label: string; color: string | null; rows: 
 /** A group of a view as the client draws it: `value` is the group's value (`__none` for none), `rows` the ids, `calculations` over its rows. */
 export type ViewSection = { id: string; value: string; label: string; color: string | null; count: number; rows: string[]; calculations: Record<string, CalcValue>; sections?: ViewSection[] }
 export type QueriedView = {
-  database: { id: string; title: string; description: string | null; writable: boolean }
+  database: { id: string; title: string; description: string | null; writable: boolean; adds: boolean }
   properties: DatabaseProperty[]
   /** Who may see or edit each property that has access of its own, as people set it. */
   propertyAccess: Record<string, PropertyAccess>
@@ -3220,7 +3221,7 @@ async function viewOf(ctx: Ctx, input: QueryInput, loaded: LoadedDatabase, pref:
   const chart = view.type === 'chart' && !lean ? chartOf(schema, fitChart(schema, view.chart), everyRow, (iso) => dayIn(iso, zone)) : null
   const colors = lean ? {} : colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
   return {
-    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may },
+    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && may, adds: page.status === 'active' && !page.locked && (may || (await addsRows(ctx, page.id))) },
     properties: schema.properties,
     propertyAccess: propertyAccessOf(schema, policies),
     myAccess: Object.fromEntries(schema.properties.map((p) => [p.id, levels(p)])),

@@ -93,15 +93,16 @@ const PRESENCE_SHOWN = 5
 const SHOWS = ['expanded', 'popover', 'off'] as const
 const TOP_HEIGHT = 360
 const TOP_ROW = 90
-type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
+type LinkLevel = 'read' | 'comment' | 'write'
+type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; level: LinkLevel }
 
 const VERSIONS_SHOWN = 50
 const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const RESTORE_WAIT_MS = 20_000
 const EDITOR_KEY = 'editor'
 
-type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
-type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; rowEditors: string[]; rowEditorTeams: string[]; hideInSearch: boolean; everyone: Everyone }
+type Everyone = 'none' | 'view' | 'create' | 'comment' | 'edit' | 'full'
+type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; rowEditors: string[]; rowEditorTeams: string[]; adders: string[]; adderTeams: string[]; ownRows: boolean; hideInSearch: boolean; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 const NOTIFY_CHOICES = ['updates', 'all', 'replies', 'off'] as const
 const NOTIFY_WORDS = { updates: 'notifyUpdates', all: 'notifyAll', replies: 'notifyReplies', off: 'notifyOff' } as const
@@ -251,6 +252,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const presence = usePresence(app, id ? { collection: 'pages', id } : null)
   const myId = useMe(app).user?.id ?? null
   const [madeLink, setMadeLink] = useState<string | null>(null)
+  const [linkLevel, setLinkLevel] = useState<LinkLevel>('read')
   const createLink = useAction<{ url: string }>(app, 'createShareLink')
   const revokeLink = useAction(app, 'revokeShareLink')
   const [links, setLinks] = useState<ShareLinkRow[] | null>(null)
@@ -739,8 +741,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const saveSharing = async () => {
     if (!sharing) return
-    const { everyone, hideInSearch: hidden, rowEditors, rowEditorTeams, ...lists } = sharing
-    await run(() => share.run({ id: page.id, ...lists, ...(page.kind === 'database' ? { rowEditors, rowEditorTeams } : {}), ...(!space && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
+    const { everyone: chosen, hideInSearch: hidden, rowEditors, rowEditorTeams, adders, adderTeams, ownRows, ...lists } = sharing
+    const everyone = chosen === 'create' ? 'none' : chosen
+    await run(() => share.run({ id: page.id, ...lists, ...(page.kind === 'database' ? { rowEditors, rowEditorTeams, adders, adderTeams, ownRows, everyoneCreates: chosen === 'create' } : {}), ...(!space && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
     if (hidden !== data.sharing.hideInSearch) await run(() => hideInSearch.run({ id: page.id, hidden }))
     if (ownEveryone && everyone !== data.sharing.everyone) await run(() => setAccess.run({ id: page.id, access: everyone }))
     setSharing(null)
@@ -857,13 +860,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const makeLink = async () => {
     try {
-      const made = await createLink.run({ page: page.id })
+      const made = await createLink.run({ page: page.id, level: linkLevel })
       setMadeLink(made.url)
       await loadLinks()
     } catch (err) {
       void notify(errorText(err, t))
     }
   }
+
+  const linkLevelName = (level: LinkLevel) => (level === 'write' ? t.everyone_edit : level === 'comment' ? t.everyone_comment : t.everyone_view)
 
   const endLink = (linkId: string) =>
     confirm({
@@ -886,7 +891,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setRenaming(null)
   }
 
-  const draftOf = (s: PageViewResult['sharing']): ShareDraft => ({ viewers: s.viewers, viewerTeams: s.viewerTeams, commenters: s.commenters, commenterTeams: s.commenterTeams, contributors: s.contributors.filter((p) => !s.rowEditors.includes(p)), contributorTeams: s.contributorTeams.filter((p) => !s.rowEditorTeams.includes(p)), editors: s.editors, editorTeams: s.editorTeams, rowEditors: s.rowEditors, rowEditorTeams: s.rowEditorTeams, hideInSearch: s.hideInSearch, everyone: s.everyone })
+  const draftOf = (s: PageViewResult['sharing']): ShareDraft => ({ viewers: s.viewers, viewerTeams: s.viewerTeams, commenters: s.commenters, commenterTeams: s.commenterTeams, contributors: s.contributors.filter((p) => !s.rowEditors.includes(p)), contributorTeams: s.contributorTeams.filter((p) => !s.rowEditorTeams.includes(p)), editors: s.editors, editorTeams: s.editorTeams, rowEditors: s.rowEditors, rowEditorTeams: s.rowEditorTeams, adders: s.adders, adderTeams: s.adderTeams, ownRows: s.ownRows, hideInSearch: s.hideInSearch, everyone: s.everyoneCreates && s.everyone === 'none' ? 'create' : s.everyone })
 
   const changeInherit = (inherit: boolean) =>
     confirm({
@@ -1586,17 +1591,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 options={[
                   { value: 'full', label: t.everyone_full, description: t.level_full_hint },
                   { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
+                  ...(page.kind === 'database' ? [{ value: 'create', label: t.level_create, description: t.level_create_hint }] : []),
                   { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
                   { value: 'view', label: t.everyone_view, description: t.level_view_hint },
                   { value: 'none', label: t.everyone_none, description: t.level_none_hint },
                 ]}
-                onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'full' || everyone === 'edit' || everyone === 'comment' || everyone === 'view' ? everyone : 'none' })}
+                onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'full' || everyone === 'edit' || everyone === 'create' || everyone === 'comment' || everyone === 'view' ? everyone : 'none' })}
               />
             ) : null}
             {sharing.everyone !== 'none' || (inherited && inherited.everyone !== 'none') ? (
               <Switch label={t.hideInSearch} description={t.hideInSearchHint} checked={sharing.hideInSearch} onChange={(on) => setSharing({ ...sharing, hideInSearch: on })} />
             ) : null}
             <SharePeople t={t} draft={sharing} onChange={setSharing} database={page.kind === 'database'} me={myId} inviting={invite.loading} onInvite={(emails, level) => void sendInvites(emails, level)} />
+            {page.kind === 'database' && data.sharing.mayShare ? <Switch label={t.ownRows} description={t.ownRowsHint} checked={sharing.ownRows} onChange={(on) => setSharing({ ...sharing, ownRows: on })} /> : null}
             {active ? <Text tone="muted">{t.inviteHint}</Text> : null}
           </Form>
         ) : null}
@@ -1618,7 +1625,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                     key={l.id}
                     icon="link"
                     title={`${l.prefix}…`}
-                    subtitle={l.revokedAt ? t.linkRevoked : l.expiresAt ? `${t.linkExpires} ${date(l.expiresAt)}` : t.linkNoExpiry}
+                    subtitle={`${linkLevelName(l.level)} · ${l.revokedAt ? t.linkRevoked : l.expiresAt ? `${t.linkExpires} ${date(l.expiresAt)}` : t.linkNoExpiry}`}
                     meta={date(l.createdAt)}
                     quiet={Boolean(l.revokedAt)}
                     menu={l.revokedAt ? [] : [{ id: 'revoke', label: t.revokeLink, icon: 'trash', tone: 'danger' }]}
@@ -1628,9 +1635,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               </List>
             ) : null}
             {mayMakeLinks ? (
-              <Button icon="link" loading={createLink.loading} onPress={() => void makeLink()}>
-                {t.createLink}
-              </Button>
+              <Stack gap="sm">
+                <Select
+                  label={t.linkLevel}
+                  value={linkLevel}
+                  options={(['read', 'comment', 'write'] as const).map((l) => ({ value: l, label: linkLevelName(l) }))}
+                  onChange={(next) => setLinkLevel(next === 'comment' || next === 'write' ? next : 'read')}
+                />
+                {linkLevel !== 'read' ? <Text tone="muted">{t.linkLevelHint}</Text> : null}
+                <Button icon="link" loading={createLink.loading} onPress={() => void makeLink()}>
+                  {t.createLink}
+                </Button>
+              </Stack>
             ) : (
               <Text tone="muted">{t.shareLinksAdminsOnly}</Text>
             )}

@@ -1820,6 +1820,7 @@
           "app"
         ],
         "write": [
+          "admin",
           "app"
         ]
       },
@@ -2637,7 +2638,7 @@
     },
     {
       "id": "R40",
-      "text": "Someone who may change a page shares it by link: whoever holds the link reads that page and the pages inside it without signing in, never who the people are, the comments, the history or anything above it, until the link is ended or expires. Only someone who may change the page makes, lists or ends its links. A deleted page is not shared, and once a page is deleted no link reads it or the pages inside it.",
+      "text": "Someone who may change a page shares it by link: whoever holds the link reads that page and the pages inside it without signing in, never who the people are, the comments, the history or anything above it, until the link is ended or expires. A link may instead let members of the workspace who sign in comment on or edit the page and the pages inside it. Only someone who may change the page makes, lists or ends its links. A deleted page is not shared, and once a page is deleted no link reads it or the pages inside it.",
       "enforcedBy": [
         "pages.access",
         "createShareLink",
@@ -2777,7 +2778,7 @@
     },
     {
       "id": "R54",
-      "text": "People mentioned in the text of a page are told once per page, when a person writes the mention, if they are members and may read the page; a mention inside code does not count, nobody is told about mentioning themselves, and writing the text again or restoring an older version tells nobody twice; the page itself is not changed by telling them.",
+      "text": "People mentioned in the text of a page, and the members of teams mentioned there, are told once per page, when a person writes the mention, if they are members and may read the page; a mention inside code does not count, nobody is told about mentioning themselves, and writing the text again or restoring an older version tells nobody twice; the page itself is not changed by telling them.",
       "enforcedBy": [
         "mentions.person",
         "editPage",
@@ -3123,7 +3124,7 @@
     },
     {
       "id": "R87",
-      "text": "Sharing has levels: full access, can edit, can edit content, can comment and can view. Someone who can edit content adds and changes rows and what pages say, but not the properties, views, name or look of a database. Someone who may only read asks to edit, and the people with full access are told. A page everyone may open can be kept out of the search of people not named on it.",
+      "text": "Sharing has levels: full access, can edit, can edit content, can create, can comment and can view. Someone who can create opens a database and adds rows, and is named on each row they add so they can edit it; when the database shows rows only to who added them, each row reaches only the people who may change the database, the person who added it and the people named on it. Someone who can edit content adds and changes rows and what pages say, but not the properties, views, name or look of a database. Someone who may only read asks to edit, and the people with full access are told. A page everyone may open can be kept out of the search of people not named on it.",
       "enforcedBy": [
         "sharePage",
         "addRow",
@@ -3210,7 +3211,7 @@
     },
     {
       "id": "R651",
-      "text": "When an admin turns publishing off for members, the pages members published come off the web, the forms they opened to anyone with the link stay open only to the workspace and the share links they made end, at once and in steps when there are many; what admins published, opened or made stays, and so does a share link on a page the admin may not change.",
+      "text": "When an admin turns publishing off for members, the pages members published come off the web, the forms they opened to anyone with the link stay open only to the workspace and the share links they made end, at once and in steps when there are many; what admins published, opened or made stays. The share links members made end also on pages the admin may not change.",
       "enforcedBy": [
         "setPublishSettings"
       ]
@@ -5748,6 +5749,53 @@
       "given": "a board showing card covers and a row whose page has a cover positioned near its top",
       "when": "the board is read",
       "then": "the card gets the cover and the position the page shows it at"
+    },
+    {
+      "id": "S908",
+      "rule": "R87",
+      "covers": [
+        "sharePage",
+        "addRow",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database that two people can create in, shown only to who added each row, and a person who can only view it",
+      "when": "each of the two adds a row and everyone reads the database",
+      "then": "each sees and edits only the row they added; the person who can only view sees no rows and may not add one"
+    },
+    {
+      "id": "S905",
+      "rule": "R87",
+      "covers": [
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "that database with rows added by the two people who can create",
+      "when": "someone who may change the database reads it",
+      "then": "they see every row"
+    },
+    {
+      "id": "S906",
+      "rule": "R40",
+      "covers": [
+        "createShareLink",
+        "shareLinks"
+      ],
+      "expect": "allowed",
+      "given": "a page the person has full access to",
+      "when": "they make a link to comment",
+      "then": "the link and the list of links carry the level comment"
+    },
+    {
+      "id": "S907",
+      "rule": "R651",
+      "covers": [
+        "setPublishSettings"
+      ],
+      "expect": "allowed",
+      "given": "a share link a member made on their private page, which the admin may not change",
+      "when": "an admin turns publishing off for members",
+      "then": "the link ends"
     }
   ],
   "answers": {},

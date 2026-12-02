@@ -1,4 +1,5 @@
-export const SHARE_LEVELS = ['full', 'edit', 'content', 'comment', 'view'] as const
+export const SHARE_LEVELS = ['full', 'edit', 'content', 'create', 'comment', 'view'] as const
+export const DATABASE_LEVELS: readonly ShareLevel[] = ['content', 'create']
 export type ShareLevel = (typeof SHARE_LEVELS)[number]
 
 export type ShareLists = {
@@ -8,6 +9,8 @@ export type ShareLists = {
   contributorTeams: string[]
   rowEditors: string[]
   rowEditorTeams: string[]
+  adders: string[]
+  adderTeams: string[]
   commenters: string[]
   commenterTeams: string[]
   viewers: string[]
@@ -16,8 +19,8 @@ export type ShareLists = {
 
 export type Grant = { id: string; team: boolean; level: ShareLevel }
 
-const PEOPLE = { full: 'editors', edit: 'contributors', content: 'rowEditors', comment: 'commenters', view: 'viewers' } as const
-const TEAMS = { full: 'editorTeams', edit: 'contributorTeams', content: 'rowEditorTeams', comment: 'commenterTeams', view: 'viewerTeams' } as const
+const PEOPLE = { full: 'editors', edit: 'contributors', content: 'rowEditors', create: 'adders', comment: 'commenters', view: 'viewers' } as const
+const TEAMS = { full: 'editorTeams', edit: 'contributorTeams', content: 'rowEditorTeams', create: 'adderTeams', comment: 'commenterTeams', view: 'viewerTeams' } as const
 
 const fieldOf = (level: ShareLevel, team: boolean): keyof ShareLists => (team ? TEAMS : PEOPLE)[level]
 

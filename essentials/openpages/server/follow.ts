@@ -2,6 +2,7 @@ import { fromMarkdown } from '../shared/blocks/markdown'
 import type { Block, Inline } from '../shared/blocks/types'
 import { isConflict, notFound, pageById, pagesByIds, type Ctx, type PageState } from './engine'
 import { mutedIn } from './comments'
+import { readEnvelope } from './content'
 
 export const NOTICE_MS = 30 * 60_000
 export const NOTICE_DELAY_MS = 5 * 60_000
@@ -11,6 +12,7 @@ const FOLLOWERS_PAGE = 500
 const FOLLOWERS_MAX = 5_000
 const MENTIONS_READ = 200
 const MENTIONS_TOLD = 100
+const TEAMS_TOLD = 50
 const EDITORS_KEPT = 50
 const EDITS_KEPT_MS = 90 * 86_400_000
 const EDITS_PRUNED = 50
@@ -291,10 +293,41 @@ export async function tellSuggested(ctx: Ctx, pageId: string, by: string, now = 
   return to
 }
 
-function inlineMentions(content: Block['content'], out: string[]): void {
+function inlineMentions(content: Block['content'], out: string[], kind: 'personMention' | 'groupMention' = 'personMention'): void {
   if (!content) return
   const nodes: Inline[] = Array.isArray(content) ? content : content.rows.flatMap((r) => r.cells.flatMap((c) => c.content))
-  for (const node of nodes) if (node.type === 'personMention') out.push(node.props.id.toLowerCase())
+  for (const node of nodes) if (node.type === kind) out.push(node.props.id.toLowerCase())
+}
+
+async function mentionedTeams(ctx: Ctx, page: PageState): Promise<string[]> {
+  if (!page.body.includes('@')) return []
+  const envelope = await readEnvelope(ctx.files, page.content?.id)
+  if (!envelope) return []
+  const out: string[] = []
+  const walk = (blocks: Block[]) => {
+    for (const b of blocks) {
+      inlineMentions(b.content, out, 'groupMention')
+      walk(b.children)
+    }
+  }
+  walk(envelope.blocks)
+  return [...new Set(out)].filter((id) => PERSON.test(id)).slice(0, TEAMS_TOLD)
+}
+
+async function tellTeams(ctx: Ctx, page: PageState, by: string | null): Promise<void> {
+  const teams = await mentionedTeams(ctx, page)
+  if (!teams.length) return
+  const name = await nameOf(ctx, by)
+  await ctx.notify({
+    teams,
+    record: { collection: 'pages', id: page.id },
+    ...(name
+      ? translate(`${name} mentioned your team on ${page.title}`, `${name} hat dein Team auf ${page.title} erwähnt`, `${name} nevnte teamet ditt på ${page.title}`, `${name} wspomniał(a) o twoim zespole na stronie ${page.title}`)
+      : translate(`Your team was mentioned on ${page.title}`, `Dein Team wurde auf ${page.title} erwähnt`, `Teamet ditt ble nevnt på ${page.title}`, `Wspomniano o twoim zespole na stronie ${page.title}`)),
+    path: `/pages/${page.id}`,
+    key: `mention:${page.id}`,
+    group: `page:${page.id}`,
+  })
 }
 
 export function mentionedIn(body: string): string[] {
@@ -312,6 +345,7 @@ export function mentionedIn(body: string): string[] {
 
 export async function tellMentioned(ctx: Ctx, page: PageState, by: string | null): Promise<string[]> {
   if (page.status !== 'active') return []
+  await tellTeams(ctx, page, by)
   const named = mentionedIn(page.body)
     .filter((p) => p !== by)
     .slice(0, MENTIONS_READ)

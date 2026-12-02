@@ -37,7 +37,7 @@ type PageRecord = RecordOf<typeof pages>
 const MAX_DEPTH = 20
 const TREE_PAGE = 500
 const TREE_MAX = 2000
-const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams'] as const
+const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams', 'adders', 'adderTeams'] as const
 
 export const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
 
@@ -66,6 +66,10 @@ export type Sharing = {
   editorTeams: string[]
   rowEditors: string[]
   rowEditorTeams: string[]
+  adders: string[]
+  adderTeams: string[]
+  everyoneCreates: boolean
+  ownRows: boolean
   hideInSearch: boolean
   reach: Reach
   everyone: SpaceAccess
@@ -133,6 +137,14 @@ export async function fullAccess(ctx: Ctx, r: PageRecord, known: Known | null = 
   return (await ctx.db.collection('spaceMembers').list({ where: { space: space.id, person: me.userId }, limit: 1 })).length > 0
 }
 
+export async function addsRows(ctx: Ctx, id: string): Promise<boolean> {
+  const r = await ctx.db.collection('pages').get(id)
+  if (!r || r.kind !== 'database') return false
+  const [me, places] = await Promise.all([ctx.access.me(), placesOf(ctx, r)])
+  if (me.userId === null) return false
+  return places.some((p) => (p.adders ?? []).includes(me.userId!) || (p.adderTeams ?? []).some((t) => me.teams.includes(t)) || (p.membersAdd === true && me.isGuest !== true))
+}
+
 export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
   const [, r] = await Promise.all([requireChange(ctx, page), ctx.db.collection('pages').get(page.id)])
   if (!r || !(await fullAccess(ctx, r))) throw forbidden('Only people with full access share this page')
@@ -163,6 +175,10 @@ function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inher
     editorTeams: r.editorTeams ?? [],
     rowEditors: r.rowEditors ?? [],
     rowEditorTeams: r.rowEditorTeams ?? [],
+    adders: r.adders ?? [],
+    adderTeams: r.adderTeams ?? [],
+    everyoneCreates: r.membersAdd === true,
+    ownRows: r.ownRows === true,
     hideInSearch: r.hideInSearch === true,
     reach,
     everyone: r.membersEdit === true ? 'full' : r.membersContribute === true ? 'edit' : r.membersComment === true ? 'comment' : r.membersView === true ? 'view' : 'none',
@@ -239,7 +255,7 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
 }
 
 type SpacePlacement = { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean; spaceType?: SpaceType; icon?: string | null } & ShareInput
-type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
+type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number; contributors?: string[] } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
 
 export async function insertNew(ctx: Ctx, title: string, placement: Placement, stored: Stored | null = null): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
@@ -403,12 +419,13 @@ export async function rowPosition(ctx: Ctx, database: string, before: string | n
   return rowPosition(ctx, database, before, true)
 }
 
-export const INVITE_LEVELS = ['full', 'edit', 'content', 'comment', 'view'] as const
+export const INVITE_LEVELS = ['full', 'edit', 'content', 'create', 'comment', 'view'] as const
 export type InviteLevel = (typeof INVITE_LEVELS)[number]
-const LEVEL_FIELD = { full: 'editors', edit: 'contributors', content: 'rowEditors', comment: 'commenters', view: 'viewers' } as const
+const LEVEL_FIELD = { full: 'editors', edit: 'contributors', content: 'rowEditors', create: 'adders', comment: 'commenters', view: 'viewers' } as const
 
 const onlyDatabases = (page: PageState, input: ShareInput) => {
   if (page.kind !== 'database' && ((input.rowEditors ?? []).length || (input.rowEditorTeams ?? []).length)) throw refused('content_on_databases', 'Can edit content is a level of databases')
+  if (page.kind !== 'database' && ((input.adders ?? []).length || (input.adderTeams ?? []).length)) throw refused('create_on_databases', 'Can create is a level of databases')
 }
 
 function keepContentEditors(r: PageRecord, patch: ShareInput): void {
@@ -433,6 +450,7 @@ export async function inviteToPage(ctx: Ctx, page: PageState, email: string, lev
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
   if (level === 'content') onlyDatabases(page, { rowEditors: ['-'] })
+  if (level === 'create') onlyDatabases(page, { adders: ['-'] })
   await requireSpaceAllows(ctx, page.id, 'guests')
   const { person, guest } = await ctx.people.inviteGuest({ email, collection: 'pages', id: page.id })
   const col = ctx.db.collection('pages')
@@ -451,12 +469,15 @@ export async function inviteToPage(ctx: Ctx, page: PageState, email: string, lev
 
 export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | null }
 
-export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, everyone?: SpaceAccess): Promise<Sharing> {
+export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, everyone?: SpaceAccess, flags: { everyoneCreates?: boolean | null; ownRows?: boolean | null } = {}): Promise<Sharing> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
   onlyDatabases(page, input)
-  const patch: ShareInput & Partial<ReturnType<typeof memberFlags>> = {}
+  if (page.kind !== 'database' && (flags.everyoneCreates === true || flags.ownRows === true)) throw refused('create_on_databases', 'Can create is a level of databases')
+  const patch: ShareInput & Partial<ReturnType<typeof memberFlags>> & { membersAdd?: boolean; ownRows?: boolean } = {}
   for (const field of SHARE_FIELDS) if (Array.isArray(input[field])) patch[field] = input[field]
+  if (typeof flags.everyoneCreates === 'boolean') patch.membersAdd = flags.everyoneCreates
+  if (typeof flags.ownRows === 'boolean') patch.ownRows = flags.ownRows
   const before = await ctx.db.collection('pages').get(page.id)
   if (before) keepContentEditors(before, patch)
   await requireMembers(ctx, page, SHARE_FIELDS.filter((f) => !f.endsWith('Teams')).flatMap((f) => patch[f] ?? []))

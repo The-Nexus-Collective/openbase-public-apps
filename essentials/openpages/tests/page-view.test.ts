@@ -680,7 +680,7 @@ describe('the page screen with the editor', () => {
     h.handlers.queryView = async (input: { database: string; view?: string }) => {
       queried.push(input)
       const view = views.find((v) => v.id === input.view) ?? views[0]!
-      return { database: { id: input.database, title: 'Tasks', writable }, properties: [], views, view, rows: [{ id: 'r1', title: 'Write', icon: null, values: {} }], groups: null, linked: {}, covers: {}, truncated: false, total: 1, subItems: null, dependencies: null }
+      return { database: { id: input.database, title: 'Tasks', writable, adds: writable }, properties: [], views, view, rows: [{ id: 'r1', title: 'Write', icon: null, values: {} }], groups: null, linked: {}, covers: {}, truncated: false, total: 1, subItems: null, dependencies: null }
     }
     h.handlers.rowTemplates = async () => ({ templates: [], defaultTemplate: null })
     const { el, unmount } = await mount('A')

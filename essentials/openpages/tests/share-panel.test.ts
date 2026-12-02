@@ -44,7 +44,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
 
 const t = stringsFor('en')
 const mounted: Root[] = []
-const EMPTY: ShareLists = { editors: [], editorTeams: [], contributors: [], contributorTeams: [], rowEditors: [], rowEditorTeams: [], commenters: [], commenterTeams: [], viewers: [], viewerTeams: [] }
+const EMPTY: ShareLists = { editors: [], editorTeams: [], contributors: [], contributorTeams: [], rowEditors: [], rowEditorTeams: [], adders: [], adderTeams: [], commenters: [], commenterTeams: [], viewers: [], viewerTeams: [] }
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

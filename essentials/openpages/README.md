@@ -43,7 +43,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`), whether it takes answers (`open`), its icon, submit button text, text after sending, whether answers are anonymous and what members get on the page their answer made (`look`), and its cover picture (`cover`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 | `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
-| `linkShares` | The share links people made (page, link id, end, when it was ended), so admins see every page with an open link | workspace admins |
+| `linkShares` | The share links people made (page, link id, end, when it was ended), so admins see every page with an open link | workspace admins; they also note the links they end |
 | `viewPrefs` | The filters and sorts a person set on a view for themselves (`query`), until they reset them or save them for everyone | that person only |
 | `updates` | Each change of a page for its Updates: what it says (the words added and removed with the text around them, `diff`, as `{+added+}` and `[-removed-]`), its title or icon (`before`, `after`), who made it and the content version it made (`file`) | whoever reads the page |
 | `versionNames` | Names people gave versions of a page in its version history (bookmarks) | whoever reads the page |
@@ -321,6 +321,18 @@ platform allows whoever may change the page.
   it there or on a place above, owns the private space, or everyone or the
   admins have it there; only they share the page and manage its share links.
   People who were editors before this level existed keep full access.
+- A database has a fifth level, "Can create" (`adders`, `adderTeams`,
+  `membersAdd` for everyone; the platform's `access.add`): they open the
+  database and its views and add rows, and each row they add names them
+  among the people who can edit it (`contributors`). "Rows only for who
+  added them" (`ownRows`, the platform's `stopInherit` on `parent.ownRows`)
+  shows each row only to the people who may change the database, the person
+  who added it and the people named on it; who may only view or create the
+  database then sees only those rows.
+- A share link has a level: Can view (the default) lets anyone holding it
+  read without signing in; Can comment and Can edit are for members of the
+  workspace, who sign in and then comment on or edit the page and the pages
+  inside it until the link ends.
 - A page can be shared by e-mail, as in Notion: someone outside the
   workspace becomes a guest (`ctx.people.inviteGuest`), gets the level
   chosen, and sees only that page and what is inside it, nothing else of
@@ -953,7 +965,9 @@ Slack notifications people set up, to origins a workspace admin allowed
   Only someone who may change the page publishes, and only admins once an
   admin turned off "Members may publish pages to the web" (`settings`,
   `setPublishSettings`); while it is off, only admins make share links and
-  open forms to anyone with the link too. `indexed` lets search engines find it; a page they
+  open forms to anyone with the link too. Turning it off ends every share
+  link a member made, also on pages the admin may not change: it reads all
+  links of the app (`ctx.links.list({ all: true })`) and ends them as admin. `indexed` lets search engines find it; a page they
   may not find gets an address with a random part nobody can guess.
 - What visitors read is a `published` record per page: title, icon and a
   Markdown text written from the page without mentions of people, comments,
@@ -1326,9 +1340,11 @@ Slack notifications people set up, to origins a workspace admin allowed
 - People who may comment react to a comment with an emoji, and take their
   reaction off by choosing it again; the panel counts each emoji and names
   who reacted (`reactions`). From keeps the threads someone wrote in.
-- `@` in the editor mentions a person as well as a page. People mentioned in
+- `@` in the editor mentions a person, a team or a page. People mentioned in
   a page's text are told once per page (`mentions`), when the text a person
-  wrote is turned into the body, named after that person; a mention inside
+  wrote is turned into the body, named after that person; the members of a
+  team mentioned there are told through the platform (`ctx.notify` `teams`),
+  also once per page, without the app learning who they are; a mention inside
   code does not count, and restoring a version tells nobody twice. A mention
   in a comment is told when the comment is sent. After @ a comment also
   offers the editor's dates (written out in full, so they stay true) and
@@ -1386,8 +1402,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `tree` | read | The spaces and pages the person may read, each with the place it sits in. |
 | `createPage` | write | An empty page inside a space or page the person may change. |
 | `importPage` | write | A drive file as a new page inside a place the person may change: its text read as markdown, the file name as title, the file attached. |
-| `shareLinks` | read | A page's share links, revoked ones included; for someone who may change the page. |
-| `createShareLink` | write | A link anyone can read the page and the pages inside it with, without signing in; `expiresAt` ends it. Answers the address once. |
+| `shareLinks` | read | A page's share links, revoked ones included, each with its level; for someone who may change the page. |
+| `createShareLink` | write | A link to the page and the pages inside it: `level` `read` (anyone, without signing in, the default), `comment` or `write` (members who sign in); `expiresAt` ends it. Answers the address once. |
 | `revokeShareLink` | write | Ends a share link at once. |
 | `comments` | read | A page's comments, oldest first, with whether the person may remove each, and whether they may comment (`commenting`); the reactions on words apart (`onWords`). |
 | `addComment` | write | A comment on a page the person may comment on (shared to comment or edit), on one of its blocks (`block`, `quote`) or answering a thread (`thread`); `@[Name](person:<id>)` mentions are told if they may read the page, followers quietly. |
@@ -1405,8 +1421,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `moveBlocks` | write | Moves blocks the editor took out of one page (`from`) to the end of another (`to`), with the blocks inside them, their pictures and files and the comment threads about them; a block id the target already uses gets a new one (`renamed`). Needs the right to change both pages; not into a space or database, not blocks holding a page or database. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
-| `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it; on a page that stops taking access from its place, also what everyone may do (`everyone`). Full access only. |
-| `inviteToPage` | write | Shares a page by e-mail at a level (`full`, `edit`, `comment`, `view`): a member who signs in with the address, or a guest from outside the workspace who is sent an invitation. Full access only. |
+| `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it; on a database also who can edit content or create (`adders`, `everyoneCreates`) and `ownRows`; on a page that stops taking access from its place, also what everyone may do (`everyone`). Full access only. |
+| `inviteToPage` | write | Shares a page by e-mail at a level (`full`, `edit`, `content`, `create`, `comment`, `view`): a member who signs in with the address, or a guest from outside the workspace who is sent an invitation. Full access only. |
 | `setInherit` | write | Whether a page takes access from its place; stopping keeps everyone who reaches it now as its own access. Full access only; not on spaces or rows. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
@@ -1428,7 +1444,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `deleteProperty` | write | Deletes a property with its values and takes it out of every view. |
 | `setPropertyAccess` | write | Who may see or edit one property: a default and exceptions for people, teams and a person property; people with full access only. |
 | `duplicateProperty` | write | Copies a property with its settings and its values in every row. |
-| `addRow` | write | A row page with property values, from a template row, the default template, or `blank`. |
+| `addRow` | write | A row page with property values, from a template row, the default template, or `blank`; someone who can only create is named on the row they add. |
 | `setTemplate` | write | Marks a page or row as a template, or takes it back. |
 | `templates` | read | The page templates the person may read. |
 | `fromTemplate` | write | A page made from a template, with @today and @me put in. |

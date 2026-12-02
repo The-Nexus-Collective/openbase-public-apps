@@ -3,7 +3,7 @@ import { usePeople, useTeams } from '@openbase/app-sdk/react'
 import { Button, Dialog, List, ListItem, Section, Select, Stack, Text, TextField, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, type Strings } from '../i18n'
-import { emailsOf, grantsOf, SHARE_LEVELS, withLevel, type ShareLevel, type ShareLists } from './share-levels'
+import { DATABASE_LEVELS, emailsOf, grantsOf, SHARE_LEVELS, withLevel, type ShareLevel, type ShareLists } from './share-levels'
 
 type Props<T extends ShareLists> = {
   t: Strings
@@ -18,7 +18,7 @@ type Props<T extends ShareLists> = {
 const MATCHES = 5
 
 export function levelName(t: Strings, level: ShareLevel): string {
-  return level === 'content' ? t.level_content : t[`everyone_${level}`]
+  return level === 'content' ? t.level_content : level === 'create' ? t.level_create : t[`everyone_${level}`]
 }
 
 export function levelHint(t: Strings, level: ShareLevel): string {
@@ -28,7 +28,7 @@ export function levelHint(t: Strings, level: ShareLevel): string {
 export function SharePeople<T extends ShareLists>({ t, draft, onChange, database, me, inviting, onInvite }: Props<T>) {
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState<ShareLevel>('edit')
-  const levels = SHARE_LEVELS.filter((l) => database || l !== 'content')
+  const levels = SHARE_LEVELS.filter((l) => database || !DATABASE_LEVELS.includes(l))
   const typed = query.trim()
   const emails = typed ? emailsOf(typed) : null
   const searching = typed.length > 0 && !emails
@@ -102,7 +102,7 @@ export function SharingHelp({ t, open, onClose, database }: { t: Strings; open: 
         <Text>{t.sharingHelpPlaces}</Text>
         <Text>{t.sharingHelpLevels}</Text>
         <List>
-          {SHARE_LEVELS.filter((l) => database || l !== 'content').map((l) => (
+          {SHARE_LEVELS.filter((l) => database || !DATABASE_LEVELS.includes(l)).map((l) => (
             <ListItem key={l} title={levelName(t, l)} subtitle={levelHint(t, l)} />
           ))}
         </List>

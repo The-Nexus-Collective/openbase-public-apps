@@ -10,8 +10,8 @@ export type SpaceRule = (typeof SPACE_RULES)[number]
 const RULE_FIELD = { links: 'noPublicLinks', guests: 'noGuests', export: 'noExport' } as const
 
 const MIRRORED = ['noPublicLinks', 'noGuests', 'noExport'] as const
-const SHARED_WITH = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams'] as const
-const PEOPLE_FIELDS = ['viewers', 'commenters', 'contributors', 'editors', 'rowEditors'] as const
+const SHARED_WITH = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams', 'adders', 'adderTeams'] as const
+const PEOPLE_FIELDS = ['viewers', 'commenters', 'contributors', 'editors', 'rowEditors', 'adders'] as const
 const WALK_MAX = 5_000
 const IN_MAX = 100
 const PAGE_READ = 500
@@ -21,7 +21,7 @@ const GUEST_SHARES_MAX = 50
 const sharedSpace = (r: PageRecord | null | undefined): r is PageRecord => !!r && r.kind === 'space' && (r.privateOf ?? []).length === 0
 
 const ownAccess = (r: PageRecord) =>
-  r.kind !== 'space' && (r.restricted === true || r.membersView === true || r.membersComment === true || r.membersContribute === true || r.membersEdit === true || r.adminManaged === true || SHARED_WITH.some((k) => (r[k] ?? []).length > 0))
+  r.kind !== 'space' && (r.restricted === true || r.membersView === true || r.membersComment === true || r.membersContribute === true || r.membersEdit === true || r.membersAdd === true || r.adminManaged === true || SHARED_WITH.some((k) => (r[k] ?? []).length > 0))
 
 export async function spaceAbove(ctx: Ctx, pageId: string): Promise<PageRecord | null> {
   const chain = await pathOf(ctx, pageId)
@@ -149,7 +149,7 @@ export async function requireArrange(ctx: Ctx, place: PageRecord): Promise<void>
 }
 
 export function namedOn(r: PageRecord, person: string, teams: string[]): boolean {
-  const people = [...(r.viewers ?? []), ...(r.commenters ?? []), ...(r.contributors ?? []), ...(r.editors ?? []), ...(r.rowEditors ?? []), ...(r.privateOf ?? [])]
-  const named = [...(r.viewerTeams ?? []), ...(r.commenterTeams ?? []), ...(r.contributorTeams ?? []), ...(r.editorTeams ?? []), ...(r.rowEditorTeams ?? [])]
+  const people = [...(r.viewers ?? []), ...(r.commenters ?? []), ...(r.contributors ?? []), ...(r.editors ?? []), ...(r.rowEditors ?? []), ...(r.adders ?? []), ...(r.privateOf ?? [])]
+  const named = [...(r.viewerTeams ?? []), ...(r.commenterTeams ?? []), ...(r.contributorTeams ?? []), ...(r.editorTeams ?? []), ...(r.rowEditorTeams ?? []), ...(r.adderTeams ?? [])]
   return people.includes(person) || named.some((t) => teams.includes(t))
 }
