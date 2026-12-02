@@ -31,6 +31,7 @@ import { cardBrand, dateValid, displayed, localDate, warning, type Warning } fro
 import { STRENGTH_TEXT, passwordStrength } from '../strength'
 import type { GrantRow } from '../dtos'
 import { vaultActions } from '../vault-api'
+import { VaultLoad } from '../vault-load'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url: 'typedUrl', email: 'typedEmail', phone: 'typedPhone', date: 'typedDate', otp: 'typedOneTimePassword', securityAnswer: 'typedSecurityQuestion', address: 'typedAddress', signIn: 'typedSignIn' }
@@ -88,7 +89,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [verified, setVerified] = useState(false)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const recent = useSyncExternalStore(subscribeOpened, openedItems)
-  const trusted = useRef(trustedKeys()), serial = useRef(0), recipientRequest = useRef(0)
+  const trusted = useRef(trustedKeys()), vaultLoad = useRef(new VaultLoad()), recipientRequest = useRef(0)
   const [filter, setFilter] = useState<Filter>(NO_FILTER), [sort, setSort] = useState(savedSort), [deletingPasskey, setDeletingPasskey] = useState(false), [choosing, setChoosing] = useState(false)
   const [idle, setIdle] = useState(idleMinutes), [notice, setNotice] = useState<Transferred | null>(null), [moving, setMoving] = useState<{ row: Row; to: string } | null>(null)
   const [newVault, setNewVault] = useState(false), [vaultName, setVaultName] = useState(''), [picture, setPicture] = useState<VaultAvatar>(() => defaultAvatar(crypto.randomUUID()))
@@ -137,31 +138,48 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       keys.forEach((key) => session.attach(key))
       session.retain(data.vault.keyId, versions)
       rememberVaultName(data.vault.id, label)
-      setRows(decrypted); setShown(PAGE)
+      setRows(decrypted)
       setDetails(data); setPending(null); setVerified(false)
       return { data, rows: decrypted }
     } catch (e) { keys.forEach((key) => key.lock()); throw e }
   }
-  async function openVault(v: Vault): Promise<Loaded | null> {
+  function selectVault(id: string | null) {
+    vaultLoad.current.select(id, () => {
+      setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE)
+      setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set())
+    })
+  }
+  async function refreshVault(v: Vault): Promise<Loaded | null> {
     if (!session) return null
-    const request = ++serial.current
-    setSelected(v.id); setDetails(null); setRows(new Map()); setPending(null); setEditing(null); setDraft({ ...EMPTY })
-    let page = await vaultAction('listItems', { vault: v.id, limit: PAGE })
-    const items = [...page.items]
-    while (page.next) {
-      if (!alive() || request !== serial.current) return null
-      page = await vaultAction('listItems', { vault: v.id, limit: PAGE, after: page.next })
-      items.push(...page.items)
+    const current = vaultLoad.current.refresh(v.id)
+    if (!current) return null
+    const valid = () => alive() && current()
+    try {
+      let page = await vaultAction('listItems', { vault: v.id, limit: PAGE })
+      const items = [...page.items]
+      while (page.next) {
+        if (!valid()) return null
+        page = await vaultAction('listItems', { vault: v.id, limit: PAGE, after: page.next })
+        items.push(...page.items)
+      }
+      if (!valid()) return null
+      const data: Details = { vault: page.vault, grants: page.grants, senderPublicKey: page.senderPublicKey, items }
+      const ownerKey = data.vault.owner === session.identity().personId ? session.identity().publicKey : trusted.current.get(data.vault.owner)
+      if (ownerKey && ownerKey !== data.senderPublicKey) {
+        session.revoke(data.vault.keyId)
+        setError(t('ownerKeyChanged'))
+        selectVault(null)
+        return null
+      }
+      if (ownerKey) return accept(data)
+      const fingerprint = await publicKeyFingerprint(data.senderPublicKey)
+      if (!valid()) return null
+      setOwnerFingerprint(fingerprint); setPending(data); setVerified(false)
+      return null
+    } catch (e) {
+      if (valid()) throw e
+      return null
     }
-    if (!alive() || request !== serial.current) return null
-    const data: Details = { vault: page.vault, grants: page.grants, senderPublicKey: page.senderPublicKey, items }
-    const ownerKey = data.vault.owner === session.identity().personId ? session.identity().publicKey : trusted.current.get(data.vault.owner)
-    if (ownerKey && ownerKey !== data.senderPublicKey) throw new Error(t('ownerKeyChanged'))
-    if (ownerKey) return accept(data)
-    const fingerprint = await publicKeyFingerprint(data.senderPublicKey)
-    if (!alive() || request !== serial.current) return null
-    setOwnerFingerprint(fingerprint); setPending(data); setVerified(false)
-    return null
   }
   // The platform drives invalidation; no polling or persistent plaintext cache.
   const selectedVersion = vaults.items.find((v) => v.id === selected)?.version
@@ -170,11 +188,11 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const current = vaults.items.find((v) => v.id === selected)
     if (!current) {
       if (details) session.revoke(details.vault.keyId)
-      setSelected(null); setDetails(null); setPending(null); setEditing(null); setDraft({ ...EMPTY })
+      selectVault(null)
     } else if (details && current.version !== details.vault.version) {
       const was = details.vault
       const rekeyed = current.keyVersion !== was.keyVersion || current.pendingKeyVersion !== was.pendingKeyVersion || current.rotationRequired !== was.rotationRequired || current.encryptedName !== was.encryptedName || `${current.editors}` !== `${was.editors}` || `${current.viewers}` !== `${was.viewers}`
-      if (rekeyed) void openVault(current).catch((e: Error) => alive() && setError(e.message))
+      if (rekeyed) void refreshVault(current).catch((e: Error) => alive() && setError(e.message))
       else setDetails({ ...details, vault: current })
     }
   }, [selectedVersion, vaults.loading, selected])
@@ -184,7 +202,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !selected) return
     const reload = () => {
       const current = vaults.items.find((record) => record.id === selected)
-      if (current) void openVault(current).catch((e: Error) => alive() && setError(e.message))
+      if (current) void refreshVault(current).catch((e: Error) => alive() && setError(e.message))
     }
     return api.live.subscribe((signal) => {
       if (signal.type !== 'change') { reload(); return }
@@ -206,20 +224,21 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const routed = vaults.items.find((record) => record.id === vaultId)
   useEffect(() => {
     if (!session || vaults.loading) return
-    if (!vaultId) { setSelected(null); setDetails(null); setPending(null); setEditing(null); setDraft({ ...EMPTY }); return }
+    if (!vaultId) { selectVault(null); return }
     if (!routed) { navigate('/', { replace: true }); return }
     if (routed.id === selected) return
     setError(''); touch()
-    void openVault(routed).catch((e: Error) => alive() && setError(e.message))
+    selectVault(routed.id)
+    void refreshVault(routed).catch((e: Error) => alive() && setError(e.message))
   }, [session, vaultId, routed?.id, vaults.loading])
   const routedItem = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (!itemId || routedItem.current === itemId || details?.vault.id !== vaultId) return
+    if (editMode || !itemId || routedItem.current === itemId || details?.vault.id !== vaultId) return
     const row = rows.get(itemId)
     if (!row || row.damaged) return
     routedItem.current = itemId
     touch(); seen(itemId); setDraft(typed({ ...row.content })); setEditing(row.record); setEditMode(false); setRevealed(new Set())
-  }, [itemId, details, rows])
+  }, [itemId, details, rows, editMode])
 
   const named = useRef(new Set<string>())
   const listed = vaults.items.map((record) => record.id).join()
@@ -355,7 +374,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !v || !recipientVerified || !recipientKey) return
     const grant = session.identity().grant(session.vault(v.keyId, v.keyVersion), recipientKey, { vaultId: v.keyId, keyVersion: v.keyVersion, recipientId: recipient })
     await vaultAction('grantAccess', { vault: v.id, expectedVersion: v.version, recipient, role: role === 'editor' ? 'editor' : 'viewer', wrappedKey: JSON.stringify(grant), keyVersion: v.keyVersion })
-    if (alive()) { trusted.current.set(recipient, recipientKey); setRecipient(''); setRecipientKey(''); setRecipientVerified(false); await openVault(v) }
+    if (alive()) { trusted.current.set(recipient, recipientKey); setRecipient(''); setRecipientKey(''); setRecipientVerified(false); await refreshVault(v) }
   }
   async function prepareRotation() {
     if (!v) return
@@ -379,7 +398,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     session.attach(next)
     if (!alive()) return
     setRotationKeys(null)
-    const loaded = await openVault(v)
+    const loaded = await refreshVault(v)
     if (loaded) await continueRotation(loaded)
   }
   async function continueRotation({ data, rows: current }: Loaded) {
@@ -405,7 +424,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       }
       await vaultAction('finishRotation', { vault: vault.id, expectedVersion: version, keyVersion: pendingVersion, encryptedName: sealLabel(key, vaultLabels()[vault.id]!, nameContext({ keyId: vault.keyId, keyVersion: pendingVersion })) })
     } finally { if (alive()) setProgress(null) }
-    if (alive()) await openVault(vault)
+    if (alive()) await refreshVault(vault)
   }
   const rotationStarted = !!v?.pendingKeyVersion && [...rows.values()].some(({ record }) => record.keyVersion === v.pendingKeyVersion)
   const change = <K extends keyof Contents>(key: K, value: Contents[K]) => { touch(); setDraft((old) => ({ ...old, [key]: value })) }
@@ -490,7 +509,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         <Stack direction="horizontal" wrap>
           {isOwner && !v.pendingKeyVersion && <Button onPress={() => void run(prepareRotation)} disabled={busy}>{t('rotateKey')}</Button>}
           {isOwner && v.pendingKeyVersion && !progress && <Button onPress={() => void run(() => continueRotation({ data: details!, rows }))} disabled={busy}>{t('continueRotation')}</Button>}
-          {isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await vaultAction('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await openVault(v) })} disabled={busy}>{t('cancelRotation')}</Button>}
+          {isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await vaultAction('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await refreshVault(v) })} disabled={busy}>{t('cancelRotation')}</Button>}
         </Stack>
       </Stack></Banner>}
       <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchVault')} t={t} />
@@ -637,7 +656,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     <Dialog open={sharing && !!v} title={t('shareTitle')} size="lg" onClose={() => setSharing(false)}><Stack gap="lg">
       {v?.rotationRequired && <Banner tone="warning">{t('membersFrozen')}</Banner>}
       {v && <List>{[v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])].map((person) => <ListItem key={person} person={person} title={directory.name(person)} subtitle={person === v.owner ? t('owner') : v.editors?.includes(person) ? t('canEdit') : t('canView')} actions={person !== v.owner && <Stack direction="horizontal" align="center">
-        <Select label={t('access')} value={v.editors?.includes(person) ? 'editor' : 'viewer'} disabled={busy || v.rotationRequired} onChange={(role) => void run(async () => { await vaultAction('changeRole', { vault: v.id, expectedVersion: v.version, recipient: person, role: role === 'editor' ? 'editor' : 'viewer' }); if (alive()) await openVault(v) })} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
+        <Select label={t('access')} value={v.editors?.includes(person) ? 'editor' : 'viewer'} disabled={busy || v.rotationRequired} onChange={(role) => void run(async () => { await vaultAction('changeRole', { vault: v.id, expectedVersion: v.version, recipient: person, role: role === 'editor' ? 'editor' : 'viewer' }); if (alive()) await refreshVault(v) })} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
         <Button variant="danger" size="sm" disabled={busy || v.rotationRequired} onPress={() => setRemove(person)}>{t('remove')}</Button>
       </Stack>} />)}</List>}
       <Section title={t('addSomeone')}><Stack>
@@ -646,7 +665,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {recipientKey && <><FingerprintCheck who={directory.name(recipient)} fingerprint={recipientFingerprint} checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite)}>{t('grantAccess')}</Button></>}
       </Stack></Section>
     </Stack></Dialog>
-    <Dialog open={remove !== null} title={t('removeTitle', { name: remove ? directory.name(remove) : t('thisPerson') })} onClose={() => setRemove(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await vaultAction('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { setRemove(null); await openVault(v) } })}>{t('removeAccess')}</Button>}><Text>{t('removeText')}</Text></Dialog>
+    <Dialog open={remove !== null} title={t('removeTitle', { name: remove ? directory.name(remove) : t('thisPerson') })} onClose={() => setRemove(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await vaultAction('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { setRemove(null); await refreshVault(v) } })}>{t('removeAccess')}</Button>}><Text>{t('removeText')}</Text></Dialog>
     <Dialog open={rotationKeys !== null} title={t('rotateTitle')} size="lg" onClose={() => setRotationKeys(null)} actions={<Button variant="primary" loading={busy} disabled={!rotationVerified} onPress={() => void run(rotate)}>{t('rotateKey')}</Button>}><Stack gap="lg"><Text tone="muted">{t('rotateText')}</Text>{rotationKeys?.map((p) => <Stack key={p.person} gap="xs"><Text weight="semibold">{directory.name(p.person)}</Text><Fingerprint value={p.fingerprint} /></Stack>)}<Checkbox label={t('comparedAll')} checked={rotationVerified} onChange={setRotationVerified} /></Stack></Dialog>
   </Page>
 }
