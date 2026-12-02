@@ -93,7 +93,9 @@ describe('birthdays', () => {
       ['Ada Lovelace', '03-25', 15],
       ['Fay Fox', '04-01', 22],
     ])
-    expect(JSON.stringify(r)).not.toMatch(/19\d\d|age/)
+    // No birth year and no age anywhere. Contract refs (`employee@1:<holder>:<id>`) carry random ids, which may hold any digits, so they are left out of the check.
+    const shown = JSON.stringify(r, (_key, value: unknown) => (typeof value === 'string' && /^[a-z][a-z-]*@\d+:/.test(value) ? undefined : value))
+    expect(shown).not.toMatch(/\b19\d\d\b|"age"|"birthDate"|"birthYear"/)
     const year = await hr.action<Birthdays>('birthdaysAhead', { date: '2026-03-10', ahead: 365, team: c.sales })
     expect(year.birthdays.map((b) => [b.name, b.inDays])).toEqual([
       ['Fay Fox', 22],
