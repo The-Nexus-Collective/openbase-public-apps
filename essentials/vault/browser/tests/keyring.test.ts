@@ -61,6 +61,7 @@ describe('listing items', () => {
       ['Example login', 'Personal', true],
       ['Door code', 'Personal', false],
       ['Bank', 'Personal', false],
+      ['Travel card', 'Personal', false],
     ])
     expect(JSON.stringify(list)).not.toContain('correct horse battery')
   })
@@ -69,7 +70,7 @@ describe('listing items', () => {
     const h = await unlocked(true)
     const page = 'https://www.example.com/account'
     const { entries } = await h.keyring.list(page)
-    expect(entries.map((entry) => entry.title)).toEqual(['Door code', 'Bank'])
+    expect(entries.map((entry) => entry.title)).toEqual(['Door code', 'Bank', 'Travel card'])
     expect(await h.keyring.suggestions(page)).toEqual([])
     const archived = h.platform.items[0]!
     expect(await h.keyring.fillable(`${WORKSPACE.slug}/${archived.vault}/${archived.id}`)).toBeNull()

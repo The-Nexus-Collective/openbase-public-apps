@@ -84,7 +84,8 @@ async function build(site: string, archiveExampleLogin: boolean): Promise<Data> 
   const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
   const note: Contents = { ...EMPTY, kind: 'note', title: 'Door code', notes: '1234' }
   const other: Contents = { ...EMPTY, title: 'Bank', username: 'ana', password: 'bank-password', url: 'https://bank.example.org', urls: [{ label: 'Backup', url: 'https://backup.example.net' }], tags: ['family-finance'], notes: 'Quarterly statement' }
-  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other])
+  const card: Contents = { ...EMPTY, kind: 'note', type: 'Credit Card', title: 'Travel card', favorite: true }
+  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card])
   const shared = await sealedVault(member, 'shared', 'Team', [{ person: MEMBER.personId, publicKey: MEMBER.publicKey }, { person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...EMPTY, title: 'Team wifi', username: 'team', password: 'team-password' }])
   owner.lock()
   member.lock()

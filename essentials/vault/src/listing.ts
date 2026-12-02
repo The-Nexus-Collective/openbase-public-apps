@@ -71,7 +71,4 @@ export function shownRows<R extends Listable>(rows: Iterable<R>, filter: Filter,
   return [...sortRows([...titled], sort, locale, title, opened), ...sortRows(matches.filter((row) => !titled.has(row)), sort, locale, title, opened)]
 }
 
-export function monogram(title: string, locale: string): string {
-  const first = [...title.trim()][0]
-  return first ? first.toLocaleUpperCase(locale) : '•'
-}
+export { monogram } from './monogram'

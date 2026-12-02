@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { categoryOf, typeName } from '../../../src/item-types'
+import { monogram } from '../../../src/monogram'
 import { BrandIcon } from '../BrandIcon'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from '../config'
 import type { Blocked, Detail, Entry } from '../keyring'
@@ -209,11 +211,22 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
 }
 
 function Row({ entry, ctx, onOpen }: { entry: Entry; ctx: Ctx; onOpen: () => void }) {
+  const title = entry.title || ctx.t('untitled')
+  const type = typeName(categoryOf(entry), ctx.t)
   return (
     <li>
-      <button type="button" className="row" onClick={onOpen}>
-        <span className="row-title">{entry.title || ctx.t('untitled')}</span>
-        <span className="row-subtitle muted">{entry.subtitle || (entry.kind === 'login' ? ctx.t('login') : ctx.t('secureNote'))}</span>
+      <button type="button" className="row item-row" onClick={onOpen}>
+        <span className="item-avatar" aria-hidden="true">{monogram(entry.title, ctx.language)}</span>
+        <span className="item-row-details">
+          <span className="row-title">{title}</span>
+          {entry.subtitle && <span className="row-subtitle muted">{entry.subtitle}</span>}
+          <span className="row-subtitle muted">{type} · {entry.vaultName}</span>
+        </span>
+        {entry.favorite && (
+          <svg className="item-favorite" role="img" aria-label={ctx.t('favorite')} width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="m12 2 3.1 6.3 7 .9-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-.9z" />
+          </svg>
+        )}
       </button>
     </li>
   )
