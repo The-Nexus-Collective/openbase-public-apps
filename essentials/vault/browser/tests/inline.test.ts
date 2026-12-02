@@ -163,11 +163,37 @@ describe('save and update', () => {
     const { inline, keyring, platform, sent, frame } = await setup()
     await inline.capture(frame(), { username: 'ana@example.com', password: 'changed' })
     const token = (sent.at(-1)!.message as { token: string }).token
-    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'update', title: 'Example login' })
-    await inline.offerSave(token, { tabId: TAB }, null)
+    const view = await inline.offerView(token, { tabId: TAB })
+    expect(view).toMatchObject({ state: 'update', candidates: [{ title: 'Example login' }] })
+    if (view.state !== 'update') throw new Error(view.state)
+    await inline.offerSave(token, { tabId: TAB }, null, undefined, view.candidates[0]!.id)
     const [same] = await keyring.same(SITE, 'ana@example.com')
     expect(same?.password).toBe('changed')
     expect(platform.items.find((i) => i.id === same!.id.split('/')[2])?.version).toBe(2)
+  })
+
+  it('offers the existing site login when the form has no username', async () => {
+    const { inline, frame } = await setup()
+    await inline.capture(frame(), { username: '', password: 'new fixture password' })
+    const token = (await inline.pending(TAB))!
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({
+      state: 'update', candidates: [{ title: 'Example login', username: 'ana@example.com' }],
+    })
+  })
+
+  it('updates only the selected account when multiple site logins match', async () => {
+    const { inline, keyring, frame } = await setup()
+    const [personal] = await keyring.destinations()
+    await keyring.saveLogin(personal!.id, { title: 'Second login', url: SITE, username: 'other@example.com', password: 'fixture before' })
+    await inline.capture(frame(), { username: '', password: 'fixture after' })
+    const token = (await inline.pending(TAB))!
+    const view = await inline.offerView(token, { tabId: TAB })
+    if (view.state !== 'update') throw new Error(view.state)
+    expect(view.candidates.map((candidate) => candidate.title)).toEqual(['Example login', 'Second login'])
+    const target = view.candidates.find((candidate) => candidate.title === 'Second login')!
+    await inline.offerSave(token, { tabId: TAB }, null, undefined, target.id)
+    expect(await keyring.same(SITE, 'other@example.com')).toMatchObject([{ password: 'fixture after' }])
+    expect(await keyring.same(SITE, 'ana@example.com')).toMatchObject([{ title: 'Example login', password: 'correct horse battery' }])
   })
 
   it('stays quiet when the login is already saved with this password', async () => {

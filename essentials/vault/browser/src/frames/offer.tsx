@@ -6,6 +6,7 @@ function Offer() {
   const load = useCallback(() => ask({ type: 'offerView', token }), [])
   const { view, failed, t } = useView(load)
   const [destination, setDestination] = useState<string | null>(null)
+  const [login, setLogin] = useState('')
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState<string | null>(null)
   const [username, setUsername] = useState<string | null>(null)
@@ -17,12 +18,12 @@ function Offer() {
     dismiss()
     return null
   }
-  async function save(chosen: string | null) {
+  async function save(chosen: string | null, loginId?: string) {
     setBusy(true)
     setError(false)
     try {
       const edits = view?.state === 'save' && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
-      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}) })
+      await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
     } catch {
       setError(true)
       setBusy(false)
@@ -67,16 +68,28 @@ function Offer() {
     )
   }
   if (view.state === 'update') {
+    const selected = view.candidates.length === 1 ? view.candidates[0] : view.candidates.find((candidate) => candidate.id === login)
     return (
       <Guarded>
         <h1>{t('offerUpdateTitle')}</h1>
-        <p className="muted">{who}</p>
-        <p className="small muted">{t('offerUpdateText', { title: view.title })}</p>
+        <p className="muted">{t('userOnSite', { username: selected?.username || shownUsername || t('noUsername'), site: view.site })}</p>
+        {view.candidates.length > 1 && (
+          <label className="field">
+            <span>{t('offerChooseLogin')}</span>
+            <select value={selected?.id ?? ''} disabled={busy} onChange={(e) => setLogin(e.target.value)}>
+              <option value="" disabled>{t('offerChooseLogin')}</option>
+              {view.candidates.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>{[candidate.title, candidate.username, candidate.vaultName].filter(Boolean).join(' · ')}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {selected && <p className="small muted">{t('offerUpdateText', { title: selected.title })}</p>}
         {error && <p className="field-error">{t('offerFailed')}</p>}
         <div className="actions">
           {neverButton}
           {notNow}
-          <button type="button" className="button button-primary" disabled={busy} onClick={() => void save(null)}>
+          <button type="button" className="button button-primary" disabled={busy || !selected} onClick={() => { if (selected) void save(null, selected.id) }}>
             {t('offerUpdate')}
           </button>
         </div>

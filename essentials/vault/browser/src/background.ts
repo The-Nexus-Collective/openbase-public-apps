@@ -280,8 +280,8 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
     return { filled: true }
   },
   offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
-  offerSave: async ({ token, destination, edits }, viewer) => {
-    await inline.offerSave(token, viewer, destination, edits)
+  offerSave: async ({ token, destination, edits, login }, viewer) => {
+    await inline.offerSave(token, viewer, destination, edits, login)
     return null
   },
   offerNever: async ({ token }, viewer) => {

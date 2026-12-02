@@ -56,3 +56,37 @@ test('Never for this site can be undone from Vault settings', async ({ context, 
   await capture(page, 'restored@example.com')
   await expect.poll(() => !!offer(page)).toBe(true)
 })
+
+test('a password-only form lets the user choose an existing site login to update', async ({ context, openPopup, platform }) => {
+  const page = await context.newPage()
+  const popup = await openPopup()
+  await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+  await popup.getByLabel('Master password').fill(OWNER.password)
+  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: 'New item', exact: true }).click()
+  await popup.getByLabel('Title').fill('Second test account')
+  await popup.getByLabel('Username').fill('second@example.com')
+  await popup.getByLabel('Password', { exact: true }).fill('fixture previous password')
+  await popup.getByLabel('Website').fill(ORIGIN)
+  await popup.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(popup.getByText('Item saved.')).toBeVisible()
+  await popup.close()
+
+  const { id: accountId, version: accountVersion } = platform.items.at(-1)!
+  const count = platform.items.length
+  await page.goto(`${ORIGIN}/forms/change-password.html`)
+  await page.locator('form').evaluate((form) => form.addEventListener('submit', (event) => event.preventDefault()))
+  await page.locator('#current').fill('fixture previous password')
+  await page.locator('#pass').fill('fixture replacement password')
+  await page.locator('#confirm').fill('fixture replacement password')
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect.poll(() => !!offer(page)).toBe(true)
+  const prompt = offer(page)!
+  const target = prompt.getByRole('combobox', { name: 'Choose a login to update' })
+  const update = prompt.getByRole('button', { name: 'Update', exact: true })
+  await expect(update).toBeDisabled()
+  await target.selectOption({ label: 'Second test account · second@example.com · Personal' })
+  await update.click()
+  await expect.poll(() => platform.items.find((item) => item.id === accountId)?.version).toBe(accountVersion + 1)
+  expect(platform.items.length).toBe(count)
+})

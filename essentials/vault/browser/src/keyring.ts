@@ -441,6 +441,20 @@ export class Keyring {
     return found
   }
 
+  async passwordUpdates(pageUrl: string, username: string): Promise<Array<{
+    id: string; title: string; username: string; vaultName: string
+  }>> {
+    const wanted = username.trim().toLowerCase()
+    const matches = []
+    for (const candidate of await this.suggestions(pageUrl)) {
+      if (wanted && candidate.username.trim().toLowerCase() !== wanted) continue
+      const found = this.#held.get(candidate.id)
+      if (!found || !this.#vaults.get(`${found.workspace}/${found.vault.id}`)?.editable) continue
+      matches.push({ id: candidate.id, title: candidate.title, username: candidate.username, vaultName: found.name })
+    }
+    return matches
+  }
+
   async destinations(): Promise<Destination[]> {
     await this.#fresh()
     const names = new Map(Object.values(await this.store.workspaces()).map((w) => [w.slug, w.name]))

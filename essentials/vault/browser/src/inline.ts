@@ -35,7 +35,7 @@ export type OfferView =
   | { state: 'gone' }
   | { state: 'locked'; site: string; username: string }
   | { state: 'save'; site: string; username: string; title: string; destinations: Destination[] }
-  | { state: 'update'; site: string; username: string; title: string }
+  | { state: 'update'; site: string; username: string; candidates: Awaited<ReturnType<Keyring['passwordUpdates']>> }
 
 export type OfferEdits = { title: string; username: string }
 
@@ -48,7 +48,7 @@ type Offer = z.infer<typeof offerSchema>
 const draftSchema = z.object({ password: z.string(), created: z.number() })
 
 export type InlineDeps = {
-  keyring: Pick<Keyring, 'suggestions' | 'same' | 'destinations' | 'saveLogin' | 'updatePassword' | 'fillable' | 'secret'>
+  keyring: Pick<Keyring, 'suggestions' | 'same' | 'passwordUpdates' | 'destinations' | 'saveLogin' | 'updatePassword' | 'fillable' | 'secret'>
   session: Area
   suppressedSaveOrigins: () => Promise<string[]>
   suppressSaveOrigin: (origin: string) => Promise<void>
@@ -222,23 +222,25 @@ export class Inline {
     if (!offer || (await this.#suppressed(offer.url))) return { state: 'gone' }
     const site = hostOf(offer.url)
     if (!(await this.deps.unlocked())) return { state: 'locked', site, username: offer.username }
-    const [existing] = await this.deps.keyring.same(offer.url, offer.username)
-    if (existing) return { state: 'update', site, username: offer.username, title: existing.title }
+    const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
+    if (candidates.length) return { state: 'update', site, username: offer.username, candidates }
     return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
   }
 
-  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits): Promise<void> {
+  async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string): Promise<void> {
     const offer = await this.#offer(token, viewer)
     if (!offer || (await this.#suppressed(offer.url))) {
       await this.offerDismiss(token, viewer)
       throw new Error('not_found')
     }
     if (!(await this.deps.unlocked())) throw new Error('locked')
-    const [existing] = await this.deps.keyring.same(offer.url, offer.username)
-    if (existing) {
-      if (edits) throw new Error('conflict')
-      await this.deps.keyring.updatePassword(existing.id, offer.password)
+    const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
+    if (!await this.#offer(token, viewer)) throw new Error('not_found')
+    if (login) {
+      if (edits || destination !== null || !candidates.some((candidate) => candidate.id === login)) throw new Error('conflict')
+      await this.deps.keyring.updatePassword(login, offer.password)
     } else {
+      if (candidates.length) throw new Error('conflict')
       if (!destination) throw new Error('not_found')
       const page = new URL(offer.url)
       await this.deps.keyring.saveLogin(destination, {
