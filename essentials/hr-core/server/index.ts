@@ -12,6 +12,7 @@ import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
+import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
@@ -102,30 +103,37 @@ const personDeleted = defineTrigger(
     await dropPersonPreviews(ctx, event.recordId)
     await refreshDirectory(ctx)
     await sendWorkspaceTeams(ctx)
+    await sendWorkspaceGroups(ctx)
   },
 )
 
 const workspaceTeamCreated = defineTrigger(
   app,
-  { on: { collection: 'teams', event: 'created' }, as: 'app', description: 'Sends a new team to the workspace’s departments' },
+  { on: { collection: 'teams', event: 'created' }, as: 'app', description: 'Sends a new team to the workspace’s departments, and the groups that follow teams' },
   async (event, ctx) => {
-    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+    if (event.kind !== 'record') return
+    await sendWorkspaceTeams(ctx)
+    await sendWorkspaceGroups(ctx)
   },
 )
 
 const workspaceTeamChanged = defineTrigger(
   app,
-  { on: { collection: 'teams', event: 'updated' }, as: 'app', description: 'Sends a renamed or moved team, or new leads, to the workspace’s departments' },
+  { on: { collection: 'teams', event: 'updated' }, as: 'app', description: 'Sends a renamed or moved team, or new leads, to the workspace’s departments, and the groups that follow teams' },
   async (event, ctx) => {
-    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+    if (event.kind !== 'record') return
+    await sendWorkspaceTeams(ctx)
+    await sendWorkspaceGroups(ctx)
   },
 )
 
 const workspaceTeamDeleted = defineTrigger(
   app,
-  { on: { collection: 'teams', event: 'deleted' }, as: 'app', description: 'Takes a deleted team out of the workspace’s departments' },
+  { on: { collection: 'teams', event: 'deleted' }, as: 'app', description: 'Takes a deleted team out of the workspace’s departments and its groups' },
   async (event, ctx) => {
-    if (event.kind === 'record') await sendWorkspaceTeams(ctx)
+    if (event.kind !== 'record') return
+    await sendWorkspaceTeams(ctx)
+    await sendWorkspaceGroups(ctx)
   },
 )
 
@@ -168,7 +176,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines and the workspace’s departments, reminds of fixed terms, probation, permits and documents, sends HR’s reminders, counts by gender, drops old previews',
+    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits and documents, sends HR’s reminders, counts by gender, drops old previews',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -179,6 +187,7 @@ const daily = defineTrigger(
     await runDaily(ctx, day)
     // Once a day even when nothing changed, so a write an admin rejected or a handover just chosen gets the current teams.
     await sendWorkspaceTeams(ctx, { force: true })
+    await sendWorkspaceGroups(ctx, { force: true })
     await sendReminders(ctx, day)
     await sendPermitReminders(ctx, day)
     await sendHrReminders(ctx, day)
@@ -263,6 +272,10 @@ export default createWorker(app, {
     workspaceTeams,
     sendTeamsToWorkspace,
     importWorkspaceTeams,
+    workspaceGroupKeeping,
+    sendGroupsToWorkspace,
+    saveWorkspaceGroup,
+    deleteWorkspaceGroup,
     savePlaceholder,
     deletePlaceholder,
     planTeamChange,

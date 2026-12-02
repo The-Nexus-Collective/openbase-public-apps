@@ -4,6 +4,7 @@ import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
 import { REMINDER_DATES } from './shared/reminders'
 import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTION_FROM, SYSTEM_CATEGORIES } from './shared/documents'
 import { KEEPING_STATUSES } from './shared/kept-teams'
+import { GROUP_KEEPING_STATUSES } from './shared/kept-groups'
 import { VIEW_LISTS } from './shared/views'
 import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
@@ -687,6 +688,50 @@ export const readerGrants = defineCollection({
 })
 
 /**
+ * Groups HR Core keeps in the workspace (ADR 0062, decision 7): HR names a
+ * group and narrows who is in it by legal entity, location, team (with the
+ * teams inside it), job title and relationship; an empty choice means any.
+ * Everyone working here today whose employment matches every choice, and who
+ * has an account, is in it. Workspace admins decide which app roles a group
+ * holds, under Admin → Groups.
+ */
+export const workspaceGroups = defineCollection({
+  label: 'Workspace groups',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  writes: 'actions',
+  fields: {
+    name: f.string({ required: true, maxLength: 80, label: 'Name', description: 'The group’s name in the workspace, e.g. Everyone at Acme GmbH.' }),
+    description: f.string({ maxLength: 400, label: 'Description' }),
+    legalEntities: f.refs('legalEntities', { onDelete: 'remove', label: 'Legal entities', description: 'Only people employed by these; empty: any.' }),
+    locations: f.refs('locations', { onDelete: 'remove', label: 'Locations', description: 'Only people working at these; empty: any.' }),
+    teams: f.refs('teams', { onDelete: 'remove', label: 'Teams', description: 'Only people in these teams or the teams inside them; empty: any.' }),
+    jobTitles: f.json<string[]>({ label: 'Job titles', description: 'Only people with one of these job titles; empty: any.' }),
+    relationships: f.json<string[]>({ label: 'Relationships', description: 'Only these relationships, e.g. employee; empty: any.' }),
+  },
+})
+
+/**
+ * How HR Core last sent its groups to the workspace: one record the app
+ * keeps, so HR sees whether the groups are applied or HR Core may not keep
+ * groups yet.
+ */
+export const groupKeeping = defineCollection({
+  label: 'Workspace groups sent',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  writes: 'actions',
+  fields: {
+    status: f.enum(GROUP_KEEPING_STATUSES, { required: true, label: 'Status', description: 'applied, notChosen (no admin lets HR Core keep groups yet) or failed.' }),
+    sentAt: f.datetime({ required: true, label: 'Sent' }),
+    fingerprint: f.string({ maxLength: 80, label: 'Fingerprint', description: 'Of the groups sent, so unchanged ones are not sent again.' }),
+    groups: f.number({ min: 0, integer: true, label: 'Groups' }),
+    people: f.number({ min: 0, integer: true, label: 'People' }),
+    message: f.string({ maxLength: 500, label: 'Why it failed' }),
+  },
+})
+
+/**
  * How HR Core last sent the teams to the workspace (ADR 0045): one record the
  * app keeps, so HR sees whether the workspace's departments follow HR Core,
  * wait for an admin, or HR Core is not chosen to keep them yet.
@@ -962,10 +1007,11 @@ export default defineApp({
   color: 'teal',
   category: 'hr',
   keepsTeams: true,
+  keepsGroups: true,
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

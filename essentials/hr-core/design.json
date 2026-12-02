@@ -2622,6 +2622,122 @@
         }
       }
     },
+    "workspaceGroups": {
+      "label": "Workspace groups",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Name",
+          "description": "The group’s name in the workspace, e.g. Everyone at Acme GmbH."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400,
+          "label": "Description"
+        },
+        "legalEntities": {
+          "type": "refs",
+          "collection": "legalEntities",
+          "onDelete": "remove",
+          "label": "Legal entities",
+          "description": "Only people employed by these; empty: any."
+        },
+        "locations": {
+          "type": "refs",
+          "collection": "locations",
+          "onDelete": "remove",
+          "label": "Locations",
+          "description": "Only people working at these; empty: any."
+        },
+        "teams": {
+          "type": "refs",
+          "collection": "teams",
+          "onDelete": "remove",
+          "label": "Teams",
+          "description": "Only people in these teams or the teams inside them; empty: any."
+        },
+        "jobTitles": {
+          "type": "json",
+          "label": "Job titles",
+          "description": "Only people with one of these job titles; empty: any."
+        },
+        "relationships": {
+          "type": "json",
+          "label": "Relationships",
+          "description": "Only these relationships, e.g. employee; empty: any."
+        }
+      }
+    },
+    "groupKeeping": {
+      "label": "Workspace groups sent",
+      "access": {
+        "read": [
+          "role:hr",
+          "app"
+        ],
+        "write": [
+          "role:hr",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "status": {
+          "type": "enum",
+          "values": [
+            "applied",
+            "notChosen",
+            "failed"
+          ],
+          "required": true,
+          "label": "Status",
+          "description": "applied, notChosen (no admin lets HR Core keep groups yet) or failed."
+        },
+        "sentAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Sent"
+        },
+        "fingerprint": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Fingerprint",
+          "description": "Of the groups sent, so unchanged ones are not sent again."
+        },
+        "groups": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Groups"
+        },
+        "people": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "People"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it failed"
+        }
+      }
+    },
     "documentCategories": {
       "label": "Document categories",
       "classification": "internal",
@@ -3641,6 +3757,22 @@
       "effect": "write",
       "description": "Adds the workspace’s departments HR Core does not have yet as departments of HR Core, by name, so the handover keeps them; who belongs to them is set in HR Core afterwards. HR only."
     },
+    "workspaceGroupKeeping": {
+      "effect": "read",
+      "description": "What became of HR Core’s last write of its groups to the workspace: applied, notChosen while no admin lets HR Core keep groups under Admin → Groups, or failed; when, and how many groups and people it held. HR only."
+    },
+    "sendGroupsToWorkspace": {
+      "effect": "write",
+      "description": "Sends HR Core’s groups with the people in them to the workspace now, e.g. right after an admin let HR Core keep groups. Returns what became of it. HR only."
+    },
+    "saveWorkspaceGroup": {
+      "effect": "write",
+      "description": "Creates a group HR Core keeps in the workspace, or changes one when `group` is given: its name, a description, and who is in it, narrowed by `legalEntities`, `locations`, `teams` (with the teams inside them), `jobTitles` (by name) and `relationships`; an empty choice means any. Everyone working here today whose employment matches every choice is in it. Workspace admins decide which app roles it holds. Fields left out keep their value. HR only. Returns the group."
+    },
+    "deleteWorkspaceGroup": {
+      "effect": "write",
+      "description": "Deletes a group HR Core keeps; the workspace deletes it too, and its people lose the roles it held. HR only."
+    },
     "documentCategoryList": {
       "effect": "read",
       "description": "The categories of the personnel file in their order, with who besides HR sees their documents, whether they are health data and how long they are kept."
@@ -4499,12 +4631,18 @@
     },
     {
       "id": "R76",
-      "text": "HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet.",
+      "text": "HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet. HR Core keeps groups in the workspace the same way once an admin lets it (ADR 0062): HR names each group and narrows who is in it by legal entity, location, team with the teams inside it, job title and relationship, an empty choice meaning any; everyone working here today whose employment matches every choice is in it. Which app roles a group holds, workspace admins decide; members can neither define nor send groups.",
       "enforcedBy": [
         "sendTeamsToWorkspace",
         "workspaceTeams",
         "importWorkspaceTeams",
-        "teamKeeping.writes"
+        "teamKeeping.writes",
+        "saveWorkspaceGroup",
+        "deleteWorkspaceGroup",
+        "sendGroupsToWorkspace",
+        "workspaceGroupKeeping",
+        "workspaceGroups.writes",
+        "groupKeeping.writes"
       ]
     },
     {
@@ -6739,6 +6877,29 @@
       "then": "The colleague's card names their account, so the canvas asks for that picture; Nora's names none and shows initials",
       "covers": [
         "orgChart"
+      ]
+    },
+    {
+      "id": "S202",
+      "rule": "R76",
+      "given": "Ada and Bo work at Acme in Platform, inside Engineering, Ada as an apprentice; Cy works at Beta; Dee at Acme has no account; Eli left; Fay’s account is no member",
+      "when": "HR Core works out the groups “Acme”, “Engineering apprentices” and “Everyone”",
+      "then": "Acme holds Ada and Bo, Engineering apprentices holds Ada, Everyone holds Ada, Bo and Cy, and Dee, Eli and Fay appear nowhere",
+      "covers": [
+        "sendGroupsToWorkspace"
+      ]
+    },
+    {
+      "id": "S203",
+      "rule": "R76",
+      "given": "A legal entity of the company",
+      "when": "A member tries to save, send or read the groups, then HR saves a group for the legal entity, tries a second one with the same name, sends the groups and deletes the group",
+      "then": "The member is refused; the second name is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) and the group is gone",
+      "covers": [
+        "saveWorkspaceGroup",
+        "sendGroupsToWorkspace",
+        "workspaceGroupKeeping",
+        "deleteWorkspaceGroup"
       ]
     }
   ],

@@ -7,6 +7,7 @@ import { hrOfDocument, readersOf, writeAccess } from './documents'
 import { payManagersOf, refreshPayReaders, type PayReaders } from './pay'
 import { covers, listAll, nextPersonnelNumber, placeOf, type Ctx, type Rec } from './model'
 import { sendWorkspaceTeams } from './workspace-teams'
+import { sendWorkspaceGroups } from './workspace-groups'
 
 /**
  * What HR Core derives instead of letting anyone set it: the states of
@@ -105,6 +106,7 @@ export async function refreshManagers(ctx: Ctx): Promise<number> {
   await refreshTeamHr(ctx, people, all)
   await refreshDirectory(ctx, people, all)
   await sendWorkspaceTeams(ctx)
+  await sendWorkspaceGroups(ctx)
   return changed
 }
 

@@ -156,8 +156,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: assign, bulkAssign, setWorkingTime, bulkWorkingTime
 - **R75** Only HR of the workspace lets other apps read people, employments and teams as themselves; HR Core names those apps on every such record, and they read only what the contracts share, never sensitive fields or the contract terms.
   - Enforced by: saveReaderApps, readerApps, employees.readerApps, employments.readerApps, teams.readerApps
-- **R76** HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet.
-  - Enforced by: sendTeamsToWorkspace, workspaceTeams, importWorkspaceTeams, teamKeeping.writes
+- **R76** HR Core keeps the workspace’s departments once a workspace admin chooses it: after every change of a team, an employment’s team or line manager, or an account, and once a day, it sends every team with the accounts of the people working in it or in a team inside it, its lead, co-lead and deputy lead, and each person’s line manager, never the dotted line. People without an account, who do not work here today, or who are no members of the workspace stay out. HR sees whether the departments follow, wait for an admin or are not chosen yet. HR Core keeps groups in the workspace the same way once an admin lets it (ADR 0062): HR names each group and narrows who is in it by legal entity, location, team with the teams inside it, job title and relationship, an empty choice meaning any; everyone working here today whose employment matches every choice is in it. Which app roles a group holds, workspace admins decide; members can neither define nor send groups.
+  - Enforced by: sendTeamsToWorkspace, workspaceTeams, importWorkspaceTeams, teamKeeping.writes, saveWorkspaceGroup, deleteWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, workspaceGroups.writes, groupKeeping.writes
 - **R77** Every workspace starts with the system categories of the personnel file (contracts, references, payroll and tax, ID and work permit, qualifications, health, letters and agreements, other); HR of the whole company renames, changes and archives them and adds its own. A category with documents and a system category are archived, never deleted; an archived one takes no new documents.
   - Enforced by: saveDocumentCategory, deleteDocumentCategory, documentCategoryList, documentCategories.access
 - **R78** A document is read by HR of the person and, as its category says, by the person and by their managers; a health category only by HR with the personal-details right and never by managers. HR Core names them on the document and renames them when the category, the person’s account, their managers or the HR teams change, so the platform enforces it.
@@ -1321,6 +1321,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The HR team opens the statement, and a colleague tries
 - Then Pay and the address stay out and are named missing; the colleague is refused
 - Covers: essentialTerms
+
+### S202 (R76)
+
+- Given Ada and Bo work at Acme in Platform, inside Engineering, Ada as an apprentice; Cy works at Beta; Dee at Acme has no account; Eli left; Fay’s account is no member
+- When HR Core works out the groups “Acme”, “Engineering apprentices” and “Everyone”
+- Then Acme holds Ada and Bo, Engineering apprentices holds Ada, Everyone holds Ada, Bo and Cy, and Dee, Eli and Fay appear nowhere
+- Covers: sendGroupsToWorkspace
+
+### S203 (R76)
+
+- Given A legal entity of the company
+- When A member tries to save, send or read the groups, then HR saves a group for the legal entity, tries a second one with the same name, sends the groups and deletes the group
+- Then The member is refused; the second name is refused; HR sees what became of the write (applied in an Essential’s test workspace, not chosen where the OS does not count the app as one) and the group is gone
+- Covers: saveWorkspaceGroup, sendGroupsToWorkspace, workspaceGroupKeeping, deleteWorkspaceGroup
 
 ## Shared data
 

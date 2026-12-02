@@ -73,8 +73,8 @@ export function accountsOf(people: readonly PersonIn[]): string[] {
   return [...new Set(people.map((p) => p.account).filter((a): a is string => Boolean(a)))]
 }
 
-/** A short fingerprint of a set, so an unchanged one is not sent again. FNV-1a over the canonical form. */
-export function fingerprintOf(set: KeptSet): string {
+/** A short fingerprint of a set (teams or groups), so an unchanged one is not sent again. FNV-1a over the canonical form. */
+export function fingerprintOf(set: unknown): string {
   const text = JSON.stringify(set)
   let h1 = 0x811c9dc5
   let h2 = 0x01000193

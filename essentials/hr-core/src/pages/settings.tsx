@@ -10,6 +10,7 @@ import { pluralKey, useT } from '../i18n'
 import { ReaderApps } from '../components/reader-apps'
 import { GenderFigures } from '../components/gender-figures'
 import { WorkspaceTeams } from '../components/workspace-teams'
+import { WorkspaceGroups } from '../components/workspace-groups'
 import { Reminders } from '../components/reminders'
 
 const DAY_KEYS = { hoursMon: 'mon', hoursTue: 'tue', hoursWed: 'wed', hoursThu: 'thu', hoursFri: 'fri', hoursSat: 'sat', hoursSun: 'sun' } as const
@@ -146,6 +147,7 @@ export function SettingsPage() {
         {hr ? <ReaderApps /> : null}
         {hr ? <GenderFigures /> : null}
         {hr ? <WorkspaceTeams /> : null}
+        {hr ? <WorkspaceGroups /> : null}
         <Section title={t('companyDays')} description={t('companyDaysHint')} actions={add(t('newCompanyDay'), () => setDay('new'))}>
           {days.items.length ? (
             <List>
