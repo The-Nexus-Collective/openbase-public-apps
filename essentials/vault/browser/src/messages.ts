@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
+import { CLIPBOARD_CHOICES, IDLE_CHOICES, MAX_SEARCH_QUERY, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
 import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
 import type { Paired } from './pairing'
@@ -8,7 +8,6 @@ import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
 const slug = z.string().min(1).max(200)
-export const MAX_SEARCH_QUERY = 1024
 
 export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state') }),
@@ -69,6 +68,7 @@ export const frameRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frameSize'), token, height: z.number().int().positive().max(10_000) }),
   z.object({ type: z.literal('menuView'), token }),
   z.object({ type: z.literal('menuDismiss'), token }),
+  z.object({ type: z.literal('menuOpenVault'), token }),
   z.object({ type: z.literal('menuPick'), token, choice }),
   z.object({ type: z.literal('offerView'), token }),
   z.object({ type: z.literal('offerSave'), token, destination: id.nullable(),
@@ -88,6 +88,7 @@ export type FrameResponses = {
   frameSize: null
   menuView: MenuView & { language: string; passkeys: PasskeyRow[] }
   menuDismiss: null
+  menuOpenVault: { opened: boolean }
   menuPick: { filled: boolean }
   offerView: OfferView & { language: string }
   offerSave: null

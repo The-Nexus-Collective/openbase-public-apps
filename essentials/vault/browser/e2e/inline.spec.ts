@@ -54,3 +54,25 @@ test('a sign-up gets a generated password, and Vault offers to save the new logi
   expect(JSON.stringify(platform.items)).not.toContain(generated)
   await expect.poll(() => site.frames().some((f) => f.url().includes('/offer.html#'))).toBe(false)
 })
+
+test('search inline suggestions and open Vault when the item is not suggested', async ({ context, openPopup, worker }) => {
+  const page = await context.newPage()
+  await unlocked(openPopup)
+  await page.goto(`${ORIGIN}/forms/login.html`)
+  await page.locator('#user').press('ArrowDown')
+  const menu = await frameOf(page, 'menu.html')
+  const search = menu.getByRole('searchbox', { name: 'Search suggestions' })
+  await search.fill('BANK')
+  await expect(menu.getByText('Nothing matches “BANK”. Try fewer letters.')).toBeVisible()
+  await expect(menu.getByRole('button', { name: /Bank/ })).toHaveCount(0)
+  await search.fill('ANA@EXAMPLE.COM')
+  await expect(menu.getByRole('button', { name: /Example login/ })).toBeVisible()
+  await search.fill('Bank')
+  await menu.getByRole('button', { name: 'Open Vault', exact: true }).click()
+  // Chrome’s native toolbar popup need not be a Playwright Page in headless mode.
+  await expect.poll(() => worker.evaluate(async () => {
+    return (await chrome.runtime.getContexts({ documentUrls: [chrome.runtime.getURL('popup.html')] })).length
+  })).toBeGreaterThan(0)
+  await expect.poll(() => page.frames().some((f) => f.url().includes('/menu.html#'))).toBe(false)
+  await expect(page.locator('#pass')).toHaveValue('')
+})

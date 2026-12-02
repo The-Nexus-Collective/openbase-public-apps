@@ -4,7 +4,7 @@ import { capture, classify, fillInput, fillLogin, fillNew, type FieldKind } from
 import type { ToContent } from './inline'
 import type { PasskeyResult, PasskeyStart } from './passkeys'
 
-const MENU = { width: 320, height: 248 }
+const MENU = { width: 320, height: 320 }
 const OFFER = { width: 360, height: 340 }
 const SHEET = { width: 360, height: 320 }
 const ICON = 18

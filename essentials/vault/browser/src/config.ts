@@ -13,3 +13,5 @@ export const IDLE_CHOICES = [1, 5, 10, 30, 60, 240] as const
 export const CLIPBOARD_CHOICES = [30, 90, 180, 0] as const
 export type Settings = { idleMinutes: (typeof IDLE_CHOICES)[number]; clipboardSeconds: (typeof CLIPBOARD_CHOICES)[number] }
 export const DEFAULT_SETTINGS: Settings = { idleMinutes: 5, clipboardSeconds: 90 }
+
+export const MAX_SEARCH_QUERY = 1024

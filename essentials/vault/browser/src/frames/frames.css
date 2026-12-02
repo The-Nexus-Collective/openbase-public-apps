@@ -2,6 +2,10 @@ body.in-page {
   background: var(--card);
 }
 
+.menu-search-empty {
+  overflow-wrap: anywhere;
+}
+
 .in-page .guard {
   height: 100vh;
   overflow-y: auto;
