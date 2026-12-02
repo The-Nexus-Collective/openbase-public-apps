@@ -958,6 +958,7 @@
 "vaultViewOnlyNamed" = "Możesz przeglądać sejf {vault}, ale nie możesz go zmieniać";
 "vaults.couldNotOpen" = "Nie udało się otworzyć tego sejfu";
 "vaults.lockHelp" = "Zablokuj (⇧⌘L)";
+"vaults.refresh" = "Odśwież";
 "vaults.newItem" = "Nowy element";
 "vaults.newItemHelp" = "Nowy element (⌘N)";
 "vaults.noItemSelected" = "Nie wybrano elementu";

@@ -906,6 +906,7 @@
 "vaultViewOnlyNamed" = "Du kannst {vault} ansehen, aber nicht ändern";
 "vaults.couldNotOpen" = "Dieser Tresor konnte nicht geöffnet werden";
 "vaults.lockHelp" = "Sperren (⇧⌘L)";
+"vaults.refresh" = "Aktualisieren";
 "vaults.newItem" = "Neuer Eintrag";
 "vaults.newItemHelp" = "Neuer Eintrag (⌘N)";
 "vaults.noItemSelected" = "Kein Eintrag ausgewählt";

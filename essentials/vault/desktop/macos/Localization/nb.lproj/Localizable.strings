@@ -906,6 +906,7 @@
 "vaultViewOnlyNamed" = "Du kan se {vault}, men ikke endre det";
 "vaults.couldNotOpen" = "Dette hvelvet kunne ikke åpnes";
 "vaults.lockHelp" = "Lås (⇧⌘L)";
+"vaults.refresh" = "Oppdater";
 "vaults.newItem" = "Nytt element";
 "vaults.newItemHelp" = "Nytt element (⌘N)";
 "vaults.noItemSelected" = "Ingen element valgt";

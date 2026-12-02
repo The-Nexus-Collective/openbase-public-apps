@@ -52,12 +52,14 @@ pub(crate) const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
 const RECENT_ROWS: usize = 10;
 const OPENED_ROWS: usize = 500;
+const SYNC_INTERVAL: Duration = Duration::from_secs(60);
 
 pub enum Command {
     Listen(Box<dyn Listener>),
     SignIn,
     SignOut,
     Wake,
+    Refresh,
     Workspace(String),
     Unlock(Zeroizing<String>),
     QuickUnlock,
@@ -1643,6 +1645,7 @@ struct Core {
     quick: Option<String>,
     quick_selected: Option<(String, String, String)>,
     pending_revocations: BTreeSet<String>,
+    next_sync: Duration,
     windows: Vec<ItemWindow>,
     recent: Vec<(String, String, String)>,
     opened: Vec<(String, String, String)>,
@@ -1776,6 +1779,7 @@ impl Core {
             quick: None,
             quick_selected: None,
             pending_revocations: BTreeSet::new(),
+            next_sync: Duration::ZERO,
             windows: Vec::new(),
             recent,
             opened,
@@ -1922,6 +1926,7 @@ impl Core {
                         | Command::Confirm(_)
                         | Command::SignOut
                         | Command::Wake
+                        | Command::Refresh
                         | Command::BreachCheck(_)
                 );
                 self.command(command);
@@ -1983,6 +1988,11 @@ impl Core {
                 self.desktop.sign_out();
             }
             Command::Wake => self.wake(),
+            Command::Refresh => {
+                if let Some(tenant) = self.current.clone() {
+                    self.refresh_space(&tenant, true);
+                }
+            }
             Command::Workspace(tenant) => self.show(&tenant),
             Command::Unlock(password) => self.unlock(&password),
             Command::QuickUnlock => self.quick_unlock(),
@@ -2624,6 +2634,7 @@ impl Core {
             }
             _ => {}
         }
+        self.refresh_unlocked();
     }
 
     fn begin(&mut self) -> Option<(String, Option<String>)> {
@@ -2665,8 +2676,50 @@ impl Core {
         }
     }
 
+    fn refresh_space(&mut self, tenant: &str, explicit: bool) -> bool {
+        let Some(space) = self.spaces.get_mut(tenant) else { return false };
+        if !space.session.as_mut().is_some_and(|session| !session.locked()) || space.editor.is_some() {
+            return false;
+        }
+        if explicit {
+            space.syncing = true;
+            self.publish();
+        }
+        let Some(space) = self.spaces.get_mut(tenant) else { return false };
+        let result = space.sync();
+        space.syncing = false;
+        match result {
+            Ok(()) => {
+                self.offer_identities(tenant);
+                true
+            }
+            Err(reason) => {
+                if explicit {
+                    self.say(msg_with("syncFailedLocalCopy", &[("reason", &reason)]));
+                }
+                false
+            }
+        }
+    }
+
+    fn refresh_unlocked(&mut self) {
+        if self.phase != Phase::Ready {
+            return;
+        }
+        self.next_sync = self.clock.now() + SYNC_INTERVAL;
+        let tenants: Vec<_> = self.spaces.iter().filter(|(_, space)| space.session.is_some()).map(|(tenant, _)| tenant.clone()).collect();
+        let mut refreshed = false;
+        for tenant in tenants {
+            refreshed |= self.refresh_space(&tenant, false);
+        }
+        if refreshed {
+            self.recheck(false);
+        }
+    }
+
     fn opened(&mut self, tenant: &str, session: Session) {
         let Some(space) = self.spaces.get_mut(tenant) else { return };
+        self.next_sync = self.clock.now() + SYNC_INTERVAL;
         space.session = Some(session);
         space.state = LockState::Unlocked;
         space.cached();
@@ -2696,6 +2749,9 @@ impl Core {
         }
         if locked {
             self.recheck(false);
+        }
+        if self.clock.now() >= self.next_sync && self.spaces.values().any(|space| space.session.is_some()) {
+            self.refresh_unlocked();
         }
     }
 

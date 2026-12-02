@@ -303,6 +303,23 @@ fn signing_out_drops_the_cache_and_removing_the_workspace_drops_everything() {
 }
 
 #[test]
+fn syncing_an_open_session_refreshes_remote_changes_before_the_next_edit() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let item = world.put(&vault, &key, login("Mine", "ana", "old fixture"));
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.sync(&mut session).unwrap();
+
+    world.reseal(&item, &key, login("Theirs", "ana", "new fixture"));
+    vaults.sync(&mut session).unwrap();
+    assert_eq!(titles(&mut vaults, &mut session, &vault), ["Theirs"]);
+    vaults.edit(&mut session, &vault, &item, |contents| contents.title = "Renamed".into()).unwrap();
+    assert_eq!(world.server_item(&item, &key)["password"], "new fixture");
+    assert_eq!(world.server_item(&item, &key)["title"], "Renamed");
+}
+
+#[test]
 fn a_conflict_reloads_the_vault() {
     let world = world();
     let (vault, key) = world.vault(&world.me, &[], "Personal");

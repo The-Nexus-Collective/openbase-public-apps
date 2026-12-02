@@ -906,6 +906,7 @@
 "vaultViewOnlyNamed" = "You can view {vault} but not change it";
 "vaults.couldNotOpen" = "This vault could not be opened";
 "vaults.lockHelp" = "Lock (⇧⌘L)";
+"vaults.refresh" = "Refresh";
 "vaults.newItem" = "New item";
 "vaults.newItemHelp" = "New item (⌘N)";
 "vaults.noItemSelected" = "No item selected";

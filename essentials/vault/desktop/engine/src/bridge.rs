@@ -787,6 +787,10 @@ impl Engine {
         self.send(Command::Wake);
     }
 
+    pub fn refresh_vaults(&self) {
+        self.send(Command::Refresh);
+    }
+
     pub fn select_workspace(&self, id: String) {
         self.send(Command::Workspace(id));
     }

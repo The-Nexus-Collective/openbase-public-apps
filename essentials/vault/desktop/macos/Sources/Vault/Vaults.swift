@@ -77,6 +77,9 @@ struct VaultsPane: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
+                Button { model.engine.refreshVaults() } label: { Label(tr("vaults.refresh"), systemImage: "arrow.clockwise") }
+                    .help(tr("vaults.refresh"))
+                    .disabled(model.screen.syncing)
                 SortMenu()
                     .help(tr("vaults.sortItems"))
                 Menu {
