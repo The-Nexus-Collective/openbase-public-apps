@@ -18,6 +18,8 @@
     --background: hsl(0 0% 8%);
     --foreground: hsl(0 0% 93%);
     --card: hsl(0 0% 13%);
+    /* Like OpenBase web, Chrome uses a light neutral primary in dark mode.
+       Vault for Mac instead uses the native system accent. */
     --primary: hsl(0 0% 98%);
     --primary-foreground: hsl(0 0% 8%);
     --muted: hsl(0 0% 13%);
