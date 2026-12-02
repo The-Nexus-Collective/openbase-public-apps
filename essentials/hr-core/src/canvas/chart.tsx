@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
-import type { ChartCard } from '../../shared/org-tree'
+import { pictureAccounts, type ChartCard } from '../../shared/org-tree'
 
 /** What the org chart page sends: the cards to draw, what to highlight and the words in the person's language. */
 export type ChartProps = {
@@ -81,6 +81,50 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '')).toUpperCase()
 }
 
+/** Each account's picture as a round PNG data URL, so it also shows in the exported picture of the chart; null without one. */
+const pictures = new Map<string, Promise<string | null>>()
+const PICTURE_PX = 96
+
+async function roundPicture(blob: Blob): Promise<string | null> {
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = PICTURE_PX
+  canvas.height = PICTURE_PX
+  const g = canvas.getContext('2d')
+  if (!g) return null
+  g.beginPath()
+  g.arc(PICTURE_PX / 2, PICTURE_PX / 2, PICTURE_PX / 2, 0, Math.PI * 2)
+  g.clip()
+  const side = Math.min(bitmap.width, bitmap.height)
+  g.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, PICTURE_PX, PICTURE_PX)
+  bitmap.close()
+  return canvas.toDataURL('image/png')
+}
+
+/** Pictures of the accounts on the chart as they arrive; cards draw initials until then and for anyone without one. */
+function usePictures(accounts: readonly string[], read: ((memberId: string) => Promise<Blob | null>) | undefined): Record<string, string> {
+  const [shown, setShown] = useState<Record<string, string>>({})
+  const key = [...accounts].sort().join(',')
+  useEffect(() => {
+    let live = true
+    if (!read) return
+    for (const account of key ? key.split(',') : []) {
+      let picture = pictures.get(account)
+      if (!picture) {
+        picture = read(account).then((blob) => (blob ? roundPicture(blob) : null)).catch(() => null)
+        pictures.set(account, picture)
+      }
+      void picture.then((url) => {
+        if (live && url) setShown((now) => (now[account] === url ? now : { ...now, [account]: url }))
+      })
+    }
+    return () => {
+      live = false
+    }
+  }, [key])
+  return shown
+}
+
 const HUES = [210, 160, 30, 280, 340, 190, 100, 250]
 function hueOf(id: string): number {
   let h = 0
@@ -122,7 +166,7 @@ function Connectors({ box }: { box: Box }) {
   )
 }
 
-function Card({ box, props, dim, lit, onSelect }: { box: Box; props: ChartProps; dim: boolean; lit: boolean; onSelect: (id: string) => void }) {
+function Card({ box, props, picture, dim, lit, onSelect }: { box: Box; props: ChartProps; picture: string | null; dim: boolean; lit: boolean; onSelect: (id: string) => void }) {
   const c = box.card
   const { show, names, labels } = props
   const placeholder = c.kind === 'open' || c.kind === 'placeholder'
@@ -149,6 +193,8 @@ function Card({ box, props, dim, lit, onSelect }: { box: Box; props: ChartProps;
       />
       {c.kind === 'team' ? (
         <rect x={0} y={0} width={6} height={H} rx={3} fill={`hsl(${hue} 60% 50%)`} />
+      ) : picture ? (
+        <image href={picture} x={12} y={H / 2 - 18} width={36} height={36} />
       ) : (
         <g>
           <circle cx={30} cy={H / 2} r={18} fill={placeholder ? 'var(--ob-border)' : `hsl(${hue} 55% 88%)`} />
@@ -194,9 +240,11 @@ async function pictureOf(svg: SVGSVGElement, width: number, height: number): Pro
 }
 
 /** The org chart: cards with connecting lines, dragged to move, zoomed with the wheel or the buttons. */
-export function OrgChart({ props, emit }: CanvasComponentProps<ChartProps, ChartMessage>) {
+export function OrgChart({ props, emit, readMemberPicture }: CanvasComponentProps<ChartProps, ChartMessage>) {
   const cards = props?.cards ?? []
   const { boxes, width, height } = useMemo(() => layout(cards), [cards])
+  const accounts = useMemo(() => pictureAccounts(cards), [cards])
+  const faces = usePictures(accounts, readMemberPicture)
   const all = useMemo(() => flat(boxes), [boxes])
   const host = useRef<HTMLDivElement>(null)
   const full = useRef<SVGSVGElement>(null)
@@ -261,7 +309,7 @@ export function OrgChart({ props, emit }: CanvasComponentProps<ChartProps, Chart
         ))}
       </g>
       {all.map((b) => (
-        <Card key={b.card.id} box={b} props={props} dim={lit.size > 0 && !lit.has(b.card.id)} lit={lit.has(b.card.id)} onSelect={select} />
+        <Card key={b.card.id} box={b} props={props} picture={b.card.kind === 'person' && b.card.account ? (faces[b.card.account] ?? null) : null} dim={lit.size > 0 && !lit.has(b.card.id)} lit={lit.has(b.card.id)} onSelect={select} />
       ))}
     </>
   )

@@ -76,7 +76,10 @@ overview; the Employments tab appears from the second one on (a rehire, a
 move to another legal entity). People show with the picture of their linked
 Openbase account, which the OS keeps; HR Core stores no photos. The org chart
 is drawn in a canvas (`src/canvas/chart.tsx`): by people or teams, with a
-spotlight on one line, saved as a picture; its address keeps the view.
+spotlight on one line, saved as a picture; its address keeps the view. Its
+cards show the same account pictures, which the canvas reads from the shell
+with the viewer's rights (`readMemberPicture`), and initials for everyone
+without one.
 Other apps of the suite add their own tabs to the person page (ADR 0010);
 HR Core draws them after its own and learns nothing about them. The same
 apps add their navigation under HR Core's pages (ADR 0040), so the suite

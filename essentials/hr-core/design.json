@@ -4405,7 +4405,7 @@
     },
     {
       "id": "R66",
-      "text": "Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders.",
+      "text": "Everyone sees the org chart of today; people HR takes out of it leave it, their reports show under the next manager up; only HR adds open positions and placeholders. Its cards show the picture of the account linked to a person, read with the viewer's rights like the shell's own avatars; people without one, open positions and placeholders keep their initials or mark, team cards their colour bar.",
       "enforcedBy": [
         "orgChart",
         "savePlaceholder",
@@ -6720,6 +6720,26 @@
       "when": "HR Core works out pay by gender",
       "then": "First the means 42,000 and 47,000 with a gap of 10.6 %; with the diverse person below the minimum, no pay figures",
       "covers": []
+    },
+    {
+      "id": "S200",
+      "rule": "R66",
+      "given": "A chart with a CEO and someone else sharing the CEO's account, a hidden CFO with an account, a developer without one and an open position",
+      "when": "The chart is drawn by people and by teams",
+      "then": "Only the CEO's account is asked for a picture; the developer and the position keep their marks and team cards ask for none",
+      "covers": [
+        "orgChart"
+      ]
+    },
+    {
+      "id": "S201",
+      "rule": "R66",
+      "given": "A colleague whose account is linked to their person, and Nora without an account",
+      "when": "A member reads the chart",
+      "then": "The colleague's card names their account, so the canvas asks for that picture; Nora's names none and shows initials",
+      "covers": [
+        "orgChart"
+      ]
     }
   ],
   "answers": {},

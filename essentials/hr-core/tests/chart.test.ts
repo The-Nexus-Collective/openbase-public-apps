@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { applyTeamChanges } from '../server/chart'
 import type { Ctx } from '../server/model'
-import { allCards, peopleChart, spotlight, teamChart, type ChartPerson } from '../shared/org-tree'
-import { as, day, hire, hr, settle, unique } from './helpers'
+import { allCards, peopleChart, pictureAccounts, spotlight, teamChart, type ChartPerson } from '../shared/org-tree'
+import { as, day, hire, hr, people as accounts, personOf, settle, unique } from './helpers'
 
 type Chart = { date: string; people: ChartPerson[]; teams: { id: string; name: string; parent: string | null }[]; placeholders: { id: string; title: string }[] }
 
@@ -93,5 +93,24 @@ describe('the org chart', () => {
     expect(rows.teams![1]).toMatchObject({ name: 'Field Sales', parent: 't1', lead: 'p1' })
     // Sales inside Field inside Sales would be a loop: that change waits.
     expect(rows.teamChanges![1]?.applied).toBe(false)
+  })
+
+  it('[S200] the chart draws the account picture for people with a linked account, initials for everyone else', () => {
+    const people = [person('ceo', null, { account: 'acc-ceo' }), person('cfo', 'ceo', { account: 'acc-cfo', hidden: true }), person('dev', 'ceo'), person('ops', 'ceo', { account: 'acc-ceo' })]
+    const tree = peopleChart(people, [{ id: 'p1', title: 'Controller', open: true, manager: 'ceo', team: null, note: null }])
+    expect(pictureAccounts(tree)).toEqual(['acc-ceo'])
+    const teams = teamChart([{ id: 'fin', name: 'Finance', kind: 'department', parent: null, lead: 'ceo' }], people)
+    expect(teams[0]?.account).toBe('acc-ceo')
+    expect(pictureAccounts(teams)).toEqual([])
+  })
+
+  it('[S201] the chart everyone reads names the account linked to each person, so the canvas can ask for their picture', async () => {
+    const linked = await personOf('colleague')
+    const plain = await hire({ firstName: 'Nora', lastName: unique('Nolink'), startDate: day(-30) })
+    await settle()
+    const chart = await member.action<Chart>('orgChart', {})
+    expect(chart.people.find((p) => p.id === linked.employee)?.account).toBe(accounts.colleague.id)
+    expect(chart.people.find((p) => p.id === plain.employee)?.account).toBeNull()
+    expect(pictureAccounts(peopleChart(chart.people))).toContain(accounts.colleague.id)
   })
 })

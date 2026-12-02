@@ -165,6 +165,15 @@ export function spotlight(tree: readonly ChartCard[], id: string): ChartCard[] {
 }
 
 /** Every card of a tree, depth first. */
+/**
+ * The accounts whose pictures the chart draws: the people of person cards
+ * who have a linked account. Team cards keep their colour bar, open
+ * positions and placeholders their mark, everyone else their initials.
+ */
+export function pictureAccounts(tree: readonly ChartCard[]): string[] {
+  return [...new Set(allCards(tree).flatMap((c) => (c.kind === 'person' && c.account ? [c.account] : [])))]
+}
+
 export function allCards(tree: readonly ChartCard[]): ChartCard[] {
   return tree.flatMap((c) => [c, ...allCards(c.children)])
 }
