@@ -20,6 +20,7 @@ mod conv;
 mod core;
 pub mod demo;
 mod demo_meet;
+pub mod emoji;
 pub mod format;
 mod history;
 mod lang;
@@ -421,7 +422,7 @@ impl Engine {
     }
 
     pub fn send_message(&self, thread: bool, text: String, also_in_channel: bool) {
-        self.send(Command::Send { thread, text: model::lines(&text), also_in_channel });
+        self.send(Command::Send { thread, text: emoji::emojify(&model::lines(&text)), also_in_channel });
     }
 
     /// Puts a file of this computer (a path) into the composer; it uploads at once and goes with
@@ -454,7 +455,7 @@ impl Engine {
     }
 
     pub fn edit(&self, message: String, text: String) {
-        self.send(Command::Act("editMessage", json!({ "id": message, "text": model::lines(&text) })));
+        self.send(Command::Act("editMessage", json!({ "id": message, "text": emoji::emojify(&model::lines(&text)) })));
     }
 
     pub fn delete(&self, message: String) {
@@ -921,6 +922,13 @@ pub fn mention_query(text: String) -> Option<String> {
 #[uniffi::export]
 pub fn format_text(text: String, start: u32, end: u32, format: format::Format) -> format::Edit {
     format::apply(&text, start, end, format)
+}
+
+/// The emoticon (`:)`) or shortcode (`:tada:`) the person just typed before `caret`, which the
+/// composer swaps for its emoji, as Slack does (positions in UTF-16 code units).
+#[uniffi::export]
+pub fn emoji_typed(text: String, caret: u32) -> Option<emoji::Swap> {
+    emoji::typed(&text, caret)
 }
 
 /// The reactions everyone in a meeting sees.

@@ -42,6 +42,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     /// The composer's files as the engine holds them: they upload as soon as they are in.
     private var files: [AttachmentView] = []
     private var alsoInChannel = false
+    /// The text's length after its last change: one more now means one character was typed.
+    private var length = 0
     private var editing: MessageView?
     nonisolated(unsafe) private var drafting: NSObjectProtocol?
     private static let maxHeight: CGFloat = 132
@@ -306,7 +308,20 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     // MARK: Text
 
     func textViewDidChange(_ textView: UITextView) {
+        if (input.text as NSString).length == length + 1 { swapEmoji() }
         textChanged(report: true)
+    }
+
+    /// `:tada:` and `:)` become their emoji as they are typed, as in Slack.
+    private func swapEmoji() {
+        let caret = input.selectedRange
+        guard caret.length == 0, input.markedTextRange == nil,
+              let swap = emojiTyped(text: input.text ?? "", caret: UInt32(caret.location)),
+              let start = input.position(from: input.beginningOfDocument, offset: Int(swap.start)),
+              let end = input.position(from: input.beginningOfDocument, offset: Int(swap.end)),
+              let span = input.textRange(from: start, to: end) else { return }
+        input.replace(span, withText: swap.emoji)
+        input.selectedRange = NSRange(location: caret.location - Int(swap.end - swap.start) + (swap.emoji as NSString).length, length: 0)
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
@@ -350,6 +365,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     }
 
     private func textChanged(report: Bool) {
+        length = (input.text as NSString).length
         if report && editing == nil { model.engine.typed(thread: thread, text: input.text ?? "") }
         input.placeholderVisible = input.text.isEmpty
         resize()
@@ -944,6 +960,9 @@ final class InputTextView: UITextView, NSTextStorageDelegate, NSLayoutManagerDel
                 from = NSMaxRange(found)
             }
         }
+        // Setting the font above took away the fallback the system gives characters the font
+        // lacks: without it an emoji has no glyph and is in the text but never drawn.
+        storage.fixAttributes(in: all)
     }
 
     /// The caret never stops inside hidden `**`, and a link's address shows while the caret is

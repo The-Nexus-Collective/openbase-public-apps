@@ -237,6 +237,9 @@ final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManager
             }
             storage.addAttributes(attributes, range: range)
         }
+        // Setting the font above took away the fallback AppKit gives characters the font lacks:
+        // without it an emoji has no glyph and is in the text but never drawn.
+        storage.fixAttributes(in: NSRange(location: 0, length: storage.length))
     }
 
     /// A link's address shows while the caret is in the link, where it is typed or changed.
@@ -459,6 +462,8 @@ struct ComposerEditor: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerEditor
+        /// The edit under way is one typed character, after which an emoticon or shortcode may be complete.
+        private var typed = false
 
         init(_ parent: ComposerEditor) { self.parent = parent }
 
@@ -471,6 +476,7 @@ struct ComposerEditor: NSViewRepresentable {
         }
 
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+            typed = text?.count == 1
             guard text == "", let view = view as? ComposerTextView else { return true }
             let wider = view.deletion(for: range)
             guard wider != range else { return true }
@@ -480,10 +486,23 @@ struct ComposerEditor: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? ComposerTextView else { return }
+            if typed {
+                typed = false
+                swapEmoji(view)
+            }
             parent.text = view.string
             view.needsDisplay = true
             // At once, so the frame and the text never disagree for a moment.
             apply(view)
+        }
+
+        /// `:tada:` and `:)` become their emoji as they are typed, as in Slack.
+        private func swapEmoji(_ view: ComposerTextView) {
+            let caret = view.selectedRange()
+            guard caret.length == 0, !view.hasMarkedText(), let swap = emojiTyped(text: view.string, caret: UInt32(caret.location)) else { return }
+            let range = NSRange(location: Int(swap.start), length: Int(swap.end) - Int(swap.start))
+            view.insertText(swap.emoji, replacementRange: range)
+            view.setSelectedRange(NSRange(location: caret.location - range.length + (swap.emoji as NSString).length, length: 0))
         }
 
         /// From layout and SwiftUI updates, where the height cannot change right away.

@@ -45,6 +45,10 @@ internal sealed class Composer : UserControl
     /// `@channel` and `@here`, offered below the people in a channel.
     private EveryoneMention[] everyone = [];
     private int Offered => candidates.Length + everyone.Length;
+    /// The text's length before its last change: one more now means one character was typed.
+    private int length;
+    /// An input method is composing a character, which only it may change.
+    private bool composing;
     private AttachmentView[] files = [];
     private string filesShape = "";
 
@@ -69,6 +73,8 @@ internal sealed class Composer : UserControl
         Ui.Springy(send);
         box.Fades(0.25);
         box.TextChanged += (_, _) => Changed();
+        box.TextCompositionStarted += (_, _) => composing = true;
+        box.TextCompositionEnded += (_, _) => composing = false;
         box.PreviewKeyDown += OnKey;
         box.Paste += OnPaste;
         mentions.ItemClick += (_, e) =>
@@ -366,6 +372,10 @@ internal sealed class Composer : UserControl
 
     private void Changed()
     {
+        var typed = box.Text.Length == length + 1;
+        length = box.Text.Length;
+        // The swap changes the text again, and that change does the rest.
+        if (typed && SwapEmoji()) return;
         Enable();
         var engine = Model.Current.Engine;
         engine.Typed(thread, box.Text);
@@ -391,6 +401,20 @@ internal sealed class Composer : UserControl
         }
         if (Offered > 0) mentions.SelectedIndex = 0;
         mentionPanel.Visibility = Offered > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// `:tada:` and `:)` become their emoji as they are typed, as in Slack.
+    private bool SwapEmoji()
+    {
+        if (composing || box.SelectionLength > 0) return false;
+        var caret = box.SelectionStart;
+        var text = box.Text;
+        var swap = OpenteamsEngineMethods.EmojiTyped(text.Replace('\r', '\n'), (uint)caret);
+        if (swap == null) return false;
+        int start = (int)swap.Start, end = (int)swap.End;
+        box.Text = text[..start] + swap.Emoji + text[end..];
+        box.SelectionStart = caret - (end - start) + swap.Emoji.Length;
+        return true;
     }
 
     /// Formats the selection; the text box writes `\r` between lines, the engine reads `\n`, one

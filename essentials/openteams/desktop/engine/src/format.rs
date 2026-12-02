@@ -145,12 +145,12 @@ fn run_end(text: &str, at: usize, format: Format) -> Option<usize> {
         .map(|p| p.at.end)
 }
 
-fn units(s: &str) -> u32 {
+pub(crate) fn units(s: &str) -> u32 {
     s.encode_utf16().count() as u32
 }
 
 /// The byte position of a UTF-16 position, never inside a character.
-fn byte_at(text: &str, at: u32) -> usize {
+pub(crate) fn byte_at(text: &str, at: u32) -> usize {
     let mut count = 0u32;
     for (i, c) in text.char_indices() {
         if count >= at {

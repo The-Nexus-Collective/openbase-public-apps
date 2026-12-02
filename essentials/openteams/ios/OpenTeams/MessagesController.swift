@@ -230,19 +230,24 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         switch item {
         case .message(let key), .root(let key):
             guard let message = messages[key] else { return UIListContentConfiguration.cell() }
-            return UIHostingConfiguration { MessageRow(message: message, thread: thread).environment(model) }
-                .margins(.all, 0)
-                .minSize(height: 0)
+            return hosted { MessageRow(message: message, thread: thread).environment(model) }.minSize(height: 0)
         case .start:
             guard let conv else { return UIListContentConfiguration.cell() }
-            return UIHostingConfiguration { ConversationStart(conv: conv) }.margins(.all, 0)
+            return hosted { ConversationStart(conv: conv) }
         case .replies:
-            return UIHostingConfiguration { ThreadDivider(count: Int(conv?.root?.replies ?? 0)) }.margins(.all, 0)
+            return hosted { ThreadDivider(count: Int(conv?.root?.replies ?? 0)) }
         case .loading:
-            return UIHostingConfiguration { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12) }.margins(.all, 0)
+            return hosted { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12) }
         case .skeleton:
-            return UIHostingConfiguration { SkeletonRows() }.margins(.all, 0)
+            return hosted { SkeletonRows() }
         }
+    }
+
+    /// A row drawn by SwiftUI. The list runs under the home indicator, and a row there took that
+    /// safe area as padding: it grew each time it was measured, until UIKit ended the app for
+    /// the layout loop.
+    private func hosted<Content: View>(@ViewBuilder _ content: () -> Content) -> UIHostingConfiguration<some View, EmptyView> {
+        UIHostingConfiguration { content().ignoresSafeArea() }.margins(.all, 0)
     }
 
     // MARK: Position
