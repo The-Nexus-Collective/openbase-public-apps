@@ -35,6 +35,10 @@ In the web app, live sharing and appearance updates refresh the open vault
 without discarding an active draft. If access to the vault is removed, the
 editor closes and the draft is cleared.
 
+Vault for Chrome offers to save a login after a browser form submission,
+including a keyboard submission. Ordinary buttons and key presses do not
+trigger an offer.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

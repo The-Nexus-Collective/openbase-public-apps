@@ -15,6 +15,17 @@ function offer(page: Page): Frame | undefined {
   return page.frames().find((frame) => frame.url().includes('/offer.html#'))
 }
 
+test('a standard keyboard form submission offers to save the login', async ({ context }) => {
+  const page = await context.newPage()
+  await page.goto(`${ORIGIN}/forms/signup.html`)
+  await page.locator('#user').fill('keyboard@example.com')
+  await page.locator('#pass').fill('fixture keyboard password')
+  await page.locator('#confirm').fill('fixture keyboard password')
+  await page.locator('#confirm').press('Enter')
+  await expect.poll(() => !!offer(page)).toBe(true)
+  await expect(offer(page)!.getByRole('heading', { name: 'Save login to Vault?' })).toBeVisible()
+})
+
 test('edit the title and username before saving a new login', async ({ context, openPopup, platform }) => {
   const page = await context.newPage()
   const popup = await openPopup()

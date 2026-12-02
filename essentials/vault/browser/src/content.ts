@@ -178,11 +178,7 @@ document.addEventListener(
     const target = e.target as Element | null
     if (target instanceof HTMLInputElement && active?.input === target && e.isTrusted) {
       void openMenu()
-      return
     }
-    const button = target?.closest?.('button, input[type=submit], [role=button]')
-    const form = button && (button as HTMLButtonElement).form
-    if (button && e.isTrusted) send(form ?? document)
   },
   true,
 )
@@ -198,11 +194,14 @@ document.addEventListener(
       if (menu) menu.frame.focus({ preventScroll: true })
       else void openMenu(true)
     }
-    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.isTrusted) send(rootOf(e.target))
   },
   true,
 )
-document.addEventListener('submit', (e) => send(e.target as HTMLFormElement), true)
+// Listen to the browser's form submission, including the native Enter
+// path and SPA submit handlers, rather than guessing from clicks or keys.
+document.addEventListener('submit', (e) => {
+  if (e.isTrusted && e.target instanceof HTMLFormElement) send(e.target)
+}, true)
 addEventListener('scroll', position, true)
 addEventListener('resize', position)
 
