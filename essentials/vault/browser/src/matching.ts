@@ -1,5 +1,6 @@
 import { parse as parseDomain } from 'tldts'
 import type { Contents, FillRule } from '../../src/item'
+import { website } from './website'
 
 export type ServiceKind = 'domain' | 'url'
 export type Site = { secure: boolean; host: string; port: number; domain: string | null }
@@ -31,6 +32,16 @@ function parseUrl(text: string): URL | null {
 // Display only. Matching and saved origins keep their own port handling.
 export function siteLabel(url: string): string | null {
   return parseUrl(url)?.hostname || null
+}
+
+export function savedFillDestination(contents: Pick<Contents, 'kind' | 'url' | 'urls' | 'urlMatch' | 'username' | 'password'>): URL | null {
+  if (contents.kind !== 'login' || !(contents.username || contents.password)) return null
+  for (const [raw, rule] of [[contents.url, contents.urlMatch], ...contents.urls.map((link) => [link.url, link.match] as const)] as const) {
+    if (rule === 'never') continue
+    const target = website(raw)
+    if (target) return target
+  }
+  return null
 }
 
 export function site(input: string): Site | null {

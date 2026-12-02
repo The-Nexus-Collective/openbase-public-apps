@@ -9,6 +9,7 @@ import { Inline, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
 import { siteLabel } from './matching'
+import { openSavedLogin } from './navigation'
 import { HOST, Pairing } from './pairing'
 import { Passkeys } from './passkeys'
 import {
@@ -166,7 +167,8 @@ const handlers: Handlers = {
   },
   detail: async ({ id, reveal }) => {
     await requireUnlocked()
-    return keyring.detail(id, reveal)
+    const tab = await activeTab()
+    return keyring.detail(id, reveal, tab?.url ?? null)
   },
   copyFields: async ({ id }) => {
     await requireUnlocked()
@@ -186,6 +188,16 @@ const handlers: Handlers = {
     const credentials = await keyring.fillable(id)
     if (tab?.id === undefined || !credentials) return { filled: 0 }
     return { filled: await fillTab(chrome.scripting, tab.id, credentials).catch(() => 0) }
+  },
+  openAndFill: async ({ id }) => {
+    await requireUnlocked()
+    const target = await keyring.fillDestination(id)
+    if (!target) throw new Error('not_found')
+    const filled = await openSavedLogin(target, async () => {
+      if (!(await locks.touch())) return null
+      return keyring.fillForDestination(id, target)
+    })
+    return { filled }
   },
   trust: async ({ workspace, vault }) => {
     await requireUnlocked()

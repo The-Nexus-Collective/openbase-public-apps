@@ -93,7 +93,7 @@ test('disconnecting while OpenBase.one is out of reach still forgets the workspa
   expect(platform.calls.some((c) => c.path === '/api/mcp/oauth/revoke')).toBe(false)
 })
 
-test('a page of another site gets no suggestion and no fill', async ({ context, openPopup }) => {
+test('another site offers Open and fill for the saved login without filling the current tab', async ({ context, openPopup }) => {
   const elsewhere = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(LOGIN_PAGE))
   await new Promise<void>((resolve) => elsewhere.listen(4792, resolve))
   const other = await context.newPage()
@@ -105,9 +105,33 @@ test('a page of another site gets no suggestion and no fill', async ({ context, 
   await expect(popup.getByRole('heading', { name: 'All items' })).toBeVisible()
   await expect(popup.getByRole('heading', { name: /^For / })).toHaveCount(0)
   await popup.getByRole('button', { name: /Example login/ }).click()
-  await popup.getByRole('button', { name: 'Fill' }).click()
-  await expect(popup.getByText('This page has no sign-in field for this login.')).toBeVisible()
+  await expect(popup.getByRole('button', { name: 'Fill', exact: true })).toHaveCount(0)
+  const website = popup.getByRole('link', { name: `${ORIGIN}/login` })
+  await expect(website).toHaveAttribute('href', `${ORIGIN}/login`)
+  await expect(website).toHaveAttribute('rel', 'noopener noreferrer')
+  const opened = context.waitForEvent('page')
+  await popup.getByRole('button', { name: 'Open and fill', exact: true }).click()
+  const target = await opened
+  await expect(target).toHaveURL(`${ORIGIN}/login`)
+  await expect(target.locator('#user')).toHaveValue('ana@example.com')
+  await expect(target.locator('#pass')).toHaveValue('correct horse battery')
   await expect(other.locator('#pass')).toHaveValue('')
   elsewhere.closeAllConnections()
   elsewhere.close()
+})
+
+test('saved website links open without filling the page', async ({ context, openPopup }) => {
+  const page = await context.newPage()
+  await page.goto(`${ORIGIN}/forms/login.html`)
+  const popup = await openPopup()
+  await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+  await popup.getByLabel('Master password').fill(OWNER.password)
+  await popup.getByRole('button', { name: 'Unlock' }).click()
+  await popup.getByRole('button', { name: /Example login/ }).first().click()
+  const opened = context.waitForEvent('page')
+  await popup.getByRole('link', { name: `${ORIGIN}/login` }).click()
+  const website = await opened
+  await expect(website).toHaveURL(`${ORIGIN}/login`)
+  await expect(website.locator('#user')).toHaveValue('')
+  await expect(website.locator('#pass')).toHaveValue('')
 })

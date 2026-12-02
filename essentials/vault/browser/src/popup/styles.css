@@ -415,3 +415,9 @@ h2 {
 .item-copy-fields {
   padding: 2px 6px 6px;
 }
+
+.website-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

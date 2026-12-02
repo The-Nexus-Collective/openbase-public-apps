@@ -7,7 +7,7 @@ import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
 import { errorCode } from './errors'
-import { fits, service, sites, type Site } from './matching'
+import { savedFillDestination, fits, service, sites, type Site } from './matching'
 import { profileSchema, type Store, type Trust, type Workspace } from './store'
 import type { Paired, Person } from './pairing'
 import { acceptProfile, confirmOwner, openVault, type VaultAccess } from './trust'
@@ -46,6 +46,7 @@ export type Entry = {
   favorite: boolean
   suggested: boolean
   copyable: boolean
+  canOpenAndFill: boolean
 }
 
 export type Blocked = { workspace: string; vault: string; owner: string; ownerName: string } & (
@@ -70,6 +71,7 @@ export type Detail = {
   hasPassword: boolean
   totp: { code: string; remaining: number } | null
   websites: string[]
+  fillAction: 'fill' | 'openAndFill' | null
   notes: string
   fields: Field[]
 }
@@ -292,6 +294,7 @@ export class Keyring {
             favorite: contents.favorite,
             suggested: !!site && fits(contents, [site]),
             copyable: copyFieldsOf(contents).length > 0,
+            canOpenAndFill: !!savedFillDestination(contents),
           })
         }
       } catch (error) {
@@ -341,12 +344,14 @@ export class Keyring {
     return found ? copyFieldsOf(found.contents) : []
   }
 
-  async detail(id: string, reveal: string[]): Promise<Detail | null> {
+  async detail(id: string, reveal: string[], pageUrl: string | null = null): Promise<Detail | null> {
     const found = await this.contents(id)
     if (!found) return null
     const { contents, held } = found
     const workspace = await this.store.workspace(held.workspace)
     const totp = parseTotp(contents.totp)
+    const page = pageUrl ? service('url', pageUrl) : null
+    const fillAction = page && fits(contents, [page]) ? 'fill' : savedFillDestination(contents) ? 'openAndFill' : null
     return {
       id,
       title: contents.title,
@@ -358,6 +363,7 @@ export class Keyring {
       hasPassword: !!contents.password,
       totp: totp ? totpCode(totp, this.now()) : null,
       websites: [contents.url, ...contents.urls.map((u) => u.url)].filter(Boolean),
+      fillAction,
       notes: contents.notes,
       fields: [
         ...(contents.password ? [{ key: 'password', label: '', value: reveal.includes('password') ? contents.password : null, concealed: true }] : []),
@@ -381,6 +387,17 @@ export class Keyring {
     const match = /^section:(\d+):(\d+)$/.exec(field)
     if (!match) return null
     return contents.sections[Number(match[1])]?.fields[Number(match[2])]?.value || null
+  }
+
+  async fillDestination(id: string): Promise<URL | null> {
+    const found = await this.contents(id)
+    return found ? savedFillDestination(found.contents) : null
+  }
+
+  async fillForDestination(id: string, target: URL): Promise<{ username: string; password: string } | null> {
+    const found = await this.contents(id)
+    if (!found || savedFillDestination(found.contents)?.href !== target.href) return null
+    return { username: found.contents.username, password: found.contents.password }
   }
 
   async fillable(id: string): Promise<{ sites: Site[]; username: string; password: string } | null> {

@@ -1,3 +1,4 @@
+import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
 import { capture, classify, fillInput, fillLogin, fillNew, type FieldKind } from './forms'
 import type { ToContent } from './inline'
@@ -18,6 +19,7 @@ let offer: Mounted | null = null
 let sheet: Mounted | null = null
 const passkeyRequests = new Map<string, string>()
 let lastCapture = ''
+const navigationDocument = crypto.getRandomValues(new Uint32Array(4)).join(':')
 
 function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
   const host = document.createElement('vault-for-chrome')
@@ -245,7 +247,15 @@ if (window.top === window) {
   })
 }
 
-chrome.runtime.onMessage.addListener((message: ToContent) => {
+chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
+  if (message.type === 'navigationProbe' || message.type === 'navigationFill') {
+    if (sender.id !== chrome.runtime.id || window.top !== window) return false
+    if (message.type === 'navigationProbe') respond({ origin: location.origin, document: navigationDocument })
+    else if (message.document === navigationDocument && message.origin === location.origin) {
+      respond(fillFrame(message.origin, message.username, message.password))
+    }
+    return false
+  }
   if (message.type === 'frameSize') {
     const mounted = [menu, offer, sheet].find((candidate) => candidate?.token === message.token)
     if (mounted) {

@@ -6,6 +6,7 @@ import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from
 import type { Blocked, CopyField, Detail, Entry } from '../keyring'
 import { MAX_SEARCH_QUERY, type Responses, type State, type WorkspaceState } from '../messages'
 import { duration, translator, type T } from '../strings'
+import { website } from '../website'
 import { ask, Refused } from './ask'
 import { IconButton } from './IconButton'
 
@@ -239,6 +240,7 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   const { t } = ctx
   const title = entry.title || t('untitled')
   const type = typeName(categoryOf(entry), t)
+  const fillAction = entry.suggested ? 'fill' : entry.canOpenAndFill ? 'openAndFill' : null
   const titleId = useId()
   const pickerId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -284,9 +286,9 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
             </svg>
           )}
         </button>
-        {(entry.suggested || entry.copyable) && (
+        {(fillAction || entry.copyable) && (
           <div className="item-row-actions">
-            {entry.suggested && <IconButton icon="fill" label={t('fill')} describedBy={titleId} onClick={onFill} />}
+            {fillAction && <IconButton icon="fill" label={t(fillAction)} describedBy={titleId} onClick={onFill} />}
             {entry.copyable && <IconButton icon="copy" label={t('copy')} describedBy={titleId} expanded={open} controls={pickerId} buttonRef={trigger} onClick={togglePicker} />}
           </div>
         )}
@@ -321,11 +323,11 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
     else setError(problem(codeOf(e), ctx))
   }
   const copy = useCopyToast(ctx, actionFailed)
-  async function fill(id: string) {
+  async function fill(id: string, type: 'fill' | 'openAndFill') {
     setFillNotice('')
     try {
-      const result = await ask({ type: 'fill', id })
-      if (result.filled) window.close()
+      const result = await ask({ type, id })
+      if (result.filled || type === 'openAndFill') window.close()
       else setFillNotice(t('fillNothing'))
     } catch (error) {
       actionFailed(error)
@@ -333,7 +335,7 @@ function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx;
   }
   const row = (entry: Entry) => (
     <Row key={entry.id} entry={entry} ctx={ctx} onOpen={() => onOpen(entry.id)}
-      onFill={() => void fill(entry.id)} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
+      onFill={() => void fill(entry.id, entry.suggested ? 'fill' : 'openAndFill')} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
   )
   const [query, setQuery] = useState('')
   const [searchResult, setSearchResult] = useState<{ query: string; ids: string[]; error?: string } | null>(null)
@@ -469,8 +471,10 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
     copy.clear()
     setNotice('')
     try {
-      const { filled } = await ask({ type: 'fill', id })
-      if (filled) window.close()
+      const type = detail?.fillAction
+      if (!type) return
+      const { filled } = await ask({ type, id })
+      if (filled || type === 'openAndFill') window.close()
       setNotice(filled ? t('filled') : t('fillNothing'))
     } catch (e) {
       failed(e)
@@ -490,10 +494,10 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
   return (
     <>
       <Header title={detail.title || t('untitled')} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} wrapTitle t={t} />
-      {detail.kind === 'login' && (
+      {detail.fillAction && (
         <div className="actions">
           <button type="button" className="button button-primary" onClick={() => void fill()}>
-            {t('fill')}
+            {t(detail.fillAction)}
           </button>
         </div>
       )}
@@ -517,9 +521,12 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
             {copyButton('totp', t('copyCode'))}
           </Line>
         )}
-        {detail.websites.map((url, i) => (
-          <Line key={`w${i}`} label={t('website')} value={url} />
-        ))}
+        {detail.websites.map((url, i) => {
+          const href = website(url)?.href
+          return (
+            <Line key={`w${i}`} label={t('website')} value={href ? <a className="website-link" href={href} target="_blank" rel="noopener noreferrer">{url}</a> : url} />
+          )
+        })}
         {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>} />}
       </section>
       <CopyToast notice={copy.notice} />

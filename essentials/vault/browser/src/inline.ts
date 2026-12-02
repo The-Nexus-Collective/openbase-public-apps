@@ -14,6 +14,8 @@ export type Frame = { tabId: number; frameId: number; documentId: string; url: s
 export type Viewer = { tabId: number }
 
 export type ToContent =
+  | { type: 'navigationProbe' }
+  | { type: 'navigationFill'; origin: string; document: string; username: string; password: string }
   | { type: 'frameSize'; token: string; height: number }
   | { type: 'fill'; origin: string; login?: { username: string; password: string }; generated?: string; code?: string }
   | { type: 'close' }
