@@ -206,7 +206,10 @@ export const workingTimeContract: ContractDefinition = {
  * One dated org entry of an employment (ADR 0007 §3): team, manager,
  * location, job title and cost centre from `validFrom`, until the next entry.
  * Defined with its first reader, HR Analytics, which answers who was where
- * on a past day and what changed in a timeframe.
+ * on a past day and what changed in a timeframe. With costs split across
+ * cost centres, `costCenter` is the largest share and `costShares` the whole
+ * split, one `code=share` in percent each, e.g. `["4100=60", "4200=40"]`,
+ * largest first and adding up to 100 (the share follows the last `=`).
  */
 export const orgAssignmentContract: ContractDefinition = {
   label: { en: 'org assignments', de: 'Organisationszuordnungen', nb: 'organisasjonstilknytninger', pl: 'przypisania organizacyjne' },
@@ -221,6 +224,7 @@ export const orgAssignmentContract: ContractDefinition = {
     jobTitle: { type: 'string' },
     costCenter: { type: 'string' },
     dottedLineManager: { type: 'ref', ref: 'employee@1' },
+    costShares: { type: 'list' },
   },
   actions: {},
 }

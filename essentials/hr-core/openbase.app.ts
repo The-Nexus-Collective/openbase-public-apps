@@ -270,6 +270,7 @@ export const orgAssignments = defineCollection({
     jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
     costCenter: f.string({ maxLength: 40, label: 'Cost centre', description: 'With costs split across cost centres (costShares), the one with the largest share.' }),
     dottedLineManager: f.ref('employees', { onDelete: 'nullify', label: 'Dotted-line manager' }),
+    costShares: f.json<string[]>({ label: 'Cost centre split', description: 'A copy of the split in the costShares collection, as org-assignment@1 shares it: "code=share" per cost centre, largest first, e.g. ["4100=60", "4200=40"]; empty without a split. Written only with the split.' }),
   },
 })
 
@@ -1071,6 +1072,7 @@ export default defineApp({
           jobTitle: 'jobTitle',
           costCenter: 'costCenter',
           dottedLineManager: 'dottedLineManager',
+          costShares: 'costShares',
         },
         actions: {},
       },

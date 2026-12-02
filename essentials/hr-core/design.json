@@ -1128,6 +1128,11 @@
           "collection": "employees",
           "onDelete": "nullify",
           "label": "Dotted-line manager"
+        },
+        "costShares": {
+          "type": "json",
+          "label": "Cost centre split",
+          "description": "A copy of the split in the costShares collection, as org-assignment@1 shares it: \"code=share\" per cost centre, largest first, e.g. [\"4100=60\", \"4200=40\"]; empty without a split. Written only with the split."
         }
       }
     },
@@ -3926,7 +3931,7 @@
       },
       "org-assignment@1": {
         "collection": "orgAssignments",
-        "consumer": "HR Analytics: who was in which team, location and job on a past day, and what changed in a timeframe"
+        "consumer": "HR Analytics: who was in which team, location and job on a past day, what changed in a timeframe, and figures by cost centre share"
       },
       "compensation@1": {
         "collection": "payEntries",
@@ -4528,11 +4533,13 @@
     },
     {
       "id": "R65",
-      "text": "Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre.",
+      "text": "Costs split across two to ten different cost centres with shares in percent that add up to 100; the largest share is the cost centre. The org entry shares the whole split with the entry's readers (org-assignment@1 costShares, \"code=share\", largest first), written with the split and caught up nightly for older entries.",
       "enforcedBy": [
         "assign",
         "bulkAssign",
-        "costShares.share"
+        "costShares.share",
+        "orgAssignments.costShares",
+        "removeAssignment"
       ]
     },
     {
@@ -6900,6 +6907,26 @@
         "sendGroupsToWorkspace",
         "workspaceGroupKeeping",
         "deleteWorkspaceGroup"
+      ]
+    },
+    {
+      "id": "S204",
+      "rule": "R65",
+      "given": "Kim works for two cost centres",
+      "when": "HR splits 40 and 60, plans a later change, then gives one cost centre",
+      "then": "The entry shares both as code=share with the 60 % first, the later entry carries the split over, the single cost centre clears it; a member reads none of it",
+      "covers": [
+        "assign"
+      ]
+    },
+    {
+      "id": "S205",
+      "rule": "R65",
+      "given": "A planned entry with a split, and an older entry split before its copy existed",
+      "when": "HR cancels the planned entry, and the nightly run passes",
+      "then": "The planned entry and its shares are gone; the older entry gets its copy, an entry already right is left alone",
+      "covers": [
+        "removeAssignment"
       ]
     }
   ],

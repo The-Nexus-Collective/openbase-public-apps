@@ -25,6 +25,9 @@ export const ACCOUNTS = [101, 102, 103, 104, 105, 106, 107].map(id)
  * - Fay works in Sales from February to June 2026 and is let go.
  * - Gil works in Engineering, but HR Core does not let the tests read him.
  *
+ * Cost centres: Ada on 4100, split 60 % 4100 and 40 % 4200 since June 2025;
+ * Bo on 4100; Eli and Fay on 4200; Dee on none.
+ *
  * Base pay (`compensation@1`), read as HR with the pay right:
  *
  * - Ada earns 5,000 EUR a month, 12 times a year, and 5,250 from 2026 (a raise).
@@ -71,14 +74,14 @@ export async function company() {
   const entry = (employment: string, validFrom: string, validTo: string | null, values: Record<string, unknown>) => ({ employment, validFrom, ...(validTo ? { validTo } : {}), ...values })
   await fakeHolder('org-assignment@1', {
     records: [
-      entry(eAda, '2020-01-01', '2025-05-31', { team: engineering, location: berlin, jobTitle: 'Engineer', manager: bo }),
-      entry(eAda, '2025-06-01', null, { team: platform, location: berlin, jobTitle: 'Senior Engineer', manager: bo }),
-      entry(eBo, '2019-01-01', null, { team: engineering, location: berlin, jobTitle: 'Head of Engineering' }),
+      entry(eAda, '2020-01-01', '2025-05-31', { team: engineering, location: berlin, jobTitle: 'Engineer', manager: bo, costCenter: '4100' }),
+      entry(eAda, '2025-06-01', null, { team: platform, location: berlin, jobTitle: 'Senior Engineer', manager: bo, costCenter: '4100', costShares: ['4100=60', '4200=40'] }),
+      entry(eBo, '2019-01-01', null, { team: engineering, location: berlin, jobTitle: 'Head of Engineering', costCenter: '4100' }),
       entry(eCy, '2024-03-01', null, { team: sales, location: berlin, jobTitle: 'Account Executive', manager: dee }),
       entry(eDee1, '2022-01-01', null, { team: sales, location: berlin, jobTitle: 'Sales Lead' }),
       entry(eDee2, '2025-03-01', null, { team: sales, location: london, jobTitle: 'Sales Lead' }),
-      entry(eEli, '2025-09-01', null, { team: sales, location: berlin, jobTitle: 'Sales Assistant', manager: dee }),
-      entry(eFay, '2026-02-01', null, { team: sales, location: berlin, jobTitle: 'Account Executive', manager: dee }),
+      entry(eEli, '2025-09-01', null, { team: sales, location: berlin, jobTitle: 'Sales Assistant', manager: dee, costCenter: '4200' }),
+      entry(eFay, '2026-02-01', null, { team: sales, location: berlin, jobTitle: 'Account Executive', manager: dee, costCenter: '4200' }),
     ],
   })
   const time = (employment: string, validFrom: string, validTo: string | null, fte: number) => ({ employment, validFrom, ...(validTo ? { validTo } : {}), fte, weeklyHours: 40 * fte, fullTimeHours: 40 })

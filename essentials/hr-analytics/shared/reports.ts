@@ -62,6 +62,7 @@ export const TEMPLATES = {
   headcount: { kind: 'snapshot', settings: { groupBy: 'team' } },
   fte: { kind: 'snapshot', settings: { groupBy: 'legalEntity' } },
   byLocation: { kind: 'snapshot', settings: { groupBy: 'location' } },
+  byCostCentre: { kind: 'snapshot', settings: { groupBy: 'costShare' } },
   turnover: { kind: 'trend', settings: { period: 'last12Months' } },
   hires: { kind: 'changes', settings: { period: 'last12Months', kinds: ['hired'] } },
   exits: { kind: 'changes', settings: { period: 'last12Months', kinds: ['left'] } },

@@ -32,6 +32,25 @@ export type Employment = {
   workMode: string | null
 }
 
+/** A part of someone's costs on one cost centre: its code and the share in percent. */
+export type CostShare = { code: string; share: number }
+
+/**
+ * A split as `org-assignment@1` shares it, `["4100=60", "4200=40"]`: the
+ * share follows the last `=`. Entries that are not a code and a share above
+ * 0 are left out.
+ */
+export function sharesOf(list: readonly string[] | null | undefined): CostShare[] {
+  const out: CostShare[] = []
+  for (const item of list ?? []) {
+    const at = item.lastIndexOf('=')
+    const code = at > 0 ? item.slice(0, at).trim() : ''
+    const share = at > 0 ? Number(item.slice(at + 1)) : NaN
+    if (code && Number.isFinite(share) && share > 0) out.push({ code, share })
+  }
+  return out
+}
+
 export type OrgEntry = {
   employment: string
   validFrom: string
@@ -42,6 +61,8 @@ export type OrgEntry = {
   jobTitle: string | null
   costCenter: string | null
   workMode: string | null
+  /** The cost centre split of the entry; empty when its costs all go to `costCenter`. */
+  costShares: CostShare[]
 }
 
 export type WorkEntry = { employment: string; validFrom: string; validTo: string | null; fte: number | null; weeklyHours: number | null }
@@ -62,7 +83,8 @@ export type Dataset = {
   legalEntities: Unit[]
 }
 
-export const DIMENSIONS = ['team', 'location', 'legalEntity', 'relationship', 'jobTitle', 'costCenter', 'workMode', 'manager'] as const
+/** `costCenter` groups by the cost centre with the largest share; `costShare` splits each person across their cost centres by share, so a group's headcount, FTE and pay cost are parts of people. */
+export const DIMENSIONS = ['team', 'location', 'legalEntity', 'relationship', 'jobTitle', 'costCenter', 'costShare', 'workMode', 'manager'] as const
 export type Dimension = (typeof DIMENSIONS)[number]
 
 /** Dimensions whose values are names HR Core keeps (a team, a person); the others are values the app translates or shows as they are. */
@@ -130,12 +152,26 @@ const inEffect = <T extends { validFrom: string; validTo: string | null }>(rows:
   return found
 }
 
-/** What was true for an employment on a day: its org entry of that day; before the first entry the first one, and without entries the values HR Core shows today. */
-export function valuesOn(book: Book, e: Employment, date: string): Values {
+/** The org entry that stands for an employment on a day: the one of that day, before the first entry the first one, after a gap the last; null without entries. */
+function entryOn(book: Book, e: Employment, date: string): OrgEntry | null {
   const rows = book.org.get(e.ref)
   const entry = inEffect(rows, date) ?? (rows?.[0] && date < rows[0].validFrom ? rows[0] : null)
-  const from = entry ?? (rows?.length ? rows[rows.length - 1]! : e)
+  return entry ?? (rows?.length ? rows[rows.length - 1]! : null)
+}
+
+/** What was true for an employment on a day: its org entry of that day; before the first entry the first one, and without entries the values HR Core shows today. */
+export function valuesOn(book: Book, e: Employment, date: string): Values {
+  const from = entryOn(book, e, date) ?? e
   return { team: from.team, manager: from.manager, location: from.location, jobTitle: from.jobTitle, costCenter: from.costCenter, workMode: from.workMode, legalEntity: e.legalEntity, relationship: e.relationship }
+}
+
+/** How an employment's costs were split on a day: its cost centres with a share each, adding up to 100; one at 100 without a split, none without a cost centre. */
+export function costSharesOn(book: Book, e: Employment, date: string): CostShare[] {
+  const entry = entryOn(book, e, date)
+  const split = entry?.costShares ?? []
+  if (split.length) return split
+  const main = (entry ?? e).costCenter
+  return main ? [{ code: main, share: 100 }] : []
 }
 
 /** The FTE of an employment on a day from its working time; null when none is recorded for that day. */
@@ -250,8 +286,11 @@ export function tenureStart(book: Book, e: Employment): string {
   return start
 }
 
-export type GroupRow = { key: string; label: string | null; headcount: number; fte: number; pay: GroupPay | null }
-export type PersonRow = { employee: string; name: string; employment: string; startDate: string; tenureYears: number; fte: number | null; pay: Money | null; payFullTime: Money | null } & Values & { teamName: string | null; locationName: string | null; legalEntityName: string | null; managerName: string | null }
+/** Yearly base pay a group bears: by cost centre share, each person's pay times their share. `count`: people with a pay figure in it; no total across currencies. */
+export type GroupCost = { total: Money | null; count: number; mixedCurrencies: boolean }
+/** `cost` only when grouped by `costShare`, and only from pay the reader may read. */
+export type GroupRow = { key: string; label: string | null; headcount: number; fte: number; pay: GroupPay | null; cost?: GroupCost | null }
+export type PersonRow = { employee: string; name: string; employment: string; startDate: string; tenureYears: number; fte: number | null; pay: Money | null; payFullTime: Money | null; costShares: CostShare[] } & Values & { teamName: string | null; locationName: string | null; legalEntityName: string | null; managerName: string | null }
 
 function label(book: Book, dimension: Dimension, key: string): string | null {
   if (!key) return null
@@ -276,6 +315,7 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
       tenureYears: round(yearsBetween(tenureStart(book, e), date), 1),
       fte: fteOn(book, e, date),
       ...payOn(book, e, date),
+      costShares: costSharesOn(book, e, date),
       ...v,
       teamName: v.team ? (book.names.get(v.team) ?? null) : null,
       locationName: v.location ? (book.names.get(v.location) ?? null) : null,
@@ -287,8 +327,8 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
   const headcount = new Set(rows.map((r) => r.employee)).size
   const fte = round(rows.reduce((s, r) => s + (r.fte ?? 0), 0))
   const withoutFte = rows.filter((r) => r.fte === null).length
-  const groups: GroupRow[] = []
-  if (groupBy) {
+  const groups: GroupRow[] = groupBy === 'costShare' ? byCostShare(book, rows) : []
+  if (groupBy && groupBy !== 'costShare') {
     const by = new Map<string, { people: Set<string>; fte: number; rows: PersonRow[] }>()
     for (const r of rows) {
       const key = r[groupBy] ?? ''
@@ -302,6 +342,41 @@ export function snapshot(book: Book, date: string, filter: Filter = {}, groupBy:
     groups.sort((a, b) => b.headcount - a.headcount || (a.label ?? a.key).localeCompare(b.label ?? b.key))
   }
   return { date, headcount, fte, withoutFte, groups, people: rows, pay: summarise(rows) }
+}
+
+/**
+ * Groups by cost centre in proportion to the shares: a person counts as their
+ * share in each of their cost centres (60 % is 0.6), divided by how many of
+ * their employments are counted that day, so the groups add up to the
+ * headcount. FTE and yearly base pay go the same way; the full-time median
+ * is of the people with a share in the group.
+ */
+function byCostShare(book: Book, rows: readonly PersonRow[]): GroupRow[] {
+  const employments = new Map<string, number>()
+  for (const r of rows) employments.set(r.employee, (employments.get(r.employee) ?? 0) + 1)
+  const by = new Map<string, { headcount: number; fte: number; rows: PersonRow[]; cost: Map<string, number>; paid: Set<string> }>()
+  for (const r of rows) {
+    const parts = r.costShares.length ? r.costShares.map((c) => [c.code, c.share / 100] as const) : ([['', 1]] as const)
+    const each = 1 / employments.get(r.employee)!
+    for (const [key, part] of parts) {
+      const g = by.get(key) ?? { headcount: 0, fte: 0, rows: [], cost: new Map<string, number>(), paid: new Set<string>() }
+      g.headcount += part * each
+      g.fte += (r.fte ?? 0) * part
+      if (!g.rows.includes(r)) g.rows.push(r)
+      if (r.pay) {
+        g.cost.set(r.pay.currency, (g.cost.get(r.pay.currency) ?? 0) + Number(r.pay.amount) * part)
+        g.paid.add(r.employee)
+      }
+      by.set(key, g)
+    }
+  }
+  const groups: GroupRow[] = []
+  for (const [key, g] of by) {
+    const [only, ...others] = [...g.cost]
+    const cost: GroupCost | null = only ? { total: others.length ? null : { amount: asAmount(only[1]), currency: only[0] }, count: g.paid.size, mixedCurrencies: others.length > 0 } : null
+    groups.push({ key, label: label(book, 'costShare', key), headcount: round(g.headcount), fte: round(g.fte), pay: groupPay(g.rows), cost })
+  }
+  return groups.sort((a, b) => b.headcount - a.headcount || (a.label ?? a.key).localeCompare(b.label ?? b.key))
 }
 
 export type MonthRow = { month: string; headcount: number; fte: number; hires: number; exits: number }

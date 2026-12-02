@@ -230,6 +230,7 @@ export type OrgAssignmentV1 = {
   costCenter: string | null
   /** A ref to a employee@1 record; read it with `ctx.formats.get`. */
   dottedLineManager: string | null
+  costShares: string[] | null
   holder: { app: string; name: string }
   createdAt: string
   updatedAt: string

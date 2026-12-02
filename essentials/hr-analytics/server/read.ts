@@ -1,6 +1,6 @@
 import type { ActionContext } from '@openbase/app-sdk/server'
 import type app from '../openbase.app'
-import type { Dataset, Employment, OrgEntry, PayEntry, Person, Unit, WorkEntry } from '../shared/analytics'
+import { sharesOf, type Dataset, type Employment, type OrgEntry, type PayEntry, type Person, type Unit, type WorkEntry } from '../shared/analytics'
 import type { Birthday } from '../shared/birthdays'
 import type { FigureRecord } from '../shared/gender'
 import type { OpenbaseContracts } from '../openbase.contracts'
@@ -72,7 +72,20 @@ export async function readDataset(ctx: Ctx): Promise<Dataset> {
         workMode: e.workMode,
       }),
     ),
-    org: org.map((o): OrgEntry => ({ employment: o.employment, validFrom: o.validFrom, validTo: o.validTo, team: o.team, manager: o.manager, location: o.location, jobTitle: o.jobTitle, costCenter: o.costCenter, workMode: o.workMode })),
+    org: org.map(
+      (o): OrgEntry => ({
+        employment: o.employment,
+        validFrom: o.validFrom,
+        validTo: o.validTo,
+        team: o.team,
+        manager: o.manager,
+        location: o.location,
+        jobTitle: o.jobTitle,
+        costCenter: o.costCenter,
+        workMode: o.workMode,
+        costShares: sharesOf(o.costShares),
+      }),
+    ),
     work: work.map((w): WorkEntry => ({ employment: w.employment, validFrom: w.validFrom, validTo: w.validTo, fte: w.fte, weeklyHours: w.weeklyHours })),
     pay: pay.filter((p) => p.amount && !p.masked?.includes('amount')).map((p): PayEntry => ({ employment: p.employment, validFrom: p.validFrom, validTo: p.validTo, amount: { amount: p.amount.amount, currency: p.amount.currency }, interval: p.interval, paymentsPerYear: p.paymentsPerYear, reason: p.reason })),
     teams: teams.map((t): Unit => ({ ref: t.ref, name: t.name, parent: t.parent })),

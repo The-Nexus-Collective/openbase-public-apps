@@ -1,5 +1,5 @@
 {
-  "summary": "HR Analytics answers HR’s questions about the company over time: how many people and FTE on any day, by team, location, legal entity, relationship, job title, cost centre, work mode or manager; hires, exits by type and turnover month by month over a timeframe; base pay a year and for full time, with the median per group and per currency; and every change of team, manager, location, job title, cost centre, work mode, legal entity, relationship, working time and base pay, with the value before and after. It keeps no copy of HR data: each figure is worked out from what HR Core shares (employee@1, employment@1, org-assignment@1, working-time@1, compensation@1, team@1, location@1, legal-entity@1, birthday@1, gender-figures@1), as the person asking may read it there. HR sees the whole company, a manager their reports. Pay only the person themself, HR with the pay right and the managers their legal entity allows read; everyone else simply sees no pay. A hire is a start without another employment of the person the day before; an exit an end without one the day after, so a move to another company of the group is neither. Turnover is exits over the average headcount. Upcoming birthdays list day and month of the people who share theirs (birthday@1). Headcount and the pay gap by gender come only as HR Core’s counts per group above a minimum size (gender-figures@1), never anyone’s gender. People save reports from fifteen templates or their own settings, keep timeframes relative (the last 12 months), share them with members, who see the figures their own rights allow, and export them as CSV. The figures are callable with an API key.",
+  "summary": "HR Analytics answers HR’s questions about the company over time: how many people and FTE on any day, by team, location, legal entity, relationship, job title, cost centre (the largest share, or split by each person’s shares), work mode or manager; hires, exits by type and turnover month by month over a timeframe; base pay a year and for full time, with the median per group and per currency; and every change of team, manager, location, job title, cost centre, work mode, legal entity, relationship, working time and base pay, with the value before and after. It keeps no copy of HR data: each figure is worked out from what HR Core shares (employee@1, employment@1, org-assignment@1, working-time@1, compensation@1, team@1, location@1, legal-entity@1, birthday@1, gender-figures@1), as the person asking may read it there. HR sees the whole company, a manager their reports. Pay only the person themself, HR with the pay right and the managers their legal entity allows read; everyone else simply sees no pay. A hire is a start without another employment of the person the day before; an exit an end without one the day after, so a move to another company of the group is neither. Turnover is exits over the average headcount. Upcoming birthdays list day and month of the people who share theirs (birthday@1). Headcount and the pay gap by gender come only as HR Core’s counts per group above a minimum size (gender-figures@1), never anyone’s gender. People save reports from sixteen templates or their own settings, keep timeframes relative (the last 12 months), share them with members, who see the figures their own rights allow, and export them as CSV. The figures are callable with an API key.",
   "collections": {
     "reports": {
       "label": "Reports",
@@ -110,7 +110,7 @@
         "for": "Who worked here when: start and last day, legal entity, relationship, seniority date and the type of exit, for headcount, hires, exits and tenure."
       },
       "org-assignment@1": {
-        "for": "Team, manager, location, job title, cost centre and work mode from a date on, so a past day shows the values of that day and a change report shows each change."
+        "for": "Team, manager, location, job title, cost centre with its split across cost centres, and work mode from a date on, so a past day shows the values of that day, a change report shows each change and figures by cost centre follow the shares."
       },
       "working-time@1": {
         "for": "FTE and weekly hours from a date on, for FTE on any day and changes of working time."
@@ -273,6 +273,14 @@
       "text": "Figures by gender come only from HR Core’s counts (gender-figures@1): HR Analytics counts nothing by gender, shows hidden counts as a dash, leaves out a row whose team, location or legal entity is gone, and shows pay by gender only where HR Core lets the reader read it.",
       "enforcedBy": [
         "genderFigures",
+        "runReport"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "By cost centre share, each person counts in each of their cost centres as their share of org-assignment@1’s split (60 % counts as 0.6), one cost centre at 100 % without a split, divided across their employments counted that day, so the groups add up to the headcount. FTE and yearly base pay go the same way, pay only from compensation@1 the reader may read. Grouping by cost centre stays the largest share, whole people.",
+      "enforcedBy": [
+        "headcountOn",
         "runReport"
       ]
     }
@@ -555,6 +563,25 @@
       "given": "Counts by relationship without a company row",
       "when": "HR Analytics shapes them",
       "then": "The groups ordered by headcount with the hidden counts left empty, nothing added",
+      "covers": []
+    },
+    {
+      "id": "S29",
+      "rule": "R19",
+      "given": "Ada split 60 % 4100 and 40 % 4200 at 0.8 FTE, Bo on 4100, Eli and Fay on 4200, Dee on none",
+      "when": "HR asks for the headcount by cost centre share on 15 March 2026, and by cost centre",
+      "then": "4200 2.4 people, 1.82 FTE and 88,800 EUR base pay a year; 4100 1.6, 1.48 and 157,800 EUR; none 1; together the headcount. By cost centre, whole people on the largest share",
+      "covers": [
+        "headcountOn",
+        "runReport"
+      ]
+    },
+    {
+      "id": "S30",
+      "rule": "R19",
+      "given": "One person with two half-time employments, one on A, the other split 50 % B and 50 % C, and no pay the reader may read",
+      "when": "HR Analytics groups them by cost centre share",
+      "then": "A 0.5, B 0.25 and C 0.25 people and FTE, no pay and no pay cost",
       "covers": []
     }
   ],

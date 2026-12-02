@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
 import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
-import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, takeBackExit, updateEmployment, updatePerson } from './people'
+import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
 import { deletePerson, reducePerson, retentionOverview } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
@@ -196,6 +196,7 @@ const daily = defineTrigger(
     await sendDocumentExpiry(ctx, day)
     await refreshBirthdays(ctx)
     await refreshGenderFigures(ctx, day)
+    await syncShareLists(ctx)
     await sweepPreviews(ctx)
   },
 )

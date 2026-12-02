@@ -53,6 +53,16 @@ export function splitIssues(split: readonly CostShare[]): string[] {
   return issues
 }
 
+/**
+ * A split as `org-assignment@1` shares it: one `code=share` per cost centre,
+ * e.g. `["4100=60", "4200=40"]`, the largest share first; null without a
+ * split. The share follows the last `=`, so a code may hold one too.
+ */
+export function shareList(split: readonly CostShare[]): string[] | null {
+  if (!split.length) return null
+  return [...split].sort((a, b) => b.share - a.share || a.code.localeCompare(b.code)).map((c) => `${c.code.trim()}=${c.share}`)
+}
+
 /** The main cost centre of a split: the largest share, the first one on a tie. */
 export function mainCostCenter(split: readonly CostShare[]): string | null {
   let best: CostShare | null = null

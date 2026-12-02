@@ -68,6 +68,13 @@ export function describeChange(t: T, locale: string, row: ChangeRow, side: 'from
   return valueLabel(t, dimension, v.key, v.label)
 }
 
+/** A person's cost centres: the code alone without a split, else each code with its share, e.g. "4100 (60 %), 4200 (40 %)". */
+export function costSplit(locale: string, shares: readonly { code: string; share: number }[]): string {
+  if (shares.length <= 1) return shares[0]?.code ?? ''
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
+  return new Intl.ListFormat(locale, { style: 'narrow', type: 'unit' }).format(shares.map((c) => `${c.code} (${percent.format(c.share / 100)})`))
+}
+
 export function numbers(locale: string) {
   const plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
   const one = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })

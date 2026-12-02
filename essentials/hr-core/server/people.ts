@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
-import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
+import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
@@ -567,16 +567,33 @@ export async function sharesOfEntry(ctx: Ctx, entry: string | null | undefined):
   return (await listAll(ctx, 'costShares', { assignment: entry })).map((c) => ({ code: c.code, share: c.share }))
 }
 
-/** Replaces the cost centre split of an org entry. */
+const sameList = (a: readonly string[] | null | undefined, b: readonly string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b)
+
+/** Replaces the cost centre split of an org entry, and the copy on the entry that `org-assignment@1` shares. */
 export async function setShares(ctx: Ctx, entry: string, shares: readonly CostShare[]): Promise<void> {
   const old = await listAll(ctx, 'costShares', { assignment: entry })
-  if (!old.length && !shares.length) return
+  const record = await ctx.db.collection('orgAssignments').get(entry)
+  const list = shareList(shares)
+  const stale = record && !sameList(record.costShares, list)
+  if (!old.length && !shares.length && !stale) return
   await ctx.db.atomic({
     operations: [
       ...old.map((c) => ({ op: 'delete' as const, collection: 'costShares' as const, id: c.id, expectedVersion: c.version })),
       ...shares.map((c) => ({ op: 'insert' as const, collection: 'costShares' as const, data: { assignment: entry, code: c.code, share: c.share } })),
+      ...(record && stale ? [{ op: 'update' as const, collection: 'orgAssignments' as const, id: record.id, patch: { costShares: list }, expectedVersion: record.version }] : []),
     ],
   })
+}
+
+/** Brings the shared copy of every split up to date, for entries split before the copy existed. */
+export async function syncShareLists(ctx: Ctx): Promise<void> {
+  const by = new Map<string, CostShare[]>()
+  for (const c of await listAll(ctx, 'costShares', {})) by.set(c.assignment, [...(by.get(c.assignment) ?? []), { code: c.code, share: c.share }])
+  for (const [entry, shares] of by) {
+    const record = await ctx.db.collection('orgAssignments').get(entry)
+    const list = shareList(shares)
+    if (record && !sameList(record.costShares, list)) await ctx.db.collection('orgAssignments').update(record.id, { costShares: list }, { expectedVersion: record.version })
+  }
 }
 
 /** Writes an org change of one employment from a date, temporary with `until`, and applies it when it takes effect today or before. */
@@ -765,10 +782,12 @@ export const removeAssignment = defineAction(
     const entries = await listAll(ctx, 'orgAssignments', { employment: entry.employment })
     const before = [...entries].filter((x) => x.validFrom < entry.validFrom).sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]
     await setShares(ctx, entry.id, [])
+    // Clearing the split writes the entry's shared copy too, so it is deleted at its version after that.
+    const version = (await ctx.db.collection('orgAssignments').get(entry.id))?.version ?? entry.version
     await ctx.db.atomic({
       operations: [
         ...(before ? [{ op: 'update' as const, collection: 'orgAssignments' as const, id: before.id, patch: { validTo: entry.validTo ?? null }, expectedVersion: before.version }] : []),
-        { op: 'delete', collection: 'orgAssignments', id: entry.id, expectedVersion: entry.version },
+        { op: 'delete', collection: 'orgAssignments', id: entry.id, expectedVersion: version },
       ],
     })
     return { removed: entry.id }

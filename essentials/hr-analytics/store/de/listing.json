@@ -1,6 +1,6 @@
 {
   "name": "HR Analytics",
   "subtitle": "Personen, Fluktuation und Änderungen im Zeitverlauf",
-  "description": "Personen und VZÄ an jedem Stichtag nach Team, Standort, Gesellschaft, Beschäftigungsart, Position oder Führungskraft. Eintritte, Austritte nach Art und Fluktuation Monat für Monat, dazu jede Änderung von Team, Führung, Standort, Position, Arbeitszeit und Gehalt. Geburtstage (nur Tag und Monat), Bestand und Entgeltlücke nach Geschlecht als Anzahl pro Gruppe, kleine Gruppen verborgen. Fünfzehn Vorlagen, geteilte Berichte, CSV. Liest HR Core ohne Kopie.",
+  "description": "Personen und VZÄ an jedem Stichtag nach Team, Standort, Gesellschaft, Beschäftigungsart, Position, Führungskraft oder Kostenstelle, nach Anteilen aufgeteilt. Eintritte, Austritte nach Art und Fluktuation Monat für Monat, dazu jede Änderung von Team, Führung, Standort, Position, Arbeitszeit und Gehalt. Geburtstage (nur Tag und Monat), Bestand und Entgeltlücke nach Geschlecht als Anzahl pro Gruppe, kleine Gruppen verborgen. Sechzehn Vorlagen, geteilte Berichte, CSV. Liest HR Core ohne Kopie.",
   "releaseNotes": "HR Analytics als experimentelle App: Zahlen zu jedem Stichtag, Fluktuation im Zeitverlauf, Änderungsberichte, Vorlagen, gespeicherte und geteilte Berichte, CSV-Export und API-Zugriff, alles aus HR Core."
 }

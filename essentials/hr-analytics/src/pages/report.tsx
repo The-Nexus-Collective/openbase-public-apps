@@ -339,6 +339,8 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
   if (aboutPay && !pay) return <NoPay t={t} />
   if (!r.people.length) return <EmptyState icon="users" title={t('noPeople')} />
   const groupPay = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.money(g.pay.median) : t('payMixed'))
+  const byShare = groupBy === 'costShare'
+  const groupCost = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.money(g.cost.total) : t('payMixed'))
   return (
     <>
       <Grid columns={3} phoneColumns={2}>
@@ -361,7 +363,7 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
         </Section>
       ) : null}
       {groupBy && r.groups.length ? (
-        <Section title={t(groupBy)}>
+        <Section title={t(groupBy)} {...(byShare ? { description: t('costShareHint') } : {})}>
           <Chart type="bar" x={r.groups.slice(0, 40).map((g) => valueLabel(t, groupBy, g.key, g.label))} series={[{ name: t('headcount'), values: r.groups.slice(0, 40).map((g) => g.headcount) }, { name: t('fte'), values: r.groups.slice(0, 40).map((g) => g.fte) }]} label={t(groupBy)} />
           <Table
             columns={[
@@ -374,8 +376,9 @@ function SnapshotView({ r, groupBy, aboutPay, t, locale }: { r: SnapshotResult; 
                     { key: 'payCount', label: t('payCount'), align: 'end' as const },
                   ]
                 : []),
+              ...(pay && byShare ? [{ key: 'payCost', label: t('payCost'), align: 'end' as const }] : []),
             ]}
-            rows={r.groups.map((g) => ({ id: g.key || 'none', group: valueLabel(t, groupBy, g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte), payMedian: groupPay(g), payCount: g.pay ? f.n(g.pay.count) : '' }))}
+            rows={r.groups.map((g) => ({ id: g.key || 'none', group: valueLabel(t, groupBy, g.key, g.label), headcount: f.n(g.headcount), fte: f.n(g.fte), payMedian: groupPay(g), payCount: g.pay ? f.n(g.pay.count) : '', payCost: groupCost(g) }))}
           />
         </Section>
       ) : null}

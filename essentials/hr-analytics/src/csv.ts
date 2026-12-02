@@ -1,7 +1,7 @@
 import type { changes, Dimension, snapshot, trend } from '../shared/analytics'
 import type { upcomingBirthdays } from '../shared/birthdays'
 import type { genderReport } from '../shared/gender'
-import { birthdayLabel, changeLabel, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
+import { birthdayLabel, changeLabel, costSplit, exitLabel, numbers, reasonLabel, relationshipLabel, valueLabel } from './format'
 import type { T } from './i18n'
 
 export type SnapshotResult = ReturnType<typeof snapshot>
@@ -39,7 +39,7 @@ export function snapshotCsv(r: SnapshotResult, t: T, locale: string): string {
       p.legalEntityName,
       relationshipLabel(t, p.relationship),
       p.jobTitle,
-      p.costCenter,
+      costSplit(locale, p.costShares),
       p.managerName,
       p.fte === null ? '' : f.n(p.fte),
       f.day(p.startDate),
@@ -53,9 +53,11 @@ export function groupsCsv(r: SnapshotResult, dimension: Dimension, t: T, locale:
   const f = numbers(locale)
   const pay = hasPay(r)
   const median = (g: SnapshotResult['groups'][number]) => (!g.pay ? '' : g.pay.median ? f.money(g.pay.median) : t('payMixed'))
+  const cost = pay && dimension === 'costShare'
+  const costOf = (g: SnapshotResult['groups'][number]) => (!g.cost ? '' : g.cost.total ? f.money(g.cost.total) : t('payMixed'))
   return csv([
-    [t(dimension), t('headcount'), t('fte'), ...(pay ? [t('payMedian'), t('payCount')] : [])],
-    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), g.headcount, f.n(g.fte), ...(pay ? [median(g), g.pay?.count ?? 0] : [])]),
+    [t(dimension), t('headcount'), t('fte'), ...(pay ? [t('payMedian'), t('payCount')] : []), ...(cost ? [t('payCost')] : [])],
+    ...r.groups.map((g) => [valueLabel(t, dimension, g.key, g.label), f.n(g.headcount), f.n(g.fte), ...(pay ? [median(g), g.pay?.count ?? 0] : []), ...(cost ? [costOf(g)] : [])]),
   ])
 }
 

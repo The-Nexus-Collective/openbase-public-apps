@@ -113,7 +113,7 @@ export const headcountOn = defineAction(
   app,
   {
     title: 'Headcount on a day',
-    description: `Who worked here on one day (default today) in the team, location and job of that day, from HR Core's dated entries: headcount (people), FTE, and with groupBy (${DIMENSIONS.join(', ')}) the figures per group, plus one row per employment. Where the caller may read base pay (compensation@1), each row has the yearly pay and that pay for full time, each group the full-time median, and pay the median, average and count per currency; otherwise no pay.`,
+    description: `Who worked here on one day (default today) in the team, location and job of that day, from HR Core's dated entries: headcount (people), FTE, and with groupBy (${DIMENSIONS.join(', ')}) the figures per group, plus one row per employment with its cost centre split. costCenter groups by the largest share; costShare splits each person across their cost centres by share (headcount and FTE as parts, adding up to the headcount). Where the caller may read base pay (compensation@1), each row has the yearly pay and that pay for full time, each group the full-time median, a costShare group the yearly base pay it bears (cost), and pay the median, average and count per currency; otherwise no pay.`,
     effect: 'read',
     api: true,
     input: { date: f.date({ label: 'Day' }), groupBy: f.enum(DIMENSIONS, { label: 'Group by' }), ...filterInput },

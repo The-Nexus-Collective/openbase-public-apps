@@ -216,6 +216,11 @@ const en = {
   medianWomen: 'Median, women',
   medianMen: 'Median, men',
   medianGap: 'Gap of the median',
+  costShare: 'Cost centre (by share)',
+  tpl_byCostCentre: 'Headcount by cost centre',
+  tplHint_byCostCentre: 'Headcount, FTE and base pay per cost centre, split by each person’s cost centre shares.',
+  costShareHint: 'Someone whose costs are split counts in each cost centre by their share: 60 % counts as 0.6.',
+  payCost: 'Base pay a year (share)',
 }
 
 type Key = keyof typeof en
@@ -436,6 +441,11 @@ const de: Record<Key, string> = {
   medianWomen: 'Median Frauen',
   medianMen: 'Median Männer',
   medianGap: 'Lücke im Median',
+  costShare: 'Kostenstelle (nach Anteil)',
+  tpl_byCostCentre: 'Personen nach Kostenstelle',
+  tplHint_byCostCentre: 'Personen, VZÄ und Grundvergütung je Kostenstelle, aufgeteilt nach den Kostenstellenanteilen jeder Person.',
+  costShareHint: 'Wer auf mehrere Kostenstellen aufgeteilt ist, zählt in jeder mit seinem Anteil: 60 % zählen als 0,6.',
+  payCost: 'Grundvergütung im Jahr (Anteil)',
 }
 
 const pl: Record<Key, string> = {
@@ -654,6 +664,11 @@ const pl: Record<Key, string> = {
   medianWomen: 'Mediana, kobiety',
   medianMen: 'Mediana, mężczyźni',
   medianGap: 'Luka mediany',
+  costShare: 'Centrum kosztów (wg udziału)',
+  tpl_byCostCentre: 'Liczba osób według centrum kosztów',
+  tplHint_byCostCentre: 'Liczba osób, etaty i wynagrodzenie zasadnicze w każdym centrum kosztów, podzielone według udziałów każdej osoby.',
+  costShareHint: 'Osoba, której koszty są podzielone, liczy się w każdym centrum kosztów według udziału: 60 % to 0,6.',
+  payCost: 'Wynagrodzenie zasadnicze rocznie (udział)',
 }
 
 const nb: Record<Key, string> = {
@@ -872,6 +887,11 @@ const nb: Record<Key, string> = {
   medianWomen: 'Median, kvinner',
   medianMen: 'Median, menn',
   medianGap: 'Forskjell i median',
+  costShare: 'Kostnadssted (etter andel)',
+  tpl_byCostCentre: 'Antall personer per kostnadssted',
+  tplHint_byCostCentre: 'Antall personer, årsverk og grunnlønn per kostnadssted, fordelt etter hver persons andeler.',
+  costShareHint: 'Den som er fordelt på flere kostnadssteder, teller i hvert med sin andel: 60 % teller som 0,6.',
+  payCost: 'Grunnlønn per år (andel)',
 }
 
 export const KEYS = Object.keys(en) as Key[]
