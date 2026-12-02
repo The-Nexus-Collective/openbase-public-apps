@@ -39,11 +39,11 @@ function Sheet() {
         <h1>{view.kind === 'create' ? t('passkeySaveTitle') : t('passkeySignInTitle', { site: view.site })}</h1>
         <p className="muted">{view.kind === 'create' ? t('passkeyLockedCreate', { site: view.site }) : t('passkeyLockedGet', { site: view.site })}</p>
         <div className="actions">
+          {cancel}
+          {otherDevice}
           <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
             {t('unlockVault')}
           </button>
-          {otherDevice}
-          {cancel}
         </div>
       </Guarded>
     )
@@ -79,8 +79,8 @@ function Sheet() {
         )}
         {failure}
         <div className="actions">
-          {otherDevice}
           {cancel}
+          {otherDevice}
         </div>
       </Guarded>
     )
@@ -114,13 +114,13 @@ function Sheet() {
       {selected?.replaces && <p className="small muted">{t('passkeyReplaceWarning')}</p>}
       {failure}
       <div className="actions">
+        {cancel}
+        {otherDevice}
         {selected && (
           <button type="button" className="button button-primary" disabled={busy} onClick={() => void act({ type: 'passkeyCreate', token, target: selected.target })}>
             {t('passkeySave')}
           </button>
         )}
-        {otherDevice}
-        {cancel}
       </div>
     </Guarded>
   )

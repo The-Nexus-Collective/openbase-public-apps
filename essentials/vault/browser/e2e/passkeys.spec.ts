@@ -36,6 +36,7 @@ test('a site creates a passkey in Vault and signs in with it', async ({ context,
   await site.getByRole('button', { name: 'Sign in with passkey' }).click()
   const signIn = await sheet(site)
   await expect(signIn.getByRole('heading', { name: 'Sign in to localhost' })).toBeVisible()
+  await expect(signIn.locator('.actions').getByRole('button')).toHaveText(['Cancel', 'Use another device'])
   await signIn.getByRole('button', { name: /ana@example\.com/ }).click()
   await expect(site.locator('#status')).toHaveText('signed in as user-42 valid=true')
 })
@@ -61,7 +62,9 @@ for (const locale of ['en', 'de', 'pl', 'nb']) {
       await site.getByRole('button', { name: 'Create passkey' }).click()
       const save = await sheet(site)
       await expect(save.getByRole('heading', { name: t('passkeySaveTitle') })).toBeVisible()
-      for (const name of [t('passkeySave'), t('passkeyOtherDevice'), t('cancel')]) {
+      const order = [t('cancel'), t('passkeyOtherDevice'), t('passkeySave')]
+      await expect(save.locator('.actions').getByRole('button')).toHaveText(order)
+      for (const name of order) {
         await expect(save.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
       }
     })

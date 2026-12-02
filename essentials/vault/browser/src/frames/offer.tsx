@@ -36,10 +36,10 @@ function Offer() {
         <h1>{t('offerSaveTitle')}</h1>
         <p className="muted">{t('offerLocked', { site: view.site })}</p>
         <div className="actions">
+          {notNow}
           <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
             {t('unlockVault')}
           </button>
-          {notNow}
         </div>
       </Guarded>
     )
@@ -52,10 +52,10 @@ function Offer() {
         <p className="small muted">{t('offerUpdateText', { title: view.title })}</p>
         {error && <p className="field-error">{t('offerFailed')}</p>}
         <div className="actions">
+          {notNow}
           <button type="button" className="button button-primary" disabled={busy} onClick={() => void save(null)}>
             {t('offerUpdate')}
           </button>
-          {notNow}
         </div>
       </Guarded>
     )
@@ -83,12 +83,12 @@ function Offer() {
       )}
       {error && <p className="field-error">{t('offerFailed')}</p>}
       <div className="actions">
+        {notNow}
         {chosen && (
           <button type="button" className="button button-primary" disabled={busy} onClick={() => void save(chosen)}>
             {t('offerSave')}
           </button>
         )}
-        {notNow}
       </div>
     </Guarded>
   )

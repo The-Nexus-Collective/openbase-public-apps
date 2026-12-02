@@ -28,6 +28,7 @@ test('shows only one prompt while a login offer and passkey prompt are pending',
   await expect.poll(() => site.frames().some((f) => f.url().includes('/offer.html#'))).toBe(true)
   const offer = site.frames().find((f) => f.url().includes('/offer.html#'))!
   await expectVaultIcon(offer)
+  await expect(offer.locator('.actions').getByRole('button')).toHaveText(['Not now', 'Save'])
   const offerHeading = offer.getByRole('heading', { name: 'Save login to Vault?' })
   await expect(offerHeading).toBeInViewport()
   await expect.poll(() => offer.locator('.actions').evaluate((actions) => innerHeight - actions.getBoundingClientRect().bottom)).toBeCloseTo(11, 0)
