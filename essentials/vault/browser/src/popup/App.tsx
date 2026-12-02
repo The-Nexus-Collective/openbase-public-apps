@@ -342,6 +342,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
   const [detail, setDetail] = useState<Detail | null>(null)
   const [revealed, setRevealed] = useState<string[]>([])
   const [notice, setNotice] = useState('')
+  const [copyToast, setCopyToast] = useState<{ text: string } | null>(null)
   const [error, setError] = useState('')
   const failed = useCallback(
     (e: unknown) => {
@@ -361,17 +362,22 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
     const timer = setTimeout(() => void load(), detail.totp.remaining * 1000)
     return () => clearTimeout(timer)
   }, [detail?.totp?.code, load])
+  useEffect(() => {
+    if (!copyToast) return
+    const timer = setTimeout(() => setCopyToast(null), 4000)
+    return () => clearTimeout(timer)
+  }, [copyToast])
   const toggle = (key: string) => setRevealed((r) => (r.includes(key) ? r.filter((k) => k !== key) : [...r, key]))
   async function copy(field: string) {
-    setNotice('')
     try {
       const { seconds } = await ask({ type: 'copy', id, field })
-      setNotice(seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly'))
+      setCopyToast({ text: seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly') })
     } catch (e) {
       failed(e)
     }
   }
   async function fill() {
+    setCopyToast(null)
     setNotice('')
     try {
       const { filled } = await ask({ type: 'fill', id })
@@ -427,6 +433,9 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
         ))}
         {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>} />}
       </section>
+      <div className="copy-toast-region" role="status" aria-atomic="true">
+        {copyToast && <div className="copy-toast">{copyToast.text}</div>}
+      </div>
     </>
   )
 }

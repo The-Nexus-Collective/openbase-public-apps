@@ -234,6 +234,27 @@ h2 {
   background: var(--muted);
 }
 
+.copy-toast-region {
+  position: fixed;
+  inset-inline: 12px;
+  inset-block-end: 12px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.copy-toast {
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  padding: 8px 12px;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
+}
+
 .banner-danger {
   background: color-mix(in srgb, var(--destructive) 14%, transparent);
   color: var(--foreground);
