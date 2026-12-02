@@ -137,6 +137,7 @@
     <string name="show_profile">Vis profil</string>
     <string name="shows_members">Viser medlemmene</string>
     <string name="sign_in">Logg inn med OpenBase.one</string>
+    <string name="add_workspace">Legg til arbeidsområde</string>
     <string name="sign_out">Logg ut</string>
     <string name="signing_in">Logger inn …</string>
     <string name="star">Stjernemerk</string>

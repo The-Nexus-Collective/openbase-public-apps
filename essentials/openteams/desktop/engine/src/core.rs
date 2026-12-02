@@ -46,8 +46,8 @@ pub enum Command {
     SignIn,
     /// The program opened the sign-in page in the system's sign-in sheet.
     SigningIn,
-    /// The sheet came back: the code or token, and the verifier of this sign-in.
-    FinishSignIn(Result<Handed, String>, String),
+    /// The sheet came back: the code or token, and the sign-in it ends.
+    FinishSignIn(Result<Handed, String>, SheetSignIn),
     CancelSignIn,
     /// Signs in to one more workspace, as anyone, keeping the ones there are.
     AddWorkspace,
@@ -205,14 +205,23 @@ impl Default for AccountView {
     }
 }
 
+/// A sign-in running in the system's sheet (on a phone).
+#[derive(Clone)]
+pub struct SheetSignIn {
+    /// The address the sheet comes back to.
+    pub back: String,
+    pub verifier: String,
+    /// One more account next to the ones there are ("Add workspace"), not the first.
+    pub add: bool,
+}
+
 #[derive(Default)]
 pub struct Shared {
     views: Mutex<Views>,
     /// Messages of every workspace not delivered yet.
     pub unsent: AtomicU32,
-    /// The sign-in running in the system's sheet: the address it comes back to and its
-    /// verifier.
-    pub sign_in: Mutex<Option<(String, String)>>,
+    /// The sign-in running in the system's sheet.
+    pub sign_in: Mutex<Option<SheetSignIn>>,
     /// The meeting's room, for the program's video frames and camera.
     pub room: LiveRoom,
     /// How meetings join their rooms here; none where they open in the browser.
@@ -597,7 +606,7 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
-            Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
+            Command::FinishSignIn(handed, sheet) => self.finish_sign_in(handed, sheet),
             Command::CancelSignIn => {
                 if self.phase == Phase::SigningIn {
                     self.phase = Phase::SignedOut;
@@ -711,18 +720,27 @@ impl Core {
         });
     }
 
-    fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
+    /// An added account joins the ones there are, whose workspaces stay open meanwhile, as
+    /// [`Self::add_workspace`] does on a computer.
+    fn finish_sign_in(&mut self, handed: Result<Handed, String>, sheet: SheetSignIn) {
         let Account::Server(desktop) = &self.account else { return };
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
-        self.phase = Phase::SigningIn;
-        self.dirty |= ACCOUNT;
+        if sheet.add {
+            self.adding = true;
+        } else {
+            self.phase = Phase::SigningIn;
+            self.dirty |= ACCOUNT;
+        }
         let _ = std::thread::Builder::new().name("openteams-sign-in".into()).spawn(move || {
             let token = handed.and_then(|h| match h {
-                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| lang::sign_in_error(&e)),
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &sheet.verifier).map_err(|e| lang::sign_in_error(&e)),
                 Handed::Token(token) => Ok(token),
             });
-            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)));
-            let _ = inbox.send(Input::SignedIn(done));
+            let _ = if sheet.add {
+                inbox.send(Input::Added(token.and_then(|t| desktop.add_token(&t).map_err(|e| lang::error(&e)))))
+            } else {
+                inbox.send(Input::SignedIn(token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)))))
+            };
         });
     }
 

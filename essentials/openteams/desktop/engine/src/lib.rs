@@ -46,7 +46,7 @@ use openbase_desktop::signin;
 use serde_json::{Value, json};
 
 use crate::assistant::Ask;
-use crate::core::{Command, Input, Meet, Shared};
+use crate::core::{Command, Input, Meet, Shared, SheetSignIn};
 use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 pub use crate::secrets::{SecretStore, use_secret_store};
@@ -159,6 +159,20 @@ impl Engine {
     fn send(&self, command: Command) {
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Cmd(command));
     }
+
+    /// Starts a sign-in in the system's sheet and answers its page. `add` asks the page for
+    /// another person even when the browser is signed in already, as the web's switcher does.
+    fn sheet_sign_in(&self, redirect: &str, add: bool) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let mut url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        if add {
+            url.push_str("&add=1");
+        }
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some(SheetSignIn { back, verifier, add });
+        Some(url)
+    }
 }
 
 impl Drop for Engine {
@@ -183,26 +197,29 @@ impl Engine {
     /// `redirect` (the app's own scheme, e.g. `openbase://openteams/signed-in`). None in the
     /// sample workspace.
     pub fn sign_in_url(&self, redirect: String) -> Option<String> {
-        let origin = self.origin.as_ref()?;
-        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
-        let verifier = signin::verifier();
-        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
-        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        let url = self.sheet_sign_in(&redirect, false)?;
         self.send(Command::SigningIn);
         Some(url)
+    }
+
+    /// "Add workspace" on a phone: the sign-in page for one more account, as anyone, while the
+    /// workspaces there are stay open; the one added comes to the front. The sheet comes back
+    /// through [`Engine::finish_sign_in`]. None in the sample workspace.
+    pub fn add_workspace_url(&self, redirect: String) -> Option<String> {
+        self.sheet_sign_in(&redirect, true)
     }
 
     /// The address the sign-in sheet came back with. False when it is not this sign-in's.
     pub fn finish_sign_in(&self, callback: String) -> bool {
         let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some((back, verifier)) = pending.clone() else {
+        let Some(sheet) = pending.clone() else {
             return false;
         };
-        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+        let Some(handed) = signin::parse_app_callback(&callback, &sheet.back) else {
             return false;
         };
         *pending = None;
-        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), sheet));
         true
     }
 

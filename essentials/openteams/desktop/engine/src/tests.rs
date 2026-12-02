@@ -426,6 +426,7 @@ fn after_a_wake_live_changes_and_sending_go_on() {
             .filter(|m| m.mine && m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "Wieder da"))
     });
     assert!(engine.sign_in_url("openbase://openteams/signed-in".into()).is_none(), "no sign-in in the sample");
+    assert!(engine.add_workspace_url("openbase://openteams/signed-in".into()).is_none(), "no other account in the sample");
 }
 
 #[test]

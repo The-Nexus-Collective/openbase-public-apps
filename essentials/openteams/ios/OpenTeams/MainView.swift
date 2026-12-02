@@ -961,6 +961,12 @@ struct WorkspaceDrawer: View {
             }
             Divider()
             VStack(spacing: 0) {
+                if !model.demo {
+                    DrawerAction(icon: "plus", title: L("Add workspace"), destructive: false) {
+                        close()
+                        model.addWorkspace()
+                    }
+                }
                 DrawerAction(
                     icon: model.account.status?.busy == true ? "minus.circle" : "face.smiling",
                     title: model.account.status.map(statusLine).flatMap { $0.isEmpty ? nil : $0 } ?? L("Set status"),

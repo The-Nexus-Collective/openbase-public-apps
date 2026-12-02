@@ -187,7 +187,10 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   the camera asks before it starts a meeting, which reaches everyone in the conversation.
 - **Sign-in** in the system's sign-in sheet (`ASWebAuthenticationSession`, coming back to
   `openbase://openteams/signed-in`); the account stays in the keychain, shared with the share
-  extension through a keychain group and readable after the first unlock.
+  extension through a keychain group and readable after the first unlock. *Add workspace* in the
+  workspace drawer signs in one more account the same way (`Engine::add_workspace_url`, `add=1`
+  so the page asks for another person), so workspaces of a second email sit next to the first,
+  as on the Mac and the web.
 - **Push straight from OpenBase.one to Apple** (APNs, device kind `apns`, scoped to this app): the
   phone hears only OpenTeams' notifications and its badge counts only those. A tap opens the
   conversation or thread at the message. While the app is in front, the live connection shows new

@@ -238,10 +238,22 @@ final class AppModel {
     // MARK: Sign-in
 
     func signIn() {
-        guard !demo, let address = engine.signInUrl(redirect: "openbase://openteams/signed-in"), let url = URL(string: address) else {
+        guard !demo, let address = engine.signInUrl(redirect: Self.signedInAddress), let url = URL(string: address) else {
             engine.signIn()
             return
         }
+        openSignInSheet(url)
+    }
+
+    /// Signs in one more account, whose workspaces join the ones there are.
+    func addWorkspace() {
+        guard !demo, let address = engine.addWorkspaceUrl(redirect: Self.signedInAddress), let url = URL(string: address) else { return }
+        openSignInSheet(url)
+    }
+
+    private static let signedInAddress = "openbase://openteams/signed-in"
+
+    private func openSignInSheet(_ url: URL) {
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "openbase") { [weak self] callback, _ in
             DispatchQueue.main.async {
                 guard let self else { return }

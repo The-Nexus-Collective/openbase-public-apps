@@ -137,6 +137,7 @@
     <string name="show_profile">Pokaż profil</string>
     <string name="shows_members">Pokazuje członków</string>
     <string name="sign_in">Zaloguj się przez OpenBase.one</string>
+    <string name="add_workspace">Dodaj obszar roboczy</string>
     <string name="sign_out">Wyloguj</string>
     <string name="signing_in">Logowanie …</string>
     <string name="star">Oznacz</string>

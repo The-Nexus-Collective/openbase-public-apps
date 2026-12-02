@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
@@ -153,6 +154,12 @@ private fun WorkspaceDrawer(model: AppModel, close: () -> Unit) {
             }
         }
         HorizontalDivider()
+        if (!model.demo) {
+            DrawerAction(Icons.Filled.Add, stringResource(R.string.add_workspace)) {
+                close()
+                model.addWorkspace()
+            }
+        }
         val status = model.account.status
         val line = status?.let { statusLine(it) }.orEmpty()
         DrawerAction(if (status?.busy == true) Icons.Filled.RemoveCircleOutline else Icons.Outlined.EmojiEmotions, line.ifEmpty { stringResource(R.string.set_status) }) {
