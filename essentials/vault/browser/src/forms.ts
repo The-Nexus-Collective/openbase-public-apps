@@ -67,7 +67,7 @@ export function classify(input: HTMLInputElement): FieldKind | null {
   if (!TEXTUAL.has(input.type)) return null
   const root = scope(input)
   const passwords = passwordsOf(root)
-  if (!passwords.length) return tokens(input).includes('username') ? 'login' : null
+  if (!passwords.length) return tokens(input).some((t) => t === 'username' || t === 'email') ? 'login' : null
   return usernameFor(root, passwords[0]) === input ? (passwordKind(passwords[0]!) === 'new' ? 'new' : 'login') : null
 }
 

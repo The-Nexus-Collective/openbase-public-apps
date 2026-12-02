@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Email-first sign-in</title></head>
+<body>
+  <form id="form" action="/login/identify">
+    <label>Sign-in email <input id="user" name="email" type="email" autocomplete="email" data-expect="login"></label>
+    <button type="submit">Continue</button>
+  </form>
+  <form id="contact" action="/contact">
+    <label>Contact email <input id="contact-email" name="email" type="email" data-expect="none"></label>
+  </form>
+</body>
+</html>
