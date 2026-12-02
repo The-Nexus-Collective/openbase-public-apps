@@ -338,7 +338,8 @@ describe('Market facts, lessons and the market@1 briefing', () => {
     const { product: p } = (await mgr.action('upsertProduct', { name: `Briefing product ${seq}`, website: 'https://example.com' })) as { product: Product }
     await mgr.action('linkMarketProduct', { market: m.id, product: p.id })
     const researching = (await caller.action('getMarketBriefing', { market: m.id })) as Briefing
-    expect(researching.productProfileStatus).toBe('researching')
+    // The background research can finish before this read.
+    expect(['researching', 'ready']).toContain(researching.productProfileStatus)
 
     await mgr.triggers.settle()
     const ready = (await caller.action('getMarketBriefing', { market: m.id })) as Briefing
