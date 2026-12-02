@@ -22,6 +22,17 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('locks', () => {
+  it('requires an explicit pairing action after a manual lock', async () => {
+    const { store, locks } = await setup()
+    await locks.lock('manual')
+    expect(await store.lockReason()).toBe('manual')
+    expect(await locks.allowsPairing(false)).toBe(false)
+    expect(await locks.allowsPairing(true)).toBe(true)
+    const apply = vi.fn(async () => 'allowed')
+    expect(await locks.commitPairing(locks.revision, true, apply)).toBe('allowed')
+    expect(apply).toHaveBeenCalledOnce()
+  })
+
   it('locks after the idle limit without activity', async () => {
     const { store, locked } = await setup(5)
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
@@ -61,11 +72,11 @@ describe('locks', () => {
     expect(alarms.pending()).toEqual([])
   })
 
-  it('a Lock button press leaves no reason to show', async () => {
+  it('records a manual lock after clearing the unlocked session', async () => {
     const { store, locks } = await setup()
     await locks.lock('manual')
     expect(await store.unlocked()).toEqual({})
-    expect(await store.lockReason()).toBeNull()
+    expect(await store.lockReason()).toBe('manual')
   })
 
   it('takes a new idle limit from Settings on the next activity', async () => {

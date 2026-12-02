@@ -8,12 +8,33 @@ export type Alarms = {
 }
 
 export class Locks {
+  #changes: Promise<unknown> = Promise.resolve()
+  #revision = 0
+
   constructor(
     private readonly store: Store,
     private readonly alarms: Alarms,
     private readonly onLock: () => void | Promise<void>,
     private readonly now: () => number = Date.now,
   ) {}
+
+  #ordered<T>(change: () => Promise<T>): Promise<T> {
+    const next = this.#changes.then(change)
+    this.#changes = next.catch(() => undefined)
+    return next
+  }
+
+  get revision(): number {
+    return this.#revision
+  }
+
+  async allowsPairing(explicit: boolean): Promise<boolean> {
+    return explicit || await this.store.lockReason() !== 'manual'
+  }
+
+  commitPairing<T>(revision: number, explicit: boolean, apply: () => Promise<T>): Promise<T | null> {
+    return this.#ordered(async () => revision === this.#revision && await this.allowsPairing(explicit) ? apply() : null)
+  }
 
   async #arm(): Promise<void> {
     const { idleMinutes } = await this.store.settings()
@@ -52,11 +73,14 @@ export class Locks {
     if (state === 'locked') await this.lock('screen')
   }
 
-  async lock(reason: LockReason): Promise<void> {
-    const wasUnlocked = Object.keys(await this.store.unlocked()).length > 0
-    await this.store.clearUnlocked()
-    await this.alarms.clear(IDLE_ALARM)
-    if (wasUnlocked) await this.store.saveLockReason(reason === 'manual' ? null : reason)
-    await this.onLock()
+  lock(reason: LockReason): Promise<void> {
+    this.#revision++
+    return this.#ordered(async () => {
+      const wasUnlocked = Object.keys(await this.store.unlocked()).length > 0
+      if (reason === 'manual' || wasUnlocked) await this.store.saveLockReason(reason)
+      await this.store.clearUnlocked()
+      await this.alarms.clear(IDLE_ALARM)
+      await this.onLock()
+    })
   }
 }

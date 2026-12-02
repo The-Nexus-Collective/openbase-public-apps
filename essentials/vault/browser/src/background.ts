@@ -63,10 +63,16 @@ const pairing = new Pairing(
   },
 )
 
-async function pairedUnlock(): Promise<Responses['pairedUnlock']> {
-  const result = await keyring.unlockPaired((people) => pairing.unlock(people))
-  if (result.unlocked.length) await locks.unlocked()
-  return result
+async function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']> {
+  const revision = locks.revision
+  if (!(await locks.allowsPairing(explicit))) return { paired: 'unavailable', unlocked: [] }
+  return keyring.unlockPaired((people) => pairing.unlock(people), async (write) =>
+    await locks.commitPairing(revision, explicit, async () => {
+      const unlocked = await write()
+      if (unlocked.length) await locks.unlocked()
+      return unlocked
+    }) ?? [],
+  )
 }
 
 const sendTo = async (target: Target, message: ToContent) => {
@@ -231,7 +237,7 @@ const handlers: Handlers = {
     await locks.lock('manual')
     return null
   },
-  pairedUnlock,
+  pairedUnlock: ({ explicit }) => pairedUnlock(explicit),
   settings: async (change) => {
     const { type: _, ...values } = change
     const next = await store.saveSettings(values)

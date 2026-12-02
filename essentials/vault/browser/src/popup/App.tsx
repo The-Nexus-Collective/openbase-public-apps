@@ -149,9 +149,9 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
   const [error, setError] = useState('')
   const [paired, setPaired] = useState<Responses['pairedUnlock']['paired'] | null>(null)
   const time = duration(state.settings.idleMinutes * 60, language)
-  const withMac = useCallback(async () => {
+  const withMac = useCallback(async (explicit = false) => {
     try {
-      const result = await ask({ type: 'pairedUnlock' })
+      const result = await ask({ type: 'pairedUnlock', explicit })
       if (result.unlocked.length) onUnlocked('')
       else setPaired(result.paired)
     } catch {
@@ -159,10 +159,10 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
     }
   }, [onUnlocked])
   useEffect(() => {
-    if (pairingTried) return
+    if (pairingTried || state.lockReason === 'manual') return
     pairingTried = true
     void withMac()
-  }, [withMac])
+  }, [state.lockReason, withMac])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!password || busy) return
@@ -196,10 +196,13 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
         {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
         {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
         {state.lockReason === 'app' && <Banner tone="info">{t('lockedApp')}</Banner>}
+        {state.lockReason === 'manual' && paired !== 'needs_unlock' && (
+          <button type="button" className="button button-small" onClick={() => void withMac(true)}>{t('unlockWithMac')}</button>
+        )}
         {paired === 'needs_unlock' && (
           <Banner tone="info">
             <span>{t('pairedNeedsUnlock')}</span>
-            <button type="button" className="button button-small" onClick={() => void withMac()}>
+            <button type="button" className="button button-small" onClick={() => void withMac(true)}>
               {t('unlockWithMac')}
             </button>
           </Banner>

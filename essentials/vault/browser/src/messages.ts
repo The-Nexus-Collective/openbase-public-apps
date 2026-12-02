@@ -33,7 +33,7 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('openAndFill'), id }),
   z.object({ type: z.literal('trust'), workspace: slug, vault: id, owner: id, fingerprint: z.string().regex(/^[0-9a-f]{64}$/) }),
   z.object({ type: z.literal('lock') }),
-  z.object({ type: z.literal('pairedUnlock') }),
+  z.object({ type: z.literal('pairedUnlock'), explicit: z.boolean().optional() }),
   z.object({
     type: z.literal('settings'),
     idleMinutes: oneOf(IDLE_CHOICES).optional(),
