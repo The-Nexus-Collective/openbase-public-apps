@@ -204,6 +204,20 @@ impl Store {
         tx.commit()
     }
 
+    pub fn scopes(&self) -> rusqlite::Result<Vec<Scope>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT workspace, person FROM profiles UNION SELECT workspace, person FROM vaults
+             UNION SELECT workspace, person FROM items UNION SELECT workspace, person FROM revisions",
+        )?;
+        stmt.query_map([], |r| Ok(Scope { workspace: r.get(0)?, person: r.get(1)? }))?.collect()
+    }
+
+    pub fn sign_out_all(&mut self) -> rusqlite::Result<()> {
+        let tx = self.db.transaction()?;
+        tx.execute_batch("DELETE FROM profiles; DELETE FROM items; DELETE FROM vaults;")?;
+        tx.commit()
+    }
+
     pub fn remove_workspace(&mut self, workspace: &str) -> rusqlite::Result<()> {
         let tx = self.db.transaction()?;
         for table in ["vaults", "items", "revisions", "profiles"] {

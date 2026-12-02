@@ -790,6 +790,7 @@
 "signIn.welcome" = "Willkommen bei Vault";
 "signInAgain" = "Bitte melde dich erneut an.";
 "signInFailed" = "Die Anmeldung ist fehlgeschlagen. Versuch es noch einmal.";
+"signOutLocalCleanupFailed" = "Vault konnte nicht alle lokalen Arbeitsbereichsdaten auf diesem Mac löschen.";
 "signInNoBrowser" = "Der Browser konnte nicht geöffnet werden.";
 "signInNoWorkspace" = "Du bist noch in keinem Workspace. Erstelle einen im Browser oder lass dich einladen.";
 "signInTimedOut" = "Die Anmeldung im Browser wurde nicht abgeschlossen.";

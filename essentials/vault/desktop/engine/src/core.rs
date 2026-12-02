@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -21,7 +21,7 @@ use crate::bridge::{
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
-use crate::device::{Access, Device, Scope};
+use crate::device::{Access, Device, DeviceStore, Scope};
 use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
 use crate::field_kinds;
 use crate::history::{self, Removed, Slot, Version};
@@ -1704,6 +1704,32 @@ fn store_path(data_dir: &str, origin: &str) -> Option<PathBuf> {
     Some(PathBuf::from(data_dir).join(format!("vault-{host}.sqlite")))
 }
 
+pub(crate) fn forget_device_workspaces(data_dir: &Path, device: &Device<impl DeviceStore>) -> bool {
+    let mut complete = true;
+    for path in crate::autofill::stores(data_dir) {
+        if !path.symlink_metadata().is_ok_and(|info| info.is_file()) {
+            complete = false;
+            continue;
+        }
+        let Ok(mut store) = Store::open(&path) else {
+            complete = false;
+            continue;
+        };
+        match store.scopes() {
+            Ok(scopes) => {
+                let outbox = Outbox::beside(&path);
+                for scope in scopes {
+                    complete &= device.forget_unlock(&scope).is_ok();
+                    outbox.clear(&scope);
+                }
+            }
+            Err(_) => complete = false,
+        }
+        complete &= store.sign_out_all().is_ok();
+    }
+    complete
+}
+
 impl Core {
     fn new(config: Config, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let desktop = config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin);
@@ -2472,8 +2498,21 @@ impl Core {
     }
 
     fn forget_all(&mut self) {
-        for space in self.spaces.values_mut() {
-            space.forget();
+        if self.store.is_some() {
+            for space in self.spaces.values_mut() {
+                space.lock();
+            }
+            let device = Device::new(Local::new(self.config.access_group.as_deref(), ""));
+            if !forget_device_workspaces(Path::new(&self.config.data_dir), &device) {
+                for space in self.spaces.values_mut() {
+                    space.forget();
+                }
+                self.say(msg("signOutLocalCleanupFailed"));
+            }
+        } else {
+            for space in self.spaces.values_mut() {
+                space.forget();
+            }
         }
         self.spaces.clear();
         self.recent.clear();

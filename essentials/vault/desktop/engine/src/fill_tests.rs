@@ -117,6 +117,23 @@ fn the_app_caches_the_profile_it_unlocked_and_sign_out_removes_it() {
 }
 
 #[test]
+fn signing_out_clears_all_cached_workspaces_on_the_device() {
+    let mac = mac();
+    let extra = Scope { workspace: "not-opened-this-run".into(), person: "other-member".into() };
+    let other_path = mac.dir.path().join("vault-other.example.sqlite");
+    let other = Store::open(&other_path).unwrap();
+    other.keep_profile(&extra, "Other", &mac.world.me.profile).unwrap();
+    mac.trust.write(&scope(), Slot::Identity, b"fixture-one").unwrap();
+    mac.trust.write(&extra, Slot::Identity, b"fixture-two").unwrap();
+
+    assert!(crate::core::forget_device_workspaces(mac.dir.path(), &Device::new(mac.trust)));
+    assert!(Store::open_read_only(&path(mac.dir.path())).unwrap().profiles().unwrap().is_empty());
+    assert!(Store::open_read_only(&other_path).unwrap().profiles().unwrap().is_empty());
+    assert!(mac.trust.read(&scope(), Slot::Identity).unwrap().is_none());
+    assert!(mac.trust.read(&extra, Slot::Identity).unwrap().is_none());
+}
+
+#[test]
 fn a_password_fill_decrypts_one_item_and_leaves_nothing_unlocked() {
     let mac = mac();
     assert_eq!(pair(mac.fill(&password(), &mac.bank, Want::Password).unwrap()), ("ana".into(), "bank-pw".into()));
