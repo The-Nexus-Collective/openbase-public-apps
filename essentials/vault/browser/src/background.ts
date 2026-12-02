@@ -209,7 +209,7 @@ const handlers: Handlers = {
 type Viewer = { tabId: number }
 type FrameHandlers = { [K in FrameRequest['type']]: (message: Extract<FrameRequest, { type: K }>, viewer: Viewer) => Promise<FrameResponses[K]> }
 
-const frameHandlers: FrameHandlers = {
+const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
   menuView: async ({ token }, viewer) => {
     const view = await inline.menuView(token, viewer)
     const offered = view.state === 'ready' && view.field === 'login' ? await passkeys.offered(await inline.menuFrame(token, viewer)) : []
@@ -298,6 +298,15 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (own('menu.html', sender.url) || own('offer.html', sender.url) || own('passkey.html', sender.url)) {
     const parsed = frameRequest.safeParse(message)
     if (!parsed.success) return false
+    if (parsed.data.type === 'frameSize') {
+      const { token, height } = parsed.data
+      const page = (['menu.html', 'offer.html', 'passkey.html'] as const).find(
+        (page) => sender.url === `${chrome.runtime.getURL(page)}#${token}`,
+      )
+      if (!page) return false
+      const target = page === 'menu.html' ? inline.menuFrame(token, { tabId }) : Promise.resolve({ tabId, frameId: 0 })
+      return answer(target.then((frame) => sendTo(frame, { type: 'frameSize', token, height })).then(() => null), reply)
+    }
     const run = frameHandlers[parsed.data.type] as (m: FrameRequest, v: Viewer) => Promise<unknown>
     return answer(run(parsed.data, { tabId }), reply)
   }

@@ -8,14 +8,14 @@ const OFFER = { width: 360, height: 216 }
 const SHEET = { width: 360, height: 320 }
 const ICON = 18
 
-type Mounted = { host: HTMLElement; frame: HTMLIFrameElement }
+type Mounted = { host: HTMLElement; frame: HTMLIFrameElement; token: string; height: number }
 
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
 let icon: { host: HTMLElement; button: HTMLButtonElement; observer: MutationObserver } | null = null
-let menu: (Mounted & { token: string }) | null = null
+let menu: Mounted | null = null
 let menuRevision = 0
 let offer: Mounted | null = null
-let sheet: (Mounted & { token: string }) | null = null
+let sheet: Mounted | null = null
 const passkeyRequests = new Map<string, string>()
 let lastCapture = ''
 
@@ -32,9 +32,9 @@ function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: stri
   const frame = document.createElement('iframe')
   frame.src = `${chrome.runtime.getURL(page)}#${token}`
   frame.setAttribute('allow', '')
-  frame.style.cssText = `all: initial; position: fixed; width: ${size.width}px; height: ${size.height}px; border: 0; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.24); background: transparent; color-scheme: normal;`
+  frame.style.cssText = `all: initial; position: fixed; width: min(${size.width}px, calc(100vw - 24px)); height: ${size.height}px; border: 0; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.24); background: transparent; color-scheme: normal;`
   root.appendChild(frame)
-  return { host, frame }
+  return { host, frame, token, height: size.height }
 }
 
 function placeIcon(input: HTMLInputElement): void {
@@ -67,6 +67,8 @@ function removeIcon(): void {
 }
 
 function position(): void {
+  if (offer) positionPrompt(offer, OFFER.height)
+  if (sheet) positionPrompt(sheet, SHEET.height)
   if (!active) return
   const rect = active.input.getBoundingClientRect()
   if (icon) {
@@ -74,9 +76,14 @@ function position(): void {
     icon.button.style.top = `${rect.top + (rect.height - ICON) / 2}px`
   }
   if (menu) {
-    const below = rect.bottom + 4 + MENU.height <= innerHeight
-    menu.frame.style.left = `${Math.max(4, Math.min(rect.left, innerWidth - MENU.width - 4))}px`
-    menu.frame.style.top = `${below ? rect.bottom + 4 : Math.max(4, rect.top - MENU.height - 4)}px`
+    const maxHeight = Math.min(menu.height, MENU.height)
+    const belowSpace = innerHeight - 8 - rect.bottom
+    const aboveSpace = rect.top - 8
+    const below = belowSpace >= maxHeight || belowSpace >= aboveSpace
+    const height = Math.max(1, Math.min(maxHeight, below ? belowSpace : aboveSpace))
+    menu.frame.style.height = `${height}px`
+    menu.frame.style.left = `${Math.max(4, Math.min(rect.left, innerWidth - menu.frame.offsetWidth - 4))}px`
+    menu.frame.style.top = `${Math.max(4, Math.min(innerHeight - height - 4, below ? rect.bottom + 4 : rect.top - height - 4))}px`
   }
 }
 
@@ -87,7 +94,7 @@ async function openMenu(keyboard = false): Promise<void> {
   const revision = menuRevision
   const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind })) as { ok: boolean; value?: { token: string } } | undefined
   if (!answer?.ok || !answer.value || revision !== menuRevision || active !== field || !field.input.isConnected) return
-  const mounted = { ...frameFor('menu.html', answer.value.token, MENU), token: answer.value.token }
+  const mounted = frameFor('menu.html', answer.value.token, MENU)
   menu = mounted
   position()
   if (keyboard) {
@@ -107,12 +114,17 @@ function syncOfferVisibility(): void {
   if (offer) offer.host.style.display = sheet ? 'none' : ''
 }
 
+function positionPrompt(prompt: Mounted, maxHeight: number): void {
+  prompt.frame.style.height = `${Math.max(1, Math.min(prompt.height, maxHeight, innerHeight - 24))}px`
+  prompt.frame.style.top = '12px'
+  prompt.frame.style.right = '12px'
+}
+
 function showOffer(token: string): void {
   if (window.top !== window) return
   offer?.host.remove()
   offer = frameFor('offer.html', token, OFFER)
-  offer.frame.style.top = '12px'
-  offer.frame.style.right = '12px'
+  positionPrompt(offer, OFFER.height)
   syncOfferVisibility()
 }
 
@@ -210,9 +222,8 @@ async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): 
   passkeyRequests.set(start.token, message.id)
   if (start.kind === 'sheet') {
     sheet?.host.remove()
-    sheet = { ...frameFor('passkey.html', start.token, SHEET), token: start.token }
-    sheet.frame.style.top = '12px'
-    sheet.frame.style.right = '12px'
+    sheet = frameFor('passkey.html', start.token, SHEET)
+    positionPrompt(sheet, SHEET.height)
     syncOfferVisibility()
   }
 }
@@ -235,7 +246,13 @@ if (window.top === window) {
 }
 
 chrome.runtime.onMessage.addListener((message: ToContent) => {
-  if (message.type === 'passkeyDone') {
+  if (message.type === 'frameSize') {
+    const mounted = [menu, offer, sheet].find((candidate) => candidate?.token === message.token)
+    if (mounted) {
+      mounted.height = message.height
+      position()
+    }
+  } else if (message.type === 'passkeyDone') {
     const id = passkeyRequests.get(message.token)
     passkeyRequests.delete(message.token)
     closeSheet(message.token)

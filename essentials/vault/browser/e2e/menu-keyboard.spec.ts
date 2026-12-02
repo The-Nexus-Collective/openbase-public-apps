@@ -30,6 +30,7 @@ test('keyboard navigation moves through Vault options, escapes and fills with En
   const options = getMenu()!.getByRole('button')
   await expect(options).toHaveCount(2)
   await expect(options.first()).toBeFocused()
+  await expect.poll(() => options.last().evaluate((last) => innerHeight - last.getBoundingClientRect().bottom)).toBeCloseTo(11, 0)
   await page.keyboard.press('ArrowDown')
   await expect(options.nth(1)).toBeFocused()
   await page.keyboard.press('ArrowUp')

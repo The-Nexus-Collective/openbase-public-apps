@@ -41,6 +41,7 @@ type GuardedProps = {
 
 export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     const el = ref.current
@@ -51,6 +52,23 @@ export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps)
       setVisible(!!last && last.isIntersecting && last.isVisible !== false)
     }, init)
     observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    const panel = ref.current
+    const body = bodyRef.current
+    if (!panel || !body) return
+    let previous = 0
+    const observer = new ResizeObserver(() => {
+      // The inner panel is not constrained by the iframe height. Measure it, not
+      // the outer viewport, so an already scrollable panel can also shrink.
+      const chromeHeight = panel.offsetHeight - panel.clientHeight
+      const height = Math.min(10_000, Math.ceil(body.getBoundingClientRect().height + chromeHeight))
+      if (height <= 0 || height === previous) return
+      previous = height
+      void ask({ type: 'frameSize', token, height }).catch(() => undefined)
+    })
+    observer.observe(body, { box: 'border-box' })
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
@@ -67,7 +85,7 @@ export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps)
   }, [visible, focusFirstButton])
   return (
     <div ref={ref} className="guard" inert={!visible || undefined} onKeyDown={onKeyDown}>
-      {children}
+      <div ref={bodyRef} className="guard-body">{children}</div>
     </div>
   )
 }

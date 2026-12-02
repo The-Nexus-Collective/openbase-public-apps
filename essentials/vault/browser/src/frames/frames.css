@@ -5,12 +5,15 @@ body.in-page {
 .in-page .guard {
   height: 100vh;
   overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.in-page .guard-body {
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
 }
 
 .passkey-frame .actions {
