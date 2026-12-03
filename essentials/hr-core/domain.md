@@ -28,8 +28,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: employees.managers, employees.access, employments.viewers, employments.access, personalDetails.access, orgAssignments.access, workingTimes.access, workingTimeWeeks.access, costShares.access
 - **R11** Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.
   - Enforced by: personalDetails.access, personalChanges.access
-- **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so.
-  - Enforced by: employees.unique(account), hire, inviteAccounts
+- **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out.
+  - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones
 - **R13** A personnel number is unique within its legal entity.
   - Enforced by: employments.unique(legalEntity,personnelNumber)
 - **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
@@ -1384,6 +1384,27 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member and then HR confirm her end of access
 - Then The member is refused; HR gets nothing to confirm
 - Covers: confirmAccessEnds
+
+### S213 (R12)
+
+- Given A person with an account
+- When HR asks for a new code valid for 3 days, a member asks too, and HR asks for 31 days
+- Then HR gets a code that works for a while; the member is refused, and 31 days is refused
+- Covers: issueActivationCode
+
+### S214 (R12)
+
+- Given Wil has a work email, a colleague an account, Xia neither
+- When HR creates an account without mail for Wil and the colleague, a member for Xia, and HR asks a code for Xia
+- Then Wil and the colleague are refused (invite, or already linked); the member is refused; Xia has no account to give a code to yet
+- Covers: createAccountWithoutMail, issueActivationCode
+
+### S215 (R12)
+
+- Given Yan without an account, a colleague with one
+- When HR signs their phones out, and a member tries
+- Then No phone is signed in for either; the member is refused
+- Covers: signOutPhones
 
 ## Shared data
 

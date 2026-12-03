@@ -78,6 +78,13 @@ line manager. An end the OS holds shows on the person page, where another HR
 person confirms it (`confirmAccessEnds`); `{ members: 'ended' }` and
 `'restored'` keep the person page true when an admin acts in Admin.
 
+People without a work email get an account without mail (`server/phone-access.ts`,
+R12): HR creates it on the person page and hands over a sheet with a one-time
+activation code and its QR code (`openbase://activate?code=…`) in the
+person's language, drawn with `qrcode` (`src/components/activation-code.tsx`).
+The code is shown once and kept nowhere in HR Core. HR signs a lost phone out
+and gives a new code.
+
 Public holidays come from the OS calendar (ADR 0042, `server/holidays.ts`):
 a location's calendar is a country (`DE`) or a country and region
 (`DE-BY`, `GB-SCT`) of the OS catalog, asked once per year for a range of

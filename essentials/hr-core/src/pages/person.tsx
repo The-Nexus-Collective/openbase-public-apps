@@ -34,6 +34,7 @@ import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issue
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
 import { AccessEndBanner } from '../components/access-end'
+import { PhoneAccess } from '../components/activation-code'
 import { Reminders } from '../components/reminders'
 import { StatementDialog } from '../components/statement'
 import { PersonDocuments } from './documents'
@@ -197,6 +198,7 @@ function OverviewView({ data, current, onExit }: { data: Overview; current: Empl
           <Property label={t('workEmail')} value={person.workEmail ?? ''} readOnly={!hr} onChange={hr ? save('workEmail') : undefined} />
           <Property label={t('workPhone')} value={person.workPhone ?? ''} placeholder="+49 30 1234567" readOnly={!hr && !ownContact} onChange={hr || ownContact ? save('workPhone') : undefined} />
           <Property label={t('account')} type="person" value={person.account ?? ''} placeholder={t('noAccount')} readOnly={!hr} onChange={hr ? save('account') : undefined} />
+          {hr ? <PhoneAccess person={{ id: person.id, name: person.displayName || `${person.firstName} ${person.lastName}`, account: person.account ?? null, workEmail: person.workEmail ?? null }} onChanged={() => undefined} /> : null}
           <Property label={t('state')} type="badge" value={t(`state_${person.state}`)} tones={{ [t(`state_${person.state}`)]: EMPLOYEE_TONES[person.state] }} readOnly />
         </Properties>
         <CustomFields app={app} collection="employees" record={person} readOnly={!hr} />

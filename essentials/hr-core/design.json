@@ -3913,6 +3913,18 @@
     "confirmAccessEnds": {
       "effect": "write",
       "description": "Confirms ends of access the workspace holds for a second person; HR with the exits right, never the one who handed the end over."
+    },
+    "createAccountWithoutMail": {
+      "effect": "write",
+      "description": "Creates the Openbase account of a person without a work email and answers their first one-time activation code, shown once."
+    },
+    "issueActivationCode": {
+      "effect": "write",
+      "description": "A new one-time activation code for a person whose account has no mail address; the open one stops working."
+    },
+    "signOutPhones": {
+      "effect": "write",
+      "description": "Signs every phone of the person out and withdraws their open code."
     }
   },
   "contracts": {
@@ -4069,11 +4081,14 @@
     },
     {
       "id": "R12",
-      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so.",
+      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out.",
       "enforcedBy": [
         "employees.unique(account)",
         "hire",
-        "inviteAccounts"
+        "inviteAccounts",
+        "createAccountWithoutMail",
+        "issueActivationCode",
+        "signOutPhones"
       ]
     },
     {
@@ -7016,6 +7031,37 @@
       "then": "The member is refused; HR gets nothing to confirm",
       "covers": [
         "confirmAccessEnds"
+      ]
+    },
+    {
+      "id": "S213",
+      "rule": "R12",
+      "given": "A person with an account",
+      "when": "HR asks for a new code valid for 3 days, a member asks too, and HR asks for 31 days",
+      "then": "HR gets a code that works for a while; the member is refused, and 31 days is refused",
+      "covers": [
+        "issueActivationCode"
+      ]
+    },
+    {
+      "id": "S214",
+      "rule": "R12",
+      "given": "Wil has a work email, a colleague an account, Xia neither",
+      "when": "HR creates an account without mail for Wil and the colleague, a member for Xia, and HR asks a code for Xia",
+      "then": "Wil and the colleague are refused (invite, or already linked); the member is refused; Xia has no account to give a code to yet",
+      "covers": [
+        "createAccountWithoutMail",
+        "issueActivationCode"
+      ]
+    },
+    {
+      "id": "S215",
+      "rule": "R12",
+      "given": "Yan without an account, a colleague with one",
+      "when": "HR signs their phones out, and a member tries",
+      "then": "No phone is signed in for either; the member is refused",
+      "covers": [
+        "signOutPhones"
       ]
     }
   ],
