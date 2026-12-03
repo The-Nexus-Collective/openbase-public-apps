@@ -41,6 +41,9 @@ On the web, Recently Deleted names vaults with more than 500 restorable
 items. Item and password history warn when the view is limited to 100
 saved versions or when the underlying history scan can miss newer changes.
 
+All Items and Watchtower on the web refresh changed vaults without reloading
+unchanged vaults. Their decrypted rows are kept only in the open, unlocked view.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.

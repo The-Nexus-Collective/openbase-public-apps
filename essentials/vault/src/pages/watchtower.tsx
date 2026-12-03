@@ -33,7 +33,7 @@ function WatchtowerScreen({ generation }: { generation: number }) {
   const { t, locale } = useT()
   const navigate = useNavigate()
   const profile = useReadAction<LockedProfile | null>(app, 'getProfile', {}, { collections: ['profiles', 'publicKeys'] })
-  const { session, vaults, rows, setRows, unchecked, error, setError, alive } = useAllRows(generation, t)
+  const { session, vaults, rows, savedRow, unchecked, error, setError, alive } = useAllRows(generation, t)
   const directory = usePeople(app)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const [showIgnored, setShowIgnored] = useState(false), [busy, setBusy] = useState(false)
@@ -57,7 +57,7 @@ function WatchtowerScreen({ generation }: { generation: number }) {
       const content = withIgnoredAlerts(row.content, alerts, ignoring)
       const payload = encrypt(session.vault(v.keyId, v.keyVersion), content, { vaultId: v.keyId, itemId: row.record.keyId, keyVersion: v.keyVersion, revision: row.record.version + 1 })
       const { results: [vault, record] } = await vaultAction('saveItem', { vault: v.id, expectedVersion: v.version, keyId: row.record.keyId, keyVersion: v.keyVersion, payload, item: row.record.id, expectedItemVersion: row.record.version })
-      if (alive()) setRows((old) => old && old.map((r) => (r.record.id === record.id ? { vault, record, content } : r.vault.id === vault.id ? { ...r, vault } : r)))
+      if (alive()) savedRow(v, { vault, record, content })
     } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { if (alive()) setBusy(false) }
   }
   const alertsOf = (row: Row) => SHOWN.filter((issue) => view[issue].some((w) => w.row === row))
