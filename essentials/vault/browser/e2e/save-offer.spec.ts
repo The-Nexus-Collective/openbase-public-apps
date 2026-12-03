@@ -65,6 +65,18 @@ test('a sign-in that routes inside the same document offers to save the login', 
   await expect.poll(() => !!offer(page)).toBe(true)
 })
 
+test('a sign-up offers the password typed after revealing the field', async ({ context }) => {
+  const page = await context.newPage()
+  await page.goto(`${ORIGIN}/forms/signup.html`)
+  await page.locator('#user').fill('visible@example.com')
+  const field = page.locator('#pass')
+  await field.evaluate((input: HTMLInputElement) => { input.type = 'text' })
+  await field.fill('synthetic visible password')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect.poll(() => !!offer(page)).toBe(true)
+  await expect(offer(page)!.getByRole('heading', { name: 'Save login to Vault?' })).toBeVisible()
+})
+
 test('edit the title and username before saving a new login', async ({ context, openPopup, platform }) => {
   const page = await context.newPage()
   const popup = await openPopup()

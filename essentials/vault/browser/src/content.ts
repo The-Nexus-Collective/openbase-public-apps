@@ -22,6 +22,25 @@ let lastCapture = ''
 let signInTimer: ReturnType<typeof setInterval> | undefined
 const navigationDocument = crypto.getRandomValues(new Uint32Array(4)).join(':')
 
+// Only the same input that changed from a real password control to text in
+// this document and form qualifies. Never guess from a text field's name.
+const revealedPasswords = new WeakMap<HTMLInputElement, HTMLFormElement>()
+
+function recordReveals(mutations: MutationRecord[]): void {
+  for (const { target, oldValue } of mutations) {
+    if (!(target instanceof HTMLInputElement)) continue
+    if (target.type === 'text' && target.form && oldValue?.toLowerCase() === 'password') {
+      revealedPasswords.set(target, target.form)
+    } else {
+      revealedPasswords.delete(target)
+    }
+  }
+}
+
+const reveals = new MutationObserver(recordReveals)
+reveals.observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['type'] })
+const wasPassword = (input: HTMLInputElement): boolean => !!input.form && revealedPasswords.get(input) === input.form
+
 function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
   const host = document.createElement('vault-for-chrome')
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483647; top: 0; left: 0; width: 0; height: 0;'
@@ -161,7 +180,7 @@ function track(target: EventTarget | null): void {
 }
 
 function reportSignInResult(navigation: boolean): void {
-  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: hasCredentialFields(document) }).catch(() => undefined)
+  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: hasCredentialFields(document, wasPassword) }).catch(() => undefined)
 }
 
 function watchSameDocumentSignIn(initialPath: string): void {
@@ -174,7 +193,7 @@ function watchSameDocumentSignIn(initialPath: string): void {
       return
     }
     const path = location.pathname
-    if (path === initialPath || hasCredentialFields(document)) {
+    if (path === initialPath || hasCredentialFields(document, wasPassword)) {
       settledPath = null
     } else if (settledPath === path) {
       clearInterval(signInTimer)
@@ -186,9 +205,10 @@ function watchSameDocumentSignIn(initialPath: string): void {
 }
 
 function send(root: ParentNode): void {
-  const captured = capture(root)
+  recordReveals(reveals.takeRecords())
+  const captured = capture(root, wasPassword)
   if (!captured) return
-  const signIn = !newPasswordFields(root).some((field) => !!field.value)
+  const signIn = !newPasswordFields(root, wasPassword).some((field) => !!field.value)
   if (signIn) watchSameDocumentSignIn(location.pathname)
   else {
     clearInterval(signInTimer)

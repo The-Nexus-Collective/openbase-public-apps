@@ -47,6 +47,19 @@ describe('capture', () => {
     expect(capture(doc.getElementById('form')!)).toEqual({ username: '', password: 'new-one' })
   })
 
+  it('uses the revealed password control without treating other text fields as passwords', () => {
+    const doc = load('login.html')
+    const form = doc.getElementById('form')!
+    const password = input(doc, 'pass')
+    input(doc, 'user').value = 'synthetic@example.com'
+    password.type = 'text'
+    password.value = 'synthetic visible password'
+    expect(capture(form)).toBeNull()
+    expect(capture(form, (input) => input === password)).toEqual({
+      username: 'synthetic@example.com', password: 'synthetic visible password',
+    })
+  })
+
   it('has nothing to offer when no password was typed', () => {
     const doc = load('login.html')
     input(doc, 'user').value = 'ana'
