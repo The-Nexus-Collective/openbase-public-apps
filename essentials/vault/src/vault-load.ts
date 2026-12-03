@@ -19,3 +19,14 @@ export class VaultLoad {
     return () => this.selected === id && this.revision === revision
   }
 }
+
+export type VaultOpenFailure = { vault: string; message: string }
+export type VaultOpening = { kind: 'idle' | 'loading' } | { kind: 'failed'; message: string }
+
+export function vaultOpening(
+  target: string | null, opened: string | undefined, checkingOwner: string | undefined, failure: VaultOpenFailure | null,
+): VaultOpening {
+  if (!target || target === opened || target === checkingOwner) return { kind: 'idle' }
+  if (failure?.vault === target) return { kind: 'failed', message: failure.message }
+  return { kind: 'loading' }
+}

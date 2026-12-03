@@ -31,7 +31,7 @@ import { cardBrand, dateValid, displayed, localDate, warning, type Warning } fro
 import { STRENGTH_TEXT, passwordStrength } from '../strength'
 import type { GrantRow } from '../dtos'
 import { vaultActions } from '../vault-api'
-import { VaultLoad } from '../vault-load'
+import { VaultLoad, vaultOpening, type VaultOpenFailure } from '../vault-load'
 import { keepCurrentMetadata, saveRevision } from '../edit-conflict'
 import { DialogAttempts, type DialogErrors, type VaultDialog } from '../dialog-errors'
 
@@ -92,6 +92,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const problemIn = (dialog: VaultDialog) => dialogErrors[dialog] && <Banner tone="danger">{dialogErrors[dialog]}</Banner>
   const [myFingerprint, setMyFingerprint] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null), [details, setDetails] = useState<Details | null>(null)
+  const [openFailure, setOpenFailure] = useState<VaultOpenFailure | null>(null)
   const [pending, setPending] = useState<Details | null>(null), [ownerFingerprint, setOwnerFingerprint] = useState('')
   const [verified, setVerified] = useState(false)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
@@ -167,7 +168,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   function selectVault(id: string | null) {
     vaultLoad.current.select(id, () => {
       dialogAttempts.current.reset(); setDialogErrors({})
-      setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE)
+      setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE); setOpenFailure(null)
       setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set()); clearConflict()
     })
   }
@@ -176,6 +177,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const current = vaultLoad.current.refresh(v.id)
     if (!current) return null
     const valid = () => alive() && current()
+    setOpenFailure(null)
     try {
       let page = await vaultAction('listItems', { vault: v.id, limit: PAGE })
       const items = [...page.items]
@@ -198,10 +200,17 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       if (!valid()) return null
       setOwnerFingerprint(fingerprint); setPending(data); setVerified(false)
       return null
-    } catch (e) {
-      if (valid()) throw e
-      return null
+    } catch (error) {
+      if (!valid()) return null
+      if (opened.current?.vault.id !== v.id) {
+        setPending(null)
+        setOpenFailure({ vault: v.id, message: error instanceof Error ? error.message : t('somethingWrong') })
+      }
+      throw error
     }
+  }
+  const reportRefreshError = (vault: Vault, error: unknown) => {
+    if (alive() && opened.current?.vault.id === vault.id) setError(error instanceof Error ? error.message : t('somethingWrong'))
   }
   // The platform drives invalidation; no polling or persistent plaintext cache.
   const selectedVersion = vaults.items.find((v) => v.id === selected)?.version
@@ -214,7 +223,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     } else if (details && current.version !== details.vault.version) {
       const was = details.vault
       const rekeyed = current.keyVersion !== was.keyVersion || current.pendingKeyVersion !== was.pendingKeyVersion || current.rotationRequired !== was.rotationRequired || current.encryptedName !== was.encryptedName || `${current.editors}` !== `${was.editors}` || `${current.viewers}` !== `${was.viewers}`
-      if (rekeyed) void refreshVault(current).catch((e: Error) => alive() && setError(e.message))
+      if (rekeyed) void refreshVault(current).catch((error: unknown) => reportRefreshError(current, error))
       else setDetails({ ...details, vault: current })
     }
   }, [selectedVersion, vaults.loading, selected])
@@ -224,7 +233,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !selected) return
     const reload = () => {
       const current = vaults.items.find((record) => record.id === selected)
-      if (current) void refreshVault(current).catch((e: Error) => alive() && setError(e.message))
+      if (current) void refreshVault(current).catch((error: unknown) => reportRefreshError(current, error))
     }
     return api.live.subscribe((signal) => {
       if (signal.type !== 'change') { reload(); return }
@@ -251,7 +260,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (routed.id === selected) return
     setError(''); touch()
     selectVault(routed.id)
-    void refreshVault(routed).catch((e: Error) => alive() && setError(e.message))
+    void refreshVault(routed).catch((error: unknown) => reportRefreshError(routed, error))
   }, [session, vaultId, routed?.id, vaults.loading])
   const routedItem = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -556,8 +565,18 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const lines = (text: string) => <Stack gap="none">{text.split('\n').map((line, k) => <Text key={k}>{line || '\u00a0'}</Text>)}</Stack>
   const links = [...(draft.url ? [{ label: t('website'), url: draft.url }] : []), ...draft.urls].filter((link) => link.url)
   const pendingOwner = pending ? directory.name(pending.vault.owner) : ''
-  return <Page title={v ? (labels[v.id] ? shownName(v, labels[v.id]!.name, t) : t('vault')) : t('yourVaults')} subtitle={subtitle} icon="lock" actions={<>
-    {v ? <Button icon="add" variant="primary" disabled={!canEdit || busy} onPress={() => { touch(); setChoosing(true) }}>{t('newItem')}</Button> : <Button icon="add" variant="primary" onPress={() => { touch(); setNewVault(true) }}>{t('newVault')}</Button>}
+  const target = selected ?? (vaults.loading ? vaultId ?? null : null)
+  const opening = vaultOpening(target, details?.vault.id, pending?.vault.id, openFailure)
+  const retryVault = () => {
+    const vault = vaults.items.find((candidate) => candidate.id === selected)
+    if (!vault || opening.kind !== 'failed') return
+    touch()
+    void refreshVault(vault).catch((error: unknown) => reportRefreshError(vault, error))
+  }
+  const titleVault = v ?? (target === routed?.id ? routed : undefined)
+  const title = titleVault && labels[titleVault.id] ? shownName(titleVault, labels[titleVault.id]!.name, t) : target ? t('vault') : t('yourVaults')
+  return <Page title={title} subtitle={subtitle} icon="lock" actions={<>
+    {v ? <Button icon="add" variant="primary" disabled={!canEdit || busy} onPress={() => { touch(); setChoosing(true) }}>{t('newItem')}</Button> : !target && <Button icon="add" variant="primary" onPress={() => { touch(); setNewVault(true) }}>{t('newVault')}</Button>}
     {v && isOwner && v.kind === 'shared' && <Button icon="users" onPress={() => { touch(); setSharing(true) }}>{t('share')}</Button>}
     <Menu label={t('more')} items={more} onSelect={chooseMore} />
     <Button icon="lock" onPress={() => lockSession()}>{t('lock')}</Button>
@@ -566,8 +585,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     <Dialog open={myFingerprint !== null} title={t('yourFingerprint')} onClose={() => setMyFingerprint(null)}><Stack><Text tone="muted">{t('fingerprintText')}</Text><Fingerprint value={myFingerprint} /><Button icon="copy" copy={myFingerprint ?? ''} onPress={touch}>{t('copyFingerprint')}</Button></Stack></Dialog>
     {errorText && <Banner tone="danger">{errorText}</Banner>}
     {notice && <Banner tone={notice.kept ? 'warning' : 'success'}>{notice.text}</Banner>}
-    {selected && <Stack direction="horizontal"><Button icon="arrow-left" variant="ghost" onPress={() => { touch(); navigate('/') }}>{t('allVaults')}</Button></Stack>}
-    {!selected && <Section><List>{vaults.items.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, directory.name, t)}
+    {target && <Stack direction="horizontal"><Button icon="arrow-left" variant="ghost" onPress={() => { touch(); navigate('/') }}>{t('allVaults')}</Button></Stack>}
+    {opening.kind === 'loading' && <Section><Progress label={t('openingVault')} /></Section>}
+    {opening.kind === 'failed' && <Section><Stack>
+      <Banner tone="danger" title={t('openVaultFailed')}>{opening.message}</Banner>
+      <Button icon="rotate" onPress={retryVault}>{t('retryOpenVault')}</Button>
+    </Stack></Section>}
+    {!target && <Section><List>{vaults.items.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, directory.name, t)}
       subtitle={vaultAccess(record, me, !!labels[record.id], directory.name, t)}
       meta={record.rotationRequired ? t('rotateKey') : undefined} marker={record.rotationRequired ? 'rotate' : undefined} markerLabel={record.rotationRequired ? t('rotationRequired') : undefined}
       onPress={() => { touch(); navigate(`/vaults/${record.id}`) }} />)}</List>{!vaults.loading && !vaults.items.length && <EmptyState icon="lock" title={t('noVaults')} description={t('noVaultsText')} />}</Section>}

@@ -48,6 +48,9 @@ Web Vault shows save, delete, move, sharing, and rotation errors in the dialog
 where you started the action. If only the copy step of a move succeeds, the
 dialog tells you that the original remains and does not offer a duplicate retry.
 
+Opening a vault on the web shows a loading indicator until its contents or
+owner verification are ready. If opening fails, you can retry in the same view.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.
