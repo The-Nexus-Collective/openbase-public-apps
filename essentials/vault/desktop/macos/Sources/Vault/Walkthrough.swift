@@ -1097,11 +1097,16 @@ enum Walkthrough {
             log("  expecting [\(favoriteWork.joined(separator: ", "))]")
             model.engine.search(query: "=tag:work =favorite")
         }
-        await step(model, "search: a quoted phrase in one vault", until: { seen(titles()) == ["Streaming"] }) {
+        await step(model, "search: a quoted phrase in one vault", until: { !model.vaultQuery.isEmpty && seen(titles()) == ["Streaming"] }) {
             log("  expecting [Streaming]")
-            model.engine.search(query: "=vault:fam \"family@example\"")
+            model.searchVault("=vault:fam \"family@example\"")
         }
-        await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
+        await step(model, "select Favorites while searching", until: {
+            model.screen.query.isEmpty && model.vaultQuery.isEmpty && !model.vaultSearchPresented && model.screen.scope == .favorites
+        }) { model.selectSidebar(ItemScope.favorites.sidebarTag) }
+        await step(model, "select All Items after leaving search", until: { model.screen.scope == .all }) {
+            model.selectSidebar(ItemScope.all.sidebarTag)
+        }
         await step(model, "Rename Tag: sheet", until: { model.renamingTag == "work" }) { model.renamingTag = "work" }
         await step(model, "Rename Tag work to Office/Work", until: {
             finished() && tag("Office")?.count == UInt32(workCount) && tag("Office/Work")?.parent == "Office" && !model.screen.tags.contains { $0.name.lowercased() == "work" }

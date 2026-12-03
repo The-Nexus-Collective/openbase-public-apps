@@ -78,7 +78,7 @@ fn a_category_shows_only_its_items() {
     vaults.load(&mut session, &vault).unwrap();
     let shown = |name: &str, session: &mut _, vaults: &mut crate::vaults::Vaults<_>| -> Vec<(String, String)> {
         let scope = ItemScope::Category { name: name.into() };
-        list(vaults.entries(session), &BTreeMap::new(), &Showing::Scope(&scope), ItemSort::default(), &[])
+        list(vaults.entries(session), &BTreeMap::new(), &Showing::Scope(&scope), ItemSort::default(), &[], None)
             .into_iter()
             .map(|r| (r.title, r.symbol))
             .collect()
@@ -322,7 +322,7 @@ fn a_card_shows_template_labels_formatted_kinds_its_brand_and_copies_its_number_
     let mut session = world.session();
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
-    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default(), &[]);
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default(), &[], None);
     assert_eq!(rows.iter().map(|r| r.detail.as_str()).collect::<Vec<_>>(), ["Mastercard •••• 4444"]);
     let (listed, stored) = vaults.item(&mut session, &vault, &id).unwrap();
     let view = item_view(listed, stored.as_ref(), &[], None);

@@ -55,7 +55,7 @@ fn names(seeded: &Seeded) -> BTreeMap<String, String> {
 
 fn shown(seeded: &Seeded, showing: &Showing, sort: ItemSort) -> Vec<(String, String)> {
     let (mut session, mut vaults) = opened(seeded);
-    list(vaults.entries(&mut session), &names(seeded), showing, sort, &[]).into_iter().map(|row| (row.title, row.vault_name)).collect()
+    list(vaults.entries(&mut session), &names(seeded), showing, sort, &[], None).into_iter().map(|row| (row.title, row.vault_name)).collect()
 }
 
 fn titles(seeded: &Seeded, showing: &Showing, sort: ItemSort) -> Vec<String> {
@@ -168,7 +168,7 @@ fn rows_say_what_can_be_copied_opened_and_changed() {
     vaults.load(&mut session, &shared).unwrap();
     vaults.confirm(&mut session, &shared).unwrap();
     vaults.load(&mut session, &mine).unwrap();
-    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default(), &[]);
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default(), &[], None);
     let flags: Vec<_> = rows.iter().map(|r| (r.title.as_str(), r.has_username, r.has_password, r.has_totp, r.website.as_str(), r.editable)).collect();
     assert_eq!(flags, [("Note", false, false, false, "", true), ("Site", false, true, true, "https://admin.example.com", false)]);
 }
@@ -181,7 +181,7 @@ fn recently_opened_items_come_first_newest_first_and_never_from_the_archive() {
     let used = [at("Cloud", &seeded.work), at("Bank", &seeded.personal), ItemRef { vault: seeded.work.clone(), id: "gone".into() }];
     let sort = |ascending| ItemSort { by: SortBy::Recent, ascending };
     let order = |vaults: &mut Vaults<&MemoryStore>, session: &mut Session, sort| -> Vec<String> {
-        list(vaults.entries(session), &names(&seeded), &Showing::Scope(&ItemScope::All), sort, &used).into_iter().map(|row| row.title).collect()
+        list(vaults.entries(session), &names(&seeded), &Showing::Scope(&ItemScope::All), sort, &used, None).into_iter().map(|row| row.title).collect()
     };
     assert_eq!(order(&mut vaults, &mut session, sort(false)), ["Cloud", "Bank", "Archive", "Wi-Fi"]);
     assert_eq!(order(&mut vaults, &mut session, sort(true)), ["Bank", "Cloud", "Archive", "Wi-Fi"]);
@@ -204,14 +204,43 @@ fn a_parent_tag_lists_the_items_of_its_nested_tags() {
     vaults.load(&mut session, &personal).unwrap();
     let titles = |vaults: &mut Vaults<&MemoryStore>, session: &mut Session, name: &str| -> Vec<String> {
         let scope = ItemScope::Tag { name: name.into() };
-        list(vaults.entries(session), &BTreeMap::new(), &Showing::Scope(&scope), ItemSort::default(), &[]).into_iter().map(|row| row.title).collect()
+        list(vaults.entries(session), &BTreeMap::new(), &Showing::Scope(&scope), ItemSort::default(), &[], None)
+            .into_iter()
+            .map(|row| row.title)
+            .collect()
     };
     assert_eq!(titles(&mut vaults, &mut session, "Work"), ["Code", "Desk", "Infra"]);
     assert_eq!(titles(&mut vaults, &mut session, "work/INFRA"), ["Infra"]);
     let query = parse("=tag:work/code", &[]);
-    let found: Vec<String> = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search(query, false), ItemSort::default(), &[])
+    let found: Vec<String> = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search(query, false), ItemSort::default(), &[], None)
         .into_iter()
         .map(|row| row.title)
         .collect();
     assert_eq!(found, ["Code"]);
+}
+
+#[test]
+fn title_order_uses_the_active_language_in_search_and_in_lists() {
+    let collator = |locale| crate::listing::title_collator(Some(locale)).unwrap();
+    let labels = ["Zebra", "Łódź", "Lemon", "Äpfel"];
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Workspace");
+    for title in labels {
+        let mut contents = item(title, false, &[]);
+        contents["notes"] = json!("shared synthetic query");
+        world.put(&vault, &key, contents);
+    }
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let expected = ["Äpfel", "Lemon", "Łódź", "Zebra"];
+    for (locale, showing) in [("pl-PL", Showing::Scope(&ItemScope::All)), ("de-DE", Showing::Search(parse("synthetic", &[]), false))] {
+        let locale = collator(locale);
+        let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &showing, ItemSort::default(), &[], Some(&locale));
+        assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), expected);
+    }
+    let mut norwegian = ["Ås", "Øya", "Zebra", "Ære"];
+    let locale = collator("nb-NO");
+    norwegian.sort_by(|a, b| crate::listing::compare_titles(Some(&locale), a, b));
+    assert_eq!(norwegian, ["Zebra", "Ære", "Øya", "Ås"]);
 }

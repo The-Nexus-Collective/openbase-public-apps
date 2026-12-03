@@ -70,7 +70,7 @@ fn search_ranks_title_matches_first_in_the_list_and_in_quick_access() {
     let quick: Vec<String> = vaults.search(&mut session, "MAIL").into_iter().map(|l| l.title).collect();
     assert_eq!(quick, ["Webmail", "Archive", "Backup"]);
 
-    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search(parse("mail", &[]), false), ItemSort::default(), &[]);
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search(parse("mail", &[]), false), ItemSort::default(), &[], None);
     assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Webmail", "Archive", "Backup"]);
 }
 

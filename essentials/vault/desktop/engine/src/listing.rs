@@ -1,6 +1,10 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use icu_collator::options::{CollatorOptions, Strength};
+use icu_collator::{Collator, CollatorBorrowed};
+use icu_locale_core::Locale;
+
 use crate::bridge::{ItemRef, ItemRow, ItemScope, ItemSort, SortBy};
 use crate::item::Contents;
 use crate::item_types;
@@ -55,8 +59,19 @@ fn stamp(listed: &Listed, by: SortBy) -> Option<&str> {
     }
 }
 
-fn order(a: &Listed, b: &Listed, sort: ItemSort, rank: &impl Fn(&Listed) -> Option<usize>) -> Ordering {
-    let title = a.title.to_lowercase().cmp(&b.title.to_lowercase());
+pub(crate) fn title_collator(code: Option<&str>) -> Option<CollatorBorrowed<'static>> {
+    let prefs = code.unwrap_or("en").replace('_', "-").parse::<Locale>().map(Into::into).unwrap_or_default();
+    let mut options = CollatorOptions::default();
+    options.strength = Some(Strength::Secondary);
+    Collator::try_new(prefs, options).ok()
+}
+
+pub(crate) fn compare_titles(collator: Option<&CollatorBorrowed<'_>>, a: &str, b: &str) -> Ordering {
+    collator.map_or_else(|| a.to_lowercase().cmp(&b.to_lowercase()), |locale| locale.compare(a, b))
+}
+
+fn order(a: &Listed, b: &Listed, sort: ItemSort, rank: &impl Fn(&Listed) -> Option<usize>, collator: Option<&CollatorBorrowed<'_>>) -> Ordering {
+    let title = compare_titles(collator, &a.title, &b.title);
     let directed = |o: Ordering| if sort.ascending { o } else { o.reverse() };
     let first = match (sort.by, stamp(a, sort.by), stamp(b, sort.by)) {
         (SortBy::Title, ..) => directed(title),
@@ -84,6 +99,7 @@ pub(crate) fn list(
     showing: &Showing,
     sort: ItemSort,
     recent: &[ItemRef],
+    collator: Option<&CollatorBorrowed<'_>>,
 ) -> Vec<ItemRow> {
     let ranks: HashMap<(&str, &str), usize> = recent.iter().enumerate().map(|(i, r)| ((r.vault.as_str(), r.id.as_str()), i)).collect();
     let rank = |listed: &Listed| ranks.get(&(listed.vault.as_str(), listed.item.as_str())).copied();
@@ -91,7 +107,7 @@ pub(crate) fn list(
     let mut shown: Vec<(Listed, Option<&Contents>)> =
         entries.into_iter().filter(|(listed, contents)| showing.shows(listed, *contents, vault_name(listed))).collect();
     let elsewhere = |listed: &Listed| matches!(showing, Showing::Search(query, _) if !query.terms.is_empty() && !titled(&listed.title, query));
-    shown.sort_by(|(a, _), (b, _)| elsewhere(a).cmp(&elsewhere(b)).then_with(|| order(a, b, sort, &rank)));
+    shown.sort_by(|(a, _), (b, _)| elsewhere(a).cmp(&elsewhere(b)).then_with(|| order(a, b, sort, &rank, collator)));
     shown.into_iter().map(|(listed, contents)| row(listed, contents, names)).collect()
 }
 

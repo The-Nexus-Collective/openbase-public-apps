@@ -1356,12 +1356,16 @@ mod tests {
         core.spaces.insert(other.into(), locked);
         core.publish();
         assert_eq!(shared.views().account.unlocked_workspaces, [TENANT]);
+        core.handle(Input::Cmd(Command::Search("synthetic previous query".into())));
+        core.publish();
+        assert_eq!(shared.views().screen.query, "synthetic previous query");
 
         core.handle(Input::Cmd(Command::Workspace(other.into())));
         core.publish();
         {
             let views = shared.views();
             assert_eq!(views.account.current.as_deref(), Some(other));
+            assert!(views.screen.query.is_empty());
             assert_eq!(views.screen.state, LockState::Locked);
             assert_eq!(views.account.unlocked_workspaces, [TENANT]);
         }
@@ -1371,6 +1375,7 @@ mod tests {
         {
             let views = shared.views();
             assert_eq!(views.account.current.as_deref(), Some(TENANT));
+            assert!(views.screen.query.is_empty());
             assert_eq!(views.screen.state, LockState::Unlocked);
             assert_eq!(views.account.unlocked_workspaces, [TENANT]);
         }

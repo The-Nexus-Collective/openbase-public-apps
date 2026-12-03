@@ -155,7 +155,7 @@ struct TagNode: Identifiable {
 
     static func tree(_ rows: [TagRow], under parent: String = "") -> [TagNode] {
         rows.filter { $0.parent == parent }
-            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            .sorted { $0.label.compare($1.label, options: [.caseInsensitive, .numeric], locale: Language.shared.locale) == .orderedAscending }
             .map { row in
                 let children = tree(rows, under: row.name)
                 return TagNode(row: row, children: children.isEmpty ? nil : children)

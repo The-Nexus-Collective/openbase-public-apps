@@ -1653,6 +1653,7 @@ impl Space {
             session.lock();
         }
         self.vaults.lock();
+        self.query.clear();
         self.outcomes.clear();
         self.item = None;
         self.shown.clear();
@@ -1707,7 +1708,7 @@ impl Space {
         self.vaults.tagged(action)
     }
 
-    fn view(&mut self, touch_id: bool, sort: ItemSort, opened: &[ItemRef]) -> ScreenView {
+    fn view(&mut self, touch_id: bool, sort: ItemSort, opened: &[ItemRef], locale: Option<&str>) -> ScreenView {
         let mut view = screen(self.state.clone());
         view.touch_id = touch_id;
         view.quick_unlock = self.quick;
@@ -1719,7 +1720,9 @@ impl Space {
         if self.session.is_none() {
             return view;
         }
+        let collator = listing::title_collator(locale);
         let mut rows = self.vault_rows();
+        rows.sort_by(|a, b| listing::compare_titles(collator.as_ref(), &a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         if !self.selected.as_ref().is_some_and(|selected| rows.iter().any(|row| &row.id == selected) || self.outcomes.contains_key(selected)) {
             self.selected = rows.first().map(|row| row.id.clone());
         }
@@ -1744,7 +1747,7 @@ impl Space {
             view.passkey_count = listing::passkeys(live());
             view.archive_count = listing::archived(entries.iter().filter_map(|(_, contents)| *contents));
             view.recent = listing::recent(entries.clone(), &names, opened, RECENT_ROWS);
-            view.items = listing::list(entries, &names, &showing, sort, opened);
+            view.items = listing::list(entries, &names, &showing, sort, opened, collator.as_ref());
         }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
         view.vaults = rows;
@@ -1992,6 +1995,9 @@ impl Core {
         if changed {
             self.unavailable = None;
             self.workspace_check = None;
+            if let Some(space) = self.spaces.get_mut(tenant) {
+                space.query.clear();
+            }
         }
         self.fetch_locale();
         self.retry_workspace(tenant);
@@ -2366,6 +2372,7 @@ impl Core {
                     space.touch();
                     space.selected = Some(vault);
                     space.collection = None;
+                    space.query.clear();
                     space.trash = None;
                     space.item = None;
                     space.totp.clear();
@@ -2376,6 +2383,7 @@ impl Core {
                 if let Some(space) = self.space() {
                     space.touch();
                     space.collection = Some(scope);
+                    space.query.clear();
                     space.trash = None;
                     space.item = None;
                     space.totp.clear();
@@ -2839,7 +2847,12 @@ impl Core {
             }
         }
         let query = search::parse(&view.query, &search::local_keywords());
-        view.items.sort_by_key(|row| (!search::titled(&row.title, &query), row.title.to_lowercase()));
+        let collator = listing::title_collator(self.locale.as_deref());
+        view.items.sort_by(|a, b| {
+            search::titled(&b.title, &query)
+                .cmp(&search::titled(&a.title, &query))
+                .then_with(|| listing::compare_titles(collator.as_ref(), &a.title, &b.title))
+        });
         view.items.truncate(QUICK_ROWS);
         if view.query.trim().is_empty() {
             for (tenant, vault, item) in &self.recent {
@@ -3232,8 +3245,9 @@ impl Core {
         let opened: Vec<ItemRef> =
             self.opened.iter().filter(|(t, ..)| *t == tenant).map(|(_, vault, id)| ItemRef { vault: vault.clone(), id: id.clone() }).collect();
         let checking = self.workspace_check.is_some();
+        let locale = self.locale.clone();
         let mut view = match self.space() {
-            Some(space) => space.view(touch_id, sort, &opened),
+            Some(space) => space.view(touch_id, sort, &opened, locale.as_deref()),
             None => screen(LockState::Loading),
         };
         view.syncing |= checking;

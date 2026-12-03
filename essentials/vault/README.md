@@ -137,6 +137,10 @@ before saving. Selecting an already locked workspace does not revoke Chrome
 or terminal approvals for work that was already unlocked. CLI requests still
 target the selected workspace and cannot read it while locked.
 
+In Mac Vault, searching looks across the current workspace. Selecting a
+sidebar view or switching workspaces clears the search. Item and vault names
+sort using your account language.
+
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 

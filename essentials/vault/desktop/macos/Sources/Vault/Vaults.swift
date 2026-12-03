@@ -3,11 +3,12 @@ import VaultText
 
 struct VaultsPane: View {
     @Environment(AppModel.self) private var model
-    @State private var query = ""
-
     var body: some View {
+        @Bindable var model = model
+        let query = model.vaultQuery
+        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         let selection = Binding<String?>(
-            get: { model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.scope?.sidebarTag ?? model.screen.selected) },
+            get: { searching ? nil : (model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.scope?.sidebarTag ?? model.screen.selected)) },
             set: { id in
                 guard let id else { return }
                 Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : ItemScope(sidebarTag: id)?.kind ?? "vault")")
@@ -34,7 +35,7 @@ struct VaultsPane: View {
             .safeAreaInset(edge: .bottom) { NewVaultButton() }
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } content: {
-            VaultContent(searching: !query.trimmingCharacters(in: .whitespaces).isEmpty)
+            VaultContent(searching: searching)
                 .safeAreaInset(edge: .top, spacing: 0) { UnsyncedBanner() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { BulkProgressBar() }
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
@@ -70,10 +71,11 @@ struct VaultsPane: View {
         .moveConfirmation(model)
         .bulkActions(model)
         .tagActions(model)
-        .searchable(text: $query, placement: .toolbar, prompt: tr("vaults.searchAll"))
+        .searchable(
+            text: Binding(get: { model.vaultQuery }, set: model.searchVault),
+            isPresented: $model.vaultSearchPresented, placement: .toolbar, prompt: tr("vaults.searchAll")
+        )
         .searchSuggestions { FilterSuggestions(query: query) }
-        .onChange(of: query) { _, text in model.engine.search(query: text) }
-        .onAppear { query = model.screen.query }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
@@ -101,6 +103,7 @@ struct VaultsPane: View {
 
 extension AppModel {
     func selectSidebar(_ id: String) {
+        clearVaultSearch()
         picked = []
         if id == RecentlyDeleted.tag {
             watch = nil

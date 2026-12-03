@@ -53,6 +53,8 @@ url = "2"
 ureq = { version = "2", default-features = false, features = ["json"] }
 x25519-dalek = "2"
 zeroize = "1"
+icu_collator = "2.4"
+icu_locale_core = "2.4"
 
 [features]
 bindgen = ["uniffi/cli"]

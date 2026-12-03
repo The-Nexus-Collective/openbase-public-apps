@@ -17,6 +17,8 @@ final class AppModel {
 
     var account: AccountView
     var screen: ScreenView
+    var vaultQuery = ""
+    var vaultSearchPresented = false
     var quick: QuickView
     var watchtower: WatchtowerView
     var breachCheck: Bool
@@ -260,9 +262,20 @@ final class AppModel {
         leaveEditor {}
     }
 
+    func searchVault(_ text: String) {
+        vaultQuery = text
+        engine.search(query: text)
+    }
+
+    func clearVaultSearch() {
+        vaultSearchPresented = false
+        if !vaultQuery.isEmpty || !screen.query.isEmpty { searchVault("") }
+    }
+
     func changeWorkspace(to id: String, then: @escaping () -> Void = {}) {
         guard account.current != id else { return then() }
         leaveEditor { [weak self] in
+            self?.clearVaultSearch()
             self?.engine.selectWorkspace(id: id)
             then()
         }
@@ -381,10 +394,18 @@ final class AppModel {
     func refresh() {
         let account = engine.account()
         if self.account != account {
+            if self.account.current != account.current {
+                vaultQuery = ""
+                vaultSearchPresented = false
+            }
             self.account = account
             accountChanged()
         }
         let screen = engine.screen()
+        if screen.state != .unlocked {
+            vaultQuery = ""
+            vaultSearchPresented = false
+        }
         if self.screen != screen { self.screen = screen }
         if fingerprintWorkspace != nil && shownFingerprint == nil { fingerprintWorkspace = nil }
         if screen.editor == nil {

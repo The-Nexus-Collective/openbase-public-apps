@@ -28,7 +28,7 @@ fn archived_items_show_only_in_the_archive_and_its_search() {
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
     let titles = |showing: &Showing, vaults: &mut crate::vaults::Vaults<_>, session: &mut _| -> Vec<String> {
-        list(vaults.entries(session), &BTreeMap::new(), showing, ItemSort::default(), &[]).into_iter().map(|row| row.title).collect()
+        list(vaults.entries(session), &BTreeMap::new(), showing, ItemSort::default(), &[], None).into_iter().map(|row| row.title).collect()
     };
     let tag = ItemScope::Tag { name: "mail".into() };
     let category = ItemScope::Category { name: "Login".into() };
