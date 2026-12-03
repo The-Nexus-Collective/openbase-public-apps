@@ -505,7 +505,8 @@ async function overtimeFollows(ctx: Ctx, a: Absence): Promise<void> {
   if (a.state === 'approved') {
     const hours = round(((a.days ?? []) as CountedDay[]).reduce((s, d) => s + d.hours, 0), 2)
     try {
-      await formats(ctx).call('overtime-account@1', 'draw', { employment: a.employment, hours, date: a.startDate, source: a.id }, { idempotencyKey: `draw:${a.id}` })
+      // Time off HR or the manager sets is set by the employer (PL36: the account gives up 1.5 hours per hour off in Poland).
+      await formats(ctx).call('overtime-account@1', 'draw', { employment: a.employment, hours, date: a.startDate, source: a.id, by: a.bookedBy ? 'employer' : 'person' }, { idempotencyKey: `draw:${a.id}` })
     } catch (err) {
       if (!(err instanceof OpenBaseError) || err.status !== 409) throw err
       await ctx.db.collection('absences').transition(a.id, 'cancel', { data: { decidedAt: new Date().toISOString(), note: 'Not enough hours on the overtime account' } })

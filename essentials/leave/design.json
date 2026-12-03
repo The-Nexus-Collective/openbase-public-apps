@@ -2428,7 +2428,7 @@
       "expect": "allowed",
       "given": "10 hours on the employee's overtime account and HR switching time off in lieu on",
       "when": "the employee asks for two days, then for one, the manager approves it and later cancels it",
-      "then": "two days are refused; the day is drawn from the overtime account with its 8 hours and released again when cancelled"
+      "then": "two days are refused; the day is drawn from the overtime account with its 8 hours and released again when cancelled; time off HR sets is drawn as set by the employer, so Time applies its factor (PL36)"
     },
     {
       "id": "S39",
