@@ -187,11 +187,18 @@ final class AppModel {
             : nil
     }
 
+    var canLockAll: Bool { !account.unlockedWorkspaces.isEmpty }
+
+    func lockAll() {
+        guard canLockAll else { return }
+        engine.lock()
+    }
+
     func hotKeyPressed(_ key: HotKey) {
         Log.info("hot key \(key)")
         switch key {
         case .quickAccess: toggleQuickAccess()
-        case .lock: if screen.state == .unlocked { engine.lock() }
+        case .lock: lockAll()
         case .showVault: showMain()
         }
     }

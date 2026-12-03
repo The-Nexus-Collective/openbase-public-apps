@@ -91,8 +91,9 @@ struct VaultsPane: View {
                 }
                 .help(tr("vaults.newItemHelp"))
                 .disabled(!model.canAddItem)
-                Button { model.engine.lock() } label: { Label(tr("lock"), systemImage: "lock") }
+                Button { model.lockAll() } label: { Label(tr("lock"), systemImage: "lock") }
                     .help(tr("vaults.lockHelp"))
+                    .disabled(!model.canLockAll)
             }
         }
     }

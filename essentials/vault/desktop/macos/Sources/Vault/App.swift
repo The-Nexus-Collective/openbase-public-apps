@@ -28,9 +28,9 @@ struct VaultApp: App {
                     .disabled(model.screen.state != .unlocked)
                 Button(tr("menu.export")) { model.exportShown = true }
                     .disabled(model.screen.state != .unlocked)
-                Button(tr("lock")) { model.engine.lock() }
+                Button(tr("lock")) { model.lockAll() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                    .disabled(model.screen.state != .unlocked)
+                    .disabled(!model.canLockAll)
                 Divider()
                 Button(tr("menu.generator")) { model.showGenerator() }
                     .keyboardShortcut("g", modifiers: [.command, .option])
@@ -174,8 +174,8 @@ struct MenuBarMenu: View {
         }
         .keyboardShortcut(model.menuShortcut(.showVault))
         Button(tr("menu.generator")) { model.showGenerator() }
-        if model.screen.state == .unlocked {
-            Button(tr("lock")) { model.engine.lock() }
+        if model.canLockAll {
+            Button(tr("lock")) { model.lockAll() }
                 .keyboardShortcut(model.menuShortcut(.lock))
         }
         Button(tr("menu.settings")) {

@@ -1038,9 +1038,17 @@ mod tests {
             assert_eq!(views.account.unlocked_workspaces, [TENANT]);
         }
 
+        core.handle(Input::Cmd(Command::Workspace(other.into())));
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        assert_eq!(shared.views().account.unlocked_workspaces, [TENANT]);
+
         core.handle(Input::Cmd(Command::Lock));
         core.publish();
         assert!(shared.views().account.unlocked_workspaces.is_empty());
+        core.handle(Input::Cmd(Command::Workspace(TENANT.into())));
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
     }
 
     #[test]
