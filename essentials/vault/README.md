@@ -41,6 +41,12 @@ In Web Vault, owners can open **More → Edit vault** to change a vault's
 name or picture. The new name and picture are encrypted together before
 saving, just like when the vault is created.
 
+On supported web shells, explicitly confirmed owner fingerprints are
+stored encrypted on this device and read only after unlocking. An unchanged
+owner key does not need another comparison after locking; a changed key
+still blocks access. Nothing is synced to a different device, and locking
+still clears decrypted vault data and active keys.
+
 Web Vault shows the current one-time code and time left as soon as you open
 an item. Eight-digit codes are displayed in two groups of four; Copy
 puts the digits on the clipboard without spaces.

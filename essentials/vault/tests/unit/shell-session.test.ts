@@ -17,6 +17,7 @@ async function unlocked() {
 it.each([
   { ...context, foreground: false },
   { ...context, secureInput: undefined },
+  { ...context, env: 'preview' },
   { ...context, user: null },
   { ...context, user: { id: 'bob', role: 'member' } },
 ] as ShellContext[])('destroys all keys when shell capability or identity changes: %j', async (next) => {
@@ -72,7 +73,7 @@ it('shows no lock notice to the next person after the signed-in person changes',
   expect(lockReason()).toBeNull()
   shellChanged(context)
 })
-it('forgets the owner keys the person checked when Vault locks or a new session starts', async () => {
+it('clears in-memory owner keys on lock or a fresh session without saved pins', async () => {
   await unlocked()
   trustedKeys().set('bob', 'key')
   lockSession()

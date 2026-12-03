@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Checkbox, Form, Heading, Page, Progress, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Checkbox, deviceStore, Form, Heading, Page, Progress, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { Identity, type LockedProfile } from '../crypto/vault'
 import { VaultSession } from '../crypto/session'
@@ -12,6 +12,7 @@ import { useT, type Key } from '../i18n'
 import { applyPreferences, idleMinutes, idleText, savedPreferences, type SavedPreferences } from '../preferences'
 import { readOpened, startOpened } from '../recent'
 import { vaultActions } from '../vault-api'
+import { readOwnerPins } from '../owner-pins'
 
 const api = createClient(app)
 const vaultAction = vaultActions(api)
@@ -57,14 +58,17 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
         if (!alive()) return
         await vaultAction('setupProfile', { format: created.profile.format, publicKey: created.profile.publicKey, salt: created.profile.salt, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
       }
-      const latest = await fresh
+      const [latest, pins] = await Promise.all([
+        fresh,
+        shell.deviceStore ? readOwnerPins(identity, deviceStore).catch(() => undefined) : undefined,
+      ])
       if (!alive()) return
       let opened: string[] | null = null
       if (latest) { try { opened = readOpened(identity, latest.found?.recent) } catch { opened = [] } }
       const next = new VaultSession(identity, idleMinutes() * 60_000, undefined, () => lockSession('idle'))
       identity = undefined
       startOpened(opened, (recent) => vaultAction('savePreferences', { ...savedPreferences(), recent }))
-      installSession(next)
+      installSession(next, pins)
     } catch (e) {
       if (!alive()) return
       if (unlockFailure(existing, e) === 'wrong') setWrong(true)

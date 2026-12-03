@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Checkbox, Command, Dialog, EmptyState, Heading, Icon, List, ListItem, Menu, Page, PersonSelect, Progress, Properties, Property, Section, Select, Sortable, SortableItem, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Checkbox, Command, deviceStore, Dialog, EmptyState, Heading, Icon, List, ListItem, Menu, Page, PersonSelect, Progress, Properties, Property, Section, Select, Sortable, SortableItem, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { VaultKey, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
@@ -17,6 +17,7 @@ import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection, type FillRule } from '../item'
 import { WatchBanners } from '../watch-banners'
 import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
+import { confirmOwnerPin } from '../owner-pins'
 import { PasswordGenerator, quickPassword } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
 import type { Slot } from '../recover'
@@ -96,6 +97,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [openFailure, setOpenFailure] = useState<VaultOpenFailure | null>(null)
   const [pending, setPending] = useState<Details | null>(null), [ownerFingerprint, setOwnerFingerprint] = useState('')
   const [verified, setVerified] = useState(false)
+  const pendingRef = useRef<Details | null>(null)
+  pendingRef.current = pending
+  const [pinNotSaved, setPinNotSaved] = useState(false)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const recent = useSyncExternalStore(subscribeOpened, openedItems)
   const trusted = useRef(trustedKeys()), vaultLoad = useRef(new VaultLoad()), recipientRequest = useRef(0)
@@ -171,9 +175,20 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   function selectVault(id: string | null) {
     vaultLoad.current.select(id, () => {
       dialogAttempts.current.reset(); setDialogErrors({}); setLabelEdit(null)
-      setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE); setOpenFailure(null)
+      setPinNotSaved(false); setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE); setOpenFailure(null)
       setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set()); clearConflict()
     })
+  }
+  async function openConfirmedVault() {
+    if (!session || !pending || !verified) return
+    const current = () => alive() && vaultLoad.current.isSelected(pending.vault.id) && pendingRef.current === pending
+    if (!current()) return
+    const result = await confirmOwnerPin(session.identity(), trusted.current, shell.deviceStore ? deviceStore : null, pending.vault.owner, pending.senderPublicKey, current)
+    if (!current() || result === 'stale') return
+    if (result === 'changed') throw new Error(t('ownerKeyChanged'))
+    if (result === 'unavailable') throw new Error(t('ownerPinUnavailable'))
+    accept(pending)
+    setPinNotSaved(result === 'session' && shell.deviceStore === true)
   }
   async function refreshVault(v: Vault): Promise<Loaded | null> {
     if (!session) return null
@@ -449,6 +464,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   }
   async function invite() {
     if (!session || !v || !recipientVerified || !recipientKey) return
+    const known = trusted.current.get(recipient)
+    if (known && known !== recipientKey) throw new Error(t('recipientKeyChanged'))
     const grant = session.identity().grant(session.vault(v.keyId, v.keyVersion), recipientKey, { vaultId: v.keyId, keyVersion: v.keyVersion, recipientId: recipient })
     await vaultAction('grantAccess', { vault: v.id, expectedVersion: v.version, recipient, role: role === 'editor' ? 'editor' : 'viewer', wrappedKey: JSON.stringify(grant), keyVersion: v.keyVersion })
     if (alive()) { trusted.current.set(recipient, recipientKey); setRecipient(''); setRecipientKey(''); setRecipientVerified(false); await refreshVault(v) }
@@ -596,6 +613,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     <Command label={t('lockVault')} shortcut="Mod+Shift+L" onRun={() => lockSession()} />
     <Dialog open={myFingerprint !== null} title={t('yourFingerprint')} onClose={() => setMyFingerprint(null)}><Stack><Text tone="muted">{t('fingerprintText')}</Text><Fingerprint value={myFingerprint} /><Button icon="copy" copy={myFingerprint ?? ''} onPress={touch}>{t('copyFingerprint')}</Button></Stack></Dialog>
     {errorText && <Banner tone="danger">{errorText}</Banner>}
+    {pinNotSaved && <Banner tone="warning">{t('ownerPinSessionOnly')}</Banner>}
     {notice && <Banner tone={notice.kept ? 'warning' : 'success'}>{notice.text}</Banner>}
     {target && <Stack direction="horizontal"><Button icon="arrow-left" variant="ghost" onPress={() => { touch(); navigate('/') }}>{t('allVaults')}</Button></Stack>}
     {opening.kind === 'loading' && <Section><Progress label={t('openingVault')} /></Section>}
@@ -609,7 +627,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       onPress={() => { touch(); navigate(`/vaults/${record.id}`) }} />)}</List>{!vaults.loading && !vaults.items.length && <EmptyState icon="lock" title={t('noVaults')} description={t('noVaultsText')} />}</Section>}
     {pending && <Card><Stack gap="lg"><Heading>{t('checkOwner', { owner: pendingOwner })}</Heading>
       <FingerprintCheck who={pendingOwner} fingerprint={ownerFingerprint} checked={verified} onChange={setVerified} />
-      <Stack direction="horizontal"><Button variant="primary" disabled={!verified} onPress={() => void run(async () => { trusted.current.set(pending.vault.owner, pending.senderPublicKey); accept(pending) })}>{t('openVault')}</Button><Button onPress={() => { touch(); navigate('/') }}>{t('notNow')}</Button></Stack>
+      <Stack direction="horizontal"><Button variant="primary" disabled={!verified || busy} onPress={() => void run(openConfirmedVault)}>{t('openVault')}</Button><Button onPress={() => { touch(); navigate('/') }}>{t('notNow')}</Button></Stack>
     </Stack></Card>}
     {v && <Section>
       {v.rotationRequired && <Banner tone="warning" title={t('rotateTitle')}><Stack>

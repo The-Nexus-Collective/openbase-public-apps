@@ -6,6 +6,7 @@ let session: VaultSession | null = null
 let generation = 0
 let locking = false
 let person: string | null = null
+let env: string | null = null
 let labels: Record<string, VaultLabel> = {}
 let trusted = new Map<string, string>()
 export type LockReason = 'idle' | 'away'
@@ -31,12 +32,12 @@ export function lockSession(why?: LockReason): void {
   generation++
   listeners.forEach((listener) => listener())
 }
-export function installSession(next: VaultSession): void {
+export function installSession(next: VaultSession, pins: ReadonlyMap<string, string> = new Map()): void {
   session?.lock()
   session = next
   reason = null
   labels = {}
-  trusted = new Map()
+  trusted = new Map(pins)
   generation++
   listeners.forEach((listener) => listener())
 }
@@ -47,8 +48,9 @@ export function rememberVaultNames(found: Record<string, VaultLabel>): void {
 export const rememberVaultName = (id: string, label: VaultLabel): void => rememberVaultNames({ [id]: label })
 export function shellChanged(context: ShellContext): void {
   const nextPerson = context.user?.id ?? null
-  const switched = person !== null && person !== nextPerson
+  const switched = person !== null && (person !== nextPerson || env !== context.env)
   if (context.foreground !== true || context.secureInput !== true || switched) lockSession('away')
   if (switched) reason = null
   person = nextPerson
+  env = context.env
 }
