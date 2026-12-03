@@ -1400,8 +1400,8 @@
           "type": "number",
           "min": 0,
           "max": 30,
-          "label": "Statutory leave days",
-          "description": "The minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Leave applies its own expiry rules to this part."
+          "label": "German statutory leave days",
+          "description": "Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and Leave computes each country’s statutory part itself (PQ2)."
         },
         "leaveEntitlement": {
           "type": "number",
@@ -3894,7 +3894,7 @@
     },
     "personDays": {
       "effect": "read",
-      "description": "The target hours of one employment for every day of a range of up to 366 days, as plannedHours answers them: hours, scheduled hours and why (working, day-off, holiday with its name, company day, released, not employed, no working time), with the total. For leave, time and planning apps."
+      "description": "The target hours of one employment for every day of a range of up to 366 days, as plannedHours answers them: hours, scheduled hours and why (working, day-off, holiday with its name, company day, released, not employed, no working time), with the total. Also an action of working-time@1, so leave, time and planning apps read a range in one call."
     },
     "orgData": {
       "effect": "read",
@@ -4559,7 +4559,7 @@
     },
     {
       "id": "R37",
-      "text": "Each working-time entry carries the statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules.",
+      "text": "Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules in Germany. It is a hint for German legal entities only: the person page shows it, labelled as Germany's minimum, only where the employment's legal entity is in Germany, and never for another country or a legal entity without one (PQ2); each country's statutory leave is computed by Leave's country pack.",
       "enforcedBy": [
         "setWorkingTime",
         "hire",
@@ -4735,7 +4735,7 @@
     },
     {
       "id": "R56",
-      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied.",
+      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, reads them only for employments HR lets it read.",
       "enforcedBy": [
         "workingTimes.daysPerWeek",
         "personDays",
@@ -7455,6 +7455,39 @@
       "then": "Zoe's code is sent and the address is her work email; the colleague's address is refused; the member is refused; Ada has no account to give an address to yet",
       "covers": [
         "addMailAddress"
+      ]
+    },
+    {
+      "id": "S227",
+      "rule": "R56",
+      "given": "Ola works Monday to Friday 8 hours in Warszawa",
+      "when": "An app asks working-time@1 for her days in December 2026",
+      "then": "21 working days and 168 hours come back as the contract describes them; 24, 25 and 26 December are holidays, the Saturday one with no scheduled hours",
+      "covers": [
+        "personDays",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S228",
+      "rule": "R37",
+      "given": "Jan works five days a week for a Polish legal entity",
+      "when": "HR opens his working time",
+      "then": "the statutory leave part is not shown: it is Germany's minimum, shown only for German legal entities",
+      "covers": [
+        "personOverview",
+        "setWorkingTime"
+      ]
+    },
+    {
+      "id": "S233",
+      "rule": "R56",
+      "given": "Ana works five days of 8 hours, and HR has let no app read people",
+      "when": "An app acting as itself asks for her planned hours and her days, then HR lets it read people",
+      "then": "before the grant both are refused; after it the app gets her seven days and 8 hours on Tuesday",
+      "covers": [
+        "personDays",
+        "plannedHours"
       ]
     }
   ],

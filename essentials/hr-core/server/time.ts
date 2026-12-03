@@ -266,6 +266,12 @@ async function planOf(ctx: Ctx, e: Rec<'employments'>) {
   return { times, orgs, yearly, entity, weeks, locationOf, holidays: holidayBook(ctx) }
 }
 
+/** An app acting as itself reads only employments HR lets it read (readerApps, from readerGrants); a person's own access decides otherwise. */
+function requireReader(ctx: Ctx, e: Rec<'employments'>): void {
+  const caller = ctx.user.app
+  if (caller && !(e.readerApps ?? []).includes(caller.id)) throw forbidden(`${caller.name} may not read this employment: HR lets apps read people in HR Core`)
+}
+
 /** The target hours of one day: working time, then company days, then public holidays of the location valid that day. */
 async function plannedDay(ctx: Ctx, e: Rec<'employments'>, plan: Awaited<ReturnType<typeof planOf>>, date: string, once: readonly Rec<'companyDays'>[]): Promise<Planned> {
   const answer = (hours: number, scheduled: number, reason: PlannedReason, extra: { holiday?: string; companyDay?: string } = {}) => ({ date, hours: round(hours), scheduled: round(scheduled), reason, ...extra })
@@ -301,6 +307,7 @@ export const plannedHours = defineAction(
   async (input, ctx) => {
     const e = await ctx.db.collection('employments').get(input.employment)
     if (!e) throw notFound('Employment')
+    requireReader(ctx, e)
     const once = await ctx.db.collection('companyDays').list({ where: { date: input.date }, limit: 50 })
     return plannedDay(ctx, e, await planOf(ctx, e), input.date, once)
   },
@@ -324,6 +331,7 @@ export const personDays = defineAction(
     if (addDays(input.from, 365) < input.to) throw invalid('At most 366 days at a time', ['to: within a year of from'])
     const e = await ctx.db.collection('employments').get(input.employment)
     if (!e) throw notFound('Employment')
+    requireReader(ctx, e)
     const plan = await planOf(ctx, e)
     const once = await listAll(ctx, 'companyDays', { date: { gte: input.from, lte: input.to } })
     const days: Planned[] = []

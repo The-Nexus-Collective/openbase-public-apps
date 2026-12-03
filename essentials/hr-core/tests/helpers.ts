@@ -14,9 +14,22 @@ let n = 0
 const run = Date.now().toString(36)
 export const unique = (word: string) => `${word} ${run}${++n}`
 
+/** For a test whose upkeep runs over every record of the suite: room for every settle round (see settle). */
+export const UPKEEP_MS = 180_000
+
+/**
+ * Runs the waiting trigger runs and those they cause. One settle stops after the platform's 20 seconds; upkeep over
+ * every record of the shared suite (reader apps, imports of 60 people) takes longer on CI runners, so it gets up to
+ * four rounds. Runs that never end still fail.
+ */
 export async function settle(): Promise<void> {
-  const res = await hr.triggers.settle()
-  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+  let open = 0
+  for (let round = 0; round < 4; round++) {
+    const res = await hr.triggers.settle()
+    if (res.settled) return
+    open = res.open
+  }
+  throw new Error(`${open} trigger run(s) still open`)
 }
 
 export type Hired = { id: string; employee: string }

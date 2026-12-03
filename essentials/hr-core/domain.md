@@ -78,7 +78,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
 - **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.
   - Enforced by: directory.access, updatePerson, listPeople, proposalHistory
-- **R37** Each working-time entry carries the statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules.
+- **R37** Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules in Germany. It is a hint for German legal entities only: the person page shows it, labelled as Germany's minimum, only where the employment's legal entity is in Germany, and never for another country or a legal entity without one (PQ2); each country's statutory leave is computed by Leave's country pack.
   - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
   - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
@@ -116,7 +116,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, saveLegalEntity, saveLocation
 - **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
   - Enforced by: saveTeam, listPeople
-- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied.
+- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, reads them only for employments HR lets it read.
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
   - Enforced by: personOverview, orgData, disabilityList
@@ -1482,6 +1482,27 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR gives Zoe a mail address, gives Zoe the colleague's address, a member tries, and HR tries for Ada
 - Then Zoe's code is sent and the address is her work email; the colleague's address is refused; the member is refused; Ada has no account to give an address to yet
 - Covers: addMailAddress
+
+### S227 (R56)
+
+- Given Ola works Monday to Friday 8 hours in Warszawa
+- When An app asks working-time@1 for her days in December 2026
+- Then 21 working days and 168 hours come back as the contract describes them; 24, 25 and 26 December are holidays, the Saturday one with no scheduled hours
+- Covers: personDays, setWorkingTime
+
+### S228 (R37)
+
+- Given Jan works five days a week for a Polish legal entity
+- When HR opens his working time
+- Then the statutory leave part is not shown: it is Germany's minimum, shown only for German legal entities
+- Covers: personOverview, setWorkingTime
+
+### S233 (R56)
+
+- Given Ana works five days of 8 hours, and HR has let no app read people
+- When An app acting as itself asks for her planned hours and her days, then HR lets it read people
+- Then before the grant both are refused; after it the app gets her seven days and 8 hours on Tuesday
+- Covers: personDays, plannedHours
 
 ## Shared data
 

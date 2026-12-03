@@ -173,13 +173,14 @@ export const workingTimeContract: ContractDefinition = {
     daysPerWeek: { type: 'number' },
     fullTimeHours: { type: 'number' },
     fte: { type: 'number' },
+    /** Germany's statutory minimum (§ 3 BUrlG) for the days worked a week; a hint for German legal entities only, never a rule elsewhere (PQ2). */
     statutoryLeave: { type: 'number' },
     leaveEntitlement: { type: 'number' },
   },
   actions: {
     plannedHours: {
       description:
-        'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time.',
+        'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time. Apps acting as themselves (schedules, triggers) call it for employments HR lets them read.',
       input: {
         type: 'object',
         properties: { employment: { type: 'string', ref: 'employment@1' }, date },
@@ -198,6 +199,44 @@ export const workingTimeContract: ContractDefinition = {
         required: ['date', 'hours', 'scheduled', 'reason'],
       },
       target: 'employment',
+      apps: true,
+    },
+    personDays: {
+      description:
+        'The target hours of one employment for every day from `from` to `to` (at most 366 days), each as plannedHours answers it, with the total: which days the person works (the weekday hours of the working time valid that day, multi-week models included), which are days off, public holidays of their location and company days (half days have `hours` below `scheduled`). For leave and time apps that count a range in one call, also from their schedules and triggers as themselves, for employments HR lets them read.',
+      input: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, from: date, to: date },
+        required: ['employment', 'from', 'to'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          from: date,
+          to: date,
+          total: { type: 'number', minimum: 0 },
+          days: {
+            type: 'array',
+            maxItems: 366,
+            items: {
+              type: 'object',
+              properties: {
+                date,
+                hours: { type: 'number', minimum: 0, maximum: 24 },
+                scheduled: { type: 'number', minimum: 0, maximum: 24 },
+                reason: { type: 'string', enum: [...PLANNED_REASONS] },
+                holiday: text(100),
+                companyDay: text(200),
+              },
+              required: ['date', 'hours', 'scheduled', 'reason'],
+            },
+          },
+        },
+        required: ['employment', 'from', 'to', 'total', 'days'],
+      },
+      target: 'employment',
+      apps: true,
     },
   },
 }

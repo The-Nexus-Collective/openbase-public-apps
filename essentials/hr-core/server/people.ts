@@ -962,7 +962,7 @@ export const removePersonalChange = defineAction(
   },
 )
 
-type Names = { teams: Map<string, string>; locations: Map<string, string>; entities: Map<string, string> }
+type Names = { teams: Map<string, string>; locations: Map<string, string>; entities: Map<string, string>; countries: Map<string, string | null> }
 
 async function names(ctx: Ctx): Promise<Names> {
   const [teams, locations, entities] = await Promise.all([listAll(ctx, 'teams'), listAll(ctx, 'locations'), listAll(ctx, 'legalEntities')])
@@ -970,6 +970,7 @@ async function names(ctx: Ctx): Promise<Names> {
     teams: new Map(teams.map((t) => [t.id, t.name])),
     locations: new Map(locations.map((l) => [l.id, l.name])),
     entities: new Map(entities.map((l) => [l.id, l.name])),
+    countries: new Map(entities.map((l) => [l.id, l.country ?? null])),
   }
 }
 
@@ -1129,6 +1130,7 @@ export const personOverview = defineAction(
           ...e,
           ...named(e),
           legalEntityName: n.entities.get(e.legalEntity) ?? null,
+          legalEntityCountry: n.countries.get(e.legalEntity) ?? null,
           assignments: assignments
             .filter((a) => a.employment === e.id)
             .sort((a, b) => b.validFrom.localeCompare(a.validFrom))

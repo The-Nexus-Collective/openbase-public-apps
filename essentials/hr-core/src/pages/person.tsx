@@ -29,6 +29,7 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { showsStatutoryLeave } from '../../shared/countries'
 import { EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType } from '../../shared/exits'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
@@ -816,7 +817,7 @@ function TimeView({ data, onChange }: { data: Overview; onChange: () => void }) 
                 icon={w.validFrom > today ? 'clock' : 'history'}
                 title={[span(w.validFrom, w.validTo, locale, t), t('perWeek', { h: formatHours(w.weeklyHours, locale) }), w.daysPerWeek ? t('daysPerWeek', { n: formatHours(w.daysPerWeek, locale) }) : null, w.fte !== null && w.fte !== undefined ? t('fte', { n: formatHours(w.fte, locale) }) : null].filter(Boolean).join(' · ')}
                 subtitle={[(w.weeks ?? 1) > 1 ? t(pluralKey(lang, 'weekPattern', w.weeks!), { n: w.weeks! }) : null, WEEKDAYS.map((d) => `${t(DAY_KEYS[d])} ${formatHours(w[d], locale)}`).join(' · ')].filter(Boolean).join(' · ')}
-                preview={[w.model, t(`kind_${w.kind}`), w.leaveEntitlement !== null && w.leaveEntitlement !== undefined ? t('leaveDays', { n: formatHours(w.leaveEntitlement, locale) }) : null, w.statutoryLeave != null ? t('statutoryPart', { n: formatHours(w.statutoryLeave, locale) }) : null].filter(Boolean).join(' · ')}
+                preview={[w.model, t(`kind_${w.kind}`), w.leaveEntitlement !== null && w.leaveEntitlement !== undefined ? t('leaveDays', { n: formatHours(w.leaveEntitlement, locale) }) : null, w.statutoryLeave != null && showsStatutoryLeave(employment.legalEntityCountry) ? t('statutoryPart', { n: formatHours(w.statutoryLeave, locale) }) : null].filter(Boolean).join(' · ')}
                 meta={w.validFrom > today ? t('planned') : undefined}
                 menu={employment.hr && w.validFrom > today ? [{ id: 'remove', label: t('cancelChange'), icon: 'trash', tone: 'danger' }] : undefined}
                 onMenuSelect={() => void attempt(() => remove.run({ entry: w.id }))}

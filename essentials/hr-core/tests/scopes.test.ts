@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_APPS } from '@openbase/app-sdk/testing'
-import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
+import { UPKEEP_MS, as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
 
 const member = as('member')
 
@@ -78,5 +78,5 @@ describe('HR teams for their own place, and team leads', () => {
       if (!revoked) await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
-  })
+  }, UPKEEP_MS)
 })

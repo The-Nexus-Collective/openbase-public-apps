@@ -38,7 +38,8 @@ export async function company(country = 'FR') {
   const [eEmployee, eManager, eColleague] = jobs.refs as [string, string, string]
   await fakeHolder('working-time@1', {
     records: [eEmployee, eManager, eColleague].map((employment) => ({ employment, validFrom: '2026-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
-    answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } } },
+    // A fake answers one fixed result, which cannot follow a range: personDays answers "not here", so Leave asks day by day.
+    answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } }, personDays: { error: { status: 404, message: 'Not in this fake' } } },
   })
   return { entity, employee, manager, eEmployee, eManager, eColleague, jobs }
 }

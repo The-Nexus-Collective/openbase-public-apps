@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, day, hr, people, settle, unique } from './helpers'
+import { UPKEEP_MS, as, day, hr, people, settle, unique } from './helpers'
 
 type Run = {
   id: string
@@ -224,7 +224,7 @@ describe('import', () => {
     await settle()
     expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: 60 } })
     expect(await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).toEqual([])
-  })
+  }, UPKEEP_MS)
 })
 
 /** A minimal XLSX workbook with one sheet of inline strings; numbers stay numbers. */

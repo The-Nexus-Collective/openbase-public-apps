@@ -19,7 +19,7 @@ actions, rules and scenarios.
 | `legal-entity@1` | `legalEntities` | The companies of the group; a default one is created with the first person. |
 | `team@1` | `teams` | Nested teams with lead and cost centre. |
 | `location@1` | `locations` | Address (street, postal code, city, country), the legal entity running it (`legal-entity@1`, none for a shared office), public holiday calendar of the OS (`DE`, `DE-BY`, `GB-SCT`, …) and time zone. |
-| `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Action `plannedHours(employment, date)`. |
+| `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Actions `plannedHours(employment, date)` and `personDays(employment, from, to)`; `statutoryLeave` is Germany’s minimum, a hint for German legal entities only. |
 | `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
 | `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right and the managers the legal entity lets read it; no app as itself. Defined with its first reader, HR Analytics. |
 

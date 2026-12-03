@@ -324,7 +324,7 @@ export const workingTimes = defineCollection({
     daysPerWeek: f.number({ min: 0, max: 7, label: 'Days a week', description: 'Days with hours, averaged over the weeks of a repeating model; the base for prorating leave.' }),
     fullTimeHours: f.number({ min: 1, max: 80, label: 'Full time', description: 'The full-time week this entry was set against: the location’s, else the legal entity’s, else 40.' }),
     fte: f.number({ min: 0, max: 5, label: 'FTE', description: 'Hours a week ÷ full time, to two decimals.' }),
-    statutoryLeave: f.number({ min: 0, max: 30, label: 'Statutory leave days', description: 'The minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Leave applies its own expiry rules to this part.' }),
+    statutoryLeave: f.number({ min: 0, max: 30, label: 'German statutory leave days', description: 'Germany’s minimum under § 3 BUrlG for the days worked a week: 24 working days for six days, 20 for five. Only a hint for legal entities in Germany: the person page hides it elsewhere, and Leave computes each country’s statutory part itself (PQ2).' }),
     leaveEntitlement: f.number({ min: 0, max: 366, label: 'Leave days a year' }),
   },
 })
@@ -1115,7 +1115,9 @@ export default defineApp({
           statutoryLeave: 'statutoryLeave',
           leaveEntitlement: 'leaveEntitlement',
         },
-        actions: { plannedHours: 'plannedHours' },
+        actions: { plannedHours: 'plannedHours', personDays: 'personDays' },
+        // An app acting as itself (Leave's and Time's schedules) reads planned hours once HR lets it read people.
+        callers: 'readerGrants.apps',
       },
       'compensation@1': {
         collection: 'payEntries',

@@ -39,7 +39,7 @@ export type PeopleResult = { people: PersonRow[]; total: number; mine: string | 
 
 type Named = { teamName: string | null; locationName: string | null; managerName: string | null; dottedLineManagerName: string | null }
 export type EmploymentView = Rec<'employments'> &
-  Named & { legalEntityName: string | null; assignments: (Rec<'orgAssignments'> & Named)[]; workingTimes: Rec<'workingTimes'>[]; costShares: { code: string; share: number }[]; warnings: FixedTermWarning[]; hr: boolean; exits: boolean }
+  Named & { legalEntityName: string | null; legalEntityCountry: string | null; assignments: (Rec<'orgAssignments'> & Named)[]; workingTimes: Rec<'workingTimes'>[]; costShares: { code: string; share: number }[]; warnings: FixedTermWarning[]; hr: boolean; exits: boolean }
 export type Colleague = { id: string | null; name: string; jobTitle: string | null; account: string | null }
 export type Overview = {
   person: Rec<'employees'> & { name: string }
