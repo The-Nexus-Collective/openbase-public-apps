@@ -1,6 +1,8 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
 import { AbsencePage } from './pages/absence'
+import { CalendarPage } from './pages/calendar'
+import { HrPage } from './pages/hr'
 import { MinePage } from './pages/mine'
 import { SetupPage } from './pages/setup'
 import { TeamPage } from './pages/team'
@@ -8,7 +10,9 @@ import { TeamPage } from './pages/team'
 mountApp({
   pages: {
     '/': { title: 'My leave', titles: strings.byLanguage('myLeave'), icon: 'calendar', component: MinePage },
+    '/calendar': { title: 'Team calendar', titles: strings.byLanguage('calendar'), icon: 'calendar', component: CalendarPage },
     '/team': { title: 'Team', titles: strings.byLanguage('team'), icon: 'users', component: TeamPage },
+    '/hr': { title: 'HR desk', titles: strings.byLanguage('hrDesk'), icon: 'briefcase', component: HrPage },
     '/setup': { title: 'Setup', titles: strings.byLanguage('setup'), icon: 'settings', component: SetupPage },
     '/absences/:id': { title: 'Absence', titles: strings.byLanguage('absence'), icon: 'calendar', component: AbsencePage },
   },

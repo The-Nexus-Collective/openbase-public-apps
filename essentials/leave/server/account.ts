@@ -1,5 +1,5 @@
 import { onMonthDay, round, yearOf, type Day, type Facts } from '../rules/core'
-import type { AccountUnit, Booking, LeavePack } from '../rules/leave'
+import type { AccountUnit, Booking, LeavePack, LongAbsence, NoticeSent, SickSpan } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import {
   bucketsOf,
@@ -15,7 +15,7 @@ import {
   type Entry,
   type Policy,
 } from '../shared/account'
-import { ANNUAL, typeOfAbsence, type Part } from '../shared/catalog'
+import { ANNUAL, typeOfAbsence, typesFor, type Part, type TypeDef } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { factsOf, type Employment } from './hr'
 import { listAll, today, type Absence, type Ctx, type Rec } from './model'
@@ -30,6 +30,12 @@ export type AccountState = {
   posted: (Entry & { id: string })[]
   absences: Absence[]
   policies: Rec<'policies'>[]
+  types: TypeDef[]
+  notices: NoticeSent[]
+  sick: SickSpan[]
+  reductions: Rec<'reductions'>[]
+  /** The day the account is looked at; today, or a fixed day in tests of the rules. */
+  today: Day
 }
 
 const daysOf = (a: Pick<Absence, 'days'>): CountedDay[] => (Array.isArray(a.days) ? (a.days as CountedDay[]) : [])
@@ -37,11 +43,17 @@ const daysOf = (a: Pick<Absence, 'days'>): CountedDay[] => (Array.isArray(a.days
 export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): Promise<AccountState> {
   const f = facts ?? (await factsOf(ctx, employment))
   const pack = leavePackFor(f.country)
-  const [rows, absences, policies] = await Promise.all([
+  const [rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
     listAll(ctx, 'ledger', { employment: employment.ref, account: ANNUAL }),
     listAll(ctx, 'absences', { employment: employment.ref }),
     listAll(ctx, 'policies', { type: 'vacation' }),
+    listAll(ctx, 'types', {}),
+    listAll(ctx, 'notices', { employment: employment.ref, to: 'person' }),
+    listAll(ctx, 'certificates', { employment: employment.ref }),
+    listAll(ctx, 'reductions', { employment: employment.ref, state: 'declared' }),
   ])
+  const types = typesFor(pack.types, typeRows)
+  const certificate = new Map(certificates.map((c) => [c.absence, c]))
   const on = today() < f.start ? f.start : today()
   return {
     employment,
@@ -63,7 +75,29 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
     })),
     absences,
     policies,
+    types,
+    notices: sent.map((n) => ({ year: n.year, on: n.due, rule: n.rule })),
+    sick: absences
+      .filter((a) => a.state === 'approved' && ownSickness(types, a))
+      .map((a) => {
+        const c = certificate.get(a.id)
+        return { span: { from: a.startDate, to: a.endDate }, certificate: c?.state ?? 'none', ...(c?.followsIllness ? { followsIllness: c.followsIllness } : {}) }
+      }),
+    reductions,
+    today: today(),
   }
+}
+
+/** Whether an absence is the person's own sickness (not a sick child): its type's payroll category is sick. */
+export function ownSickness(types: readonly TypeDef[], a: Pick<Absence, 'type' | 'healthType'>): boolean {
+  return types.find((t) => t.key === typeOfAbsence(a))?.category === 'sick'
+}
+
+/** The absences a pack's `reductions` reads: approved ones of types that reduce annual leave. */
+export function longAbsences(state: AccountState): LongAbsence[] {
+  return state.absences
+    .filter((a) => a.state === 'approved' && state.types.find((t) => t.key === typeOfAbsence(a))?.reducesAnnual)
+    .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, partTimeWork: Boolean(a.partTimeWork) }))
 }
 
 /** The vacation policy of the employment's legal entity in a year: its own, else the one for every legal entity. */
@@ -84,7 +118,7 @@ export function policyIn(state: Pick<AccountState, 'policies' | 'facts'>, year: 
 /** The years an account is kept for: from the employment's first (not before the pack's first day) to the next. */
 export function yearsOf(state: AccountState): number[] {
   const first = Math.max(yearOf(state.facts.start), yearOf(state.pack.firstDay))
-  const last = Math.min(yearOf(today()) + 1, state.facts.exit ? yearOf(state.facts.exit) : 9999)
+  const last = Math.min(yearOf(state.today) + 1, state.facts.exit ? yearOf(state.facts.exit) : 9999)
   const out: number[] = []
   for (let y = Math.max(first, last - 4); y <= last; y++) if (employedIn(state.facts, y, state.yearStart)) out.push(y)
   return out
@@ -92,7 +126,7 @@ export function yearsOf(state: AccountState): number[] {
 
 /** When a part of a year expires: the pack decides the statutory part; the policy the contractual and company parts. */
 export function expiryOf(state: AccountState, year: number, part: Part): Day | null {
-  const statutory = state.pack.afterYear({ facts: state.facts, year, left: 0, notices: [], sick: [] }).expiresOn
+  const statutory = state.pack.afterYear({ facts: state.facts, year, left: 0, notices: state.notices, sick: state.sick }).expiresOn
   if (part === 'statutory') return statutory
   const own = policyIn(state, year).contractualExpires
   return own ? onMonthDay(own, year + 1) : statutory
@@ -134,6 +168,12 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
     const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, statutory, policy: policyIn(state, year) })
     grants.push(...grantEntries({ year, grants: g, contractual, company, posted: state.posted }))
   }
+  // A declared reduction (L17, PQ7) is posted once, as the app; HR declared it, the date is on its record.
+  const reduced = new Set(state.posted.filter((e) => e.kind === 'reduction').map((e) => e.rule))
+  for (const r of state.reductions) {
+    if (reduced.has(`${r.rule}#${r.id}`)) continue
+    grants.push({ year: r.year, part: 'statutory', kind: 'reduction', amount: -r.amount, label: 'reduction', rule: `${r.rule}#${r.id}`, on: r.from })
+  }
   const live = standing(state.posted)
   const reversals: string[] = []
   const bookedBy = new Map<string, number>()
@@ -154,7 +194,20 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
       bookings.push({ year: t.year, part: t.part, kind: 'booking', amount: -t.amount, label: 'booking', absence: a.id, on: t.on, rule: 'core.L6.order-of-use' })
     }
   }
-  return { grants, bookings: bookings.filter((b) => state.absences.find((a) => a.id === b.absence)?.state === 'approved'), reversals, buckets }
+  // What is left of a part after its expiry date has passed expires (L5); a part that got days back after it
+  // expired expires again, and one that expired too much gets the difference back.
+  const expiries: Entry[] = []
+  if (!opts.reserve) {
+    const expired = new Map<string, number>()
+    for (const e of standing(state.posted)) if (e.kind === 'expiry') expired.set(`${e.year}:${e.part}`, round((expired.get(`${e.year}:${e.part}`) ?? 0) + e.amount, 6))
+    for (const b of buckets) {
+      if (b.expiresOn === null || b.expiresOn >= state.today) continue
+      const already = expired.get(`${b.year}:${b.part}`) ?? 0
+      const amount = b.left > 1e-6 ? -b.left : b.left < -1e-6 && already < 0 ? Math.min(-b.left, -already) : 0
+      if (amount) expiries.push({ year: b.year, part: b.part, kind: 'expiry', amount: round(amount, 4), label: 'expiry', rule: 'core.L5.expiry', on: b.expiresOn })
+    }
+  }
+  return { grants: [...grants, ...expiries], bookings: bookings.filter((b) => state.absences.find((a) => a.id === b.absence)?.state === 'approved'), reversals, buckets }
 }
 
 /** Brings the account in line with the rules and the absences: posts the missing grants and bookings, reverses the stale ones. As the app. */
@@ -200,7 +253,7 @@ export function accountLines(state: AccountState): { lines: Line[]; pending: num
     lines.set(k, l)
   }
   const pending = round(state.absences.filter((a) => a.state === 'requested').reduce((s, a) => s + (a.amount ?? 0), 0), 4)
-  const on = today()
+  const on = state.today
   const year = leaveYearOf(on, state.yearStart)
   const left = plan.buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + b.left, 0)
   return {

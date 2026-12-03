@@ -138,6 +138,9 @@ const absences = defineCollection({
     decidedBy: f.person({ label: 'Decided by' }),
     decidedAt: f.datetime({ label: 'Decided at' }),
     note: f.text({ maxLength: 1000, label: 'Note', access: { read: [...TEAM] } }),
+    partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'Months with part-time work are left out of a reduction (L17).', access: { read: [...TEAM] } }),
+    givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].', access: { read: [...TEAM] } }),
+    kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },
   lifecycle: {
     field: 'state',
@@ -148,7 +151,8 @@ const absences = defineCollection({
       withdraw: { from: ['requested'], to: 'withdrawn', label: 'Withdraw', by: ['owner', ...HR, 'app'], sets: ['note'] },
       cancel: { from: ['approved'], to: 'cancelled', label: 'Cancel', by: ['manager', ...HR, 'app'], sets: ['decidedBy', 'decidedAt', 'note'] },
     },
-    final: ['rejected', 'withdrawn', 'cancelled'],
+    // No state is final: the retention job deletes absences of every state once the law no longer keeps them.
+    final: [],
   },
 })
 
@@ -183,6 +187,89 @@ const ledger = defineCollection({
   amounts: ['amount'],
 })
 
+/**
+ * Every notice Leave sent about leave days (LD6, L5, PQ4) or to HR about a duty (BEM, a deadline), as evidence:
+ * who was told, when, what was left per part and until when. Revision-safe, only added.
+ */
+const notices = defineCollection({
+  label: 'Notices',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'About' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    year: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'Leave year' }),
+    rule: f.string({ required: true, maxLength: 120, label: 'Rule', description: 'The pack’s rule code, e.g. de.LD6.notice.' }),
+    to: f.enum(['person', 'hr'] as const, { required: true, label: 'To' }),
+    due: f.date({ required: true, label: 'Due' }),
+    sentAt: f.datetime({ required: true, label: 'Sent' }),
+    recipients: f.people({ label: 'Told' }),
+    content: f.json({ label: 'What it said', description: 'The days left per part with their expiry, or the finding, and the language.' }),
+    kept: f.boolean({ label: 'Kept by HR', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * The certificate of a sick period (L9, L10, PQ15): expected from the day the pack says, marked received by HR
+ * by hand with the eAU or e-ZLA reference or a file. Health data: the person and HR only.
+ */
+const certificates = defineCollection({
+  label: 'Sick notes',
+  classification: 'sensitive',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'], sensitive: ['owner', ...HR, 'app'] },
+  guarantees: { reads: 'logged' },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    absence: f.string({ required: true, maxLength: 60, label: 'Absence' }),
+    state: f.enum(['expected', 'received', 'none'] as const, { required: true, label: 'Certificate' }),
+    dueFrom: f.date({ label: 'Due from' }),
+    kind: f.string({ maxLength: 20, label: 'Kind', description: 'eau, e-zla or paper, by the country pack.' }),
+    reference: f.string({ maxLength: 120, label: 'Reference', sensitive: 'health', description: 'The eAU or e-ZLA number HR entered.' }),
+    file: f.file({ label: 'File', accept: ['application/pdf', 'image/jpeg', 'image/png'] }),
+    receivedOn: f.date({ label: 'Received' }),
+    followsIllness: f.string({ maxLength: 60, label: 'Follows', description: 'The absence of the same illness it follows (LD13); HR links it, no diagnosis is kept.' }),
+    kept: f.boolean({ label: 'Kept by HR' }),
+  },
+})
+
+/**
+ * A statutory reduction of a year's leave for a long absence (L17, PQ7): proposed by the pack, declared or
+ * dismissed by HR, the date recorded. Only a declared one reduces the account.
+ */
+const reductions = defineCollection({
+  label: 'Reductions',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'] },
+  unique: [['employment', 'year', 'rule', 'from']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    year: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'Leave year' }),
+    amount: f.number({ required: true, label: 'Reduces by' }),
+    from: f.date({ required: true, label: 'Absence from' }),
+    to: f.date({ required: true, label: 'Absence until' }),
+    rule: f.string({ required: true, maxLength: 120, label: 'Rule' }),
+    mode: f.enum(['proposed', 'by-law'] as const, { required: true, label: 'Mode' }),
+    state: f.enum(['open', 'declared', 'dismissed'] as const, { required: true, label: 'State' }),
+    decidedBy: f.person({ label: 'Decided by' }),
+    decidedOn: f.date({ label: 'Decided on' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: {
+      declare: { from: ['open'], to: 'declared', label: 'Declare', by: [...HR, 'app'], sets: ['decidedBy', 'decidedOn'] },
+      dismiss: { from: ['open'], to: 'dismissed', label: 'Dismiss', by: [...HR, 'app'], sets: ['decidedBy', 'decidedOn'] },
+    },
+    final: ['declared', 'dismissed'],
+  },
+})
+
 /** The apps admins allowed to call absence@1 as themselves (`absentOn`, `days`): Time, Approvals, shift planning. */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -203,7 +290,7 @@ export default defineApp({
   roles: {
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.', default: 'admin' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, connections },
+  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, connections },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

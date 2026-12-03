@@ -8,6 +8,7 @@ import { approvalKind, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, types
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { strings, type Key } from '../shared/strings'
 import { accountLines, shortfall, stateOf, syncAccount } from './account'
+import { runDuties } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
 
@@ -107,7 +108,10 @@ export const requestAbsence = defineAction(
     if (forOther && !hr && healthTypeOf(type)) throw forbidden('HR for leave, or the person, records this kind of absence')
 
     const mine = await listAll(ctx, 'absences', { person })
-    const clash = mine.find((a) => (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }))
+    const all = await typesOf(ctx, country)
+    // A sickness that interrupts leave may lie over approved leave: it gives those days back once certified (L8, PL12).
+    const interrupts = (a: (typeof mine)[number]) => type.interruptsLeave && a.state === 'approved' && all.find((t) => t.key === typeOfAbsence(a))?.counts === 'annual'
+    const clash = mine.find((a) => (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }) && !interrupts(a))
     if (clash) throw conflict('Another absence covers some of these days', [`overlaps the absence ${clash.startDate} to ${clash.endDate}`])
 
     const state = await stateOf(ctx, employment)
@@ -322,7 +326,7 @@ export const syncTimer = defineTrigger(app, { on: { timer: true }, as: 'app', de
   const employment = await getEmployment(ctx, ref)
   if (!employment) return
   const person = await accountOf(ctx, employment)
-  if (person) await syncAccount(ctx, employment, person)
+  if (person) await runDuties(ctx, employment, person)
 })
 
 /** Asks for an account to be brought in line in a moment, as the app. */

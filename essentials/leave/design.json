@@ -501,6 +501,51 @@
               "app"
             ]
           }
+        },
+        "partTimeWork": {
+          "type": "boolean",
+          "label": "Part-time work during it",
+          "description": "Months with part-time work are left out of a reduction (L17).",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "givenBack": {
+          "type": "json",
+          "label": "Days given back",
+          "description": "Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "kept": {
+          "type": "boolean",
+          "label": "Kept by HR",
+          "description": "HR keeps it past its retention date, e.g. for a dispute.",
+          "access": {
+            "read": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "write": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
         }
       },
       "lifecycle": {
@@ -580,11 +625,7 @@
             ]
           }
         },
-        "final": [
-          "rejected",
-          "withdrawn",
-          "cancelled"
-        ]
+        "final": []
       },
       "opens": "/absences/:id"
     },
@@ -710,6 +751,335 @@
         "amount"
       ]
     },
+    "notices": {
+      "label": "Notices",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "About"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "year": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2000,
+          "max": 2200,
+          "label": "Leave year"
+        },
+        "rule": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Rule",
+          "description": "The pack’s rule code, e.g. de.LD6.notice."
+        },
+        "to": {
+          "type": "enum",
+          "values": [
+            "person",
+            "hr"
+          ],
+          "required": true,
+          "label": "To"
+        },
+        "due": {
+          "type": "date",
+          "required": true,
+          "label": "Due"
+        },
+        "sentAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Sent"
+        },
+        "recipients": {
+          "type": "people",
+          "label": "Told"
+        },
+        "content": {
+          "type": "json",
+          "label": "What it said",
+          "description": "The days left per part with their expiry, or the finding, and the language."
+        },
+        "kept": {
+          "type": "boolean",
+          "label": "Kept by HR",
+          "access": {
+            "read": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "write": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "certificates": {
+      "label": "Sick notes",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "sensitive",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "absence": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Absence"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "expected",
+            "received",
+            "none"
+          ],
+          "required": true,
+          "label": "Certificate"
+        },
+        "dueFrom": {
+          "type": "date",
+          "label": "Due from"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Kind",
+          "description": "eau, e-zla or paper, by the country pack."
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Reference",
+          "sensitive": "health",
+          "description": "The eAU or e-ZLA number HR entered."
+        },
+        "file": {
+          "type": "file",
+          "label": "File",
+          "accept": [
+            "application/pdf",
+            "image/jpeg",
+            "image/png"
+          ]
+        },
+        "receivedOn": {
+          "type": "date",
+          "label": "Received"
+        },
+        "followsIllness": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Follows",
+          "description": "The absence of the same illness it follows (LD13); HR links it, no diagnosis is kept."
+        },
+        "kept": {
+          "type": "boolean",
+          "label": "Kept by HR"
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      }
+    },
+    "reductions": {
+      "label": "Reductions",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "year": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2000,
+          "max": 2200,
+          "label": "Leave year"
+        },
+        "amount": {
+          "type": "number",
+          "required": true,
+          "label": "Reduces by"
+        },
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "Absence from"
+        },
+        "to": {
+          "type": "date",
+          "required": true,
+          "label": "Absence until"
+        },
+        "rule": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Rule"
+        },
+        "mode": {
+          "type": "enum",
+          "values": [
+            "proposed",
+            "by-law"
+          ],
+          "required": true,
+          "label": "Mode"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "declared",
+            "dismissed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedOn": {
+          "type": "date",
+          "label": "Decided on"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "declare": {
+            "from": [
+              "open"
+            ],
+            "to": "declared",
+            "label": "Declare",
+            "by": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedOn"
+            ]
+          },
+          "dismiss": {
+            "from": [
+              "open"
+            ],
+            "to": "dismissed",
+            "label": "Dismiss",
+            "by": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedOn"
+            ]
+          }
+        },
+        "final": [
+          "declared",
+          "dismissed"
+        ]
+      },
+      "unique": [
+        [
+          "employment",
+          "year",
+          "rule",
+          "from"
+        ]
+      ]
+    },
     "connections": {
       "label": "Connected apps",
       "access": {
@@ -805,6 +1175,59 @@
     "listTypes": {
       "effect": "read",
       "description": "Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off."
+    },
+    "markCertificate": {
+      "effect": "write",
+      "description": "Marks the certificate of a sick period (L10, PQ15): received with the eAU or e-ZLA reference HR looked up, and optionally the file; or not needed. A received certificate gives back the days of approved leave the sickness overlaps (L8), and the person and manager are told. `followsIllness` links an earlier sick period of the same illness (LD13), no diagnosis is kept. HR for leave."
+    },
+    "undoGiveBack": {
+      "effect": "write",
+      "description": "Takes back the days a certified sickness gave back to an approved absence (L8), e.g. when the certificate turned out not to cover them. The account follows. HR for leave."
+    },
+    "decideReduction": {
+      "effect": "write",
+      "description": "Declares or dismisses a statutory reduction of a year’s leave the country rules found for a long absence (L17, PQ7); the date is recorded and a declared one reduces the account. HR for leave."
+    },
+    "keepRecord": {
+      "effect": "write",
+      "description": "Keeps an absence, sick note or notice past the date the law keeps it to, e.g. for a dispute, or lets it go again. HR for leave."
+    },
+    "exitFigures": {
+      "effect": "read",
+      "description": "The figures at the end of an employment (LD3, LD11, PL15, PL42): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack. HR for leave."
+    },
+    "monthExport": {
+      "effect": "read",
+      "description": "The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. Approved absences only. HR for leave."
+    },
+    "findings": {
+      "effect": "read",
+      "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
+    }
+  },
+  "contracts": {
+    "holds": {
+      "absence@1": {
+        "collection": "absences",
+        "consumer": "Time (absent hours lower the target), Approvals (substitutes of absent approvers), HR Analytics and shift planning: every app that needs to know who is away, never why"
+      }
+    },
+    "asks": {
+      "employee@1": {
+        "for": "the person's Openbase account, to find their employments and to tell their manager"
+      },
+      "employment@1": {
+        "for": "start, exit, legal entity, manager, team and location of the employment an absence belongs to"
+      },
+      "legal-entity@1": {
+        "for": "the country, which picks the country pack of the leave rules"
+      },
+      "working-time@1": {
+        "for": "the dated working time with its contractual leave days, and the planned hours of each day with holidays and company days"
+      },
+      "approval@1": {
+        "for": "asking Approvals about a requested absence as the app, and hearing its decision"
+      }
     }
   },
   "rules": [
@@ -904,6 +1327,44 @@
       "text": "When HR Core changes an employment, or every night, the leave account is brought in line with the rules.",
       "enforcedBy": [
         "recalculate"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A sickness that interrupts leave may lie over approved leave; once HR marks its certificate received, the overlapping days go back to the account and the person and manager are told; HR can take them back.",
+      "enforcedBy": [
+        "markCertificate",
+        "undoGiveBack",
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Sick notes are health data: the person and HR read them, only HR marks them, every read is logged.",
+      "enforcedBy": [
+        "certificates.access",
+        "notices.access"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A statutory reduction the pack finds is proposed and reduces the account only once HR declares it; HR may dismiss it. The date and who decided are kept.",
+      "enforcedBy": [
+        "decideReduction",
+        "reductions.declare",
+        "reductions.dismiss"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "HR exports a month's absences split at its borders with their payroll categories, reads what to look at and the figures at exit, and keeps records past their retention; no one else does.",
+      "enforcedBy": [
+        "monthExport",
+        "findings",
+        "exitFigures",
+        "keepRecord",
+        "absences.kept",
+        "notices.kept"
       ]
     }
   ],
@@ -1131,32 +1592,68 @@
       "given": "the employee's sick day and account",
       "when": "a colleague reads the absence and the account, and the manager reads the kind of sickness",
       "then": "the colleague gets the absence without type, amount and comment and no account entries; the manager gets no kind of sickness"
+    },
+    {
+      "id": "S20",
+      "rule": "R12",
+      "covers": [
+        "markCertificate",
+        "undoGiveBack",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "five approved days of vacation and a sickness on the last two of them",
+      "when": "the employee tries to mark the sick note, then HR marks it received and later undoes the give-back",
+      "then": "the employee is refused; the vacation takes three days, the account follows and the person is told; after the undo it takes five again"
+    },
+    {
+      "id": "S21",
+      "rule": "R16",
+      "covers": [
+        "monthExport",
+        "findings",
+        "exitFigures"
+      ],
+      "expect": "allowed",
+      "given": "absences in a month and an employment in a country without rules",
+      "when": "the employee and HR ask for the export, the findings and the figures at exit",
+      "then": "the employee is refused; HR gets the vacation split at the month's border with its category, the finding that no country rules apply and the days to pay in lieu"
+    },
+    {
+      "id": "S22",
+      "rule": "R16",
+      "covers": [
+        "keepRecord",
+        "decideReduction",
+        "undoGiveBack"
+      ],
+      "expect": "refused",
+      "given": "an absence",
+      "when": "the employee tries to keep it, decide a reduction or undo a give-back, and HR keeps it",
+      "then": "the employee is refused each time; HR keeps it, and is told when there is no reduction or nothing to undo"
+    },
+    {
+      "id": "S23",
+      "rule": "R13",
+      "covers": [],
+      "expect": "refused",
+      "given": "a sick period with a sick note",
+      "when": "a colleague and the manager read the sick notes",
+      "then": "neither gets one: only the person and HR read sick notes"
+    },
+    {
+      "id": "S24",
+      "rule": "R14",
+      "covers": [
+        "decideReduction",
+        "reductions.declare",
+        "reductions.dismiss"
+      ],
+      "expect": "refused",
+      "given": "a statutory reduction for HR to decide",
+      "when": "the employee tries to declare or dismiss it",
+      "then": "each is refused: only HR decides a reduction"
     }
   ],
-  "confirmed": true,
-  "contracts": {
-    "holds": {
-      "absence@1": {
-        "collection": "absences",
-        "consumer": "Time (absent hours lower the target), Approvals (substitutes of absent approvers), HR Analytics and shift planning: every app that needs to know who is away, never why"
-      }
-    },
-    "asks": {
-      "employee@1": {
-        "for": "the person's Openbase account, to find their employments and to tell their manager"
-      },
-      "employment@1": {
-        "for": "start, exit, legal entity, manager, team and location of the employment an absence belongs to"
-      },
-      "legal-entity@1": {
-        "for": "the country, which picks the country pack of the leave rules"
-      },
-      "working-time@1": {
-        "for": "the dated working time with its contractual leave days, and the planned hours of each day with holidays and company days"
-      },
-      "approval@1": {
-        "for": "asking Approvals about a requested absence as the app, and hearing its decision"
-      }
-    }
-  }
+  "confirmed": true
 }
