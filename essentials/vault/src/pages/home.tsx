@@ -15,6 +15,7 @@ import { duplicated, transfer, transferMenu, type TransferKind, type Transferred
 import { linkIdFor, localItemLink } from '../item-links'
 import { ItemFilters } from '../item-filters'
 import { EmptyItemList } from '../item-list-empty'
+import { website } from '../website'
 import { readItem, type ItemReading } from '../item-reading'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
@@ -700,7 +701,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           <Line label={t('username')} value={draft.passkey.userName} />
           <Line label={t('passkeyCreated')} value={new Date(draft.passkey.created).toLocaleDateString(locale)} />
         </Stack></Section>}
-        {links.map((link, i) => <Line key={`url-${i}`} label={link.label || t('website')} value={link.url}>{/^https?:\/\//i.test(link.url) && <Button icon="external" href={link.url} onPress={touch}>{t('open')}</Button>}<Button icon="copy" copy={link.url} onPress={touch}>{t('copy')}</Button></Line>)}
+        {links.map((link, i) => {
+          const href = website(link.url)?.href
+          return <Line key={`url-${i}`} label={link.label || t('website')} value={link.url}>
+            {href && <Button icon="external" href={href} onPress={touch}>{t('open')}</Button>}
+            <Button icon="copy" copy={link.url} onPress={touch}>{t('copy')}</Button>
+          </Line>
+        })}
         {draft.sections.map((section, i) => section.fields.some((field) => field.value) && <Section key={`section-${i}`} title={section.title || (hasTemplate(draft.type) ? undefined : t('details'))}><Stack gap="lg">{section.fields.map((field, j) => {
           if (!field.value) return null
           const brand = field.kind === 'cardNumber' ? cardBrand(field.value) : null
@@ -718,11 +725,12 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
               <Button icon="external" disabled={busy} onPress={() => void run(() => openSignInLink(field.value), 'editor')}>{t('open')}</Button>
             </Line>
           }
+          const href = field.kind === 'url' ? website(field.value)?.href : undefined
           const shown = field.kind === 'multiline' || field.kind === 'address' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, templateOptionLabel(templateField(draft.type, field.id), field.value, t))
           return field.concealed
             ? secret(key, label, field.value, shown, field.kind === 'password' ? { kind: 'field', id: field.id, section: section.title, label: field.label } : undefined)
             : <Line key={key} label={label} value={shown}>
-              {field.kind === 'url' && /^https?:\/\//i.test(field.value) && <Button icon="external" href={field.value} onPress={touch}>{t('open')}</Button>}
+              {href && <Button icon="external" href={href} onPress={touch}>{t('open')}</Button>}
               {field.kind === 'email' && !warning('email', field.value) && <Button icon="mail" href={`mailto:${field.value.trim()}`} onPress={touch}>{t('writeEmail')}</Button>}
               {field.kind === 'phone' && !warning('phone', field.value) && <Button icon="phone" href={`tel:${field.value.replace(/[^\d+]/g, '')}`} onPress={touch}>{t('call')}</Button>}
               <Button icon="copy" copy={field.value} onPress={touch}>{t('copy')}</Button>

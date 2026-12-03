@@ -152,15 +152,19 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
 }
 
 pub(crate) fn found(contents: &Contents, query: &str) -> bool {
-    let typed = !contents.item_type.is_empty()
-        && [contents.item_type.clone(), item_types::label(&contents.item_type)].iter().any(|text| text.to_lowercase().contains(query));
+    let category = item_types::category(contents);
+    let typed = [category, &item_types::label(category)].iter().any(|text| text.to_lowercase().contains(query));
     typed || found_in_fields(contents, query)
 }
 
 fn found_in_fields(contents: &Contents, query: &str) -> bool {
     let sections = contents.sections.iter().flat_map(|section| {
-        std::iter::once(&section.title)
-            .chain(section.fields.iter().flat_map(|field| [Some(&field.label), (!field.concealed).then_some(&field.value)].into_iter().flatten()))
+        std::iter::once(&section.title).chain(section.fields.iter().flat_map(|field| {
+            let private = field.extra.get("kind").and_then(serde_json::Value::as_str).is_some_and(|kind| {
+                matches!(kind.to_ascii_lowercase().as_str(), "password" | "otp" | "securityanswer" | "pin" | "cvv" | "cardnumber" | "passkey")
+            });
+            [Some(&field.label), (!field.concealed && !private).then_some(&field.value)].into_iter().flatten()
+        }))
     });
     [&contents.title, &contents.username, &contents.url, &contents.notes]
         .into_iter()

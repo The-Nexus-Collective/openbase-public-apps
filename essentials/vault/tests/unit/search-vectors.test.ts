@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { parseContents } from '../../src/item'
+import { EMPTY, parseContents } from '../../src/item'
 import { textFor, type Language } from '../../src/strings'
-import { localKeywords, matchesQuery, parseQuery, removedTags, renamedTags, tagTree } from '../../src/search'
+import { found, localKeywords, matchesQuery, parseQuery, removedTags, renamedTags, tagTree } from '../../src/search'
 
 type Vectors = {
   format: string
@@ -41,4 +41,14 @@ it('builds nested tag trees, renames and deletes tags as Vault for Mac does', ()
   }
   for (const c of table.renames) expect(renamedTags(c.tags, c.from, c.to)).toEqual(c.result)
   for (const c of table.deletes) expect(removedTags(c.tags, c.tag)).toEqual(c.result)
+})
+
+it('finds the default type and safe custom fields without searching private types', () => {
+  const item = { ...EMPTY, title: 'Synthetic account', notes: 'Team note', sections: [
+    { title: 'Details', fields: [{ label: 'Department', value: 'Studio', concealed: false }, { label: 'PIN label', value: 'test-secret', concealed: false, kind: 'pin' }] },
+  ] }
+  expect(found(item, 'login', textFor('en'))).toBe(true)
+  expect(found(item, 'studio', textFor('en'))).toBe(true)
+  expect(found(item, 'pin label', textFor('en'))).toBe(true)
+  expect(found(item, 'test-secret', textFor('en'))).toBe(false)
 })

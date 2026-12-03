@@ -45,6 +45,12 @@ each shared destination explicitly. Owners and editors can import into vaults
 they can edit. If items from the export are already in Trash, import leaves
 them there; use Restore to bring them back.
 
+Search can find a login by type and find items by their websites, notes,
+tags, and visible custom fields in Web Vault, Vault for Mac, and Chrome.
+Passwords, one-time secrets and concealed values are not searchable.
+Opening a saved site without a scheme uses HTTPS; explicitly saved HTTP
+links are left unchanged.
+
 Vault on the web points you to the Archive when all items are archived.
 If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read

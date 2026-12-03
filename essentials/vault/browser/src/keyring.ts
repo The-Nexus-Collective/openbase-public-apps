@@ -4,6 +4,9 @@ import { VaultSession } from '../../src/crypto/session'
 import { parseTotp, totpCode } from '../../src/crypto/totp'
 import { Identity, publicKeyFingerprint, type Ciphertext, type LockedProfile } from '../../src/crypto/vault'
 import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item'
+import { itemSearchFields } from '../../src/search'
+import { categoryOf, typeName } from '../../src/item-types'
+import { languageOf, textFor } from '../../src/strings'
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
 import { errorCode, VaultOffline } from './errors'
@@ -80,6 +83,7 @@ export type Detail = {
 type Held = {
   workspace: string; vault: VaultRecord; record: ItemRecord; name: string
   searchFields: string[]
+  searchCategory: string
   passkey: { rpId: string; row: PasskeyRow } | null
 }
 
@@ -89,7 +93,8 @@ function heldEntry(workspace: string, vault: VaultRecord, record: ItemRecord, na
     workspace, vault, record, name,
     // Preserve existing search semantics without indexing passwords, TOTP
     // seeds, custom concealed values, or any passkey private key.
-    searchFields: [contents.title, contents.username, name, contents.url, ...contents.urls.map((link) => link.url), ...contents.tags, contents.notes],
+    searchFields: [name, ...itemSearchFields(contents)],
+    searchCategory: categoryOf(contents),
     passkey: credential ? { rpId: credential.rpId, row: {
       id: `${workspace}/${vault.id}/${record.id}`, credentialId: credential.credentialId, title: contents.title, userName: credential.userName, vaultName: name,
     } } : null,
@@ -434,8 +439,9 @@ export class Keyring {
     if (!term) return []
     await this.#restoreListing()
     const matches: string[] = []
-    for (const [id, { searchFields }] of this.#held) {
-      if (searchFields.some((text) => text.toLocaleLowerCase(language).includes(term))) matches.push(id)
+    const t = textFor(languageOf(language))
+    for (const [id, { searchFields, searchCategory }] of this.#held) {
+      if ([searchCategory, typeName(searchCategory, t), ...searchFields].some((text) => text.toLocaleLowerCase(language).includes(term))) matches.push(id)
     }
     return matches
   }

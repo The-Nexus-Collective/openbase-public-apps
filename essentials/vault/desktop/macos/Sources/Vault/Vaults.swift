@@ -377,7 +377,7 @@ struct ItemDetail: View {
                     DetailRow(label: shown(link.label), copy: { model.copied(link.url) }, largeType: large(text: link.url, shown(link.label))) {
                         Text(link.url).lineLimit(1).truncationMode(.middle)
                     } actions: {
-                        if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                        if let url = savedWebsite(link.url) {
                             IconButton(symbol: "arrow.up.forward.square", label: tr("item.openLabel", ["label": shown(link.label)])) { NSWorkspace.shared.open(url) }
                         }
                     }
@@ -441,7 +441,7 @@ struct ItemDetail: View {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }, largeType: large(text: displayed ?? "", label)) {
                                 Text(displayed ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
                             } actions: {
-                                if field.kind == "url", let url = URL(string: field.value ?? ""), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                                if field.kind == "url", let url = savedWebsite(field.value ?? "") {
                                     IconButton(symbol: "arrow.up.forward.square", label: tr("item.openLabel", ["label": label])) { NSWorkspace.shared.open(url) }
                                 }
                                 if let url = contactLink(kind: field.kind, value: field.value ?? "") {

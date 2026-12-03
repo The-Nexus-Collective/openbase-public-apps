@@ -65,10 +65,17 @@ export function under(tag: string, name: string): boolean {
   return !!parent && (own === parent || own.startsWith(`${parent}/`))
 }
 
+const PRIVATE_FIELD_KINDS = new Set(['password', 'otp', 'securityanswer', 'pin', 'cvv', 'cardnumber', 'passkey'])
+
+export function itemSearchFields(content: Contents): string[] {
+  const sections = content.sections.flatMap((section) => [section.title, ...section.fields.flatMap((field) =>
+    field.concealed || PRIVATE_FIELD_KINDS.has(field.kind?.toLowerCase() ?? '') ? [field.label] : [field.label, field.value])])
+  return [content.title, content.username, content.url, content.notes, ...content.urls.map((link) => link.url), ...content.tags, ...sections]
+}
+
 export function found(content: Contents, term: string, t: T): boolean {
-  const typed = content.type ? [content.type, typeName(content.type, t)] : []
-  const sections = content.sections.flatMap((section) => [section.title, ...section.fields.flatMap((field) => field.concealed ? [field.label] : [field.label, field.value])])
-  return [content.title, content.username, content.url, content.notes, ...content.urls.map((link) => link.url), ...content.tags, ...typed, ...sections].some((text) => text.toLowerCase().includes(term))
+  const category = categoryOf(content)
+  return [category, typeName(category, t), ...itemSearchFields(content)].some((text) => text.toLowerCase().includes(term))
 }
 
 const compact = (text: string) => text.replace(/\s/gu, '').toLowerCase()

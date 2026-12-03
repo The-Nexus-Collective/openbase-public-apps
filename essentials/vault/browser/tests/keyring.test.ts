@@ -80,6 +80,18 @@ describe('unlocking connected workspaces', () => {
   })
 })
 
+it('finds item types and section labels without indexing concealed values', async () => {
+  const h = await unlocked()
+  const { entries } = await h.keyring.list(null)
+  const login = entries.find((item) => item.title === 'Bank')
+  const note = entries.find((item) => item.title === 'Door code')
+  expect(login?.type).toBe('')
+  expect(await h.keyring.search('login', 'en')).toContain(login?.id)
+  expect(await h.keyring.search('pålogging', 'nb')).toContain(login?.id)
+  expect(await h.keyring.search('test fields', 'en')).toContain(note?.id)
+  expect(await h.keyring.search('access code', 'en')).toContain(note?.id)
+  expect(await h.keyring.search('sample custom value', 'en')).toEqual([])
+})
 describe('listing items', () => {
   it('lists the items of the person’s own vaults and suggests the ones for the page', async () => {
     const h = await unlocked()

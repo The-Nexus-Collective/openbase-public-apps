@@ -19,7 +19,8 @@ fn everything() -> Value {
         "tags": ["infrastructure"],
         "sections": [{ "title": "Network details", "fields": [
             { "label": "Gateway", "value": "10.9.8.7", "concealed": false },
-            { "label": "Recovery phrase", "value": "hidden-phrase-2", "concealed": true }
+            { "label": "Recovery phrase", "value": "hidden-phrase-2", "concealed": true },
+            { "label": "Typed code", "kind": "otp", "value": "typed-code-3", "concealed": false }
         ] }]
     })
 }
@@ -36,7 +37,8 @@ fn search_matches_username_websites_notes_tags_and_custom_fields() {
     let mut session = world.session();
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
-    for query in ["server", "OPS-ADMIN", "first.example", "second.example", "rack 42", "Infra", "network det", "gateway", "10.9.8", "recovery phrase"]
+    for query in
+        ["login", "server", "OPS-ADMIN", "first.example", "second.example", "rack 42", "Infra", "network det", "gateway", "10.9.8", "recovery phrase"]
     {
         let found: Vec<String> = vaults.search(&mut session, query).into_iter().map(|l| l.item).collect();
         assert_eq!(found, std::slice::from_ref(&item), "{query}");
@@ -51,7 +53,7 @@ fn search_never_matches_passwords_one_time_secrets_or_concealed_values() {
     let mut session = world.session();
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
-    for query in ["pw-hidden-1", "JBSWY3DP", "otpauth", "hidden-phrase-2"] {
+    for query in ["pw-hidden-1", "JBSWY3DP", "otpauth", "hidden-phrase-2", "typed-code-3"] {
         assert!(vaults.search(&mut session, query).is_empty(), "{query}");
     }
 }
