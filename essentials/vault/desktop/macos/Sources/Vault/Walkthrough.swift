@@ -572,7 +572,7 @@ enum Walkthrough {
     private static func commandLine(_ model: AppModel) async {
         let path = CliIntegration.socketPath
         guard let row = model.screen.items.first(where: { $0.title == "Walkthrough Key" }) else { fail(model, "the SSH key item is missing") }
-        let publicKey = { model.screen.item?.sections.lazy.compactMap { s in s.fields.first { $0.label == "Public key" }.map { (s, $0) } }.first }
+        let publicKey = { model.screen.item?.sections.lazy.compactMap { s in s.fields.first { $0.id == "public_key" }.map { (s, $0) } }.first }
         await step(model, "command-line integration on, with Walkthrough Key open", until: {
             model.cliServer?.running == true && FileManager.default.fileExists(atPath: path) && model.screen.item?.id == row.id && publicKey()?.1.value != nil
         }) {
@@ -1276,7 +1276,7 @@ enum Walkthrough {
 
     private static func typedItems(_ model: AppModel) async {
         let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
-        let field = { (label: String) in fields().first { $0.label == label } }
+        let field = { (id: String) in fields().first { $0.id == id } }
         let items: [(String, String, [String: String], String, UInt32, String)] = [
             ("Server", "Database Server", ["url": "https://db.example.com", "username": "root", "password": "Srv-Pass-2026-x7"], "https://db.example.com", 2, "Srv-Pass-2026-x7"),
             ("API Credential", "Deploy Token", ["credential": "sk-walkthrough-0001", "type": "Bearer", "hostname": "api.example.com"], "api.example.com", 1, "sk-walkthrough-0001"),
@@ -1313,23 +1313,26 @@ enum Walkthrough {
             model.selectSidebar(servers.sidebarTag)
         }
         guard let database = model.screen.items.first else { fail(model, "Database Server is not listed") }
-        await step(model, "open Database Server", until: { model.screen.item?.id == database.id && field("URL")?.value == "https://db.example.com" }) {
+        await step(model, "open Database Server", until: { model.screen.item?.id == database.id && field("url")?.value == "https://db.example.com" }) {
             model.engine.openItem(vault: database.vault, item: database.id)
         }
-        guard field("URL")?.kind == "url", field("Password")?.kind == "password" else { fail(model, "the server URL is not a link or its password is not a password") }
+        guard let url = field("url"), url.kind == "url", shown(url.label) == tr("fieldUrl"),
+              field("password")?.kind == "password" else {
+            fail(model, "the server URL does not show its translated label and link, or its password is not a password")
+        }
 
         let wifis = ItemScope.category(name: "Wireless Router")
         await step(model, "category Wi-Fi with the imported network", until: { model.screen.scope == wifis && model.screen.items.map(\.title).contains("Wi-Fi") }) {
             model.selectSidebar(wifis.sidebarTag)
         }
         guard let imported = model.screen.items.first(where: { $0.title == "Wi-Fi" }), imported.detail == "Walker Home" else { fail(model, "the imported Wi-Fi is not listed by its network name") }
-        await step(model, "open the imported Wi-Fi", until: { model.screen.item?.id == imported.id && field("Wireless network password") != nil }) {
+        await step(model, "open the imported Wi-Fi", until: { model.screen.item?.id == imported.id && field("wireless_password") != nil }) {
             model.engine.openItem(vault: imported.vault, item: imported.id)
         }
-        guard field("Wireless network password")?.kind == "password", field("Wireless security")?.kind == "menu", model.screen.item?.primary == .concealed(section: 0, field: 2) else {
+        guard field("wireless_password")?.kind == "password", field("wireless_security")?.kind == "menu", model.screen.item?.primary == .concealed(section: 0, field: 2) else {
             fail(model, "the imported Wi-Fi fields are not recognised")
         }
-        await step(model, "reveal the imported Wi-Fi password", until: { field("Wireless network password")?.value == "q8Lr-Wd2t-Zp6v" }) {
+        await step(model, "reveal the imported Wi-Fi password", until: { field("wireless_password")?.value == "q8Lr-Wd2t-Zp6v" }) {
             model.engine.reveal(field: .concealed(section: 0, field: 2), shown: true)
         }
         await moreTypes(model)
@@ -1359,7 +1362,7 @@ enum Walkthrough {
 
     private static func moreTypes(_ model: AppModel) async {
         let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
-        let field = { (label: String) in fields().first { $0.label == label } }
+        let field = { (id: String) in fields().first { $0.id == id } }
         let detail = { (title: String) in model.screen.items.first { $0.title == title }?.detail }
 
         let banks = ItemScope.category(name: "Bank Account")
@@ -1367,20 +1370,20 @@ enum Walkthrough {
             model.selectSidebar(banks.sidebarTag)
         }
         guard let household = model.screen.items.first(where: { $0.title == "Household Account" }) else { fail(model, "the imported bank account is not listed") }
-        await step(model, "open the imported bank account", until: { model.screen.item?.id == household.id && field("IBAN") != nil }) {
+        await step(model, "open the imported bank account", until: { model.screen.item?.id == household.id && field("iban") != nil }) {
             model.engine.openItem(vault: household.vault, item: household.id)
         }
-        guard let iban = field("IBAN"), iban.kind == "iban", fieldDisplay(kind: iban.kind, value: iban.value ?? "") == "DE89 3704 0044 0532 0130 00",
-              field("PIN")?.kind == "pin", field("PIN")?.value == nil, field("Bank name") != nil, model.screen.item?.primary == .concealed(section: 0, field: 2)
+        guard let iban = field("iban"), iban.kind == "iban", fieldDisplay(kind: iban.kind, value: iban.value ?? "") == "DE89 3704 0044 0532 0130 00",
+              field("telephonePin")?.kind == "pin", field("telephonePin")?.value == nil, field("bankName") != nil, model.screen.item?.primary == .concealed(section: 0, field: 2)
         else { fail(model, "the imported bank account fields are not recognised") }
         guard fieldWarning(kind: "iban", value: "DE89 3704 0044 0532 0130 01") != nil, fieldWarning(kind: "iban", value: "DE89 3704 0044 0532 0130 00") == nil,
               fieldWarning(kind: "date", value: "2023-02-29") != nil, fieldWarning(kind: "email", value: "walker@example") != nil, fieldWarning(kind: "phone", value: "+48 600 100 200") == nil
         else { fail(model, "the IBAN, date, email or phone warnings are wrong") }
 
         await make(model, "Identity", "Walker", ["firstname": "Walker", "birthdate": "1990-05-17", "email": "walker@example.com", "cellphone": "+48 600 100 200"])
-        guard field("Birth date")?.kind == "date", field("Birth date")?.value == "1990-05-17", IsoDay.shown("1990-05-17") != "1990-05-17",
-              field("Email")?.kind == "email", contactLink(kind: "email", value: field("Email")?.value ?? "") != nil,
-              field("Mobile")?.kind == "phone", contactLink(kind: "phone", value: field("Mobile")?.value ?? "")?.absoluteString == "tel:+48600100200",
+        guard field("birthdate")?.kind == "date", field("birthdate")?.value == "1990-05-17", IsoDay.shown("1990-05-17") != "1990-05-17",
+              field("email")?.kind == "email", contactLink(kind: "email", value: field("email")?.value ?? "") != nil,
+              field("cellphone")?.kind == "phone", contactLink(kind: "phone", value: field("cellphone")?.value ?? "")?.absoluteString == "tel:+48600100200",
               model.screen.item?.primary == nil
         else { fail(model, "the identity does not show its date, email and phone") }
         let identities = ItemScope.category(name: "Identity")
@@ -1389,10 +1392,10 @@ enum Walkthrough {
         }
 
         await make(model, "SSH Key", "Deploy Key", ["private_key": "-----BEGIN KEY-----\nwalkthrough\n-----END KEY-----", "public_key": "ssh-ed25519 AAAAwalkthrough walker", "key_type": "ed25519"])
-        guard field("Private key")?.kind == "multiline", field("Private key")?.value == nil, field("Public key")?.value == "ssh-ed25519 AAAAwalkthrough walker",
+        guard field("private_key")?.kind == "multiline", field("private_key")?.value == nil, field("public_key")?.value == "ssh-ed25519 AAAAwalkthrough walker",
               model.screen.item?.primary == .concealed(section: 0, field: 1)
         else { fail(model, "the SSH key does not hide its private key and copy its public key") }
-        await step(model, "reveal the SSH private key", until: { field("Private key")?.value?.hasPrefix("-----BEGIN KEY") == true }) {
+        await step(model, "reveal the SSH private key", until: { field("private_key")?.value?.hasPrefix("-----BEGIN KEY") == true }) {
             model.engine.reveal(field: .concealed(section: 0, field: 0), shown: true)
         }
         let keys = ItemScope.category(name: "SSH Key")
@@ -1404,15 +1407,15 @@ enum Walkthrough {
 
     private static func documents(_ model: AppModel) async {
         let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
-        let field = { (label: String) in fields().first { $0.label == label } }
+        let field = { (id: String) in fields().first { $0.id == id } }
         let detail = { (title: String) in model.screen.items.first { $0.title == title }?.detail }
 
         await make(model, "Software License", "Editor License", ["product_version": "2.1", "reg_code": "EDIT-2026-WALK-0001", "reg_name": "Walker", "order_date": "2026-01-15"])
-        guard field("License key")?.kind == "multiline", field("Purchase date")?.kind == "date", model.screen.item?.primary == .concealed(section: 0, field: 1) else {
+        guard field("reg_code")?.kind == "multiline", field("order_date")?.kind == "date", model.screen.item?.primary == .concealed(section: 0, field: 1) else {
             fail(model, "the software license does not show its key and purchase date")
         }
         await make(model, "Passport", "Travel Passport", ["fullname": "Walker Example", "number": "P7654321", "issue_date": "2021-04-01", "expiry_date": "2031-03-31"])
-        guard field("Expiry date")?.kind == "date", field("Issued on")?.kind == "date", field("Number")?.value == "P7654321",
+        guard field("expiry_date")?.kind == "date", field("issue_date")?.kind == "date", field("number")?.value == "P7654321",
               model.screen.item?.primary == .concealed(section: 0, field: 2)
         else { fail(model, "the passport does not show its dates and number") }
         let passports = ItemScope.category(name: "Passport")
@@ -1420,14 +1423,14 @@ enum Walkthrough {
             model.selectSidebar(passports.sidebarTag)
         }
         await make(model, "Driver License", "Driving Licence", ["fullname": "Walker Example", "number": "B072WALK", "state": "Berlin", "expiry_date": "8/30"])
-        guard let expiry = field("Expiry date"), expiry.kind == "expiry", fieldDisplay(kind: expiry.kind, value: expiry.value ?? "") == "08/30",
+        guard let expiry = field("expiry_date"), expiry.kind == "expiry", fieldDisplay(kind: expiry.kind, value: expiry.value ?? "") == "08/30",
               model.screen.item?.primary == .concealed(section: 0, field: 5)
         else { fail(model, "the driver license does not show its MM/YY expiry and number") }
         await make(model, "Membership", "Climbing Club", ["org_name": "Climbing Club", "membership_no": "M-42", "pin": "2468"])
-        guard field("PIN")?.kind == "pin", field("PIN")?.value == nil, field("Member ID")?.value == "M-42", model.screen.item?.primary == .concealed(section: 0, field: 6) else {
+        guard field("pin")?.kind == "pin", field("pin")?.value == nil, field("membership_no")?.value == "M-42", model.screen.item?.primary == .concealed(section: 0, field: 6) else {
             fail(model, "the membership does not hide its PIN and copy its member ID")
         }
-        await step(model, "reveal the membership PIN", until: { field("PIN")?.value == "2468" }) {
+        await step(model, "reveal the membership PIN", until: { field("pin")?.value == "2468" }) {
             model.engine.reveal(field: .concealed(section: 0, field: 7), shown: true)
         }
         let memberships = ItemScope.category(name: "Membership")
