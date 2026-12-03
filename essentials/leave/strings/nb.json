@@ -292,5 +292,7 @@
   "askCancel": "Be om avlysning",
   "cancelAsked": "Avlysning bedt om",
   "approveCancel": "Avlys",
-  "keepAbsence": "Behold"
+  "keepAbsence": "Behold",
+  "notifyRecountedDays": "{name}: {period} tar nå {after} dager i stedet for {before}, fordi de planlagte dagene i HR Core er endret",
+  "notifyRecountedHours": "{name}: {period} tar nå {after} timer i stedet for {before}, fordi de planlagte timene i HR Core er endret"
 }

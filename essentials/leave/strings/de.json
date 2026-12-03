@@ -292,5 +292,7 @@
   "askCancel": "Stornierung beantragen",
   "cancelAsked": "Stornierung beantragt",
   "approveCancel": "Stornieren",
-  "keepAbsence": "Beibehalten"
+  "keepAbsence": "Beibehalten",
+  "notifyRecountedDays": "{name}: {period} zählt jetzt {after} Tage statt {before}, weil sich die geplanten Tage in HR Core geändert haben",
+  "notifyRecountedHours": "{name}: {period} zählt jetzt {after} Stunden statt {before}, weil sich die geplanten Stunden in HR Core geändert haben"
 }

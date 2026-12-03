@@ -134,8 +134,11 @@ evidence), expects sick notes from the pack's day and asks the person once
 for one that is due, tells HR once a leave year when a balance is further below
 zero than the policy allows (L20), withdraws and cancels absences after the
 last day HR Core records (one running over it is a finding), proposes the
-statutory reductions HR declares or dismisses, and deletes absences and sick
-notes past the pack's retention date unless HR keeps them. In Germany the
+statutory reductions HR declares or dismisses, counts absences from today on
+again from HR Core's `personDays` (holidays, company days and working time HR
+Core records later; past days stay as booked) and books the difference with
+the reason, telling HR, runs open-ended absences a week ahead, and deletes
+absences and sick notes past the pack's retention date unless HR keeps them. In Germany the
 continued-pay counter (LD13) runs on across a follow-up illness HR links to an
 earlier sick period (`followsIllness`), and starts again after six months free
 of it or twelve months from the first. HR's desk (`/hr`) shows what

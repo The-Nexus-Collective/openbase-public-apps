@@ -6,7 +6,7 @@ import { addDays, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, 
 import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
-import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
+import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { strings, type Key } from '../shared/strings'
 import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
@@ -466,23 +466,21 @@ export const endAbsence = defineAction(
   },
 )
 
-/** The days an absence takes from `from` to `to`, counted again from HR Core's planned hours. */
-async function countAgain(ctx: Ctx, a: Absence, from: Day, to: Day): Promise<CountedDay[]> {
+/** An absence's days counted again from `from` to `end` from HR Core's planned hours; those before `from` stay. */
+export async function countedFrom(ctx: Ctx, a: Absence, from: Day, end: Day, half: Half): Promise<CountedDay[]> {
   const employment = await getEmployment(ctx, a.employment)
   if (!employment) throw notFound('Employment')
   const state = await stateOf(ctx, employment)
   const type = state.types.find((t) => t.key === typeOfAbsence(a))
-  const plan = await plannedDays(ctx, a.employment, from, to)
-  const half: Half = a.startDate === from ? (a.half ?? 'none') : 'none'
-  return countDays({ unit: state.unit, plan, from, to, half: from === to && half === 'both' ? 'start' : half, takes: Boolean(type && type.counts !== 'none') })
+  const plan = from <= end ? await plannedDays(ctx, a.employment, from, end) : []
+  return countFrom({ stored: (a.days ?? []) as CountedDay[], unit: state.unit, plan, start: a.startDate, end, half, takes: Boolean(type && type.counts !== 'none'), from })
 }
 
-/** An absence with a new last day: the days it already has up to the day before, those after counted again. */
+/** An absence with a new last day: the days it has up to its old end stay, the days after are counted. */
 export async function recounted(ctx: Ctx, a: Absence, endDate: Day): Promise<{ endDate: Day; days: CountedDay[]; amount: number }> {
-  const kept = ((a.days ?? []) as CountedDay[]).filter((d) => d.date <= minDay(endDate, a.endDate))
-  const from = addDays(minDay(endDate, a.endDate), 1)
-  const more = endDate > a.endDate ? await countAgain(ctx, a, from, endDate) : []
-  const days = [...kept, ...more]
+  // A half day at the start stays; one at the old end no longer ends it.
+  const half: Half = a.half === 'start' || a.half === 'both' ? 'start' : 'none'
+  const days = endDate <= a.endDate ? ((a.days ?? []) as CountedDay[]).filter((d) => d.date <= endDate) : await countedFrom(ctx, a, addDays(a.endDate, 1), endDate, half)
   return { endDate, days, amount: totalOf(days) }
 }
 

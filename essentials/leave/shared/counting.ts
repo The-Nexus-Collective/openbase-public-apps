@@ -31,5 +31,19 @@ export function countDays(input: { unit: AccountUnit; plan: readonly PlannedDay[
   })
 }
 
+/**
+ * An absence counted again from `from` on: the days before stay as they were booked, those from it on follow the
+ * new plan (HR Core's holidays, company days and working time as they are now). Pure, for any day.
+ */
+export function countFrom(input: { stored: readonly CountedDay[]; unit: AccountUnit; plan: readonly PlannedDay[]; start: Day; end: Day; half: Half; takes: boolean; from: Day }): CountedDay[] {
+  const fresh = countDays({ unit: input.unit, plan: input.plan, from: input.start, to: input.end, half: input.half, takes: input.takes }).filter((d) => d.date >= input.from)
+  return [...input.stored.filter((d) => d.date < input.from), ...fresh]
+}
+
+/** Whether two countings of an absence take the same on every day. */
+export function sameDays(a: readonly CountedDay[], b: readonly CountedDay[]): boolean {
+  return a.length === b.length && a.every((d, i) => d.date === b[i]!.date && Math.abs(d.amount - b[i]!.amount) < 1e-6 && Math.abs(d.hours - b[i]!.hours) < 1e-6)
+}
+
 /** The total an absence takes. */
 export const totalOf = (days: readonly CountedDay[]) => round(days.reduce((s, d) => s + d.amount, 0), 4)

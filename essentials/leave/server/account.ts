@@ -254,7 +254,13 @@ export async function syncAccount(ctx: Ctx, employment: Employment, person: stri
   const state = await stateOf(ctx, employment)
   const plan = planAccount(state)
   const ledger = ctx.db.collection('ledger')
-  for (const id of plan.reversals) await ledger.reverse(id, { note: 'The absence changed or was cancelled' })
+  // A booking taken back because its absence was counted again says so; any other because the absence changed.
+  const recounted = new Set(state.absences.filter((a) => a.recountedAt && a.state === 'approved').map((a) => a.id))
+  const absenceOf = new Map(state.posted.map((e) => [e.id, e.absence ?? null]))
+  for (const id of plan.reversals) {
+    const why = recounted.has(absenceOf.get(id) ?? '') ? 'Counted again: HR Core’s holidays, company days or working time changed' : 'The absence changed or was cancelled'
+    await ledger.reverse(id, { note: why })
+  }
   const entries = [...plan.grants, ...plan.bookings].map((e) => ({
     person,
     employment: employment.ref,

@@ -1,9 +1,10 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { addDays, minDay, round, yearOf, type Day } from '../rules/core'
+import { addDays, maxDay, minDay, round, yearOf, type Day } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
-import { OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
+import { countedFrom, OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
+import { sameDays, totalOf, type CountedDay } from '../shared/counting'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import type { Employment } from './hr'
 import { listAll, type Ctx } from './model'
@@ -114,6 +115,43 @@ async function runOpenEnds(ctx: Ctx, state: AccountState): Promise<void> {
   }
 }
 
+/** At most this many absences of one employment are counted again in a night, the nearest first. */
+const RECOUNT_PER_NIGHT = 20
+
+/**
+ * Absences from today on are counted again each night from HR Core's planned hours, so a holiday, company day or
+ * change of working time HR Core records later is followed; days already past stay as booked. A changed absence
+ * is booked again on the account by `syncAccount`, with the reason, and HR is told when what it takes changed.
+ */
+async function recountFuture(ctx: Ctx, state: AccountState, person: string): Promise<number> {
+  const absences = ctx.db.collection('absences')
+  const due = state.absences
+    .filter((a) => (a.state === 'approved' || a.state === 'requested') && !a.openEnd && !a.inHours && a.endDate >= state.today)
+    .sort((x, y) => x.startDate.localeCompare(y.startDate))
+    .slice(0, RECOUNT_PER_NIGHT)
+  let hr: string[] | null = null
+  let changed = 0
+  for (const a of due) {
+    let days: CountedDay[]
+    try {
+      days = await countedFrom(ctx, a, maxDay(a.startDate, state.today), a.endDate, a.half ?? 'none')
+    } catch (err) {
+      // HR Core may not answer Leave as the app; the absence keeps its days until the next night.
+      if (err instanceof OpenBaseError) continue
+      throw err
+    }
+    const before = (a.days ?? []) as CountedDay[]
+    if (sameDays(days, before)) continue
+    const amount = totalOf(days)
+    await absences.update(a.id, { days, amount, recountedAt: new Date().toISOString() })
+    changed++
+    if (Math.abs(amount - (a.amount ?? 0)) < 1e-6 || state.types.find((t) => t.key === (a.healthType || a.type))?.counts === 'none') continue
+    const key = state.unit.unit === 'hours' ? 'notifyRecountedHours' : 'notifyRecountedDays'
+    await tell(ctx, (hr ??= await hrPeople(ctx)), a, key, { name: (await ctx.people.get(person))?.name ?? '', period: periodOf(a), before: String(round(a.amount ?? 0, 2)), after: String(round(amount, 2)) })
+  }
+  return changed
+}
+
 /** Statutory reductions the pack finds (L17, PQ7), kept open for HR to declare or dismiss. */
 async function reductionsFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
   const absences = longAbsences(state)
@@ -168,6 +206,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
   const before = await stateOf(ctx, employment)
   await endWithExit(ctx, before)
   await runOpenEnds(ctx, before)
+  await recountFuture(ctx, before, person)
   await syncAccount(ctx, employment, person)
   let state = await stateOf(ctx, employment)
   await certificatesFor(ctx, state, person)

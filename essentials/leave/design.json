@@ -644,6 +644,11 @@
           "label": "Cancellation asked",
           "description": "The person asked to cancel this approved absence; Approvals or the manager decides."
         },
+        "recountedAt": {
+          "type": "datetime",
+          "label": "Counted again",
+          "description": "When Leave last counted its days again because HR Core’s holidays, company days or working time changed."
+        },
         "cancelApproval": {
           "type": "string",
           "maxLength": 300,
@@ -1650,7 +1655,7 @@
     },
     "decideCancellation": {
       "effect": "write",
-      "description": "Decides in Leave on a person’s request to cancel an approved absence, for workspaces without Approvals: the manager or HR for leave. Approved, the absence is cancelled and its days go back; rejected, it stays. The person is told."
+      "description": "Decides in Leave on a person’s request to cancel an approved absence, for workspaces without Approvals and for the manager or HR stepping in: the manager or HR for leave. Approved, the absence is cancelled and its days go back; rejected, it stays and the person is told. A cancellation waiting in Approvals is withdrawn there."
     },
     "absentOn": {
       "effect": "read",
@@ -2125,6 +2130,13 @@
       "enforcedBy": [
         "askCancellation",
         "decideCancellation"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "Each night Leave counts the days of absences from today on again from HR Core's planned days, so holidays, company days and working time HR Core records later are followed; past days stay as booked. A changed absence is booked again on the account with the reason, and HR is told when what it takes changed.",
+      "enforcedBy": [
+        "recalculate"
       ]
     }
   ],
@@ -2823,6 +2835,18 @@
       "given": "a vacation request waiting in Approvals",
       "when": "a colleague and the person edit it from two days to four, Approvals approves it, the person tries to edit it again and asks to cancel it, and Approvals approves the cancellation",
       "then": "the colleague is refused; the old request is withdrawn and a new one with 4 days asked; the approved absence cannot be edited; the cancellation goes to Approvals as vacation-cancellation and, approved, cancels the absence"
+    },
+    {
+      "id": "S59",
+      "rule": "R37",
+      "covers": [
+        "recalculate",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "two approved days of vacation ahead, then HR Core marks both days as holidays",
+      "when": "the account is brought in line, and again after HR Core makes them working days again",
+      "then": "the absence takes nothing, its booking is taken back with the reason 'counted again' and HR is told; afterwards it takes two days again"
     }
   ],
   "confirmed": true

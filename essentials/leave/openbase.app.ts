@@ -162,6 +162,7 @@ const absences = defineCollection({
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
     openEnd: f.boolean({ label: 'Open end', description: 'Asked for without a last day (sickness): the end runs a week ahead until someone sets the last day.' }),
     cancelAsked: f.boolean({ label: 'Cancellation asked', description: 'The person asked to cancel this approved absence; Approvals or the manager decides.' }),
+    recountedAt: f.datetime({ label: 'Counted again', description: 'When Leave last counted its days again because HR Core’s holidays, company days or working time changed.' }),
     cancelApproval: f.string({ maxLength: 300, label: 'Cancellation approval', description: 'The approval@1 ref of the cancellation request in Approvals.' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },

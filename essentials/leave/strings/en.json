@@ -292,5 +292,7 @@
   "askCancel": "Ask to cancel",
   "cancelAsked": "Cancellation asked",
   "approveCancel": "Cancel it",
-  "keepAbsence": "Keep it"
+  "keepAbsence": "Keep it",
+  "notifyRecountedDays": "{name}: {period} now takes {after} days instead of {before}, as HR Core’s planned days changed",
+  "notifyRecountedHours": "{name}: {period} now takes {after} hours instead of {before}, as HR Core’s planned hours changed"
 }
