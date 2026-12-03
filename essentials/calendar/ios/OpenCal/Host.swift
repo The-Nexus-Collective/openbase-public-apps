@@ -21,7 +21,7 @@ enum Host {
 
     static var pushSandbox: Bool { setting("OpenbasePushSandbox")?.uppercased() == "YES" }
 
-    static var appBundle: String { Bundle.main.bundleIdentifier ?? "one.openbase.opencal" }
+    static var appBundle: String { Bundle.main.bundleIdentifier ?? "one.openbase.calendar" }
 
     static var defaults: UserDefaults { .standard }
 
