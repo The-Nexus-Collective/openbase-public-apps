@@ -50,6 +50,14 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: 'time.missing', severity: 'info', data: {} }], hrFindings: [], windows: {} }))
       await tell(ctx, person, 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
     }
+    // MiLoG § 17 (G9): for the flagged, a planned workday six days ago still without time is due by the end of tomorrow.
+    const sixth = addDays(yesterday, -5)
+    const flagged = (await ctx.db.collection('flags').list({ where: { person, kind: 'minimum-wage-records' }, limit: 5 })).some((f) => f.from <= sixth && (!f.to || sixth <= f.to))
+    if (!flagged) continue
+    const [late] = await ctx.db.collection('days').list({ where: { person, date: sixth, missing: true }, limit: 1 })
+    if (late && (await ctx.db.collection('entries').count({ person, workday: sixth })) === 0) {
+      await tell(ctx, person, 'remindRecordBy', { day: sixth }, `milog:${person}:${sixth}`, { collection: 'days', id: late.id })
+    }
   }
 })
 

@@ -29,7 +29,7 @@ them against the SDK of the same commit.
 | [`hr-analytics`](hr-analytics/README.md) | HR Analytics: headcount, FTE and turnover on any day and over time, change reports, templates, saved and shared reports, from HR Core's contracts, pay included; held back; experimental |
 | [`approvals`](approvals/README.md) | Approvals: requests other apps send for approval, steps per app and kind with managers and team leads from HR Core, roles, delegations, reminders and escalation on working days, one inbox and a revision-safe trail; defines and holds `approval@1` (ADR 0009); held back; experimental |
 | [`leave`](leave/README.md) | Leave: leave, sickness and other absences with the law of each legal entity's country from country rule packs (Germany and Poland first); will hold `absence@1`; being built (OPEN-187); held back; experimental |
-| [`time`](time/README.md) | Time: working time per employment by the law of the legal entity's country (Germany and Poland first), settings per legal entity; recording, approvals of exceptions, the overtime account and the month export are being built (OPEN-188); held back; experimental |
+| [`time`](time/README.md) | Time: working time per employment by the law of the legal entity's country (country packs for Germany and Poland, dated values and scenarios): clock and timesheet with start and end, warnings that never block, approvals of exceptions through Approvals, the overtime account with time off in lieu for Leave (holds `overtime-account@1`), the month close and the payroll export, retention by country; held back; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in

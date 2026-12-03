@@ -262,16 +262,24 @@ const months = defineCollection({
   },
 })
 
-/** A month export for payroll per legal entity (T15): one CSV file, kept for HR. */
+/**
+ * An export as a CSV file: a legal entity's month for payroll (T15), kept for
+ * HR, or one person's timesheet over a span for an inspection or at their
+ * request (G9, PL31), which the person reads too.
+ */
 const exports = defineCollection({
-  label: 'Month exports',
+  label: 'Exports',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...HR], write: [...HR] },
+  access: { read: [...HR, 'field:person'], write: [...HR, 'field:person'] },
   fields: {
-    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    kind: f.enum(['month', 'timesheet'] as const, { label: 'Kind' }),
+    person: f.person({ label: 'Person', description: 'Whose timesheet; empty for a month export.' }),
+    from: f.date({ label: 'From' }),
+    to: f.date({ label: 'Until' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
     name: f.string({ maxLength: 200, search: true, label: 'Name' }),
-    month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    month: f.string({ maxLength: 7, label: 'Month' }),
     people: f.number({ min: 0, integer: true, label: 'People' }),
     open: f.number({ min: 0, integer: true, label: 'Months still open' }),
     file: f.file({ accept: ['text/csv'], label: 'File' }),

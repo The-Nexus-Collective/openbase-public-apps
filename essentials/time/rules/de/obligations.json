@@ -71,7 +71,7 @@
     "id": "G9",
     "title": "MiLoG § 17: record mini jobs and listed sectors by day seven, export for inspections",
     "carriedBy": "time",
-    "reason": "Time's core: the dated flag minimum-wage-records, the reminder before day seven and the inspection export (step 6); the mini-job category comes from Payroll data in M3 (T7)"
+    "reason": "Time's core: the flag minimum-wage-records (HR sets it for mini jobs and the § 2a SchwarzArbG sectors until Payroll data shares the category, T7) reminds the person on the sixth day after a planned workday still without time; the timesheet export serves an inspection"
   },
   {
     "id": "G10",

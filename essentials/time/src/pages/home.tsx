@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, EmptyState, Heading, Page, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
 import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
@@ -44,6 +45,8 @@ export function HomePage() {
   const [week, setWeek] = useState(weekStart(todayIso()))
   const [editing, setEditing] = useState<Editable | 'new' | null>(null)
   const withdraw = useAction(app, 'withdrawEntry')
+  const exportSheet = useAction(app, 'exportTimesheet')
+  const { items: sheets } = useCollection(app, 'exports', { ...(me ? { where: { person: me } } : {}), orderBy: { field: 'createdAt', direction: 'desc' }, limit: 3 })
   const { items } = useCollection(app, 'entries', {
     ...(me ? { where: { person: me, workday: { gte: week, lte: addDays(week, 6) } } } : {}),
     orderBy: { field: 'start', direction: 'asc' },
@@ -68,9 +71,14 @@ export function HomePage() {
       title={t('myTime')}
       icon="clock"
       actions={
-        <Button variant="secondary" icon="add" onPress={() => setEditing('new')}>
-          {t('addEntry')}
-        </Button>
+        <Stack direction="horizontal" gap="sm">
+          <Button variant="secondary" icon="download" loading={exportSheet.loading} onPress={() => void attempt(t, () => exportSheet.run({ from: week, to: addDays(week, 6) }))}>
+            {t('exportTimesheet')}
+          </Button>
+          <Button variant="secondary" icon="add" onPress={() => setEditing('new')}>
+            {t('addEntry')}
+          </Button>
+        </Stack>
       }
     >
       <Stack gap="lg">
@@ -87,6 +95,7 @@ export function HomePage() {
           </Stack>
         </Stack>
         <WeekWarnings people={[me]} from={week} to={addDays(week, 6)} showPerson={false} />
+        {sheets.map((x) => (x.file ? <FileLink key={x.id} file={x.file as FileRef} label={`${t('exportTimesheet')} ${formatDate(x.from, locale)} – ${formatDate(x.to, locale)}`} /> : null))}
         {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}
         {rows.length ? (
           <Table

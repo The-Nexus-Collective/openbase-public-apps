@@ -1,0 +1,39 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { as, berlin, daysAgo, hr, hrCore, people, settle } from './helpers'
+
+let job: Awaited<ReturnType<typeof hrCore>>
+const day = daysAgo(11)
+beforeAll(async () => {
+  job = await hrCore()
+  await as('employee').action('saveEntry', { start: berlin(day, '08:00'), end: berlin(day, '12:00'), note: 'Workshop' })
+  await settle()
+})
+
+describe('the API and exports', () => {
+  it('[S63] programs read a person’s entries through the API as the key’s person; a colleague’s key reads nothing of theirs', async () => {
+    const own = await as('employee').action<{ items: { workday: string; note: string | null }[] }>('listEntries', { from: day, to: day })
+    expect(own.items).toEqual([expect.objectContaining({ workday: day, note: 'Workshop' })])
+    expect((await as('manager').action<{ items: unknown[] }>('listEntries', { person: people.employee.id, from: day, to: day })).items).toHaveLength(1)
+    await expect(as('colleague').action('listEntries', { person: people.employee.id, from: day, to: day })).rejects.toMatchObject({ status: 403 })
+    await expect(as('employee').action('listEntries', { from: day, to: '2099-01-01' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('[S64][S65] the person exports their timesheet and reads the file; a colleague neither exports nor reads it', async () => {
+    const made = await as('employee').action<{ id: string; entries: number }>('exportTimesheet', { from: day, to: day })
+    expect(made.entries).toBe(1)
+    const row = (await as('employee').collection('exports').get(made.id)) as unknown as { file: { id: string } }
+    const csv = await (await as('employee').files.download(row.file.id)).text()
+    expect(csv).toContain('Workshop')
+    expect(await as('colleague').collection('exports').get(made.id)).toBeNull()
+    await expect(as('colleague').action('exportTimesheet', { person: people.employee.id, from: day, to: day })).rejects.toMatchObject({ status: 403 })
+    expect((await hr.action<{ entries: number }>('exportTimesheet', { person: people.employee.id, from: day, to: day })).entries).toBe(1)
+  })
+
+  it('[S66] the written terms get the working-time rules of the employment’s country', async () => {
+    const de = await hr.action<{ rules: Record<string, unknown> }>('workingTimeRules', { person: people.employee.id, employment: job.employeeJob, on: '2026-03-02' })
+    expect(de.rules).toMatchObject({ country: 'DE', breaksPaid: false, dailyMax: 10, dailyRest: 11, overtime: 'running-account', breaks: [{ afterMinutes: 360, minutes: 30 }, { afterMinutes: 540, minutes: 45 }] })
+    const pl = await hr.action<{ rules: Record<string, unknown> }>('workingTimeRules', { person: people.colleague.id, employment: job.colleagueJob, on: '2026-03-02' })
+    expect(pl.rules).toMatchObject({ country: 'PL', breaksPaid: true, dailyNorm: 8, overtime: 'settlement-period' })
+    await expect(as('colleague').action('workingTimeRules', { person: people.employee.id, employment: job.employeeJob })).rejects.toMatchObject({ status: 403 })
+  })
+})

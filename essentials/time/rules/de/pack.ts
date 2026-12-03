@@ -199,7 +199,7 @@ export const dePack: TimePack = {
   firstDay: '2023-01-01',
   values: table.values as DatedValue[],
   rooms: table.rooms as Room[],
-  flags: ['senior-executive', 'under-18', 'maternity-protection', 'minimum-wage-account'],
+  flags: ['senior-executive', 'under-18', 'maternity-protection', 'minimum-wage-account', 'minimum-wage-records'],
   reviewed: null,
   rules: RULES,
   settable: [

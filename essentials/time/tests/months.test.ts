@@ -70,7 +70,7 @@ describe('the month export', () => {
 })
 
 describe('retention', () => {
-  it('[S61] HR holds a person’s records during a dispute', async () => {
+  it('[S61][S67] HR holds a person’s records during a dispute', async () => {
     await expect(hr.action('holdRecords', { person: people.employee.id, note: '' })).rejects.toMatchObject({ status: 400 })
     const { id } = await hr.action<{ id: string }>('holdRecords', { person: people.employee.id, note: 'Claim before the labour court' })
     expect(await hr.collection('holds').get(id)).toMatchObject({ person: people.employee.id })

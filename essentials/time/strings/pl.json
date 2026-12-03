@@ -210,5 +210,14 @@
   "reopenMonth": "Otwórz ponownie miesiąc",
   "exportMonth": "Eksportuj do płac",
   "exports": "Eksporty",
-  "lastMonth": "Poprzedni miesiąc"
+  "lastMonth": "Poprzedni miesiąc",
+  "flag_minimum_wage_records": "Ewidencja do siódmego dnia (MiLoG § 17)",
+  "remindRecordBy": "Czas za {day} trzeba zarejestrować do końca jutra (MiLoG § 17).",
+  "exportTimesheet": "Eksportuj kartę czasu pracy",
+  "about": "Co rejestruje Czas pracy",
+  "aboutIntro": "Czas pracy rejestruje początek i koniec pracy oraz przerwy w niej, dla każdego zatrudnienia, bo wymaga tego prawo. Nie rejestruje lokalizacji ani powodów nieobecności.",
+  "aboutWho": "Kto co widzi: widzisz cały swój czas. Twój przełożony widzi Twoje dni, godziny, saldo i ostrzeżenia, ale nie widzi, kto jest teraz w pracy, chyba że pozwala na to porozumienie, i nigdy nie widzi, dlaczego kogoś obowiązują surowsze przepisy. HR widzi wszystko, aby prowadzić płace i przestrzegać prawa.",
+  "aboutKeep": "Jak długo: w Niemczech dwa lata po końcu roku; w Polsce dziesięć lat po roku zakończenia zatrudnienia. Potem dane są usuwane, chyba że są potrzebne w sporze.",
+  "aboutEntities": "Według podmiotu",
+  "agreement": "Porozumienie"
 }

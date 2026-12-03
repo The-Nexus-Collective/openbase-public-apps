@@ -119,6 +119,7 @@ export const clockIn = defineAction(
   app,
   {
     title: 'Clock in',
+    api: true,
     description:
       'Starts the clock for the calling person now (T2). One clock runs per person; a second is refused. The time counts for the person’s running employment in HR Core, or the one named when they have several. Managers see a running clock only when the legal entity allows live presence (T18).',
     effect: 'write',
@@ -154,6 +155,7 @@ export const clockOut = defineAction(
   app,
   {
     title: 'Clock out',
+    api: true,
     description:
       'Stops the calling person’s clock and records the time as an entry with start and end, counted for its workday (T4). `end` is when they stopped, if not now (a forgotten clock); a clock that ran more than 24 hours needs it. `breakMinutes` is a break taken inside the time.',
     effect: 'write',
@@ -205,6 +207,7 @@ export const saveEntry = defineAction(
   app,
   {
     title: 'Save time entry',
+    api: true,
     description:
       'Adds or changes an entry on the timesheet with start and end (T2) and a break inside it. The person changes their own days within the edit window at once; an older day needs a reason and waits for an approval (T3). HR records or changes anyone’s time with a reason. Overlapping another entry is refused. The entry counts for the workday it starts on, or the one before when it follows within the workday split (T4).',
     effect: 'write',
@@ -259,6 +262,7 @@ export const withdrawEntry = defineAction(
   app,
   {
     title: 'Withdraw time entry',
+    api: true,
     description:
       'Withdraws a mistaken entry: it stays in the record with its history but no longer counts. The person withdraws their own within the edit window; outside it, and for someone else, only HR, with a reason (T3).',
     effect: 'write',

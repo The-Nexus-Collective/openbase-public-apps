@@ -232,7 +232,7 @@ export const exportMonth = defineAction(
     const name = `${entity.name || 'export'} ${input.month}.csv`
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: 'text/csv' }, csv)
     const open = rows.filter((m) => m.state !== 'closed').length
-    const made = await ctx.db.collection('exports').insert({ legalEntity: entity.ref, name: entity.name, month: input.month, people: rows.length, open, file })
+    const made = await ctx.db.collection('exports').insert({ kind: 'month', legalEntity: entity.ref, name: entity.name, month: input.month, people: rows.length, open, file })
     return { id: made.id, people: rows.length, open }
   },
 )

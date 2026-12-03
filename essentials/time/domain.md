@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8).
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11).
 
 ## Rules
 
@@ -66,10 +66,16 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveEntry, withdrawEntry, clockOut, reopenMonth, months.reopen
 - **R30** A month is read by the person, their manager and HR; colleagues never (T18).
   - Enforced by: months.access
-- **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads the exports (T15, T16).
-  - Enforced by: exportMonth, exports.access
+- **R31** HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads month exports (T15, T16).
+  - Enforced by: exportMonth
 - **R32** Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8).
   - Enforced by: holdRecords, holds.access
+- **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year; only the person, their manager and HR read them (§21).
+  - Enforced by: listEntries, clockIn, saveEntry
+- **R34** A person's timesheet over at most a year exports as a CSV file with every entry, its change and reason, for an inspection or the person's request (G9, PL31): by the person, their manager or HR; the file is read by the person and HR only.
+  - Enforced by: exportTimesheet, exports.access
+- **R35** The written terms and documents get an employment's working-time rules from its country pack: breaks, paid or deducted, daily maximum and rest, the overtime model and its period (G15); for the person, their manager and HR.
+  - Enforced by: workingTimeRules
 
 ## Scenarios
 
@@ -498,6 +504,41 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the member closes it or reopens it themselves
 - Then both are refused: only HR and Time do
 - Covers: months.close, months.reopen
+
+### S63 (R33)
+
+- Given an employee's entry with a note
+- When the employee and their manager list it through the API, a colleague tries, and the employee asks for a span past a year
+- Then the employee and the manager get it; the colleague and the long span are refused
+- Covers: listEntries
+
+### S64 (R34)
+
+- Given an employee's entry
+- When the employee exports their timesheet for that day, and HR does too
+- Then the file holds the entry and the employee reads it
+- Covers: exportTimesheet
+
+### S65 (R34) - refused
+
+- Given an employee's timesheet export
+- When a colleague reads it or exports the employee's timesheet
+- Then they see nothing and are refused
+- Covers: exportTimesheet
+
+### S66 (R35)
+
+- Given an employee of the German GmbH and a colleague of the Polish company
+- When HR asks for their working-time rules, and a colleague asks for the employee's
+- Then Germany: unpaid breaks of 30 and 45 minutes, 10 hours, 11 hours of rest, a running account; Poland: paid breaks, 8 hours, a settlement period; the colleague is refused
+- Covers: workingTimeRules
+
+### S67 (R32)
+
+- Given an employee in a dispute
+- When HR holds their records with a reason
+- Then HR reads the hold
+- Covers: holdRecords
 
 ## Shared data
 

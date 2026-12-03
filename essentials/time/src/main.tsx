@@ -1,5 +1,6 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
+import { AboutPage } from './pages/about'
 import { AccountPage } from './pages/account'
 import { FlagsPage } from './pages/flags'
 import { HomePage } from './pages/home'
@@ -14,6 +15,7 @@ mountApp({
     '/account': { title: 'Overtime account', titles: strings.byLanguage('account'), icon: 'calculator', component: AccountPage },
     '/months': { title: 'Months', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage },
     '/flags': { title: 'Flags', titles: strings.byLanguage('flags'), icon: 'flag', component: FlagsPage },
+    '/about': { title: 'What Time records', titles: strings.byLanguage('about'), icon: 'info', component: AboutPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },
 })

@@ -91,6 +91,18 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   rules nothing is deleted. Account bookings are a journal and are not
   deleted.
 
+- **API and exports** (§21, G9, PL31): `clockIn`, `clockOut`, `saveEntry`,
+  `withdrawEntry` and `listEntries` are API actions (`api: true`) for
+  terminals and other programs, run as the key's person. A person's
+  timesheet over a span exports as CSV (`exportTimesheet`) for an
+  inspection or at their request; for the flag `minimum-wage-records`
+  (MiLoG § 17) a planned day still without time on the sixth day reminds
+  the person. `workingTimeRules` gives documents an employment's break,
+  rest and overtime rules (G15).
+- **What Time records** (`/about`, G11, G12): what is recorded, who sees
+  what, how long it is kept, and per legal entity its rules, live presence,
+  automatic breaks and the agreement it follows.
+
 ## What Time reads
 
 Approvals: `approval@1`. Leave: `absence@1` (`days`, absent hours; HR allows Time under Leave's connected apps, else Leave refuses). From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
