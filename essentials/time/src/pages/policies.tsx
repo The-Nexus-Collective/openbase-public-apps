@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PeopleField, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { Table } from '../table'
 
 type Policy = RecordOf<(typeof app)['collections']['policies']>
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -83,7 +84,7 @@ function AssignDialog({ policies, onClose }: { policies: Policy[]; onClose: () =
       <Form onSubmit={() => void submit()}>
         <Select label={t('policy')} value={policy} options={policies.map((p) => ({ value: p.id, label: p.name }))} onChange={setPolicy} />
         <PeopleField label={t('people')} value={people} onChange={setPeople} />
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
           <TextField label={t('until')} type="date" value={to} min={from} onChange={setTo} />
         </Stack>
@@ -109,7 +110,7 @@ export function PoliciesPage() {
       icon="list"
       actions={
         admin ? (
-          <Stack direction="horizontal" gap="sm">
+          <Stack direction="horizontal" wrap gap="sm">
             <Button variant="secondary" icon="users" disabled={!policies.length} onPress={() => setAssigning(true)}>
               {t('assignPolicy')}
             </Button>

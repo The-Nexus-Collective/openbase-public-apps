@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Table, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { FLAG_KINDS } from '../../rules/registry'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { Table } from '../table'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const kindKey = (kind: string) => `flag_${kind.replace(/-/g, '_')}` as Key
@@ -39,7 +40,7 @@ function FlagDialog({ onClose }: { onClose: () => void }) {
       <Form onSubmit={() => void submit()}>
         <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />
         <Select label={t('kind')} value={kind} options={FLAG_KINDS.map((k) => ({ value: k, label: t(kindKey(k)) }))} onChange={setKind} />
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
           <TextField label={t('until')} type="date" value={to} min={from} onChange={setTo} />
         </Stack>

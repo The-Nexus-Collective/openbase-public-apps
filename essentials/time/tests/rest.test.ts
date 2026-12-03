@@ -3,6 +3,7 @@ import { fakeHolder } from '@openbase/app-sdk/testing'
 import { addDays } from '../rules/core'
 import { perWeek } from '../shared/account'
 import { ageFlags } from '../shared/age'
+import { phoneRows } from '../shared/phone'
 import { WEEK_ATTRIBUTES, weekAttributes } from '../shared/conditions'
 import { as, berlin, daysAgo, hr, hrCore, people, settle, warsaw, type EntryRow } from './helpers'
 
@@ -130,5 +131,18 @@ describe('the remaining rows', () => {
     } finally {
       await hrCore()
     }
+  })
+
+  it('[S103] on a phone a table row names its people and labels its figures', () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const columns = [
+      { key: 'person', label: 'Person', type: 'person' },
+      { key: 'state', label: 'State' },
+      { key: 'target', label: 'Target', type: 'number' },
+      { key: 'worked', label: 'Worked' },
+    ]
+    const rows = [{ id: 'm1', person: id, state: 'closed', target: '160,00', worked: '\u22122,5' }]
+    expect(phoneRows(columns, rows, (p) => (p === id ? 'Emil Employee' : '?'))).toEqual([{ id: 'm1', person: 'Emil Employee', state: 'closed', target: 'Target: 160,00', worked: 'Worked: \u22122,5' }])
+    expect(phoneRows([{ key: 'day', label: 'Day' }, { key: 'hours', label: 'Hours' }], [{ id: 'd', day: '3', hours: 4 }], () => '')).toEqual([{ id: 'd', day: '3', hours: 'Hours: 4' }])
   })
 })

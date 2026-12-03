@@ -1,7 +1,8 @@
 import { useCollection } from '@openbase/app-sdk/react'
-import { Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { findingsOf, findingText, formatDate, formatHours, useT } from '../i18n'
+import { Table } from '../table'
 
 const NOBODY = '00000000-0000-4000-8000-000000000000'
 

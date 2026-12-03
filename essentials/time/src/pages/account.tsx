@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding } from '../i18n'
+import { Table } from '../table'
 
 type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[] }
 type MonthLine = { id: string; month: string; state: 'open' | 'closed'; target: number | null; worked: number; overtime: number }
@@ -121,7 +122,7 @@ function BookDialog({ person, employments, onClose }: { person: string; employme
       <Form onSubmit={() => void submit()}>
         {employments.length > 1 && <Select label={t('employment')} value={employment} options={employments.map((e, i) => ({ value: e, label: `${t('employment')} ${i + 1}` }))} onChange={setEmployment} />}
         <Select label={t('kind')} value={kind} options={KINDS.map((k) => ({ value: k, label: t(kindKey(k)) }))} onChange={(k) => setKind(k as (typeof KINDS)[number])} />
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('hours')} type="number" step="0.25" value={amount} onChange={setAmount} description={kind === 'payout' ? t('payoutHint') : undefined} />
           {kind === 'payout' && <TextField label={t('factor')} type="number" step="0.05" value={factor} onChange={setFactor} />}
           <TextField label={t('day')} type="date" value={date} onChange={setDate} />

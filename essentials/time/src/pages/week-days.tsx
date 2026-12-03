@@ -1,8 +1,8 @@
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Table } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays } from '../../shared/time'
 import { formatDate, useT } from '../i18n'
+import { Table } from '../table'
 
 type DayView = { date: string; target: number | null; worked: number; absent: number; premiums: Record<string, number>; warnings: number }
 

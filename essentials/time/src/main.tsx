@@ -17,7 +17,7 @@ mountApp({
     '/months': { title: 'Months', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage },
     '/policies': { title: 'Policies', titles: strings.byLanguage('policies'), icon: 'list', component: PoliciesPage },
     '/flags': { title: 'Flags', titles: strings.byLanguage('flags'), icon: 'flag', component: FlagsPage },
-    '/about': { title: 'What Time records', titles: strings.byLanguage('about'), icon: 'info', component: AboutPage },
+    '/about': { title: 'What is recorded', titles: strings.byLanguage('about'), icon: 'info', component: AboutPage },
     '/settings': { title: 'Settings', titles: strings.byLanguage('settings'), icon: 'settings', component: SettingsPage },
   },
 })

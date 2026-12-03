@@ -214,7 +214,7 @@
   "flag_minimum_wage_records": "Registrering innen sjuende dag (MiLoG § 17)",
   "remindRecordBy": "Tiden for {day} må registreres innen utgangen av i morgen (MiLoG § 17).",
   "exportTimesheet": "Eksporter timeliste",
-  "about": "Hva Arbeidstid registrerer",
+  "about": "Hva som registreres",
   "aboutIntro": "Arbeidstid registrerer start og slutt på arbeidet og pausene i det, for hvert arbeidsforhold, fordi loven krever det. Den registrerer ikke sted og ingenting om hvorfor noen er borte.",
   "aboutWho": "Hvem ser hva: du ser all din egen tid. Lederen din ser dagene, timene, saldoen og varslene dine, men ikke hvem som er stemplet inn akkurat nå med mindre avtalen tillater det, og aldri hvorfor strengere regler gjelder for noen. HR ser alt for å kjøre lønn og følge loven.",
   "aboutKeep": "Hvor lenge: Tyskland to år etter årets slutt; Polen ti år etter året arbeidsforholdet endte. Deretter slettes det, med mindre en tvist trenger det.",

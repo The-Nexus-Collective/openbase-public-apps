@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { SETTING_BASES, type SettingBasis } from '../../rules/core'
 import type { Settable } from '../../rules/time'
@@ -10,6 +10,7 @@ import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
 import { HrScopes } from './scopes'
 import { WeekConditions } from './conditions'
+import { Table } from '../table'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -29,7 +30,7 @@ function LawField({ item, value, onChange }: { item: Settable; value: LawValue |
   if (item.kind === 'window') {
     const w = (typeof value === 'object' ? value : { from: '', to: '' }) as Window
     return (
-      <Stack direction="horizontal" gap="md">
+      <Stack direction="horizontal" wrap gap="md">
         <TextField label={label} type="time" value={w.from} onChange={(from) => onChange(from ? { ...w, from } : undefined)} />
         <TextField label={t('until')} type="time" value={w.to} onChange={(to) => onChange({ ...w, to })} />
       </Stack>
@@ -85,7 +86,7 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
     >
       <Form onSubmit={() => void submit()}>
         <TextField label={t('validFrom')} type="date" value={validFrom} onChange={setValidFrom} />
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('closeDay')} description={t('closeDayHint')} type="number" min="1" max="28" value={closeDay} onChange={setCloseDay} />
           <TextField label={t('editDays')} description={t('editDaysHint')} type="number" min="0" max="62" value={editDays} onChange={setEditDays} />
         </Stack>

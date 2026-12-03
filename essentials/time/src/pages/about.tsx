@@ -1,10 +1,11 @@
 import { useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Page, Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { Page, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { settingsOn } from '../../shared/settings'
 import type { Key } from '../../shared/strings'
 import { useT } from '../i18n'
+import { Table } from '../table'
 
 type Entity = LegalEntity & { rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country' }
 const RULES_TEXT: Record<Entity['rules'], Key> = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' }

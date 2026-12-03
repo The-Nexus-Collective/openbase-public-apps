@@ -1,7 +1,8 @@
-import { Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { Stack, Text } from '@openbase/app-sdk/ui'
 import { WEEK_ATTRIBUTES } from '../../shared/conditions'
 import type { Key } from '../../shared/strings'
 import { useT } from '../i18n'
+import { Table } from '../table'
 
 /** The names a policy in Approvals compares for a week of Time (§10), on the Settings page. */
 export function WeekConditions() {

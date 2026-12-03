@@ -1885,7 +1885,7 @@
     },
     {
       "id": "R48",
-      "text": "The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR.",
+      "text": "The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR. On a phone, where a table row is one card, people show by name and figures with their label, and side-by-side fields and buttons fall below each other.",
       "enforcedBy": [
         "timesheetDays",
         "exportTimesheet",
@@ -3008,6 +3008,17 @@
       "given": "a colleague in Poland HR Core places under 16, with no flag in Time",
       "when": "they record seven hours on a day",
       "then": "the day carries the young workers' daily limit for HR and the person"
+    },
+    {
+      "id": "S103",
+      "rule": "R48",
+      "covers": [
+        "timesheetDays"
+      ],
+      "expect": "allowed",
+      "given": "a table of months with a person, a state and figures",
+      "when": "it is drawn on a phone, where a row is one card",
+      "then": "the person shows by name and every figure with its label"
     }
   ],
   "answers": {},

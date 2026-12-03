@@ -53,7 +53,7 @@ export function EntryDialog({ entry, day, person, onClose }: { entry: Editable |
     >
       <Form onSubmit={() => void submit()}>
         <TextField label={t('day')} type="date" value={date} onChange={setDate} />
-        <Stack direction="horizontal" gap="md">
+        <Stack direction="horizontal" wrap gap="md">
           <TextField label={t('start')} type="time" value={start} onChange={setStart} />
           <TextField label={t('end')} type="time" value={end} onChange={setEnd} description={end <= start ? t('endNextDay') : undefined} />
           <TextField label={t('breakMinutes')} type="number" min="0" max="720" value={breakMinutes} onChange={setBreakMinutes} />

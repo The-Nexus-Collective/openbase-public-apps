@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, FileLink, Form, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, FileLink, Form, Page, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT, useTimeAdmin } from '../i18n'
 import { useHours } from './account'
+import { Table } from '../table'
 
 type Totals = { target: number | null; worked: number; overtime: number; balance: number | null; paidOut: number; warnings: number }
 

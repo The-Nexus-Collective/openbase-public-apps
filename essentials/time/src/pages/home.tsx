@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, EmptyState, FileLink, Heading, Page, Stack, Stat, Text } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
@@ -9,6 +9,7 @@ import { EntryDialog, type Editable } from './entry-dialog'
 import { WeekWarnings } from './warnings'
 import { Balances } from './account'
 import { WeekDays } from './week-days'
+import { Table } from '../table'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -73,7 +74,7 @@ export function HomePage() {
       title={t('myTime')}
       icon="clock"
       actions={
-        <Stack direction="horizontal" gap="sm">
+        <Stack direction="horizontal" wrap gap="sm">
           <Button variant="secondary" icon="download" loading={exportSheet.loading} onPress={() => void attempt(t, () => exportSheet.run({ from: week, to: addDays(week, 6), pdf: true }))}>
             {t('exportTimesheet')}
           </Button>
@@ -91,7 +92,7 @@ export function HomePage() {
             <Text weight="medium">{t('weekOf', { day: formatDate(week, locale) })}</Text>
             <Button variant="secondary" icon="chevron-right" label={t('nextWeek')} onPress={() => setWeek(addDays(week, 7))} />
           </Stack>
-          <Stack direction="horizontal" gap="md">
+          <Stack direction="horizontal" wrap gap="md">
             <Stat label={t('workedThisWeek')} value={formatHours(total, locale)} />
             <Balances people={null} />
           </Stack>

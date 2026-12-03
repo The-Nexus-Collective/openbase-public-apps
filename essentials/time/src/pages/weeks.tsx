@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Dialog, Form, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Form, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { EXCEPTION_KINDS, type Exception } from '../../shared/states'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, useT } from '../i18n'
+import { Table } from '../table'
 
 const NOBODY = '00000000-0000-4000-8000-000000000000'
 const kindText = (k: string) => `exception_${k.replace(/-/g, '_')}` as Key

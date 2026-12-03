@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
-import { Button, EmptyState, Heading, Page, Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { Button, EmptyState, Heading, Page, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
 import { formatDate, formatHours, formatTime, useT, useTimeAdmin, weekStart } from '../i18n'
@@ -8,6 +8,7 @@ import { WeekWarnings } from './warnings'
 import { WeeksToDecide } from './weeks'
 import { Balances } from './account'
 import { MonthTable } from './months'
+import { Table } from '../table'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const lastMonthOf = () => {

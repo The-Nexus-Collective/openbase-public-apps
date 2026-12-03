@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, Form, PersonSelect, Stack, Table, Text } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, Form, PersonSelect, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { LegalEntity } from '../../shared/hr'
 import { attempt, useT } from '../i18n'
+import { Table } from '../table'
 
 /** Who is HR for some legal entities only (§17), on the Settings page for Time admins. */
 export function HrScopes({ entities }: { entities: LegalEntity[] }) {
@@ -22,7 +23,7 @@ export function HrScopes({ entities }: { entities: LegalEntity[] }) {
   }
   return (
     <Stack gap="sm">
-      <Stack direction="horizontal" justify="between" align="center">
+      <Stack direction="horizontal" wrap justify="between" align="center">
         <Text weight="medium">{t('hrScopes')}</Text>
         <Button variant="secondary" icon="add" onPress={() => setOpen(true)}>
           {t('addHrScope')}

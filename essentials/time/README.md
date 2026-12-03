@@ -101,7 +101,7 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   (MiLoG § 17) a planned day still without time on the sixth day reminds
   the person. `workingTimeRules` gives documents an employment's break,
   rest and overtime rules (G15).
-- **What Time records** (`/about`, G11, G12): what is recorded, who sees
+- **What is recorded** (`/about`, G11, G12): what is recorded, who sees
   what, how long it is kept, and per legal entity its rules, live presence,
   automatic breaks and the agreement it follows.
 
