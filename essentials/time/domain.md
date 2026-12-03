@@ -94,6 +94,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: myBalances, drawTimeOff, closeMonth
 - **R44** Changing one's own time while the clock runs stops the clock first and records it as an entry until now (§4).
   - Enforced by: saveEntry
+- **R45** Open time follows every change (T12, T14): an absence approved, changed or cancelled in Leave computes its days again at once; every night the open days of the last weeks are computed again for changes of working time, holidays and company days; for months closed in the last three months HR sees what a change would alter, and reopening clears it.
+  - Enforced by: months.drift, reopenMonth
 
 ## Scenarios
 
@@ -670,6 +672,25 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given a member under a policy
 - When a colleague lists the member's policy assignments
 - Then they see nothing
+
+### S85 (R45)
+
+- Given a member with two hours recorded on a day
+- When Leave approves an absence on that day
+- Then the work on it becomes an exception of the week
+
+### S86 (R45)
+
+- Given a closed month whose planned day had 8 hours
+- When HR Core lowers that day to 6 hours, the nightly run passes, and HR reopens the month
+- Then the month shows the target 8 → 6 and 2 more hours of overtime; reopening clears it
+- Covers: closeMonth, reopenMonth, months.reopen
+
+### S87 (R45)
+
+- Given a closed month's totals
+- When Time compares them with the same figures, and with 1 hour more worked
+- Then nothing; then worked and overtime
 
 ## Shared data
 

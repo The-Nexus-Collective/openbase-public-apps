@@ -255,13 +255,14 @@ const months = defineCollection({
     closedAt: f.datetime({ label: 'Closed at' }),
     closedBy: f.person({ label: 'Closed by', description: 'Empty when the month closed by itself.' }),
     reason: f.text({ maxLength: 1000, label: 'Reason', description: 'Why HR reopened or closed it by hand.' }),
+    drift: f.json({ label: 'Would change', description: 'For a closed month: what a change since its close would alter (target, worked, overtime: { closed, now }), so HR decides whether to reopen it (T14). Empty when nothing would.' }),
   },
   lifecycle: {
     field: 'state',
     initial: 'open',
     transitions: {
       close: { from: ['open'], to: 'closed', label: 'Close', by: ['role:timeAdmin', 'app'], sets: ['totals', 'closedAt', 'closedBy', 'reason'] },
-      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: ['role:timeAdmin', 'app'], sets: ['reason'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: ['role:timeAdmin', 'app'], sets: ['reason', 'drift'] },
     },
   },
 })

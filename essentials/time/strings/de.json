@@ -251,5 +251,7 @@
   "policy_coveredHours": "Mit dem Gehalt abgegoltene Stunden im Monat",
   "policy_lowerCap": "Mindestsaldo",
   "policy_upperCap": "Höchstsaldo",
-  "policy_timeOffFactor": "Freizeit je Überstunde"
+  "policy_timeOffFactor": "Freizeit je Überstunde",
+  "wouldChange": "Würde sich ändern",
+  "driftLine": "{what}: {closed} → {now}"
 }

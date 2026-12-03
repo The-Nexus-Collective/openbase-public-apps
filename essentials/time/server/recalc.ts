@@ -1,0 +1,102 @@
+import { defineTrigger } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { addDays, addMonths, lastOfMonth } from '../rules/core'
+import { text } from '../shared/hr'
+import { localDay } from '../shared/time'
+import { openOvertime } from './account'
+import { computeDays } from './days'
+import { absentOf, contextOf, planOf } from './facts'
+import { reader, type Ctx, type Rec } from './model'
+import type { Totals } from './months'
+
+const round = (n: number) => Math.round(n * 100) / 100
+const today = () => localDay(Date.now(), 'Europe/Berlin')
+
+/** How far back open time is computed again: the open months the close day can still reach. */
+const OPEN_DAYS = 45
+
+type Formats = { get(ref: string): Promise<Record<string, unknown> | null> }
+
+/**
+ * An absence approved, changed or cancelled in Leave changes the target of
+ * its days and whether work on them is an exception (T12, T14): its days
+ * are computed again, up to 62 days of it.
+ */
+async function onAbsence(ctx: Ctx, ref: string): Promise<void> {
+  const absence = await (ctx.formats as unknown as Formats).get(ref)
+  const person = text(absence?.person)
+  const employment = text(absence?.employment)
+  const start = text(absence?.startDate)
+  const end = text(absence?.endDate)
+  if (!absence || !person || !start || !end) return
+  const to = end < addDays(start, 61) ? end : addDays(start, 61)
+  const job = employment ? await reader(ctx).get(employment).catch(() => null) : null
+  await computeDays(ctx, person, employment, text(job?.legalEntity), addDays(start, -1), addDays(to, 1))
+}
+
+export const absenceApproved = defineTrigger(app, { on: { contract: 'absence@1', event: 'approved' }, as: 'app', description: 'Computes the days of an approved absence again: its target falls and work on it becomes an exception (T12).' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onAbsence(ctx, event.ref)
+})
+
+export const absenceCancelled = defineTrigger(app, { on: { contract: 'absence@1', event: 'cancelled' }, as: 'app', description: 'Computes the days of a cancelled absence again (T12, T14).' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onAbsence(ctx, event.ref)
+})
+
+export const absenceChanged = defineTrigger(app, { on: { contract: 'absence@1', event: 'changed' }, as: 'app', description: 'Computes the days of a changed absence again (T12, T14).' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onAbsence(ctx, event.ref)
+})
+
+/** What a closed month would total now: target, worked and overtime, without booking anything. */
+export async function totalsNow(ctx: Ctx, m: Rec<'months'>): Promise<{ target: number | null; worked: number; overtime: number }> {
+  const from = `${m.month}-01`
+  const to = lastOfMonth(from)
+  const employment = m.employment ?? null
+  const plan = await planOf(ctx, employment, from, to)
+  const absent = employment ? await absentOf(ctx, employment, from, to) : []
+  const absentOn = new Map(absent.map((a) => [a.date, a.hours]))
+  const days = (await ctx.db.collection('days').list({ where: { person: m.person, date: { gte: from, lte: to } }, limit: 50 })).filter((d) => (d.employment ?? null) === employment)
+  let overtime = 0
+  if (employment && plan) {
+    const c = await contextOf(ctx, reader(ctx), m.person, employment, m.legalEntity ?? null)
+    overtime = (await openOvertime(ctx, c, m.person, employment, from, to)).hours
+  }
+  return {
+    target: plan ? round(plan.reduce((s, p) => s + Math.max(0, p.hours - (absentOn.get(p.date) ?? 0)), 0)) : null,
+    worked: round(days.reduce((s, d) => s + (d.workedMinutes ?? 0), 0) / 60),
+    overtime,
+  }
+}
+
+/** The figures of a closed month a change would alter, closed against now; null when none would. */
+export function driftOf(closed: Pick<Totals, 'target' | 'worked' | 'overtime'>, now: { target: number | null; worked: number; overtime: number }): Record<string, { closed: number | null; now: number | null }> | null {
+  const out: Record<string, { closed: number | null; now: number | null }> = {}
+  for (const k of ['target', 'worked', 'overtime'] as const) {
+    const a = closed[k] ?? null
+    const b = now[k] ?? null
+    if (a === null && b === null) continue
+    if (a === null || b === null || Math.abs(a - b) > 0.01) out[k] = { closed: a, now: b }
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/**
+ * Every night (T14): the open days of the last weeks are computed again, so
+ * changes of working time, holidays and company days in HR Core reach them
+ * (HR Core raises no event for these); for months closed in the last three
+ * months HR sees what a change would alter, and reopens them if needed.
+ */
+export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:30' }, as: 'app', description: 'Computes open days again for changes of working time, holidays and company days, and lists what a change would alter in closed months (T14).' }, async (_event, ctx) => {
+  const now = today()
+  const from = addDays(now, -OPEN_DAYS)
+  const recent = await ctx.db.collection('days').list({ where: { date: { gte: from } }, limit: 500 })
+  const jobs = new Map<string, { person: string; employment: string | null; legalEntity: string | null }>()
+  for (const d of recent) jobs.set(`${d.person}:${d.employment ?? '-'}`, { person: d.person, employment: d.employment ?? null, legalEntity: d.legalEntity ?? null })
+  for (const j of jobs.values()) await computeDays(ctx, j.person, j.employment, j.legalEntity, from, addDays(now, -1))
+  const closed = await ctx.db.collection('months').list({ where: { state: 'closed', month: { gte: addMonths(`${now.slice(0, 7)}-01`, -3).slice(0, 7) } }, limit: 200 })
+  for (const m of closed) {
+    const totals = (m.totals as Totals | null) ?? null
+    if (!totals) continue
+    const drift = driftOf(totals, await totalsNow(ctx, m))
+    if (JSON.stringify(drift) !== JSON.stringify(m.drift ?? null)) await ctx.db.collection('months').update(m.id, { drift }, { expectedVersion: m.version })
+  }
+})

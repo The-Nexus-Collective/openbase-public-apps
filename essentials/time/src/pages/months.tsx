@@ -41,10 +41,12 @@ export function MonthTable({ people, month, admin }: { people: string[] | null; 
           { key: 'overtime', label: t('csv_overtime'), type: 'number', width: 'sm' },
           { key: 'balance', label: t('csv_balance'), type: 'number', width: 'sm' },
           { key: 'warnings', label: t('csv_warnings'), type: 'number', width: 'sm' },
+          { key: 'drift', label: t('wouldChange') },
         ]}
         rows={items.map((m) => {
           const tot = (m.totals as Totals | null) ?? null
-          return { id: m.id, person: m.person, state: m.state === 'closed' ? t('csv_closed') : t('csv_open'), target: num(tot?.target), worked: num(tot?.worked), overtime: num(tot?.overtime), balance: num(tot?.balance), warnings: tot ? String(tot.warnings) : '' }
+          const drift = (m.drift as Record<string, { closed: number | null; now: number | null }> | null) ?? {}
+          return { id: m.id, person: m.person, state: m.state === 'closed' ? t('csv_closed') : t('csv_open'), target: num(tot?.target), worked: num(tot?.worked), overtime: num(tot?.overtime), balance: num(tot?.balance), warnings: tot ? String(tot.warnings) : '', drift: Object.entries(drift).map(([k, v]) => t('driftLine', { what: t(`csv_${k}` as 'csv_target'), closed: num(v.closed), now: num(v.now) })).join('; ') }
         })}
         rowActions={admin ? [{ id: 'close', label: t('closeMonth'), icon: 'lock' }, { id: 'reopen', label: t('reopenMonth'), icon: 'unlock' }] : []}
         onRowAction={(detail) => {

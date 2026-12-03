@@ -870,6 +870,11 @@
           "maxLength": 1000,
           "label": "Reason",
           "description": "Why HR reopened or closed it by hand."
+        },
+        "drift": {
+          "type": "json",
+          "label": "Would change",
+          "description": "For a closed month: what a change since its close would alter (target, worked, overtime: { closed, now }), so HR decides whether to reopen it (T14). Empty when nothing would."
         }
       },
       "lifecycle": {
@@ -904,7 +909,8 @@
               "app"
             ],
             "sets": [
-              "reason"
+              "reason",
+              "drift"
             ]
           }
         }
@@ -1688,6 +1694,14 @@
       "text": "Changing one's own time while the clock runs stops the clock first and records it as an entry until now (§4).",
       "enforcedBy": [
         "saveEntry"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "Open time follows every change (T12, T14): an absence approved, changed or cancelled in Leave computes its days again at once; every night the open days of the last weeks are computed again for changes of working time, holidays and company days; for months closed in the last three months HR sees what a change would alter, and reopening clears it.",
+      "enforcedBy": [
+        "months.drift",
+        "reopenMonth"
       ]
     }
   ],
@@ -2604,6 +2618,35 @@
       "given": "a member under a policy",
       "when": "a colleague lists the member's policy assignments",
       "then": "they see nothing"
+    },
+    {
+      "id": "S85",
+      "rule": "R45",
+      "expect": "allowed",
+      "given": "a member with two hours recorded on a day",
+      "when": "Leave approves an absence on that day",
+      "then": "the work on it becomes an exception of the week"
+    },
+    {
+      "id": "S86",
+      "rule": "R45",
+      "covers": [
+        "closeMonth",
+        "reopenMonth",
+        "months.reopen"
+      ],
+      "expect": "allowed",
+      "given": "a closed month whose planned day had 8 hours",
+      "when": "HR Core lowers that day to 6 hours, the nightly run passes, and HR reopens the month",
+      "then": "the month shows the target 8 → 6 and 2 more hours of overtime; reopening clears it"
+    },
+    {
+      "id": "S87",
+      "rule": "R45",
+      "expect": "allowed",
+      "given": "a closed month's totals",
+      "when": "Time compares them with the same figures, and with 1 hour more worked",
+      "then": "nothing; then worked and overtime"
     }
   ],
   "answers": {},

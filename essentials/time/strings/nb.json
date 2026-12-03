@@ -251,5 +251,7 @@
   "policy_coveredHours": "Timer i måneden dekket av lønnen",
   "policy_lowerCap": "Laveste saldo",
   "policy_upperCap": "Høyeste saldo",
-  "policy_timeOffFactor": "Timer fri per overtidstime"
+  "policy_timeOffFactor": "Timer fri per overtidstime",
+  "wouldChange": "Ville endret seg",
+  "driftLine": "{what}: {closed} → {now}"
 }

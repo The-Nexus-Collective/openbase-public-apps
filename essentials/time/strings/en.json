@@ -251,5 +251,7 @@
   "policy_coveredHours": "Hours a month covered by the salary",
   "policy_lowerCap": "Lowest balance",
   "policy_upperCap": "Highest balance",
-  "policy_timeOffFactor": "Hours off per overtime hour"
+  "policy_timeOffFactor": "Hours off per overtime hour",
+  "wouldChange": "Would change",
+  "driftLine": "{what}: {closed} → {now}"
 }

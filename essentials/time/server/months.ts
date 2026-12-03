@@ -185,7 +185,7 @@ export const reopenMonth = defineAction(
       const bookings = standing(await ctx.db.collection('account').list({ where: { employment: m.employment, kind: 'period' }, limit: 100 }))
       for (const b of bookings.filter((x) => x.until === to)) await ctx.db.collection('account').reverse(b.id, { note: reason })
     }
-    const done = await ctx.db.collection('months').transition(m.id, 'reopen', { expectedVersion: m.version, data: { reason } })
+    const done = await ctx.db.collection('months').transition(m.id, 'reopen', { expectedVersion: m.version, data: { reason, drift: null } })
     return { id: done.id, state: done.state }
   },
 )
