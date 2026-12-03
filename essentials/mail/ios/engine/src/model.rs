@@ -157,6 +157,27 @@ pub struct Message {
     pub invitation: Option<Invitation>,
     #[serde(default)]
     pub account: String,
+    #[serde(default)]
+    pub message_id: Option<String>,
+}
+
+/// One check the receiving server made of the sender: `spf`, `dkim` or `dmarc`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct AuthCheck {
+    pub method: String,
+    #[serde(default)]
+    pub result: String,
+    #[serde(default)]
+    pub domain: Option<String>,
+}
+
+/// The mail as it came; `source` is null when it is too large to show.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Original {
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub checks: Vec<AuthCheck>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

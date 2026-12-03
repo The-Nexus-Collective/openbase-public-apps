@@ -3,7 +3,7 @@ import { prefetchReadAction, useAction, useCollection, useMe, useReadAction } fr
 import { notify } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import type { Account, Folder, FolderRole, Message, MessagePage, Person, Summary, Thread } from '../shared/mail'
+import type { Account, Folder, FolderRole, Message, MessagePage, Original, Person, Summary, Thread } from '../shared/mail'
 import type { Key, T } from './i18n'
 
 export const FOLDER_ICON: Record<FolderRole, string> = {
@@ -200,6 +200,11 @@ export function useSearchMail(account: string | null, query: string) {
   useRegistered(r.refresh)
   useStoreVersion()
   return { ...r, items: applyPatches(r.data?.items ?? []) as (Summary & { folder: string })[] }
+}
+
+/** The mail as it came, loaded when the person asks for it. */
+export function useOriginal(target: { mailbox: string; uid: number } | null) {
+  return useReadAction<Original>(app, 'original', target ? { mailbox: target.mailbox, uid: target.uid } : null, { collections: [] })
 }
 
 export function useMessage(target: { mailbox: string; uid: number } | null) {

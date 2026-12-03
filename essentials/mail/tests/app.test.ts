@@ -72,6 +72,7 @@ describe('mail', () => {
     refused(await failure(admin.action('starred', { account: 'acc-0000' })))
     refused(await failure(admin.action('search', { account: 'acc-0000', query: 'invoice' })))
     refused(await failure(admin.action('message', { mailbox: NOT_MINE, uid: 1 })))
+    refused(await failure(admin.action('original', { mailbox: NOT_MINE, uid: 1 })))
     refused(await failure(admin.action('thread', { mailbox: NOT_MINE, uid: 1 })))
     refused(await failure(admin.action('draft', { mailbox: NOT_MINE, uid: 1 })))
   })

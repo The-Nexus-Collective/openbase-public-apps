@@ -147,3 +147,39 @@ export type BookingItem = {
 }
 
 export type Bookings = { items: BookingItem[]; source: 'markup' | 'ai' | 'none'; calendar: string | null; hidden: boolean }
+
+export type AuthMethod = 'spf' | 'dkim' | 'dmarc'
+
+/** What the receiving server found about the sender: `result` as the server wrote it (`pass`, `fail`, `softfail`, …), `domain` the one it checked. */
+export type AuthCheck = { method: AuthMethod; result: string; domain: string | null }
+
+/** The mail as it came: `source` is null when it is too large to show. */
+export type Original = { source: string | null; size: number; checks: AuthCheck[] }
+
+const AUTH_DOMAIN: Record<AuthMethod, string[]> = { spf: ['smtp.mailfrom', 'envelope-from'], dkim: ['header.d', 'header.i'], dmarc: ['header.from'] }
+
+/**
+ * SPF, DKIM and DMARC from the topmost `Authentication-Results` header,
+ * the one the receiving server put on top (RFC 8601); copies further down
+ * come from whoever handled the mail before and prove nothing.
+ */
+export function authChecks(source: string): AuthCheck[] {
+  const end = source.search(/\r?\n\r?\n/)
+  const head = (end === -1 ? source : source.slice(0, end)).replace(/\r?\n[ \t]+/g, ' ')
+  const field = /^authentication-results:(.*)$/im.exec(head)?.[1]
+  if (!field) return []
+  const found: { method: string; result: string; props: string }[] = []
+  for (const part of field.replace(/\([^()]*\)/g, ' ').split(';').slice(1)) {
+    const m = /^\s*([a-z][\w-]*)\s*=\s*([a-z]+)(?=\s|$)(.*)$/i.exec(part)
+    if (m) found.push({ method: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), props: m[3]! })
+    else if (found.length) found[found.length - 1]!.props += ` ${part}`
+  }
+  const out: AuthCheck[] = []
+  for (const { method, result, props } of found) {
+    if (!(method in AUTH_DOMAIN) || out.some((c) => c.method === method)) continue
+    const values = new Map([...props.matchAll(/([\w.-]+)\s*=\s*"?([^\s";]+)"?/g)].map((p) => [p[1]!.toLowerCase(), p[2]!]))
+    const domain = AUTH_DOMAIN[method as AuthMethod].map((k) => values.get(k)).find(Boolean) ?? null
+    out.push({ method: method as AuthMethod, result, domain: domain ? domain.replace(/^.*@/, '').toLowerCase() : null })
+  }
+  return out
+}

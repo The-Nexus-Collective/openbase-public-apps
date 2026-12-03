@@ -176,6 +176,10 @@
       "effect": "read",
       "description": "One mail with its text, attachments and a calendar invitation it carries"
     },
+    "original": {
+      "effect": "read",
+      "description": "One mail as it came, every header and part, with the sender checks the receiving server made"
+    },
     "thread": {
       "effect": "read",
       "description": "The conversation a mail belongs to"
@@ -280,7 +284,8 @@
       "enforcedBy": [
         "overview",
         "messages",
-        "message"
+        "message",
+        "original"
       ]
     },
     {
@@ -333,11 +338,12 @@
         "starred",
         "search",
         "message",
+        "original",
         "thread",
         "draft"
       ],
       "given": "a person without a mailbox",
-      "when": "they open their mail, a folder, starred mail, a search, a mail, a conversation or a draft",
+      "when": "they open their mail, a folder, starred mail, a search, a mail, its original, a conversation or a draft",
       "then": "they see no accounts and every folder or mail is refused as not theirs"
     },
     {

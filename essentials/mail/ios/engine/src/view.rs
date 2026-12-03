@@ -190,6 +190,26 @@ pub struct InvitationView {
     pub answerable: bool,
 }
 
+/// What the receiving server found about the sender: `method` is `spf`, `dkim` or `dmarc`,
+/// `result` as the server wrote it (`pass`, `fail`, `softfail`, …).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AuthCheckView {
+    pub method: String,
+    pub result: String,
+    pub domain: Option<String>,
+}
+
+/// The open mail as it came: `path` is an `.eml` file holding every header and part, to show
+/// as text and to share; none while loading, when it failed or when the mail is too large.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OriginalView {
+    pub loading: bool,
+    pub path: Option<String>,
+    pub too_large: bool,
+    pub checks: Vec<AuthCheckView>,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MessageView {
     pub reference: MessageRef,
@@ -206,6 +226,10 @@ pub struct MessageView {
     pub text: String,
     pub attachments: Vec<AttachmentView>,
     pub invitation: Option<InvitationView>,
+    /// The `Message-ID` header, when the mail has one.
+    pub message_id: Option<String>,
+    /// The mail as it came, while the person looks at it.
+    pub original: Option<OriginalView>,
     pub flagged: bool,
     pub seen: bool,
     pub role: FolderRole,

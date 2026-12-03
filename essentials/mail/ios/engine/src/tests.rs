@@ -111,3 +111,21 @@ fn subjects_and_notification_paths() {
     assert_eq!(push_target("/m/anna%3Ainbox/104"), Some(("anna:inbox".to_string(), 104)));
     assert_eq!(push_target("/f/inbox"), None);
 }
+
+#[test]
+fn the_original_of_a_mail_is_kept_as_an_eml_file_with_the_sender_checks() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 7);
+    let first = engine.list().items.into_iter().next().unwrap();
+    engine.open(first.reference.clone());
+    until("the mail", || engine.message().is_some_and(|m| !m.loading));
+    engine.show_original();
+    until("the original", || engine.message().and_then(|m| m.original).is_some_and(|o| !o.loading));
+    let original = engine.message().and_then(|m| m.original).unwrap();
+    let path = original.path.expect("an .eml file");
+    assert!(path.ends_with(".eml"));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("\r\nSubject: "));
+    assert_eq!(original.checks.iter().map(|c| c.method.as_str()).collect::<Vec<_>>(), ["spf", "dkim", "dmarc"]);
+    engine.close_original();
+    until("put away", || engine.message().is_some_and(|m| m.original.is_none()));
+}

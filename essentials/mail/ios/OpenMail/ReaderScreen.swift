@@ -46,6 +46,9 @@ struct ReaderScreen: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { tools(message) }
+            .sheet(isPresented: Binding(get: { model.message?.original != nil }, set: { if !$0 { model.engine.closeOriginal() } })) {
+                OriginalSheet().environment(model)
+            }
         } else {
             ProgressView()
         }
@@ -114,6 +117,9 @@ struct ReaderScreen: View {
                 Button { model.engine.setSeen(references: [message.reference], seen: false) } label: {
                     Label(L("Mark as unread"), systemImage: "envelope.badge")
                 }
+                Button { model.engine.showOriginal() } label: {
+                    Label(L("Show original"), systemImage: "chevron.left.forwardslash.chevron.right")
+                }
             } label: {
                 Image(systemName: "arrowshape.turn.up.left")
             } primaryAction: {
@@ -126,6 +132,102 @@ struct ReaderScreen: View {
 
 extension PersonView {
     var label: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? address : name }
+    var full: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? address : "\(name) <\(address)>" }
+}
+
+/// The open mail as it came, as mail programs show it: the facts on top, then every header and part.
+private struct OriginalSheet: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let message = model.message, let original = message.original {
+                    content(message, original)
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle(L("Original message"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { model.engine.closeOriginal() }
+                }
+                if let path = model.message?.original?.path {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button { UIPasteboard.general.string = (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        .accessibilityLabel(L("Copy"))
+                        ShareLink(item: URL(fileURLWithPath: path)) { Image(systemName: "square.and.arrow.up") }
+                            .accessibilityLabel(L("Share"))
+                    }
+                }
+            }
+        }
+    }
+
+    private func content(_ message: MessageView, _ original: OriginalView) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+                fact(L("Message ID"), message.messageId ?? "—")
+                fact(L("Created at"), Date(seconds: message.date).formatted(date: .abbreviated, time: .standard))
+                fact(L("From"), message.from.map(\.full).joined(separator: ", "))
+                fact(L("To"), message.to.map(\.full).joined(separator: ", "))
+                fact(L("Subject"), message.subject)
+                ForEach(original.checks, id: \.method) { check in
+                    fact(check.method.uppercased(), check.domain.map { "\(check.result.uppercased()) · \($0)" } ?? check.result.uppercased())
+                }
+            }
+            .font(.footnote)
+            .padding()
+            Divider()
+            if original.loading {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let path = original.path {
+                SourceText(path: path)
+            } else {
+                Text(original.error ?? L("This mail is larger than 10 MB, too large to show its original here."))
+                    .foregroundStyle(.secondary)
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).textSelection(.enabled).lineLimit(3)
+        }
+    }
+}
+
+/// The source as selectable monospaced text; `UITextView` lays out megabytes only as they scroll by.
+private struct SourceText: UIViewRepresentable {
+    let path: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.dataDetectorTypes = []
+        view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        guard context.coordinator.shown != path else { return }
+        context.coordinator.shown = path
+        view.text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    }
+
+    final class Coordinator {
+        var shown: String?
+    }
 }
 
 /// An invitation in the mail, answered right here.

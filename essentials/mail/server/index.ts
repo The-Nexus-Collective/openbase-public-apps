@@ -5,6 +5,7 @@ import app from '../openbase.app'
 import {
   LABEL_PREFIX,
   SPECIAL,
+  authChecks,
   formatRecipients,
   isAddress,
   normalizeSubject,
@@ -15,6 +16,7 @@ import {
   type Invitation,
   type Message,
   type MessagePage,
+  type Original,
   type Person,
   type Summary,
   type Thread,
@@ -266,6 +268,25 @@ const message = defineAction(
       attachments: raw.attachments,
       invitation: await invitationOf(ctx, raw, mine).catch(() => null),
       account: account.id,
+    }
+  },
+)
+
+const original = defineAction(
+  app,
+  {
+    description: 'One mail as it came, every header and part, with what the receiving server found about the sender (SPF, DKIM, DMARC)',
+    effect: 'read',
+    input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) },
+  },
+  async (input, ctx): Promise<Original> => {
+    try {
+      const { bytes, size } = await ctx.mailboxes.source(input.mailbox, input.uid)
+      const source = new TextDecoder().decode(bytes)
+      return { source, size, checks: authChecks(source) }
+    } catch (err) {
+      if (err instanceof OpenBaseError && err.code === 'limit') return { source: null, size: 0, checks: [] }
+      throw err
     }
   },
 )
@@ -851,6 +872,6 @@ const arrived = defineTrigger(app, { on: { mail: 'received' }, as: 'actor', desc
 })
 
 export default createWorker(app, {
-  actions: { overview, messages, starred, search, message, thread, flag, move, remove, send, saveDraft, discardDraft, draft, suggest, openAttachment, respond, bookings, addBooking, removeBooking, hideBookings },
+  actions: { overview, messages, starred, search, message, original, thread, flag, move, remove, send, saveDraft, discardDraft, draft, suggest, openAttachment, respond, bookings, addBooking, removeBooking, hideBookings },
   triggers: { arrived },
 })

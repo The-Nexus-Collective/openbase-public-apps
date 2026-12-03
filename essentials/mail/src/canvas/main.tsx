@@ -141,4 +141,19 @@ function Body({ props, emit, context }: CanvasComponentProps<BodyProps, BodyMess
   )
 }
 
-mountCanvas({ body: Body })
+const SOURCE_CSS = `
+html, body { margin: 0; padding: 0; height: 100%; background: transparent; }
+.source { box-sizing: border-box; height: 100vh; margin: 0; padding: 10px 12px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ob-foreground, #1f1f1f); user-select: text; }
+`
+
+/** A mail's source as plain text: what the sender wrote is never read as markup. */
+function Source({ props }: CanvasComponentProps<{ text: string }>) {
+  return (
+    <>
+      <style>{SOURCE_CSS}</style>
+      <pre className="source">{props?.text ?? ''}</pre>
+    </>
+  )
+}
+
+mountCanvas({ body: Body, source: Source })

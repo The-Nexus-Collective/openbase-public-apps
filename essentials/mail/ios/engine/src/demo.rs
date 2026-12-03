@@ -228,6 +228,30 @@ impl State {
         Ok(out)
     }
 
+    fn original(&self, input: &Value) -> Result<Value> {
+        let m = self.message(input)?;
+        let people = |key: &str| {
+            m[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|p| format!("{} <{}>", p["name"].as_str().unwrap_or_default(), p["address"].as_str().unwrap_or_default()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let domain = m["from"][0]["address"].as_str().and_then(|a| a.split('@').nth(1)).unwrap_or("example.org").to_string();
+        let source = format!(
+            "Authentication-Results: amazonses.com;\r\n spf=pass smtp.mailfrom={domain};\r\n dkim=pass header.i=@{domain};\r\n dmarc=pass header.from={domain};\r\nFrom: {}\r\nTo: {}\r\nSubject: {}\r\nDate: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}",
+            people("from"),
+            people("to"),
+            m["subject"].as_str().unwrap_or_default(),
+            m["date"].as_str().unwrap_or_default(),
+            m["text"].as_str().unwrap_or_default(),
+        );
+        let checks = ["spf", "dkim", "dmarc"].map(|method| json!({ "method": method, "result": "pass", "domain": domain }));
+        Ok(json!({ "source": source, "size": source.len(), "checks": checks }))
+    }
+
     fn flag(&mut self, input: &Value) -> Value {
         let mailbox = text(input, "mailbox");
         let (add, remove) = (strings(input, "add"), strings(input, "remove"));
@@ -327,6 +351,7 @@ impl Backend for Demo {
             "overview" => Ok(state.overview()),
             "messages" => Ok(state.page(input)),
             "message" => state.message(input),
+            "original" => state.original(input),
             "search" => Ok(state.search(input)),
             "starred" => Ok(state.starred(input)),
             "suggest" => Ok(json!({ "items": [{ "name": "Jonas Weber", "address": "jonas@acme.example", "org": "" }] })),

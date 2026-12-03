@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PlatformBinding } from '@openbase/app-sdk/server'
 import worker from '../server/index'
-import { partitionThread, recipientsLine } from '../src/components/reader'
-import type { Message, Summary } from '../shared/mail'
+import { emlName, partitionThread, recipientsLine } from '../src/components/reader'
+import { authChecks, type Message, type Original, type Summary } from '../shared/mail'
 
 const t = ((key: string) => (key === 'toWho' ? 'to {who}' : 'me')) as Parameters<typeof recipientsLine>[2]
 
@@ -52,8 +52,46 @@ describe('partitionThread', () => {
   })
 })
 
+const SOURCE = [
+  'Authentication-Results: amazonses.com;',
+  ' spf=pass (spfCheck: domain of example.org designates 192.0.2.1 as permitted sender) client-ip=192.0.2.1; envelope-from=bounce@mail.example.org;',
+  ' dkim=pass header.i=@example.org; dmarc=pass header.from=example.org;',
+  'Authentication-Results: forged.example; spf=pass smtp.mailfrom=bank.example; dkim=pass header.d=bank.example',
+  'From: Emil <emil@example.org>',
+  'Subject: Signatur forespurt',
+  '',
+  'Gjennomgå og fullfør',
+  'Authentication-Results: body.example; spf=fail',
+].join('\r\n')
+
+describe('the file a saved original gets', () => {
+  it('is named after the subject in a way every file system takes', () => {
+    expect(emlName('Re: Q3/Q4 budget? "final"')).toBe('Re Q3 Q4 budget final.eml')
+    expect(emlName('  ')).toBe('mail.eml')
+    expect(emlName('x'.repeat(300))).toBe(`${'x'.repeat(100)}.eml`)
+  })
+})
+
+describe('what the receiving server found about the sender', () => {
+  it('reads SPF, DKIM and DMARC from the topmost Authentication-Results only', () => {
+    expect(authChecks(SOURCE)).toEqual([
+      { method: 'spf', result: 'pass', domain: 'mail.example.org' },
+      { method: 'dkim', result: 'pass', domain: 'example.org' },
+      { method: 'dmarc', result: 'pass', domain: 'example.org' },
+    ])
+  })
+
+  it('finds nothing in mail no server checked, nor in the body', () => {
+    expect(authChecks('From: a@example.org\r\n\r\nAuthentication-Results: x; spf=pass')).toEqual([])
+    expect(authChecks('Authentication-Results: x; spf=softfail smtp.mailfrom=a.example; dkim=none')).toEqual([
+      { method: 'spf', result: 'softfail', domain: 'a.example' },
+      { method: 'dkim', result: 'none', domain: null },
+    ])
+  })
+})
+
 describe('server actions called by the assistant', () => {
-  const READ_OPS = new Set(['os.mailboxes.accounts', 'os.mailboxes.folders', 'os.mailboxes.list', 'os.mailboxes.read', 'os.mailboxes.attachment'])
+  const READ_OPS = new Set(['os.mailboxes.accounts', 'os.mailboxes.folders', 'os.mailboxes.list', 'os.mailboxes.read', 'os.mailboxes.attachment', 'os.mailboxes.source'])
 
   function callWorker(action: string, input: Record<string, unknown>, readOnly: boolean) {
     const moved: { mailbox: string; uids: number[]; to: string }[] = []
@@ -102,6 +140,11 @@ describe('server actions called by the assistant', () => {
               attachments: [],
             },
           }
+        }
+        if (op === 'os.mailboxes.source') {
+          if ((args as { uid: number }).uid === 43) return { ok: false, status: 413, error: 'limit', message: 'the message is larger than 10 MB' }
+          const bytes = new TextEncoder().encode(SOURCE)
+          return { ok: true, result: { size: bytes.length, data: btoa(String.fromCharCode(...bytes)) } }
         }
         if (op === 'os.mailboxes.move') {
           const a = args as { mailbox: string; uids: number[]; to: string }
@@ -155,5 +198,15 @@ describe('server actions called by the assistant', () => {
     expect(single.status).toBe(200)
     expect(single.flagged).toEqual([{ mailbox: 'acc-1/INBOX', uids: [42], add: ['\\Seen'], remove: [] }])
     expect(single.notificationsRead).toHaveLength(1)
+  })
+
+  it('shows a mail as it came, and says when it is too large', async () => {
+    const out = await callWorker('original', { mailbox: 'acc-1/INBOX', uid: 42 }, true)
+    expect(out.status).toBe(200)
+    const original = out.json.result as Original
+    expect(original.source).toBe(SOURCE)
+    expect(original.checks.map((c) => `${c.method}=${c.result}`)).toEqual(['spf=pass', 'dkim=pass', 'dmarc=pass'])
+    const large = await callWorker('original', { mailbox: 'acc-1/INBOX', uid: 43 }, true)
+    expect(large.json.result).toEqual({ source: null, size: 0, checks: [] })
   })
 })

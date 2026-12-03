@@ -269,6 +269,16 @@ impl Engine {
         self.send(Command::Attachment(index));
     }
 
+    /// Loads the open mail as it came, every header and part, into `MessageView.original`.
+    pub fn show_original(&self) {
+        self.send(Command::Original);
+    }
+
+    /// Puts the original of the open mail away.
+    pub fn close_original(&self) {
+        self.send(Command::CloseOriginal);
+    }
+
     /// Answers the invitation in the open mail: `ACCEPTED`, `TENTATIVE` or `DECLINED`.
     pub fn respond(&self, answer: String) {
         self.send(Command::Respond(answer));

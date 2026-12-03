@@ -5,6 +5,7 @@ import {
   Badge,
   Banner,
   Button,
+  Canvas,
   Card,
   Command,
   Dialog,
@@ -14,6 +15,8 @@ import {
   Icon,
   Menu,
   Page,
+  Properties,
+  Property,
   Stack,
   Text,
   notify,
@@ -24,9 +27,9 @@ import {
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
 import appDef from '../../openbase.app'
-import { normalizeSubject, type Account, type Invitation, type Message, type Summary } from '../../shared/mail'
+import { formatRecipients, normalizeSubject, type Account, type Invitation, type Message, type Summary } from '../../shared/mail'
 import type { T } from '../i18n'
-import { fileSize, folderName, keyOf, longDate, messageDate, openCompose, personName, refreshAll, replySubject, shortDate, subjectOf, useMailActions, useMessage, useThread } from '../mail'
+import { fileSize, folderName, keyOf, longDate, messageDate, openCompose, personName, refreshAll, replySubject, shortDate, subjectOf, useMailActions, useMessage, useOriginal, useThread } from '../mail'
 import { BookingCard } from './bookings'
 import { MailBody } from './body'
 import { itemMenu, useItemActions } from './mail-list'
@@ -270,6 +273,74 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
   )
 }
 
+/** A name for the saved `.eml` that every file system takes. */
+export function emlName(subject: string): string {
+  const base = subject.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim()
+  return `${base || 'mail'}.eml`
+}
+
+/** The mail as it came, as mail programs show it: the facts on top, then every header and part. */
+function OriginalDialog({ m, i18n, onClose }: { m: Message; i18n: T; onClose: () => void }) {
+  const { t } = i18n
+  const client = useClient(appDef)
+  const { data, error } = useOriginal(m)
+  const source = data?.source ?? null
+
+  async function save(text: string) {
+    const target = await saveFileDialog({ name: emlName(m.subject) })
+    if (!target) return
+    try {
+      await client.files.save(new Blob([text], { type: 'message/rfc822' }), target)
+      void notify({ message: t('savedToDrive'), tone: 'success' })
+    } catch (err) {
+      void notify({ message: `${t('error')}: ${err instanceof Error ? err.message : String(err)}`, tone: 'danger' })
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title={t('originalMessage')}
+      size="xl"
+      onClose={onClose}
+      actions={
+        <Stack direction="horizontal" gap="sm">
+          {source !== null ? (
+            <>
+              <Button variant="secondary" icon="copy" copy={source}>{t('copyToClipboard')}</Button>
+              <Button variant="secondary" icon="folder" onPress={() => void save(source)}>{t('saveToDrive')}</Button>
+            </>
+          ) : null}
+          <Button onPress={onClose}>{t('close')}</Button>
+        </Stack>
+      }
+    >
+      <Stack gap="md">
+        <Properties>
+          <Property label={t('messageId')} value={m.messageId ?? '—'} />
+          <Property label={t('createdAt')} type="datetime" value={m.date} />
+          <Property label={t('from')} value={formatRecipients(m.from)} />
+          <Property label={t('to')} value={formatRecipients(m.to)} />
+          {m.cc.length ? <Property label={t('cc')} value={formatRecipients(m.cc)} /> : null}
+          <Property label={t('subject')} value={m.subject} />
+          {(data?.checks ?? []).map((c) => (
+            <Property key={c.method} label={c.method.toUpperCase()} value={c.domain ? `${c.result.toUpperCase()} · ${c.domain}` : c.result.toUpperCase()} />
+          ))}
+        </Properties>
+        {error ? (
+          <Banner tone="danger" title={t('error')}>{error.message}</Banner>
+        ) : !data ? (
+          <Text tone="muted">{t('loading')}</Text>
+        ) : source === null ? (
+          <Banner tone="warning">{t('originalTooLarge')}</Banner>
+        ) : (
+          <Canvas entry="source" label={t('originalMessage')} props={{ text: source }} height={440} />
+        )}
+      </Stack>
+    </Dialog>
+  )
+}
+
 export function recipientsLine(m: Message, account: Account | undefined, t: T['t']) {
   const mine = new Set((account?.addresses ?? []).map((a) => a.toLowerCase()))
   const names = [...m.to, ...m.cc].map((p) => (mine.has(p.address.toLowerCase()) ? t('toMe') : personName(p).split(/[\s@]/)[0] || p.address))
@@ -281,6 +352,7 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
   const { formFactor } = useShellContext()
   const { data: m, error } = useMessage(target)
   const [details, setDetails] = useState(false)
+  const [original, setOriginal] = useState(false)
   if (error) return <Banner tone="danger" title={t('error')}>{error.message}</Banner>
   if (!m) return <Text tone="muted">{t('loading')}</Text>
   const sender = m.from[0]
@@ -290,6 +362,7 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
     { type: 'separator' },
     ...(sender ? [{ id: 'copy', label: t('copyAddress'), icon: 'copy', copy: sender.address } as MenuEntry] : []),
     { id: 'share', label: t('shareLink'), icon: 'share', share: { path: `/m/${encodeURIComponent(m.mailbox)}/${m.uid}`, title: subjectOf(m, t) } },
+    { id: 'original', label: t('showOriginal'), icon: 'code' },
   ]
   const phone = formFactor === 'phone'
   const name = personName(sender) || t('unknownSender')
@@ -318,7 +391,16 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
         <Stack direction="horizontal" gap="none" align="center">
           {phone ? null : <Text tone="muted" size="sm" numeric>{when}</Text>}
           <Button variant="ghost" size="sm" icon="reply" label={t('reply')} onPress={() => startReply(m, account, 'reply')} />
-          <Menu icon="more" variant="ghost" size="sm" items={replyMenu} onSelect={(id) => (id === 'replyAll' || id === 'forward') && startReply(m, account, id)} />
+          <Menu
+            icon="more"
+            variant="ghost"
+            size="sm"
+            items={replyMenu}
+            onSelect={(id) => {
+              if (id === 'replyAll' || id === 'forward') startReply(m, account, id)
+              else if (id === 'original') setOriginal(true)
+            }}
+          />
         </Stack>
       </Stack>
       {details ? (
@@ -334,6 +416,7 @@ function MessageView({ target, account, i18n }: { target: Target; account: Accou
       {m.invitation ? <InvitationCard m={m as Message & { invitation: Invitation }} i18n={i18n} /> : <BookingCard target={target} i18n={i18n} />}
       <MailBody html={m.html} text={m.text} i18n={i18n} onMailto={(address) => openCompose({ account: m.account, to: [{ name: '', address }], mode: 'new' })} />
       <Attachments m={m} i18n={i18n} />
+      {original ? <OriginalDialog m={m} i18n={i18n} onClose={() => setOriginal(false)} /> : null}
     </Stack>
   )
 }

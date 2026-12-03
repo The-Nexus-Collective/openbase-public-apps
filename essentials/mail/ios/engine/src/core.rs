@@ -16,12 +16,12 @@ use serde_json::{Value, json};
 use crate::backend::{self, Backend, Server};
 use crate::demo::Demo;
 use crate::list::{self, Source};
-use crate::model::{Account, Items, Message, MessagePage, Opened, Overview, Summary};
+use crate::model::{Account, Items, Message, MessagePage, Opened, Original, Overview, Summary};
 use crate::store::Store;
 use crate::view::{
-    AccountView, AttachmentView, ComposeDraft, ComposeMode, FolderRole, FolderView, InvitationView, ListView, MailAccountView, MailRow,
-    MailboxesView, MessageRef, MessageView, NewFile, OutgoingMail, PersonView, Phase, Place, SectionView, SenderView, SpaceState, SuggestionView,
-    WorkspaceView,
+    AccountView, AttachmentView, AuthCheckView, ComposeDraft, ComposeMode, FolderRole, FolderView, InvitationView, ListView, MailAccountView,
+    MailRow, MailboxesView, MessageRef, MessageView, NewFile, OriginalView, OutgoingMail, PersonView, Phase, Place, SectionView, SenderView,
+    SpaceState, SuggestionView, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -58,6 +58,8 @@ pub enum Command {
     Move(Vec<MessageRef>, String),
     Send(Box<OutgoingMail>),
     Attachment(u32),
+    Original,
+    CloseOriginal,
     Respond(String),
     Suggest(String, String),
     OpenPush(String, String),
@@ -73,6 +75,7 @@ pub enum Done {
     Acted { tenant: String, result: Result<Value, ApiError>, said: Option<&'static str> },
     Sent { key: String, tenant: String, result: Result<(), ApiError> },
     File(Result<String, ApiError>),
+    Original { reference: MessageRef, result: Result<(Option<String>, Original), ApiError> },
     Suggested(String, Vec<SuggestionView>),
     Arrived(String),
 }
@@ -138,6 +141,7 @@ struct Opening {
     message: Option<Message>,
     loading: bool,
     error: Option<String>,
+    original: Option<OriginalView>,
 }
 
 pub struct Core {
@@ -435,6 +439,13 @@ impl Core {
             Command::Move(refs, folder) => self.move_to(refs, &folder, None),
             Command::Send(mail) => self.send(*mail),
             Command::Attachment(index) => self.attachment(index),
+            Command::Original => self.original(),
+            Command::CloseOriginal => {
+                if let Some(open) = &mut self.open {
+                    open.original = None;
+                    self.dirty |= MESSAGE;
+                }
+            }
             Command::Respond(answer) => self.respond(answer),
             Command::Suggest(workspace, query) => self.suggest(workspace, query),
             Command::OpenPush(workspace, path) => {
@@ -691,6 +702,7 @@ impl Core {
                 }
             }
             Done::File(Err(e)) => self.say(lang::error(&e)),
+            Done::Original { reference, result } => self.original_done(reference, result),
             Done::Suggested(query, items) => {
                 let _ = query;
                 self.suggestions = items;
@@ -784,7 +796,7 @@ impl Core {
 
     fn open(&mut self, reference: MessageRef) {
         let known = self.summary(&reference).cloned();
-        self.open = Some(Opening { reference: reference.clone(), message: None, loading: true, error: None });
+        self.open = Some(Opening { reference: reference.clone(), message: None, loading: true, error: None, original: None });
         if let Some(summary) = known
             && let Some(open) = &mut self.open
         {
@@ -979,6 +991,49 @@ impl Core {
             })();
             Done::File(result)
         });
+    }
+
+    fn original(&mut self) {
+        let Some(open) = &mut self.open else { return };
+        open.original = Some(OriginalView { loading: true, path: None, too_large: false, checks: Vec::new(), error: None });
+        self.dirty |= MESSAGE;
+        let reference = open.reference.clone();
+        let subject = open.message.as_ref().map(|m| m.summary.subject.clone()).unwrap_or_default();
+        let Some(space) = self.space(&reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        let dir = self.data_dir.join("files").join(format!("{}-original", reference.uid));
+        self.job("original", move || {
+            let result = (|| {
+                let original: Original =
+                    serde_json::from_value(backend.read("original", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))?)
+                        .map_err(|e| ApiError::Invalid(e.to_string()))?;
+                let Some(source) = &original.source else { return Ok((None, original)) };
+                std::fs::create_dir_all(&dir).map_err(|e| ApiError::Invalid(e.to_string()))?;
+                let stem: String = subject.chars().take(100).collect();
+                let path = dir.join(format!("{}.eml", safe_name(if stem.trim().is_empty() { "mail" } else { &stem })));
+                std::fs::write(&path, source).map_err(|e| ApiError::Invalid(e.to_string()))?;
+                Ok((Some(path.to_string_lossy().into_owned()), original))
+            })();
+            Done::Original { reference, result }
+        });
+    }
+
+    fn original_done(&mut self, reference: MessageRef, result: Result<(Option<String>, Original), ApiError>) {
+        let Some(open) = &mut self.open else { return };
+        if open.reference != reference || open.original.is_none() {
+            return;
+        }
+        open.original = Some(match result {
+            Ok((path, original)) => OriginalView {
+                loading: false,
+                too_large: path.is_none(),
+                path,
+                checks: original.checks.into_iter().map(|c| AuthCheckView { method: c.method, result: c.result, domain: c.domain }).collect(),
+                error: None,
+            },
+            Err(e) => OriginalView { loading: false, path: None, too_large: false, checks: Vec::new(), error: Some(lang::error(&e)) },
+        });
+        self.dirty |= MESSAGE;
     }
 
     fn respond(&mut self, answer: String) {
@@ -1327,6 +1382,8 @@ impl Core {
                 cancelled: i.cancelled,
                 answerable: !i.cancelled && (i.method.is_empty() || i.method.eq_ignore_ascii_case("REQUEST")),
             }),
+            message_id: m.message_id.clone(),
+            original: open.original.clone(),
             flagged: m.summary.flagged,
             seen: m.summary.seen,
             role: self.role(&r.workspace, &r.mailbox),
