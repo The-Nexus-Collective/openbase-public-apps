@@ -26,6 +26,9 @@ export async function importVaultItems(options: {
   const sealed = function* () { for (const { keyId, content } of todo) yield { keyId, payload: seal(key(), content, keyId) } }
   let version = vault.version, imported = 0
   for (const chunk of batches(sealed())) {
+    // Batching may have sealed the next row while the previous write was in
+    // flight. Check the current session again before dispatching any batch.
+    if (key().locked) throw new Error('Vault is locked')
     const { results } = await api.action<ImportResult>('importItems', { vault: vault.id, expectedVersion: version, keyVersion: vault.keyVersion, items: chunk })
     version = results[0]!.version
     imported += chunk.length

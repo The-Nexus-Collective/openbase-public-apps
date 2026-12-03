@@ -624,6 +624,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {draft.tags.length > 0 && <Line label={t('tags')} value={draft.tags.join(', ')} />}
         {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(editing.updatedAt)} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
       </Stack> : <Stack gap="lg">
+      <Text size="sm" tone="muted">{t('editBackgroundLock')}</Text>
       {editError && <Banner tone="danger">{editError}</Banner>}
       {conflict && <><Banner tone="warning">{t('editConflictText')}</Banner>
         <Stack direction="horizontal">

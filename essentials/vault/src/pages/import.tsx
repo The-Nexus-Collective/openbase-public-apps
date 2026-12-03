@@ -146,6 +146,7 @@ function ImportScreen({ generation }: { generation: number }) {
   return <Page title={title} icon="upload" subtitle={t('importSubtitle')}>
     {error && <Banner tone="danger">{error}</Banner>}
     {progress && <Banner tone="info">{progress}</Banner>}
+    {(parsed || !outcomes.length) && <Banner tone="info">{t('importBackgroundLock')}</Banner>}
     {!parsed && !outcomes.length && <Card><Stack>
       <Heading>{t('chooseExport')}</Heading>
       <Text>{t('chooseExportText')}</Text>

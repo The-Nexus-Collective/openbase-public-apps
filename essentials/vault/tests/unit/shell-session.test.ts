@@ -31,6 +31,16 @@ it.each([
   expect(sessionGeneration()).toBeGreaterThan(before)
   expect(notices).toBe(1)
 })
+it('invalidates an in-progress setup generation on tab switch even with no unlocked keys', () => {
+  shellChanged(context)
+  expect(currentSession()).toBeNull()
+  const setupGeneration = sessionGeneration()
+  shellChanged({ ...context, foreground: false })
+  expect(sessionGeneration()).toBeGreaterThan(setupGeneration)
+  shellChanged(context)
+  expect(sessionGeneration()).not.toBe(setupGeneration)
+  expect(currentSession()).toBeNull()
+})
 it('keeps an unlocked session for foreground updates of the same user', async () => {
   const { session } = await unlocked()
   shellChanged(context)

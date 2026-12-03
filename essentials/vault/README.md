@@ -31,6 +31,12 @@ first. Compare the current version with your draft, then choose
 **Use current version** or **Save my version**. A newer change requires
 another review before it can be replaced.
 
+On the web, switching away from the Vault tab locks it and clears unsaved
+edits and setup input. Save before switching tabs. Keep the tab active while
+importing. A batch that was already sent can still finish, but no new batch
+is sent after locking. After you unlock, select the same import file and
+destination vault to skip items already imported there.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.

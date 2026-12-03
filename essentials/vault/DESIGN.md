@@ -52,7 +52,7 @@ Two steps in one card.
 
 ### One item
 
-- Opens as a side panel beside the list. While reading, the list stays usable (`modal={false}`). While editing, the panel blocks the list and cannot be dismissed by a click outside or Escape (`modal` and `dismissible={false}`), so Save and Cancel are the only ways out and unsaved input is not thrown away by accident.
+- Opens as a side panel beside the list. While reading, the list stays usable (`modal={false}`). While editing, the panel blocks the list and cannot be dismissed by a click outside or Escape (`modal` and `dismissible={false}`), so a click outside or Escape does not discard unsaved input. The lock boundary is separate: switching tabs immediately locks Vault and clears draft and setup input rather than retaining plaintext. An import can finish an already-submitted batch, but must not submit another batch after lock.
 - The read view follows live changes: when someone else changes the open item, the panel shows the new values, and it closes when the item is deleted.
 - Anything revealed with "Show" is hidden again whenever another item is opened, created or saved.
 - Notes keep their line breaks and have their own "Copy".

@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { VaultKey } from '../../src/crypto/vault'
+import { VaultSession } from '../../src/crypto/session'
 import { defaultTargets, importVaultItems } from '../../src/import/run'
 import { EMPTY } from '../../src/item'
 import { testIdentity } from '../identity'
@@ -82,6 +83,31 @@ it('keeps importing when the key handle it started with is locked and replaced b
   me.lock()
   expect(result).toMatchObject({ imported: 91, alreadyThere: 0 })
   expect(api.calls.flatMap((c) => c.input.items.map((r: any) => r.keyId))).toEqual(parsed(91).map((p) => original.deriveId(p.source)))
+})
+
+it('does not send an already-sealed follow-up batch after the session locks', async () => {
+  const local = await vaultKey()
+  const session = new VaultSession(testIdentity('alice'))
+  session.attach(local)
+  const { action, calls } = fakeApi()
+  const api = {
+    action: async <O,>(name: string, input: unknown): Promise<O> => {
+      const result = await action<O>(name, input)
+      session.lock()
+      return result
+    },
+  }
+  const progress: number[] = []
+  try {
+    await expect(importVaultItems({
+      api, vault: { id: 'v', version: 7, keyVersion: 1 }, key: () => session.vault(local.vaultId, 1),
+      items: parsed(91), existing: new Set(), seal: () => '{}', onProgress: (done) => progress.push(done),
+    })).rejects.toThrow('Vault is locked')
+    expect(calls.map((call) => call.input.items.length)).toEqual([90])
+    expect(progress).toEqual([90])
+  } finally {
+    session.lock()
+  }
 })
 
 it('defaults the personal source to the personal vault and other sources to a same-named vault or a new one', () => {

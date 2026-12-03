@@ -77,7 +77,8 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     {problem && <Banner tone="danger">{problem}</Banner>}
     <Card><Stack gap="lg">
       {existing && reason && <Banner tone="info">{t(LOCKED_ITSELF[reason], { time: idle })}</Banner>}
-      {!existing && !profile.loading && <Text size="sm" tone="muted">{t('stepOf', { step })}</Text>}
+      {!existing && !profile.loading && <><Text size="sm" tone="muted">{t('stepOf', { step })}</Text>
+        <Text size="sm" tone="muted">{t('setupBackgroundLock')}</Text></>}
       {profile.loading ? <Progress label={t('loading')} /> : <><Heading>{existing ? t('unlockVault') : step === 1 ? t('setUpMaster') : t('chooseMaster')}</Heading>
       {!existing && step === 1
         ? <Stack gap="lg">
