@@ -1,0 +1,347 @@
+{
+  "values": [
+    {
+      "key": "de.time.dailyNorm",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.dailyMax",
+      "value": 10,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.averageWeeks",
+      "value": 24,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 ArbZG: six calendar months or 24 weeks",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.breaks",
+      "value": [
+        {
+          "after": 360,
+          "min": 30
+        },
+        {
+          "after": 540,
+          "min": 45
+        }
+      ],
+      "unit": "list",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 ArbZG: more than six hours 30 minutes, more than nine hours 45 minutes",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.breakMinPart",
+      "value": 15,
+      "unit": "minutes",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.dailyRest",
+      "value": 11,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.night",
+      "value": "23:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (3) ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.nightWorkerMinutes",
+      "value": 120,
+      "unit": "minutes",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (4) ArbZG: more than two hours of night time",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.freeSundays",
+      "value": 15,
+      "unit": "count",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 11 (1) ArbZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.sundayRestDays",
+      "value": 14,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 11 (3) ArbZG: within two weeks",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.holidayRestDays",
+      "value": 56,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 11 (3) ArbZG: within eight weeks",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minor.dailyMax",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) JArbSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minor.weeklyMax",
+      "value": 40,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) JArbSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minor.breaks",
+      "value": [
+        {
+          "after": 270,
+          "min": 30
+        },
+        {
+          "after": 360,
+          "min": 60
+        }
+      ],
+      "unit": "list",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 11 (1) JArbSchG: more than 4.5 hours 30 minutes, more than six hours 60 minutes",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minor.rest",
+      "value": 12,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 13 JArbSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minor.night",
+      "value": "20:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 14 (1) JArbSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/jarbschg/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.maternity.dailyMax",
+      "value": 8.5,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 (1) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.maternity.night",
+      "value": "20:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/muschg_2018/",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.minimumWageAccountShare",
+      "value": 50,
+      "unit": "percent",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (2) MiLoG: hours on the account at most half the contractual monthly hours",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/milog/__2.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.taxFreeNight",
+      "value": "20:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3b (2) EStG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/estg/__3b.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.taxFreeNightHigh",
+      "value": "00:00-04:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3b (3) Nr. 2 EStG: only for work begun before midnight",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/estg/__3b.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.taxFreeEveFrom",
+      "value": "14:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3b (3) Nr. 1 EStG: 24 and 31 December from 14:00",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/estg/__3b.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.records.timeYears",
+      "value": 2,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 16 (2) ArbZG, § 17 (1) MiLoG; T17 (Till, 2026-12-03)",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/arbzg/",
+      "note": "in force earlier, start not checked"
+    }
+  ],
+  "rooms": [
+    {
+      "key": "de.time.dailyMax",
+      "company": {
+        "kind": "atMost",
+        "value": {
+          "ref": "de.time.dailyMax"
+        }
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 ArbZG: a company may warn earlier, never later"
+    },
+    {
+      "key": "de.time.dailyRest",
+      "company": {
+        "kind": "atLeast",
+        "value": {
+          "ref": "de.time.dailyRest"
+        }
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) ArbZG: a company may warn earlier, never later"
+    }
+  ]
+}

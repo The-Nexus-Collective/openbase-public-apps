@@ -1,0 +1,75 @@
+{
+  "id": "de-14",
+  "obligations": [
+    "G10"
+  ],
+  "title": "Ten hours above target in a month of 16 planned hours warns for the minimum-wage account",
+  "fn": "overtime",
+  "facts": {
+    "flags": [
+      {
+        "kind": "minimum-wage-account",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T06:00",
+        "end": "2026-03-02T19:00"
+      },
+      {
+        "start": "2026-03-03T06:00",
+        "end": "2026-03-03T19:00"
+      }
+    ],
+    "plan": [
+      {
+        "date": "2026-03-02",
+        "hours": 8,
+        "scheduled": 8,
+        "reason": "working"
+      },
+      {
+        "date": "2026-03-03",
+        "hours": 8,
+        "scheduled": 8,
+        "reason": "working"
+      }
+    ],
+    "period": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": {
+    "norm": 16,
+    "worked": 26,
+    "lines": [
+      {
+        "date": "2026-03-02",
+        "hours": 5,
+        "kind": "account"
+      },
+      {
+        "date": "2026-03-03",
+        "hours": 5,
+        "kind": "account"
+      }
+    ],
+    "cap": null,
+    "timeOff": null,
+    "findings": [
+      {
+        "rule": "de.G10.minimum-wage-cap",
+        "to": "hr",
+        "data": {
+          "hours": 10,
+          "limit": 8
+        }
+      }
+    ]
+  }
+}

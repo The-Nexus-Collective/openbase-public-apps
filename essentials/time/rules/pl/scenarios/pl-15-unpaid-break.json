@@ -1,0 +1,29 @@
+{
+  "id": "pl-15",
+  "obligations": [
+    "PL35"
+  ],
+  "title": "An unpaid break of 30 minutes set in the work regulations may be deducted",
+  "fn": "breaks",
+  "facts": {
+    "settings": [
+      {
+        "key": "pl.time.unpaidBreak",
+        "value": 30,
+        "validFrom": "2026-01-01"
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T08:00",
+        "end": "2026-03-02T18:00"
+      }
+    ]
+  },
+  "expect": {
+    "paid": true,
+    "deductMax": 30
+  }
+}

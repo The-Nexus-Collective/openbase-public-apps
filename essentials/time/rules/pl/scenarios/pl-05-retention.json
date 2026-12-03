@@ -1,0 +1,16 @@
+{
+  "id": "pl-05",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Records of an employment ending March 2027 are kept until the end of 2037",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-03-31"
+  },
+  "input": {
+    "record": "entry",
+    "date": "2026-05-10"
+  },
+  "expect": "2037-12-31"
+}

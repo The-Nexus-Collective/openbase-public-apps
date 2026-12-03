@@ -1,0 +1,28 @@
+{
+  "id": "de-12",
+  "obligations": [
+    "G6"
+  ],
+  "title": "A night shift and the hour after a short pause stay one workday",
+  "fn": "workdays",
+  "facts": {},
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T22:00",
+        "end": "2026-03-03T05:00"
+      },
+      {
+        "start": "2026-03-03T06:00",
+        "end": "2026-03-03T07:00"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "date": "2026-03-02",
+      "workedMinutes": 480,
+      "breakMinutes": 60
+    }
+  ]
+}

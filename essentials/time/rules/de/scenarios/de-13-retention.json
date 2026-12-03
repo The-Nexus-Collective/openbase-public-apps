@@ -1,0 +1,15 @@
+{
+  "id": "de-13",
+  "obligations": [
+    "G6",
+    "G8"
+  ],
+  "title": "An entry of May 2026 is kept until the end of 2028",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "entry",
+    "date": "2026-05-10"
+  },
+  "expect": "2028-12-31"
+}

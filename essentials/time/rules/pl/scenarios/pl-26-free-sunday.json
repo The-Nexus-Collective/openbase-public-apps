@@ -1,0 +1,33 @@
+{
+  "id": "pl-26",
+  "obligations": [
+    "PL38"
+  ],
+  "title": "Four Sundays in a row worked warn: one in four must be free",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-03-01",
+      "to": "2026-03-22",
+      "weekdays": [
+        7
+      ],
+      "start": "08:00",
+      "end": "16:00"
+    },
+    "span": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL38.free-sunday",
+      "on": "2026-03-22",
+      "data": {
+        "weeks": 4
+      }
+    }
+  ]
+}

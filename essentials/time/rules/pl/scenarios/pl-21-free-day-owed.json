@@ -1,0 +1,37 @@
+{
+  "id": "pl-21",
+  "obligations": [
+    "PL36"
+  ],
+  "title": "Work on the free Saturday of a five-day week owes a day off in the period",
+  "fn": "daysOff",
+  "facts": {},
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-07T08:00",
+        "end": "2026-03-07T16:00"
+      }
+    ],
+    "planMonth": {
+      "month": "2026-03",
+      "hours": 8,
+      "holidays": []
+    },
+    "span": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": [
+    {
+      "kind": "day-off",
+      "because": "2026-03-07",
+      "between": {
+        "from": "2026-03-01",
+        "to": "2026-03-31"
+      },
+      "rule": "pl.PL36.free-day"
+    }
+  ]
+}

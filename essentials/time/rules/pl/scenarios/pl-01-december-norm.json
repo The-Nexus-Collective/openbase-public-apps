@@ -1,0 +1,40 @@
+{
+  "id": "pl-01",
+  "obligations": [
+    "PL30",
+    "PL33"
+  ],
+  "title": "December 2026: the norm is 160 hours, 8 less than planned, because 26 December is a Saturday holiday",
+  "fn": "overtime",
+  "facts": {},
+  "input": {
+    "planMonth": {
+      "month": "2026-12",
+      "hours": 8,
+      "holidays": [
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26"
+      ]
+    },
+    "period": {
+      "from": "2026-12-01",
+      "to": "2026-12-31"
+    }
+  },
+  "expect": {
+    "norm": 160,
+    "worked": 0,
+    "lines": [],
+    "findings": [
+      {
+        "rule": "pl.PL30.saturday-holiday",
+        "to": "hr",
+        "on": "2026-12-26",
+        "data": {
+          "hours": 8
+        }
+      }
+    ]
+  }
+}

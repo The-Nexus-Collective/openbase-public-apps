@@ -1,0 +1,36 @@
+{
+  "id": "de-19",
+  "obligations": [
+    "G16",
+    "G4"
+  ],
+  "title": "24 December: night windows and the 150 % window from 14:00",
+  "fn": "windows",
+  "facts": {},
+  "input": {
+    "on": "2026-12-24"
+  },
+  "expect": [
+    {
+      "kind": "night",
+      "start": "2026-12-24T00:00",
+      "end": "2026-12-24T06:00"
+    },
+    {
+      "kind": "night",
+      "start": "2026-12-24T20:00",
+      "end": "2026-12-25T00:00"
+    },
+    {
+      "kind": "night-high",
+      "start": "2026-12-24T00:00",
+      "end": "2026-12-24T04:00",
+      "onlyIfStartedBefore": "2026-12-24T00:00"
+    },
+    {
+      "kind": "holiday-high",
+      "start": "2026-12-24T14:00",
+      "end": "2026-12-25T00:00"
+    }
+  ]
+}

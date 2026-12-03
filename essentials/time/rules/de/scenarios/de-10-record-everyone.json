@@ -1,0 +1,14 @@
+{
+  "id": "de-10",
+  "obligations": [
+    "G6",
+    "G7"
+  ],
+  "title": "Everyone records start and end",
+  "fn": "recording",
+  "facts": {},
+  "input": {
+    "on": "2026-03-02"
+  },
+  "expect": "start-end"
+}

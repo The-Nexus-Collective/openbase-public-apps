@@ -1,0 +1,35 @@
+{
+  "id": "pl-27",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "Ten hours of a pregnant worker warn: no overtime",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "pregnant",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-03T08:00",
+        "end": "2026-03-03T18:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-03",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL39.no-overtime",
+      "on": "2026-03-03"
+    }
+  ]
+}

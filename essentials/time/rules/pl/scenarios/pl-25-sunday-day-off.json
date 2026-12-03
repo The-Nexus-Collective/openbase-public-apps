@@ -1,0 +1,36 @@
+{
+  "id": "pl-25",
+  "obligations": [
+    "PL38"
+  ],
+  "title": "Work on a Sunday owes a day off within 6 days before or after, else 100 %",
+  "fn": "daysOff",
+  "facts": {},
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-08T08:00",
+        "end": "2026-03-08T16:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": [
+    {
+      "kind": "day-off",
+      "because": "2026-03-08",
+      "between": {
+        "from": "2026-03-02",
+        "to": "2026-03-14"
+      },
+      "rule": "pl.PL38.sunday-day-off",
+      "days": 1,
+      "otherwise": {
+        "supplement": 100
+      }
+    }
+  ]
+}

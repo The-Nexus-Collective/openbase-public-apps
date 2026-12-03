@@ -1,0 +1,431 @@
+{
+  "values": [
+    {
+      "key": "pl.time.dailyNorm",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 129 § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.weeklyNorm",
+      "value": 40,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 129 § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.reducedDailyNorm",
+      "value": 7,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 15 of the act on the rehabilitation of disabled persons (moderate or significant degree)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://eli.gov.pl/eli/DU/2024/44/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.time.periodMonths",
+      "value": 1,
+      "unit": "months",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 129 § 1 KP: at most 4 months, up to 12 by agreement; one month as our default (PQ9)",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.breaks",
+      "value": [
+        {
+          "after": 360,
+          "inclusive": true,
+          "min": 15
+        }
+      ],
+      "unit": "list",
+      "validFrom": "2023-01-01",
+      "validUntil": "2023-04-25",
+      "source": "Art. 134 KP before the change of 26 April 2023",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.time.breaks",
+      "value": [
+        {
+          "after": 360,
+          "inclusive": true,
+          "min": 15
+        },
+        {
+          "after": 540,
+          "inclusive": false,
+          "min": 30
+        },
+        {
+          "after": 960,
+          "inclusive": false,
+          "min": 45
+        }
+      ],
+      "unit": "list",
+      "validFrom": "2023-04-26",
+      "validUntil": null,
+      "source": "Art. 134 KP as changed by Dz.U. 2023 poz. 240",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.disabilityBreak",
+      "value": 15,
+      "unit": "minutes",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 17 of the act on the rehabilitation of disabled persons",
+      "country": "PL",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://eli.gov.pl/eli/DU/2024/44/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.time.unpaidBreakMax",
+      "value": 60,
+      "unit": "minutes",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 141 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.dailyRest",
+      "value": 11,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 132 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.weeklyRest",
+      "value": 35,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 133 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.weeklyMaxWithOvertime",
+      "value": 48,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 131 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.overtimeYearLimit",
+      "value": 150,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151 § 3 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.overtimeSupplement.high",
+      "value": 100,
+      "unit": "percent",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151¹ § 1 pkt 1, § 2 KP: night, Sundays and holidays, a day off for Sunday or holiday work, above the weekly average",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.overtimeSupplement.other",
+      "value": 50,
+      "unit": "percent",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151¹ § 1 pkt 2 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.overtimeTimeOff.onRequest",
+      "value": 1,
+      "unit": "ratio",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151² § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.overtimeTimeOff.byEmployer",
+      "value": 1.5,
+      "unit": "ratio",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151² § 2 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.nightWindowWithin",
+      "value": "21:00-07:00",
+      "unit": "time-span",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.nightHours",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.nightWindow",
+      "value": "22:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 1 KP: the employer chooses 8 hours inside 21:00–07:00; 22:00–06:00 as our default",
+      "country": "PL",
+      "basis": "default",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.sundayStart",
+      "value": "06:00",
+      "unit": "time-span",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151¹⁰ § 2 KP: a Sunday or holiday runs from 6:00 to 6:00 unless set otherwise",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.sundayDayOffWindowDays",
+      "value": 6,
+      "unit": "calendar-days",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151¹¹ § 1 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.freeSundayEveryWeeks",
+      "value": 4,
+      "unit": "weeks",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151¹² KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.youth.dailyMax",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 202 § 1 KP (from 16)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.time.youth.under16DailyMax",
+      "value": 6,
+      "unit": "hours",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 202 § 1 KP (under 16)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.time.youth.night",
+      "value": "22:00-06:00",
+      "unit": "time-span",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 203 § 2 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "start not checked; in force on the pack's first day"
+    },
+    {
+      "key": "pl.records.retentionYears",
+      "value": 10,
+      "unit": "years",
+      "validFrom": "2019-01-01",
+      "validUntil": null,
+      "source": "Art. 94 pkt 9b KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.records.retentionYearsLong",
+      "value": 50,
+      "unit": "years",
+      "validFrom": "2019-01-01",
+      "validUntil": null,
+      "source": "Act of 10 January 2018 (Dz.U. 2018 poz. 357): people first employed before 2019 without ZUS OSW and RIA; PQ8",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2018/357/ogl"
+    }
+  ],
+  "rooms": [
+    {
+      "key": "pl.time.periodMonths",
+      "company": {
+        "kind": "oneOf",
+        "values": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "agreement": {
+        "kind": "oneOf",
+        "values": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          12
+        ]
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 129 § 1–2 KP (CP2: over 4 months only with an agreement)"
+    },
+    {
+      "key": "pl.time.overtimeYearLimit",
+      "company": {
+        "kind": "atMost",
+        "value": {
+          "ref": "pl.time.overtimeYearLimit"
+        }
+      },
+      "agreement": {
+        "kind": "between",
+        "min": 0,
+        "max": 416
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 151 § 3–4 KP: above 150 hours only by a collective agreement, regulations or contract, within the 48-hour average (CP2)"
+    },
+    {
+      "key": "pl.time.nightWindow",
+      "company": {
+        "kind": "window",
+        "within": {
+          "from": "21:00",
+          "to": "07:00"
+        },
+        "hours": 8
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 1 KP"
+    },
+    {
+      "key": "pl.time.unpaidBreak",
+      "company": {
+        "kind": "fixed"
+      },
+      "agreement": {
+        "kind": "between",
+        "min": 0,
+        "max": {
+          "ref": "pl.time.unpaidBreakMax"
+        }
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 141 KP: only when the work regulations or the contract set it (PQ11)"
+    }
+  ]
+}

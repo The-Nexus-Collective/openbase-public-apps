@@ -1,0 +1,35 @@
+{
+  "id": "pl-23",
+  "obligations": [
+    "PL37"
+  ],
+  "title": "A legal entity's night time of 21:00–5:00",
+  "fn": "windows",
+  "facts": {
+    "settings": [
+      {
+        "key": "pl.time.nightWindow",
+        "value": {
+          "from": "21:00",
+          "to": "05:00"
+        },
+        "validFrom": "2026-01-01"
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-03-03"
+  },
+  "expect": [
+    {
+      "kind": "night",
+      "start": "2026-03-03T00:00",
+      "end": "2026-03-03T05:00"
+    },
+    {
+      "kind": "night",
+      "start": "2026-03-03T21:00",
+      "end": "2026-03-04T00:00"
+    }
+  ]
+}

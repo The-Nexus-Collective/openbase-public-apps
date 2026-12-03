@@ -1,0 +1,29 @@
+{
+  "id": "de-20",
+  "obligations": [
+    "G16"
+  ],
+  "title": "Work begun on Sunday keeps its Sunday window until 4:00 on Monday",
+  "fn": "windows",
+  "facts": {},
+  "input": {
+    "on": "2026-03-09"
+  },
+  "expect": [
+    {
+      "kind": "night"
+    },
+    {
+      "kind": "night"
+    },
+    {
+      "kind": "night-high"
+    },
+    {
+      "kind": "sunday",
+      "start": "2026-03-09T00:00",
+      "end": "2026-03-09T04:00",
+      "onlyIfStartedBefore": "2026-03-09T00:00"
+    }
+  ]
+}

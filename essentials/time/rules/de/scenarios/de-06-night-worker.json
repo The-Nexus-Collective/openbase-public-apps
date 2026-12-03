@@ -1,0 +1,38 @@
+{
+  "id": "de-06",
+  "obligations": [
+    "G4"
+  ],
+  "title": "Nights of 9 hours through March warn: a night worker averages above 8",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-31",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": "22:00",
+      "end": "07:00"
+    },
+    "span": {
+      "from": "2026-03-01",
+      "to": "2026-03-31"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G4.night-average",
+      "on": "2026-03-31",
+      "data": {
+        "hours": 9,
+        "limit": 8
+      }
+    }
+  ]
+}

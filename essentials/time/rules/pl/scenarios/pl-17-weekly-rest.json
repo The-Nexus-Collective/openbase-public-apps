@@ -1,0 +1,47 @@
+{
+  "id": "pl-17",
+  "obligations": [
+    "PL35",
+    "PL36"
+  ],
+  "title": "Nine hours Monday to Saturday warns: 31 hours of weekly rest, 54 hours in the week",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-07",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "08:00",
+      "end": "17:00"
+    },
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-08"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL35.weekly-rest",
+      "on": "2026-03-08",
+      "data": {
+        "hours": 31,
+        "limit": 35
+      }
+    },
+    {
+      "rule": "pl.PL36.average-48",
+      "data": {
+        "hours": 54,
+        "limit": 48
+      }
+    }
+  ]
+}

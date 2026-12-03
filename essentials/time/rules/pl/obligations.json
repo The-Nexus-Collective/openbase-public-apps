@@ -1,0 +1,104 @@
+[
+  {
+    "id": "PL29",
+    "title": "Public holidays, 24 December from 2025",
+    "carriedBy": "hr-core",
+    "reason": "HR Core's plannedHours applies the OS calendar (ADR 0042)"
+  },
+  {
+    "id": "PL30",
+    "title": "A Saturday holiday lowers the norm by 8 hours: another day off in the period",
+    "carriedBy": "pack",
+    "functions": [
+      "overtime",
+      "daysOff"
+    ]
+  },
+  {
+    "id": "PL31",
+    "title": "Working-time records with start and end; not for the task-based system, managers and flat-rate people",
+    "carriedBy": "pack",
+    "functions": [
+      "recording"
+    ]
+  },
+  {
+    "id": "PL32",
+    "title": "Records kept 10 years after the end of the year the employment ended, 50 for some older hires",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "PL33",
+    "title": "8 hours per doba, 40 on average over the settlement period; the norm by art. 130",
+    "carriedBy": "pack",
+    "functions": [
+      "workdays",
+      "period",
+      "overtime"
+    ]
+  },
+  {
+    "id": "PL34",
+    "title": "Working-time systems: the basic system with fixed or flexible start and the task-based system in M2",
+    "carriedBy": "pack",
+    "functions": [
+      "workdays",
+      "recording"
+    ]
+  },
+  {
+    "id": "PL35",
+    "title": "11 hours of rest per doba, 35 a week; paid breaks of 15 minutes; an optional unpaid break of up to 60",
+    "carriedBy": "pack",
+    "functions": [
+      "breaks",
+      "limits"
+    ]
+  },
+  {
+    "id": "PL36",
+    "title": "Overtime: 150 hours a year, 48 on average; 50 or 100 %, or time off 1:1 or 1.5:1",
+    "carriedBy": "pack",
+    "functions": [
+      "overtime",
+      "limits",
+      "daysOff"
+    ]
+  },
+  {
+    "id": "PL37",
+    "title": "Night time: 8 hours inside 21–7 chosen by the employer",
+    "carriedBy": "pack",
+    "functions": [
+      "windows"
+    ]
+  },
+  {
+    "id": "PL38",
+    "title": "Sundays and holidays: from 6:00; a day off within ±6 days, else in the period, else 100 %; a free Sunday every four weeks",
+    "carriedBy": "pack",
+    "functions": [
+      "limits",
+      "daysOff",
+      "windows"
+    ]
+  },
+  {
+    "id": "PL39",
+    "title": "Protected groups: young workers, pregnant workers, parents without consent, the 7-hour norm",
+    "carriedBy": "pack",
+    "functions": [
+      "limits",
+      "breaks"
+    ]
+  },
+  {
+    "id": "PL40",
+    "title": "Remote work: occasional remote days, monitoring only as announced",
+    "carriedBy": "leave",
+    "reason": "Occasional remote days are Leave's day type (PQ13); location at clock-in stays postponed (T20)"
+  }
+]

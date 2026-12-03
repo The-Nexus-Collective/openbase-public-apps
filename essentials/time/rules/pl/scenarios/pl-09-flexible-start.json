@@ -1,0 +1,32 @@
+{
+  "id": "pl-09",
+  "obligations": [
+    "PL33",
+    "PL34"
+  ],
+  "title": "With flexible start each day begins with its own start",
+  "fn": "workdays",
+  "facts": {},
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T08:00",
+        "end": "2026-03-02T16:00"
+      },
+      {
+        "start": "2026-03-03T07:00",
+        "end": "2026-03-03T15:00"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "date": "2026-03-02",
+      "workedMinutes": 480
+    },
+    {
+      "date": "2026-03-03",
+      "workedMinutes": 480
+    }
+  ]
+}

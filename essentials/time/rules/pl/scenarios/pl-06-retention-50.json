@@ -1,0 +1,23 @@
+{
+  "id": "pl-06",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "For older hires without the ZUS statements, 50 years",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-03-31",
+    "flags": [
+      {
+        "kind": "records-50-years",
+        "from": "2020-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "record": "entry",
+    "date": "2026-05-10"
+  },
+  "expect": "2077-12-31"
+}

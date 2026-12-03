@@ -1,0 +1,38 @@
+{
+  "id": "pl-28",
+  "obligations": [
+    "PL39"
+  ],
+  "title": "Eight hours of someone under 16 warn: at most 6",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "under-16",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-03T08:00",
+        "end": "2026-03-03T16:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-03",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL39.youth-daily",
+      "data": {
+        "hours": 8,
+        "limit": 6
+      }
+    }
+  ]
+}

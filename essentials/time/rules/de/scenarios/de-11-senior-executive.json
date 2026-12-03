@@ -1,0 +1,21 @@
+{
+  "id": "de-11",
+  "obligations": [
+    "G7"
+  ],
+  "title": "A senior executive's hours are only offered",
+  "fn": "recording",
+  "facts": {
+    "flags": [
+      {
+        "kind": "senior-executive",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-03-02"
+  },
+  "expect": "offered"
+}

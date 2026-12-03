@@ -1,0 +1,25 @@
+{
+  "id": "pl-24",
+  "obligations": [
+    "PL38"
+  ],
+  "title": "A Sunday runs from 6:00 to 6:00 on Monday",
+  "fn": "windows",
+  "facts": {},
+  "input": {
+    "on": "2026-03-09"
+  },
+  "expect": [
+    {
+      "kind": "night"
+    },
+    {
+      "kind": "night"
+    },
+    {
+      "kind": "sunday",
+      "start": "2026-03-09T00:00",
+      "end": "2026-03-09T06:00"
+    }
+  ]
+}

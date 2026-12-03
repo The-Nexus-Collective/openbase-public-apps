@@ -1,0 +1,35 @@
+{
+  "id": "pl-16",
+  "obligations": [
+    "PL35"
+  ],
+  "title": "Work until 23:00 and again from 6:00 warns: 7 hours of rest",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T14:00",
+        "end": "2026-03-02T23:00"
+      },
+      {
+        "start": "2026-03-03T06:00",
+        "end": "2026-03-03T14:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-03"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL35.daily-rest",
+      "on": "2026-03-03",
+      "data": {
+        "hours": 7,
+        "limit": 11
+      }
+    }
+  ]
+}

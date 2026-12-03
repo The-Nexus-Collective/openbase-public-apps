@@ -1,0 +1,29 @@
+{
+  "id": "pl-12",
+  "obligations": [
+    "PL33"
+  ],
+  "title": "A three-month period from October: January lies in January to March",
+  "fn": "period",
+  "facts": {
+    "settings": [
+      {
+        "key": "pl.time.periodMonths",
+        "value": 3,
+        "validFrom": "2025-01-01"
+      },
+      {
+        "key": "pl.time.periodStart",
+        "value": 10,
+        "validFrom": "2025-01-01"
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-01-15"
+  },
+  "expect": {
+    "from": "2026-01-01",
+    "to": "2026-03-31"
+  }
+}

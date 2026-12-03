@@ -1,0 +1,14 @@
+{
+  "id": "pl-07",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "While employed the end of retention is not known",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "entry",
+    "date": "2026-05-10"
+  },
+  "expect": null
+}

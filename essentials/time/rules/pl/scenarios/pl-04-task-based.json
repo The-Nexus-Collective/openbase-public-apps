@@ -1,0 +1,22 @@
+{
+  "id": "pl-04",
+  "obligations": [
+    "PL31",
+    "PL34"
+  ],
+  "title": "In the task-based system hours are only offered",
+  "fn": "recording",
+  "facts": {
+    "flags": [
+      {
+        "kind": "exempt-from-hour-records",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-03-02"
+  },
+  "expect": "offered"
+}

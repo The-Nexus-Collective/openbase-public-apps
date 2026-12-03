@@ -1,0 +1,40 @@
+{
+  "id": "de-02",
+  "obligations": [
+    "G1"
+  ],
+  "title": "Nine hours every workday for 24 weeks warn: the average is above 8",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2025-12-29",
+      "to": "2026-06-13",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "start": "07:00",
+      "end": "16:30",
+      "breakMinutes": 30
+    },
+    "span": {
+      "from": "2026-06-13",
+      "to": "2026-06-13"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G1.average",
+      "data": {
+        "hours": 9,
+        "limit": 8,
+        "weeks": 24
+      }
+    }
+  ]
+}

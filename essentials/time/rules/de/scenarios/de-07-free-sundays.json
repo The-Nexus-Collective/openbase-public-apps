@@ -1,0 +1,33 @@
+{
+  "id": "de-07",
+  "obligations": [
+    "G5"
+  ],
+  "title": "Work on every Sunday of the year warns: fewer than 15 free Sundays",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-01-04",
+      "to": "2026-12-27",
+      "weekdays": [
+        7
+      ],
+      "start": "08:00",
+      "end": "12:00"
+    },
+    "span": {
+      "from": "2026-12-27",
+      "to": "2026-12-27"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.G5.free-sundays",
+      "data": {
+        "free": 0,
+        "limit": 15
+      }
+    }
+  ]
+}

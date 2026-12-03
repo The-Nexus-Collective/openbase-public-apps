@@ -1,0 +1,133 @@
+[
+  {
+    "id": "G1",
+    "title": "ArbZG § 3: 8 hours a workday, 10 if the average stays at 8 over 24 weeks",
+    "carriedBy": "pack",
+    "functions": [
+      "limits"
+    ]
+  },
+  {
+    "id": "G2",
+    "title": "ArbZG § 4: 30 minutes of break after more than 6 hours, 45 after more than 9, in parts of 15",
+    "carriedBy": "pack",
+    "functions": [
+      "breaks"
+    ]
+  },
+  {
+    "id": "G3",
+    "title": "ArbZG § 5: 11 hours of rest after the workday",
+    "carriedBy": "pack",
+    "functions": [
+      "limits"
+    ]
+  },
+  {
+    "id": "G4",
+    "title": "ArbZG § 6: night workers average 8 hours within a month",
+    "carriedBy": "pack",
+    "functions": [
+      "limits",
+      "windows"
+    ]
+  },
+  {
+    "id": "G5",
+    "title": "ArbZG §§ 9–11: 15 free Sundays a year, a substitute rest day within two or eight weeks",
+    "carriedBy": "pack",
+    "functions": [
+      "limits",
+      "daysOff"
+    ]
+  },
+  {
+    "id": "G6",
+    "title": "ArbZG § 16 (2): complete daily records, kept two years",
+    "carriedBy": "pack",
+    "functions": [
+      "recording",
+      "workdays",
+      "retention"
+    ]
+  },
+  {
+    "id": "G7",
+    "title": "BAG 1 ABR 22/21: start, end and duration for everyone; senior executives excepted",
+    "carriedBy": "pack",
+    "functions": [
+      "recording"
+    ]
+  },
+  {
+    "id": "G8",
+    "title": "Delete time records after two years unless needed",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "G9",
+    "title": "MiLoG § 17: record mini jobs and listed sectors by day seven, export for inspections",
+    "carriedBy": "time",
+    "reason": "Time's core: the dated flag minimum-wage-records, the reminder before day seven and the inspection export (step 6); the mini-job category comes from Payroll data in M3 (T7)"
+  },
+  {
+    "id": "G10",
+    "title": "MiLoG § 2 (2): account hours at most half the contractual hours, given back within 12 months",
+    "carriedBy": "pack",
+    "functions": [
+      "overtime"
+    ]
+  },
+  {
+    "id": "G11",
+    "title": "BetrVG § 87 (1) nos. 2, 3, 6: settings per legal entity as a works agreement says; a page saying what is recorded",
+    "carriedBy": "core",
+    "reason": "Company settings per legal entity (live presence, approvals) and the page on what is recorded and who reads it; no law value"
+  },
+  {
+    "id": "G12",
+    "title": "GDPR and § 26 BDSG: no location, no live presence by default",
+    "carriedBy": "core",
+    "reason": "Time records no location (T20 postponed); running clocks are read by managers only under live presence (T18)"
+  },
+  {
+    "id": "G13",
+    "title": "JArbSchG: under 18 at most 8 h a day and 40 a week, longer breaks, 12 h rest, no work 20–6, no Sundays",
+    "carriedBy": "pack",
+    "functions": [
+      "limits",
+      "breaks"
+    ]
+  },
+  {
+    "id": "G14",
+    "title": "MuSchG: pregnant or breastfeeding at most 8.5 h, no work 20–6, Sundays and holidays only by consent",
+    "carriedBy": "pack",
+    "functions": [
+      "limits"
+    ]
+  },
+  {
+    "id": "G15",
+    "title": "NachwG § 2 (1) nos. 9–11: break, rest and overtime rules for the written terms",
+    "carriedBy": "core",
+    "reason": "Time exposes the break and overtime rules per employment for documents (step 6); the values are this pack's"
+  },
+  {
+    "id": "G16",
+    "title": "§ 3b EStG: hours in the tax-free windows for payroll",
+    "carriedBy": "pack",
+    "functions": [
+      "windows"
+    ]
+  },
+  {
+    "id": "G17",
+    "title": "TzBfG § 12: on-call work",
+    "carriedBy": "n/a",
+    "reason": "Shift planning, a later app (T1)"
+  }
+]

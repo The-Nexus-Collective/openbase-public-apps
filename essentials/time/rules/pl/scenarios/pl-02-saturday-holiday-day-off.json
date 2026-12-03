@@ -1,0 +1,35 @@
+{
+  "id": "pl-02",
+  "obligations": [
+    "PL30"
+  ],
+  "title": "A Saturday holiday owes a company day off in the period",
+  "fn": "daysOff",
+  "facts": {},
+  "input": {
+    "planMonth": {
+      "month": "2026-12",
+      "hours": 8,
+      "holidays": [
+        "2026-12-24",
+        "2026-12-25",
+        "2026-12-26"
+      ]
+    },
+    "span": {
+      "from": "2026-12-01",
+      "to": "2026-12-31"
+    }
+  },
+  "expect": [
+    {
+      "kind": "company-day",
+      "because": "2026-12-26",
+      "between": {
+        "from": "2026-12-01",
+        "to": "2026-12-31"
+      },
+      "rule": "pl.PL30.saturday-holiday"
+    }
+  ]
+}

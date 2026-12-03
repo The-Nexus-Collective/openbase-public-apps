@@ -1,0 +1,24 @@
+{
+  "id": "pl-11",
+  "obligations": [
+    "PL33"
+  ],
+  "title": "A four-month period from January: May to August",
+  "fn": "period",
+  "facts": {
+    "settings": [
+      {
+        "key": "pl.time.periodMonths",
+        "value": 4,
+        "validFrom": "2026-01-01"
+      }
+    ]
+  },
+  "input": {
+    "on": "2026-06-15"
+  },
+  "expect": {
+    "from": "2026-05-01",
+    "to": "2026-08-31"
+  }
+}
