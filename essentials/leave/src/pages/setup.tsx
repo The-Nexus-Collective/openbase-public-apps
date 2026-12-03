@@ -193,7 +193,7 @@ function Policies({ types }: { types: TypeDef[] }) {
   return (
     <Section title={t('policies')}>
       <Text tone="muted">{t('policyHint')}</Text>
-      <Stack direction="horizontal" gap="sm">
+      <Stack direction="horizontal" gap="sm" wrap>
         <Button variant="secondary" icon="add" onPress={() => setDialog({ policy: null, copy: false })}>
           {t('newPolicy')}
         </Button>

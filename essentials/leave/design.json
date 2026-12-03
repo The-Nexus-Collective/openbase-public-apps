@@ -1753,6 +1753,10 @@
       "effect": "read",
       "description": "One absence by its id, as the caller may read it (see listAbsences)."
     },
+    "holidays": {
+      "effect": "read",
+      "description": "The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days."
+    },
     "findings": {
       "effect": "read",
       "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
@@ -2137,6 +2141,13 @@
       "text": "Each night Leave counts the days of absences from today on again from HR Core's planned days, so holidays, company days and working time HR Core records later are followed; past days stay as booked. A changed absence is booked again on the account with the reason, and HR is told when what it takes changed.",
       "enforcedBy": [
         "recalculate"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "The person's page lists the public holidays and company days of the coming year as HR Core plans their days, a half day as half; the manager reads their reports' and HR everyone's.",
+      "enforcedBy": [
+        "holidays"
       ]
     }
   ],
@@ -2847,6 +2858,17 @@
       "given": "two approved days of vacation ahead, then HR Core marks both days as holidays",
       "when": "the account is brought in line, and again after HR Core makes them working days again",
       "then": "the absence takes nothing, its booking is taken back with the reason 'counted again' and HR is told; afterwards it takes two days again"
+    },
+    {
+      "id": "S60",
+      "rule": "R38",
+      "covers": [
+        "holidays"
+      ],
+      "expect": "allowed",
+      "given": "HR Core plans a public holiday and a half company day in the coming weeks",
+      "when": "the person, their manager and a colleague ask for the person's days",
+      "then": "the person and the manager see the holiday with its name and the half company day; working days are not listed; the colleague is refused"
     }
   ],
   "confirmed": true

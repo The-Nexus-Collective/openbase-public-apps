@@ -25,7 +25,7 @@ import { saveBirth } from './births'
 import { bookCompanyLeave } from './company-leave'
 import { leaveImport } from './import'
 import { countryRules } from './rules'
-import { absentDays, absentOn, account, getAbsence, listAbsences } from './reads'
+import { absentDays, absentOn, account, getAbsence, holidays, listAbsences } from './reads'
 import { daily } from './schedule'
 
 export default createWorker(app, {
@@ -64,6 +64,7 @@ export default createWorker(app, {
     sendCertificate,
     listAbsences,
     getAbsence,
+    holidays,
     findings,
     saveBirth,
     bookCompanyLeave,

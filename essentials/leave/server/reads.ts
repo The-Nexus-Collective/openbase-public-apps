@@ -5,7 +5,7 @@ import { addDays, isDay, rulesState } from '../rules/core'
 import type { CountedDay } from '../shared/counting'
 import { typesOf } from './absences'
 import { accountLines, stateOf } from './account'
-import { employmentOn, employmentsOf } from './hr'
+import { employmentOn, employmentsOf, plannedDays } from './hr'
 import { forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
@@ -174,5 +174,34 @@ export const getAbsence = defineAction(
     const a = await ctx.db.collection('absences').get(input.id)
     if (!a) throw notFound('Absence')
     return { absence: absenceOut(a) }
+  },
+)
+
+/** How far ahead the person's page lists holidays and company days. */
+const HOLIDAYS_AHEAD_DAYS = 364
+
+export const holidays = defineAction(
+  app,
+  {
+    description:
+      'The public holidays of the person’s location and the company days of their legal entity from today for a year, as HR Core plans their days (the caller when person is left out; the manager reads their reports’, HR everyone’s). A half day shows as half. Without HR Core’s personDays, at most the next 93 days.',
+    effect: 'read',
+    api: true,
+    input: { person: f.person({ label: 'Person' }) },
+    output: { days: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const person = input.person ?? ctx.user.id
+    if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR for leave read these days')
+    const employment = employmentOn(await employmentsOf(ctx, person), today())
+    if (!employment) return { days: [] }
+    const from = today()
+    const to = employment.exit && employment.exit < addDays(from, HOLIDAYS_AHEAD_DAYS) ? employment.exit : addDays(from, HOLIDAYS_AHEAD_DAYS)
+    if (to < from) return { days: [] }
+    const plan = await plannedDays(ctx, employment.ref, from, to)
+    const days = plan
+      .filter((d) => d.reason === 'holiday' || d.reason === 'company-day')
+      .map((d) => ({ date: d.date, kind: d.reason, name: d.holiday ?? null, half: d.scheduled > 0 && d.hours > 0 && d.hours < d.scheduled }))
+    return { days }
   },
 )

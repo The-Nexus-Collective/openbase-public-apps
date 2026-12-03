@@ -61,7 +61,7 @@ function Export() {
   }
   return (
     <Section title={t('exportMonth')}>
-      <Stack direction="horizontal" gap="sm">
+      <Stack direction="horizontal" gap="sm" wrap>
         <TextField label={t('month')} value={month} placeholder="2027-03" onChange={setMonth} />
         <Button variant="secondary" icon="download" loading={run.loading} onPress={() => void exportCsv()}>
           {t('exportCsv')}
@@ -157,7 +157,7 @@ function PersonAccount() {
             columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'part', label: t('part') }, { key: 'granted', label: t('granted'), align: 'end' }, { key: 'taken', label: t('taken'), align: 'end' }, { key: 'left', label: t('left'), align: 'end' }, { key: 'expires', label: t('expires') }]}
             rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
           />
-          <Stack direction="horizontal" gap="sm">
+          <Stack direction="horizontal" gap="sm" wrap>
             <Button variant="secondary" icon="edit" onPress={() => setAdjusting(true)}>
               {t('adjust')}
             </Button>
@@ -218,7 +218,7 @@ function CompanyLeave() {
     <Section title={t('type_company-leave')}>
       <Form onSubmit={() => void submit()}>
         <Select label={t('legalEntity')} value={chosen} options={list.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} />
-        <Stack direction="horizontal" gap="sm">
+        <Stack direction="horizontal" gap="sm" wrap>
           <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
           <TextField label={t('until')} type="date" value={until} onChange={setUntil} />
         </Stack>

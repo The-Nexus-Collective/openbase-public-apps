@@ -98,7 +98,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
         {a.cancelAsked ? <Property label={t('state')} value={t('cancelAsked')} /> : null}
       </Properties>
       {a.type === 'sick' && a.state === 'approved' ? <SickNote absence={a.id} own={own} /> : null}
-      <Stack direction="horizontal" gap="sm">
+      <Stack direction="horizontal" gap="sm" wrap>
         {a.state === 'requested' && lead && !own && (
           <>
             <Button variant="primary" onPress={() => setStep('approve')}>

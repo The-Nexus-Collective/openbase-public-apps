@@ -294,5 +294,8 @@
   "approveCancel": "Anuluj",
   "keepAbsence": "Zachowaj",
   "notifyRecountedDays": "{name}: {period} zajmuje teraz {after} dni zamiast {before}, bo zmieniły się dni zaplanowane w HR Core",
-  "notifyRecountedHours": "{name}: {period} zajmuje teraz {after} godz. zamiast {before}, bo zmieniły się godziny zaplanowane w HR Core"
+  "notifyRecountedHours": "{name}: {period} zajmuje teraz {after} godz. zamiast {before}, bo zmieniły się godziny zaplanowane w HR Core",
+  "holidays": "Święta i dni wolne w firmie",
+  "holiday": "Święto",
+  "companyDay": "Dzień wolny w firmie"
 }

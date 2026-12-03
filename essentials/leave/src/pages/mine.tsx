@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
@@ -96,6 +96,31 @@ export function RulesBanner({ account }: { account: Account }) {
   return <Banner tone={tone} title={t(`rules_${account.rules}` as Key, { country: account.country ?? '' })} />
 }
 
+type FreeDay = { date: string; kind: 'holiday' | 'company-day'; name: string | null; half: boolean }
+
+/** The public holidays and company days ahead, as HR Core plans the person's days. */
+function Holidays({ person }: { person: string }) {
+  const { t, locale } = useT()
+  const days = useReadAction<{ days: FreeDay[] }>(app, 'holidays', { person }, { collections: [] })
+  const list = days.data?.days ?? []
+  if (!list.length) return null
+  return (
+    <Section title={t('holidays')}>
+      <Table
+        columns={[
+          { key: 'date', label: t('on'), width: 'sm' },
+          { key: 'name', label: t('name') },
+        ]}
+        rows={list.map((d) => ({
+          id: d.date,
+          date: formatDate(d.date, locale),
+          name: `${d.name ?? (d.kind === 'company-day' ? t('companyDay') : t('holiday'))}${d.half ? ` · ${t('halfDay')}` : ''}`,
+        }))}
+      />
+    </Section>
+  )
+}
+
 export function MinePage() {
   const { t, locale } = useT()
   const { me } = useAccess()
@@ -169,6 +194,7 @@ export function MinePage() {
       ) : (
         <EmptyState icon="calendar" title={t('noAbsences')} description={t('noAbsencesHint')} />
       )}
+      <Holidays person={me} />
       <RequestDialog open={open} account={data} onClose={() => setOpen(false)} />
     </Page>
   )

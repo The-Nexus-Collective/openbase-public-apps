@@ -15,8 +15,9 @@ Till releases it. What it does and why is in
 
 - **My leave** (`/`): the account per leave year and part (statutory,
   contractual, company) with what is granted, taken, left and when it
-  expires, what open requests hold, and the person's absences. "Request
-  absence" counts the working days (or hours) before it is sent.
+  expires, what open requests hold, the person's absences, and the public
+  holidays and company days of the coming year from HR Core (`holidays`).
+  "Request absence" counts the working days (or hours) before it is sent.
 - **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
   or Cancel for those who may. A request not decided yet is edited and asked
   again (`editAbsence`); the person asks to cancel an approved absence, which
@@ -29,8 +30,8 @@ Till releases it. What it does and why is in
   in the reader's language, for everyone, the manager's team or one person.
 - **Leave plan** (`/plan`, HR): the year's requests people marked as planned
   (PL11, PQ5), with a CSV export.
-- **Team** (`/team`): the reports' requests waiting for a decision in Leave,
-  for workspaces without Approvals (HR sees everyone's).
+- **Team** (`/team`): the reports' requests and cancellations waiting for a
+  decision in Leave, for workspaces without Approvals (HR sees everyone's).
 - **Import** (`/import`, HR for leave): at go-live, the absences and then the
   balances the earlier tool shows (L23, ADR 0014), with a dry run, a report
   per row and undo within 7 days. Absences pass the same rules as a request

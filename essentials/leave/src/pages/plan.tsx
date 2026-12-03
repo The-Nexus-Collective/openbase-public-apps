@@ -30,7 +30,7 @@ export function PlanPage() {
   }
   return (
     <Page title={t('plan')} icon="calendar" width="wide">
-      <Stack direction="horizontal" gap="sm">
+      <Stack direction="horizontal" gap="sm" wrap>
         <TextField label={t('year')} type="number" value={year} onChange={setYear} />
         <Button variant="secondary" icon="download" onPress={() => void exportCsv()}>
           {t('exportCsv')}

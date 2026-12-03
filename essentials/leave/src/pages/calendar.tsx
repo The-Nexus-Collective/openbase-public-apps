@@ -49,7 +49,7 @@ export function CalendarPage() {
   })
   return (
     <Page title={t('calendar')} icon="calendar" width="wide">
-      <Stack direction="horizontal" gap="sm">
+      <Stack direction="horizontal" gap="sm" wrap>
         <Select
           label={t('teamFilter')}
           value={show}
