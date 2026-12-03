@@ -491,16 +491,16 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
     view.password = Some(c.password.clone()).filter(|p| !p.is_empty() && shown.contains(&Field::Password));
     view.has_totp = !c.totp.is_empty();
     view.passkey = c.passkey.as_ref().map(|p| PasskeyView { site: p.rp_id.clone(), user_name: p.user_name.clone(), created: p.created });
-    let website = Some(LinkView { label: "Website".into(), url: c.url.clone() });
-    view.links = website
-        .into_iter()
-        .chain(
-            c.urls
-                .iter()
-                .map(|link| LinkView { label: if link.label.is_empty() { "Website".into() } else { link.label.clone() }, url: link.url.clone() }),
-        )
-        .filter(|link| !link.url.is_empty())
-        .collect();
+    let website = Some(LinkView { label: msg("editor.website"), url: c.url.clone() });
+    view.links =
+        website
+            .into_iter()
+            .chain(c.urls.iter().map(|link| LinkView {
+                label: if link.label.is_empty() { msg("editor.website") } else { link.label.clone() },
+                url: link.url.clone(),
+            }))
+            .filter(|link| !link.url.is_empty())
+            .collect();
     let metas = item_types::metas(c);
     let templated = item_types::has_template(&c.item_type);
     view.sections = c
@@ -510,7 +510,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         .enumerate()
         .map(|(s, (section, row))| SectionView {
             index: s as u32,
-            title: if section.title.is_empty() && !templated { "Details".into() } else { section.title.clone() },
+            title: if section.title.is_empty() && !templated { msg("item.details") } else { section.title.clone() },
             fields: section
                 .fields
                 .iter()
@@ -553,7 +553,7 @@ fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Met
     FieldView {
         index: f as u32,
         id: meta.id.clone(),
-        label: item_types::template_field(item_type, &meta.id).map_or_else(|| field.label.clone(), |t| t.label.clone()),
+        label: item_types::display_field_label(item_type, &meta.id, &field.label),
         concealed: field.concealed,
         value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 }))
             .then(|| item_types::shown_value(item_type, meta, &field.value)),

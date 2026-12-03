@@ -741,7 +741,9 @@ fn the_item_view_holds_concealed_values_back_until_shown() {
     assert!(!format!("{hidden:?}").contains("pw-secret") && !format!("{hidden:?}").contains("1234") && !format!("{hidden:?}").contains("GEZD"));
     assert!(hidden.has_password && hidden.has_totp && hidden.editable && hidden.read_only.is_none());
     assert_eq!(hidden.links[0].url, "https://example.com");
-    assert_eq!(hidden.sections[0].title, "Details");
+    assert_eq!(hidden.links[0].label, crate::text::msg("editor.website"));
+    assert_eq!(hidden.sections[0].title, crate::text::msg("item.details"));
+    assert_eq!(hidden.sections[0].fields[1].label, "Host");
     let fields: Vec<_> = hidden.sections[0].fields.iter().map(|f| (f.index, f.value.as_deref())).collect();
     assert_eq!(fields, [(0, None), (2, Some("db.example"))]);
     assert_eq!(vaults.copy(&mut session, &vault, &item, Secret::Field { section: 0, field: 0 }).unwrap().as_str(), "1234");

@@ -12,7 +12,9 @@ security audit is done. Older shells refuse unlocking.
 
 It speaks English, German, Polish and Norwegian, in the language each person
 chose in OpenBase.one, English when they chose another language or none.
-Dates follow the person's own locale, British English when they chose none.
+Mac interface dates, including Activity, use the app language and the Mac's
+region. Built-in field labels follow the app language; user-entered labels
+and other item text stay as entered.
 The app is called Vault in every language. The personal vault made at setup
 is stored with the name "Personal" and shown in the person's language; a name
 the person typed is shown as typed. Messages from the encryption code (the

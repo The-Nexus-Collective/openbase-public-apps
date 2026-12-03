@@ -75,6 +75,20 @@ function files(dir, ext) {
 
 const en = tables['en/Localizable'] ?? new Map()
 const used = new Set()
+const { types } = JSON.parse(fs.readFileSync(path.join(here, '../src/item-types.json'), 'utf8'))
+const capital = (value) => value.split('_').map((part) => part.slice(0, 1).toUpperCase() + part.slice(1)).join('')
+const templateKeys = new Set()
+for (const type of types) {
+  templateKeys.add(`type${type.name.replace(/[^A-Za-z]/g, '')}`)
+  for (const section of type.sections ?? []) {
+    if (section.name) templateKeys.add(`section${capital(section.name)}`)
+    for (const field of section.fields) templateKeys.add(`field${capital(field.key ?? field.id)}`)
+  }
+}
+for (const key of templateKeys) {
+  used.add(key)
+  if (!en.has(key)) problems.push(`src/item-types.json: ${key} is not in English`)
+}
 const swift = files(path.join(here, 'macos/Sources'), '.swift').filter((f) => !f.endsWith('Walkthrough.swift'))
 for (const file of swift) {
   for (const m of fs.readFileSync(file, 'utf8').matchAll(/\btr\("([^"\\]+)"(,\s*count:)?/g)) {

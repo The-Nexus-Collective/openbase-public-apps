@@ -333,10 +333,10 @@ fn a_card_shows_template_labels_formatted_kinds_its_brand_and_copies_its_number_
     assert_eq!(
         fields,
         [
-            ("Cardholder name".into(), String::new(), Some("A. Person".into()), None),
-            ("Number".into(), "cardNumber".into(), None, Some("Mastercard".into())),
-            ("Verification number".into(), "cvv".into(), None, None),
-            ("Expiry date".into(), "expiry".into(), Some("08/2028".into()), None),
+            (crate::text::msg("fieldCardholder"), String::new(), Some("A. Person".into()), None),
+            (crate::text::msg("fieldCcnum"), "cardNumber".into(), None, Some("Mastercard".into())),
+            (crate::text::msg("fieldCvv"), "cvv".into(), None, None),
+            (crate::text::msg("fieldExpiry"), "expiry".into(), Some("08/2028".into()), None),
         ]
     );
     assert_eq!(view.primary, Some(Shown::Concealed { section: 0, field: 2 }));

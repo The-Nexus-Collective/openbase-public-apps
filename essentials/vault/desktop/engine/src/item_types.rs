@@ -110,8 +110,16 @@ fn type_label(t: &ItemType) -> String {
     text::label(&format!("type{key}")).unwrap_or_else(|| t.label.clone())
 }
 
+fn field_key(f: &TemplateField) -> String {
+    format!("field{}", capital(f.key.as_deref().unwrap_or(&f.id)))
+}
+
 fn field_label(f: &TemplateField) -> String {
-    text::label(&format!("field{}", capital(f.key.as_deref().unwrap_or(&f.id)))).unwrap_or_else(|| f.label.clone())
+    text::label(&field_key(f)).unwrap_or_else(|| f.label.clone())
+}
+
+pub(crate) fn display_field_label(item_type: &str, id: &str, stored: &str) -> String {
+    template_field(item_type, id).map_or_else(|| stored.to_owned(), |f| text::msg(&field_key(f)))
 }
 
 fn section_title(s: &TemplateSection) -> String {
@@ -159,7 +167,7 @@ pub(crate) fn has_template(item_type: &str) -> bool {
 }
 
 pub(crate) fn template_field_view(item_type: &str, id: &str) -> Option<TemplateFieldView> {
-    template_field(item_type, id).map(|f| TemplateFieldView { label: field_label(f), kind: f.kind.clone(), options: f.options.clone() })
+    template_field(item_type, id).map(|f| TemplateFieldView { label: text::msg(&field_key(f)), kind: f.kind.clone(), options: f.options.clone() })
 }
 
 pub(crate) fn card_type_name(value: &str) -> String {

@@ -138,6 +138,7 @@
 "editor.typeAddress" = "Address";
 "editor.typeSignIn" = "Sign in with";
 "editor.chooseLogin" = "Choose a Login";
+"item.details" = "Details";
 "item.signInMissing" = "Login not found";
 "editor.typePassword" = "Password";
 "editor.typePhone" = "Phone";
@@ -473,6 +474,7 @@
 "manage.pausedUntilOwner" = "Changes are paused until the owner finishes the rotation.";
 "manage.people" = "People";
 "manage.peopleOfLimit" = "{count} of 20 people";
+"manage.peopleSearchFailed" = "Could not search for people. {reason}";
 "manage.person" = "Person";
 "manage.personalNeverShared" = "Personal vault, never shared";
 "manage.picture" = "Picture";

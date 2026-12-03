@@ -103,6 +103,20 @@ fn message(e: &VaultError) -> String {
     crate::core::message(e)
 }
 
+fn people_search_problem(error: &openbase_desktop::ApiError) -> String {
+    let reason = crate::text::api_code(error);
+    crate::text::msg_with("manage.peopleSearchFailed", &[("reason", &reason)])
+}
+
+#[cfg(test)]
+#[test]
+fn people_search_displays_localizable_status_not_raw_server_text() {
+    let error = openbase_desktop::ApiError::Network("synthetic transport detail".into());
+    let displayed = people_search_problem(&error);
+    assert_eq!(displayed, crate::text::msg_with("manage.peopleSearchFailed", &[("reason", &crate::text::msg("offline"))]));
+    assert!(!displayed.contains("synthetic transport detail"));
+}
+
 impl Admin {
     pub fn running(&self) -> bool {
         self.running
@@ -200,7 +214,7 @@ impl Admin {
                     self.found.push(PersonRow { name: if person.name.is_empty() { person.id.clone() } else { person.name }, id: person.id });
                 }
             }
-            Err(e) => self.problem = Some(e.to_string()),
+            Err(error) => self.problem = Some(people_search_problem(&error)),
         }
     }
 

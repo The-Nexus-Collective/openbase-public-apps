@@ -138,6 +138,7 @@
 "editor.typeAddress" = "Adresse";
 "editor.typeSignIn" = "Anmelden mit";
 "editor.chooseLogin" = "Anmeldung auswählen";
+"item.details" = "Details zum Eintrag";
 "item.signInMissing" = "Anmeldung nicht gefunden";
 "editor.typePassword" = "Passwort";
 "editor.typePhone" = "Telefon";
@@ -473,6 +474,7 @@
 "manage.pausedUntilOwner" = "Änderungen sind pausiert, bis der Eigentümer den Schlüsselwechsel abschließt.";
 "manage.people" = "Personen";
 "manage.peopleOfLimit" = "{count} von 20 Personen";
+"manage.peopleSearchFailed" = "Die Personensuche ist fehlgeschlagen. {reason}";
 "manage.person" = "Person";
 "manage.personalNeverShared" = "Persönlicher Tresor, wird nie geteilt";
 "manage.picture" = "Bild";

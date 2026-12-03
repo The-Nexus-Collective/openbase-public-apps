@@ -44,7 +44,9 @@ struct ActivitySheet: View {
                     .frame(maxWidth: .infinity, minHeight: 200)
             } else {
                 Table(model.activity.reversed()) {
-                    TableColumn(tr("activity.time")) { Text($0.at.formatted(date: .abbreviated, time: .standard)) }
+                    TableColumn(tr("activity.time")) {
+                        Text($0.at.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(Language.shared.locale)))
+                    }
                         .width(min: 130, ideal: 150)
                     TableColumn(tr("activity.application")) { Text($0.app) }
                         .width(min: 90, ideal: 120)

@@ -170,6 +170,7 @@
 "editor.typeAddress" = "Adres";
 "editor.typeSignIn" = "Zaloguj przez";
 "editor.chooseLogin" = "Wybierz login";
+"item.details" = "Szczegóły";
 "item.signInMissing" = "Nie znaleziono loginu";
 "editor.typePassword" = "Hasło";
 "editor.typePhone" = "Telefon";
@@ -515,6 +516,7 @@
 "manage.pausedUntilOwner" = "Zmiany są wstrzymane, dopóki właściciel nie dokończy wymiany klucza.";
 "manage.people" = "Osoby";
 "manage.peopleOfLimit" = "{count} z 20 osób";
+"manage.peopleSearchFailed" = "Nie udało się wyszukać osób. {reason}";
 "manage.person" = "Osoba";
 "manage.personalNeverShared" = "Sejf osobisty, nigdy nieudostępniany";
 "manage.picture" = "Obrazek";

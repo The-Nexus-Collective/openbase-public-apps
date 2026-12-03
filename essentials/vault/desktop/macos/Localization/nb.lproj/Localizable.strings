@@ -138,6 +138,7 @@
 "editor.typeAddress" = "Adresse";
 "editor.typeSignIn" = "Logg inn med";
 "editor.chooseLogin" = "Velg en innlogging";
+"item.details" = "Detaljer";
 "item.signInMissing" = "Fant ikke innloggingen";
 "editor.typePassword" = "Passord";
 "editor.typePhone" = "Telefon";
@@ -473,6 +474,7 @@
 "manage.pausedUntilOwner" = "Endringer er satt på pause til eieren fullfører nøkkelbyttet.";
 "manage.people" = "Personer";
 "manage.peopleOfLimit" = "{count} av 20 personer";
+"manage.peopleSearchFailed" = "Kunne ikke søke etter personer. {reason}";
 "manage.person" = "Person";
 "manage.personalNeverShared" = "Personlig hvelv, deles aldri";
 "manage.picture" = "Bilde";
