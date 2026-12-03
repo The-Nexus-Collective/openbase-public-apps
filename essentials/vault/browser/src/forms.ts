@@ -2,8 +2,10 @@ export type FieldKind = 'login' | 'new' | 'code'
 export type Captured = { username: string; password: string }
 export type RevealedPassword = (input: HTMLInputElement) => boolean
 
-const CODE_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|security[-_ ]?code|auth(entication)?[-_ ]?code|passcode)\b/i
-const CODE_GROUP_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|auth(entication)?[-_ ]?code|passcode)\b/i
+const CODE_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|auth(entication)?[-_ ]?code)\b/i
+const AMBIGUOUS_CODE_HINT = /\b(security[-_ ]?code|passcode)\b/i
+const SIGN_IN_HINT = /\b(sign[-_ ]?in|log[-_ ]?in|auth(?:enticate|entication)?|identify|2fa|mfa)\b/i
+const NON_AUTH_FIELD = /\b(newsletter|subscribe|mailing[-_ ]?list|cvv2?|cvc2?|csc|card[-_ ]?(?:security[-_ ]?code|verification[-_ ]?code|pin)|(?:meeting|webinar|conference)[-_ ]?(?:access[-_ ]?)?(?:passcode|code|pin))\b/i
 const NEW_HINT = /sign[-_ ]?up|register|registration|create[-_ ]?account|new[-_ ]?password|confirm|reset|change[-_ ]?password/i
 const TEXTUAL = new Set(['text', 'email', 'tel', ''])
 
@@ -22,7 +24,8 @@ function hints(el: Element | null): string {
 
 export function fieldScope(input: HTMLInputElement): ParentNode {
   const root = input.getRootNode()
-  return input.form ?? (root instanceof ShadowRoot ? root : input.ownerDocument)
+  const Shadow = input.ownerDocument.defaultView?.ShadowRoot
+  return input.form ?? (Shadow && root instanceof Shadow ? root : input.ownerDocument)
 }
 
 function inputsOf(root: ParentNode): HTMLInputElement[] {
@@ -37,10 +40,29 @@ function passwordsOf(root: ParentNode, revealed?: RevealedPassword): HTMLInputEl
   return inputsOf(root).filter((i) => isPassword(i, revealed))
 }
 
+function fieldHints(input: HTMLInputElement): string {
+  return `${hints(input)} ${labelText(input)}`
+}
+
+function nonAuthField(input: HTMLInputElement): boolean {
+  return tokens(input).some((token) => token.startsWith('cc-'))
+    || NON_AUTH_FIELD.test(fieldHints(input)) || NON_AUTH_FIELD.test(hints(input.form))
+}
+
+function signInContext(input: HTMLInputElement): boolean {
+  if (SIGN_IN_HINT.test(fieldHints(input)) || SIGN_IN_HINT.test(hints(input.form))) return true
+  return [...input.form?.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])') ?? []].some((button) =>
+    SIGN_IN_HINT.test(button.textContent ?? '') || SIGN_IN_HINT.test(button.getAttribute('value') ?? ''))
+}
+
 function isCode(input: HTMLInputElement): boolean {
+  if (nonAuthField(input)) return false
   if (tokens(input).includes('one-time-code')) return true
   if (!TEXTUAL.has(input.type) && input.type !== 'number') return false
-  return CODE_HINT.test(hints(input)) || CODE_HINT.test(labelText(input)) || splitCodeFields(input).length > 0
+  const description = fieldHints(input)
+  return CODE_HINT.test(description)
+    || (AMBIGUOUS_CODE_HINT.test(description) && signInContext(input))
+    || splitCodeFields(input).length > 0
 }
 
 function labelText(input: HTMLInputElement): string {
@@ -48,7 +70,7 @@ function labelText(input: HTMLInputElement): string {
 }
 
 function singleDigit(input: HTMLInputElement): boolean {
-  return ['text', 'tel'].includes(input.type) && input.maxLength === 1
+  return !nonAuthField(input) && ['text', 'tel'].includes(input.type) && input.maxLength === 1
     && (input.inputMode === 'numeric' || input.type === 'tel' || ['[0-9]', '[0-9]*', '\\d', '\\d*'].includes(input.pattern))
 }
 
@@ -71,8 +93,8 @@ function splitCodeFields(input: HTMLInputElement): HTMLInputElement[] {
     while (start > 0 && singleDigit(fields[start - 1]!)) start--
     while (end < fields.length && singleDigit(fields[end]!)) end++
     const run = fields.slice(start, end)
-    const codeMarked = CODE_GROUP_HINT.test(codeGroupLabel(group)) || run.some((field) =>
-      tokens(field).includes('one-time-code') || CODE_GROUP_HINT.test(hints(field)) || CODE_GROUP_HINT.test(labelText(field)))
+    const codeMarked = CODE_HINT.test(codeGroupLabel(group)) || run.some((field) =>
+      tokens(field).includes('one-time-code') || CODE_HINT.test(fieldHints(field)))
     if (codeMarked && run.length >= 4 && run.length <= 8) return run
     if (group === form) break
   }
@@ -92,21 +114,24 @@ function passwordKind(input: HTMLInputElement, revealed?: RevealedPassword): Fie
 
 export function usernameFor(root: ParentNode, password?: HTMLInputElement): HTMLInputElement | null {
   const inputs = inputsOf(root)
-  const named = inputs.find((i) => tokens(i).some((t) => t === 'username' || t === 'email'))
+  const named = inputs.find((i) => !nonAuthField(i) && tokens(i).some((t) => t === 'username' || t === 'email'))
   if (named) return named
   const secret = password ?? inputs.find((i) => i.type === 'password')
   const before = secret ? inputs.slice(0, inputs.indexOf(secret)) : []
-  return [...before].reverse().find((i) => TEXTUAL.has(i.type) && !isCode(i)) ?? null
+  return [...before].reverse().find((i) => TEXTUAL.has(i.type) && !nonAuthField(i) && !isCode(i)) ?? null
 }
 
 export function classify(input: HTMLInputElement): FieldKind | null {
-  if (!usable(input)) return null
+  if (!usable(input) || nonAuthField(input)) return null
   if (isCode(input)) return 'code'
   if (input.type === 'password') return passwordKind(input)
   if (!TEXTUAL.has(input.type)) return null
   const root = fieldScope(input)
   const passwords = passwordsOf(root)
-  if (!passwords.length) return tokens(input).some((t) => t === 'username' || t === 'email') ? 'login' : null
+  if (!passwords.length) {
+    const names = tokens(input)
+    return names.includes('username') || (names.includes('email') && signInContext(input)) ? 'login' : null
+  }
   return usernameFor(root, passwords[0]) === input ? (passwordKind(passwords[0]!) === 'new' ? 'new' : 'login') : null
 }
 

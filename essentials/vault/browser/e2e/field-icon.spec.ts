@@ -25,3 +25,13 @@ test('the Vault field icon disappears when the focused form is removed', async (
   await page.locator('#form').evaluate((form) => form.remove())
   await expect(iconHost).toHaveCount(0)
 })
+
+test('newsletter, meeting and payment controls do not show Vault sign-in affordances', async ({ context }) => {
+  const page = await context.newPage()
+  await page.goto(`${ORIGIN}/forms/non-auth.html`)
+  for (const id of ['newsletter', 'meeting', 'card-code', 'card-pin']) {
+    await page.locator(`#${id}`).click()
+    await page.locator(`#${id}`).press('ArrowDown')
+    await expect(page.locator('vault-for-chrome')).toHaveCount(0)
+  }
+})
