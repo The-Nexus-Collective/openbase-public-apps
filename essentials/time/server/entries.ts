@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { accountOf, employmentsOfPerson, legalEntities, timeZoneOf, type Employment } from '../shared/hr'
+import { accountOf, employmentsOfPerson, legalEntities, quietly, text, timeZoneOf, type Employment } from '../shared/hr'
 import { settingsOn, type Settings, type SettingsRow } from '../shared/settings'
 import { COUNTING } from '../shared/states'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
@@ -16,6 +16,8 @@ export type Recording = {
   timeZone: string | null
   settings: Settings
   manager: string | null
+  /** Trust-based working time on the day: recorded, never approved (T6). */
+  trustBased: boolean
 }
 
 const ZONE = /^[A-Za-z][A-Za-z0-9_+\-/]{0,59}$/
@@ -50,7 +52,9 @@ export async function recordingFor(ctx: Ctx, person: string, day: Day, wanted: s
   const timeZone = (await timeZoneOf(r, employment?.location ?? null)) ?? knownZone(deviceZone)
   const settings = settingsOn(await settingsRows(ctx, legalEntity), legalEntity ?? '', day)
   const manager = await accountOf(r, employment?.manager ?? null)
-  return { employment, legalEntity, timeZone, settings, manager }
+  const times = employment ? (await quietly(() => r.list('working-time@1', { where: { employment: employment.ref }, limit: 50 }), { items: [] })).items : []
+  const trustBased = times.some((w) => text(w.kind) === 'trust-based' && (text(w.validFrom) ?? '') <= day && (!text(w.validTo) || day <= (text(w.validTo) ?? '')))
+  return { employment, legalEntity, timeZone, settings, manager, trustBased }
 }
 
 /** Whether the caller acts for themselves; HR may act for others. */
@@ -93,7 +97,7 @@ const today = (rec: Recording) => localDay(Date.now(), rec.timeZone)
 /**
  * The state a change by the caller leads to (T3): inside the edit window the
  * person's own change counts at once; outside it, it waits for an approval
- * and needs a reason. HR's changes count at once and need a reason when they
+ * and needs a reason (trust-based time counts at once). HR's changes count at once and need a reason when they
  * touch someone else's time or a day outside the window.
  */
 function stateOf(days: Day[], rec: Recording, who: { self: boolean; hr: boolean }, reason: string | null): 'confirmed' | 'pending' {
@@ -104,7 +108,8 @@ function stateOf(days: Day[], rec: Recording, who: { self: boolean; hr: boolean 
   }
   if (inside) return 'confirmed'
   if (!reason) throw invalid('This day is outside the edit window: say why you change it, and it goes for approval', ['reason: required outside the edit window'])
-  return 'pending'
+  // Trust-based working time is recorded but never approved (T6).
+  return rec.trustBased ? 'confirmed' : 'pending'
 }
 
 const clean = (s: string | null | undefined) => s?.trim() || null

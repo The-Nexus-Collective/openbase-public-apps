@@ -49,9 +49,20 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   without an absence (`absence@1` once Leave holds it), hourly for a clock
   running over 12 hours.
 
+- **Approvals of exceptions** (T10): everything counts when saved, except
+  changes after the edit window, days that break a rule and work on a day
+  without target hours. Time collects them per person and week (`weeks`)
+  and asks Approvals once as the app (`approval@1`, kind `time-week`, the
+  employment as record, the manager as fallback): late changes the next
+  morning, the rest when the week is over. The decision arrives as a
+  contract event; a trigger then confirms or rejects the week's late
+  changes. Without Approvals (or when it refuses Time) the manager or HR
+  decides on Team. Trust-based time is never asked about (T6). In a
+  workspace, an approval admin allows Time under Apps in Approvals.
+
 ## What Time reads
 
-From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
+Approvals: `approval@1`. From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
 picks the pack), `location@1` (time zone) and `working-time@1` (target hours
 through `plannedHours` and `personDays`). In a workspace, HR names Time under
 "apps that read people" in HR Core so Time's schedules read as the app.

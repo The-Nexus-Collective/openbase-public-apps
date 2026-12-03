@@ -2,7 +2,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { ASKED_CONTRACTS } from './shared/hr'
 import { LIMITS } from './shared/settings'
 import { SETTING_BASES } from './rules/core'
-import { ENTRY_SOURCES, ENTRY_STATES } from './shared/states'
+import { ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './shared/states'
 import { MAX_BREAK_MINUTES } from './shared/time'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
@@ -144,6 +144,48 @@ const days = defineCollection({
   },
 })
 
+/**
+ * The exceptions of one person's week that need an approval (T10): changes
+ * after the edit window, rule breaks, work on a day off, a holiday or an
+ * absence day. Time asks Approvals once per person and week; without
+ * Approvals the manager or HR decides here. Trust-based time is never asked
+ * about (T6). Written only by Time.
+ */
+const weeks = defineCollection({
+  label: 'Weeks to approve',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  unique: [['key']],
+  fields: {
+    key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and week.' }),
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ maxLength: 200, label: 'Employment' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
+    week: f.date({ required: true, label: 'Week of', description: 'Its Monday.' }),
+    reasons: f.json({ label: 'Exceptions', description: '[{ kind, date }]: late-change, rule, free-day, absence-day.' }),
+    state: f.enum(WEEK_STATES, { required: true, label: 'State' }),
+    approval: f.string({ maxLength: 300, label: 'Approval', description: 'The approval@1 ref while Approvals decides; empty while Time decides itself.' }),
+    askedAt: f.datetime({ label: 'Asked at' }),
+    decidedBy: f.person({ label: 'Decided by' }),
+    decidedAt: f.datetime({ label: 'Decided at' }),
+    note: f.text({ maxLength: 1000, label: 'Note' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: {
+      ask: { from: ['open'], to: 'asked', label: 'Ask', by: ['app'], sets: ['approval', 'askedAt', 'reasons'] },
+      // The person's manager or HR decide while no Approvals app does; the person never approves their own week.
+      approve: { from: ['asked'], to: 'approved', label: 'Approve', by: ['manager', 'role:timeAdmin', 'app'], sets: ['decidedBy', 'decidedAt', 'note'] },
+      reject: { from: ['asked'], to: 'rejected', label: 'Reject', by: ['manager', 'role:timeAdmin', 'app'], sets: ['decidedBy', 'decidedAt', 'note'] },
+      withdraw: { from: ['asked'], to: 'withdrawn', label: 'Withdrawn in Approvals', by: ['app'], sets: ['decidedAt', 'note'] },
+      reopen: { from: ['approved', 'rejected', 'withdrawn', 'none'], to: 'open', label: 'Reopen', by: ['app'], sets: ['reasons'] },
+      clear: { from: ['open'], to: 'none', label: 'Nothing to approve', by: ['app'], sets: ['reasons'] },
+    },
+  },
+})
+
 export default defineApp({
   name: 'Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -154,6 +196,6 @@ export default defineApp({
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
   },
-  collections: { settings, entries, clocks, flags, days },
-  contracts: { asks: [...ASKED_CONTRACTS] },
+  collections: { settings, entries, clocks, flags, days, weeks },
+  contracts: { asks: [...ASKED_CONTRACTS, 'approval@1'] },
 })

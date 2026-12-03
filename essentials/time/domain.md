@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours.
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours. Exceptions need an approval, everything else counts when saved (T10): changes after the edit window, days that break a rule and work on a day without target hours are collected per person and week and asked about once through Approvals (approval@1, kind time-week, the manager when no policy says otherwise); changes after the edit window at once, the rest when the week is over. Without Approvals the manager or HR decides in Time. An approved week's changes count, a rejected week's count for nothing; rule breaks stay recorded. Trust-based time is recorded but never approved (T6).
 
 ## Rules
 
@@ -40,6 +40,16 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: days.access, days.hrFindings
 - **R17** A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).
   - Enforced by: saveSettings, settings.values
+- **R18** Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks and work on a day without target hours when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.
+  - Enforced by: weeks.ask, decideWeek, weeks.lifecycle
+- **R19** An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR.
+  - Enforced by: weeks.approve, weeks.reject, weeks.withdraw
+- **R20** A new exception after a decision, also a second change on a day already decided, opens the week again; a week whose exceptions are gone before anyone was asked has nothing to approve.
+  - Enforced by: weeks.reopen, weeks.clear
+- **R21** A week is read by the person, their manager and HR; only the manager and HR decide it in Time, never the person; Time's own steps (ask, withdraw, reopen, clear) run only as the app.
+  - Enforced by: weeks.access, weeks.approve, weeks.reject
+- **R22** Trust-based working time is recorded like all time but never approved: a change after the edit window counts at once with its reason, and no week is asked about (T6).
+  - Enforced by: saveEntry
 
 ## Scenarios
 
@@ -271,6 +281,88 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR sets automatic breaks in Poland, a 12-hour daily limit in Germany and a night window outside 21–7 in Poland
 - Then each is refused, naming the value and the law
 - Covers: saveSettings
+
+### S34 (R18)
+
+- Given an employee's change 33 days back with a reason, and Approvals installed
+- When the morning run asks about open weeks
+- Then Approvals is asked once about that week, kind time-week, with one late change and the employment
+- Covers: saveEntry, weeks.ask
+
+### S35 (R19)
+
+- Given the week asked about in Approvals
+- When Approvals approves it
+- Then the week is approved and the change counts
+- Covers: weeks.approve
+
+### S36 (R19)
+
+- Given a week with a late change asked about in Approvals
+- When Approvals rejects it
+- Then the change counts for nothing
+- Covers: weeks.reject
+
+### S37 (R19)
+
+- Given a week asked about in Approvals
+- When the request is withdrawn there
+- Then the week is withdrawn and waits for HR
+- Covers: weeks.withdraw
+
+### S38 (R18)
+
+- Given a week with a late change while Approvals refuses Time
+- When the manager approves it in Time, after a rejection without a reason was refused
+- Then the change counts and the week names the manager
+- Covers: decideWeek, weeks.approve
+
+### S39 (R20)
+
+- Given an approved week
+- When the employee changes the same day again after the edit window
+- Then the week is open again
+- Covers: weeks.reopen
+
+### S40 (R20)
+
+- Given a week whose only exception is a late change not yet asked about
+- When HR withdraws that entry
+- Then the week has nothing to approve
+- Covers: weeks.clear, withdrawEntry
+
+### S41 (R21)
+
+- Given an employee's week with a late change
+- When their manager reads it
+- Then they get it
+
+### S42 (R21) - refused
+
+- Given an employee's week with a late change
+- When a colleague reads it
+- Then they see nothing
+
+### S43 (R22)
+
+- Given a colleague on trust-based working time
+- When they add time 31 days back with a reason
+- Then it counts at once and no week is asked about
+- Covers: saveEntry
+
+### S44 (R21) - refused
+
+- Given an employee's week waiting for a decision in Time
+- When the employee approves their own week and a colleague approves it
+- Then both are refused
+- Covers: decideWeek, weeks.approve
+
+### S45 (R21) - refused
+
+- Given an employee's week
+- When HR runs Time's own steps by hand, a colleague rejects it and the employee approves it
+- Then every one is refused
+- Covers: weeks.ask, weeks.clear, weeks.withdraw, weeks.reopen, weeks.reject, weeks.approve
 
 ## Shared data
 

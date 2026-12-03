@@ -6,6 +6,7 @@ import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
 import { contextOf, planOf, type Context } from './facts'
 import { reader, type Ctx, type Rec } from './model'
+import { noteWeeks } from './weeks'
 
 export const dayKey = (person: string, employment: string | null, date: string) => `${person}:${employment ?? '-'}:${date}`
 
@@ -74,6 +75,7 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
     else await store.insert({ key, ...data })
   }
   for (const d of mine) if (!seen.has(d.key) && !d.missing) await store.delete(d.id)
+  await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
 }
 
 /** A changed entry recomputes its workday and the days around it (rest, weekly rest, averages). */

@@ -1,0 +1,191 @@
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { addDays, weekday } from '../rules/core'
+import { quietly, text } from '../shared/hr'
+import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
+import { strings, type Key } from '../shared/strings'
+import { localDay } from '../shared/time'
+import type { Context } from './facts'
+import { conflict, forbidden, invalid, notFound, type Ctx, type Rec } from './model'
+
+type Week = Rec<'weeks'>
+
+export const mondayOf = (day: string) => addDays(day, 1 - weekday(day))
+export const weekKey = (person: string, employment: string | null, monday: string) => `${person}:${employment ?? '-'}:${monday}`
+
+const same = (a: Exception, b: Exception) => a.kind === b.kind && a.date === b.date && (a.entry ?? null) === (b.entry ?? null)
+const exceptionsOf = (v: unknown): Exception[] =>
+  Array.isArray(v) ? (v as Exception[]).filter((e) => e && (EXCEPTION_KINDS as readonly string[]).includes(e.kind) && typeof e.date === 'string') : []
+
+/** Whether the working time on a day is trust-based: recorded, never approved (T6). */
+export function trustBased(c: Context, day: string): boolean {
+  return c.facts.workingTime.some((w) => w.from <= day && (w.to === null || day <= w.to) && w.kind === 'trust-based')
+}
+
+/**
+ * Collects the exceptions of the weeks from `from` to `to` (T10): changes
+ * after the edit window waiting for approval, days with a warning of the
+ * country rules, and work on a day without target hours. A week that gets
+ * new exceptions after a decision is asked about again.
+ */
+export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment: string | null, legalEntity: string | null, from: string, to: string): Promise<void> {
+  const store = ctx.db.collection('weeks')
+  for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {
+    const sunday = addDays(monday, 6)
+    const [entries, days] = await Promise.all([
+      ctx.db.collection('entries').list({ where: { person, workday: { gte: monday, lte: sunday }, state: { in: [...COUNTING] } }, limit: 200 }),
+      ctx.db.collection('days').list({ where: { person, date: { gte: monday, lte: sunday } }, limit: 50 }),
+    ])
+    const current: Exception[] = []
+    const add = (e: Exception) => {
+      if (!trustBased(c, e.date) && !current.some((x) => same(x, e))) current.push(e)
+    }
+    for (const e of entries) if ((e.employment ?? null) === employment && e.state === 'pending') add({ kind: 'late-change', date: e.workday, entry: e.id })
+    for (const d of days) {
+      if ((d.employment ?? null) !== employment || d.missing) continue
+      const warned = [...(Array.isArray(d.findings) ? d.findings : []), ...(Array.isArray(d.hrFindings) ? d.hrFindings : [])].some((x) => (x as { severity?: string }).severity === 'warning')
+      if (warned) add({ kind: 'rule', date: d.date })
+      if (d.plannedHours === 0 && (d.workedMinutes ?? 0) > 0) add({ kind: 'free-day', date: d.date })
+    }
+    current.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.kind !== b.kind ? (a.kind < b.kind ? -1 : 1) : (a.entry ?? '') < (b.entry ?? '') ? -1 : 1))
+    const key = weekKey(person, employment, monday)
+    const [week] = await store.list({ where: { key }, limit: 1 })
+    if (!week) {
+      if (current.length) await store.insert({ key, person, employment, legalEntity, week: monday, reasons: current, state: 'open' })
+      continue
+    }
+    const asked = exceptionsOf(week.reasons)
+    const fresh = current.filter((e) => !asked.some((a) => same(a, e)))
+    const weeks = ctx.db.collection('weeks')
+    if (week.state === 'open') {
+      if (!current.length) await weeks.transition(week.id, 'clear', { expectedVersion: week.version, data: { reasons: [] } })
+      else if (JSON.stringify(current) !== JSON.stringify(asked)) await weeks.update(week.id, { reasons: current }, { expectedVersion: week.version })
+    } else if (week.state !== 'asked' && fresh.length) {
+      await weeks.transition(week.id, 'reopen', { expectedVersion: week.version, data: { reasons: current } })
+    }
+  }
+}
+
+/** Applies a decided week to its changes after the edit window: they count when approved, count for nothing when rejected. Rule breaks stay recorded either way. */
+async function apply(ctx: Ctx, week: Week, decision: 'approved' | 'rejected'): Promise<void> {
+  const pending = await ctx.db.collection('entries').list({ where: { person: week.person, workday: { gte: week.week, lte: addDays(week.week, 6) }, state: 'pending' }, limit: 200 })
+  for (const e of pending) if ((e.employment ?? null) === (week.employment ?? null)) await ctx.db.collection('entries').update(e.id, { state: decision === 'approved' ? 'confirmed' : 'rejected' }, { expectedVersion: e.version })
+}
+
+type Formats = {
+  call(format: string, action: string, input: unknown, options?: { idempotencyKey?: string }): Promise<{ status: 'ok' | 'none'; result?: { id?: string; state?: string } }>
+  get(ref: string): Promise<{ target?: unknown; state?: unknown; note?: unknown; decidedBy?: unknown } | null>
+}
+const formats = (ctx: Ctx) => ctx.formats as unknown as Formats
+
+/** The request Approvals shows: in the subject's language, the exceptions and their days. */
+async function askFor(ctx: Ctx, week: Week): Promise<void> {
+  const person = await ctx.people.get(week.person)
+  const t = strings.for(person?.locale ?? null)
+  const dates = (kind: string) =>
+    exceptionsOf(week.reasons)
+      .filter((e) => e.kind === kind)
+      .map((e) => new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${e.date}T12:00:00Z`)))
+  const summary = EXCEPTION_KINDS.filter((k) => dates(k).length).map((k) => ({ label: t(`exception_${k.replace(/-/g, '_')}` as Key), value: dates(k).join(', ') }))
+  const count = (k: string) => exceptionsOf(week.reasons).filter((e) => e.kind === k).length
+  // Without Approvals, or when it refuses this app, the manager or HR decides in Time.
+  const none = { status: 'none' as const }
+  const asked = await quietly(() => formats(ctx).call(
+    'approval@1',
+    'request',
+    {
+      subject: week.person,
+      requestedBy: week.person,
+      kind: 'time-week',
+      target: week.id,
+      title: t('approvalTitle', { name: person?.name ?? '', week: new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${week.week}T12:00:00Z`)) }).slice(0, 200),
+      summary,
+      attributes: { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day') },
+      ...(week.employment ? { records: [week.employment] } : {}),
+      fallback: [{ mode: 'any', sources: [{ type: 'manager' }] }],
+    },
+    { idempotencyKey: `ask:${week.id}:${week.version}` },
+  ), none)
+  const fresh = await ctx.db.collection('weeks').get(week.id)
+  if (!fresh || fresh.state !== 'open') return
+  const approval = asked.status === 'ok' ? text(asked.result?.id) : null
+  const now = await ctx.db.collection('weeks').transition(fresh.id, 'ask', { expectedVersion: fresh.version, data: { approval, askedAt: new Date().toISOString() } })
+  // A policy that needs no approval answers at once.
+  const state = asked.result?.state
+  if (asked.status === 'ok' && (state === 'approved' || state === 'rejected')) {
+    await ctx.db.collection('weeks').transition(now.id, state === 'approved' ? 'approve' : 'reject', { expectedVersion: now.version, data: { decidedAt: new Date().toISOString() } })
+  }
+}
+
+/**
+ * Every morning: weeks with exceptions are asked about once, when the week
+ * is over, or at once for a change after the edit window (T10). Without
+ * Approvals the week waits for the manager or HR in Time.
+ */
+export const askApprovals = defineTrigger(app, { on: { schedule: 'daily', at: '06:30' }, as: 'app', description: 'Asks Approvals about the exceptions of each finished week, and at once about changes after the edit window (T10).' }, async (_event, ctx) => {
+  const today = localDay(Date.now(), 'Europe/Berlin')
+  const open = await ctx.db.collection('weeks').list({ where: { state: 'open' }, limit: 200 })
+  for (const week of open) {
+    const late = exceptionsOf(week.reasons).some((e) => e.kind === 'late-change')
+    if (late || addDays(week.week, 6) < today) await askFor(ctx, week)
+  }
+})
+
+async function onDecision(ctx: Ctx, ref: string, decision: 'approved' | 'rejected' | 'withdrawn'): Promise<void> {
+  const approval = await formats(ctx).get(ref)
+  const target = text(approval?.target)
+  if (!target) return
+  const week = await ctx.db.collection('weeks').get(target)
+  if (!week || week.state !== 'asked' || week.approval !== ref) return
+  const name = decision === 'approved' ? 'approve' : decision === 'rejected' ? 'reject' : 'withdraw'
+  await ctx.db.collection('weeks').transition(week.id, name, { expectedVersion: week.version, data: { decidedAt: new Date().toISOString(), note: text(approval?.note), ...(name === 'withdraw' ? {} : { decidedBy: text(approval?.decidedBy) }) } })
+}
+
+/** A decided week, by Approvals or in Time, applies to its changes after the edit window as the app. */
+export const weekDecided = defineTrigger(app, { on: { collection: 'weeks', event: 'transition' }, as: 'app', description: 'Applies an approved or rejected week to its changes after the edit window.' }, async (event, ctx) => {
+  if (event.kind !== 'record' || (event.transition !== 'approve' && event.transition !== 'reject')) return
+  const week = await ctx.db.collection('weeks').get(event.recordId)
+  if (week) await apply(ctx, week, event.transition === 'approve' ? 'approved' : 'rejected')
+})
+
+export const weekApproved = defineTrigger(app, { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Applies an approved week: its late changes count.' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onDecision(ctx, event.ref, 'approved')
+})
+
+export const weekRejected = defineTrigger(app, { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Applies a rejected week: its late changes count for nothing.' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onDecision(ctx, event.ref, 'rejected')
+})
+
+export const weekWithdrawn = defineTrigger(app, { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'Notes that a week’s approval request was withdrawn; HR decides it in Time.' }, async (event, ctx) => {
+  if (event.kind === 'contract') await onDecision(ctx, event.ref, 'withdrawn')
+})
+
+export const decideWeek = defineAction(
+  app,
+  {
+    title: 'Decide week',
+    description:
+      'Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way.',
+    effect: 'write',
+    input: {
+      week: f.string({ required: true, maxLength: 60, label: 'Week' }),
+      approve: f.boolean({ required: true, label: 'Approve' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+    },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('People decide weeks')
+    const week = await ctx.db.collection('weeks').get(input.week)
+    if (!week) throw notFound('Week')
+    if (week.person === ctx.user.id) throw forbidden('Nobody approves their own time')
+    if (week.state !== 'asked') throw conflict('This week is not waiting for a decision')
+    if (week.approval) throw conflict('Approvals decides this week: open it there')
+    const note = input.note?.trim() || null
+    if (!input.approve && !note) throw invalid('Say why you reject', ['note: required when rejecting'])
+    // The transition's `by` lets only the person's manager and HR run it.
+    const done = await ctx.db.collection('weeks').transition(week.id, input.approve ? 'approve' : 'reject', { expectedVersion: week.version, data: { decidedBy: ctx.user.id, decidedAt: new Date().toISOString(), note } })
+    return { id: done.id, state: done.state }
+  },
+)

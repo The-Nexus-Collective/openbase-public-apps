@@ -6,3 +6,12 @@ export const ENTRY_STATES = ['confirmed', 'pending', 'rejected', 'withdrawn'] as
 export type EntryState = (typeof ENTRY_STATES)[number]
 
 export const COUNTING: readonly EntryState[] = ['confirmed', 'pending']
+
+/** `open`: exceptions not yet asked about; `asked`: waiting for a decision; `none`: nothing to approve any more. */
+export const WEEK_STATES = ['open', 'asked', 'approved', 'rejected', 'withdrawn', 'none'] as const
+export type WeekState = (typeof WEEK_STATES)[number]
+
+export const EXCEPTION_KINDS = ['late-change', 'rule', 'free-day', 'absence-day'] as const
+export type ExceptionKind = (typeof EXCEPTION_KINDS)[number]
+/** One exception of a week; a late change names its entry, so a second one on the same day is asked about again. */
+export type Exception = { kind: ExceptionKind; date: string; entry?: string }

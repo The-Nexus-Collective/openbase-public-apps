@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours.",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours. Exceptions need an approval, everything else counts when saved (T10): changes after the edit window, days that break a rule and work on a day without target hours are collected per person and week and asked about once through Approvals (approval@1, kind time-week, the manager when no policy says otherwise); changes after the edit window at once, the rest when the week is over. Without Approvals the manager or HR decides in Time. An approved week's changes count, a rejected week's count for nothing; rule breaks stay recorded. Trust-based time is recorded but never approved (T6).",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -442,6 +442,197 @@
           "key"
         ]
       ]
+    },
+    "weeks": {
+      "label": "Weeks to approve",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Key",
+          "description": "Person, employment and week."
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "week": {
+          "type": "date",
+          "required": true,
+          "label": "Week of",
+          "description": "Its Monday."
+        },
+        "reasons": {
+          "type": "json",
+          "label": "Exceptions",
+          "description": "[{ kind, date }]: late-change, rule, free-day, absence-day."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "asked",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "none"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Approval",
+          "description": "The approval@1 ref while Approvals decides; empty while Time decides itself."
+        },
+        "askedAt": {
+          "type": "datetime",
+          "label": "Asked at"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "ask": {
+            "from": [
+              "open"
+            ],
+            "to": "asked",
+            "label": "Ask",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "approval",
+              "askedAt",
+              "reasons"
+            ]
+          },
+          "approve": {
+            "from": [
+              "asked"
+            ],
+            "to": "approved",
+            "label": "Approve",
+            "by": [
+              "manager",
+              "role:timeAdmin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          },
+          "reject": {
+            "from": [
+              "asked"
+            ],
+            "to": "rejected",
+            "label": "Reject",
+            "by": [
+              "manager",
+              "role:timeAdmin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "asked"
+            ],
+            "to": "withdrawn",
+            "label": "Withdrawn in Approvals",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "decidedAt",
+              "note"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "approved",
+              "rejected",
+              "withdrawn",
+              "none"
+            ],
+            "to": "open",
+            "label": "Reopen",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "reasons"
+            ]
+          },
+          "clear": {
+            "from": [
+              "open"
+            ],
+            "to": "none",
+            "label": "Nothing to approve",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "reasons"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
     }
   },
   "roles": {
@@ -459,6 +650,10 @@
     "clockOut": {
       "effect": "write",
       "description": "Stops the calling person’s clock and records the time as an entry with start and end, counted for its workday (T4). `end` is when they stopped, if not now (a forgotten clock); a clock that ran more than 24 hours needs it. `breakMinutes` is a break taken inside the time."
+    },
+    "decideWeek": {
+      "effect": "write",
+      "description": "Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way."
     },
     "endFlag": {
       "effect": "write",
@@ -644,6 +839,48 @@
       "enforcedBy": [
         "saveSettings",
         "settings.values"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks and work on a day without target hours when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.",
+      "enforcedBy": [
+        "weeks.ask",
+        "decideWeek",
+        "weeks.lifecycle"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR.",
+      "enforcedBy": [
+        "weeks.approve",
+        "weeks.reject",
+        "weeks.withdraw"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "A new exception after a decision, also a second change on a day already decided, opens the week again; a week whose exceptions are gone before anyone was asked has nothing to approve.",
+      "enforcedBy": [
+        "weeks.reopen",
+        "weeks.clear"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "A week is read by the person, their manager and HR; only the manager and HR decide it in Time, never the person; Time's own steps (ask, withdraw, reopen, clear) run only as the app.",
+      "enforcedBy": [
+        "weeks.access",
+        "weeks.approve",
+        "weeks.reject"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Trust-based working time is recorded like all time but never approved: a change after the edit window counts at once with its reason, and no week is asked about (T6).",
+      "enforcedBy": [
+        "saveEntry"
       ]
     }
   ],
@@ -1004,6 +1241,141 @@
       "given": "the German and the Polish company",
       "when": "HR sets automatic breaks in Poland, a 12-hour daily limit in Germany and a night window outside 21–7 in Poland",
       "then": "each is refused, naming the value and the law"
+    },
+    {
+      "id": "S34",
+      "rule": "R18",
+      "covers": [
+        "saveEntry",
+        "weeks.ask"
+      ],
+      "expect": "allowed",
+      "given": "an employee's change 33 days back with a reason, and Approvals installed",
+      "when": "the morning run asks about open weeks",
+      "then": "Approvals is asked once about that week, kind time-week, with one late change and the employment"
+    },
+    {
+      "id": "S35",
+      "rule": "R19",
+      "covers": [
+        "weeks.approve"
+      ],
+      "expect": "allowed",
+      "given": "the week asked about in Approvals",
+      "when": "Approvals approves it",
+      "then": "the week is approved and the change counts"
+    },
+    {
+      "id": "S36",
+      "rule": "R19",
+      "covers": [
+        "weeks.reject"
+      ],
+      "expect": "allowed",
+      "given": "a week with a late change asked about in Approvals",
+      "when": "Approvals rejects it",
+      "then": "the change counts for nothing"
+    },
+    {
+      "id": "S37",
+      "rule": "R19",
+      "covers": [
+        "weeks.withdraw"
+      ],
+      "expect": "allowed",
+      "given": "a week asked about in Approvals",
+      "when": "the request is withdrawn there",
+      "then": "the week is withdrawn and waits for HR"
+    },
+    {
+      "id": "S38",
+      "rule": "R18",
+      "covers": [
+        "decideWeek",
+        "weeks.approve"
+      ],
+      "expect": "allowed",
+      "given": "a week with a late change while Approvals refuses Time",
+      "when": "the manager approves it in Time, after a rejection without a reason was refused",
+      "then": "the change counts and the week names the manager"
+    },
+    {
+      "id": "S39",
+      "rule": "R20",
+      "covers": [
+        "weeks.reopen"
+      ],
+      "expect": "allowed",
+      "given": "an approved week",
+      "when": "the employee changes the same day again after the edit window",
+      "then": "the week is open again"
+    },
+    {
+      "id": "S40",
+      "rule": "R20",
+      "covers": [
+        "weeks.clear",
+        "withdrawEntry"
+      ],
+      "expect": "allowed",
+      "given": "a week whose only exception is a late change not yet asked about",
+      "when": "HR withdraws that entry",
+      "then": "the week has nothing to approve"
+    },
+    {
+      "id": "S41",
+      "rule": "R21",
+      "expect": "allowed",
+      "given": "an employee's week with a late change",
+      "when": "their manager reads it",
+      "then": "they get it"
+    },
+    {
+      "id": "S42",
+      "rule": "R21",
+      "expect": "refused",
+      "given": "an employee's week with a late change",
+      "when": "a colleague reads it",
+      "then": "they see nothing"
+    },
+    {
+      "id": "S43",
+      "rule": "R22",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a colleague on trust-based working time",
+      "when": "they add time 31 days back with a reason",
+      "then": "it counts at once and no week is asked about"
+    },
+    {
+      "id": "S44",
+      "rule": "R21",
+      "covers": [
+        "decideWeek",
+        "weeks.approve"
+      ],
+      "expect": "refused",
+      "given": "an employee's week waiting for a decision in Time",
+      "when": "the employee approves their own week and a colleague approves it",
+      "then": "both are refused"
+    },
+    {
+      "id": "S45",
+      "rule": "R21",
+      "covers": [
+        "weeks.ask",
+        "weeks.clear",
+        "weeks.withdraw",
+        "weeks.reopen",
+        "weeks.reject",
+        "weeks.approve"
+      ],
+      "expect": "refused",
+      "given": "an employee's week",
+      "when": "HR runs Time's own steps by hand, a colleague rejects it and the employee approves it",
+      "then": "every one is refused"
     }
   ],
   "answers": {},
