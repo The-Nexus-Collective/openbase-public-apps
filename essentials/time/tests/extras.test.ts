@@ -36,4 +36,15 @@ describe('the API and exports', () => {
     expect(pl.rules).toMatchObject({ country: 'PL', breaksPaid: true, dailyNorm: 8, overtime: 'settlement-period' })
     await expect(as('colleague').action('workingTimeRules', { person: people.employee.id, employment: job.employeeJob })).rejects.toMatchObject({ status: 403 })
   })
+
+  it('[S92] the timesheet shows each day with hours worked, and the PDF is collected once drawn', async () => {
+    const { days } = await as('employee').action<{ days: { date: string; worked: number }[] }>('timesheetDays', { from: day, to: day })
+    expect(days).toEqual([expect.objectContaining({ date: day, worked: 4 })])
+    await expect(as('colleague').action('timesheetDays', { person: people.employee.id, from: day, to: day })).rejects.toMatchObject({ status: 403 })
+    const made = await as('employee').action<{ id: string }>('exportTimesheet', { from: day, to: day, pdf: true })
+    await settle()
+    const { status } = await as('employee').action<{ status: string }>('collectPdf', { id: made.id })
+    expect(status).toBe('done')
+    expect(((await as('employee').collection('exports').get(made.id)) as unknown as { pdf: { id: string } | null }).pdf).toBeTruthy()
+  })
 })

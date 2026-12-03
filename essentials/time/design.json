@@ -1033,6 +1033,20 @@
             "text/csv"
           ],
           "label": "File"
+        },
+        "pdf": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "label": "PDF",
+          "description": "The timesheet as PDF, once drawn (§15)."
+        },
+        "pdfJob": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "PDF being drawn",
+          "description": "The job drawing the PDF; empty once it is collected."
         }
       },
       "guarantees": {
@@ -1300,6 +1314,10 @@
       "effect": "write",
       "description": "HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). Time admins only."
     },
+    "collectPdf": {
+      "effect": "write",
+      "description": "Takes a timesheet PDF into its export once it is drawn (§15): answers running, done or failed. The person, their manager or HR."
+    },
     "decideWeek": {
       "effect": "write",
       "description": "Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way."
@@ -1379,6 +1397,10 @@
     "setFlag": {
       "effect": "write",
       "description": "Sets a dated flag on a person for the country rules (T7): one of the kinds a pack reads, such as under-18, maternity-protection, senior-executive or exempt-from-hour-records, from a day and optionally until one, for one employment or all of the person’s. Never a reason: Time keeps no birth date, pregnancy or diagnosis. Time admins only; the person and HR read it, managers never."
+    },
+    "timesheetDays": {
+      "effect": "read",
+      "description": "A person’s days from one day to another (at most 31): target hours from HR Core, hours worked, time off from Leave and hours per premium window, for the timesheet on the web and the phone. The person, their manager or HR."
     },
     "withdrawEntry": {
       "effect": "write",
@@ -1810,6 +1832,15 @@
         "saveHrScope",
         "entries.access",
         "entries.hrTeam"
+      ]
+    },
+    {
+      "id": "R48",
+      "text": "The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR.",
+      "enforcedBy": [
+        "timesheetDays",
+        "exportTimesheet",
+        "collectPdf"
       ]
     }
   ],
@@ -2805,6 +2836,19 @@
       "given": "the colleague HR for the German GmbH, then no longer",
       "when": "they read an entry outside the GmbH, and the GmbH's entry after the scope ended",
       "then": "they see nothing"
+    },
+    {
+      "id": "S92",
+      "rule": "R48",
+      "covers": [
+        "timesheetDays",
+        "exportTimesheet",
+        "collectPdf"
+      ],
+      "expect": "allowed",
+      "given": "an employee's four hours on a day",
+      "when": "they open the day, a colleague tries, and they export it as PDF",
+      "then": "the day shows 4 hours; the colleague is refused; the PDF is collected"
     }
   ],
   "answers": {},

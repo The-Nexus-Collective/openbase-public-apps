@@ -298,6 +298,8 @@ const exports = defineCollection({
     people: f.number({ min: 0, integer: true, label: 'People' }),
     open: f.number({ min: 0, integer: true, label: 'Months still open' }),
     file: f.file({ accept: ['text/csv'], label: 'File' }),
+    pdf: f.file({ accept: ['application/pdf'], label: 'PDF', description: 'The timesheet as PDF, once drawn (§15).' }),
+    pdfJob: f.string({ maxLength: 100, label: 'PDF being drawn', description: 'The job drawing the PDF; empty once it is collected.' }),
   },
   guarantees: { retention: { years: 2 } },
 })

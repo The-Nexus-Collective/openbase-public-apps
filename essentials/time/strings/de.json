@@ -256,5 +256,13 @@
   "driftLine": "{what}: {closed} → {now}",
   "hrScopes": "HR für einzelne Gesellschaften",
   "hrScopesHint": "Sie sehen und korrigieren nur die Zeiten der Personen dieser Gesellschaften, wie Time-Admins es für alle tun.",
-  "addHrScope": "HR für Gesellschaften hinzufügen"
+  "addHrScope": "HR für Gesellschaften hinzufügen",
+  "getPdf": "PDF abholen",
+  "premiums": "Zuschlagsstunden",
+  "window_night": "Nacht",
+  "window_night_high": "Nacht 0–4",
+  "window_sunday": "Sonntag",
+  "window_holiday": "Feiertag",
+  "window_holiday_high": "Feiertag 150 %",
+  "window_new_years_eve": "Silvester"
 }

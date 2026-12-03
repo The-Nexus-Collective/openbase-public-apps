@@ -256,5 +256,13 @@
   "driftLine": "{what}: {closed} → {now}",
   "hrScopes": "HR dla wybranych podmiotów",
   "hrScopesHint": "Widzą i poprawiają czas tylko osób z tych podmiotów, tak jak administratorzy Czasu pracy robią to dla wszystkich.",
-  "addHrScope": "Dodaj HR dla podmiotów"
+  "addHrScope": "Dodaj HR dla podmiotów",
+  "getPdf": "Pobierz PDF",
+  "premiums": "Godziny z dodatkami",
+  "window_night": "Noc",
+  "window_night_high": "Noc 0–4",
+  "window_sunday": "Niedziela",
+  "window_holiday": "Święto",
+  "window_holiday_high": "Święto 150%",
+  "window_new_years_eve": "Sylwester"
 }

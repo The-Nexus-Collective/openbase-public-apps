@@ -256,5 +256,13 @@
   "driftLine": "{what}: {closed} → {now}",
   "hrScopes": "HR for enkelte juridiske enheter",
   "hrScopesHint": "De ser og retter tiden bare for personene i disse enhetene, slik Time-administratorer gjør for alle.",
-  "addHrScope": "Legg til HR for enheter"
+  "addHrScope": "Legg til HR for enheter",
+  "getPdf": "Hent PDF",
+  "premiums": "Tilleggstimer",
+  "window_night": "Natt",
+  "window_night_high": "Natt 0–4",
+  "window_sunday": "Søndag",
+  "window_holiday": "Helligdag",
+  "window_holiday_high": "Helligdag 150 %",
+  "window_new_years_eve": "Nyttårsaften"
 }

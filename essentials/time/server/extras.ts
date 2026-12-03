@@ -4,7 +4,8 @@ import app from '../openbase.app'
 import { addDays, createValues } from '../rules/core'
 import { strings, type Key } from '../shared/strings'
 import { DAY, localTime, workedMinutes } from '../shared/time'
-import { contextOf } from './facts'
+import { absentOf, contextOf, planOf } from './facts'
+import { employmentsOfPerson } from '../shared/hr'
 import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx } from './model'
 
 /** Whether the caller may read a person's time: themselves, their manager, or HR. */
@@ -64,6 +65,7 @@ export const exportTimesheet = defineAction(
       person: f.person({ label: 'Person', description: 'The caller when empty.' }),
       from: f.date({ required: true, label: 'From' }),
       to: f.date({ required: true, label: 'Until' }),
+      pdf: f.boolean({ label: 'Also as PDF', description: 'Draws the same timesheet as a PDF; collect it with collectPdf once drawn.' }),
     },
     output: { id: f.string({ required: true }), entries: f.number({ required: true }) },
   },
@@ -85,7 +87,12 @@ export const exportTimesheet = defineAction(
       )
     }
     const file = await ctx.files.upload({ collection: 'exports', field: 'file', name: `${them.name} ${input.from} ${input.to}.csv`, contentType: 'text/csv' }, lines.join('\n') + '\n')
-    const made = await ctx.db.collection('exports').insert({ kind: 'timesheet', person, from: input.from, to: input.to, name: them.name, people: 1, open: 0, file })
+    let pdfJob: string | null = null
+    if (input.pdf) {
+      const html = pdfHtml(t, them.name, input.from, input.to, rows.map((e) => [e.workday, localTime(e.start, e.timeZone).slice(11), localTime(e.end, e.timeZone).slice(11), String(e.breakMinutes ?? 0), String(Math.round((workedMinutes(e) / 60) * 100) / 100), t(`state_${e.state}` as Key), e.note ?? '', e.reason ?? '']))
+      pdfJob = (await ctx.files.renderPdf({ html, page: { size: 'A4', landscape: true, margin: '12mm' }, name: `${them.name} ${input.from} ${input.to}`, into: { collection: 'exports', field: 'pdf' } })).id
+    }
+    const made = await ctx.db.collection('exports').insert({ kind: 'timesheet', person, from: input.from, to: input.to, name: them.name, people: 1, open: 0, file, pdfJob })
     return { id: made.id, entries: rows.length }
   },
 )
@@ -134,5 +141,76 @@ export const workingTimeRules = defineAction(
         period: c.pack.period({ facts: c.facts, on }),
       },
     }
+  },
+)
+
+const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** The timesheet as a printable page: the person, the span and every entry, in the exporter's language. */
+function pdfHtml(t: ReturnType<typeof strings.for>, name: string, from: string, to: string, rows: string[][]): string {
+  const head = ['day', 'start', 'end', 'breakMinutes', 'csv_worked', 'state', 'note', 'reason'].map((k) => `<th>${esc(t(k as Key))}</th>`).join('')
+  const body = rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')
+  return `<!doctype html><html lang="${esc(t.language)}"><head><meta charset="utf-8"><style>body{font:11px sans-serif}h1{font-size:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;text-align:left}th{background:#eee}</style></head><body><h1>${esc(name)}: ${esc(from)} – ${esc(to)}</h1><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`
+}
+
+export const collectPdf = defineAction(
+  app,
+  {
+    description: 'Takes a timesheet PDF into its export once it is drawn (§15): answers running, done or failed. The person, their manager or HR.',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 60, label: 'Export' }) },
+    output: { status: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const row = await ctx.db.collection('exports').get(input.id)
+    if (!row) throw notFound('Export')
+    if (row.pdf) return { status: 'done' }
+    if (!row.pdfJob) return { status: 'failed' }
+    const job = await ctx.files.job(row.pdfJob)
+    if (job.status === 'done' && job.file) await ctx.db.collection('exports').update(row.id, { pdf: job.file, pdfJob: null }, { expectedVersion: row.version })
+    else if (job.status === 'failed') await ctx.db.collection('exports').update(row.id, { pdfJob: null }, { expectedVersion: row.version })
+    return { status: job.status }
+  },
+)
+
+export type DayView = { date: string; target: number | null; worked: number; absent: number; premiums: Record<string, number>; warnings: number }
+
+/**
+ * A person's days from one day to another (at most 31) as the timesheet's
+ * head shows them (§15, §19): target hours from HR Core, hours worked, time
+ * off from Leave and hours per premium window.
+ */
+export const timesheetDays = defineAction(
+  app,
+  {
+    description: 'A person’s days from one day to another (at most 31): target hours from HR Core, hours worked, time off from Leave and hours per premium window, for the timesheet on the web and the phone. The person, their manager or HR.',
+    effect: 'read',
+    input: { person: f.person({ label: 'Person', description: 'The caller when empty.' }), from: f.date({ required: true, label: 'From' }), to: f.date({ required: true, label: 'Until' }) },
+    output: { days: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const person = input.person ?? ctx.user.id
+    if (!DAY.test(input.from) || !DAY.test(input.to) || input.to < input.from || input.to > addDays(input.from, 30)) throw invalid('Name a span of at most a month', ['from, to: days'])
+    if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR read these days')
+    const days = await ctx.db.collection('days').list({ where: { person, date: { gte: input.from, lte: input.to } }, limit: 100 })
+    const jobs = [...new Set(days.map((d) => d.employment).filter((e): e is string => Boolean(e)))]
+    if (!jobs.length && person === ctx.user.id) {
+      const running = await employmentsOfPerson(reader(ctx), person, input.to)
+      jobs.push(...running.map((e) => e.ref))
+    }
+    const target = new Map<string, number>()
+    const absent = new Map<string, number>()
+    for (const job of jobs.slice(0, 3)) {
+      for (const p of (await planOf(ctx, job, input.from, input.to)) ?? []) target.set(p.date, (target.get(p.date) ?? 0) + p.hours)
+      for (const a of await absentOf(ctx, job, input.from, input.to)) absent.set(a.date, (absent.get(a.date) ?? 0) + a.hours)
+    }
+    const out: DayView[] = []
+    for (let d = input.from; d <= input.to; d = addDays(d, 1)) {
+      const mine = days.filter((x) => x.date === d)
+      const premiums: Record<string, number> = {}
+      for (const x of mine) for (const [k, h] of Object.entries((x.windows as Record<string, number>) ?? {})) premiums[k] = Math.round(((premiums[k] ?? 0) + h) * 100) / 100
+      out.push({ date: d, target: target.has(d) ? target.get(d)! : null, worked: Math.round((mine.reduce((s, x) => s + (x.workedMinutes ?? 0), 0) / 60) * 100) / 100, absent: absent.get(d) ?? 0, premiums, warnings: mine.reduce((s, x) => s + (x.warnings ?? 0), 0) })
+    }
+    return { days: out }
   },
 )

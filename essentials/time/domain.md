@@ -100,6 +100,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveSettings, savePolicy, exportMonth, bookAccount, months.close
 - **R47** Time admins make someone HR for some legal entities only: they read and correct the time, workdays, weeks, months and accounts of those legal entities' people, as Time admins do for everyone, and nothing of other legal entities; ending it takes the access away (§17).
   - Enforced by: saveHrScope, entries.access, entries.hrTeam
+- **R48** The timesheet shows each day with its target from HR Core, the hours worked, time off from Leave and the hours per premium window, on the web and the phone; a timesheet exports as CSV and as PDF, collected once drawn (§12, §15, §19); for the person, their manager and HR.
+  - Enforced by: timesheetDays, exportTimesheet, collectPdf
 
 ## Scenarios
 
@@ -723,6 +725,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When they read an entry outside the GmbH, and the GmbH's entry after the scope ended
 - Then they see nothing
 - Covers: saveHrScope
+
+### S92 (R48)
+
+- Given an employee's four hours on a day
+- When they open the day, a colleague tries, and they export it as PDF
+- Then the day shows 4 hours; the colleague is refused; the PDF is collected
+- Covers: timesheetDays, exportTimesheet, collectPdf
 
 ## Shared data
 

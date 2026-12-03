@@ -256,5 +256,13 @@
   "driftLine": "{what}: {closed} → {now}",
   "hrScopes": "HR for some legal entities",
   "hrScopesHint": "They read and correct the time of the people of these legal entities only, as Time admins do for everyone.",
-  "addHrScope": "Add HR for legal entities"
+  "addHrScope": "Add HR for legal entities",
+  "getPdf": "Get PDF",
+  "premiums": "Premium hours",
+  "window_night": "Night",
+  "window_night_high": "Night 0–4",
+  "window_sunday": "Sunday",
+  "window_holiday": "Holiday",
+  "window_holiday_high": "Holiday 150 %",
+  "window_new_years_eve": "New Year's Eve"
 }

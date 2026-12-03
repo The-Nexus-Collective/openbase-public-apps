@@ -8,6 +8,7 @@ import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekSta
 import { EntryDialog, type Editable } from './entry-dialog'
 import { WeekWarnings } from './warnings'
 import { Balances } from './account'
+import { WeekDays } from './week-days'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -46,6 +47,7 @@ export function HomePage() {
   const [editing, setEditing] = useState<Editable | 'new' | null>(null)
   const withdraw = useAction(app, 'withdrawEntry')
   const exportSheet = useAction(app, 'exportTimesheet')
+  const collect = useAction(app, 'collectPdf')
   const { items: sheets } = useCollection(app, 'exports', { ...(me ? { where: { person: me } } : {}), orderBy: { field: 'createdAt', direction: 'desc' }, limit: 3 })
   const { items } = useCollection(app, 'entries', {
     ...(me ? { where: { person: me, workday: { gte: week, lte: addDays(week, 6) } } } : {}),
@@ -72,7 +74,7 @@ export function HomePage() {
       icon="clock"
       actions={
         <Stack direction="horizontal" gap="sm">
-          <Button variant="secondary" icon="download" loading={exportSheet.loading} onPress={() => void attempt(t, () => exportSheet.run({ from: week, to: addDays(week, 6) }))}>
+          <Button variant="secondary" icon="download" loading={exportSheet.loading} onPress={() => void attempt(t, () => exportSheet.run({ from: week, to: addDays(week, 6), pdf: true }))}>
             {t('exportTimesheet')}
           </Button>
           <Button variant="secondary" icon="add" onPress={() => setEditing('new')}>
@@ -95,7 +97,19 @@ export function HomePage() {
           </Stack>
         </Stack>
         <WeekWarnings people={[me]} from={week} to={addDays(week, 6)} showPerson={false} />
-        {sheets.map((x) => (x.file ? <FileLink key={x.id} file={x.file as FileRef} label={`${t('exportTimesheet')} ${formatDate(x.from, locale)} – ${formatDate(x.to, locale)}`} /> : null))}
+        {sheets.map((x) => (
+          <Stack key={x.id} direction="horizontal" gap="sm" align="center" wrap>
+            {x.file && <FileLink file={x.file as FileRef} label={`${t('exportTimesheet')} ${formatDate(x.from, locale)} – ${formatDate(x.to, locale)} (CSV)`} />}
+            {x.pdf ? (
+              <FileLink file={x.pdf as FileRef} label="PDF" />
+            ) : x.pdfJob ? (
+              <Button variant="secondary" size="sm" onPress={() => void attempt(t, () => collect.run({ id: x.id }))}>
+                {t('getPdf')}
+              </Button>
+            ) : null}
+          </Stack>
+        ))}
+        <WeekDays from={week} />
         {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}
         {rows.length ? (
           <Table
