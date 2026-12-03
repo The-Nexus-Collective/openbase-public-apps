@@ -62,9 +62,11 @@ final class AppModel {
             case .entering:
                 assign(\.entering, engine.entering())
             case .meeting:
-                let had = meeting != nil
+                let before = meeting
+                let had = before != nil
                 let now = engine.meeting()
                 assign(\.meeting, now)
+                if let now, let before, now.handsRaised > before.handsRaised { HandSound.play() }
                 CallAudio.shared.follow(now)
                 Camera.shared.follow(now, engine: engine)
                 if now != nil && !had { showsCall = true }

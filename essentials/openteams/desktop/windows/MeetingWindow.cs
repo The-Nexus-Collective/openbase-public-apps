@@ -18,6 +18,29 @@ using Windows.UI;
 
 namespace OpenTeams;
 
+/// The sound every Openbase.one call client plays when someone else raises a hand.
+internal static class HandSound
+{
+    private static Windows.Media.Playback.MediaPlayer? player;
+
+    public static void Play()
+    {
+        try
+        {
+            player ??= new Windows.Media.Playback.MediaPlayer
+            {
+                Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(Path.Combine(AppContext.BaseDirectory, "hand-raised.wav"))),
+            };
+            player.PlaybackSession.Position = TimeSpan.Zero;
+            player.Play();
+        }
+        catch (Exception)
+        {
+            // A sound that cannot play must never disturb the call.
+        }
+    }
+}
+
 /// What the person chose for meetings, kept between them.
 internal sealed class MeetingSettings
 {
@@ -307,6 +330,7 @@ internal sealed partial class MeetingWindow : Window
     private void Show(MeetingView v)
     {
         if (view == null) cameraChoice = !v.Huddle && settings.Camera;
+        if (view != null && v.HandsRaised > view.HandsRaised) HandSound.Play();
         view = v;
         windowTitle.Text = v.Title;
         Title = v.Title;

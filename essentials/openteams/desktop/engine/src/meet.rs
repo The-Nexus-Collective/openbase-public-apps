@@ -168,6 +168,9 @@ pub struct MeetingView {
     pub chat: Vec<ChatLineView>,
     pub unread: u32,
     pub reactions: Vec<MeetingReactionView>,
+    /// How often someone else raised a hand since joining; the program plays the hand sound
+    /// each time it grows.
+    pub hands_raised: u64,
     /// Guests waiting to be let in; only moderators see them.
     pub lobby: Vec<GuestView>,
     pub dial_in: Option<DialInView>,
@@ -264,6 +267,7 @@ pub struct Meeting {
     chat_open: bool,
     reactions: Vec<Reaction>,
     reaction_id: u64,
+    hands_raised: u64,
     captions: bool,
     wants: HashMap<String, f64>,
     lines: Vec<Caption>,
@@ -383,6 +387,7 @@ impl Meeting {
             chat_open: false,
             reactions: Vec::new(),
             reaction_id: 0,
+            hands_raised: 0,
             captions: false,
             wants: HashMap::new(),
             lines: Vec::new(),
@@ -637,7 +642,9 @@ impl Meeting {
 
     fn read(&mut self, now: f64) {
         let Some(room) = &self.room else { return };
-        self.state = room.state();
+        let next = room.state();
+        self.hands_raised += raised_hands(&self.state, &next);
+        self.state = next;
         for p in &self.state.people {
             if p.speaking && !p.own {
                 self.spoke.insert(p.identity.clone(), now);
@@ -986,6 +993,7 @@ impl Meeting {
                 })
                 .collect(),
             unread: self.unread,
+            hands_raised: self.hands_raised,
             reactions: self
                 .reactions
                 .iter()
@@ -1009,6 +1017,21 @@ impl Meeting {
             channel: self.room_target.as_ref().map(|t| t.record.clone()),
         }
     }
+}
+
+fn hand_up(p: &RoomPerson) -> bool {
+    p.attributes.get(HAND).map(String::as_str) == Some("1")
+}
+
+/// Hands others raised between two reads. Someone who arrives with the hand up, or everyone when
+/// the room is (re)joined, raised it before the person was there to hear it.
+fn raised_hands(before: &RoomState, after: &RoomState) -> u64 {
+    after
+        .people
+        .iter()
+        .filter(|p| !p.own && hand_up(p))
+        .filter(|p| before.people.iter().any(|b| b.identity == p.identity && !hand_up(b)))
+        .count() as u64
 }
 
 fn person_view(p: &RoomPerson, faces: &HashMap<String, String>) -> MeetingPersonView {
@@ -1067,6 +1090,29 @@ mod tests {
 
     use super::*;
     use crate::demo::Bare;
+
+    fn person(identity: &str, own: bool, hand: bool) -> RoomPerson {
+        let attributes = if hand { HashMap::from([(HAND.to_string(), "1".to_string())]) } else { HashMap::new() };
+        RoomPerson { identity: identity.into(), name: identity.into(), own, attributes, speaking: false, microphone: false, camera: None, screen: None, quality: "good", joined_at: 0 }
+    }
+
+    fn room(people: Vec<RoomPerson>) -> RoomState {
+        RoomState { people, metadata: String::new() }
+    }
+
+    #[test]
+    fn only_a_hand_someone_else_raises_while_the_person_is_there_sounds() {
+        let before = room(vec![person("me", true, false), person("ana", false, false), person("ben", false, true)]);
+        let after = room(vec![
+            person("me", true, true),
+            person("ana", false, true),
+            person("ben", false, true),
+            person("cleo", false, true),
+        ]);
+        assert_eq!(raised_hands(&before, &after), 1, "Ana raised hers; the own hand, Ben's still raised one and Cleo arriving with hers stay silent");
+        assert_eq!(raised_hands(&RoomState::default(), &after), 0, "joining a room with hands up is silent");
+        assert_eq!(raised_hands(&after, &before), 0, "lowering is silent");
+    }
 
     #[test]
     fn a_holder_without_meetings_here_hands_the_meeting_to_the_browser_and_says_why() {

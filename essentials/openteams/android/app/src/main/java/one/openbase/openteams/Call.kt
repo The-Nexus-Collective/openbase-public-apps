@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ class CallModel(private val app: AppModel, private val context: Context) {
         val was = view
         if (view != next) view = next
         audio(next)
+        if (next != null && was != null && next.handsRaised > was.handsRaised) playHandSound()
         if (next == null) {
             open = false
             panel = null
@@ -217,6 +219,17 @@ class CallModel(private val app: AppModel, private val context: Context) {
      * and a foreground service that keeps the microphone while the screen is off or another app
      * is in front. Off again once it ended.
      */
+    /** Someone else raised a hand: the sound every call client plays, as an in-call tone on the call's speaker. */
+    private fun playHandSound() {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val player = MediaPlayer.create(context, R.raw.hand_raised, attributes, audio.generateAudioSessionId()) ?: return
+        player.setOnCompletionListener { it.release() }
+        player.start()
+    }
+
     private fun audio(view: MeetingView?) {
         val wanted = view != null && view.phase != MeetingPhase.ENDED && view.phase != MeetingPhase.DECLINED && view.phase != MeetingPhase.PREJOIN
         if (wanted == audioOn) return

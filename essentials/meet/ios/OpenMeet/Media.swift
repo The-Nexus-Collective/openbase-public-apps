@@ -194,3 +194,15 @@ struct VideoTile: View {
         return UIImage(cgImage: cgImage, scale: 1, orientation: orientation)
     }
 }
+
+/// The sound every Openbase.one call client plays when someone else raises a hand, through the call's audio route.
+@MainActor
+enum HandSound {
+    private static let player = Bundle.main.url(forResource: "hand-raised", withExtension: "wav").flatMap { try? AVAudioPlayer(contentsOf: $0) }
+
+    static func play() {
+        guard let player else { return }
+        player.currentTime = 0
+        player.play()
+    }
+}

@@ -70,6 +70,7 @@ final class CallModel {
         let was = view
         if view != next { view = next }
         audio(next)
+        if let next, let was, next.handsRaised > was.handsRaised { HandSound.play() }
         guard let next else {
             open = false
             panel = nil
@@ -283,5 +284,17 @@ extension PersonView {
     /// Someone in a call drawn like anyone else: their picture, or their initials on their colour.
     init(_ p: MeetingPersonView) {
         self.init(id: p.identity, name: p.name, initials: p.initials, color: p.color, online: false, image: p.image, statusEmoji: "")
+    }
+}
+
+/// The sound every Openbase.one call client plays when someone else raises a hand, through the call's audio route.
+@MainActor
+enum HandSound {
+    private static let player = Bundle.main.url(forResource: "hand-raised", withExtension: "wav").flatMap { try? AVAudioPlayer(contentsOf: $0) }
+
+    static func play() {
+        guard let player else { return }
+        player.currentTime = 0
+        player.play()
     }
 }

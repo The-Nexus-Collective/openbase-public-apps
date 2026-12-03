@@ -114,7 +114,8 @@ again and redraws the rows whose content changed.
   workspace's `meeting@1` holder to let the person in (`join`), waits in its lobby, connects, and
   reconnects with a fresh ticket after a drop; the window draws prejoin with device choice and
   preview, gallery and speaker layout, screen share (a whole screen or one window, chosen in a sheet
-  with a picture of each on macOS and in a list on Windows), chat, people with raised hands, the lobby for
+  with a picture of each on macOS and in a list on Windows), chat, people with raised hands (a short sound when
+  someone else raises one, the same file as on the web), the lobby for
   moderators (admit, decline, mute, remove, end for everyone), recording and transcript notice,
   live captions recognised on the device, reactions, dial-in and the guest link. The camera blurs
   the background (Vision on macOS, MediaPipe's selfie segmentation on Windows). A small window

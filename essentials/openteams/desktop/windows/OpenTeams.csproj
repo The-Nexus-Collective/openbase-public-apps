@@ -37,6 +37,7 @@
 
   <ItemGroup>
     <Content Include="..\brand\openteams.ico" Link="openteams.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\macos\Resources\hand-raised.wav" Link="hand-raised.wav" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The background blur's person segmentation; build.sh downloads it (MediaPipe, Apache-2.0). -->
     <Content Include="selfie-segmentation.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('selfie-segmentation.onnx')" />
     <None Include="$(EngineDll)" Link="openteams_engine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(EngineDll)')" />

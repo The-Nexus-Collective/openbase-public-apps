@@ -98,6 +98,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         let next = engine.meeting()
         let was = view
         if view != next { view = next }
+        if let next, let was, next.handsRaised > was.handsRaised { HandSound.play() }
         guard let next else {
             close()
             return
@@ -440,5 +441,17 @@ final class DockBadge: NSView {
             let s = symbol.size
             symbol.draw(in: NSRect(x: badge.midX - s.width / 2, y: badge.midY - s.height / 2, width: s.width, height: s.height))
         }
+    }
+}
+
+/// The sound every Openbase.one call client plays when someone else raises a hand, through the call's audio route.
+@MainActor
+enum HandSound {
+    private static let player = Bundle.main.url(forResource: "hand-raised", withExtension: "wav").flatMap { try? AVAudioPlayer(contentsOf: $0) }
+
+    static func play() {
+        guard let player else { return }
+        player.currentTime = 0
+        player.play()
     }
 }
