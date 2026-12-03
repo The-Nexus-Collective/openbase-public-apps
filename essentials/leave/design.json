@@ -1650,6 +1650,14 @@
         "requestAbsence",
         "cancelAbsence"
       ]
+    },
+    {
+      "id": "R21",
+      "text": "A sick child in a German legal entity takes days per child and year and, across all children, at most the yearly cap; a single parent has the higher numbers. Leave keeps no children: HR records how many there are and whether the person is a single parent, the person names which child.",
+      "enforcedBy": [
+        "requestAbsence",
+        "saveFact"
+      ]
     }
   ],
   "scenarios": [
@@ -2121,6 +2129,18 @@
       "given": "a Polish employee whose leave seniority counts from 1 March 2017 at HR Core",
       "when": "HR recalculates, then books a month of unpaid leave in 2026 and recalculates again",
       "then": "6 days of supplementary leave are granted on 1 March 2027, and after the unpaid month on 31 March 2027 instead"
+    },
+    {
+      "id": "S40",
+      "rule": "R21",
+      "covers": [
+        "saveFact",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a German employee with three children, as HR recorded, in 2026",
+      "when": "they take 15 days for the first child, one more for it, 15 for the second and 6 for the third, then HR records them as a single parent",
+      "then": "the 16th day for the first child and the 6 days beyond the cap of 35 are refused, a fourth child is unknown; as a single parent the 6 days fit"
     }
   ],
   "confirmed": true

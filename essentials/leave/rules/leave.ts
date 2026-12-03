@@ -55,7 +55,11 @@ export type StatutoryType = {
   category: Category
   /** Takes annual leave, has its own limit, or takes nothing. */
   counts: 'annual' | 'own' | 'none'
-  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year' }
+  /**
+   * `per: 'child'`: `key` per child and year, `single` instead for a person with the flag `single-parent`, and at
+   * most `cap` (`capSingle`) across all children in a year.
+   */
+  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year'; single?: string; cap?: string; capSingle?: string }
   approval: 'request' | 'grant' | 'none'
   away: boolean
   /** Health data: HR only. */

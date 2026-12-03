@@ -2,7 +2,7 @@ import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/se
 import { f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
-import { addDays, isDay, overlaps, round, type Day } from '../rules/core'
+import { addDays, isDay, overlaps, round, type Day, type Facts } from '../rules/core'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
@@ -33,6 +33,38 @@ async function overtimeBalance(ctx: Ctx, employment: string, on: Day): Promise<{
   const res = await formats(ctx).call('overtime-account@1', 'balance', { employment, on })
   if (res.status === 'none') throw conflict('Time keeps the overtime account, and no app of the workspace holds it')
   return { hours: Number(res.result.hours ?? 0), floor: Number(res.result.floor ?? 0) }
+}
+
+/** A dated value of the employment's country pack, or null. */
+function valueOf(country: string | null, key: string | undefined, on: Day): number | null {
+  if (!key) return null
+  const v = leavePackFor(country).values.find((r) => r.key === key && r.validFrom <= on && (r.validUntil === null || on <= r.validUntil))?.value
+  return typeof v === 'number' ? v : null
+}
+
+/**
+ * A limit per child (§ 45 SGB V): the days for this child in the year, and all children together under the yearly
+ * cap; a single parent (the flag `single-parent`) has the higher numbers. Leave keeps no children: HR enters how
+ * many there are (the figure `children`) and the person names which one (1, 2, …).
+ */
+async function childLimit(
+  ctx: Ctx,
+  input: { type: TypeDef; country: string | null; employment: string; facts: Facts; mine: readonly Absence[]; child: number | null; these: number; on: Day },
+): Promise<{ over: boolean; issue: string }> {
+  const limit = input.type.limit!
+  const children = (await listAll(ctx, 'facts', { employment: input.employment, kind: 'figure', key: 'children' })).map((f) => f.value ?? 0).pop() ?? 1
+  if (!input.child) throw invalid('Name the child', ['child: 1 for the first child, 2 for the second …'])
+  if (input.child > Math.max(1, children)) throw invalid('No such child', [`child: HR recorded ${children} child(ren)`])
+  const single = input.facts.flags.some((f) => f.kind === 'single-parent' && f.from <= input.on && (f.to === null || input.on <= f.to))
+  const perChild = valueOf(input.country, single ? (limit.single ?? limit.key) : limit.key, input.on)
+  const cap = valueOf(input.country, single ? (limit.capSingle ?? limit.cap) : limit.cap, input.on)
+  const year = input.on.slice(0, 4)
+  const same = input.mine.filter((a) => typeOfAbsence(a) === input.type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year))
+  const forChild = same.filter((a) => (a.child ?? 1) === input.child).reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0)
+  const all = same.reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0)
+  if (perChild !== null && forChild + input.these > perChild + 1e-6) return { over: true, issue: `child ${input.child}: limit ${perChild}, used ${forChild}` }
+  if (cap !== null && all + input.these > cap + 1e-6) return { over: true, issue: `all children: limit ${cap}, used ${all}` }
+  return { over: false, issue: '' }
 }
 
 /** The days of an absence as a limit counts them: each working day by its share. */
@@ -76,6 +108,7 @@ export type AbsenceInput = {
   employment?: string | null
   partTimeWork?: boolean | null
   planned?: boolean | null
+  child?: number | null
 }
 
 /**
@@ -136,7 +169,14 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     }
     // A type's own limit counts days (a half day as half), also where the account keeps hours; the previous
     // employer's days count where the law says so (on-demand leave, PL13).
-    const limit = type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
+    const limit = type.limit?.per === 'child' ? null : type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
+    if (type.limit?.per === 'child') {
+      const checked = await childLimit(ctx, { type, country, employment: employment.ref, facts: state.facts, mine, child: input.child ?? null, these: limitDays(days), on: input.startDate })
+      if (checked.over) {
+        if (!hr) throw conflict('More than the law allows for a sick child this year', [checked.issue])
+        warning = 'over-limit'
+      }
+    }
     if (limit !== null) {
       const year = input.startDate.slice(0, 4)
       const prior =
@@ -180,6 +220,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
       bookedBy: forOther ? self : null,
       partTimeWork: hr && input.partTimeWork ? true : null,
       planned: input.planned ? true : null,
+      child: type.limit?.per === 'child' ? (input.child ?? null) : null,
       state: 'requested' as const,
     }
     return { data, amount, unit: state.unit.unit, warning }
@@ -202,6 +243,7 @@ export const requestAbsence = defineAction(
       employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
       partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
       planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
+      child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'For a sick child: which of the person’s children, 1 for the first; no data about the child is kept.' }),
     },
     output: {
       id: f.string({ required: true }),

@@ -99,7 +99,7 @@ const facts = defineCollection({
   fields: {
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
-    kind: f.enum(['flag', 'previous'] as const, { required: true, label: 'Kind' }),
+    kind: f.enum(['flag', 'previous', 'figure'] as const, { required: true, label: 'Kind', description: 'flag: a dated flag the pack reads; previous: a figure of the previous employer; figure: a figure about the person, such as how many children (§ 45 SGB V).' }),
     key: f.string({ required: true, maxLength: 80, label: 'Fact', description: 'A flag the pack declares, or a figure of the previous employer.' }),
     value: f.number({ label: 'Figure' }),
     from: f.date({ label: 'From' }),
@@ -141,6 +141,7 @@ const absences = defineCollection({
     note: f.text({ maxLength: 1000, label: 'Note', access: { read: [...TEAM] } }),
     partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'Months with part-time work are left out of a reduction (L17).', access: { read: [...TEAM] } }),
     givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].', access: { read: [...TEAM] } }),
+    child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'Which of the person’s children a sick-child absence is for; no data about the child.', access: { read: ['owner', ...HR, 'app'], write: ['owner', ...HR, 'app'] } }),
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },

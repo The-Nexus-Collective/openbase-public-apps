@@ -221,7 +221,7 @@ function retention({ record, date }: { record: string; facts: Facts; date: Day }
 const type = (key: string, t: Omit<StatutoryType, 'key'>): StatutoryType => ({ key, ...t })
 
 const TYPES: StatutoryType[] = [
-  type('de.child-sick', { category: 'child-sick', counts: 'own', limit: { key: 'de.release.childSick', per: 'year' }, approval: 'none', away: true, health: true, interruptsLeave: false, reducesAnnual: false }),
+  type('de.child-sick', { category: 'child-sick', counts: 'own', limit: { key: 'de.release.childSick', per: 'child', single: 'de.release.childSickSingle', cap: 'de.release.childSickCap', capSingle: 'de.release.childSickCapSingle' }, approval: 'none', away: true, health: true, interruptsLeave: false, reducesAnnual: false }),
   type('de.maternity', { category: 'maternity', counts: 'none', approval: 'none', away: true, health: true, interruptsLeave: true, reducesAnnual: false, bookedBy: 'hr' }),
   type('de.parental', { category: 'parental', counts: 'none', approval: 'none', away: true, health: false, interruptsLeave: false, reducesAnnual: true, bookedBy: 'hr' }),
   type('de.short-term-care', { category: 'care', counts: 'own', limit: { key: 'de.release.shortTermCare', per: 'occasion' }, approval: 'grant', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
@@ -238,7 +238,8 @@ export const dePack: LeavePack = {
   firstDay: '2023-01-01',
   values: VALUES,
   rooms: ROOMS,
-  flags: [],
+  // § 45 (2) SGB V: a single parent has twice the days for a sick child.
+  flags: ['single-parent'],
   reviewed: null,
   types: TYPES,
   rules: [

@@ -207,5 +207,6 @@
   "importBalances": "Salden zum Start",
   "importHint": "Importiere zuerst die Abwesenheiten, dann die Salden: Abwesenheiten zählt die Abwesenheiten und bucht die Differenz zum Saldo, den euer bisheriges Werkzeug zeigt.",
   "rule_core-L23-opening": "Saldo zum Start",
-  "type_time-off-in-lieu": "Freizeitausgleich"
+  "type_time-off-in-lieu": "Freizeitausgleich",
+  "child": "Kind (1 für das erste)"
 }

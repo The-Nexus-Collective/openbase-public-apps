@@ -207,5 +207,6 @@
   "importBalances": "Balances at go-live",
   "importHint": "Import the absences first, then the balances: Leave counts the absences and books the difference to the balance your old tool shows.",
   "rule_core-L23-opening": "Balance at go-live",
-  "type_time-off-in-lieu": "Time off in lieu"
+  "type_time-off-in-lieu": "Time off in lieu",
+  "child": "Child (1 for the first)"
 }

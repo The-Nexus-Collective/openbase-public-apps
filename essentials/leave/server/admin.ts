@@ -9,6 +9,9 @@ import { queueSync, typesOf } from './absences'
 import { accountOf, countryOf, factsOf, getEmployment } from './hr'
 import { conflict, invalid, notFound, requireHr } from './model'
 
+/** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
+const FIGURES = ['children']
+
 const MONTH_DAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 
 export const saveType = defineAction(
@@ -150,7 +153,7 @@ export const saveFact = defineAction(
     effect: 'write',
     input: {
       employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
-      kind: f.enum(['flag', 'previous'] as const, { required: true, label: 'Kind' }),
+      kind: f.enum(['flag', 'previous', 'figure'] as const, { required: true, label: 'Kind' }),
       key: f.string({ required: true, maxLength: 80, label: 'Fact' }),
       value: f.number({ label: 'Figure' }),
       from: f.date({ label: 'From' }),
@@ -168,6 +171,7 @@ export const saveFact = defineAction(
       const pack = leavePackFor(await countryOf(ctx, employment.legalEntity))
       if (!pack.flags.includes(input.key)) throw invalid('The country rules read no such flag', [`key: one of ${pack.flags.join(', ') || 'none'}`])
     } else if (typeof input.value !== 'number') throw invalid('A figure needs its value', ['value: required'])
+    else if (input.kind === 'figure' && !FIGURES.includes(input.key)) throw invalid('Leave reads no such figure', [`key: one of ${FIGURES.join(', ')}`])
     if (input.from && input.to && input.to < input.from) throw invalid('Ends before it starts', ['to: on or after from'])
     const saved = await ctx.db.collection('facts').insert({ person, employment: employment.ref, kind: input.kind, key: input.key, value: input.value ?? null, from: input.from ?? null, to: input.to ?? null })
     await queueSync(ctx, employment.ref)

@@ -207,5 +207,6 @@
   "importBalances": "Salda na start",
   "importHint": "Najpierw zaimportuj nieobecności, potem salda: Nieobecności policzą nieobecności i zaksięgują różnicę do salda z waszego dotychczasowego narzędzia.",
   "rule_core-L23-opening": "Saldo na start",
-  "type_time-off-in-lieu": "Odbiór nadgodzin"
+  "type_time-off-in-lieu": "Odbiór nadgodzin",
+  "child": "Dziecko (1 dla pierwszego)"
 }

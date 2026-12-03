@@ -3,7 +3,7 @@
   "obligations": [
     "LD15"
   ],
-  "title": "A sick child has its own yearly limit, a hint",
+  "title": "A sick child: days per child and year, more for a single parent, a yearly cap across children (§ 45 SGB V)",
   "fn": "type",
   "facts": {},
   "input": {
@@ -13,7 +13,10 @@
     "counts": "own",
     "limit": {
       "key": "de.release.childSick",
-      "per": "year"
+      "per": "child",
+      "single": "de.release.childSickSingle",
+      "cap": "de.release.childSickCap",
+      "capSingle": "de.release.childSickCapSingle"
     },
     "health": true
   }
