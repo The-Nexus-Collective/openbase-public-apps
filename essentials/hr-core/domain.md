@@ -18,7 +18,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: assign
 - **R6** Working time is a dated entry per employment with hours per weekday, its kind and the leave days a year. The planned hours of a day are the hours of that weekday, none before the start or after the exit.
   - Enforced by: setWorkingTime, plannedHours
-- **R7** Company days change a day for one location or all: a share of 0 closes it, 0.5 is a half day such as 24 December, 1 a normal working day, also on a public holiday that does not apply at the location. A company day wins over a public holiday; one per date and locations.
+- **R7** Company days change a day for one location or all: a share of 0 closes it, 0.5 is a half day such as 24 December, 1 a normal working day, also on a public holiday that does not apply at the location. A company day wins over a public holiday; one per date and locations. For a legal entity in Poland that employs someone, HR of the whole company and the HR teams covering it are told once, from two months ahead, of each public holiday on a Saturday: everyone is owed another day off in the same settlement period (art. 130 § 2 KP), which HR sets as a company day.
   - Enforced by: saveCompanyDay, plannedHours
 - **R8** HR, which is the workspace admins and the people with the HR role, reads and changes all master data. Nobody else changes any, except what a person proposes about themself (R93), which HR Core applies.
   - Enforced by: employees.access, employments.access, hire, assign
@@ -116,8 +116,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, saveLegalEntity, saveLocation
 - **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
   - Enforced by: saveTeam, listPeople
-- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to), and only for employments HR lets it read.
-  - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime
+- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers.
+  - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime, ageBands
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
   - Enforced by: personOverview, orgData, disabilityList
 - **R58** Everyone keeps their own views of the people list (filters, sort, list or table, columns) and of the documents across people (which documents, category, title, timeframe); only who made a view, and HR, change or delete it; only HR shares a view with everyone, and at most one per list is the default. A view stays with its list.
@@ -1532,10 +1532,38 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then each is refused; Greta's page has no identifier field; the member sees nothing and Piotr's PESEL stays
 - Covers: savePersonalDetails
 
+### S234 (R56)
+
+- Given Ana, born on 15 June 2009, works for a legal entity, and HR lets an app read people
+- When The app, acting as itself, asks for her age bands in 2026
+- Then it gets under 17 until 14 June and under 18 from 15 June, and no date of birth
+- Covers: ageBands
+
+### S235 (R56) - refused
+
+- Given Ana's employment does not list an app among those that read people
+- When The app, acting as itself, asks for her age bands
+- Then it is refused
+- Covers: ageBands
+
+### S236 (R56) - refused
+
+- Given Mia works under a manager; HR has not entered her date of birth yet
+- When HR asks for her age bands, enters the date of birth and asks again, her manager asks, and HR asks for more than a year
+- Then HR gets no bands, then under 16 and under 17 split at her birthday; the manager and the long range are refused
+- Covers: ageBands, savePersonalDetails
+
+### S237 (R7)
+
+- Given A Polish and a German legal entity each employ someone; 26 December 2026 is a Saturday
+- When The daily run goes twice in the two months before a Polish public holiday on a Saturday
+- Then HR is told once per such holiday for the Polish legal entity, naming the holiday, its date and the day off owed; the German one gets nothing
+- Covers: saveLegalEntity, publicHolidays
+
 ## Shared data
 
 - Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving
-- Holds **employment@1** in employments, for Payroll preparation, Leave (dates and the day leave seniority counts from), benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
+- Holds **employment@1** in employments, for Payroll preparation, Leave and Time (dates, the day leave seniority counts from, age bands), benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
 - Holds **legal-entity@1** in legalEntities, for Payroll preparation and Analytics, per company of the group
 - Holds **team@1** in teams, for Analytics, Approvals and org charts
 - Holds **location@1** in locations, for Leave, Time tracking and Shift planning, for the public holidays of a place

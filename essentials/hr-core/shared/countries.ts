@@ -16,6 +16,16 @@ export function asksLeaveSeniority(country: string | null | undefined): boolean 
   return Boolean(country && LEAVE_SENIORITY.includes(country))
 }
 
+/**
+ * Countries where a public holiday on a Saturday owes everyone another day off in the same settlement period:
+ * Poland, art. 130 § 2 KP (PQ10, PL30). HR Core reminds HR to set that day as a company day; Time checks it.
+ */
+const SATURDAY_HOLIDAY_DAY_OFF: readonly string[] = ['PL']
+
+export function owesDayForSaturdayHoliday(country: string | null | undefined): boolean {
+  return Boolean(country && SATURDAY_HOLIDAY_DAY_OFF.includes(country))
+}
+
 export function showsStatutoryLeave(country: string | null | undefined): boolean {
   return Boolean(country && STATUTORY_LEAVE_HINT.includes(country))
 }

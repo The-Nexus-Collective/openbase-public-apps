@@ -267,7 +267,7 @@ async function planOf(ctx: Ctx, e: Rec<'employments'>) {
 }
 
 /** An app acting as itself reads only employments HR lets it read (readerApps, from readerGrants); a person's own access decides otherwise. */
-function requireReader(ctx: Ctx, e: Rec<'employments'>): void {
+export function requireReader(ctx: Ctx, e: Rec<'employments'>): void {
   const caller = ctx.user.app
   if (caller && !(e.readerApps ?? []).includes(caller.id)) throw forbidden(`${caller.name} may not read this employment: HR lets apps read people in HR Core`)
 }

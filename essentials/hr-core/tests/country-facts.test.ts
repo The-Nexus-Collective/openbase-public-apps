@@ -3,10 +3,13 @@ import { createTestClient, TEST_APPS } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { CONTRACTS } from '../contract'
 import { addDays } from '../shared/dates'
-import { asksLeaveSeniority, showsStatutoryLeave } from '../shared/countries'
+import { ageBandsOf, ageReachedOn, underOn } from '../shared/age-bands'
+import { asksLeaveSeniority, owesDayForSaturdayHoliday, showsStatutoryLeave } from '../shared/countries'
+import { saturdayHolidaysDue } from '../shared/saturday-holidays'
 import { nationalIdIssue, nationalIdTypeOf, nationalIdTypesFor } from '../shared/national-ids'
-import { as, day, hire, hr, personOf, settle, unique, week } from './helpers'
+import { UPKEEP_MS, as, day, hire, hr, personOf, settle, today, unique, week } from './helpers'
 
+type Bands = { bands: { from: string; to: string; under: number | null }[] }
 type Day = { date: string; hours: number; scheduled: number; reason: string }
 type Employment = { id: string; startDate: string; leaveSeniorityFrom?: string | null; masked?: string[] }
 type Details = { id: string; nationalIdType?: string | null; nationalId?: string | null; masked?: string[] }
@@ -45,24 +48,35 @@ describe('facts for Leave and Time across countries', () => {
     expect(showsStatutoryLeave(employment.legalEntityCountry)).toBe(false)
   })
 
-  it('[S233] an app acting as itself reads planned hours only once HR lets it read people', async () => {
+  it('[S233][S234][S235] an app acting as itself reads planned hours and age bands only once HR lets it read people', async () => {
     const caller = createTestClient(app, { app: 'caller' })
     const made = await hire({ firstName: 'Ana', lastName: unique('Zeitplan'), startDate: '2026-01-01' })
     await hr.action('setWorkingTime', { employment: made.id, validFrom: '2026-01-01', ...week(8) })
+    await hr.action('savePersonalDetails', { employee: made.employee, dateOfBirth: '2009-06-15' })
+    const year = { employment: made.id, from: '2026-01-01', to: '2026-12-31' }
     const status = (call: Promise<unknown>) => call.then(() => 200, (err: { status?: number }) => err.status)
     expect(await status(caller.action('personDays', { employment: made.id, from: '2026-12-01', to: '2026-12-07' }))).toBe(403)
     expect(await status(caller.action('plannedHours', { employment: made.id, date: '2026-12-01' }))).toBe(403)
+    expect(await status(caller.action('ageBands', year))).toBe(403)
     try {
       await hr.action('saveReaderApps', { apps: [TEST_APPS.caller.id] })
       await settle()
       const range = await caller.action<{ days: unknown[] }>('personDays', { employment: made.id, from: '2026-12-01', to: '2026-12-07' })
       expect(range.days).toHaveLength(7)
       expect(await caller.action('plannedHours', { employment: made.id, date: '2026-12-01' })).toMatchObject({ hours: 8, reason: 'working' })
+      const bands = await caller.action<Bands & Record<string, unknown>>('ageBands', year)
+      expect(bands.bands).toEqual([
+        { from: '2026-01-01', to: '2026-06-14', under: 17 },
+        { from: '2026-06-15', to: '2026-12-31', under: 18 },
+      ])
+      expect(JSON.stringify(bands)).not.toContain('2009')
+      const answer = CONTRACTS['employment@1'].actions.ageBands!.output as unknown as { required: string[] }
+      for (const key of answer.required) expect(bands).toHaveProperty(key)
     } finally {
       await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
-  })
+  }, UPKEEP_MS)
 
   it('[S229] HR enters the day leave seniority counts from; the person and HR read it, and only Poland asks for it', async () => {
     expect(asksLeaveSeniority('PL')).toBe(true)
@@ -128,5 +142,55 @@ describe('facts for Leave and Time across countries', () => {
     const refused = await as('member').action('savePersonalDetails', { employee: made.employee, nationalId: null }).then(() => null, (err: { status?: number }) => err.status)
     expect([403, 404]).toContain(refused)
     expect((await hr.collection('personalDetails').get(details!.id))?.nationalId).toBe('44051401359')
+  })
+
+  it('[S236] age bands are for HR with the personal-details right and the person, not for the manager; the date of birth stays inside', async () => {
+    expect(ageReachedOn('2008-02-29', 18)).toBe('2026-03-01')
+    expect(ageReachedOn('2008-02-29', 16)).toBe('2024-02-29')
+    expect(underOn('2012-01-10', '2026-01-09')).toBe(15)
+    expect(underOn('2008-03-01', '2026-03-01')).toBeNull()
+    expect(ageBandsOf('2011-07-01', '2026-01-01', '2026-12-31')).toEqual([
+      { from: '2026-01-01', to: '2026-06-30', under: 15 },
+      { from: '2026-07-01', to: '2026-12-31', under: 16 },
+    ])
+    expect(ageBandsOf('1990-05-05', '2026-01-01', '2026-01-31')).toEqual([{ from: '2026-01-01', to: '2026-01-31', under: null }])
+    const boss = await personOf('manager')
+    const made = await hire({ firstName: 'Mia', lastName: unique('Jung'), startDate: day(-30), manager: boss.employee })
+    await settle()
+    const range = { employment: made.id, from: '2026-01-01', to: '2026-01-31' }
+    expect((await hr.action<Bands>('ageBands', range)).bands).toEqual([])
+    await hr.action('savePersonalDetails', { employee: made.employee, dateOfBirth: '2010-01-20' })
+    expect((await hr.action<Bands>('ageBands', range)).bands).toEqual([
+      { from: '2026-01-01', to: '2026-01-19', under: 16 },
+      { from: '2026-01-20', to: '2026-01-31', under: 17 },
+    ])
+    await expect(as('manager').action('ageBands', range)).rejects.toMatchObject({ status: 403 })
+    await expect(hr.action('ageBands', { employment: made.id, from: '2026-01-01', to: '2027-01-02' })).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('[S237] HR of a Polish legal entity hears of each public holiday on a Saturday ahead, once; a German one does not', async () => {
+    expect(owesDayForSaturdayHoliday('PL')).toBe(true)
+    expect(owesDayForSaturdayHoliday('DE')).toBe(false)
+    const days = [{ date: '2026-12-25' }, { date: '2026-12-26' }, { date: '2027-05-01' }]
+    expect(saturdayHolidaysDue(days, '2026-10-26')).toEqual([])
+    expect(saturdayHolidaysDue(days, '2026-12-03')).toEqual([{ date: '2026-12-26' }])
+    expect(saturdayHolidaysDue(days, '2026-12-27')).toEqual([])
+    expect(saturdayHolidaysDue(days, '2027-03-02')).toEqual([{ date: '2027-05-01' }])
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Święta Sp. z o.o.'), country: 'PL' })
+    const german = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Feiertag GmbH'), country: 'DE' })
+    await hire({ firstName: 'Ola', lastName: unique('Sobota'), legalEntity: polish.id, startDate: day(-30) })
+    await hire({ firstName: 'Udo', lastName: unique('Samstag'), legalEntity: german.id, startDate: day(-30) })
+    const holidays = []
+    for (const year of new Set([today, addDays(today, 60)].map((d) => Number(d.slice(0, 4))))) {
+      holidays.push(...(await hr.action<{ holidays: { date: string }[] }>('publicHolidays', { calendar: 'PL', year })).holidays)
+    }
+    const expected = saturdayHolidaysDue(holidays, today)
+    const about = async (id: string) => (await hr.notifications.list({ limit: 100 })).items.filter((n) => n.record.id === id)
+    for (let run = 0; run < 2; run++) {
+      await hr.triggers.fire('daily')
+      await settle()
+    }
+    expect(await about(polish.id)).toHaveLength(expected.length)
+    expect(await about(german.id)).toHaveLength(0)
   })
 })

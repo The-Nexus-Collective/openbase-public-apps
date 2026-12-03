@@ -106,6 +106,37 @@ export const employmentContract: ContractDefinition = {
         { rule: 'notBefore', field: 'probationEndDate', other: 'startDate' },
       ],
     },
+    // Added while apps used employment@1 in live: optional for holders, and callable by apps as themselves from the start.
+    ageBands: {
+      description:
+        'The age bands of the employment’s person for every day from `from` to `to` (at most 366 days), never the date of birth: runs of days (`from`, `to`, both included) with `under` 15, 16, 17 or 18, the lowest age the person has not reached yet, or null from 18 on. No bands when the holder does not know the date of birth. For rules about young workers (JArbSchG, Polish młodociani) and leave by age. Apps acting as themselves call it for employments HR lets them read; among people only the person and HR with the personal-details right, never managers. Someone born on 29 February reaches an age on 1 March in a year without it.',
+      input: {
+        type: 'object',
+        properties: { employment: { type: 'string', ref: 'employment@1' }, from: date, to: date },
+        required: ['employment', 'from', 'to'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          employment: { type: 'string', ref: 'employment@1' },
+          from: date,
+          to: date,
+          bands: {
+            type: 'array',
+            maxItems: 5,
+            items: {
+              type: 'object',
+              properties: { from: date, to: date, under: { type: ['number', 'null'], minimum: 15, maximum: 18, integer: true } },
+              required: ['from', 'to', 'under'],
+            },
+          },
+        },
+        required: ['employment', 'from', 'to', 'bands'],
+      },
+      target: 'employment',
+      optional: true,
+      apps: true,
+    },
   },
   states: { hired: {}, active: {}, leaving: {}, left: { final: true } },
   events: {

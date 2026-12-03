@@ -1078,7 +1078,9 @@ export default defineApp({
           jobDescription: 'jobDescription',
           collectiveAgreement: 'collectiveAgreement',
         },
-        actions: { hire: 'hire' },
+        actions: { hire: 'hire', ageBands: 'ageBands' },
+        // An app acting as itself (Time's and Leave's schedules) reads age bands once HR lets it read people.
+        callers: 'readerGrants.apps',
         states: { hired: ['hired'], active: ['active'], leaving: ['leaving'], left: ['left'] },
       },
       'legal-entity@1': { collection: 'legalEntities', fields: { name: 'name', country: 'country', fullTimeHours: 'fullTimeHours', currency: 'currency', dissolvedOn: 'dissolvedOn' }, actions: {} },

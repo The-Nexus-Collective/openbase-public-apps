@@ -21,6 +21,8 @@ import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, remove
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
+import { ageBands } from './age'
+import { sendSaturdayHolidays } from './saturday-holidays'
 import { proposeWorkingTime, bulkWorkingTime, deleteCompanyDay, deleteTemplate, holidayRegions, personDays, plannedHours, publicHolidays, removeWorkingTime, saveCompanyDay, saveTemplate, setWorkingTime } from './time'
 
 /**
@@ -182,7 +184,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits and documents, sends HR’s reminders, counts by gender, drops old previews',
+    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents, Polish Saturday holidays, sends HR’s reminders, counts by gender, drops old previews',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -196,6 +198,7 @@ const daily = defineTrigger(
     await sendWorkspaceGroups(ctx, { force: true })
     await sendReminders(ctx, day)
     await sendPermitReminders(ctx, day)
+    await sendSaturdayHolidays(ctx, day)
     await sendHrReminders(ctx, day)
     await sendDocumentExpiry(ctx, day)
     await refreshBirthdays(ctx)
@@ -252,6 +255,7 @@ export default createWorker(app, {
     saveView,
     deleteView,
     personDays,
+    ageBands,
     disabilityList,
     deleteLegalEntity,
     saveCostCenter,
