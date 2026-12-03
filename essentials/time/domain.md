@@ -84,6 +84,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: myBalances, closeMonth, exportMonth
 - **R39** Time off in lieu costs the account its hours divided by the time-off factor: the law's where it sets one (Poland 1 at the person's request, 1.5 set by the employer), else the legal entity's factor (T13).
   - Enforced by: drawTimeOff, saveSettings
+- **R40** In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of a planned workday without time or absence names that duty, and the manager sees it on the missing day; nobody is told per case (T5).
+  - Enforced by: days.access, days.findings
 
 ## Scenarios
 
@@ -608,6 +610,12 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given 5 account hours from January and 4 from June, 5 taken out in August
 - When Time asks since when hours are open
 - Then since June; with only January's 5 and 5 taken out, none
+
+### S77 (R40)
+
+- Given a colleague of the Polish company with a planned workday yesterday and no time
+- When the morning reminder runs
+- Then they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day
 
 ## Shared data
 

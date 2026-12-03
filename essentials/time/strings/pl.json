@@ -228,5 +228,6 @@
   "rule_time_account_age": "Godziny na koncie od {since} są wciąż otwarte: trzeba je wypłacić lub oddać w ciągu {months} miesięcy.",
   "csv_owedOpen": "Należne dni wolne",
   "csv_overtimeAt": "Nadgodziny z dodatkiem {percent}%",
-  "balanceWarnings": "Ostrzeżenia dotyczące konta"
+  "balanceWarnings": "Ostrzeżenia dotyczące konta",
+  "rule_pl_PL22_report_by_day_2": "Za {day} nie zarejestrowano czasu ani nieobecności: jeśli byłeś nieobecny, zgłoś to dziś, w drugim dniu nieobecności (§ 2 rozporządzenia w sprawie usprawiedliwiania nieobecności)."
 }

@@ -228,5 +228,6 @@
   "rule_time_account_age": "Kontotimer fra {since} er fortsatt åpne: de må betales ut eller avspaseres innen {months} måneder.",
   "csv_owedOpen": "Fridager som fortsatt skal gis",
   "csv_overtimeAt": "Overtid med {percent} %",
-  "balanceWarnings": "Varsler for kontoen"
+  "balanceWarnings": "Varsler for kontoen",
+  "rule_pl_PL22_report_by_day_2": "Ingen tid og intet fravær registrert for {day}: hvis du var borte, meld det i dag, på fraværets andre dag (§ 2 i forskriften om fravær)."
 }

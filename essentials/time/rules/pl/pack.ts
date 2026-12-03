@@ -36,6 +36,7 @@ const values = createValues(table.values as DatedValue[])
 const v = <T,>(key: string, on: Day) => values.get(key, on) as unknown as T
 
 const RULES = [
+  'pl.PL22.report-by-day-2',
   'pl.PL30.saturday-holiday',
   'pl.PL35.daily-rest',
   'pl.PL35.weekly-rest',
@@ -354,6 +355,8 @@ export const plPack: TimePack = {
   breaks,
   limits,
   period,
+  // § 2 of the regulation on absences (PL22): an absence is reported by its second day; Time's morning reminder names it (agreed with Leave).
+  reportAbsence: ({ on }) => ({ rule: 'pl.PL22.report-by-day-2', byDay: v<number>('pl.absence.reportByDay', on) }),
   overtime,
   windows,
   daysOff,

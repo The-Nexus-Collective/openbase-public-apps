@@ -1487,6 +1487,14 @@
         "drawTimeOff",
         "saveSettings"
       ]
+    },
+    {
+      "id": "R40",
+      "text": "In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of a planned workday without time or absence names that duty, and the manager sees it on the missing day; nobody is told per case (T5).",
+      "enforcedBy": [
+        "days.access",
+        "days.findings"
+      ]
     }
   ],
   "scenarios": [
@@ -2319,6 +2327,14 @@
       "given": "5 account hours from January and 4 from June, 5 taken out in August",
       "when": "Time asks since when hours are open",
       "then": "since June; with only January's 5 and 5 taken out, none"
+    },
+    {
+      "id": "S77",
+      "rule": "R40",
+      "expect": "allowed",
+      "given": "a colleague of the Polish company with a planned workday yesterday and no time",
+      "when": "the morning reminder runs",
+      "then": "they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day"
     }
   ],
   "answers": {},

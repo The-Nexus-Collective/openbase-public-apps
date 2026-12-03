@@ -351,6 +351,18 @@
       "basis": "law",
       "checked": "secondary",
       "url": "https://eli.gov.pl/eli/DU/2018/357/ogl"
+    },
+    {
+      "key": "pl.absence.reportByDay",
+      "value": 2,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 of the regulation on absences (Dz.U. 2014 poz. 1632)",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
     }
   ],
   "rooms": [

@@ -1,0 +1,16 @@
+{
+  "id": "pl-31",
+  "obligations": [
+    "PL22"
+  ],
+  "title": "An absence is reported by its second day",
+  "fn": "reportAbsence",
+  "facts": {},
+  "input": {
+    "on": "2026-03-03"
+  },
+  "expect": {
+    "rule": "pl.PL22.report-by-day-2",
+    "byDay": 2
+  }
+}

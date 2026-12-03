@@ -228,5 +228,6 @@
   "rule_time_account_age": "Account hours from {since} are still open: they must be paid or given back within {months} months.",
   "csv_owedOpen": "Days off still owed",
   "csv_overtimeAt": "Overtime at {percent} %",
-  "balanceWarnings": "Account warnings"
+  "balanceWarnings": "Account warnings",
+  "rule_pl_PL22_report_by_day_2": "No time and no absence recorded for {day}: if you were absent, report it today, the second day of the absence (§ 2 of the regulation on absences)."
 }

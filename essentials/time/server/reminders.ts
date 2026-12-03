@@ -2,6 +2,7 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays } from '../rules/core'
 import { quietly, text } from '../shared/hr'
+import { ruleKey } from '../shared/findings'
 import { strings, type Key } from '../shared/strings'
 import { dayKey } from './days'
 import { localDay } from '../shared/time'
@@ -51,11 +52,14 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       if (recorded > 0) continue
       if (await ctx.db.collection('clocks').count({ person })) continue
       if (await absent(ctx, job.ref, yesterday)) continue
+      // Where the law sets a day by which an absence is reported (PL22), the reminder on that day names the duty.
+      const duty = c.pack.reportAbsence?.({ facts: c.facts, on: yesterday }) ?? null
+      const named = duty && duty.byDay === 2 ? duty.rule : null
       // The missing day is a record of its own: the manager's list shows it, and the reminder points to it.
       const key = dayKey(person, job.ref, yesterday)
       const [had] = await ctx.db.collection('days').list({ where: { key }, limit: 1 })
-      const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: 'time.missing', severity: 'info', data: {} }], hrFindings: [], windows: {} }))
-      await tell(ctx, person, 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
+      const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: named ?? 'time.missing', severity: named ? 'warning' : 'info', data: { day: yesterday } }], hrFindings: [], windows: {} }))
+      await tell(ctx, person, named ? ruleKey(named) : 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
     }
     // MiLoG § 17 (G9): for the flagged, a planned workday six days ago still without time is due by the end of tomorrow.
     if (offered) continue

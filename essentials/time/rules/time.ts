@@ -74,11 +74,16 @@ export type TimePack = PackBase & {
   overtime(input: { facts: Facts; period: Span; days: readonly Workday[]; plan: readonly PlannedDay[]; absent: readonly AbsentDay[]; usedThisYear: number }): Overtime
   /** The premium windows of a day. */
   windows(input: { facts: Facts; on: Day; plan: PlannedDay; previous?: PlannedDay }): readonly Window[]
+  /**
+   * A duty to report an absence by a day of it, which the core's reminder of
+   * a planned workday without time names; none where the law sets none.
+   */
+  reportAbsence?(input: { facts: Facts; on: Day }): { rule: string; byDay: number } | null
   /** Days or hours off the law owes for work in a span, and by when. */
   daysOff(input: { facts: Facts; days: readonly Workday[]; plan: readonly PlannedDay[]; span: Span }): readonly Owed[]
 }
 
-export const TIME_FUNCTIONS = ['recording', 'workdays', 'breaks', 'limits', 'period', 'overtime', 'windows', 'daysOff', 'retention'] as const
+export const TIME_FUNCTIONS = ['recording', 'workdays', 'breaks', 'limits', 'period', 'overtime', 'windows', 'daysOff', 'reportAbsence', 'retention'] as const
 
 // ---------------------------------------------------------------------------
 // Local time arithmetic, shared by the packs

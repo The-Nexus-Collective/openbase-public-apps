@@ -228,5 +228,6 @@
   "rule_time_account_age": "Kontostunden seit {since} sind noch offen: sie müssen binnen {months} Monaten ausgezahlt oder ausgeglichen werden.",
   "csv_owedOpen": "Noch fällige freie Tage",
   "csv_overtimeAt": "Überstunden mit {percent} %",
-  "balanceWarnings": "Hinweise zum Konto"
+  "balanceWarnings": "Hinweise zum Konto",
+  "rule_pl_PL22_report_by_day_2": "Für {day} ist weder Zeit noch eine Abwesenheit erfasst: Wenn du abwesend warst, melde es heute, am zweiten Tag der Abwesenheit (§ 2 der Verordnung über Abwesenheiten)."
 }

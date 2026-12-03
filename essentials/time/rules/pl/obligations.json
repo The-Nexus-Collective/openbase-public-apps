@@ -1,5 +1,13 @@
 [
   {
+    "id": "PL22",
+    "title": "Report an absence by its second day",
+    "carriedBy": "pack",
+    "functions": [
+      "reportAbsence"
+    ]
+  },
+  {
     "id": "PL29",
     "title": "Public holidays, 24 December from 2025",
     "carriedBy": "hr-core",
