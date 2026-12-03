@@ -13,8 +13,10 @@ export type Filter = { query: string; category: string; tag: string; favorites: 
 export const NO_FILTER: Filter = { query: '', category: '', tag: '', favorites: false, passkeys: false, archive: false }
 
 export type TagCount = TagNode
-type Stamped = { id: string; createdAt: string; updatedAt?: string | null }
+type Stamped = { id: string; createdAt: string; updatedAt?: string | null; contentModifiedAt?: string | null }
 export type Listable = { record: Stamped; content: Contents; damaged?: true }
+
+export const modifiedAt = (record: Stamped): string => record.contentModifiedAt || record.updatedAt || record.createdAt
 
 const lower = (text: string) => text.trim().toLowerCase()
 
@@ -38,7 +40,7 @@ export function within(filter: Filter, { categories: present, tags }: Facets): F
 
 export function sortRows<R extends Listable>(rows: R[], sort: ItemSort, locale: string, title: (row: R) => string, opened: readonly string[] = []): R[] {
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
-  const stamp = (row: R) => Date.parse(sort.by === 'created' ? row.record.createdAt : row.record.updatedAt || row.record.createdAt)
+  const stamp = (row: R) => Date.parse(sort.by === 'created' ? row.record.createdAt : modifiedAt(row.record))
   const ranks = new Map(opened.map((id, i) => [id, i]))
   const direction = sort.ascending ? 1 : -1
   const recency = (a: R, b: R) => {

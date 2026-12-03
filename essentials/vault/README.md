@@ -32,6 +32,10 @@ first. Compare the current version with your draft, then choose
 **Use current version** or **Save my version**. A newer change requires
 another review before it can be replaced.
 
+In Web Vault, “Sign in with” links follow a moved login when you can
+still open its vault. Rotating a vault key does not change item modification
+dates or the order of the modified-date sort.
+
 On the web, switching away from the Vault tab locks it and clears unsaved
 edits and setup input. Save before switching tabs. Keep the tab active while
 importing. A batch that was already sent can still finish, but no new batch

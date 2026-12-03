@@ -8,10 +8,11 @@ import app from '../../openbase.app'
 import { VaultKey, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
 import { currentSession, lockSession, sessionGeneration, rememberVaultName, rememberVaultNames, subscribeSession, trustedKeys, vaultLabels } from '../session-state'
 import { PERSONAL_NAME, shownName, sortedVaults, vaultTitle } from '../navigation'
-import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
+import { NO_FILTER, facets, modifiedAt, monogram, shownRows, within, type Filter } from '../listing'
 import { idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../preferences'
 import { noteOpened, openedItems, subscribeOpened } from '../recent'
 import { duplicated, transfer, transferMenu, type TransferKind, type Transferred } from '../transfer'
+import { linkIdFor, localItemLink } from '../item-links'
 import { ItemFilters } from '../item-filters'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
@@ -283,7 +284,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   }, [session, vaultId, routed?.id, vaults.loading])
   const routedItem = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (editMode || !itemId || routedItem.current === itemId || details?.vault.id !== vaultId) return
+    if (!itemId) { routedItem.current = undefined; return }
+    if (editMode || routedItem.current === itemId || details?.vault.id !== vaultId) return
     const row = rows.get(itemId)
     if (!row || row.damaged) return
     routedItem.current = itemId
@@ -431,9 +433,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const done = await transfer({
       session, me, t,
       fetch: (vault) => vaultAction('listItems', { vault, limit: 1 }),
-      save: async (item) => { await vaultAction('saveItem', item) },
+      save: async (item) => {
+        if (!alive() || !vaultLoad.current.isSelected(v.id)) throw new VaultNotice('vaultChanged')
+        await vaultAction('saveItem', kind === 'move' ? { ...item, movedFrom: row.record.id, movedFromVault: v.id, movedFromVersion: row.record.version } : item)
+      },
       remove: async () => {
-        const from = opened.current?.vault ?? v
+        if (!alive() || !vaultLoad.current.isSelected(v.id)) throw new VaultNotice('vaultChanged')
+        const from = opened.current?.vault.id === v.id ? opened.current.vault : v
         const { results: [vault] } = await vaultAction('deleteItem', { vault: from.id, expectedVersion: from.version, item: row.record.id, expectedItemVersion: row.record.version })
         if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(row.record.id); return next }) }
       },
@@ -455,6 +461,15 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (id === 'duplicate') void run(() => duplicateItem(row), dialog)
     else if (kind === 'move' && to) { closeDialog('move'); setMoveResult(null); setMoving({ row, to }) }
     else if (kind === 'copy' && to) void run(() => transferItem(row, 'copy', to), dialog)
+  }
+  async function openSignInLink(id: string) {
+    if (!v || !editing || editing === 'new') return
+    const target = localItemLink(rows, id)
+    if (target) { openItem(target.record, target.content); return }
+    const result = await vaultAction('resolveItemLink', { item: id })
+    if (!alive() || !vaultLoad.current.isSelected(v.id) || shownItem.current !== editing) return
+    if (!result) throw new VaultNotice('signInMissing')
+    navigate(`/vaults/${encodeURIComponent(result.vault)}/items/${encodeURIComponent(result.item)}`)
   }
   async function lookupRecipient() {
     const request = ++recipientRequest.current
@@ -700,9 +715,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
               : <Line key={key} label={label} value={t('totpUnsupported')} />
           }
           if (field.kind === 'signIn') {
-            const target = rows.get(field.value)
-            return <Line key={key} label={label} value={target && !target.damaged ? target.content.title : t('signInMissing')}>
-              {target && !target.damaged && <Button icon="external" onPress={() => openItem(target.record, target.content)}>{t('open')}</Button>}
+            const target = localItemLink(rows, field.value)
+            return <Line key={key} label={label} value={target?.content.title || t('signInLinked')}>
+              <Button icon="external" disabled={busy} onPress={() => void run(() => openSignInLink(field.value), 'editor')}>{t('open')}</Button>
             </Line>
           }
           const shown = field.kind === 'multiline' || field.kind === 'address' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, templateOptionLabel(templateField(draft.type, field.id), field.value, t))
@@ -717,7 +732,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         })}</Stack></Section>)}
         {draft.notes && <Section title={t('notes')} actions={<Button icon="copy" copy={draft.notes} onPress={touch}>{t('copy')}</Button>}><Stack gap="none">{draft.notes.split('\n').map((line, i) => <Text key={i}>{line || '\u00a0'}</Text>)}</Stack></Section>}
         {draft.tags.length > 0 && <Line label={t('tags')} value={draft.tags.join(', ')} />}
-        {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(editing.updatedAt)} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
+        {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(modifiedAt(editing))} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
       </Stack> : <Stack gap="lg">
       <Text size="sm" tone="muted">{t('editBackgroundLock')}</Text>
       {editError && <Banner tone="danger">{editError}</Banner>}
@@ -741,12 +756,12 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
             if (!field.value) return null
             return field.concealed || field.kind === 'otp'
               ? reviewSecret(`review-field-${index}-${j}`, label, field.value)
-              : <Line key={j} label={label} value={field.kind === 'signIn' ? rows.get(field.value)?.content.title || t('signInMissing') : field.value} />
+              : <Line key={j} label={label} value={field.kind === 'signIn' ? localItemLink(rows, field.value)?.content.title || t('signInLinked') : field.value} />
           })}
         </Stack></Section>)}
         {conflict.content.notes && <Line label={t('notes')} value={lines(conflict.content.notes)} />}
         {conflict.content.tags.length > 0 && <Line label={t('tags')} value={conflict.content.tags.join(', ')} />}
-        <Line label={t('lastModified')} value={stamp(conflict.record.updatedAt)} />
+        <Line label={t('lastModified')} value={stamp(modifiedAt(conflict.record))} />
       </Stack></Section> : <>
       <Stack direction="horizontal" align="center">
         <Icon name={typeIcon(categoryOf(draft))} tone="primary" size="xl" />
@@ -788,7 +803,10 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           const shownLabel = fixed ? fieldLabel(field) : undefined
           const value = field.kind === 'signIn'
             ? <Select label={shownLabel} value={field.value} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))}
-              options={[{ value: '', label: t('chooseLogin') }, ...logins.map((row) => ({ value: row.record.id, label: row.content.title }))]} />
+              options={[{ value: '', label: t('chooseLogin') },
+                ...logins.map((row) => ({ value: linkIdFor(row.record), label: row.content.title })),
+                ...(field.value && !logins.some((row) => linkIdFor(row.record) === field.value) ? [{ value: field.value, label: localItemLink(rows, field.value)?.content.title || t('signInLinked') }] : []),
+              ]} />
             : <TextField label={shownLabel} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={templateOptionLabel(fixed, field.value, t)} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
             description={warned ? t(WARNINGS[warned]) : undefined} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))} />
           const generate = (field.kind === 'password' || field.kind === 'securityAnswer') && <Button icon="sliders" variant="ghost" label={field.kind === 'securityAnswer' ? t('generateAnswer') : t('generatePassword')} disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }} />

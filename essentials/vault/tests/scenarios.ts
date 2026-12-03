@@ -454,6 +454,21 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     moved(t, await alice.action<Answer>('rotateItems', { vault: t.vault.id, keyVersion: 2, items: rotated(t, left, resumedKey) }))
     await alice.action('finishRotation', { vault: t.vault.id, expectedVersion: t.vault.version, keyVersion: 2, encryptedName: envelope(resumedKey, 'Shared', 'name') })
   })
+  it('resolves a linked login after moving it to another vault', async () => {
+    const source = await team(), destination = await team()
+    const content = { title: 'Synthetic linked login', kind: 'login' }
+    const original = await save(source, alice, content)
+    const link = () => alice.action<{ vault: string; item: string }>('resolveItemLink', { item: original.id })
+    expect(await link()).toEqual({ vault: source.vault.id, item: original.id })
+    const keyId = crypto.randomUUID()
+    const { results: [, target] } = moved(destination, await alice.action<{ results: [Vault, Item] }>('saveItem', {
+      vault: destination.vault.id, expectedVersion: destination.vault.version, keyId, keyVersion: 1, payload: envelope(destination.key, content, keyId),
+      movedFrom: original.id, movedFromVault: source.vault.id, movedFromVersion: original.version,
+    }))
+    expect(await link()).toEqual({ vault: source.vault.id, item: original.id })
+    await remove(source, original)
+    expect(await link()).toEqual({ vault: destination.vault.id, item: target.id })
+  })
   it('[S7] batched rotation switches keys, drops old grants and re-enables writes', async () => {
     const { t, items } = await rotating()
     await finishRotation(t, items)
@@ -469,6 +484,9 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(status.remaining).toBe(0)
     expect(remaining.grants.map((g) => g.keyVersion)).toEqual([2])
     expect(remaining.items.every((record) => record.keyVersion === 2)).toBe(true)
+    for (const before of items) {
+      expect(remaining.items.find((record) => record.id === before.id)?.contentModifiedAt).toBe(before.contentModifiedAt || before.updatedAt)
+    }
     const received = viewerIdentity.accept(JSON.parse(remaining.grant.wrappedKey), identity.publicKey, { vaultId: t.key.vaultId, keyVersion: 2, recipientId: viewerIdentity.personId }); cleanup.push(received)
     const updated = remaining.items.find((record) => record.id === item.id)!
     received.decrypt(JSON.parse(updated.payload), { vaultId: t.key.vaultId, itemId: item.keyId, keyVersion: 2, revision: updated.version }).fill(0)

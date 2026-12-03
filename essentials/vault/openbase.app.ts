@@ -70,6 +70,8 @@ export const items = defineCollection({
   writes: 'actions',
   fields: {
     vault: f.ref("vaults", {"required": true}),
+    linkId: f.string({ maxLength: 36 }),
+    contentModifiedAt: f.string({ maxLength: 40 }),
     payload: f.string({"required": true, "maxLength": 10000}),
     keyVersion: f.number({"required": true, "integer": true, "min": 1}),
     keyId: f.string({"required": true, "maxLength": 36}),

@@ -122,6 +122,25 @@ const listItems = defineAction(app, {
   const sender = owned ?? await enrolled(ctx, vault.owner)
   return { vault, items: page.items, grant, grants, senderPublicKey: sender.publicKey, next: page.hasAfter ? page.after : null }
 })
+const resolveItemLink = defineAction(app, {
+  description: 'Resolve a selected “Sign in with” link to an individual Vault item the current person can open. No names or encrypted contents are returned.',
+  effect: 'read', input: requests.resolveItemLink,
+}, async (input, ctx): Promise<Responses['resolveItemLink']> => {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.item)) return null
+  const items = ctx.db.collection('items')
+  const visible = async (item: { id: string; vault: string }) => {
+    const vault = await ctx.db.collection('vaults').get(item.vault)
+    return vault && memberIds(vault).includes(ctx.user.id) ? { vault: vault.id, item: item.id } : null
+  }
+  const exact = await items.get(input.item)
+  if (exact) {
+    const result = await visible(exact)
+    if (result) return result
+  }
+  const aliases = await items.list({ where: { linkId: input.item }, limit: 2 })
+  if (aliases.length !== 1) return null
+  return visible(aliases[0]!)
+})
 const saveItem = defineAction(app, {
   description: 'Save a locally encrypted login or note. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
   input: requests.saveItem,
@@ -130,13 +149,23 @@ const saveItem = defineAction(app, {
   editor(ctx, vault)
   if (input.keyVersion !== vault.keyVersion) conflict()
   uuid(input.keyId); encrypted(input.payload, 'item')
+  const moved = input.movedFrom !== undefined || input.movedFromVault !== undefined || input.movedFromVersion !== undefined
+  let linkId: string | undefined
+  if (moved) {
+    if (input.item || !input.movedFrom || !input.movedFromVault || !input.movedFromVersion || input.movedFromVault === vault.id) invalid()
+    const source = await vaultFor(ctx, input.movedFromVault)
+    editor(ctx, source)
+    const previous = await ctx.db.collection('items').get(input.movedFrom)
+    if (!previous || previous.vault !== source.id || previous.version !== input.movedFromVersion) conflict()
+    linkId = previous.linkId || previous.id
+  }
   const ops: Operation[] = [{ op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} }]
   if (input.item) {
     const item = await ctx.db.collection('items').get(input.item)
     if (!item || item.vault !== vault.id || item.keyId !== input.keyId || item.version !== input.expectedItemVersion) conflict()
-    ops.push({ op: 'update', collection: 'items', id: item.id, expectedVersion: item.version, patch: { payload: input.payload, keyVersion: vault.keyVersion } })
+    ops.push({ op: 'update', collection: 'items', id: item.id, expectedVersion: item.version, patch: { payload: input.payload, keyVersion: vault.keyVersion, contentModifiedAt: new Date().toISOString() } })
   } else {
-    ops.push({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: input.keyId, keyVersion: vault.keyVersion, payload: input.payload } })
+    ops.push({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: input.keyId, keyVersion: vault.keyVersion, payload: input.payload, ...(linkId ? { linkId } : {}) } })
   }
   return ctx.db.atomic({ operations: ops }) as Promise<Responses['saveItem']>
 })
@@ -189,7 +218,7 @@ const updateItems = defineAction(app, {
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyId !== rows[i]!.keyId || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
-    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload } })),
+    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, contentModifiedAt: new Date().toISOString() } })),
   ] })
   return { results: slim(results as Row[]) as Batch['results'] }
 })
@@ -229,7 +258,7 @@ const restoreItem = defineAction(app, {
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
     { op: 'restore', collection: 'items', id: item.id, expectedVersion: item.version },
-    { op: 'update', collection: 'items', id: item.id, expectedVersion: item.version + 1, patch: { payload: input.payload } },
+    { op: 'update', collection: 'items', id: item.id, expectedVersion: item.version + 1, patch: { payload: input.payload, contentModifiedAt: new Date().toISOString() } },
   ] })
   return { results: [results[0], results[2]] } as Responses['restoreItem']
 })
@@ -327,7 +356,7 @@ const rotateItems = defineAction(app, {
   records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
-    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, keyVersion: input.keyVersion } })),
+    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload, keyVersion: input.keyVersion, contentModifiedAt: item!.contentModifiedAt || item!.updatedAt || item!.createdAt } })),
   ] })
   return { results: slim(results as Row[]) as Batch['results'] }
 })
@@ -390,5 +419,5 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
 
-export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, resolveItemLink, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
 export default createWorker(app, { actions })

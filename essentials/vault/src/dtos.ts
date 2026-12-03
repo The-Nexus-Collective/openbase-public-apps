@@ -16,7 +16,8 @@ export const requests = {
   listVaults: {},
   createVault: { kind: f.enum(['personal', 'shared'] as const, { required: true }), keyId: required(), encryptedName: ciphertext('item'), wrappedKey: ciphertext('grant') },
   listItems: { vault: required(), after: f.string({ maxLength: 1000 }), limit: f.number({ integer: true, min: 1, max: 500 }) },
-  saveItem: { vault: required(), expectedVersion: versionField(), keyId: required(), keyVersion: versionField(), payload: ciphertext('item'), item: f.string(), expectedItemVersion: f.number({ integer: true, min: 1 }) },
+  resolveItemLink: { item: required() },
+  saveItem: { vault: required(), expectedVersion: versionField(), keyId: required(), keyVersion: versionField(), payload: ciphertext('item'), item: f.string(), expectedItemVersion: f.number({ integer: true, min: 1 }), movedFrom: f.string(), movedFromVault: f.string(), movedFromVersion: f.number({ integer: true, min: 1 }) },
   importItems: { vault: required(), expectedVersion: versionField(), keyVersion: versionField(), items: f.json({ required: true, description: 'Array of { keyId: client UUID, payload: serialized authenticated ciphertext envelope }, 1 to 90 rows. Requires an unlocked local client.' }) },
   updateItems: { vault: required(), expectedVersion: versionField(), keyVersion: versionField(), items: f.json({ required: true, description: 'Array of { id: item record UUID, keyId: its client UUID, expectedItemVersion: its current version, payload: serialized authenticated ciphertext envelope for the next revision }, 1 to 90 rows. Requires an unlocked local client.' }) },
   deleteItem: { vault: required(), expectedVersion: versionField(), item: required(), expectedItemVersion: versionField() },
@@ -69,6 +70,7 @@ export type Responses = {
   listVaults: VaultRecord[]
   createVault: { results: [VaultRecord, GrantRecord] }
   listItems: ItemsPage
+  resolveItemLink: { vault: string; item: string } | null,
   saveItem: { results: [VaultRecord, ItemRecord] }
   importItems: Batch & { inTrash?: number }
   updateItems: Batch
