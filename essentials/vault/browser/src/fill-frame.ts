@@ -10,31 +10,41 @@ export function fillFrame(origin: string, username: string, password: string, mo
   let focused = document.activeElement
   while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement
   const focusedRoot = focused?.getRootNode()
-  const eligible = (el: HTMLInputElement) => !el.autocomplete.toLowerCase().split(/\s+/)
-    .some((token) => token === 'new-password' || token.startsWith('cc-'))
-  const scopeInputs = (root: ParentNode) => [...root.querySelectorAll('input')].filter((el) => shown(el) && (!mode || eligible(el)))
-  let inputs = scopeInputs(document)
+  const tokens = (el: HTMLInputElement) => el.autocomplete.toLowerCase().split(/\s+/)
+  const eligible = (el: HTMLInputElement) =>
+    !tokens(el).some((token) => token === 'new-password' || token === 'one-time-code' || token.startsWith('cc-'))
+  const textual = (el: HTMLInputElement) => ['text', 'email', 'tel', ''].includes(el.type) && eligible(el)
+  const scopeInputs = (root: ParentNode) => [...root.querySelectorAll('input')].filter(shown)
+  const newPassword = /sign[-_ ]?up|register|registration|create[-_ ]?account|new[-_ ]?password|confirm|reset|change[-_ ]?password/i
+  const hints = (el: Element | null) => ['id', 'name', 'action', 'aria-label', 'placeholder']
+    .map((attr) => el?.getAttribute(attr) ?? '').join(' ')
+  const signIn = (inputs: HTMLInputElement[]) => {
+    const passwords = inputs.filter((el) => el.type === 'password' && el.form)
+    const secret = passwords.find((el) => eligible(el) && tokens(el).includes('current-password')) ??
+      passwords.find((el) => eligible(el) &&
+        passwords.filter((candidate) => candidate.form === el.form).length === 1 &&
+        !newPassword.test(hints(el) + ' ' + hints(el.form)))
+    if (!secret) return null
+    const fields = inputs.filter((el) => el.form === secret.form)
+    const before = fields.slice(0, fields.indexOf(secret))
+    const user = fields.find((el) => textual(el) && tokens(el).includes('username')) ??
+      before.find((el) => textual(el) && tokens(el).includes('email')) ??
+      [...before].reverse().find(textual)
+    return { user, secret }
+  }
+  const inputScopes = scopes.map(scopeInputs)
   if (focused instanceof HTMLInputElement && focusedRoot instanceof ShadowRoot) {
-    const local = scopeInputs(focused.form ?? focusedRoot)
-    if (local.some((el) => el.type === 'password')) inputs = local
+    inputScopes.unshift(scopeInputs(focused.form ?? focusedRoot))
   }
-  if (!inputs.some((el) => el.type === 'password')) {
-    for (const scope of scopes.slice(1)) {
-      const local = scopeInputs(scope)
-      if (local.some((el) => el.type === 'password')) {
-        inputs = local
-        break
-      }
-    }
-  }
-  const secret = inputs.find((el) => el.type === 'password')
-  if (secret?.form && (mode || secret.getRootNode() instanceof ShadowRoot)) inputs = inputs.filter((el) => el.form === secret.form)
-  const textual = (el: HTMLInputElement) => ['text', 'email', 'tel', ''].includes(el.type)
-  const before = secret ? inputs.slice(0, inputs.indexOf(secret)) : inputs
-  const usernameOnly = mode && !secret
-  const user = usernameOnly
-    ? inputs.find((el) => textual(el) && el.autocomplete.toLowerCase().split(/\s+/).includes('username'))
-    : inputs.find((el) => /\b(username|email)\b/.test(el.autocomplete)) ?? [...before].reverse().find(textual)
+  const target = inputScopes.map(signIn).find((result) => result !== null)
+  // Preserve the explicitly marked username step in navigation mode, but do
+  // not treat a form with a rejected password field as a username-only login.
+  const usernameOnly = !target && mode ? inputScopes.flat().find((el) =>
+    textual(el) && tokens(el).includes('username') && !newPassword.test(hints(el) + ' ' + hints(el.form)) &&
+    (el.form
+      ? !Array.from(el.form.elements).some((field) => field instanceof HTMLInputElement && field.type === 'password')
+      : !scopeInputs(el.getRootNode() as Document | ShadowRoot).some((field) => field.type === 'password'))) : undefined
+  const user = target?.user ?? usernameOnly, secret = target?.secret
   if (mode === 'probe') return user || secret ? 1 : 0
   const set = (el: HTMLInputElement, value: string) => {
     el.focus()
