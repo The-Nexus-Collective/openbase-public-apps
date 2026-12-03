@@ -2,10 +2,12 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import {
   ACCOUNT_TIERS,
   BUYING_ROLES,
+  DOSSIER_FACT_KINDS,
   LEAD_BASES,
   MESSAGE_CHANNELS,
   STAGE_TYPES,
   SUPPRESSION_STATES,
+  TOUCH_KINDS,
   accountContract,
   dealContract,
   leadContract,
@@ -14,7 +16,13 @@ import {
 } from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
 
+export { DOSSIER_FACT_KINDS, TOUCH_KINDS }
 export const MODEL = 'anthropic/claude-sonnet-5.5'
+
+export const WORKSPACE_POLICY_KEY = 'workspace'
+export const MIN_VETO_MINUTES = 15
+export const MAX_VETO_MINUTES = 240
+export const DEFAULT_VETO_MINUTES = 15
 
 export const ACCOUNT_STATUSES = ['prospect', 'signaled', 'qualified', 'customer', 'disqualified'] as const
 export const LEAD_STATUSES = ['new', 'engaged', 'qualified', 'suppressed', 'closed'] as const
@@ -22,7 +30,8 @@ export const DEAL_STATUSES = ['discovery', 'proposal', 'negotiation', 'won', 'lo
 export const PROPOSAL_STATUSES = ['pending', 'approved', 'rejected', 'executed', 'blocked'] as const
 export const TRUST_LEVELS = ['manual', 'veto_15m', 'auto'] as const
 export const SUPPRESSION_REASONS = ['unsubscribe', 'hard_bounce', 'complaint', 'manual'] as const
-export const TOUCH_KINDS = ['sent', 'replied', 'positive_reply', 'ooo', 'bounced', 'unsubscribed', 'meeting_booked', 'note'] as const
+export const BLOCKLIST_KINDS = ['domain', 'place_type'] as const
+export const DECISION_SOURCES = ['human', 'auto', 'veto', 'system', 'app'] as const
 export const CALL_STATUSES = ['scheduled', 'analyzed', 'cancelled'] as const
 export const ROOM_BUYER_ROLES = ['champion', 'decision_maker', 'procurement', 'legal', 'evaluator'] as const
 export const ROOM_BUYER_STATUSES = ['invited', 'viewed', 'approved_scope'] as const
@@ -38,6 +47,7 @@ export const integrations = defineCollection({
     scope: f.enum(['workspace'], { required: true, label: 'Scope' }),
     callers: f.apps({ label: 'Apps allowed to ingest, touch, propose and suppress' }),
     readers: f.apps({ label: 'Apps allowed to read accounts, leads and deals in the background' }),
+    dossierReaders: f.apps({ label: 'Apps allowed to read personal dossier facts' }),
   },
 })
 
@@ -46,12 +56,65 @@ export const policies = defineCollection({
   classification: 'internal',
   writes: 'actions',
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
-  unique: [['channel', 'kind']],
+  unique: [['marketKey', 'channel', 'kind']],
   fields: {
+    marketKey: f.string({
+      maxLength: 300,
+      label: 'Market scope key',
+    }),
+    market: f.string({ maxLength: 300, label: 'Market ref' }),
     channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
     kind: f.string({ required: true, maxLength: 80, label: 'Proposal kind' }),
     trustLevel: f.enum(TRUST_LEVELS, { required: true, label: 'Trust level' }),
+    vetoMinutes: f.number({
+      integer: true,
+      min: MIN_VETO_MINUTES,
+      max: MAX_VETO_MINUTES,
+      label: 'Veto window (minutes)',
+    }),
     dailyCap: f.number({ required: true, integer: true, min: 1, max: 5_000, label: 'Daily cap' }),
+    rehabSince: f.datetime({ label: 'In rehab since' }),
+    rehabReason: f.string({ maxLength: 500, label: 'Rehab reason' }),
+    preRehabTrustLevel: f.enum(TRUST_LEVELS, { label: 'Trust level before rehab' }),
+    preRehabDailyCap: f.number({ integer: true, min: 1, max: 5_000, label: 'Daily cap before rehab' }),
+  },
+})
+
+export const rehabStates = defineCollection({
+  label: 'Channel rehab states',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  unique: [['marketKey', 'channel']],
+  fields: {
+    marketKey: f.string({ required: true, maxLength: 300, label: 'Market scope key' }),
+    market: f.string({ maxLength: 300, label: 'Market ref' }),
+    channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
+    inRehab: f.boolean({ required: true, label: 'In rehab' }),
+    rehabSince: f.datetime({ label: 'In rehab since' }),
+    rehabReason: f.string({ maxLength: 500, label: 'Rehab reason' }),
+    deliverabilitySince: f.datetime({ label: 'Deliverability evidence floor' }),
+    sends7d: f.number({ integer: true, min: 0, label: 'Sends (7d)' }),
+    bounces7d: f.number({ integer: true, min: 0, label: 'Bounces (7d)' }),
+    unsubscribes7d: f.number({ integer: true, min: 0, label: 'Unsubscribes (7d)' }),
+    sendsSinceRehab: f.number({ integer: true, min: 0, label: 'Clean sends since rehab' }),
+    recoveredAt: f.datetime({ label: 'Recovered at' }),
+    lastEvaluatedAt: f.datetime({ label: 'Last evaluated at' }),
+  },
+})
+
+export const marketBlocklist = defineCollection({
+  label: 'Market blocklist',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  unique: [['marketKey', 'entryKind', 'value']],
+  fields: {
+    marketKey: f.string({ required: true, maxLength: 300, label: 'Market scope key' }),
+    market: f.string({ maxLength: 300, label: 'Market ref' }),
+    entryKind: f.enum(BLOCKLIST_KINDS, { required: true, label: 'Entry kind' }),
+    value: f.string({ required: true, maxLength: 253, label: 'Blocked domain or place type' }),
+    note: f.string({ maxLength: 500, label: 'Note' }),
   },
 })
 
@@ -66,6 +129,7 @@ export const suppressions = defineCollection({
     targetKey: f.string({ required: true, maxLength: 254, search: true, label: 'Normalized email or domain' }),
     reason: f.enum(SUPPRESSION_REASONS, { required: true, label: 'Reason' }),
     note: f.string({ maxLength: 500, label: 'Note' }),
+    expiresAt: f.datetime({ label: 'Expires at' }),
   },
 })
 
@@ -99,6 +163,8 @@ export const accounts = defineCollection({
     country: f.string({ maxLength: 10, label: 'Country' }),
     intentScore: f.number({ min: -100, max: 1_000, label: 'Derived intent score' }),
     summary: f.text({ maxLength: 2_000, search: true, label: 'Account dossier summary' }),
+    dossierReadyAt: f.datetime({ label: 'Dossier ready at' }),
+    cooldownUntil: f.datetime({ label: 'Re-sourcing cooldown until' }),
     status: f.enum(ACCOUNT_STATUSES, { required: true, label: 'Status' }),
     readers: f.apps({ label: 'Background readers' }),
   },
@@ -139,6 +205,34 @@ export const facts = defineCollection({
   },
 })
 
+export const dossierFacts = defineCollection({
+  label: 'Dossier facts',
+  classification: 'personal',
+  writes: 'actions',
+  access: {
+    owner: 'owner',
+    read: ['owner', 'role:analyst', 'admin', 'app'],
+    write: ['role:rep', 'role:analyst', 'admin', 'app'],
+    sensitive: ['owner', 'role:analyst', 'admin', 'app'],
+  },
+  unique: [['subjectKey', 'dedupeKey']],
+  fields: {
+    account: f.ref('accounts', { onDelete: 'nullify', label: 'Account' }),
+    lead: f.ref('leads', { onDelete: 'nullify', label: 'Lead' }),
+    subjectKey: f.string({ required: true, maxLength: 100, label: 'Subject key for erasure' }),
+    accountSubjectKey: f.string({ maxLength: 100, label: 'Account subject key for cascade erasure' }),
+    dedupeKey: f.string({ maxLength: 64, label: 'Content digest for deduplication' }),
+    owner: f.person({ label: 'Lead or account owner' }),
+    kind: f.enum(DOSSIER_FACT_KINDS, { required: true, label: 'Fact kind' }),
+    text: f.text({ required: true, maxLength: 500, sensitive: 'personal', label: 'Fact text' }),
+    sourceUrl: f.string({ required: true, format: 'url', maxLength: 500, sensitive: 'personal', label: 'Source URL' }),
+    confidence: f.number({ required: true, min: 0, max: 1, label: 'Confidence' }),
+    collectedBy: f.string({ required: true, maxLength: 80, sensitive: 'personal', label: 'Collected by' }),
+    collectedAt: f.datetime({ required: true, label: 'Collected at' }),
+    expiresAt: f.datetime({ label: 'Expires at' }),
+  },
+})
+
 export const leads = defineCollection({
   label: 'Leads',
   classification: 'personal',
@@ -146,21 +240,33 @@ export const leads = defineCollection({
   writes: 'actions',
   opens: '/leads/:id',
   access: { read: ['role:rep', 'admin', 'field:readers', 'app'], write: ['role:rep', 'admin', 'app'] },
-  unique: [['contactEmail']],
+  unique: [['contactEmail'], ['activeDomainClaim']],
   lifecycle: {
     field: 'status',
     initial: 'new',
     transitions: {
       engageLead: { from: ['new'], to: 'engaged', by: ['role:rep', 'admin', 'app'] },
       qualifyLead: { from: ['new', 'engaged'], to: 'qualified', by: ['role:rep', 'admin', 'app'] },
-      suppressLead: { from: ['new', 'engaged', 'qualified'], to: 'suppressed', by: ['role:rep', 'admin', 'app'] },
-      closeLead: { from: ['new', 'engaged', 'qualified'], to: 'closed', by: ['role:rep', 'admin', 'app'] },
+      suppressLead: {
+        from: ['new', 'engaged', 'qualified'],
+        to: 'suppressed',
+        by: ['role:rep', 'admin', 'app'],
+        sets: ['activeDomainClaim', 'suppressionState', 'stageType'],
+      },
+      closeLead: {
+        from: ['new', 'engaged', 'qualified'],
+        to: 'closed',
+        by: ['role:rep', 'admin', 'app'],
+        sets: ['activeDomainClaim', 'stageType', 'cooldownUntil'],
+      },
     },
   },
   fields: {
     contactEmail: f.string({ required: true, maxLength: 254, search: true, label: 'Work email' }),
     name: f.string({ required: true, maxLength: 160, search: true, label: 'Full name' }),
     account: f.ref('accounts', { label: 'Account' }),
+    domain: f.string({ maxLength: 253, label: 'Normalized domain' }),
+    activeDomainClaim: f.string({ maxLength: 300, label: 'Active domain claim' }),
     market: f.string({ maxLength: 300, label: 'Market ref' }),
     owner: f.person({ label: 'Owner' }),
     jobTitle: f.string({ maxLength: 160, search: true, label: 'Job title' }),
@@ -174,6 +280,9 @@ export const leads = defineCollection({
     suppressionState: f.enum(SUPPRESSION_STATES, { required: true, label: 'Suppression state' }),
     clickId: f.string({ maxLength: 200, label: 'Ad click ID' }),
     clickNetwork: f.string({ maxLength: 40, label: 'Ad network' }),
+    message: f.string({ maxLength: 300, label: 'Messaging angle ref' }),
+    dossierRequestedAt: f.datetime({ label: 'Dossier requested at' }),
+    cooldownUntil: f.datetime({ label: 'Re-sourcing cooldown until' }),
     source: f.string({ maxLength: 80, label: 'First source' }),
     status: f.enum(LEAD_STATUSES, { required: true, label: 'Status' }),
     readers: f.apps({ label: 'Background readers' }),
@@ -198,6 +307,9 @@ export const touches = defineCollection({
     externalId: f.string({ maxLength: 200, label: 'External message id' }),
     message: f.string({ maxLength: 300, label: 'Message ref' }),
     actor: f.person({ label: 'Actor' }),
+    marketKey: f.string({ maxLength: 300, label: 'Market scope key' }),
+    domain: f.string({ maxLength: 253, label: 'Normalized domain' }),
+    occurredAt: f.datetime({ label: 'Occurred at' }),
   },
 })
 
@@ -223,18 +335,12 @@ export const proposals = defineCollection({
   classification: 'personal',
   writes: 'actions',
   access: { read: ['role:rep', 'admin', 'app'], write: ['role:rep', 'admin', 'app'] },
-  lifecycle: {
-    field: 'status',
-    initial: 'pending',
-    transitions: {
-      approveProposal: { from: ['pending'], to: 'approved', by: ['role:rep', 'admin', 'app'] },
-      rejectProposal: { from: ['pending', 'approved'], to: 'rejected', by: ['role:rep', 'admin', 'app'] },
-      markExecuted: { from: ['approved'], to: 'executed', by: ['role:rep', 'admin', 'app'] },
-      blockProposal: { from: ['pending'], to: 'blocked', by: ['role:rep', 'admin', 'app'] },
-    },
-  },
+  // Status transitions are intentionally enforced exclusively inside guarded server actions
+  // (decideProposal, markProposalExecuted, proposeTouch, vetoWindowExpired) so direct collection
+  // transitions or writes cannot bypass consent, suppression, policy or daily-cap checks.
   fields: {
     lead: f.ref('leads', { required: true, label: 'Lead' }),
+    marketKey: f.string({ maxLength: 300, label: 'Market scope key' }),
     channel: f.enum(MESSAGE_CHANNELS, { required: true, label: 'Channel' }),
     kind: f.string({ required: true, maxLength: 80, label: 'Kind' }),
     subject: f.string({ maxLength: 300, label: 'Proposed subject' }),
@@ -243,8 +349,19 @@ export const proposals = defineCollection({
     senderAddress: f.string({ maxLength: 254, label: 'Sender mailbox address' }),
     message: f.string({ maxLength: 300, label: 'Message ref' }),
     assignee: f.person({ label: 'Assigned rep' }),
+    vetoMinutes: f.number({
+      integer: true,
+      min: MIN_VETO_MINUTES,
+      max: MAX_VETO_MINUTES,
+      label: 'Veto window (minutes)',
+    }),
     vetoDeadline: f.datetime({ label: 'Auto-approve after' }),
     blockReason: f.string({ maxLength: 500, label: 'Policy or suppression note' }),
+    edited: f.boolean({ label: 'Edited before approval' }),
+    decidedAt: f.datetime({ label: 'Decided at' }),
+    executedAt: f.datetime({ label: 'Executed at' }),
+    decisionBy: f.enum(DECISION_SOURCES, { label: 'Decision source' }),
+    sourceProposal: f.ref('proposals', { onDelete: 'nullify', label: 'Origin blocked email proposal' }),
     status: f.enum(PROPOSAL_STATUSES, { required: true, label: 'Status' }),
   },
 })
@@ -350,7 +467,7 @@ export default defineApp({
   name: 'Pipeline',
   subtitle: 'Accounts, leads, approval queue, calls & Deal Rooms',
   description:
-    'Event-sourced revenue hub of OpenGTM: account graph, append-only signal, touch, fact and stage journals, workspace suppressions, central approval queue, AI call intelligence and customer-portal Deal Rooms.',
+    'Event-sourced revenue hub of OpenGTM: account graph, append-only signal, touch, fact and stage journals, workspace suppressions, per-market trust policies with rehab, domain caps, personal dossiers, central approval queue, AI call intelligence and customer-portal Deal Rooms.',
   icon: 'kanban',
   color: 'blue',
   category: 'sales',
@@ -365,14 +482,25 @@ export default defineApp({
       description: 'Works accounts, leads, the approval queue, video calls and active deals.',
       default: 'admin',
     },
+    analyst: {
+      label: 'Revenue Analyst',
+      description: 'Reads sourced lead and account dossier facts and reviews conversion quality.',
+      default: 'admin',
+    },
+  },
+  surfaces: {
+    'nav:market@1': { title: 'Pipeline' },
   },
   collections: {
     integrations,
     policies,
+    rehabStates,
+    marketBlocklist,
     suppressions,
     accounts,
     signals,
     facts,
+    dossierFacts,
     leads,
     touches,
     stageHistory,
@@ -413,6 +541,7 @@ export default defineApp({
           country: 'country',
           intentScore: 'intentScore',
           summary: 'summary',
+          dossierReadyAt: 'dossierReadyAt',
         },
         states: {
           prospect: ['prospect'],
@@ -424,6 +553,7 @@ export default defineApp({
         actions: {
           upsert: 'upsertAccount',
           signal: 'signalAccount',
+          addFacts: 'addAccountFacts',
         },
         callers: 'integrations.callers',
       },
@@ -446,6 +576,8 @@ export default defineApp({
           suppressionState: 'suppressionState',
           clickId: 'clickId',
           clickNetwork: 'clickNetwork',
+          message: 'message',
+          dossierRequestedAt: 'dossierRequestedAt',
         },
         states: {
           new: ['new'],
@@ -461,6 +593,9 @@ export default defineApp({
           suppress: 'suppressAddress',
           checkSuppression: 'checkSuppression',
           proposalStatus: 'getProposalStatus',
+          dossier: 'getLeadDossier',
+          checkDomain: 'checkDomain',
+          policyStats: 'getPolicyStats',
         },
         callers: 'integrations.callers',
       },

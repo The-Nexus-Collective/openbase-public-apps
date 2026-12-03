@@ -26,7 +26,6 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
 
     const cfg = (await adm.action('configureSignals', {
       enrichmentEndpointUrl: 'https://api.firmographics.example/v1/enrich',
-      enrichmentApiKey: 'firm_live_secret_123',
       replayBaseUrl: 'https://replay-eu.example',
       consentDomains: 'signals-test-site.example',
       replayScriptUrl: 'https://replay-eu.example/static/recorder.js',
@@ -54,7 +53,6 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
 
     await adm.action('configureSignals', {
       enrichmentEndpointUrl: 'https://api.firmographics.example/v1/enrich',
-      enrichmentApiKey: 'firm_key',
     })
     await adm.http.decide('https://api.firmographics.example', 'approved')
 
@@ -169,11 +167,75 @@ describe('Signals (Waterfall TAM, Community/Job Listening, PLG & Session Replay)
 
     const enriched = (await ana.action('enrichCandidate', {
       candidateId: queuedChamp.candidate.id,
-    })) as { status: string; accountRef: string | null; leadRef: string | null; proposalId: string | null }
+    })) as {
+      status: string
+      accountRef: string | null
+      leadRef: string | null
+      proposalId: string | null
+      enrichmentProvider: { status: string; httpStatus?: number; reason?: string; nextStep?: string | null }
+    }
     expect(enriched.status).toBe('promoted')
     expect(enriched.accountRef).toContain(accUuid)
     expect(enriched.leadRef).toContain(leadUuid)
     expect(enriched.proposalId).toBe('prop_champ_1')
+    expect(enriched.enrichmentProvider).toEqual({ status: 'ok', httpStatus: 200 })
+
+    // Rejected or unapproved enrichment provider calls are reported in the run status instead of being silently dropped.
+    await adm.ai.script(
+      [
+        {
+          text: JSON.stringify({
+            industry: 'Logistics',
+            employeeCount: 100,
+            fundingStage: 'Series A',
+            techStack: 'Postgres',
+            icpFitScore: 70,
+            dossierSummary: 'Fallback website summary.',
+          }),
+        },
+        {
+          text: JSON.stringify({
+            industry: 'Logistics',
+            employeeCount: 100,
+            fundingStage: 'Series A',
+            techStack: 'Postgres',
+            icpFitScore: 70,
+            dossierSummary: 'Fallback website summary 2.',
+          }),
+        },
+      ],
+      { reset: true },
+    )
+    const queuedRejected = (await ana.action('queueTamAccounts', {
+      companyName: 'Rejected Enrich Co',
+      domain: 'rejected-enrich.example',
+      tier: 'tier_2',
+    })) as { candidate: { id: string } }
+    await adm.http.script(
+      [{ match: 'api.firmographics.example/v1/enrich', status: 403, body: JSON.stringify({ error: 'forbidden' }) }],
+      { reset: true },
+    )
+    const rejectedHttp = (await ana.action('enrichCandidate', {
+      candidateId: queuedRejected.candidate.id,
+    })) as { enrichmentProvider: { status: string; reason?: string; httpStatus?: number } }
+    expect(rejectedHttp.enrichmentProvider).toEqual({ status: 'failed', reason: 'key', httpStatus: 403 })
+
+    const queuedRevoked = (await ana.action('queueTamAccounts', {
+      companyName: 'Revoked Enrich Co',
+      domain: 'revoked-enrich.example',
+      tier: 'tier_2',
+    })) as { candidate: { id: string } }
+    await adm.http.decide('https://api.firmographics.example', 'rejected')
+    try {
+      const revokedRes = (await ana.action('enrichCandidate', {
+        candidateId: queuedRevoked.candidate.id,
+      })) as { enrichmentProvider: { status: string; reason?: string; nextStep?: string | null } }
+      expect(revokedRes.enrichmentProvider.status).toBe('needs_setup')
+      expect(revokedRes.enrichmentProvider.reason).toBe('not_connected')
+      expect(revokedRes.enrichmentProvider.nextStep).toContain('https://api.firmographics.example/v1/enrich')
+    } finally {
+      await adm.http.decide('https://api.firmographics.example', 'approved')
+    }
 
     const queuedTimerCandidate = (await ana.action('queueTamAccounts', {
       companyName: 'Batch Enrich Co',

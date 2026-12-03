@@ -4,6 +4,7 @@ import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS } from '../openbase.app'
 import {
   CONTINUE_MS,
   draftEnrollmentStep,
+  loadCapacity,
   REPLY_TICK_MS,
   REPLY_TIMER,
   runReplyPass,
@@ -13,10 +14,14 @@ import {
   sendOneNow,
   stopRecipient,
 } from './autopilot'
+import { reportCapacityForMarkets, scheduleCapacityReport } from './capacity'
+import { filterReviewedAngles } from './drafter'
 import {
   addTotals,
+  assertSequenceAngleActive,
   assignmentPool,
   type BulkTotals,
+  CONSENTED_BASES,
   emptyTotals,
   enrollBatch,
   enrollMarketStretch,
@@ -30,7 +35,36 @@ import {
 } from './enroll'
 import { NOTE, noticeFields, notices } from './notices'
 import { buildOverview } from './overview'
-import { addMailboxes, armReplies, ensureConfig, MAX_PASTED_MAILBOXES, providerOf, REQUIRED_ORIGINS, syncPool, workspaceConfig } from './pool'
+import {
+  addMailboxes,
+  armReplies,
+  ensureConfig,
+  INBOXKIT_PROVIDER,
+  isConnectorRevokedError,
+  MAX_PASTED_MAILBOXES,
+  originOf,
+  providerOf,
+  readInboxKitStatus,
+  REQUIRED_ORIGINS,
+  syncPool,
+  syncPoolIfConnected,
+  workspaceConfig,
+} from './pool'
+import {
+  buildCanonicalReceiptIdentity,
+  buildInboundReceiptKey,
+  classifyInboundRules,
+  drainUnfinishedInboundReceipts,
+  findConfiguredMailbox,
+  looksLikeRfcMessageId,
+  matchInboundTarget,
+  normalizeMessageId,
+  processInboundMessage,
+  recordUnmatchedInboundReceipt,
+  resolveMessageIds,
+  UNMATCHED_RECEIPT_REASON,
+  type NormalizedInboundMessage,
+} from './replies'
 import { normalizeTimeZone, pickMailbox } from './scheduler'
 import {
   callContract,
@@ -51,22 +85,28 @@ const configureInboxKit = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Configures InboxKit API credentials, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph, and provisions webhook endpoints.',
+    title: 'Configure InboxKit',
+    description:
+      'Saves the InboxKit workspace ID and base URL, requests HTTPS access to InboxKit, Gmail and Microsoft Graph (so the assistant’s secure key card and Settings → Connections accept the InboxKit base URL and an admin can approve them under Admin → Outgoing requests), and creates health and unsubscribe webhooks (admin only). API keys are never action inputs — connect the InboxKit API key via the assistant’s secure key card or Settings → Connections → REST API (base URL https://api.inboxkit.com/v1, auth style bearer) and grant it to Outreach.',
     input: {
       inboxkitWorkspaceId: f.string({ required: true, maxLength: 160, label: 'InboxKit workspace ID' }),
-      inboxkitApiKey: f.string({ required: true, maxLength: 500, label: 'InboxKit API key' }),
       inboxkitBaseUrl: f.string({ maxLength: 300, label: 'InboxKit API base URL' }),
     },
   },
   async (input, ctx) => {
-    requireAdmin(ctx, 'configure InboxKit credentials and external origins')
-    const baseUrl = (input.inboxkitBaseUrl?.trim() || 'https://api.inboxkit.com/v1').replace(/\/+$/, '')
+    requireAdmin(ctx, 'configure InboxKit settings and external origins')
+    const baseUrl = (input.inboxkitBaseUrl?.trim() || INBOXKIT_PROVIDER.baseUrl).replace(/\/+$/, '')
     if (!baseUrl.startsWith('https://')) throw new OpenBaseError(400, 'invalid_url', 'The InboxKit address must start with https://.')
-    const origins = await Promise.all(REQUIRED_ORIGINS.map((o) => ctx.http.origins.request(o)))
+    const baseOrigin = originOf(baseUrl)
+    if (!baseOrigin) throw new OpenBaseError(400, 'invalid_url', 'The InboxKit address is not a valid HTTPS URL.')
+    const originsToRequest = REQUIRED_ORIGINS.some((o) => o.origin === baseOrigin)
+      ? REQUIRED_ORIGINS
+      : [...REQUIRED_ORIGINS, { origin: baseOrigin, purpose: INBOXKIT_PROVIDER.purpose }]
+    const origins = await Promise.all(originsToRequest.map((o) => ctx.http.origins.request(o)))
     const existing = await workspaceConfig(ctx)
     const eventsHookUrl = existing?.eventsHookUrl ?? (await ctx.hooks.create({ action: 'handleWebhook', target: 'inboxkit-events', name: 'InboxKit InfraGuard & Domain Events' })).url
     const unsubscribeHookUrl = existing?.unsubscribeHookUrl ?? (await ctx.hooks.create({ action: 'handleWebhook', target: 'unsubscribe', name: 'Unsubscribe callbacks' })).url
-    const values = { inboxkitBaseUrl: baseUrl, inboxkitWorkspaceId: input.inboxkitWorkspaceId.trim(), inboxkitApiKey: input.inboxkitApiKey.trim(), eventsHookUrl, unsubscribeHookUrl }
+    const values = { inboxkitBaseUrl: baseUrl, inboxkitWorkspaceId: input.inboxkitWorkspaceId.trim(), eventsHookUrl, unsubscribeHookUrl }
     const saved = existing
       ? await ctx.db.collection('providerConfig').update(existing.id, values)
       : await ctx.db.collection('providerConfig').insert({ scope: 'workspace', ...values, leadSyncCursor: null, autopilotEnabled: false })
@@ -78,7 +118,9 @@ const syncInboxKitPool = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Synchronizes outbound domains, DNS verification, warmup scores and Google/Microsoft/Azure mailboxes from InboxKit REST API.',
+    title: 'Sync mailboxes from InboxKit',
+    description:
+      'Pulls sending domains, DNS status, warm-up scores and Google or Microsoft mailboxes from InboxKit into Outreach (admin only). Use addMailboxes instead to paste mailboxes manually without InboxKit.',
     input: {},
   },
   async (_input, ctx) => {
@@ -93,7 +135,7 @@ const addMailboxesAction = defineAction(
     effect: 'write',
     title: 'Add mailboxes',
     description:
-      'Adds or updates many sender mailboxes at once from a pasted list (one per line: address, sender name, refresh token, daily cap), with shared provider and OAuth app settings; mailboxes with a refresh token are connected at once.',
+      'Adds or updates sender mailboxes in bulk from a pasted list (one per line: address, sender name, refresh token, daily cap) with shared provider and OAuth settings (admin only); mailboxes with a refresh token connect right away. Use syncInboxKitPool instead to pull mailboxes from InboxKit.',
     input: {
       list: f.text({ required: true, maxLength: 100_000, label: 'Mailboxes, one per line' }),
       provider: f.enum(MAILBOX_PROVIDERS, { required: true, label: 'Provider' }),
@@ -115,9 +157,16 @@ const assignMailbox = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Assigns a sender mailbox to an Account Manager with daily send cap, display name and plain-text signature.',
+    title: 'Update sender mailbox',
+    description:
+      'Assigns a sender mailbox to a team member and updates its daily sending cap, sender display name or plain-text signature (admin only). Get mailbox IDs from poolOverview.',
     input: {
-      mailbox: f.string({ required: true, maxLength: 100, label: 'Mailbox ID' }),
+      mailbox: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Mailbox ID',
+        description: 'Sender mailbox ID (from poolOverview or addMailboxes).',
+      }),
       owner: f.person({ label: 'Account manager' }),
       senderName: f.string({ maxLength: 160, label: 'Sender display name' }),
       dailySendCap: f.number({ integer: true, min: 1, max: 200, label: 'Daily send cap' }),
@@ -134,6 +183,7 @@ const assignMailbox = defineAction(
       ...(input.dailySendCap != null ? { dailySendCap: input.dailySendCap } : {}),
       ...(input.signature !== undefined ? { signature: input.signature } : {}),
     })
+    await scheduleCapacityReport(ctx)
     return { mailbox: updated }
   },
 )
@@ -142,9 +192,16 @@ const initiateMailboxOAuth = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Initiates InboxKit Google Client-ID allowlisting or Microsoft consent and stores OAuth refresh credentials for direct HTTPS transport.',
+    title: 'Connect mailbox sign-in (OAuth)',
+    description:
+      'Starts Google or Microsoft OAuth sign-in for a sender mailbox and saves OAuth refresh credentials so Outreach can send emails and check replies directly (admin only). Get mailbox IDs from poolOverview.',
     input: {
-      mailbox: f.string({ required: true, maxLength: 100, label: 'Mailbox ID' }),
+      mailbox: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Mailbox ID',
+        description: 'Sender mailbox ID (from poolOverview or addMailboxes).',
+      }),
       oauthClientId: f.string({ required: true, maxLength: 300, label: 'OAuth client ID' }),
       oauthClientSecret: f.string({ maxLength: 500, label: 'OAuth client secret' }),
       oauthRefreshToken: f.string({ maxLength: 2_000, label: 'OAuth refresh token' }),
@@ -157,16 +214,26 @@ const initiateMailboxOAuth = defineAction(
     if (!mbx) throw new OpenBaseError(404, 'not_found', 'Mailbox not found.')
     const cfg = await workspaceConfig(ctx)
     let initiatedViaInboxKit = false
-    if (cfg?.inboxkitApiKey && cfg.inboxkitWorkspaceId) {
-      const endpoint = mbx.provider === 'GOOGLE' ? `${cfg.inboxkitBaseUrl}/api/mailboxes/client-id-request/initiate` : `${cfg.inboxkitBaseUrl}/api/mailboxes/consent-request/initiate`
-      const res = await ctx.http.fetch({
-        method: 'POST',
-        url: endpoint,
-        headers: { Authorization: `Bearer ${cfg.inboxkitApiKey}`, 'X-Workspace-Id': cfg.inboxkitWorkspaceId, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mailboxId: mbx.inboxkitMailboxId ?? mbx.address, email: mbx.address, clientId: input.oauthClientId.trim() }),
-      })
-      if (res.status >= 400) throw new OpenBaseError(502, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}.`)
-      initiatedViaInboxKit = true
+    if (cfg?.inboxkitWorkspaceId?.trim()) {
+      const { status: ikStatus, accountId: ikAccountId } = await readInboxKitStatus(ctx, cfg)
+      if (ikAccountId && ikStatus.originApproved) {
+        const endpoint = mbx.provider === 'GOOGLE' ? `${ikStatus.baseUrl}/api/mailboxes/client-id-request/initiate` : `${ikStatus.baseUrl}/api/mailboxes/consent-request/initiate`
+        try {
+          const res = await ctx.connectors.request({
+            connector: 'http_api',
+            account: ikAccountId,
+            method: 'POST',
+            url: endpoint,
+            headers: { 'X-Workspace-Id': cfg.inboxkitWorkspaceId.trim(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mailboxId: mbx.inboxkitMailboxId ?? mbx.address, email: mbx.address, clientId: input.oauthClientId.trim() }),
+          })
+          if (res.status >= 400) throw new OpenBaseError(502, 'upstream_error', `InboxKit OAuth initiation failed with status ${res.status}.`)
+          initiatedViaInboxKit = true
+        } catch (err) {
+          if (!isConnectorRevokedError(err)) throw err
+          initiatedViaInboxKit = false
+        }
+      }
     }
     const oauthStatus = input.oauthRefreshToken?.trim() ? 'connected' : 'initiated'
     const updated = await ctx.db.collection('mailboxes').update(mbx.id, {
@@ -178,6 +245,7 @@ const initiateMailboxOAuth = defineAction(
       ...(input.oauthTenantId != null ? { oauthTenantId: input.oauthTenantId.trim() } : {}),
     })
     if (oauthStatus === 'connected') await armReplies(ctx)
+    await scheduleCapacityReport(ctx)
     return { mailboxId: updated.id, oauthStatus: updated.oauthStatus, initiatedViaInboxKit }
   },
 )
@@ -188,7 +256,7 @@ const setAutopilot = defineAction(
     effect: 'write',
     title: 'Switch automatic sending',
     description:
-      'Switches automatic sending on or off for the workspace. While on, Outreach drafts due sequence steps, waits for their approval in Pipeline and sends them inside each market\'s business hours, spread over the day and across mailboxes.',
+      'Turns automatic email sending (autopilot) on or off for the workspace (admin only). While on, Outreach drafts due follow-up steps, waits for Pipeline approval and sends emails inside each market’s sending hours, spread across mailboxes.',
     input: { enabled: f.boolean({ required: true, label: 'Send automatically' }) },
   },
   async (input, ctx) => {
@@ -209,11 +277,22 @@ const createSequence = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Creates a multi-step 1:1 outreach sequence bound to a Playbooks market and messaging angle, with the hours and days it sends in the market\'s time zone.',
+    title: 'Add outreach sequence',
+    description:
+      'Adds a multi-step cold email and follow-up sequence in Outreach for an existing Playbooks market and reviewed messaging angle (does not create a market), with sending hours and weekdays in the market time zone. Get market and message refs from formChoices.',
     input: {
       name: f.string({ required: true, maxLength: 160, label: 'Sequence name' }),
-      market: f.string({ required: true, maxLength: 300, label: 'Market ref (market@1)' }),
-      message: f.string({ maxLength: 300, label: 'Messaging angle ref (message@1)' }),
+      market: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Market',
+        description: 'Playbooks market ref (from formChoices).',
+      }),
+      message: f.string({
+        maxLength: 300,
+        label: 'Messaging angle',
+        description: 'Reviewed Playbooks messaging angle ref in testing or scaling state (from formChoices).',
+      }),
       stepCount: f.number({ integer: true, min: 1, max: 6, label: 'Steps' }),
       stepGapDays: f.number({ integer: true, min: 1, max: 30, label: 'Business days between steps' }),
       stepBriefs: f.text({ required: true, maxLength: 6_000, label: 'Step instructions' }),
@@ -227,6 +306,9 @@ const createSequence = defineAction(
     await requireOperatorOrAdmin(ctx.user.role, ctx.access)
     const market = await readRecord(ctx, input.market)
     if (!market) throw new OpenBaseError(400, 'invalid_market', 'Market reference could not be read from Playbooks (market@1).')
+    if (input.message) {
+      await assertSequenceAngleActive(ctx, { market: input.market, message: input.message })
+    }
     const postalAddress = str(market.postalAddress).trim()
     if (market.contactBasis === 'opt_out' && postalAddress.length < 8) {
       throw new OpenBaseError(400, 'compliance_error', 'Opt-out outbound markets must carry a physical postal address in Playbooks before sequences run.')
@@ -249,6 +331,7 @@ const createSequence = defineAction(
       sendWindowStartHour: start,
       sendWindowEndHour: end,
       sendWindowDays: input.sendWindowDays?.length ? input.sendWindowDays : ['mon', 'tue', 'wed', 'thu', 'fri'],
+      pauseReason: null,
       status: 'active',
     })
     return { sequence: created }
@@ -260,9 +343,15 @@ const setSendingHours = defineAction(
   {
     effect: 'write',
     title: 'Change sending hours',
-    description: 'Changes the hours and weekdays a sequence sends in, in its market\'s time zone; it also reads the market\'s time zone, language and postal address again.',
+    description:
+      'Updates the daily sending hours and weekdays for one outreach sequence in its market’s time zone, and refreshes the market’s time zone, language and postal address from Playbooks.',
     input: {
-      sequence: f.string({ required: true, maxLength: 100, label: 'Sequence' }),
+      sequence: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Sequence ID',
+        description: 'Sequence ID (from createSequence or reading sequences).',
+      }),
       sendWindowStartHour: f.number({ required: true, integer: true, min: 0, max: 23, label: 'Sends from (hour)' }),
       sendWindowEndHour: f.number({ required: true, integer: true, min: 1, max: 24, label: 'Sends until (hour)' }),
       sendWindowDays: f.enums(SEND_WINDOW_DAYS, { required: true, label: 'Sending days' }),
@@ -296,11 +385,27 @@ const enrollLead = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Checks suppression and market contact regime, selects the mailbox with the most room (the lead owner\'s first), and enrolls one lead into a sequence; its first email is due at once.',
+    title: 'Enroll one lead',
+    description:
+      'Enrolls a single Pipeline lead into an active email sequence after checking its market, reviewed angle, consent rules and suppression list. Use enrollLeads instead to enroll multiple leads or a whole market at once.',
     input: {
-      sequence: f.string({ required: true, maxLength: 100, label: 'Sequence ID' }),
-      leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
-      mailbox: f.string({ maxLength: 100, label: 'Explicit mailbox ID' }),
+      sequence: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Sequence ID',
+        description: 'Active sequence ID (from createSequence or reading sequences).',
+      }),
+      leadRef: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Lead ref',
+        description: 'Pipeline lead ref (from formChoices or enrollChoices).',
+      }),
+      mailbox: f.string({
+        maxLength: 100,
+        label: 'Mailbox ID (optional)',
+        description: 'Optional sender mailbox ID (from poolOverview). Omit to pick automatically.',
+      }),
     },
   },
   async (input, ctx) => {
@@ -308,10 +413,13 @@ const enrollLead = defineAction(
     const seq = await ctx.db.collection('sequences').get(input.sequence)
     if (!seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
     if (seq.status !== 'active') throw new OpenBaseError(409, 'inactive_sequence', 'Cannot enroll leads into a paused or archived sequence.')
+    await assertSequenceAngleActive(ctx, seq)
     const lead = leadInfo(await readRecord(ctx, input.leadRef))
     if (!lead) throw new OpenBaseError(404, 'not_found', 'Lead could not be read from Pipeline (lead@1).')
     const reason = await skipReason(ctx, lead, seq, await marketRules(ctx, seq), false)
     if (reason === 'no_email') throw new OpenBaseError(400, 'invalid_lead', 'Lead has no valid email address.')
+    if (reason === 'other_market') throw new OpenBaseError(409, 'market_mismatch', 'Lead belongs to a different market than this sequence.')
+    if (reason === 'no_market') throw new OpenBaseError(409, 'missing_market', 'Lead has no market assigned in Pipeline; assign a market before enrolling in cold outreach.')
     if (reason === 'suppressed') throw new OpenBaseError(409, 'suppressed', 'Lead is suppressed (global suppression list).')
     if (reason === 'consent_required') throw new OpenBaseError(409, 'consent_required', 'Target market requires explicit consent; cold opt-out enrollment is refused.')
 
@@ -353,12 +461,20 @@ const enrollLeads = defineAction(
   app,
   {
     effect: 'write',
-    title: 'Enroll leads',
+    title: 'Enroll multiple leads',
     description:
-      'Enrolls many Pipeline leads into a sequence at once: the chosen leads, or every lead of the sequence\'s market. Skips suppressed leads, leads without consent where the market needs it, and anyone already enrolled or contacted; spreads the rest round-robin over the mailboxes with the most free capacity. A large market continues in the background.',
+      'Enrolls several Pipeline leads or every eligible lead in a sequence’s market at once, skipping suppressed, already contacted or unconsented leads and spreading them across connected mailboxes. Use enrollLead instead for one lead with a chosen mailbox.',
     input: {
-      sequence: f.string({ required: true, maxLength: 100, label: 'Sequence' }),
-      leads: f.json({ label: 'Lead refs (lead@1)', description: `Up to ${MAX_SELECTED_LEADS} lead references; leave out to enroll the whole market.` }),
+      sequence: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Sequence ID',
+        description: 'Active sequence ID (from createSequence or reading sequences).',
+      }),
+      leads: f.json({
+        label: 'Lead refs',
+        description: `Optional list of up to ${MAX_SELECTED_LEADS} lead refs (from enrollChoices or formChoices); leave empty with wholeMarket=true to enroll the whole market.`,
+      }),
       wholeMarket: f.boolean({ label: 'Every lead of the market' }),
     },
   },
@@ -367,6 +483,7 @@ const enrollLeads = defineAction(
     const seq = await ctx.db.collection('sequences').get(input.sequence)
     if (!seq) throw new OpenBaseError(404, 'not_found', 'Sequence not found.')
     if (seq.status !== 'active') throw new OpenBaseError(409, 'inactive_sequence', 'Cannot enroll leads into a paused or archived sequence.')
+    await assertSequenceAngleActive(ctx, seq)
     const refs = leadRefsOf(input.leads)
     if (refs.length > 0) {
       const totals = await enrollBatch(ctx, seq, await selectedLeads(ctx, refs))
@@ -385,8 +502,16 @@ const enrollChoices = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Lists the leads of a sequence\'s market that are not enrolled yet, by name, for picking several at once.',
-    input: { sequence: f.string({ required: true, maxLength: 100, label: 'Sequence' }) },
+    title: 'List leads ready to enroll',
+    description: 'Lists Pipeline leads in a sequence’s market that are not enrolled yet, by name and email (with lead refs for enrollLeads and enrollLead).',
+    input: {
+      sequence: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Sequence ID',
+        description: 'Sequence ID (from createSequence or reading sequences).',
+      }),
+    },
   },
   async (input, ctx) => {
     const seq = await ctx.db.collection('sequences').get(input.sequence)
@@ -399,8 +524,17 @@ const draftStep = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Writes the current step of one enrollment now (grounded in Playbooks, Brain and the company website, with postal address and opt-out line) and proposes it in Pipeline\'s approval queue.',
-    input: { enrollment: f.string({ required: true, maxLength: 100, label: 'Enrollment ID' }) },
+    title: 'Draft next email step',
+    description:
+      'Writes the next cold email or follow-up draft for one enrolled lead using the Playbooks market briefing, reviewed messaging angle and Pipeline lead dossier, then submits it to Pipeline for approval (or skips the lead if it is not a fit).',
+    input: {
+      enrollment: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Enrollment ID',
+        description: 'Enrollment ID (from enrollLead, poolOverview or recordEnrollmentsView).',
+      }),
+    },
   },
   async (input, ctx) => {
     await requireOperatorOrAdmin(ctx.user.role, ctx.access)
@@ -408,9 +542,19 @@ const draftStep = defineAction(
     if (!enr) throw new OpenBaseError(404, 'not_found', 'Enrollment not found.')
     if (enr.status !== 'enrolled') throw new OpenBaseError(409, 'invalid_state', `Enrollment is currently ${enr.status}; only enrolled steps can be drafted.`)
     const res = await draftEnrollmentStep(ctx, enr)
-    return res.outcome === 'blocked'
-      ? { enrollment: res.enrollment, proposalStatus: 'blocked', proposalId: res.proposalId }
-      : { enrollment: res.enrollment, proposalStatus: res.proposalStatus, proposalId: res.proposalId }
+    if (res.outcome === 'no_fit') {
+      return { enrollment: res.enrollment, proposalStatus: 'blocked', proposalId: null, noFit: true, reason: res.reason }
+    }
+    if (res.outcome === 'angle_stopped') {
+      return { enrollment: res.enrollment, proposalStatus: 'blocked', proposalId: null, angleStopped: true, reason: res.reason }
+    }
+    if (res.outcome === 'deferred') {
+      return { enrollment: res.enrollment, proposalStatus: 'pending', proposalId: null, deferred: true, reason: res.reason }
+    }
+    if (res.outcome === 'blocked') {
+      return { enrollment: res.enrollment, proposalStatus: 'blocked', proposalId: res.proposalId, reason: res.reason }
+    }
+    return { enrollment: res.enrollment, proposalStatus: res.proposalStatus, proposalId: res.proposalId, usedFacts: res.usedFacts }
   },
 )
 
@@ -418,9 +562,17 @@ const sendApprovedEmail = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Send approved sequence email now',
     description:
-      'Sends a drafted step now instead of at its next free slot, once Pipeline approved it (by a person or a trust policy). Still checks the mailbox\'s daily cap and the suppression list; a step that is not approved stays waiting.',
-    input: { enrollment: f.string({ required: true, maxLength: 100, label: 'Enrollment ID' }) },
+      'Sends one already-drafted and Pipeline-approved cold sequence email right now instead of waiting for autopilot, after re-checking approval, consent rules, suppression and mailbox daily cap. Use sendApprovedWarmEmail instead for 1:1 warm emails.',
+    input: {
+      enrollment: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Enrollment ID',
+        description: 'Drafted enrollment ID (from poolOverview or recordEnrollmentsView).',
+      }),
+    },
   },
   async (input, ctx) => {
     await requireOperatorOrAdmin(ctx.user.role, ctx.access)
@@ -440,8 +592,16 @@ const pollReplies = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Checks the inboxes of connected mailboxes for replies and bounces now instead of at the next regular check (every 12 minutes).',
-    input: { mailbox: f.string({ maxLength: 100, label: 'Optional single mailbox ID' }) },
+    title: 'Check mailboxes for replies now',
+    description:
+      'Checks connected sender mailboxes right now for new replies, out-of-office messages, unsubscribes and bounces instead of waiting for the 12-minute check.',
+    input: {
+      mailbox: f.string({
+        maxLength: 100,
+        label: 'Mailbox ID (optional)',
+        description: 'Optional single sender mailbox ID (from poolOverview); omit to check all connected mailboxes.',
+      }),
+    },
   },
   async (input, ctx) => {
     await requireOperatorOrAdmin(ctx.user.role, ctx.access)
@@ -459,7 +619,7 @@ const handleWebhook = defineAction(
   {
     effect: 'write',
     hook: true,
-    description: 'Handles InboxKit InfraGuard health webhooks and unsubscribe callbacks that name the address.',
+    description: 'Handles incoming InboxKit deliverability alerts (quarantining affected domains or mailboxes) and unsubscribe callbacks.',
     input: {
       target: f.string({ required: true, maxLength: 200, label: 'Webhook target' }),
       payload: f.json({
@@ -511,6 +671,7 @@ const handleWebhook = defineAction(
           }
         }
       }
+      if (quarantinedDomains > 0 || quarantinedMailboxes > 0) await scheduleCapacityReport(ctx)
       return { ok: true, kind: 'inboxkit-events', quarantinedDomains, quarantinedMailboxes }
     }
 
@@ -522,17 +683,49 @@ const recordEnrollmentsView = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Returns sequences, active enrollments and send/reply history for a lead@1 or account@1 record extension surface.',
-    input: { ref: f.string({ required: true, maxLength: 300, label: 'Contract record ref' }) },
+    description:
+      'Shows a lead’s or company account’s outreach sequences, enrollments (with enrollment IDs for draftStep and sendApprovedEmail), dossier facts used in drafts, sent emails and matched replies.',
+    input: {
+      ref: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Lead or account ref',
+        description: 'Pipeline lead@1 or account@1 ref (get lead refs from formChoices).',
+      }),
+    },
   },
   async (input, ctx) => {
     const isAccount = input.ref.startsWith('account@1:')
-    const [allEnrollments, allSequences, logs] = await Promise.all([
+    const isAdmin = ctx.user.role === 'admin'
+    const [allEnrollments, allSequences, logs, receipts, facts, leadDealRows] = await Promise.all([
       ctx.db.collection('enrollments').list({ where: isAccount ? { accountRef: input.ref } : { leadRef: input.ref }, limit: 50 }),
       ctx.db.collection('sequences').list({ where: { status: 'active' }, limit: 50 }),
-      isAccount ? Promise.resolve([]) : ctx.db.collection('sendLog').list({ where: { leadRef: input.ref }, limit: 50 }),
+      isAccount ? Promise.resolve([]) : ctx.db.collection('sendLog').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 }),
+      isAccount || !isAdmin
+        ? Promise.resolve([])
+        : ctx.db.collection('inboundReceipts').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 }),
+      isAccount
+        ? Promise.resolve([])
+        : ctx.db.collection('draftFacts').list({ where: { leadRef: input.ref }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 }),
+      isAccount ? Promise.resolve([]) : ctx.db.collection('leadDeals').list({ where: { leadRef: input.ref }, limit: 1 }),
     ])
+    const leadDealRef = leadDealRows[0]?.dealRef ?? null
     const seqMap = new Map(allSequences.map((s) => [s.id, s.name]))
+    const factsByEnrollment = new Map<string, Array<{ kind: string; text: string; sourceUrl: string }>>()
+    const factsBySendLog = new Map<string, Array<{ kind: string; text: string; sourceUrl: string }>>()
+    for (const f of facts) {
+      const item = { kind: f.factKind, text: f.factText, sourceUrl: f.sourceUrl ?? '' }
+      if (f.enrollment) {
+        const enrList = factsByEnrollment.get(f.enrollment) ?? []
+        enrList.push(item)
+        factsByEnrollment.set(f.enrollment, enrList)
+      }
+      if (f.sendLog) {
+        const logList = factsBySendLog.get(f.sendLog) ?? []
+        logList.push(item)
+        factsBySendLog.set(f.sendLog, logList)
+      }
+    }
     return {
       enrollments: allEnrollments.map((e) => ({
         id: e.id,
@@ -545,9 +738,60 @@ const recordEnrollmentsView = defineAction(
         nextStepAt: e.nextStepAt ?? null,
         lastProposalStatus: e.lastProposalStatus ?? null,
         stopReason: e.stopReason ?? null,
+        lastError: e.lastError ?? null,
+        lastDossierFactsUsed: factsByEnrollment.get(e.id) ?? [],
+        lastReplyCategory: e.lastReplyCategory ?? null,
+        lastReplySentiment: e.lastReplySentiment ?? null,
+        lastReplyReason: e.lastReplyReason ?? null,
       })),
       activeSequences: allSequences.map((s) => ({ id: s.id, name: s.name, stepCount: s.stepCount })),
-      logs: logs.map((l) => ({ id: l.id, direction: l.direction, kind: l.kind, subject: l.subject, excerpt: l.excerpt, createdAt: l.createdAt })),
+      logs: logs.map((l) => ({
+        id: l.id,
+        direction: l.direction,
+        kind: l.kind,
+        subject: l.subject,
+        excerpt: l.excerpt,
+        classification: l.classification ?? null,
+        sentiment: l.sentiment ?? null,
+        classificationReason: l.classificationReason ?? null,
+        nextStep: l.nextStep ?? null,
+        dossierFactsUsed: factsBySendLog.get(l.id) ?? [],
+        createdAt: l.createdAt,
+      })),
+      replies:
+        receipts.length > 0
+          ? receipts.map((r) => ({
+              id: r.id,
+              source: r.source,
+              subject: r.subject ?? null,
+              category: r.category ?? null,
+              sentiment: r.sentiment ?? null,
+              reason: r.classificationReason ?? null,
+              summary: r.classificationSummary ?? r.excerpt ?? null,
+              nextStep: r.proposalNextStep ?? null,
+              proposalId: r.proposalId ?? null,
+              dealId: r.dealId ?? null,
+              needsHumanReview: Boolean(r.needsHumanReview),
+              reviewReason: r.reviewReason ?? null,
+              createdAt: r.createdAt,
+            }))
+          : logs
+              .filter((l) => l.direction === 'inbound')
+              .map((l) => ({
+                id: l.id,
+                source: null,
+                subject: l.subject ?? null,
+                category: l.classification ?? null,
+                sentiment: l.sentiment ?? null,
+                reason: l.classificationReason ?? null,
+                summary: l.excerpt ?? null,
+                nextStep: l.nextStep ?? null,
+                proposalId: null,
+                dealId: leadDealRef,
+                needsHumanReview: false,
+                reviewReason: null,
+                createdAt: l.createdAt,
+              })),
     }
   },
 )
@@ -556,7 +800,8 @@ const formChoices = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Lists the Playbooks markets and messaging angles and the Pipeline leads the forms offer, by name, so nobody types references.',
+    description:
+      'Lists Playbooks markets, reviewed messaging angles (testing or scaling) and non-suppressed Pipeline leads by name, returning refs for createSequence, enrollLead, queueWarmEmail and recordEnrollmentsView.',
     input: {},
   },
   async (_input, ctx) => {
@@ -567,9 +812,7 @@ const formChoices = defineAction(
     ])
     return {
       markets: markets.items.filter((m) => typeof m.ref === 'string').map((m) => ({ value: String(m.ref), label: str(m.name) || str(m.code) || 'Market' })),
-      messages: messages.items
-        .filter((m) => typeof m.ref === 'string')
-        .map((m) => ({ value: String(m.ref), label: str(m.name) || 'Angle', market: typeof m.market === 'string' ? m.market : null })),
+      messages: filterReviewedAngles(messages.items),
       leads: leads.items
         .filter((l) => typeof l.ref === 'string' && l.suppressionState !== 'suppressed')
         .map((l) => ({ value: String(l.ref), label: [l.name, l.email].filter((v) => typeof v === 'string' && v).join(' · ') || 'Lead' })),
@@ -582,7 +825,7 @@ const poolOverview = defineAction(
   {
     effect: 'read',
     description:
-      'Overview of automatic sending: emails sent in the last 24 hours against today\'s capacity, the queue of due and waiting steps, each mailbox\'s health and warmup ramp, and recent replies and bounces.',
+      'Shows Outreach sending health and activity: emails sent today vs daily capacity, due and waiting drafts (with enrollment IDs), every mailbox’s status and ID, recent matched replies, bounces and unmatched inbound replies waiting for review. Use setupStatus instead to check what setup steps are still missing.',
     input: {},
   },
   async (_input, ctx) => {
@@ -590,13 +833,245 @@ const poolOverview = defineAction(
   },
 )
 
+const setupStatus = defineAction(
+  app,
+  {
+    effect: 'read',
+    title: 'Show Outreach setup progress',
+    description:
+      'Shows what is set up in Outreach and the next step to finish setup: InboxKit REST API connection state (origin requested, workspace connection granted to Outreach, Admin → Outgoing requests approval, base URL and auth style), connected mailboxes, pending mailbox sign-in (OAuth), sequences per market, sending hours, autopilot switch and reported sending capacity. Returns ordered done and missing checklists plus nextStep. Use poolOverview instead for live sending volume and unmatched replies.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const now = new Date()
+    const [cfg, capacity, sequences, marketsRes] = await Promise.all([
+      workspaceConfig(ctx),
+      loadCapacity(ctx, now),
+      ctx.db.collection('sequences').list({ limit: 200 }),
+      listRecords(ctx, 'market@1', { limit: 100 }),
+    ])
+    const { status: inboxkit } = await readInboxKitStatus(ctx, cfg)
+
+    const slots = [...capacity.values()]
+    const mailboxes = slots.map((s) => s.mbx)
+    const markets = marketsRes.items.filter((m) => typeof m.ref === 'string' && m.state !== 'paused')
+    const connectedMailboxes = mailboxes.filter((m) => m.oauthStatus === 'connected')
+    const activeConnectedMailboxes = connectedMailboxes.filter((m) => m.status === 'active')
+    const pendingOAuthMailboxes = mailboxes.filter((m) => m.oauthStatus !== 'connected')
+    const sendableSlots = slots.filter((s) => s.eff.cap > 0)
+    const capacityToday = sendableSlots.reduce((sum, s) => sum + s.eff.cap, 0)
+    const remainingDailyCapacity = sendableSlots.reduce((sum, s) => sum + s.remaining, 0)
+    const warmingConnected = slots.filter((s) => s.mbx.oauthStatus === 'connected' && s.eff.cap <= 0 && s.eff.reason === 'warming')
+    const blockedConnected = slots.filter((s) => s.mbx.oauthStatus === 'connected' && s.eff.cap <= 0 && s.eff.reason !== 'warming')
+    const activeSequences = sequences.filter((s) => s.status === 'active')
+    const seqMarkets = new Set(activeSequences.map((s) => s.market))
+
+    const done: string[] = []
+    const missing: string[] = []
+    let nextStep: string | null = null
+    const setNext = (step: string) => {
+      if (nextStep === null) nextStep = step
+    }
+
+    // 0. Optional InboxKit REST API connection (blocks readiness when a workspace ID is configured)
+    if (inboxkit.workspaceIdConfigured) {
+      if (inboxkit.ready) {
+        done.push('InboxKit REST API connection is granted to Outreach and approved under Admin → Outgoing requests.')
+      } else if (inboxkit.nextStep) {
+        missing.push(inboxkit.nextStep)
+        setNext(inboxkit.nextStep)
+      }
+    }
+
+    // 1. Mailboxes connected and ready to send (uses the same effective capacity calculation as autopilot)
+    if (mailboxes.length === 0) {
+      missing.push(
+        `No sending mailboxes are connected yet (add mailboxes with addMailboxes, or ${inboxkit.ready ? 'run syncInboxKitPool' : inboxkit.nextStep ?? 'connect InboxKit via Settings → Connections → REST API and run syncInboxKitPool'}).`,
+      )
+      setNext(
+        `Add sender mailboxes with addMailboxes, or ${inboxkit.ready ? 'run syncInboxKitPool to import from InboxKit' : inboxkit.nextStep ?? 'connect InboxKit via the assistant’s key card or Settings → Connections → REST API'}.`,
+      )
+    } else if (connectedMailboxes.length === 0) {
+      missing.push(`${mailboxes.length} mailbox${mailboxes.length === 1 ? '' : 'es'} added, but none are connected yet.`)
+      setNext('Complete mailbox OAuth sign-in with initiateMailboxOAuth (get mailbox IDs from poolOverview) or on Outreach → Mailbox Pool.')
+    } else if (sendableSlots.length === 0) {
+      if (warmingConnected.length > 0) {
+        const scores = warmingConnected
+          .map((s) => s.mbx.warmupScore)
+          .filter((n): n is number => typeof n === 'number')
+        const scoreDetail =
+          scores.length > 0
+            ? ` (highest warmup score: ${Math.max(...scores)}/100; activates automatically at ≥ 80 on daily InboxKit sync)`
+            : ' (activates automatically once warmup reaches score ≥ 80 on daily InboxKit sync)'
+        missing.push(
+          `${warmingConnected.length} connected mailbox${warmingConnected.length === 1 ? ' is' : 'es are'} still warming up with 0 sendable slots today${scoreDetail}. Ready to send once warmup completes or an admin activates ${warmingConnected.length === 1 ? 'it' : 'them'} on Outreach → Mailbox Pool.`,
+        )
+        setNext(
+          'Wait for mailbox warmup to finish (warmup score ≥ 80 on daily sync) or have an admin activate a warmed mailbox on Outreach → Mailbox Pool.',
+        )
+      }
+      if (blockedConnected.length > 0) {
+        const describeBlock = (reason: string): string => {
+          switch (reason) {
+            case 'paused':
+              return 'paused (ready once an admin resumes it on Outreach → Mailbox Pool)'
+            case 'quarantined':
+              return 'quarantined (ready once an admin recovers it and warmup completes)'
+            case 'domain_quarantined':
+              return 'on a quarantined domain (ready once the domain is recovered and healthy)'
+            case 'bounce_spike':
+              return 'paused automatically after a 7-day bounce spike (ready once the 7-day bounce rate drops below 3%)'
+            case 'low_warmup_score':
+              return 'paused automatically because warmup score dropped below 50 (ready once warmup score recovers to ≥ 50)'
+            default:
+              return `${reason} (0 sendable slots today)`
+          }
+        }
+        const reasons = [...new Set(blockedConnected.map((s) => describeBlock(s.eff.reason)))].join('; ')
+        missing.push(
+          `${blockedConnected.length} connected mailbox${blockedConnected.length === 1 ? ' has' : 'es have'} 0 sendable slots today: ${reasons}.`,
+        )
+        setNext('Resolve the paused or quarantined mailbox state on Outreach → Mailbox Pool so at least one sender has daily sending capacity.')
+      }
+    } else {
+      done.push(
+        `${sendableSlots.length} sending mailbox${sendableSlots.length === 1 ? '' : 'es'} ready to send (${capacityToday} daily slot${capacityToday === 1 ? '' : 's'}, ${remainingDailyCapacity} remaining today).`,
+      )
+    }
+
+    // 2. Mailbox sign-in (OAuth) pending
+    if (mailboxes.length > 0 && pendingOAuthMailboxes.length > 0) {
+      missing.push(
+        `${pendingOAuthMailboxes.length} mailbox${pendingOAuthMailboxes.length === 1 ? '' : 'es'} still waiting for mailbox sign-in (OAuth).`,
+      )
+      setNext(
+        'Run poolOverview to see pending mailbox IDs, then complete OAuth sign-in with initiateMailboxOAuth or on Outreach → Mailbox Pool.',
+      )
+    } else if (mailboxes.length > 0) {
+      done.push(`All ${mailboxes.length} mailbox${mailboxes.length === 1 ? '' : 'es'} completed OAuth sign-in.`)
+    }
+
+    // 3. A sequence per market
+    if (markets.length > 0) {
+      const covered = markets.filter((m) => seqMarkets.has(String(m.ref)))
+      const uncovered = markets.filter((m) => !seqMarkets.has(String(m.ref)))
+      if (uncovered.length === 0) {
+        done.push(
+          `Active outreach sequence exists for every market (${covered.map((m) => str(m.name) || str(m.code) || String(m.ref)).join(', ')}).`,
+        )
+      } else {
+        if (covered.length > 0) {
+          done.push(`Active sequence exists for ${covered.map((m) => str(m.name) || str(m.code) || String(m.ref)).join(', ')}.`)
+        }
+        missing.push(
+          `No active outreach sequence yet for ${uncovered.map((m) => str(m.name) || str(m.code) || String(m.ref)).join(', ')}.`,
+        )
+        setNext('Run formChoices to get market and reviewed angle refs, then run createSequence for each missing market.')
+      }
+    } else if (activeSequences.length > 0) {
+      done.push(`${activeSequences.length} active outreach sequence${activeSequences.length === 1 ? '' : 's'} configured.`)
+    } else {
+      missing.push('No active outreach sequence exists yet.')
+      setNext('Run formChoices to get market and reviewed angle refs, then run createSequence.')
+    }
+
+    // 4. Sending hours
+    if (activeSequences.length > 0) {
+      const invalidHours = activeSequences.filter(
+        (s) =>
+          !(
+            typeof s.sendWindowStartHour === 'number' &&
+            typeof s.sendWindowEndHour === 'number' &&
+            s.sendWindowEndHour > s.sendWindowStartHour &&
+            Array.isArray(s.sendWindowDays) &&
+            s.sendWindowDays.length > 0
+          ),
+      )
+      if (invalidHours.length > 0) {
+        missing.push(`Sending hours are incomplete on ${invalidHours.map((s) => s.name).join(', ')}.`)
+        setNext('Run setSendingHours to set sending hours and weekdays for each sequence.')
+      } else {
+        done.push(
+          `Sending hours and weekdays are configured for all ${activeSequences.length} active sequence${activeSequences.length === 1 ? '' : 's'}.`,
+        )
+      }
+    } else {
+      missing.push('Sending hours are not configured yet because no active sequence exists.')
+      setNext('Create a sequence with createSequence and adjust its sending hours with setSendingHours if needed.')
+    }
+
+    // 5. Autopilot switch
+    const autopilotEnabled = cfg?.autopilotEnabled === true
+    if (autopilotEnabled) {
+      done.push('Automatic sending (autopilot) is switched on.')
+    } else {
+      missing.push('Automatic sending (autopilot) is switched off.')
+      setNext('Switch automatic sending on with setAutopilot ({ enabled: true }) or in Outreach → Settings once mailboxes and sequences are ready.')
+    }
+
+    // 6. Capacity reported
+    let capacityReported = Boolean(cfg?.lastCapacityReportAt)
+    if (!capacityReported && markets.length > 0) {
+      const briefings = await Promise.all(
+        markets.slice(0, 10).map((m) =>
+          callContract<{ capacity?: unknown }>(ctx, 'market@1', 'getBriefing', { market: String(m.ref) }).catch(() => null),
+        ),
+      )
+      capacityReported = briefings.some((b) => Boolean(b && b.capacity))
+    }
+    if (capacityReported && capacityToday > 0) {
+      done.push('Daily sending capacity has been reported to Playbooks.')
+    } else if (capacityReported) {
+      missing.push('Daily sending capacity was last reported as 0 sendable slots; run reportCapacityNow once a mailbox is ready to send.')
+      setNext('Run reportCapacityNow once at least one mailbox has sendable daily capacity.')
+    } else {
+      missing.push('Daily sending capacity has not been reported to Playbooks yet.')
+      setNext('Run reportCapacityNow to report active mailboxes and daily first-touch slots to Playbooks immediately.')
+    }
+
+    return {
+      ready: missing.length === 0,
+      done,
+      missing,
+      nextStep,
+      inboxkit,
+      mailboxes: {
+        total: mailboxes.length,
+        connected: connectedMailboxes.length,
+        activeConnected: activeConnectedMailboxes.length,
+        sendable: sendableSlots.length,
+        warming: warmingConnected.length,
+        pendingOAuth: pendingOAuthMailboxes.length,
+        capacityToday,
+        remainingDailyCapacity,
+      },
+      sequencesCount: activeSequences.length,
+      markets: markets.map((m) => ({
+        ref: String(m.ref),
+        name: str(m.name) || str(m.code) || String(m.ref),
+        hasSequence: seqMarkets.has(String(m.ref)),
+      })),
+      autopilotEnabled,
+      capacityReported,
+      lastCapacityReportAt: cfg?.lastCapacityReportAt ?? null,
+    }
+  },
+)
+
 const queueWarmEmail = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Queues a 1:1 warm workspace mailbox email for an opt-in, inbound or customer lead (never cold opt_out).',
+    title: 'Draft warm 1:1 email',
+    description:
+      'Submits a 1:1 warm email for a lead with inbound, customer or explicit consent basis to Pipeline’s approval queue and queues it for delivery through the workspace mailbox once approved. Use enrollLead instead for cold outreach sequences.',
     input: {
-      leadRef: f.string({ required: true, maxLength: 300, label: 'Lead ref (lead@1)' }),
+      leadRef: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Lead ref',
+        description: 'Pipeline lead ref with inbound, customer or consent basis (from formChoices).',
+      }),
       subject: f.string({ required: true, maxLength: 300, label: 'Subject' }),
       body: f.text({ required: true, maxLength: 20_000, label: 'Plain-text body' }),
     },
@@ -608,20 +1083,320 @@ const queueWarmEmail = defineAction(
     const recipientAddress = normalizeEmail(str(leadRec.email))
     const recipientName = (str(leadRec.name) || recipientAddress).trim()
     if (!recipientAddress.includes('@')) throw new OpenBaseError(400, 'invalid_lead', 'Lead has no valid email address.')
-    if (leadRec.basis === 'opt_out') {
-      throw new OpenBaseError(409, 'cold_basis_forbidden', 'Cold opt-out outreach must use isolated InboxKit mailboxes, never warm workspace mail.')
+    if (!CONSENTED_BASES.has(str(leadRec.basis))) {
+      throw new OpenBaseError(
+        409,
+        'cold_basis_forbidden',
+        'Warm workspace email requires an inbound, customer, or explicit consent basis; cold bases (opt_out, legitimate_interest) must go through sequences and approval.',
+      )
     }
     const supCheck = await callContract<{ suppressed: boolean }>(ctx, 'lead@1', 'checkSuppression', { email: recipientAddress })
-    if (supCheck?.suppressed || leadRec.suppressionState === 'suppressed') throw new OpenBaseError(409, 'suppressed', 'Lead is globally suppressed.')
+    if (!supCheck) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not answer the suppression check.')
+    if (supCheck.suppressed || leadRec.suppressionState === 'suppressed') throw new OpenBaseError(409, 'suppressed', 'Lead is globally suppressed.')
+
+    const subject = input.subject.trim()
+    const body = input.body.trim()
+    const proposed = await callContract<{ proposalId: string | null; status: string; reason?: string | null }>(
+      ctx,
+      'lead@1',
+      'propose',
+      {
+        lead: input.leadRef,
+        channel: 'email',
+        kind: 'warm_email',
+        subject,
+        body,
+        rationale: '1:1 warm workspace email to consented, inbound or customer lead.',
+      },
+      { idempotencyKey: safeKey(`warm-prop:${ctx.idempotencyKey ?? `${input.leadRef}:${Date.now()}`}`) },
+    )
+    if (!proposed) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline is not installed, so the warm email cannot be approved.')
+    if (proposed.status === 'blocked' || proposed.status === 'rejected') {
+      throw new OpenBaseError(409, 'proposal_blocked', proposed.reason ?? 'Pipeline blocked this warm email proposal.')
+    }
+    const proposalStatus = proposed.status === 'approved' ? 'approved' : 'pending'
     const queued = await ctx.db.collection('warmMessages').insert({
       leadRef: input.leadRef,
       recipientAddress,
       recipientName,
-      subject: input.subject.trim(),
-      body: input.body.trim(),
+      subject,
+      body,
+      proposalId: proposed.proposalId ?? null,
+      proposalStatus,
+      nextCheckAt: new Date().toISOString(),
       status: 'queued',
     })
-    return { id: queued.id, status: queued.status }
+    return { id: queued.id, status: queued.status, proposalId: proposed.proposalId ?? null, proposalStatus }
+  },
+)
+
+const sendApprovedWarmEmail = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Send approved warm email now',
+    description:
+      'Sends a queued and Pipeline-approved 1:1 warm email right now after re-checking approval, warm contact basis and suppression. Use sendApprovedEmail instead for cold sequence emails.',
+    input: {
+      warmMessage: f.string({
+        required: true,
+        maxLength: 100,
+        label: 'Warm message ID',
+        description: 'Warm message ID returned by queueWarmEmail (or from reading warmMessages).',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    await requireOperatorOrAdmin(ctx.user.role, ctx.access)
+    const warm = await ctx.db.collection('warmMessages').get(input.warmMessage)
+    if (!warm) throw new OpenBaseError(404, 'not_found', 'Warm message not found.')
+    if (warm.status !== 'queued') throw new OpenBaseError(409, 'invalid_state', `Warm message is already ${warm.status}.`)
+    await ctx.timers.set({ trigger: 'deliverWarmNow', key: `warm-now:${warm.id}:${Date.now()}`, at: new Date(), data: { warmMessage: warm.id } })
+    return { queued: true, id: warm.id }
+  },
+)
+
+const reportCapacityNow = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Report sending capacity to Playbooks',
+    description:
+      'Counts active connected mailboxes and daily first-touch email slots per market and reports them to Playbooks right now so Signals sizes daily lead sourcing accurately.',
+    input: {},
+  },
+  async (_input, ctx) => {
+    await requireOperatorOrAdmin(ctx.user.role, ctx.access)
+    const reports = await reportCapacityForMarkets(ctx, new Date())
+    return { reports }
+  },
+)
+
+const WARM_POLL_TIMER = { trigger: 'warmPollTick', key: 'warm-poll' } as const
+const WARM_POLL_MS = 5 * 60_000
+const MAX_TIMER_DATA_BYTES = 3_700
+
+function compactInboundTimerData(msg: NormalizedInboundMessage): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    source: msg.source,
+    mailboxKey: normalizeEmail(msg.mailboxKey).slice(0, 254),
+    mailboxRecordId: msg.mailboxRecordId,
+    mailboxOwner: msg.mailboxOwner,
+    senderName: msg.senderName?.slice(0, 120) ?? null,
+    senderSignature: msg.senderSignature?.slice(0, 400) ?? null,
+    threadId: msg.threadId?.slice(0, 200) ?? null,
+    rfcMessageId: msg.rfcMessageId?.slice(0, 200) ?? null,
+    providerMessageId: msg.providerMessageId?.slice(0, 200) ?? null,
+    messageId: msg.messageId?.slice(0, 200) ?? null,
+    inReplyTo: msg.inReplyTo?.slice(0, 200) ?? null,
+    references: (msg.references ?? []).slice(-6).map((r) => r.slice(0, 160)),
+    dateHeader: msg.dateHeader?.slice(0, 80) ?? null,
+    hasDsnAttachment: Boolean(msg.hasDsnAttachment),
+    bodyIsPreview: Boolean(msg.bodyIsPreview),
+    fromEmail: normalizeEmail(msg.fromEmail).slice(0, 254),
+    subject: msg.subject.slice(0, 300),
+    receivedAt: msg.receivedAt?.slice(0, 64) ?? null,
+  }
+  if (msg.headers) {
+    const kept: Record<string, string> = {}
+    for (const k of ['auto-submitted', 'precedence', 'x-autoreply', 'x-auto-response-suppress', 'content-type', 'in-reply-to', 'references', 'message-id', 'date']) {
+      const found = Object.entries(msg.headers).find(([hk]) => hk.toLowerCase() === k)?.[1]
+      if (found) kept[k] = found.slice(0, 220)
+    }
+    if (Object.keys(kept).length > 0) base.headers = kept
+  }
+  const encoder = new TextEncoder()
+  const overhead = encoder.encode(JSON.stringify({ ...base, bodyText: '' })).length
+  const budget = Math.max(200, MAX_TIMER_DATA_BYTES - overhead)
+  let body = msg.bodyText
+  while (encoder.encode(JSON.stringify({ ...base, bodyText: body })).length > MAX_TIMER_DATA_BYTES && body.length > 0) {
+    body = body.slice(0, Math.max(0, Math.min(body.length - 100, budget)))
+  }
+  return { ...base, bodyText: body }
+}
+
+/** Hands off inbound message processing to an `as: 'app'` timer keyed by canonical receipt identity so all Pipeline effects run under one principal. */
+async function enqueueInboundAsApp(ctx: Ctx, msg: NormalizedInboundMessage): Promise<string> {
+  const receiptKey = buildInboundReceiptKey(msg)
+  await ctx.timers.set({
+    trigger: 'processInboundTimer',
+    key: safeKey(`in:${receiptKey}`),
+    at: new Date(),
+    data: compactInboundTimerData(msg),
+  })
+  return receiptKey
+}
+
+const processInboundReply = defineAction(
+  app,
+  {
+    effect: 'write',
+    title: 'Record inbound email reply',
+    description:
+      'Records an incoming email reply and matches it to the outbound email and lead in Outreach. When matched, queues reply classification, Pipeline logging, unsubscribe or bounce handling, reply drafting and deal opening; when no outbound email matches, keeps it as an unmatched reply (visible in poolOverview) without creating a lead and answers unmatched.',
+    input: {
+      mailbox: f.string({
+        required: true,
+        maxLength: 254,
+        label: 'Receiving mailbox address',
+        description: 'Sender mailbox email address that received the reply (from poolOverview or workspace mailbox).',
+      }),
+      threadId: f.string({ maxLength: 200, label: 'Thread ID' }),
+      messageId: f.string({ maxLength: 200, label: 'Message ID' }),
+      rfcMessageId: f.string({ maxLength: 200, label: 'RFC 5322 Message-ID' }),
+      providerMessageId: f.string({ maxLength: 200, label: 'Provider message ID' }),
+      inReplyTo: f.string({ maxLength: 200, label: 'In-Reply-To Message-ID' }),
+      references: f.json<string[]>({
+        label: 'References Message-IDs',
+        description: 'Array of RFC 5322 Message-ID strings from the References header, for example ["<ob.123@send.example>"].',
+      }),
+      receivedAt: f.string({ maxLength: 80, label: 'Received timestamp or Date header' }),
+      fromEmail: f.string({ required: true, maxLength: 254, label: 'Sender email' }),
+      subject: f.string({ required: true, maxLength: 300, label: 'Subject' }),
+      bodyText: f.text({ required: true, maxLength: 20_000, label: 'Message text' }),
+      headers: f.json<Record<string, string>>({
+        label: 'Optional email headers',
+        description:
+          'Flat object mapping lowercase RFC email header names to string values, for example {"auto-submitted":"auto-replied","precedence":"bulk"}.',
+      }),
+    },
+  },
+  async (input, ctx) => {
+    await requireOperatorOrAdmin(ctx.user.role, ctx.access)
+    const now = new Date()
+    const isAdmin = ctx.user.role === 'admin'
+    const headers =
+      input.headers && typeof input.headers === 'object' && !Array.isArray(input.headers)
+        ? Object.fromEntries(Object.entries(input.headers).filter((e): e is [string, string] => typeof e[1] === 'string'))
+        : undefined
+    const references = Array.isArray(input.references) ? input.references.filter((r): r is string => typeof r === 'string') : undefined
+    const msg: NormalizedInboundMessage = {
+      source: 'manual',
+      mailboxKey: input.mailbox,
+      mailboxRecordId: null,
+      mailboxOwner: ctx.user.id,
+      senderName: null,
+      senderSignature: null,
+      threadId: input.threadId ?? null,
+      rfcMessageId: input.rfcMessageId ?? null,
+      providerMessageId: input.providerMessageId ?? null,
+      messageId: input.messageId ?? null,
+      inReplyTo: input.inReplyTo ?? null,
+      references,
+      dateHeader: input.receivedAt ?? null,
+      fromEmail: input.fromEmail,
+      subject: input.subject,
+      bodyText: input.bodyText,
+      headers,
+      receivedAt: input.receivedAt ?? now.toISOString(),
+    }
+    const rules = classifyInboundRules(msg)
+    const { rfcMessageId, providerMessageId } = resolveMessageIds(msg)
+    const identity = buildCanonicalReceiptIdentity({
+      mailboxKey: msg.mailboxKey,
+      rfcMessageId,
+      fromEmail: msg.fromEmail,
+      dateHeader: msg.dateHeader,
+      receivedAt: msg.receivedAt,
+      subject: msg.subject,
+      bodyText: msg.bodyText,
+    })
+    const receiptKey = identity.receiptKey
+    if (rules.isSelfSend) {
+      return { handled: false, queued: false, unmatched: false, ignored: true, receiptKey }
+    }
+    const [existing] = isAdmin ? await ctx.db.collection('inboundReceipts').list({ where: { receiptKey }, limit: 1 }) : []
+    if (existing && existing.status !== 'unmatched' && existing.leadRef && existing.completedAt) {
+      return {
+        handled: true,
+        duplicate: true,
+        queued: false,
+        unmatched: false,
+        receiptId: existing.id,
+        receiptKey,
+        category: existing.category ?? null,
+        sentiment: existing.sentiment ?? null,
+        nextStep: existing.proposalNextStep ?? null,
+        dealId: existing.dealId ?? null,
+        proposalId: existing.proposalId ?? null,
+      }
+    }
+    if (!isAdmin) {
+      const [existingLog] = await ctx.db.collection('sendLog').list({ where: { dedupeKey: safeKey(`in:${receiptKey}`) }, limit: 1 })
+      if (existingLog) {
+        return {
+          handled: true,
+          duplicate: true,
+          queued: false,
+          unmatched: false,
+          receiptId: null,
+          receiptKey,
+          category: existingLog.classification ?? null,
+          sentiment: existingLog.sentiment ?? null,
+          nextStep: existingLog.nextStep ?? null,
+          dealId: null,
+          proposalId: null,
+        }
+      }
+    }
+    const target = await matchInboundTarget(ctx, msg, rules)
+    if (!target) {
+      if (isAdmin) {
+        if (existing && (existing.status === 'unmatched' || !existing.leadRef)) {
+          return {
+            handled: false,
+            duplicate: true,
+            queued: false,
+            unmatched: true,
+            status: 'unmatched' as const,
+            receiptId: existing.id,
+            receiptKey,
+            reason: existing.reviewReason ?? UNMATCHED_RECEIPT_REASON,
+          }
+        }
+        const { receipt } = await recordUnmatchedInboundReceipt(ctx, identity, providerMessageId, msg, now)
+        return {
+          handled: false,
+          queued: false,
+          unmatched: true,
+          status: 'unmatched' as const,
+          receiptId: receipt?.id ?? null,
+          receiptKey,
+          reason: UNMATCHED_RECEIPT_REASON,
+        }
+      }
+      const configuredMailbox = await findConfiguredMailbox(ctx, msg.mailboxKey)
+      if (!configuredMailbox) {
+        return {
+          handled: false,
+          queued: false,
+          unmatched: true,
+          status: 'unmatched' as const,
+          receiptId: null,
+          receiptKey,
+          reason: UNMATCHED_RECEIPT_REASON,
+        }
+      }
+      // Hand off to the `as: 'app'` worker (without storing body text when RFC Message-ID identifies the receipt)
+      // because `inboundReceipts` is restricted to admins and the app principal.
+      await enqueueInboundAsApp(ctx, {
+        ...msg,
+        mailboxKey: normalizeEmail(configuredMailbox.address),
+        mailboxRecordId: configuredMailbox.id,
+        bodyText: rfcMessageId ? '' : msg.bodyText.replace(/\r\n?/g, '\n').trim().slice(0, 256),
+      })
+      return {
+        handled: false,
+        queued: true,
+        unmatched: true,
+        status: 'unmatched' as const,
+        receiptId: null,
+        receiptKey,
+        reason: UNMATCHED_RECEIPT_REASON,
+      }
+    }
+    await enqueueInboundAsApp(ctx, msg)
+    return { queued: true, unmatched: false, receiptKey }
   },
 )
 
@@ -629,9 +1404,15 @@ const resolveEscalation = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Answers an escalated prospect product question, contributes the verified answer to Company Brain (knowledge@1) and proposes a reply in Pipeline.',
+    title: 'Answer escalated prospect question',
+    description:
+      'Saves a verified answer to an open prospect question, adds it to Company Brain and submits a draft email reply to Pipeline for approval.',
     input: {
-      escalationId: f.string({ required: true, label: 'Escalation ID' }),
+      escalationId: f.string({
+        required: true,
+        label: 'Escalation ID',
+        description: 'Open escalation ID (from reading escalations).',
+      }),
       title: f.string({ required: true, maxLength: 200, label: 'Brain note title' }),
       answer: f.text({ required: true, maxLength: 4_000, label: 'Authoritative answer' }),
     },
@@ -681,7 +1462,7 @@ async function noteRun(ctx: Ctx, field: 'lastAutopilotTickAt' | 'lastReplyPollAt
 
 const autopilotTick = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Runs automatic sending every few minutes while it is switched on: drafts due steps, checks approvals and sends inside business hours.' },
+  { on: { timer: true }, as: 'app', description: 'Runs automatic sending every few minutes while it is switched on: drafts due steps, checks approvals, delivers approved warm emails and sends inside business hours.' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
     const cfg = await workspaceConfig(ctx)
@@ -689,7 +1470,7 @@ const autopilotTick = defineTrigger(
     const now = new Date()
     // Set first, so the chain goes on even when this run fails.
     await ctx.timers.set({ ...SEND_TIMER, at: new Date(now.getTime() + SEND_TICK_MS) })
-    const summary = await runSendPass(ctx, now)
+    const [summary] = await Promise.all([runSendPass(ctx, now), processQueuedWarmMessages(ctx).catch(() => null)])
     if (summary.more) await ctx.timers.set({ ...SEND_TIMER, at: new Date(now.getTime() + CONTINUE_MS) })
     const busy = summary.sent + summary.drafted + summary.stopped + summary.failed > 0
     // Counts, not sentences: the screens word them in the reader's language.
@@ -766,21 +1547,85 @@ const continueBulkEnroll = defineTrigger(
 
 const autopilotWatchdog = defineTrigger(
   app,
-  { on: { schedule: 'hourly', minute: 7 }, as: 'app', description: 'Keeps automatic sending and reply checks running: restarts their timers if a run was lost.' },
+  { on: { schedule: 'hourly', minute: 7 }, as: 'app', description: 'Keeps automatic sending, reply checks and queued warm email polling running: restarts their timers if a run was lost.' },
   async (_event, ctx) => {
     const cfg = await workspaceConfig(ctx)
     const soon = new Date(Date.now() + 60_000)
     if (cfg?.autopilotEnabled) await ctx.timers.set({ ...SEND_TIMER, at: soon })
     if ((await ctx.db.collection('mailboxes').count({ oauthStatus: 'connected' })) > 0) await ctx.timers.set({ ...REPLY_TIMER, at: soon })
+    if ((await ctx.db.collection('warmMessages').count({ status: 'queued' })) > 0) await ctx.timers.set({ ...WARM_POLL_TIMER, at: soon })
+  },
+)
+
+const drainInboundReceipts = defineTrigger(
+  app,
+  { on: { schedule: 'hourly', minute: 17 }, as: 'app', description: 'Drains unfinished inbound message receipts so crashes or transient failures resume cleanly.' },
+  async (_event, ctx) => {
+    await drainUnfinishedInboundReceipts(ctx, new Date())
+  },
+)
+
+const processInboundTimer = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Runs unified durable inbound reply processing under the single app principal so contract idempotency keys match across all inbox paths.' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = event.data as Partial<NormalizedInboundMessage> | null
+    if (!data || typeof data.mailboxKey !== 'string' || typeof data.fromEmail !== 'string') return
+    await processInboundMessage(
+      ctx,
+      {
+        source: data.source === 'poll' ? 'poll' : data.source === 'manual' ? 'manual' : 'workspace_mail',
+        mailboxKey: data.mailboxKey,
+        mailboxRecordId: typeof data.mailboxRecordId === 'string' ? data.mailboxRecordId : null,
+        mailboxOwner: typeof data.mailboxOwner === 'string' ? data.mailboxOwner : null,
+        senderName: typeof data.senderName === 'string' ? data.senderName : null,
+        senderSignature: typeof data.senderSignature === 'string' ? data.senderSignature : null,
+        threadId: typeof data.threadId === 'string' ? data.threadId : null,
+        rfcMessageId: typeof data.rfcMessageId === 'string' ? data.rfcMessageId : null,
+        providerMessageId: typeof data.providerMessageId === 'string' ? data.providerMessageId : null,
+        messageId: typeof data.messageId === 'string' ? data.messageId : null,
+        inReplyTo: typeof data.inReplyTo === 'string' ? data.inReplyTo : null,
+        references: Array.isArray(data.references) ? data.references.filter((r): r is string => typeof r === 'string') : undefined,
+        dateHeader: typeof data.dateHeader === 'string' ? data.dateHeader : null,
+        hasDsnAttachment: Boolean(data.hasDsnAttachment),
+        bodyIsPreview: Boolean(data.bodyIsPreview),
+        fromEmail: data.fromEmail,
+        subject: typeof data.subject === 'string' ? data.subject : '',
+        bodyText: typeof data.bodyText === 'string' ? data.bodyText : '',
+        headers:
+          data.headers && typeof data.headers === 'object' && !Array.isArray(data.headers)
+            ? Object.fromEntries(Object.entries(data.headers).filter((e): e is [string, string] => typeof e[1] === 'string'))
+            : undefined,
+        receivedAt: typeof data.receivedAt === 'string' ? data.receivedAt : new Date().toISOString(),
+      },
+      new Date(),
+    )
   },
 )
 
 const dailyPoolSync = defineTrigger(
   app,
-  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes warmup scores, DNS checks and mailboxes from InboxKit once a day, so the warmup ramp follows them.' },
+  { on: { schedule: 'daily', at: '05:30' }, as: 'app', description: 'Refreshes warmup scores, DNS checks and mailboxes from InboxKit once a day when InboxKit is connected and approved, skipping cleanly without error while disconnected.' },
   async (_event, ctx) => {
-    const cfg = await workspaceConfig(ctx)
-    if (cfg?.inboxkitApiKey && cfg.inboxkitWorkspaceId) await syncPool(ctx)
+    await syncPoolIfConnected(ctx)
+  },
+)
+
+const dailyCapacityReport = defineTrigger(
+  app,
+  { on: { schedule: 'daily', at: '06:00' }, as: 'app', description: 'Reports daily active sending mailboxes and first-touch slots per market to Playbooks (market@1.reportCapacity).' },
+  async (_event, ctx) => {
+    await reportCapacityForMarkets(ctx, new Date())
+  },
+)
+
+const reportCapacityTick = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Reports updated sending capacity per market to Playbooks after mailbox pool changes.' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    await reportCapacityForMarkets(ctx, new Date())
   },
 )
 
@@ -794,68 +1639,359 @@ const startWarmupRamp = defineTrigger(
   },
 )
 
+const onMailboxTransitionReportCapacity = defineTrigger(
+  app,
+  { on: { collection: 'mailboxes', event: 'transition' }, as: 'app', description: 'Schedules a per-market capacity report to Playbooks whenever a mailbox changes status.' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    await scheduleCapacityReport(ctx)
+  },
+)
+
+async function armWarmPoll(ctx: Ctx, delayMs = WARM_POLL_MS): Promise<void> {
+  await ctx.timers.set({ ...WARM_POLL_TIMER, at: new Date(Date.now() + delayMs) }).catch(() => null)
+}
+
+const WARM_POLL_PAGE_SIZE = 50
+const WARM_POLL_MAX_PER_TICK = 250
+
+export async function deliverWarmMessage(ctx: Ctx, warmId: string): Promise<'sent' | 'pending' | 'blocked' | 'done'> {
+  let warm = await ctx.db.collection('warmMessages').get(warmId)
+  if (!warm || warm.status !== 'queued') return 'done'
+  const nextCheckAt = () => new Date(Date.now() + WARM_POLL_MS).toISOString()
+
+  // Pre-upgrade queued warm rows (created before proposals existed) go through Pipeline approval
+  // with their existing draft instead of being immediately blocked.
+  if (!warm.proposalId) {
+    const leadPre = await readRecord(ctx, warm.leadRef)
+    if (!leadPre || !CONSENTED_BASES.has(str(leadPre.basis)) || leadPre.suppressionState === 'suppressed') {
+      await ctx.db.collection('warmMessages').update(warm.id, {
+        blockReason: 'Blocked before send: lead no longer has a warm contact basis or is suppressed.',
+        proposalStatus: 'blocked',
+        nextCheckAt: null,
+      })
+      await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
+      return 'blocked'
+    }
+    const proposed = await callContract<{ proposalId?: string | null; status: string; reason?: string | null }>(
+      ctx,
+      'lead@1',
+      'propose',
+      {
+        lead: warm.leadRef,
+        channel: 'email',
+        kind: 'warm_email',
+        subject: warm.subject,
+        body: warm.body,
+        rationale: '1:1 warm workspace email to consented, inbound or customer lead.',
+      },
+      { idempotencyKey: safeKey(`warm-prop-legacy:${warm.id}`) },
+    )
+    if (!proposed) {
+      await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.pipelineOutdated, nextCheckAt: nextCheckAt() })
+      await armWarmPoll(ctx)
+      return 'pending'
+    }
+    if (proposed.status === 'blocked' || proposed.status === 'rejected') {
+      await ctx.db.collection('warmMessages').update(warm.id, {
+        proposalId: proposed.proposalId ?? null,
+        proposalStatus: proposed.status === 'rejected' ? 'rejected' : 'blocked',
+        blockReason: (proposed.reason ?? `Proposal is ${proposed.status} in Pipeline.`).slice(0, 400),
+        nextCheckAt: null,
+      })
+      await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
+      return 'blocked'
+    }
+    const nextPropStatus = proposed.status === 'approved' ? 'approved' : 'pending'
+    warm = await ctx.db.collection('warmMessages').update(warm.id, {
+      proposalId: proposed.proposalId ?? null,
+      proposalStatus: nextPropStatus,
+      blockReason: nextPropStatus === 'pending' ? NOTE.waitingApproval : null,
+      ...(nextPropStatus !== 'approved' ? { nextCheckAt: nextCheckAt() } : {}),
+    })
+    if (nextPropStatus !== 'approved' || !warm.proposalId) {
+      await armWarmPoll(ctx)
+      return 'pending'
+    }
+  }
+
+  // Pre-send check 1: Pipeline proposal must be explicitly `approved` right before sending.
+  const prop = await callContract<{ status: string; subject?: string | null; body?: string | null; reason?: string | null }>(
+    ctx,
+    'lead@1',
+    'proposalStatus',
+    { proposalId: warm.proposalId },
+  )
+  if (!prop) {
+    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.pipelineOutdated, nextCheckAt: nextCheckAt() })
+    await armWarmPoll(ctx)
+    return 'pending'
+  }
+  if (prop.status === 'pending') {
+    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: NOTE.waitingApproval, proposalStatus: 'pending', nextCheckAt: nextCheckAt() })
+    await armWarmPoll(ctx)
+    return 'pending'
+  }
+  if (prop.status !== 'approved') {
+    await ctx.db.collection('warmMessages').update(warm.id, {
+      blockReason: (prop.reason ?? `Proposal is ${prop.status} in Pipeline.`).slice(0, 400),
+      proposalStatus: prop.status === 'rejected' ? 'rejected' : 'blocked',
+      nextCheckAt: null,
+    })
+    await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
+    return 'blocked'
+  }
+
+  // Pre-send check 2: Lead must still carry a warm basis (inbound, customer, or consent) and not be suppressed.
+  const leadRec = await readRecord(ctx, warm.leadRef)
+  if (!leadRec || !CONSENTED_BASES.has(str(leadRec.basis)) || leadRec.suppressionState === 'suppressed') {
+    await ctx.db.collection('warmMessages').update(warm.id, {
+      blockReason: 'Blocked before send: lead no longer has a warm contact basis or is suppressed.',
+      proposalStatus: 'blocked',
+      nextCheckAt: null,
+    })
+    await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
+    return 'blocked'
+  }
+
+  // Pre-send check 3: Global suppression check immediately before sending.
+  const supCheck = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@1', 'checkSuppression', {
+    email: warm.recipientAddress,
+  })
+  if (!supCheck) {
+    await ctx.db.collection('warmMessages').update(warm.id, { blockReason: 'Pipeline did not answer the suppression check.', nextCheckAt: nextCheckAt() })
+    await armWarmPoll(ctx)
+    return 'pending'
+  }
+  if (supCheck.suppressed) {
+    await ctx.db.collection('warmMessages').update(warm.id, {
+      blockReason: `Suppressed before send: ${supCheck.reason ?? 'suppressed'}`.slice(0, 400),
+      proposalStatus: 'blocked',
+      nextCheckAt: null,
+    })
+    await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
+    return 'blocked'
+  }
+
+  const accounts = await ctx.mailboxes.accounts().catch(() => [])
+  const senderAccount = accounts.find((a) => a.canSend)
+  if (!senderAccount) {
+    await ctx.db.collection('warmMessages').update(warm.id, {
+      blockReason: 'Awaiting shared workspace mailbox attachment.',
+      proposalStatus: 'approved',
+      nextCheckAt: nextCheckAt(),
+    })
+    await armWarmPoll(ctx)
+    return 'pending'
+  }
+  const subject = prop.subject?.trim() || warm.subject
+  const body = prop.body?.trim() || warm.body
+  // `MailboxApi.send` returns `header` (the RFC 5322 Message-ID recipients answer via In-Reply-To/References).
+  const sent = (await ctx.mailboxes.send({
+    account: senderAccount.id,
+    to: [warm.recipientAddress],
+    subject,
+    text: body,
+    idempotencyKey: safeKey(`warm:${warm.id}`),
+  })) as { messageId: string; header?: string | null; threadId?: string | null; recipients: string[]; suppressed: string[] }
+  const rfcMessageId =
+    typeof sent.header === 'string' && sent.header.trim()
+      ? normalizeMessageId(sent.header)
+      : looksLikeRfcMessageId(sent.messageId)
+        ? normalizeMessageId(sent.messageId)
+        : null
+  const senderAddress = senderAccount.primary ? normalizeEmail(senderAccount.primary) : null
+  await ctx.db.collection('warmMessages').update(warm.id, {
+    externalMessageId: sent.messageId,
+    ...(rfcMessageId ? { rfcMessageId: rfcMessageId.slice(0, 200) } : {}),
+    ...(typeof sent.threadId === 'string' && sent.threadId.trim() ? { threadId: sent.threadId.trim().slice(0, 200) } : {}),
+    senderAddress,
+    proposalStatus: 'approved',
+    nextCheckAt: null,
+    blockReason: null,
+  })
+  await ctx.db.collection('warmMessages').transition(warm.id, 'markWarmSent')
+  await callContract(
+    ctx,
+    'lead@1',
+    'touch',
+    {
+      lead: warm.leadRef,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      subject,
+      summary: `Warm workspace email delivered (${senderAccount.primary}).`,
+      externalId: rfcMessageId || sent.messageId,
+    },
+    { idempotencyKey: safeKey(`warm-touch:${warm.id}`) },
+  )
+  return 'sent'
+}
+
+export async function processQueuedWarmMessages(
+  ctx: Ctx,
+  opts?: { pageSize?: number; maxChecks?: number },
+): Promise<{ checked: number; sent: number; pending: number; blocked: number }> {
+  const pageSize = Math.max(1, Math.min(opts?.pageSize ?? WARM_POLL_PAGE_SIZE, 200))
+  const maxChecks = Math.max(1, opts?.maxChecks ?? WARM_POLL_MAX_PER_TICK)
+  const nowIso = new Date().toISOString()
+
+  // Backfill pre-upgrade queued rows that have no nextCheckAt so they enter the front of the schedule.
+  const missingNextCheck = await ctx.db.collection('warmMessages').list({
+    where: { status: 'queued', nextCheckAt: null },
+    orderBy: { field: 'createdAt', direction: 'asc' },
+    limit: pageSize,
+  })
+  for (const row of missingNextCheck) {
+    if (!row.nextCheckAt) {
+      await ctx.db.collection('warmMessages').update(row.id, { nextCheckAt: nowIso }).catch(() => null)
+    }
+  }
+
+  let checked = 0
+  let sent = 0
+  let pending = 0
+  let blocked = 0
+  const seen = new Set<string>()
+
+  while (checked < maxChecks) {
+    const page = await ctx.db.collection('warmMessages').list({
+      where: { status: 'queued' },
+      orderBy: [
+        { field: 'nextCheckAt', direction: 'asc' },
+        { field: 'createdAt', direction: 'asc' },
+      ],
+      limit: pageSize,
+    })
+    const fresh = page.filter((w) => !seen.has(w.id))
+    if (fresh.length === 0) break
+
+    for (const w of fresh) {
+      if (checked >= maxChecks) break
+      seen.add(w.id)
+      checked += 1
+      try {
+        const outcome = await deliverWarmMessage(ctx, w.id)
+        if (outcome === 'sent') sent += 1
+        else if (outcome === 'pending') pending += 1
+        else if (outcome === 'blocked') blocked += 1
+      } catch {
+        pending += 1
+        await ctx.db
+          .collection('warmMessages')
+          .update(w.id, { nextCheckAt: new Date(Date.now() + WARM_POLL_MS).toISOString() })
+          .catch(() => null)
+      }
+    }
+    if (page.length < pageSize) break
+  }
+
+  return { checked, sent, pending, blocked }
+}
+
 const deliverWarmEmail = defineTrigger(
   app,
   {
     on: { collection: 'warmMessages', event: 'created' },
     as: 'app',
-    description: 'Delivers queued warm opt-in follow-up emails through the shared OpenBase workspace mailbox and logs the touch in Pipeline.',
+    description:
+      'Delivers queued warm workspace emails through the shared OpenBase mailbox only after re-checking Pipeline proposal approval, warm lead basis and global suppression.',
   },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    const warm = await ctx.db.collection('warmMessages').get(event.recordId)
-    if (!warm || warm.status !== 'queued') return
-    const supCheck = await callContract<{ suppressed: boolean }>(ctx, 'lead@1', 'checkSuppression', { email: warm.recipientAddress })
-    if (supCheck?.suppressed) {
-      await ctx.db.collection('warmMessages').update(warm.id, { blockReason: 'Suppressed before send.' })
-      await ctx.db.collection('warmMessages').transition(warm.id, 'blockWarmMessage')
-      return
-    }
-    const accounts = await ctx.mailboxes.accounts().catch(() => [])
-    const senderAccount = accounts.find((a) => a.canSend)
-    if (!senderAccount) {
-      await ctx.db.collection('warmMessages').update(warm.id, { blockReason: 'Awaiting shared workspace mailbox attachment.' })
-      return
-    }
-    const sent = await ctx.mailboxes.send({ account: senderAccount.id, to: [warm.recipientAddress], subject: warm.subject, text: warm.body, idempotencyKey: safeKey(`warm:${warm.id}`) })
-    await ctx.db.collection('warmMessages').update(warm.id, { externalMessageId: sent.messageId })
-    await ctx.db.collection('warmMessages').transition(warm.id, 'markWarmSent')
-    await callContract(
-      ctx,
-      'lead@1',
-      'touch',
-      { lead: warm.leadRef, channel: 'email', direction: 'outbound', kind: 'sent', subject: warm.subject, summary: `Warm workspace email delivered (${senderAccount.primary}).`, externalId: sent.messageId },
-      { idempotencyKey: safeKey(`warm-touch:${warm.id}`) },
-    )
+    await deliverWarmMessage(ctx, event.recordId)
   },
 )
 
+const deliverWarmNow = defineTrigger(
+  app,
+  {
+    on: { timer: true },
+    as: 'app',
+    description: 'Re-checks approval, warm basis and suppression for a queued warm workspace email and delivers it when approved.',
+  },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { warmMessage?: unknown }
+    if (typeof data.warmMessage === 'string') await deliverWarmMessage(ctx, data.warmMessage)
+  },
+)
+
+const warmPollTick = defineTrigger(
+  app,
+  {
+    on: { timer: true },
+    as: 'app',
+    description: 'Checks queued warm workspace emails against Pipeline proposalStatus and resumes delivery once approved.',
+  },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const res = await processQueuedWarmMessages(ctx)
+    if (res.checked >= WARM_POLL_MAX_PER_TICK) await armWarmPoll(ctx, CONTINUE_MS)
+    else if (res.pending > 0) await armWarmPoll(ctx)
+  },
+)
+
+export async function handleWorkspaceMailEvent(
+  ctx: Ctx,
+  event: { account?: { id?: string; kind?: string }; mailbox: string; uid: number; messageId?: string | null; at?: string },
+): Promise<{ queued: boolean; receiptKey?: string }> {
+  const accounts = await ctx.mailboxes.accounts().catch(() => [])
+  const acct = event.account?.id ? accounts.find((a) => a.id === event.account?.id) : accounts[0]
+  if (!acct) return { queued: false }
+  const accountCandidates = [
+    ...new Set([acct.primary, ...(Array.isArray(acct.addresses) ? acct.addresses : [])].map((a) => normalizeEmail(a ?? '')).filter((a) => a.includes('@'))),
+  ]
+  if (accountCandidates.length === 0) return { queued: false }
+  let configuredMailbox = null
+  for (const addr of accountCandidates) {
+    configuredMailbox = await findConfiguredMailbox(ctx, addr).catch(() => null)
+    if (configuredMailbox) break
+  }
+  if (!configuredMailbox) return { queued: false }
+
+  const mail = await ctx.mailboxes.read(event.mailbox, event.uid).catch(() => null)
+  if (!mail) return { queued: false }
+  const fromAddr = normalizeEmail(mail.from[0]?.address ?? '')
+  if (!fromAddr.includes('@')) return { queued: false }
+  const mailboxKey = normalizeEmail(configuredMailbox.address)
+  const hasDsnAttachment = Array.isArray(mail.attachments)
+    ? mail.attachments.some((a) => typeof a?.mediaType === 'string' && a.mediaType.toLowerCase() === 'message/delivery-status')
+    : false
+  const receiptKey = await enqueueInboundAsApp(ctx, {
+    source: 'workspace_mail',
+    mailboxKey,
+    mailboxRecordId: configuredMailbox.id,
+    mailboxOwner: ctx.user.id,
+    senderName: acct.name ?? configuredMailbox.senderName ?? null,
+    senderSignature: configuredMailbox.signature ?? null,
+    threadId: mail.threadId ?? null,
+    rfcMessageId: mail.messageId?.trim() || event.messageId?.trim() || null,
+    providerMessageId: `${event.mailbox}:${event.uid}`,
+    inReplyTo: mail.inReplyTo?.trim() || null,
+    references: Array.isArray(mail.references) ? mail.references : undefined,
+    dateHeader: mail.date ?? null,
+    hasDsnAttachment,
+    fromEmail: fromAddr,
+    subject: mail.subject || '',
+    bodyText: mail.text || mail.subject || '',
+    receivedAt: mail.date || mail.receivedAt || event.at || new Date().toISOString(),
+  })
+  return { queued: true, receiptKey }
+}
+
 const inboundWorkspaceMail = defineTrigger(
   app,
-  { on: { mail: 'received' }, as: 'actor', description: 'Matches inbound replies arriving in workspace mailboxes against known warm leads and logs them into Pipeline.' },
+  {
+    on: { mail: 'received' },
+    as: 'actor',
+    description:
+      'Reads inbound workspace mail with the actor\'s mailbox rights and hands it off to the app-run inbound worker under a canonical receipt key.',
+  },
   async (event, ctx) => {
     if (event.kind !== 'mail') return
-    const mail = await ctx.mailboxes.read(event.mailbox, event.uid).catch(() => null)
-    if (!mail) return
-    const fromAddr = normalizeEmail(mail.from[0]?.address ?? '')
-    if (!fromAddr.includes('@')) return
-    const [warmMatch] = await ctx.db.collection('warmMessages').list({ where: { recipientAddress: fromAddr }, limit: 1 })
-    if (!warmMatch) return
-    await callContract(
-      ctx,
-      'lead@1',
-      'touch',
-      {
-        lead: warmMatch.leadRef,
-        channel: 'email',
-        direction: 'inbound',
-        kind: 'replied',
-        subject: mail.subject || 'Re: Warm follow-up',
-        summary: (mail.text || mail.subject || 'Inbound workspace reply').slice(0, 400),
-        externalId: mail.messageId ?? `${event.mailbox}:${event.uid}`,
-      },
-      { idempotencyKey: safeKey(`warm-in:${event.mailbox}:${event.uid}`) },
-    )
+    await handleWorkspaceMailEvent(ctx, event)
   },
 )
 
@@ -891,11 +2027,15 @@ export const actions = {
   draftStep,
   sendApprovedEmail,
   pollReplies,
+  reportCapacityNow,
+  processInboundReply,
   handleWebhook,
   recordEnrollmentsView,
   poolOverview,
+  setupStatus,
   formChoices,
   queueWarmEmail,
+  sendApprovedWarmEmail,
   resolveEscalation,
 }
 
@@ -906,10 +2046,17 @@ export const triggers = {
   sendNowTick,
   continueBulkEnroll,
   autopilotWatchdog,
+  drainInboundReceipts,
+  processInboundTimer,
   dailyPoolSync,
+  dailyCapacityReport,
+  reportCapacityTick,
   startWarmupRamp,
+  onMailboxTransitionReportCapacity,
   reconcileSuppressedLeads,
   deliverWarmEmail,
+  deliverWarmNow,
+  warmPollTick,
   inboundWorkspaceMail,
 }
 

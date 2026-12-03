@@ -35,8 +35,16 @@ import {
   useNavigate,
   usePath,
 } from '@openbase/app-sdk/ui'
-import app, { LESSON_KINDS, type ProductProfileData } from '../openbase.app'
+import app, {
+  LESSON_KINDS,
+  type CompetitorProfileData,
+  type MarketPersona,
+  type ProductProfileData,
+  type StructuredIcp,
+} from '../openbase.app'
 import { CONTACT_BASES, MESSAGE_CHANNELS } from '../shared/contracts'
+import { buildMarketFormLocalePayload } from '../shared/market-locale'
+import { isUspMatrixFresh, selectUspCompetitors } from '../shared/usp'
 import { titles, useStrings } from './i18n'
 
 type AngleStat = {
@@ -141,10 +149,17 @@ function useRecord<K extends CollectionName>(name: K, id: string | null | undefi
   return { item, loading }
 }
 
-const CONTACT_BASIS_LABELS: Record<(typeof CONTACT_BASES)[number], string> = {
-  opt_out: 'Opt-out (CAN-SPAM)',
-  legitimate_interest: 'Legitimate interest (B2B)',
-  consent_required: 'Explicit consent required',
+type Strings = ReturnType<typeof useStrings>
+
+function contactBasisLabel(t: Strings, basis: string): string {
+  if (basis === 'opt_out') return t.contactBasisOptOut
+  if (basis === 'legitimate_interest') return t.contactBasisLegitimateInterest
+  if (basis === 'consent_required') return t.contactBasisConsentRequired
+  return basis
+}
+
+function contactBasisOptions(t: Strings) {
+  return CONTACT_BASES.map((b) => ({ value: b, label: contactBasisLabel(t, b) }))
 }
 
 const LESSON_KIND_LABELS: Record<(typeof LESSON_KINDS)[number], string> = {
@@ -177,6 +192,7 @@ const KNOWLEDGE_STATUS_LABELS: Record<string, string> = {
 
 const STATUS_TONES = {
   active: 'success',
+  confirmed: 'success',
   scaling: 'success',
   approved: 'success',
   ready: 'success',
@@ -186,10 +202,13 @@ const STATUS_TONES = {
   planned: 'info',
   keep_testing: 'info',
   researching: 'info',
+  running: 'info',
+  suggested: 'warning',
   proposed: 'warning',
   pending: 'warning',
   paused: 'warning',
   empty: 'neutral',
+  superseded: 'neutral',
   stopped: 'danger',
   stop: 'danger',
   failed: 'danger',
@@ -267,6 +286,7 @@ function ProductProfileView({
   sourceUrls?: string[] | null
   gaps?: string | null
 }) {
+  const t = useStrings()
   if (!structured && !markdown) {
     return (
       <EmptyState
@@ -290,14 +310,24 @@ function ProductProfileView({
         </Banner>
       ) : null}
 
-      <Section title="What it is">
+      <Section title="What it does">
         <Text>{data.whatItIs}</Text>
       </Section>
+
+      {data.capabilities && data.capabilities.length > 0 ? (
+        <Section title={t.profileCapabilities}>
+          <Stack>
+            {data.capabilities.map((item, idx) => (
+              <Text key={idx}>{`• ${item}`}</Text>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
 
       <Grid columns={2}>
         <Card>
           <Stack>
-            <Text weight="semibold">Who it is for</Text>
+            <Text weight="semibold">Who buys it</Text>
             {data.whoItIsFor.length === 0 ? (
               <Text tone="muted">Not explicitly stated on the extracted pages.</Text>
             ) : (
@@ -339,6 +369,32 @@ function ProductProfileView({
           </Stack>
         </Card>
       </Grid>
+
+      {(data.competitiveLandscape && data.competitiveLandscape.length > 0) ||
+      (data.buyingTriggers && data.buyingTriggers.length > 0) ? (
+        <Grid columns={2}>
+          <Card>
+            <Stack>
+              <Text weight="semibold">{t.profileCompetitiveLandscape}</Text>
+              {!data.competitiveLandscape || data.competitiveLandscape.length === 0 ? (
+                <Text tone="muted">None stated on the extracted pages.</Text>
+              ) : (
+                data.competitiveLandscape.map((item, idx) => <Text key={idx}>{`• ${item}`}</Text>)
+              )}
+            </Stack>
+          </Card>
+          <Card>
+            <Stack>
+              <Text weight="semibold">{t.profileBuyingTriggers}</Text>
+              {!data.buyingTriggers || data.buyingTriggers.length === 0 ? (
+                <Text tone="muted">None stated on the extracted pages.</Text>
+              ) : (
+                data.buyingTriggers.map((item, idx) => <Text key={idx}>{`• ${item}`}</Text>)
+              )}
+            </Stack>
+          </Card>
+        </Grid>
+      ) : null}
 
       <Section title="Pricing & packaging">
         <Text>{data.pricing}</Text>
@@ -531,7 +587,7 @@ function CockpitPage() {
                   key={m.id}
                   icon="globe"
                   title={`${m.code} · ${m.name}`}
-                  subtitle={`${CONTACT_BASIS_LABELS[m.contactBasis as keyof typeof CONTACT_BASIS_LABELS] ?? m.contactBasis}${m.product ? ` · ${m.product}` : ''}${m.productProfile ? ' · Brief ready' : ''}`}
+                  subtitle={`${contactBasisLabel(t, m.contactBasis)}${m.product ? ` · ${m.product}` : ''}${m.productProfile ? ' · Brief ready' : ''}`}
                   meta={m.status}
                   onPress={() => navigate(`/markets/${m.id}`)}
                 />
@@ -583,7 +639,10 @@ function MarketsPage() {
   const [product, setProduct] = useState('')
   const [productUrl, setProductUrl] = useState('')
   const [language, setLanguage] = useState('en')
-  const [currency, setCurrency] = useState('USD')
+  const [timeZone, setTimeZone] = useState('')
+  const [timeZoneTouched, setTimeZoneTouched] = useState(false)
+  const [currency, setCurrency] = useState('')
+  const [currencyTouched, setCurrencyTouched] = useState(false)
   const [domain, setDomain] = useState('')
   const [parent, setParent] = useState('')
   const [contactBasis, setContactBasis] = useState<(typeof CONTACT_BASES)[number]>('opt_out')
@@ -597,6 +656,17 @@ function MarketsPage() {
   const [prodSummary, setProdSummary] = useState('')
 
   const parentById = new Map(list.items.map((m) => [m.id, m.code]))
+  const selectedParent = list.items.find((m) => m.id === parent) ?? null
+  const localePayload = buildMarketFormLocalePayload({
+    code,
+    language,
+    domain,
+    parentTimeZone: selectedParent?.timeZone ?? null,
+    timeZone,
+    timeZoneTouched,
+    currency,
+    currencyTouched,
+  })
   const filtered = list.items.filter((m) => {
     if (basisFilter && m.contactBasis !== basisFilter) return false
     if (!search.trim()) return true
@@ -618,7 +688,8 @@ function MarketsPage() {
         product: product || undefined,
         productUrl: productUrl || undefined,
         language,
-        currency,
+        timeZone: localePayload.timeZone,
+        currency: localePayload.currency,
         domain: domain || undefined,
         parent: parent || undefined,
         contactBasis,
@@ -629,6 +700,10 @@ function MarketsPage() {
       })
       .then(() => {
         setOpenMarket(false)
+        setTimeZone('')
+        setTimeZoneTouched(false)
+        setCurrency('')
+        setCurrencyTouched(false)
         void notify(t.saved)
       })
       .catch((err) => void notify(errorMessageOf(err)))
@@ -689,10 +764,10 @@ function MarketsPage() {
           >
             <Filter
               id="basis"
-              label="Legal basis"
+              label={t.contactBasisFieldLabel}
               value={basisFilter}
               onChange={(v) => setBasisFilter(typeof v === 'string' ? v : '')}
-              options={CONTACT_BASES.map((b) => ({ value: b, label: CONTACT_BASIS_LABELS[b] }))}
+              options={contactBasisOptions(t)}
             />
           </FilterBar>
 
@@ -719,7 +794,7 @@ function MarketsPage() {
                 name: m.domain ? `${m.name} (${m.domain})` : m.name,
                 productLabel: m.product ? `${m.product}${m.productProfile ? ' · Brief ready' : ''}` : '—',
                 parentCode: m.parent ? (parentById.get(m.parent) ?? '—') : '—',
-                contactBasisLabel: CONTACT_BASIS_LABELS[m.contactBasis as keyof typeof CONTACT_BASIS_LABELS] ?? m.contactBasis,
+                contactBasisLabel: contactBasisLabel(t, m.contactBasis),
                 status: m.status,
               }))}
             />
@@ -783,17 +858,48 @@ function MarketsPage() {
             />
             <TextField label="Regional domain (optional)" value={domain} onChange={setDomain} />
             <TextField label="Language (e.g. en, de, es)" value={language} onChange={setLanguage} required />
-            <TextField label="Currency (e.g. USD, EUR)" value={currency} onChange={setCurrency} />
+            <TextField
+              label={localePayload.hints.timeZoneRequired ? t.marketTimeZoneRequiredLabel : t.marketTimeZoneOptionalLabel}
+              value={localePayload.effectiveTimeZone}
+              onChange={(v) => {
+                setTimeZoneTouched(true)
+                setTimeZone(v)
+              }}
+              placeholder={
+                localePayload.hints.exampleTimeZones
+                  ? localePayload.hints.exampleTimeZones
+                  : 'Europe/Berlin, America/New_York'
+              }
+              required={localePayload.hints.timeZoneRequired}
+            />
+            <TextField
+              label={t.marketCurrencyOptionalLabel}
+              value={currency}
+              onChange={(v) => {
+                setCurrencyTouched(true)
+                setCurrency(v)
+              }}
+              placeholder={
+                localePayload.hints.suggestedCurrency
+                  ? `${localePayload.hints.suggestedCurrency} (${t.marketDerivedFromCountry})`
+                  : 'USD, EUR'
+              }
+            />
             <TextField label="Inbound response SLA (minutes)" value={slaMinutes} onChange={setSlaMinutes} />
             <TextField label="Sends before an angle is judged" value={minSampleSends} onChange={setMinSampleSends} />
             <Select
-              label="Legal contact basis"
+              label={t.contactBasisFieldLabel}
               value={contactBasis}
               onChange={(v) => setContactBasis(v as (typeof CONTACT_BASES)[number])}
-              options={CONTACT_BASES.map((b) => ({ value: b, label: CONTACT_BASIS_LABELS[b] }))}
+              options={contactBasisOptions(t)}
             />
+            {contactBasis === 'legitimate_interest' ? (
+              <Banner tone="warning" title={t.noticeLegitimateInterestTitle}>
+                {t.noticeLegitimateInterestBody}
+              </Banner>
+            ) : null}
             <TextField
-              label="Physical postal address (required for opt-out markets)"
+              label={t.contactBasisPostalAddressLabel}
               value={postalAddress}
               onChange={setPostalAddress}
               multiline
@@ -845,11 +951,10 @@ function ProductDetailPage() {
   const triggerRefresh = (extraFeedback?: string) => {
     void research
       .run({ product: product.id, fresh: true, feedback: extraFeedback || undefined })
-      .then((res) => {
-        const out = res as { pagesRead?: number }
+      .then(() => {
         setOpenFeedback(false)
         setFeedback('')
-        void notify(`Product profile refreshed from ${out.pagesRead ?? 1} page(s).`)
+        void notify('Product research started in the background.')
       })
       .catch((err) => void notify(errorMessageOf(err)))
   }
@@ -887,18 +992,17 @@ function ProductDetailPage() {
         ) : null}
 
         <Properties>
-          <Property label="Profile status">
-            <Badge tone={statusTone(product.profileStatus)}>{PROFILE_STATUS_LABELS[product.profileStatus] ?? product.profileStatus}</Badge>
-          </Property>
-          <Property label="Website" type="url">
-            {product.website}
-          </Property>
+          <Property
+            label="Profile status"
+            type="badge"
+            value={PROFILE_STATUS_LABELS[product.profileStatus] ?? product.profileStatus}
+            tones={{ [PROFILE_STATUS_LABELS[product.profileStatus] ?? product.profileStatus]: statusTone(product.profileStatus) }}
+          />
+          <Property label="Website" type="url" value={product.website} />
           {product.profileUpdatedAt ? (
-            <Property label="Last researched" type="datetime">
-              {product.profileUpdatedAt}
-            </Property>
+            <Property label="Last researched" type="datetime" value={product.profileUpdatedAt} />
           ) : null}
-          <Property label="Linked markets">{String(linkedMarkets.items.length)}</Property>
+          <Property label="Linked markets" value={String(linkedMarkets.items.length)} />
         </Properties>
 
         <ProductProfileView
@@ -942,15 +1046,107 @@ function ProductDetailPage() {
   )
 }
 
+type PromotionSuggestionsData = {
+  market: string
+  available: boolean
+  windowDays: number | null
+  suggestions: {
+    channel: string
+    kind: string
+    totalDecisions: number
+    approvedUnchanged: number
+    approvedEdited: number
+    rejected: number
+    unchangedRatePct: number
+    reason: string
+  }[]
+}
+
+function StructuredIcpBlock({ icp, personas }: { icp: StructuredIcp; personas: MarketPersona[] }) {
+  const t = useStrings()
+  return (
+    <Stack>
+      <Properties>
+        {icp.industries.length > 0 ? <Property label={t.icpIndustries} value={icp.industries.join(', ')} /> : null}
+        {icp.sizes.length > 0 ? <Property label={t.icpSizes} value={icp.sizes.join(', ')} /> : null}
+        {icp.regions.length > 0 ? <Property label={t.icpRegions} value={icp.regions.join(', ')} /> : null}
+        {icp.triggers.length > 0 ? <Property label={t.icpTriggers} value={icp.triggers.join(' · ')} /> : null}
+        {icp.exclusions.length > 0 ? <Property label={t.icpExclusions} value={icp.exclusions.join(', ')} /> : null}
+      </Properties>
+      {personas.length > 0 ? (
+        <Stack>
+          <Text weight="semibold">{t.icpPersonas}</Text>
+          <Grid columns={2}>
+            {personas.map((persona, idx) => (
+              <Card key={idx}>
+                <Stack>
+                  <Text weight="semibold">{persona.role}</Text>
+                  <Text tone="muted">{`${t.personaLanguage}: ${persona.language}`}</Text>
+                  {persona.pains.length > 0 ? (
+                    <Text>{`${t.personaPains}: ${persona.pains.join(' · ')}`}</Text>
+                  ) : null}
+                  {persona.objections.length > 0 ? (
+                    <Text tone="muted">{`${t.personaObjections}: ${persona.objections.join(' · ')}`}</Text>
+                  ) : null}
+                </Stack>
+              </Card>
+            ))}
+          </Grid>
+        </Stack>
+      ) : null}
+    </Stack>
+  )
+}
+
+function CompetitorProfileBlock({ profile, sources }: { profile: CompetitorProfileData; sources?: string[] | null }) {
+  const t = useStrings()
+  return (
+    <Stack>
+      {profile.positioning ? <Text>{`${t.compPositioning}: ${profile.positioning.text}`}</Text> : null}
+      {profile.audience ? <Text tone="muted">{`${t.compAudience}: ${profile.audience.text}`}</Text> : null}
+      {profile.pricing ? <Text tone="muted">{`${t.compPricing}: ${profile.pricing.text}`}</Text> : null}
+      {profile.strengths.length > 0 ? (
+        <Text>{`${t.compStrengths}: ${profile.strengths.map((s) => s.text).join(' · ')}`}</Text>
+      ) : null}
+      {profile.weaknesses.length > 0 ? (
+        <Text>{`${t.compWeaknesses}: ${profile.weaknesses.map((w) => w.text).join(' · ')}`}</Text>
+      ) : null}
+      {sources && sources.length > 0 ? (
+        <Disclosure title={t.compSources} count={sources.length}>
+          <Stack>
+            {sources.map((url) => (
+              <Text key={url} tone="muted">
+                {url}
+              </Text>
+            ))}
+          </Stack>
+        </Disclosure>
+      ) : null}
+    </Stack>
+  )
+}
+
 function MarketDetailPage() {
   const t = useStrings()
   const path = usePath()
   const navigate = useNavigate()
+  const me = useMe(app)
   const id = path.split('/').pop() ?? ''
   const record = useRecord('markets', id)
   const facts = useCollection(app, 'marketFacts', { where: { market: id }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
   const lessons = useCollection(app, 'marketLessons', { where: { market: id }, orderBy: { field: 'number', direction: 'asc' }, limit: 100 })
   const marketAngles = useCollection(app, 'messages', { where: { market: id }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
+  const competitorsList = useCollection(app, 'competitors', { where: { market: id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 200 })
+  const icpVersionsList = useCollection(app, 'icpVersions', { where: { market: id }, orderBy: { field: 'revision', direction: 'desc' }, limit: 20 })
+  const icpPersonasList = useCollection(app, 'icpPersonas', { where: { market: id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100 })
+  const runningJobs = useCollection(app, 'researchJobs', { where: { market: id, status: 'running' }, limit: 10 })
+  const capacityList = useCollection(app, 'marketCapacities', { where: { market: id }, limit: 1 })
+  const promotionData = useReadAction<PromotionSuggestionsData>(
+    app,
+    'getPromotionSuggestions',
+    id ? { market: id } : null,
+    { collections: ['markets'] },
+  )
 
   const research = useAction(app, 'researchProduct')
   const propose = useAction(app, 'proposeAngles')
@@ -960,12 +1156,29 @@ function MarketDetailPage() {
   const setLessonStatus = useAction(app, 'setMarketLessonStatus')
   const suggestLessons = useAction(app, 'proposeLessonsFromOutcomes')
   const linkProduct = useAction(app, 'linkMarketProduct')
+  const suggestComps = useAction(app, 'suggestCompetitors')
+  const addComp = useAction(app, 'addCompetitor')
+  const confirmComp = useAction(app, 'confirmCompetitor')
+  const dismissComp = useAction(app, 'dismissCompetitor')
+  const researchComp = useAction(app, 'researchCompetitor')
+  const buildUsp = useAction(app, 'buildUspMatrix')
+  const deriveIcpAction = useAction(app, 'deriveIcp')
+  const confirmIcpAction = useAction(app, 'confirmIcp')
+  const setBasisAction = useAction(app, 'setMarketContactBasis')
   const allProducts = useCollection(app, 'products', { orderBy: { field: 'name', direction: 'asc' }, limit: 100 })
 
   const [openLink, setOpenLink] = useState(false)
   const [linkChoice, setLinkChoice] = useState('')
   const [linkName, setLinkName] = useState('')
   const [linkWebsite, setLinkWebsite] = useState('')
+
+  const [openAddComp, setOpenAddComp] = useState(false)
+  const [compName, setCompName] = useState('')
+  const [compDomain, setCompDomain] = useState('')
+
+  const [openBasis, setOpenBasis] = useState(false)
+  const [nextBasis, setNextBasis] = useState<(typeof CONTACT_BASES)[number]>('consent_required')
+  const [nextPostal, setNextPostal] = useState('')
 
   const [openFact, setOpenFact] = useState(false)
   const [factQuestion, setFactQuestion] = useState('')
@@ -991,12 +1204,101 @@ function MarketDetailPage() {
     )
   }
 
+  const isAdmin = me.user?.role === 'admin'
+  const capacity = capacityList.items[0] ?? null
+  const confirmedCompetitors = selectUspCompetitors(competitorsList.items.filter((c) => c.status === 'confirmed'))
+  const uspStale = Boolean(
+    market.uspMatrix && !isUspMatrixFresh(market.uspMatrix, market.uspInputSignature, linkedProduct, confirmedCompetitors),
+  )
+  const compSearchRunning = runningJobs.items.some((j) => j.kind === 'suggest_competitors')
+  const currentConfirmedRevision = market.icpConfirmedRevision ?? 0
+  const pendingIcpSuggestion =
+    icpVersionsList.items.find((v) => v.status === 'suggested' && v.baseConfirmedRevision >= currentConfirmedRevision) ?? null
+  const confirmedIcpHistory = icpVersionsList.items.filter((v) => v.status === 'confirmed' || v.status === 'superseded')
+  const personasOfVersion = (versionId: string | null | undefined): MarketPersona[] =>
+    versionId
+      ? icpPersonasList.items
+          .filter((p) => p.icpVersion === versionId)
+          .map((p) => ({
+            role: p.role,
+            pains: p.pains ?? [],
+            objections: p.objections ?? [],
+            language: p.language,
+          }))
+      : []
+  const promotionSuggestions = promotionData.data?.suggestions ?? []
+
+  const competitorStatusLabel = (status: string) =>
+    status === 'confirmed'
+      ? t.competitorStatusConfirmed
+      : status === 'dismissed'
+        ? t.competitorStatusDismissed
+        : t.competitorStatusSuggested
+
+  const researchStatusLabel = (status: string) =>
+    status === 'ready'
+      ? t.researchStatusReady
+      : status === 'researching'
+        ? t.researchStatusResearching
+        : status === 'failed'
+          ? t.researchStatusFailed
+          : t.researchStatusEmpty
+
   const refreshMarketProduct = () => {
     void research
       .run({ market: market.id, fresh: true })
-      .then((res) => {
-        const out = res as { pagesRead?: number }
-        void notify(`Product profile updated from ${out.pagesRead ?? 1} page(s).`)
+      .then(() => {
+        void notify('Product research started in the background.')
+      })
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const runSuggestCompetitors = () => {
+    void suggestComps
+      .run({ market: market.id })
+      .then(() => notify(t.competitorSearchStarted))
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const submitAddCompetitor = () => {
+    void addComp
+      .run({ market: market.id, name: compName, domain: compDomain })
+      .then(() => {
+        setOpenAddComp(false)
+        setCompName('')
+        setCompDomain('')
+        void notify(t.saved)
+      })
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const runBuildUsp = () => {
+    void buildUsp
+      .run({ market: market.id })
+      .then(() => notify(t.uspMatrixBuilt))
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const runDeriveIcp = () => {
+    void deriveIcpAction
+      .run({ market: market.id })
+      .then(() => notify(t.icpDerivedNotice))
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const runConfirmIcp = (suggestionId: string) => {
+    void confirmIcpAction
+      .run({ market: market.id, suggestion: suggestionId })
+      .then(() => notify(t.icpConfirmedNotice))
+      .catch((err) => void notify(errorMessageOf(err)))
+  }
+
+  const submitContactBasis = () => {
+    void setBasisAction
+      .run({ market: market.id, contactBasis: nextBasis, postalAddress: nextPostal || undefined })
+      .then(() => {
+        setOpenBasis(false)
+        void notify(t.saved)
       })
       .catch((err) => void notify(errorMessageOf(err)))
   }
@@ -1077,7 +1379,7 @@ function MarketDetailPage() {
   return (
     <Page
       title={`${market.code} · ${market.name}`}
-      subtitle={CONTACT_BASIS_LABELS[market.contactBasis as keyof typeof CONTACT_BASIS_LABELS] ?? market.contactBasis}
+      subtitle={contactBasisLabel(t, market.contactBasis)}
       icon="globe"
       width="wide"
       actions={
@@ -1085,6 +1387,18 @@ function MarketDetailPage() {
           <Button variant="secondary" icon="arrow-left" onPress={() => navigate('/markets')}>
             {t.markets}
           </Button>
+          {isAdmin ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setNextBasis(market.contactBasis)
+                setNextPostal(market.postalAddress ?? '')
+                setOpenBasis(true)
+              }}
+            >
+              {t.changeContactBasis}
+            </Button>
+          ) : null}
           {canResearch ? (
             <Button variant="secondary" icon="refresh" loading={research.loading} onPress={refreshMarketProduct}>
               {market.productProfile ? t.refreshProfile : t.researchWebsite}
@@ -1098,34 +1412,225 @@ function MarketDetailPage() {
       }
     >
       <Stack>
+        {promotionSuggestions.length > 0 ? (
+          <Banner tone="info" title={t.promotionHintTitle}>
+            {`${promotionSuggestions.map((s) => s.reason).join(' ')} ${t.promotionHintFooter}`}
+          </Banner>
+        ) : null}
         {market.contactBasis === 'consent_required' ? (
           <Banner title="Strict consent market">
             Cold unrequested outreach is automatically blocked in Pipeline and Outreach unless explicit consent or inbound intent is recorded.
           </Banner>
         ) : null}
+        {market.contactBasis === 'legitimate_interest' ? (
+          <Banner tone="warning" title={t.noticeLegitimateInterestTitle}>
+            {t.noticeLegitimateInterestBody}
+          </Banner>
+        ) : null}
         <Properties>
-          <Property label="Status">
-            <Badge tone={statusTone(market.status)}>{market.status}</Badge>
-          </Property>
-          {market.product ? <Property label="Product">{market.product}</Property> : null}
+          <Property label="Status" type="badge" value={market.status} tones={{ [market.status]: statusTone(market.status) }} />
+          {market.product ? <Property label="Product" value={market.product} /> : null}
           {market.productUrl ? (
-            <Property label="Product website" type="url">
-              {market.productUrl}
-            </Property>
+            <Property label="Product website" type="url" value={market.productUrl} />
           ) : null}
-          <Property label="Language">{market.language.toUpperCase()}</Property>
-          <Property label="Currency">{market.currency ?? 'USD'}</Property>
-          <Property label="Inbound SLA">{`${market.slaMinutes ?? 15} min`}</Property>
-          <Property label="Sends before an angle is judged">{`${market.minSampleSends ?? 100}`}</Property>
-          {market.domain ? <Property label="Domain">{market.domain}</Property> : null}
-          {market.postalAddress ? <Property label="Postal address">{market.postalAddress}</Property> : null}
+          <Property label="Language" value={market.language.toUpperCase()} />
+          <Property label="Currency" value={market.currency ?? 'USD'} />
+          <Property label="Inbound SLA" value={`${market.slaMinutes ?? 15} min`} />
+          <Property label="Sends before an angle is judged" value={`${market.minSampleSends ?? 100}`} />
+          {capacity ? (
+            <Property label={t.sendingCapacity} value={`${capacity.mailboxes} mailboxes · ${capacity.firstTouchSlotsPerDay}/day`} />
+          ) : null}
+          {market.domain ? <Property label="Domain" value={market.domain} /> : null}
+          {market.postalAddress ? <Property label="Postal address" value={market.postalAddress} /> : null}
         </Properties>
 
-        {market.icpSummary ? (
-          <Section title="Ideal Customer Profile">
-            <Text>{market.icpSummary}</Text>
-          </Section>
-        ) : null}
+        <Section
+          title={t.icpSectionTitle}
+          description={t.icpSectionDesc}
+          actions={
+            <Button variant="secondary" icon="star" loading={deriveIcpAction.loading} onPress={runDeriveIcp}>
+              {t.deriveIcp}
+            </Button>
+          }
+        >
+          <Stack>
+            {pendingIcpSuggestion ? (
+              <Card>
+                <Stack>
+                  <Stack direction="horizontal">
+                    <Badge tone="warning">{t.icpPendingReviewTitle}</Badge>
+                    <Text tone="muted">{`v${pendingIcpSuggestion.revision}`}</Text>
+                  </Stack>
+                  <Text tone="muted">{t.icpPendingReviewHint}</Text>
+                  {pendingIcpSuggestion.rationale ? <Text>{pendingIcpSuggestion.rationale}</Text> : null}
+                  {pendingIcpSuggestion.icp ? (
+                    <StructuredIcpBlock
+                      icp={pendingIcpSuggestion.icp}
+                      personas={personasOfVersion(pendingIcpSuggestion.id)}
+                    />
+                  ) : null}
+                  <Stack direction="horizontal">
+                    <Button
+                      variant="primary"
+                      icon="check"
+                      loading={confirmIcpAction.loading}
+                      onPress={() => runConfirmIcp(pendingIcpSuggestion.id)}
+                    >
+                      {t.confirmIcp}
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Card>
+            ) : null}
+
+            {market.icpConfirmedAt && market.icpStructured ? (
+              <Card>
+                <Stack>
+                  <Stack direction="horizontal">
+                    <Badge tone="success">{t.icpConfirmedBadge}</Badge>
+                    <Text tone="muted">{`v${market.icpConfirmedRevision ?? 1}`}</Text>
+                  </Stack>
+                  {market.icpSummary ? <Text>{market.icpSummary}</Text> : null}
+                  <StructuredIcpBlock icp={market.icpStructured} personas={personasOfVersion(market.confirmedIcpVersion)} />
+                </Stack>
+              </Card>
+            ) : market.icpSummary ? (
+              <Text>{market.icpSummary}</Text>
+            ) : !pendingIcpSuggestion ? (
+              <EmptyState icon="globe" title={t.icpNoConfirmed} description={t.icpNoConfirmedHint} />
+            ) : null}
+
+            {confirmedIcpHistory.length > 0 ? (
+              <Disclosure title={t.icpHistory} count={confirmedIcpHistory.length}>
+                <List>
+                  {confirmedIcpHistory.map((ver) => (
+                    <ListItem
+                      key={ver.id}
+                      icon="layers"
+                      title={`v${ver.revision} · ${ver.status}`}
+                      subtitle={ver.summary ?? ''}
+                      meta={ver.confirmedAt ? ver.confirmedAt.slice(0, 10) : ver.status}
+                    />
+                  ))}
+                </List>
+              </Disclosure>
+            ) : null}
+          </Stack>
+        </Section>
+
+        <Section
+          title={t.competitorsTitle}
+          description={t.competitorsDesc}
+          actions={
+            <Stack direction="horizontal">
+              <Button variant="secondary" icon="search" loading={suggestComps.loading} onPress={runSuggestCompetitors}>
+                {t.suggestCompetitors}
+              </Button>
+              <Button variant="secondary" icon="add" onPress={() => setOpenAddComp(true)}>
+                {t.addCompetitor}
+              </Button>
+              {confirmedCompetitors.length > 0 ? (
+                <Button variant="primary" icon="layers" loading={buildUsp.loading} onPress={runBuildUsp}>
+                  {t.buildUspMatrix}
+                </Button>
+              ) : null}
+            </Stack>
+          }
+        >
+          <Stack>
+            {compSearchRunning ? (
+              <Banner tone="info" title={t.competitorSearchRunning}>
+                {t.competitorsDesc}
+              </Banner>
+            ) : null}
+
+            {competitorsList.items.length === 0 ? (
+              <EmptyState icon="globe" title={t.noCompetitors} description={t.noCompetitorsHint} />
+            ) : (
+              <Stack>
+                {competitorsList.items.map((comp) => (
+                  <Card key={comp.id}>
+                    <Stack>
+                      <Stack direction="horizontal">
+                        <Badge tone={statusTone(comp.status)}>{competitorStatusLabel(comp.status)}</Badge>
+                        <Badge tone={statusTone(comp.researchStatus)}>{researchStatusLabel(comp.researchStatus)}</Badge>
+                        <Text weight="semibold">{`${comp.name} (${comp.domain})`}</Text>
+                      </Stack>
+                      {comp.suggestionNote ? <Text tone="muted">{comp.suggestionNote}</Text> : null}
+                      {comp.researchError && comp.researchStatus !== 'researching' ? (
+                        <Text tone="muted">{comp.researchError}</Text>
+                      ) : null}
+                      {comp.profile ? <CompetitorProfileBlock profile={comp.profile} sources={comp.sources} /> : null}
+                      <Stack direction="horizontal">
+                        {comp.status !== 'confirmed' ? (
+                          <Button
+                            variant="primary"
+                            icon="check"
+                            loading={confirmComp.loading}
+                            onPress={() =>
+                              void confirmComp
+                                .run({ competitor: comp.id })
+                                .then(() => notify(t.saved))
+                                .catch((err) => void notify(errorMessageOf(err)))
+                            }
+                          >
+                            {t.confirmCompetitor}
+                          </Button>
+                        ) : null}
+                        {comp.status === 'confirmed' ? (
+                          <Button
+                            variant="secondary"
+                            icon="refresh"
+                            loading={researchComp.loading}
+                            onPress={() =>
+                              void researchComp
+                                .run({ competitor: comp.id, fresh: true })
+                                .then(() => notify(t.competitorResearchStarted))
+                                .catch((err) => void notify(errorMessageOf(err)))
+                            }
+                          >
+                            {t.researchCompetitor}
+                          </Button>
+                        ) : null}
+                        {comp.status !== 'dismissed' ? (
+                          <Button
+                            variant="secondary"
+                            loading={dismissComp.loading}
+                            onPress={() =>
+                              void dismissComp
+                                .run({ competitor: comp.id })
+                                .then(() => notify(t.saved))
+                                .catch((err) => void notify(errorMessageOf(err)))
+                            }
+                          >
+                            {t.dismissCompetitor}
+                          </Button>
+                        ) : null}
+                      </Stack>
+                    </Stack>
+                  </Card>
+                ))}
+              </Stack>
+            )}
+
+            {market.uspMatrix ? (
+              <Card>
+                <Stack>
+                  <Stack direction="horizontal">
+                    <Text weight="semibold">{t.uspMatrixTitle}</Text>
+                    {uspStale ? <Badge tone="warning">{t.uspMatrixStaleBadge}</Badge> : null}
+                  </Stack>
+                  {uspStale ? (
+                    <Banner tone="warning" title={t.uspMatrixStaleTitle}>
+                      {t.uspMatrixStaleHint}
+                    </Banner>
+                  ) : null}
+                  <RichText value={market.uspMatrix} />
+                </Stack>
+              </Card>
+            ) : null}
+          </Stack>
+        </Section>
 
         <Section
           title="Product Intelligence"
@@ -1318,6 +1823,53 @@ function MarketDetailPage() {
         <CustomFields app={app} collection="markets" record={market} />
         <AuditLog app={app} collection="markets" id={market.id} />
       </Stack>
+
+      <Dialog open={openAddComp} title={t.addCompetitor} onClose={() => setOpenAddComp(false)}>
+        <Form onSubmit={submitAddCompetitor}>
+          <Stack>
+            <TextField label={t.competitorName} value={compName} onChange={setCompName} required />
+            <TextField label={t.competitorDomain} value={compDomain} onChange={setCompDomain} required />
+            <Button type="submit" variant="primary" loading={addComp.loading}>
+              {t.save}
+            </Button>
+          </Stack>
+        </Form>
+      </Dialog>
+
+      <Dialog open={openBasis} title={t.changeContactBasis} onClose={() => setOpenBasis(false)}>
+        <Form onSubmit={submitContactBasis}>
+          <Stack>
+            <Select
+              label={t.contactBasisFieldLabel}
+              value={nextBasis}
+              onChange={(v) => setNextBasis(v as (typeof CONTACT_BASES)[number])}
+              options={contactBasisOptions(t)}
+            />
+            {nextBasis === 'legitimate_interest' ? (
+              <Banner tone="warning" title={t.noticeLegitimateInterestTitle}>
+                {t.noticeLegitimateInterestBody}
+              </Banner>
+            ) : null}
+            {market.contactBasis === 'consent_required' && nextBasis !== 'consent_required' ? (
+              <Banner tone="warning" title={t.noticeLeavingConsentTitle}>
+                {t.noticeLeavingConsentBody}
+              </Banner>
+            ) : null}
+            {nextBasis === 'opt_out' ? (
+              <TextField
+                label={t.contactBasisPostalAddressLabel}
+                value={nextPostal}
+                onChange={setNextPostal}
+                multiline
+                required
+              />
+            ) : null}
+            <Button type="submit" variant="primary" loading={setBasisAction.loading}>
+              {t.save}
+            </Button>
+          </Stack>
+        </Form>
+      </Dialog>
 
       <Dialog open={openLink} title={linkedProduct ? 'Change product' : 'Choose product'} onClose={() => setOpenLink(false)}>
         <Form onSubmit={submitLink}>
@@ -1731,7 +2283,17 @@ function MessageDetailPage() {
   const [openEdit, setOpenEdit] = useState(false)
   const [openReject, setOpenReject] = useState(false)
   const [rejectNote, setRejectNote] = useState('')
-  const [draft, setDraft] = useState({ name: '', hypothesis: '', icp: '', claims: '', objections: '', avoidPhrases: '' })
+  const [draft, setDraft] = useState({
+    name: '',
+    hypothesis: '',
+    icp: '',
+    claims: '',
+    objections: '',
+    avoidPhrases: '',
+    placesTerms: '',
+    researchHints: '',
+    audienceNote: '',
+  })
 
   const msg = record.item
   if (!msg) {
@@ -1764,13 +2326,37 @@ function MessageDetailPage() {
       claims: msg.claims ?? '',
       objections: msg.objections ?? '',
       avoidPhrases: msg.avoidPhrases ?? '',
+      placesTerms: (msg.placesTerms ?? []).join(', '),
+      researchHints: (msg.researchHints ?? []).join('\n'),
+      audienceNote: msg.audienceNote ?? '',
     })
     setOpenEdit(true)
   }
 
   const submitEdit = () => {
+    const placesTerms = draft.placesTerms
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3)
+    const researchHints = draft.researchHints
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 5)
     void update
-      .run({ message: msg.id, ...draft })
+      .run({
+        message: msg.id,
+        name: draft.name,
+        hypothesis: draft.hypothesis,
+        icp: draft.icp,
+        claims: draft.claims,
+        objections: draft.objections,
+        avoidPhrases: draft.avoidPhrases,
+        placesTerms,
+        researchHints,
+        audienceNote: draft.audienceNote,
+      })
       .then(() => {
         setOpenEdit(false)
         void notify(t.saved)
@@ -1851,6 +2437,30 @@ function MessageDetailPage() {
             <Text tone="muted">{msg.avoidPhrases}</Text>
           </Section>
         ) : null}
+        {(msg.placesTerms && msg.placesTerms.length > 0) ||
+        (msg.researchHints && msg.researchHints.length > 0) ||
+        msg.audienceNote ? (
+          <Section title={t.sourcingHintsTitle}>
+            <Properties>
+              {msg.placesTerms && msg.placesTerms.length > 0 ? (
+                <Property label={t.sourcingPlacesTerms} value={msg.placesTerms.join(', ')} />
+              ) : null}
+              {msg.researchHints && msg.researchHints.length > 0 ? (
+                <Property label={t.sourcingResearchHints} value={msg.researchHints.join(' · ')} />
+              ) : null}
+              {msg.audienceNote ? <Property label={t.sourcingAudienceNote} value={msg.audienceNote} /> : null}
+            </Properties>
+          </Section>
+        ) : null}
+        {(msg.evidence && msg.evidence.length > 0) || msg.differsFrom || msg.successCriterion ? (
+          <Properties>
+            {msg.evidence && msg.evidence.length > 0 ? (
+              <Property label={t.angleEvidence} value={msg.evidence.join(' · ')} />
+            ) : null}
+            {msg.differsFrom ? <Property label={t.angleDiffersFrom} value={msg.differsFrom} /> : null}
+            {msg.successCriterion ? <Property label={t.angleSuccessCriterion} value={msg.successCriterion} /> : null}
+          </Properties>
+        ) : null}
         {msg.rejectionReason ? (
           <Section title="Rejection Note">
             <Text tone="muted">{msg.rejectionReason}</Text>
@@ -1869,6 +2479,9 @@ function MessageDetailPage() {
             <TextField label="Proof-backed claims" value={draft.claims} onChange={(v) => setDraft({ ...draft, claims: v })} multiline />
             <TextField label="Objections & rebuttals" value={draft.objections} onChange={(v) => setDraft({ ...draft, objections: v })} multiline />
             <TextField label="Phrases to avoid" value={draft.avoidPhrases} onChange={(v) => setDraft({ ...draft, avoidPhrases: v })} multiline />
+            <TextField label={t.sourcingPlacesTerms} value={draft.placesTerms} onChange={(v) => setDraft({ ...draft, placesTerms: v })} />
+            <TextField label={t.sourcingResearchHints} value={draft.researchHints} onChange={(v) => setDraft({ ...draft, researchHints: v })} multiline />
+            <TextField label={t.sourcingAudienceNote} value={draft.audienceNote} onChange={(v) => setDraft({ ...draft, audienceNote: v })} multiline />
             <Button type="submit" variant="primary" loading={update.loading}>
               {t.save}
             </Button>
@@ -2114,6 +2727,7 @@ mountApp({
     '/messages/:id': { title: 'Angle', titles: titles('messages'), icon: 'star', nav: false, component: MessageDetailPage, visitors: false },
     '/council': { title: 'Council', titles: titles('reviews'), icon: 'calendar', component: CouncilPage, visitors: false },
   },
+  navigation: () => ({ extensions: true }),
   widgets: {
     cockpit: CockpitWidget,
   },

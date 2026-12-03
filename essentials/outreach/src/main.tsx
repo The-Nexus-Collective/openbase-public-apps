@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAction, useClient, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
@@ -17,6 +17,8 @@ import {
   notify,
   Page,
   Progress,
+  Properties,
+  Property,
   Section,
   Select,
   Stack,
@@ -31,7 +33,7 @@ import {
   useNavigate,
   usePath,
 } from '@openbase/app-sdk/ui'
-import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS } from '../openbase.app'
+import app, { MAILBOX_PROVIDERS, SEND_WINDOW_DAYS, type UsedDossierFact } from '../openbase.app'
 import { titles, useLocale, useStrings } from './i18n'
 
 type CollectionName = keyof (typeof app)['collections'] & string
@@ -106,9 +108,49 @@ type Overview = {
 }
 
 type RecordSurfaceData = {
-  enrollments: { id: string; sequenceId: string; sequenceName: string; currentStep: number; status: string; lastSubject?: string | null; lastProposalStatus?: string | null; nextStepAt?: string | null }[]
+  enrollments: {
+    id: string
+    sequenceId: string
+    sequenceName: string
+    currentStep: number
+    status: string
+    lastSubject?: string | null
+    lastProposalStatus?: string | null
+    nextStepAt?: string | null
+    stopReason?: string | null
+    lastError?: string | null
+    lastDossierFactsUsed?: UsedDossierFact[]
+    lastReplyCategory?: string | null
+    lastReplySentiment?: string | null
+    lastReplyReason?: string | null
+  }[]
   activeSequences: { id: string; name: string; stepCount: number }[]
-  logs: { id: string; direction: string; kind: string; subject?: string | null; excerpt?: string | null; createdAt: string }[]
+  logs: {
+    id: string
+    direction: string
+    kind: string
+    subject?: string | null
+    excerpt?: string | null
+    classification?: string | null
+    sentiment?: string | null
+    classificationReason?: string | null
+    nextStep?: string | null
+    dossierFactsUsed?: UsedDossierFact[]
+    createdAt: string
+  }[]
+  replies?: {
+    id: string
+    source: string
+    subject?: string | null
+    category?: string | null
+    sentiment?: string | null
+    reason?: string | null
+    summary?: string | null
+    nextStep?: string | null
+    proposalId?: string | null
+    dealId?: string | null
+    createdAt: string
+  }[]
 }
 
 type FormChoices = {
@@ -135,6 +177,14 @@ function noteText(t: Strings, note: string | null | undefined): string {
   if (note === 'note:waiting_approval') return t.notes.waitingApproval
   if (note === 'note:no_capacity_today') return t.notes.noCapacity
   if (note === 'note:pipeline_outdated') return t.notes.pipelineOutdated
+  if (note === 'note:angle_stopped') return t.notes.angleStopped
+  if (note === 'note:angle_not_reviewed') return t.notes.angleNotReviewed
+  if (note === 'note:basis_changed') return t.notes.basisChanged
+  if (note === 'note:lead_market_missing') return t.notes.leadMarketMissing
+  if (note === 'note:sequence_paused') return t.notes.sequencePaused
+  if (note === 'note:briefing_unavailable') return t.notes.briefingUnavailable
+  if (note === 'note:dossier_unavailable') return t.notes.dossierUnavailable
+  if (note === 'note:human_review') return t.notes.humanReview
   return note
 }
 
@@ -171,7 +221,36 @@ function capTone(state: CapState): Tone {
   return state === 'full' ? 'success' : state === 'ramping' ? 'info' : state === 'slowed' ? 'warning' : state === 'stopped' ? 'danger' : 'neutral'
 }
 
-const replyTone: Record<ReplyKind, Tone> = { positive_reply: 'success', replied: 'info', ooo: 'neutral', bounced: 'danger', unsubscribed: 'warning', sent: 'neutral' }
+const replyTone: Record<ReplyKind, Tone> = {
+  positive_reply: 'success',
+  neutral_reply: 'info',
+  negative_reply: 'danger',
+  auto_reply: 'neutral',
+  replied: 'info',
+  ooo: 'neutral',
+  bounced: 'danger',
+  unsubscribed: 'warning',
+  notification: 'neutral',
+  sent: 'neutral',
+}
+
+function replyCategoryTone(category: string | null | undefined, sentiment: string | null | undefined): Tone {
+  if (category === 'bounce') return 'danger'
+  if (category === 'unsubscribe') return 'warning'
+  if (category === 'auto_reply' || category === 'notification') return 'neutral'
+  if (sentiment === 'positive') return 'success'
+  if (sentiment === 'negative') return 'danger'
+  return 'info'
+}
+
+function formatReplyClassification(t: Strings, category: string | null | undefined, sentiment: string | null | undefined): string {
+  const cat = (t.replyCategories as Record<string, string>)[category ?? ''] ?? category ?? ''
+  if (category === 'human_reply' && sentiment) {
+    const sent = (t.replySentiments as Record<string, string>)[sentiment] ?? sentiment
+    return `${cat} · ${sent}`
+  }
+  return cat
+}
 
 function useFormChoices() {
   return useReadAction<FormChoices>(app, 'formChoices', {}, { collections: [] })
@@ -238,7 +317,11 @@ function PoolHealthWidget() {
     <Grid columns={4}>
       <Stat label={t.sentToday} value={t.sentOfCapacity(d.sentToday, d.capacityToday)} hint={t.capacityLeft(d.remainingDailyCapacity)} />
       <Stat label={t.waitingApproval} value={String(d.waitingApproval)} hint={t.waitingApprovalHint} />
-      <Stat label={t.replies7d} value={String(d.replies7d.replied + d.replies7d.positive_reply)} hint={t.repliesHint(d.replies7d.bounced, d.replies7d.unsubscribed)} />
+      <Stat
+        label={t.replies7d}
+        value={String(d.replies7d.replied + d.replies7d.positive_reply + (d.replies7d.neutral_reply ?? 0) + (d.replies7d.negative_reply ?? 0))}
+        hint={t.repliesHint(d.replies7d.bounced, d.replies7d.unsubscribed)}
+      />
       <Stat label={t.activeMailboxes} value={String(d.activeMailboxesCount)} hint={t.warmingHint(d.warmingMailboxesCount)} />
     </Grid>
   )
@@ -252,6 +335,12 @@ function OverviewPage() {
   const poll = useAction(app, 'pollReplies')
   const resolveEsc = useAction(app, 'resolveEscalation')
   const queueWarm = useAction(app, 'queueWarmEmail')
+  const sendWarm = useAction(app, 'sendApprovedWarmEmail')
+  const warmMessages = useCollection(app, 'warmMessages', {
+    where: { status: { in: ['queued', 'blocked'] } },
+    orderBy: { field: 'createdAt', direction: 'desc' },
+    limit: 30,
+  })
   const escalations = useCollection(app, 'escalations', { where: { status: 'open' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 20 })
   const choices = useFormChoices()
 
@@ -312,7 +401,12 @@ function OverviewPage() {
           <Stat label={t.waitingApproval} value={String(d?.waitingApproval ?? 0)} hint={t.waitingApprovalHint} tone={(d?.waitingApproval ?? 0) > 0 ? 'warning' : 'neutral'} />
           <Stat
             label={t.replies7d}
-            value={String((d?.replies7d.replied ?? 0) + (d?.replies7d.positive_reply ?? 0))}
+            value={String(
+              (d?.replies7d.replied ?? 0) +
+                (d?.replies7d.positive_reply ?? 0) +
+                (d?.replies7d.neutral_reply ?? 0) +
+                (d?.replies7d.negative_reply ?? 0),
+            )}
             hint={t.repliesHint(d?.replies7d.bounced ?? 0, d?.replies7d.unsubscribed ?? 0)}
           />
         </Grid>
@@ -401,6 +495,60 @@ function OverviewPage() {
             emptyText={t.repliesEmpty}
           />
         </Section>
+
+        {warmMessages.items.length > 0 ? (
+          <Section title={t.warmMessagesTitle}>
+            <Table
+              columns={[
+                { key: 'recipient', label: t.recipient, width: 'md' },
+                { key: 'subject', label: t.subject, width: 'md' },
+                {
+                  key: 'state',
+                  label: t.state,
+                  type: 'badge',
+                  tones: {
+                    [t.warmStates.queued_pending]: 'warning',
+                    [t.warmStates.queued_approved]: 'success',
+                    [t.warmStates.queued]: 'info',
+                    [t.warmStates.blocked]: 'danger',
+                  },
+                },
+                { key: 'note', label: t.problem, width: 'lg' },
+              ]}
+              rows={warmMessages.items.map((w) => {
+                const state =
+                  w.status === 'blocked'
+                    ? t.warmStates.blocked
+                    : w.proposalStatus === 'approved'
+                      ? t.warmStates.queued_approved
+                      : w.proposalStatus === 'pending'
+                        ? t.warmStates.queued_pending
+                        : t.warmStates.queued
+                return {
+                  id: w.id,
+                  recipient: w.recipientName || w.recipientAddress,
+                  subject: w.subject,
+                  state,
+                  note: noteText(t, w.blockReason),
+                }
+              })}
+              rowActions={[{ id: 'send', label: t.warmSendNow, icon: 'send' }]}
+              onRowAction={({ rowId, actionId }) => {
+                if (actionId !== 'send') return
+                const row = warmMessages.items.find((w) => w.id === rowId)
+                if (!row) return
+                if (row.status !== 'queued') {
+                  void notify(t.warmBlockedNotice)
+                  return
+                }
+                run(sendWarm.run({ warmMessage: row.id }), () => {
+                  void warmMessages.refresh()
+                  void notify(t.warmSendQueued)
+                })
+              }}
+            />
+          </Section>
+        ) : null}
 
         {escalations.items.length > 0 ? (
           <Section title={t.escalationsTitle} description={t.escalationsBody}>
@@ -621,6 +769,7 @@ function SequenceDetailPage() {
   const id = path.split('/').pop() ?? ''
   const { item: seq } = useRecord('sequences', id)
   const enrollments = useCollection(app, 'enrollments', { where: { sequence: id }, orderBy: { field: 'nextStepAt', direction: 'asc' }, limit: 200 })
+  const draftFactsCol = useCollection(app, 'draftFacts', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
   const enrollMany = useAction<BulkResult>(app, 'enrollLeads')
   const setHours = useAction(app, 'setSendingHours')
   const draft = useAction(app, 'draftStep')
@@ -633,6 +782,19 @@ function SequenceDetailPage() {
   const [from, setFrom] = useState('8')
   const [until, setUntil] = useState('18')
   const [days, setDays] = useState<Weekday[]>(WORKDAYS)
+  const [inspectId, setInspectId] = useState<string | null>(null)
+  const inspected = inspectId ? enrollments.items.find((x) => x.id === inspectId) ?? null : null
+  const factsByEnrollment = useMemo(() => {
+    const map = new Map<string, UsedDossierFact[]>()
+    for (const f of draftFactsCol.items) {
+      if (!f.enrollment) continue
+      const list = map.get(f.enrollment) ?? []
+      list.push({ kind: f.factKind, text: f.factText, sourceUrl: f.sourceUrl ?? '' })
+      map.set(f.enrollment, list)
+    }
+    return map
+  }, [draftFactsCol.items])
+  const inspectedFacts: UsedDossierFact[] = inspected ? (factsByEnrollment.get(inspected.id) ?? []) : []
 
   if (!seq) {
     return (
@@ -674,6 +836,12 @@ function SequenceDetailPage() {
       <Stack gap="lg">
         <Badge tone={seq.status === 'active' ? 'success' : 'neutral'}>{t.sequenceStates[seq.status as keyof Strings['sequenceStates']] ?? seq.status}</Badge>
 
+        {seq.pauseReason === 'note:angle_stopped' ? (
+          <Banner tone="warning" title={t.angleStoppedBannerTitle}>
+            {t.angleStoppedBannerBody}
+          </Banner>
+        ) : null}
+
         <Section title={t.enrollTitle} description={t.enrollBody}>
           <Stack direction="horizontal">
             <Button variant="primary" icon="users" loading={enrollMany.loading} disabled={seq.status !== 'active'} onPress={() => run(enrollMany.run({ sequence: seq.id, wholeMarket: true }), enrolled)}>
@@ -702,20 +870,38 @@ function SequenceDetailPage() {
               { key: 'next', label: t.nextEmail, type: 'datetime' },
               { key: 'note', label: t.problem, width: 'md' },
             ]}
-            rows={enrollments.items.map((e) => ({
-              id: e.id,
-              name: e.recipientName,
-              address: e.recipientAddress,
-              step: t.stepOf(e.currentStep, seq.stepCount),
-              state: enrollmentState(t, e),
-              next: e.status === 'enrolled' || e.status === 'drafted' ? (e.nextStepAt ?? null) : null,
-              note: noteText(t, e.lastError),
-            }))}
-            rowActions={[{ id: 'now', label: t.nowAction, icon: 'send' }]}
-            onRowAction={({ rowId }) => {
+            rows={enrollments.items.map((e) => {
+              const factsCount = (factsByEnrollment.get(e.id) ?? []).length
+              const noteParts = [
+                noteText(t, e.lastError),
+                e.lastReplyCategory
+                  ? `${formatReplyClassification(t, e.lastReplyCategory, e.lastReplySentiment)}${e.lastReplyReason ? `: ${e.lastReplyReason}` : ''}`
+                  : '',
+                factsCount > 0 ? t.draftFactsCount(factsCount) : '',
+              ].filter(Boolean)
+              return {
+                id: e.id,
+                name: e.recipientName,
+                address: e.recipientAddress,
+                step: t.stepOf(e.currentStep, seq.stepCount),
+                state: enrollmentState(t, e),
+                next: e.status === 'enrolled' || e.status === 'drafted' ? (e.nextStepAt ?? null) : null,
+                note: noteParts.join(' · '),
+              }
+            })}
+            rowActions={[
+              { id: 'now', label: t.nowAction, icon: 'send' },
+              { id: 'inspect', label: t.draftInspect, icon: 'file' },
+            ]}
+            onRowAction={({ rowId, actionId }) => {
               const e = enrollments.items.find((x) => x.id === rowId)
-              if (e?.status === 'enrolled') run(draft.run({ enrollment: e.id }), () => void notify(t.nowWritten))
-              else if (e?.status === 'drafted') run(send.run({ enrollment: e.id }), () => void notify(t.nowQueued))
+              if (!e) return
+              if (actionId === 'inspect') {
+                setInspectId(e.id)
+                return
+              }
+              if (e.status === 'enrolled') run(draft.run({ enrollment: e.id }), () => void notify(t.nowWritten))
+              else if (e.status === 'drafted') run(send.run({ enrollment: e.id }), () => void notify(t.nowQueued))
             }}
             emptyText={t.peopleEmpty}
           />
@@ -723,6 +909,26 @@ function SequenceDetailPage() {
 
         <CustomFields app={app} collection="sequences" record={seq} />
       </Stack>
+
+      <Dialog open={inspected !== null} title={t.draftInspectTitle} onClose={() => setInspectId(null)}>
+        {inspected ? (
+          <Stack>
+            {inspected.lastSubject ? <Text weight="semibold">{inspected.lastSubject}</Text> : null}
+            {inspected.lastBody ? <Text size="sm">{inspected.lastBody}</Text> : null}
+            <Section title={t.surfaceDossierFacts}>
+              {inspectedFacts.length > 0 ? (
+                <List>
+                  {inspectedFacts.map((fact, idx) => (
+                    <ListItem key={`${fact.sourceUrl}-${idx}`} icon="star" title={fact.text} subtitle={fact.sourceUrl} meta={fact.kind} />
+                  ))}
+                </List>
+              ) : (
+                <Text tone="muted" size="sm">{t.noDossierFactsUsed}</Text>
+              )}
+            </Section>
+          </Stack>
+        ) : null}
+      </Dialog>
 
       <Dialog open={pickOpen} title={t.pickTitle} onClose={() => setPickOpen(false)}>
         <Stack>
@@ -969,17 +1175,48 @@ function PoolPage() {
   )
 }
 
+type InboxKitSetupView = {
+  id: 'inboxkit'
+  name: string
+  origin: string
+  baseUrl: string
+  authStyle: 'bearer'
+  authName: null
+  workspaceIdConfigured: boolean
+  originRequested: boolean
+  connectionGranted: boolean
+  originApproved: boolean
+  approval: string
+  ready: boolean
+  nextStep: string | null
+}
+
+type OutreachSetupStatus = {
+  ready: boolean
+  nextStep: string | null
+  inboxkit: InboxKitSetupView
+}
+
 function SettingsPage() {
   const t = useStrings()
   const run = useRun()
   const config = useCollection(app, 'providerConfig', { limit: 1 })
+  const setup = useReadAction<OutreachSetupStatus>(app, 'setupStatus', {}, { collections: ['providerConfig'] })
   const autopilot = useAction(app, 'setAutopilot')
   const configure = useAction<{ eventsHookUrl?: string; unsubscribeHookUrl?: string }>(app, 'configureInboxKit')
   const [workspaceId, setWorkspaceId] = useState('')
-  const [apiKey, setApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('https://api.inboxkit.com/v1')
   const [hooksInfo, setHooksInfo] = useState<{ eventsHookUrl?: string; unsubscribeHookUrl?: string } | null>(null)
   const enabled = config.items[0]?.autopilotEnabled === true
+  const ik = setup.data?.inboxkit
+  const approvalLabel =
+    ik?.approval === 'approved'
+      ? t.inboxkitApproved
+      : ik?.approval === 'rejected'
+        ? t.inboxkitRejected
+        : ik?.approval === 'pending'
+          ? t.inboxkitPending
+          : t.inboxkitNotRequested
 
   return (
     <Page title={t.settings} subtitle={t.settingsSub} icon="settings">
@@ -997,22 +1234,43 @@ function SettingsPage() {
         </Section>
 
         <Section title={t.inboxkitTitle}>
-          <Form
-            onSubmit={() =>
-              run(configure.run({ inboxkitWorkspaceId: workspaceId, inboxkitApiKey: apiKey, inboxkitBaseUrl: baseUrl }), (res) => {
-                setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
-                setApiKey('')
-                void notify(t.saved)
-              })
-            }
-          >
-            <Stack>
-              <TextField label={t.inboxkitWorkspace} value={workspaceId} onChange={setWorkspaceId} required />
-              <TextField label={t.inboxkitKey} type="password" value={apiKey} onChange={setApiKey} required />
-              <TextField label={t.inboxkitUrl} type="url" value={baseUrl} onChange={setBaseUrl} />
-              <Button type="submit" variant="primary" loading={configure.loading}>{t.inboxkitSave}</Button>
-            </Stack>
-          </Form>
+          <Stack>
+            {ik ? (
+              <Card>
+                <Stack>
+                  <Stack direction="horizontal" justify="between" align="center" wrap>
+                    <Text weight="semibold">{ik.name}</Text>
+                    <Badge tone={ik.ready ? 'success' : ik.connectionGranted ? 'info' : 'warning'}>
+                      {ik.ready ? t.inboxkitReady : ik.connectionGranted ? t.inboxkitWaitingApproval : t.inboxkitNotConnected}
+                    </Badge>
+                  </Stack>
+                  <Properties>
+                    <Property label={t.inboxkitOriginRequested} value={ik.originRequested ? t.yesLabel : t.inboxkitNotRequested} />
+                    <Property label={t.inboxkitConnectionGranted} value={ik.connectionGranted ? t.inboxkitConnected : t.inboxkitNotConnected} />
+                    <Property label={t.inboxkitAdminApproval} value={approvalLabel} />
+                    <Property label={t.inboxkitUrl} value={ik.baseUrl} />
+                    <Property label={t.inboxkitAuthStyle} value={ik.authStyle} />
+                  </Properties>
+                  {ik.nextStep ? <Text tone="muted" size="sm">{ik.nextStep}</Text> : null}
+                </Stack>
+              </Card>
+            ) : null}
+            <Form
+              onSubmit={() =>
+                run(configure.run({ inboxkitWorkspaceId: workspaceId, inboxkitBaseUrl: baseUrl }), (res) => {
+                  setHooksInfo(res as { eventsHookUrl?: string; unsubscribeHookUrl?: string })
+                  setup.refresh()
+                  void notify(t.saved)
+                })
+              }
+            >
+              <Stack>
+                <TextField label={t.inboxkitWorkspace} value={workspaceId} onChange={setWorkspaceId} placeholder={config.items[0]?.inboxkitWorkspaceId ?? ''} required />
+                <TextField label={t.inboxkitUrl} type="url" value={baseUrl} onChange={setBaseUrl} description={t.inboxkitKeyNote} />
+                <Button type="submit" variant="primary" loading={configure.loading}>{t.inboxkitSave}</Button>
+              </Stack>
+            </Form>
+          </Stack>
         </Section>
 
         {hooksInfo ? (
@@ -1033,12 +1291,20 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
   const t = useStrings()
   const run = useRun()
   const ref = object.ref ?? object.id
-  const view = useReadAction<RecordSurfaceData>(app, 'recordEnrollmentsView', { ref }, { collections: ['enrollments', 'sequences', 'sendLog'] })
+  const view = useReadAction<RecordSurfaceData>(app, 'recordEnrollmentsView', { ref }, { collections: ['enrollments', 'sequences', 'sendLog', 'inboundReceipts'] })
   const enroll = useAction(app, 'enrollLead')
   const isLead = ref.startsWith('lead@1:')
   const data = view.data
   const inSequence = new Set((data?.enrollments ?? []).map((e) => e.sequenceId))
   const open = (data?.activeSequences ?? []).filter((s) => !inSequence.has(s.id))
+  const draftedFacts = (data?.enrollments ?? []).flatMap((e) =>
+    (e.lastDossierFactsUsed ?? []).map((fact) => ({
+      sequenceName: e.sequenceName,
+      subject: e.lastSubject ?? '',
+      ...fact,
+    })),
+  )
+  const replies = data?.replies ?? []
 
   return (
     <Stack>
@@ -1076,6 +1342,47 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
         )}
       </Section>
 
+      {isLead && draftedFacts.length > 0 ? (
+        <Section title={t.surfaceDossierFacts}>
+          <List>
+            {draftedFacts.map((f, idx) => (
+              <ListItem
+                key={`${f.sourceUrl}-${idx}`}
+                icon="star"
+                title={f.text}
+                subtitle={[f.sequenceName, f.subject, f.sourceUrl].filter(Boolean).join(' · ')}
+                meta={f.kind}
+              />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      {isLead && replies.length > 0 ? (
+        <Section title={t.surfaceReplies}>
+          <Stack>
+            {replies.map((r) => (
+              <Card key={r.id}>
+                <Stack>
+                  <Stack direction="horizontal" justify="between" align="center">
+                    <Badge tone={replyCategoryTone(r.category, r.sentiment)}>
+                      {formatReplyClassification(t, r.category, r.sentiment)}
+                    </Badge>
+                    {r.nextStep ? (
+                      <Badge tone="info">
+                        {`${t.nextStepLabel}: ${(t.replyNextSteps as Record<string, string>)[r.nextStep] ?? r.nextStep}`}
+                      </Badge>
+                    ) : null}
+                  </Stack>
+                  {r.reason ? <Text size="sm" weight="medium">{`${t.classificationReason}: ${r.reason}`}</Text> : null}
+                  {r.summary ? <Text tone="muted" size="sm">{r.summary}</Text> : null}
+                </Stack>
+              </Card>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
       {isLead && (data?.logs.length ?? 0) > 0 ? (
         <Section title={t.surfaceActivity}>
           <List>
@@ -1084,7 +1391,7 @@ function RecordOutreachSurface({ object }: { object: SurfaceObject }) {
                 key={l.id}
                 icon="mail"
                 title={`${(t.directions as Record<string, string>)[l.direction] ?? l.direction} · ${t.replyKinds[l.kind as ReplyKind] ?? l.kind}`}
-                subtitle={l.subject || l.excerpt || ''}
+                subtitle={[l.subject || l.excerpt || '', l.classificationReason || ''].filter(Boolean).join(' — ')}
               />
             ))}
           </List>

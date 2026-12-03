@@ -122,17 +122,26 @@ export type OutgoingMail = {
   subject: string
   body: string
   threadId: string | null
+  /** Optional RFC 5322 Message-ID (generated if omitted) so replies correlate via In-Reply-To/References. */
+  rfcMessageId?: string
   /** `mailto:` or `https:` address for the List-Unsubscribe header. */
   unsubscribe: string
 }
 
-/** One plain-text message in MIME, with the List-Unsubscribe headers. */
-function mimeMessage(mail: OutgoingMail): string {
+function generateRfcMessageId(fromAddress: string): string {
+  const domain = normalizeEmail(fromAddress).split('@')[1] || 'outreach.local'
+  const rand = `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 12)}`
+  return `<ob.${rand}@${domain}>`
+}
+
+/** One plain-text message in MIME, with RFC 5322 Message-ID and List-Unsubscribe headers. */
+function mimeMessage(mail: OutgoingMail, rfcMessageId: string): string {
   const oneClick = mail.unsubscribe.startsWith('https://')
   return [
     `From: ${displayName(mail.fromName)} <${mail.fromAddress}>`,
     `To: ${displayName(mail.toName)} <${mail.toAddress}>`,
     `Subject: ${encodeWord(mail.subject)}`,
+    `Message-ID: ${rfcMessageId}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: 8bit',
@@ -161,39 +170,66 @@ function errorName(err: unknown): string {
   return err instanceof OpenBaseError ? err.code : err instanceof Error ? err.name : 'error'
 }
 
-/** Sends one message to one recipient; answers the provider's ids. */
+/** Sends one message to one recipient; answers the provider's ids and RFC Message-ID. */
 export async function sendMail(
   ctx: Ctx,
   budget: HttpBudget,
   provider: TransportMailbox['provider'],
   token: string,
   mail: OutgoingMail,
-): Promise<{ messageId: string; threadId: string | null }> {
+): Promise<{ messageId: string; rfcMessageId: string; threadId: string | null }> {
+  const rfcMessageId = mail.rfcMessageId?.trim() || generateRfcMessageId(mail.fromAddress)
+  const normalizedRfcId = rfcMessageId.replace(/^<+/, '').replace(/>+$/, '').trim().toLowerCase()
   if (provider === 'GOOGLE') {
     const res = await sendRequest(ctx, budget, {
       method: 'POST',
       url: 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw: toBase64Url(mimeMessage(mail)), ...(mail.threadId ? { threadId: mail.threadId } : {}) }),
+      body: JSON.stringify({ raw: toBase64Url(mimeMessage(mail, rfcMessageId)), ...(mail.threadId ? { threadId: mail.threadId } : {}) }),
     })
     if (res.status === 401) throw new MailboxAuthError('Gmail refused the sign-in; connect the mailbox again.')
     if (res.status >= 400) throw new OpenBaseError(502, 'send_failed', `Gmail did not take the message (${res.status}).`)
     const data = safeJsonParse<{ id?: string; threadId?: string }>(res.body)
-    return { messageId: data?.id ?? `gmail_${Date.now()}`, threadId: data?.threadId ?? mail.threadId }
+    return { messageId: data?.id ?? `gmail_${Date.now()}`, rfcMessageId: normalizedRfcId, threadId: data?.threadId ?? mail.threadId }
   }
   // Graph's JSON form takes only custom headers named x-*, so List-Unsubscribe goes through the MIME form.
   const res = await sendRequest(ctx, budget, {
     method: 'POST',
     url: 'https://graph.microsoft.com/v1.0/me/sendMail',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
-    body: toBase64(mimeMessage(mail)),
+    body: toBase64(mimeMessage(mail, rfcMessageId)),
   })
   if (res.status === 401) throw new MailboxAuthError('Microsoft refused the sign-in; connect the mailbox again.')
   if (res.status >= 400) throw new OpenBaseError(502, 'send_failed', `Microsoft Graph did not take the message (${res.status}).`)
-  return { messageId: `graph_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`, threadId: mail.threadId }
+  return { messageId: `graph_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`, rfcMessageId: normalizedRfcId, threadId: mail.threadId }
 }
 
-export type InboundMail = { id: string; threadId: string | null; fromEmail: string; subject: string; snippet: string; receivedAt: string | null }
+export type InboundMail = {
+  id: string
+  rfcMessageId?: string | null
+  inReplyTo?: string | null
+  references?: string[]
+  dateHeader?: string | null
+  threadId: string | null
+  fromEmail: string
+  subject: string
+  snippet: string
+  bodyText?: string
+  /** True when only a flattened preview (Gmail snippet / Graph bodyPreview) without quote boundaries is available. */
+  bodyIsPreview?: boolean
+  headers?: Record<string, string>
+  receivedAt: string | null
+}
+
+function parseReferencesHeader(raw: string | undefined): string[] {
+  if (!raw) return []
+  const bracketed = [...raw.matchAll(/<([^>\s]+)>/g)].map((m) => m[1]!.trim()).filter(Boolean)
+  if (bracketed.length > 0) return bracketed
+  return raw
+    .split(/\s+/)
+    .map((s) => s.replace(/^<+/, '').replace(/>+$/, '').trim())
+    .filter(Boolean)
+}
 
 /**
  * Inbox messages received after `since`, oldest first, skipping ids the app
@@ -225,20 +261,30 @@ export async function listInbox(
     const listed = (page?.messages ?? []).reverse()
     for (const m of listed) {
       if (await seen(m.id)) continue
-      const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`
+      const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=In-Reply-To&metadataHeaders=References&metadataHeaders=Auto-Submitted&metadataHeaders=Precedence&metadataHeaders=X-Autoreply&metadataHeaders=X-Auto-Response-Suppress&metadataHeaders=List-Unsubscribe&metadataHeaders=Content-Type`
       if (budget.left(url) <= 0) return { items: out, complete: false }
       const res = await budgetedFetch(ctx, budget, { url, headers: auth })
       if (res.status >= 400) continue
       const detail = safeJsonParse<{ id?: string; threadId?: string; snippet?: string; internalDate?: string; payload?: { headers?: { name: string; value: string }[] } }>(res.body)
       const headers = detail?.payload?.headers ?? []
-      const header = (name: string) => headers.find((h) => h.name.toLowerCase() === name)?.value ?? ''
-      const from = header('from')
+      const headerMap: Record<string, string> = {}
+      for (const h of headers) {
+        const key = h.name.toLowerCase()
+        if (!(key in headerMap)) headerMap[key] = h.value
+      }
+      const from = headerMap.from ?? ''
       out.push({
         id: detail?.id ?? m.id,
+        rfcMessageId: headerMap['message-id']?.trim() || null,
+        inReplyTo: headerMap['in-reply-to']?.trim() || null,
+        references: parseReferencesHeader(headerMap.references),
+        dateHeader: headerMap.date?.trim() || null,
         threadId: detail?.threadId ?? m.threadId ?? null,
         fromEmail: normalizeEmail(/<([^>]+)>/.exec(from)?.[1] ?? from),
-        subject: header('subject'),
+        subject: headerMap.subject ?? '',
         snippet: detail?.snippet ?? '',
+        bodyIsPreview: true,
+        headers: headerMap,
         receivedAt: detail?.internalDate ? new Date(Number(detail.internalDate)).toISOString() : null,
       })
     }
@@ -246,21 +292,41 @@ export async function listInbox(
   }
   const filter = encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`)
   const res = await budgetedFetch(ctx, budget, {
-    url: `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=200&$select=id,conversationId,subject,bodyPreview,from,receivedDateTime&$filter=${filter}&$orderby=receivedDateTime%20asc`,
+    url: `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$top=200&$select=id,internetMessageId,conversationId,subject,bodyPreview,from,receivedDateTime,internetMessageHeaders&$filter=${filter}&$orderby=receivedDateTime%20asc`,
     headers: auth,
   })
   if (res.status === 401) throw new MailboxAuthError('Microsoft refused the sign-in; connect the mailbox again.')
   if (res.status >= 400) throw new OpenBaseError(502, 'poll_failed', `Microsoft inbox could not be read (${res.status}).`)
-  type GraphMessage = { id: string; conversationId?: string; subject?: string; bodyPreview?: string; receivedDateTime?: string; from?: { emailAddress?: { address?: string } } }
+  type GraphMessage = {
+    id: string
+    internetMessageId?: string
+    conversationId?: string
+    subject?: string
+    bodyPreview?: string
+    receivedDateTime?: string
+    from?: { emailAddress?: { address?: string } }
+    internetMessageHeaders?: { name: string; value: string }[]
+  }
   const page = safeJsonParse<{ value?: GraphMessage[]; '@odata.nextLink'?: string }>(res.body)
   for (const m of page?.value ?? []) {
     if (await seen(m.id)) continue
+    const headerMap: Record<string, string> = {}
+    for (const h of m.internetMessageHeaders ?? []) {
+      const key = h.name.toLowerCase()
+      if (!(key in headerMap)) headerMap[key] = h.value
+    }
     out.push({
       id: m.id,
+      rfcMessageId: m.internetMessageId?.trim() || headerMap['message-id']?.trim() || null,
+      inReplyTo: headerMap['in-reply-to']?.trim() || null,
+      references: parseReferencesHeader(headerMap.references),
+      dateHeader: headerMap.date?.trim() || null,
       threadId: m.conversationId ?? null,
       fromEmail: normalizeEmail(m.from?.emailAddress?.address ?? ''),
       subject: m.subject ?? '',
       snippet: m.bodyPreview ?? '',
+      bodyIsPreview: true,
+      ...(Object.keys(headerMap).length > 0 ? { headers: headerMap } : {}),
       receivedAt: m.receivedDateTime ?? null,
     })
   }

@@ -12,10 +12,39 @@ export type Contracts = {
   call(format: string, action: string, input: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<ContractCall>
 }
 
+export const FORMAT_PAGE_LIMIT = 100
+
 export function contracts(formats: FormatsClient): Contracts {
   return formats as unknown as Contracts
 }
 
 export function textOf(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+/**
+ * Paginates a shared contract collection in gateway-safe batches (<= 100 per page).
+ * Never swallows gateway errors so read failures surface clearly to callers.
+ */
+export async function listAllFormat(
+  client: Pick<Contracts, 'list'>,
+  format: string,
+  opts: { where?: Record<string, string>; state?: string; pageSize?: number; maxPages?: number } = {},
+): Promise<ContractItem[]> {
+  const limit = Math.min(Math.max(1, Math.trunc(opts.pageSize ?? FORMAT_PAGE_LIMIT)), FORMAT_PAGE_LIMIT)
+  const maxPages = Math.max(1, Math.trunc(opts.maxPages ?? 10))
+  const all: ContractItem[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < maxPages; page++) {
+    const res = await client.list(format, {
+      limit,
+      ...(opts.where ? { where: opts.where } : {}),
+      ...(opts.state ? { state: opts.state } : {}),
+      ...(cursor ? { cursor } : {}),
+    })
+    all.push(...res.items)
+    cursor = res.next
+    if (!cursor) break
+  }
+  return all
 }

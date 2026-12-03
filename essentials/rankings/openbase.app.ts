@@ -284,6 +284,9 @@ export default defineApp({
       default: 'admin',
     },
   },
+  surfaces: {
+    'nav:market@1': { title: 'Rankings' },
+  },
   collections: {
     integrations,
     searchAccounts,

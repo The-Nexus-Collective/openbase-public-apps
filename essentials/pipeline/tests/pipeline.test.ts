@@ -173,12 +173,21 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(closed.status).toBe('closed')
   })
 
-  it('[S5] enforces email/domain suppressions, auto-suppresses hard bounces, rejects pending proposals and blocks future outreach', async () => {
+  it('[S5] enforces email/domain suppressions, auto-suppresses hard bounces, rejects pending proposals, blocks future outreach and keeps email/domain out of blockReason/history', async () => {
+    const adm = admin()
     const ae = manager()
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ code: 'US-SUP', name: 'US Suppression Market', language: 'en', contactBasis: 'opt_out' }],
+      },
+      adm,
+    )
 
     const lead = (await ae.action('ingestLead', {
       email: 'chris@optout-target.com',
       name: 'Chris Ng',
+      market: markets.refs[0],
       basis: 'opt_out',
     })) as { id: string }
 
@@ -203,11 +212,15 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     }
     expect(check.suppressed).toBe(true)
 
+    // Claim released immediately in the same transition (before triggers settle)
     const updatedLead = await ae.collection('leads').get(lead.id)
     expect(updatedLead?.status).toBe('suppressed')
+    expect(updatedLead?.activeDomainClaim ?? null).toBeNull()
 
     const rejectedProp = await ae.collection('proposals').get(queued.proposalId)
     expect(rejectedProp?.status).toBe('rejected')
+    expect(rejectedProp?.blockReason).not.toContain('chris@optout-target.com')
+    expect(rejectedProp?.blockReason).not.toContain('optout-target.com')
 
     const afterSup = (await ae.action('proposeTouch', {
       lead: lead.id,
@@ -215,12 +228,24 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       kind: 'cold_step_2',
       subject: 'Follow-up',
       body: 'Checking back in...',
-    })) as { proposalId: string; status: string }
+    })) as { proposalId: string; status: string; reason: string | null }
     expect(afterSup.status).toBe('blocked')
+    expect(afterSup.reason).toMatch(/suppressed/i)
+    expect(afterSup.reason).not.toContain('chris@optout-target.com')
+    expect(afterSup.reason).not.toContain('optout-target.com')
+
+    // Finding 7: suppression blockReason and proposal history must never contain email or domain
+    const blockedProp = await ae.collection('proposals').get(afterSup.proposalId)
+    expect(blockedProp?.blockReason).not.toContain('chris@optout-target.com')
+    expect(blockedProp?.blockReason).not.toContain('optout-target.com')
+    const blockedHistory = await adm.collection('proposals').history(afterSup.proposalId)
+    expect(JSON.stringify(blockedHistory)).not.toContain('chris@optout-target.com')
+    expect(JSON.stringify(blockedHistory)).not.toContain('optout-target.com')
 
     const bounceLead = (await ae.action('ingestLead', {
       email: 'invalid@deadbox-us.com',
       name: 'Invalid Mailbox',
+      market: markets.refs[0],
       basis: 'opt_out',
     })) as { id: string }
     const bounceRes = (await ae.action('logTouch', {
@@ -231,6 +256,9 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       summary: '550 5.1.1 User unknown',
     })) as { suppressed: boolean }
     expect(bounceRes.suppressed).toBe(true)
+    const bouncedLeadRec = await ae.collection('leads').get(bounceLead.id)
+    expect(bouncedLeadRec?.status).toBe('suppressed')
+    expect(bouncedLeadRec?.activeDomainClaim ?? null).toBeNull()
   })
 
   it('[S6] [S7] [S10] [S11] enforces market consent regime, manual queue, veto_15m timer, daily-capped auto policy and app grants', async () => {
@@ -244,7 +272,11 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
       emp.action('setPolicy', { channel: 'email', kind: 'cold_step_1', trustLevel: 'auto', dailyCap: 10 }),
     ).rejects.toThrow()
 
-    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id] })
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
     const access = (await adm.action('appAccessChoices', {})) as {
       apps: { id: string; name: string; usesPipeline: boolean }[]
       callers: string[]
@@ -307,7 +339,14 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     await expect(
       emp.action('decideProposal', { proposal: manualProp.proposalId, decision: 'approve' }),
     ).rejects.toThrow()
+    await expect(
+      emp.action('markProposalExecuted', { proposal: manualProp.proposalId }),
+    ).rejects.toThrow()
+    // Direct proposal transitions and direct updates are refused even for reps and admins (Finding 1)
     await expect(emp.collection('proposals').transition(manualProp.proposalId, 'approveProposal')).rejects.toThrow()
+    await expect(ae.collection('proposals').transition(manualProp.proposalId, 'approveProposal')).rejects.toThrow()
+    await expect(adm.collection('proposals').transition(manualProp.proposalId, 'approveProposal')).rejects.toThrow()
+    await expect(ae.collection('proposals').update(manualProp.proposalId, { status: 'approved' })).rejects.toThrow()
     await expect(emp.collection('proposals').transition(manualProp.proposalId, 'rejectProposal')).rejects.toThrow()
     await expect(emp.collection('proposals').transition(manualProp.proposalId, 'blockProposal')).rejects.toThrow()
 
@@ -340,8 +379,17 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(statusApproved.body).toBe('Hi Taylor, quick note...')
 
     await expect(emp.collection('proposals').transition(manualProp.proposalId, 'markExecuted')).rejects.toThrow()
-    const executed = await ae.collection('proposals').transition(manualProp.proposalId, 'markExecuted')
-    expect(executed.status).toBe('executed')
+    await expect(ae.collection('proposals').transition(manualProp.proposalId, 'markExecuted')).rejects.toThrow()
+    await expect(ae.collection('proposals').update(manualProp.proposalId, { status: 'executed' })).rejects.toThrow()
+    const executed = (await ae.action('markProposalExecuted', { proposal: manualProp.proposalId })) as {
+      executed: boolean
+      blocked: boolean
+      proposal: { status: string; executedAt: string | null }
+    }
+    expect(executed.executed).toBe(true)
+    expect(executed.blocked).toBe(false)
+    expect(executed.proposal.status).toBe('executed')
+    expect(executed.proposal.executedAt).toBeTruthy()
 
     await adm.action('setPolicy', {
       channel: 'email',
@@ -522,10 +570,22 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
   })
 
   it('[S14] [S15] shows suppressions, touches, proposals, deal room buyers and deal calls to Account Executives only', async () => {
+    const adm = admin()
     const ae = manager()
     const emp = employee()
 
-    const lead = (await ae.action('ingestLead', { email: 'dana@reader-check.com', name: 'Dana Reed', basis: 'opt_out' })) as { id: string }
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'US-READ', name: 'US Reader Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+
+    const lead = (await ae.action('ingestLead', {
+      email: 'dana@reader-check.com',
+      name: 'Dana Reed',
+      market: markets.refs[0],
+      basis: 'opt_out',
+    })) as { id: string }
     await ae.action('logTouch', { lead: lead.id, channel: 'email', direction: 'outbound', kind: 'sent', summary: 'First note' })
     const proposal = (await ae.action('proposeTouch', {
       lead: lead.id,
@@ -559,5 +619,1690 @@ describe('Pipeline (account@1, lead@1, deal@1)', () => {
     expect(await emp.collection('suppressions').list().catch(() => [])).toHaveLength(0)
     expect(await emp.collection('roomBuyers').get(buyer.id).catch(() => null)).toBeNull()
     expect(await emp.collection('calls').get(call.id).catch(() => null)).toBeNull()
+  })
+
+  it('[S17] [S18] stores personal dossier facts, merges lead and account facts in getLeadDossier, restricts reads to owner/analyst/admin and erases on delete', async () => {
+    const adm = admin()
+    const ae = manager()
+    const emp = employee()
+    const caller = callerApp()
+
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
+    const now = new Date().toISOString()
+
+    // Old caller input without message/dossier still works, and new touch kinds are accepted.
+    const legacyLead = (await ae.action('ingestLead', {
+      email: 'legacy@oldcaller-test.io',
+      name: 'Legacy Caller',
+      basis: 'opt_out',
+    })) as { id: string }
+    const autoReplyTouch = (await ae.action('logTouch', {
+      lead: legacyLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'auto_reply',
+      summary: 'Automated vacation responder.',
+    })) as { touchId: string }
+    expect(autoReplyTouch.touchId).toBeTruthy()
+    await ae.action('logTouch', {
+      lead: legacyLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'neutral_reply',
+      summary: 'Send over the one-pager next week.',
+    })
+    await ae.action('logTouch', {
+      lead: legacyLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'negative_reply',
+      summary: 'Not a priority this year.',
+    })
+
+    // Ingest with optional message ref and dossier facts.
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          {
+            code: 'US-DOS',
+            name: 'US Dossier Market',
+            language: 'en',
+            contactBasis: 'opt_out',
+            icpConfirmedAt: now,
+          },
+        ],
+      },
+      adm,
+    )
+    const messages = await fakeHolder(
+      'message@1',
+      {
+        records: [
+          {
+            market: markets.refs[0]!,
+            name: 'Dossier Angle',
+            hypothesis: 'Ops teams unify regional workflows.',
+          },
+        ],
+      },
+      adm,
+    )
+
+    const ingested = (await ae.action('ingestLead', {
+      email: 'nora@dossier-acme.io',
+      name: 'Nora Vance',
+      companyName: 'Dossier Acme',
+      market: markets.refs[0],
+      message: messages.refs[0],
+      basis: 'opt_out',
+      dossier: [
+        {
+          kind: 'owner',
+          text: 'Nora leads plant automation across three Midwest sites.',
+          sourceUrl: 'https://dossier-acme.io/team',
+          confidence: 0.9,
+          collectedBy: 'signals-places',
+          collectedAt: now,
+        },
+      ],
+    })) as { id: string; account: string }
+    expect(ingested.account).toBeTruthy()
+
+    const storedLead = await ae.collection('leads').get(ingested.id)
+    expect(storedLead?.message).toBe(messages.refs[0])
+
+    const added = (await caller.action('addAccountFacts', {
+      account: ingested.account,
+      facts: [
+        {
+          kind: 'proof_of_attention',
+          text: 'Published Q4 warehouse robotics expansion update.',
+          sourceUrl: 'https://dossier-acme.io/news/q4',
+          confidence: 0.85,
+          collectedBy: 'signals-llm',
+          collectedAt: now,
+        },
+      ],
+    })) as { id: string; added: number }
+    expect(added).toEqual({ id: ingested.account, added: 1 })
+
+    const updatedAccount = await ae.collection('accounts').get(ingested.account)
+    expect(updatedAccount?.dossierReadyAt).toBeTruthy()
+
+    // Owner (ae) and granted caller read merged lead + account facts; non-owner employee without analyst sees none.
+    const ownerDossier = (await ae.action('getLeadDossier', { lead: ingested.id })) as {
+      id: string
+      facts: { kind: string; text: string }[]
+    }
+    expect(ownerDossier.id).toBe(ingested.id)
+    expect(ownerDossier.facts).toHaveLength(2)
+
+    const appDossier = (await caller.action('getLeadDossier', { lead: ingested.id })) as {
+      id: string
+      facts: { kind: string }[]
+    }
+    expect(appDossier.facts).toHaveLength(2)
+
+    expect(await emp.collection('dossierFacts').list({ where: { lead: ingested.id } }).catch(() => [])).toHaveLength(0)
+    expect(await emp.collection('dossierFacts').list({ where: { account: ingested.account } }).catch(() => [])).toHaveLength(0)
+
+    // Granting analyst role allows reading dossierFacts; revoking restores restriction.
+    await adm.assignRole('analyst', TEST_PEOPLE.employee.id)
+    expect(await emp.collection('dossierFacts').list({ where: { lead: ingested.id } })).toHaveLength(1)
+    await adm.revokeRole('analyst', TEST_PEOPLE.employee.id)
+    expect(await emp.collection('dossierFacts').list({ where: { lead: ingested.id } })).toHaveLength(0)
+
+    // Non-admin cannot erase dossier facts; admin can erase lead and account dossier facts.
+    await expect(emp.action('eraseDossier', { lead: ingested.id })).rejects.toThrow()
+    await adm.action('logTouch', {
+      lead: ingested.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'positive_reply',
+      summary: 'Happy to talk.',
+    })
+    expect((await adm.collection('leads').get(ingested.id))?.dossierRequestedAt).toBeTruthy()
+    const erasedLead = (await adm.action('eraseDossier', { lead: ingested.id })) as { erased: number }
+    expect(erasedLead.erased).toBe(1)
+    // An in-flight refresh sees its request withdrawn and discards its results.
+    expect((await adm.collection('leads').get(ingested.id))?.dossierRequestedAt ?? null).toBeNull()
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `lead:${ingested.id}` } })).toHaveLength(0)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `account:${ingested.account}` } })).toHaveLength(1)
+
+    const erasedAcct = (await adm.action('eraseDossier', { account: ingested.account })) as { erased: number }
+    expect(erasedAcct.erased).toBe(1)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `account:${ingested.account}` } })).toHaveLength(0)
+    expect((await ae.collection('accounts').get(ingested.account))?.dossierReadyAt ?? null).toBeNull()
+  })
+
+  it('[S19] checks domain eligibility and aggregates 30-day policyStats for a market', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    const now = new Date().toISOString()
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ code: 'US-STAT', name: 'US Stats Market', language: 'en', contactBasis: 'opt_out' }],
+        answers: {
+          reportCapacity: { result: { id: '00000000-0000-4000-8000-000000000011', reportedAt: now } },
+        },
+      },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
+
+    const lead = (await caller.action('ingestLead', {
+      email: 'alex@stats-target.io',
+      name: 'Alex Rivera',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    const freshDomain = (await caller.action('checkDomain', {
+      market: marketRef,
+      domain: 'never-seen-before.io',
+      placeTypes: ['accounting'],
+    })) as { eligible: boolean; reason: string | null }
+    expect(freshDomain).toEqual({ eligible: true, reason: null })
+
+    const pipelineDomain = (await caller.action('checkDomain', {
+      market: marketRef,
+      domain: 'https://www.stats-target.io/about',
+    })) as { eligible: boolean; reason: string | null }
+    expect(pipelineDomain).toEqual({ eligible: false, reason: 'in_pipeline' })
+
+    await ae.action('suppressAddress', { domain: 'blocked-domain.io', reason: 'manual' })
+    const suppressedDomain = (await caller.action('checkDomain', {
+      market: marketRef,
+      domain: 'blocked-domain.io',
+    })) as { eligible: boolean; reason: string | null }
+    expect(suppressedDomain).toEqual({ eligible: false, reason: 'suppressed' })
+
+    const [p1, p2, p3] = (await Promise.all([
+      caller.action('proposeTouch', { lead: lead.id, channel: 'email', kind: 'stats_cold', subject: 'Hello 1', body: 'Body 1' }),
+      caller.action('proposeTouch', { lead: lead.id, channel: 'email', kind: 'stats_cold', subject: 'Hello 2', body: 'Body 2' }),
+      caller.action('proposeTouch', { lead: lead.id, channel: 'email', kind: 'stats_cold', subject: 'Hello 3', body: 'Body 3' }),
+    ])) as { proposalId: string }[]
+
+    await Promise.all([
+      ae.action('decideProposal', { proposal: p1!.proposalId, decision: 'approve' }),
+      ae.action('decideProposal', { proposal: p2!.proposalId, decision: 'approve', subject: 'Edited 2' }),
+      ae.action('decideProposal', { proposal: p3!.proposalId, decision: 'reject', note: 'Too generic' }),
+    ])
+    await caller.action('logTouch', { lead: lead.id, channel: 'email', direction: 'outbound', kind: 'sent', summary: 'Step 1' })
+    await caller.action('logTouch', { lead: lead.id, channel: 'email', direction: 'inbound', kind: 'bounced', summary: '550 unknown' })
+
+    const stats = (await caller.action('getPolicyStats', { market: marketRef })) as {
+      windowDays: number
+      policies: { channel: string; kind: string; approvedUnchanged: number; approvedEdited: number; rejected: number }[]
+      sends: number
+      bounces: number
+      unsubscribes: number
+    }
+    expect(stats.windowDays).toBe(30)
+    expect(stats.policies).toContainEqual({
+      channel: 'email',
+      kind: 'stats_cold',
+      approvedUnchanged: 1,
+      approvedEdited: 1,
+      rejected: 1,
+    })
+    expect(stats.sends).toBe(1)
+    expect(stats.bounces).toBe(1)
+    expect(stats.unsubscribes).toBe(0)
+  })
+
+  it('[S20] refuses new optional contract actions to an app an admin has not allowed as a caller', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    const lead = (await ae.action('ingestLead', {
+      email: 'ungranted@check-target.io',
+      name: 'Ungranted Target',
+      basis: 'opt_out',
+    })) as { id: string; account: string }
+
+    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
+    await expect(caller.action('addAccountFacts', { account: lead.account, facts: [] })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('getLeadDossier', { lead: lead.id })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('checkDomain', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002', domain: 'other.io' })).rejects.toThrow(/not allowed/i)
+    await expect(caller.action('getPolicyStats', { market: 'market@1:00000000-0000-4000-8000-000000000001:00000000-0000-4000-8000-000000000002' })).rejects.toThrow(/not allowed/i)
+  })
+
+  it('[S21] enforces 90-day domain contact cap (day 89 blocked, day 91 eligible), market blocklist (domains & place types) and suppression expiry', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'BL-A', name: 'Market A', language: 'en', contactBasis: 'opt_out' },
+          { code: 'BL-B', name: 'Market B', language: 'de', contactBasis: 'legitimate_interest' },
+        ],
+      },
+      adm,
+    )
+    const marketA = markets.refs[0]!
+    const marketB = markets.refs[1]!
+
+    // Market blocklist: domain + Google place type
+    const blockedDom = (await adm.action('addBlocklistEntry', {
+      market: marketA,
+      entryKind: 'domain',
+      value: 'https://www.Excluded-Rival.io/pricing',
+      note: 'Competitor',
+    })) as { id: string }
+    const blockedType = (await adm.action('addBlocklistEntry', {
+      market: marketA,
+      entryKind: 'place_type',
+      value: 'Government Office',
+      note: 'Public sector excluded',
+    })) as { id: string }
+
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
+      eligible: false,
+      reason: 'blocked',
+    })
+    // Market B does not share Market A's market-specific blocklist
+    expect(await caller.action('checkDomain', { market: marketB, domain: 'excluded-rival.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office', 'point_of_interest'] }),
+    ).toEqual({ eligible: false, reason: 'blocked' })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'baker.example', placeTypes: ['bakery'] }),
+    ).toEqual({ eligible: true, reason: null })
+
+    // Removing blocklist entries restores eligibility
+    await adm.action('removeBlocklistEntry', { id: blockedDom.id })
+    await adm.action('removeBlocklistEntry', { id: blockedType.id })
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'excluded-rival.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+    expect(
+      await caller.action('checkDomain', { market: marketA, domain: 'cityhall.example', placeTypes: ['government_office'] }),
+    ).toEqual({ eligible: true, reason: null })
+
+    // 90-day boundary: day 89 blocked, day 91 eligible
+    const lead89 = (await caller.action('ingestLead', {
+      email: 'contact@day89-cap.io',
+      name: 'Day 89 Contact',
+      market: marketA,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: lead89.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent 89 days ago',
+      occurredAt: new Date(Date.now() - 89 * DAY_MS).toISOString(),
+    })
+    await ae.collection('leads').transition(lead89.id, 'closeLead')
+    await adm.triggers.settle()
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'day89-cap.io' })).toEqual({
+      eligible: false,
+      reason: 'contacted_90d',
+    })
+
+    const lead91 = (await caller.action('ingestLead', {
+      email: 'contact@day91-cap.io',
+      name: 'Day 91 Contact',
+      market: marketA,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: lead91.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent 91 days ago',
+      occurredAt: new Date(Date.now() - 91 * DAY_MS).toISOString(),
+    })
+    await ae.collection('leads').transition(lead91.id, 'closeLead')
+    await adm.triggers.settle()
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'day91-cap.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+
+    // Expired domain suppression does not block sourcing
+    await ae.action('suppressAddress', {
+      domain: 'temp-suppressed.io',
+      reason: 'manual',
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    })
+    expect(await caller.action('checkDomain', { market: marketA, domain: 'temp-suppressed.io' })).toEqual({
+      eligible: true,
+      reason: null,
+    })
+  })
+
+  it('[S22] atomically prevents two sourcing plans racing for the same domain from creating two leads', async () => {
+    const adm = admin()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'RACE', name: 'Race Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    const results = await Promise.allSettled([
+      caller.action('ingestLead', {
+        email: 'alice@race-single-claim.io',
+        name: 'Alice Plan 1',
+        companyName: 'Race Single Claim',
+        domain: 'race-single-claim.io',
+        market: marketRef,
+        basis: 'opt_out',
+        source: 'plan-1',
+      }),
+      caller.action('ingestLead', {
+        email: 'bob@race-single-claim.io',
+        name: 'Bob Plan 2',
+        companyName: 'Race Single Claim',
+        domain: 'race-single-claim.io',
+        market: marketRef,
+        basis: 'opt_out',
+        source: 'plan-2',
+      }),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    const leads = await adm.collection('leads').list({ where: { domain: 'race-single-claim.io' } })
+    expect(leads).toHaveLength(1)
+  })
+
+  it('[S23] enforces consent_required fallback call/LinkedIn tasks, opt_out & legitimate_interest cold email, per-market policy fallback and 15m/4h veto windows', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'OPT', name: 'US Opt Out', language: 'en', contactBasis: 'opt_out' },
+          { code: 'LEGIT', name: 'ES Legitimate Interest', language: 'es', contactBasis: 'legitimate_interest' },
+          { code: 'CONSENT', name: 'DE Consent Required', language: 'de', contactBasis: 'consent_required' },
+        ],
+      },
+      adm,
+    )
+    const [optMarket, legitMarket, consentMarket] = markets.refs as [string, string, string]
+
+    // Workspace fallback policy: auto for cold_fallback_kind
+    await adm.action('setPolicy', {
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      trustLevel: 'auto',
+      dailyCap: 25,
+    })
+    // Market override on legitMarket: manual for cold_fallback_kind
+    await adm.action('setPolicy', {
+      market: legitMarket,
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      trustLevel: 'manual',
+      dailyCap: 10,
+    })
+
+    const optLead = (await caller.action('ingestLead', {
+      email: 'opt@opt-market-test.io',
+      name: 'Opt Lead',
+      market: optMarket,
+      basis: 'opt_out',
+    })) as { id: string }
+    const legitLead = (await caller.action('ingestLead', {
+      email: 'legit@legit-market-test.es',
+      name: 'Legit Lead',
+      market: legitMarket,
+      basis: 'legitimate_interest',
+    })) as { id: string }
+
+    // optMarket inherits workspace fallback (auto) and allows cold email
+    const optProp = (await caller.action('proposeTouch', {
+      lead: optLead.id,
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      subject: 'Hello Opt',
+      body: 'Body Opt',
+    })) as { proposalId: string; status: string }
+    expect(optProp.status).toBe('approved')
+
+    // legitMarket uses its per-market override (manual) and allows cold email
+    const legitProp = (await caller.action('proposeTouch', {
+      lead: legitLead.id,
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      subject: 'Hola Legit',
+      body: 'Body Legit',
+    })) as { proposalId: string; status: string }
+    expect(legitProp.status).toBe('pending')
+
+    // consent_required + lead WITH linkedinUrl -> email blocked + 1 pending linkedin manual task, zero approved emails
+    const deLinkedInLead = (await caller.action('ingestLead', {
+      email: 'klaus@de-linkedin-task.de',
+      name: 'Klaus Weber',
+      linkedinUrl: 'https://linkedin.com/in/klausweber',
+      market: consentMarket,
+      basis: 'legitimate_interest',
+    })) as { id: string }
+    const blockedLi = (await caller.action('proposeTouch', {
+      lead: deLinkedInLead.id,
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      subject: 'Hallo Klaus',
+      body: 'Cold email body',
+    })) as { proposalId: string; status: string; reason: string | null }
+    expect(blockedLi.status).toBe('blocked')
+    expect(blockedLi.reason).toMatch(/consent/i)
+    const liProposals = await ae.collection('proposals').list({ where: { lead: deLinkedInLead.id } })
+    expect(liProposals.filter((p) => p.channel === 'email' && p.status === 'approved')).toHaveLength(0)
+    expect(liProposals.filter((p) => p.channel === 'linkedin' && p.status === 'pending')).toHaveLength(1)
+
+    // consent_required + lead WITHOUT linkedinUrl -> email blocked + 1 pending call manual task, zero approved emails
+    const deCallLead = (await caller.action('ingestLead', {
+      email: 'greta@de-call-task.de',
+      name: 'Greta Bauer',
+      market: consentMarket,
+      basis: 'opt_out',
+    })) as { id: string }
+    const blockedCall = (await caller.action('proposeTouch', {
+      lead: deCallLead.id,
+      channel: 'email',
+      kind: 'cold_fallback_kind',
+      subject: 'Hallo Greta',
+      body: 'Cold email body',
+    })) as { proposalId: string; status: string }
+    expect(blockedCall.status).toBe('blocked')
+    const callProposals = await ae.collection('proposals').list({ where: { lead: deCallLead.id } })
+    expect(callProposals.filter((p) => p.channel === 'email' && p.status === 'approved')).toHaveLength(0)
+    expect(callProposals.filter((p) => p.channel === 'call' && p.status === 'pending')).toHaveLength(1)
+
+    // Configurable veto windows: 15 min and 4 h (240 min)
+    await adm.action('setPolicy', {
+      market: optMarket,
+      channel: 'email',
+      kind: 'veto_15m_kind',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 15,
+      dailyCap: 20,
+    })
+    await adm.action('setPolicy', {
+      market: optMarket,
+      channel: 'email',
+      kind: 'veto_4h_kind',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 240,
+      dailyCap: 20,
+    })
+    const beforeMs = Date.now()
+    const v15 = (await caller.action('proposeTouch', {
+      lead: optLead.id,
+      channel: 'email',
+      kind: 'veto_15m_kind',
+      subject: '15m veto',
+      body: 'Body 15m',
+    })) as { proposalId: string; status: string }
+    const v240 = (await caller.action('proposeTouch', {
+      lead: optLead.id,
+      channel: 'email',
+      kind: 'veto_4h_kind',
+      subject: '4h veto',
+      body: 'Body 4h',
+    })) as { proposalId: string; status: string }
+    const p15 = await ae.collection('proposals').get(v15.proposalId)
+    const p240 = await ae.collection('proposals').get(v240.proposalId)
+    expect(p15?.vetoMinutes).toBe(15)
+    expect(p240?.vetoMinutes).toBe(240)
+    const diff15Min = (Date.parse(p15!.vetoDeadline!) - beforeMs) / 60_000
+    const diff240Min = (Date.parse(p240!.vetoDeadline!) - beforeMs) / 60_000
+    expect(diff15Min).toBeGreaterThanOrEqual(14)
+    expect(diff15Min).toBeLessThanOrEqual(16)
+    expect(diff240Min).toBeGreaterThanOrEqual(239)
+    expect(diff240Min).toBeLessThanOrEqual(241)
+
+    await adm.triggers.fire('vetoWindowExpired', v240.proposalId)
+    await adm.triggers.settle()
+    const execRes = (await caller.action('markProposalExecuted', { proposal: v240.proposalId })) as {
+      executed: boolean
+      blocked: boolean
+      proposal: { status: string }
+    }
+    expect(execRes.executed).toBe(true)
+    expect(execRes.blocked).toBe(false)
+    expect(execRes.proposal.status).toBe('executed')
+  })
+
+  it('[S24] blocks approved and veto-pending proposals when market contactBasis changes to consent_required after approval', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const marketUuid = '11111111-2222-4333-8444-555555555555'
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+    const initialMarkets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: marketUuid, code: 'FLIP', name: 'Flip Market', language: 'es', contactBasis: 'legitimate_interest' }],
+      },
+      adm,
+    )
+    const marketRef = initialMarkets.refs[0]!
+
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'flip_veto',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 60,
+      dailyCap: 20,
+    })
+
+    const lead = (await caller.action('ingestLead', {
+      email: 'carlos@flip-basis.es',
+      name: 'Carlos Ruiz',
+      market: marketRef,
+      basis: 'legitimate_interest',
+    })) as { id: string }
+
+    const manualApprovedProp = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'flip_manual',
+      subject: 'Hola Carlos',
+      body: 'Body before basis change',
+    })) as { proposalId: string }
+    await ae.action('decideProposal', { proposal: manualApprovedProp.proposalId, decision: 'approve' })
+
+    const vetoPendingProp = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'flip_veto',
+      subject: 'Veto Hola Carlos',
+      body: 'Veto body before basis change',
+    })) as { proposalId: string }
+
+    // Now admin flips the market's contactBasis to consent_required AFTER approval!
+    await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: marketUuid, code: 'FLIP', name: 'Flip Market', language: 'es', contactBasis: 'consent_required' }],
+      },
+      adm,
+    )
+
+    const statusCheck = (await caller.action('getProposalStatus', {
+      proposalId: manualApprovedProp.proposalId,
+    })) as { status: string; reason: string | null }
+    expect(statusCheck.status).toBe('blocked')
+    expect(statusCheck.reason).toMatch(/consent/i)
+
+    const execBlocked = (await caller.action('markProposalExecuted', {
+      proposal: manualApprovedProp.proposalId,
+    })) as { executed: boolean; blocked: boolean; proposal: { status: string }; reason: string | null }
+    expect(execBlocked.executed).toBe(false)
+    expect(execBlocked.blocked).toBe(true)
+    expect(execBlocked.proposal.status).toBe('blocked')
+    expect(execBlocked.reason).toMatch(/consent/i)
+
+    // Veto expiry re-check also blocks the pending veto proposal
+    await adm.triggers.fire('vetoWindowExpired', vetoPendingProp.proposalId)
+    await adm.triggers.settle()
+    const vetoAfter = await ae.collection('proposals').get(vetoPendingProp.proposalId)
+    expect(vetoAfter?.status).toBe('blocked')
+  })
+
+  it('[S25] runs per-market rehab on bounce/unsubscribe thresholds, recovers at 30 clean sends, handles new touch kinds & dossierRequestedAt, and counts human-only policyStats', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'REHAB', name: 'Rehab Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'rehab_cold',
+      trustLevel: 'auto',
+      dailyCap: 50,
+    })
+
+    const rehabLead = (await caller.action('ingestLead', {
+      email: 'ops@rehab-sender.io',
+      name: 'Ops Sender',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    const touchBaseMs = Date.now() - 2 * 3_600_000
+    // 19 sends + 1 bounce (19 sends < 20 minimum) -> must NOT enter rehab
+    for (let i = 0; i < 19; i++) {
+      await caller.action('logTouch', {
+        lead: rehabLead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Pre-threshold send ${i + 1}`,
+        occurredAt: new Date(touchBaseMs + i * 1_000).toISOString(),
+      })
+    }
+    const bounceTarget = (await caller.action('ingestLead', {
+      email: 'bounce1@rehab-bounce-1.io',
+      name: 'Bounce One',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: bounceTarget.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'bounced',
+      summary: '550 hard bounce',
+      occurredAt: new Date(touchBaseMs + 25_000).toISOString(),
+    })
+    await adm.triggers.fire('rehabDailySweep')
+    await adm.triggers.settle()
+
+    const [policyAt19] = await adm.collection('policies').list({ where: { channel: 'email', kind: 'rehab_cold' } })
+    expect(policyAt19?.trustLevel).toBe('auto')
+    const [rehabAt19] = await adm.collection('rehabStates').list({ where: { channel: 'email' } })
+    expect(rehabAt19?.inRehab ?? false).toBe(false)
+
+    // 20th send + daily sweep -> 1/20 = 5.0% bounce >= 3.0% with 20 sends -> ENTERS REHAB!
+    await caller.action('logTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: '20th send crosses minimum sample',
+      occurredAt: new Date(touchBaseMs + 30_000).toISOString(),
+    })
+    await adm.triggers.fire('rehabDailySweep')
+    await adm.triggers.settle()
+
+    // Finding 4: configured policy stays untouched (`auto` / 50); effective state comes from `rehabStates`
+    const [policyInRehab] = await adm.collection('policies').list({ where: { channel: 'email', kind: 'rehab_cold' } })
+    expect(policyInRehab?.trustLevel).toBe('auto')
+    expect(policyInRehab?.dailyCap).toBe(50)
+    const rehabMarketKey = marketRef.split(':').pop()!
+    const [rehabStateActive] = await adm
+      .collection('rehabStates')
+      .list({ where: { marketKey: rehabMarketKey, channel: 'email' } })
+    expect(rehabStateActive?.inRehab).toBe(true)
+    expect(rehabStateActive?.rehabSince).toBeTruthy()
+    expect(rehabStateActive?.rehabReason).toMatch(/bounce/i)
+
+    // Proposal while in rehab queues as pending (effective manual), not auto-approved
+    const rehabProp = (await caller.action('proposeTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      kind: 'rehab_cold',
+      subject: 'During rehab',
+      body: 'Should wait for manual review',
+    })) as { proposalId: string; status: string }
+    expect(rehabProp.status).toBe('pending')
+
+    // 29 clean sends since rehab -> still in rehab; 30th clean send -> recovers so configured auto + 50 takes effect
+    const postRehabBaseMs = Date.parse(rehabStateActive!.rehabSince!) + 1_000
+    for (let i = 0; i < 29; i++) {
+      await caller.action('logTouch', {
+        lead: rehabLead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Clean recovery send ${i + 1}`,
+        occurredAt: new Date(postRehabBaseMs + i * 1_000).toISOString(),
+      })
+    }
+    await adm.triggers.settle()
+    const [rehabAt29] = await adm
+      .collection('rehabStates')
+      .list({ where: { marketKey: rehabMarketKey, channel: 'email' } })
+    expect(rehabAt29?.inRehab).toBe(true)
+
+    await caller.action('logTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Clean recovery send 30',
+      occurredAt: new Date(postRehabBaseMs + 30_000).toISOString(),
+    })
+    await adm.triggers.settle()
+
+    const [rehabRecovered] = await adm
+      .collection('rehabStates')
+      .list({ where: { marketKey: rehabMarketKey, channel: 'email' } })
+    expect(rehabRecovered?.inRehab).toBe(false)
+    const [policyRecovered] = await adm.collection('policies').list({ where: { channel: 'email', kind: 'rehab_cold' } })
+    expect(policyRecovered?.trustLevel).toBe('auto')
+    expect(policyRecovered?.dailyCap).toBe(50)
+
+    // New touch kinds + dossierRequestedAt + old touch kinds
+    const touchLead = (await caller.action('ingestLead', {
+      email: 'replies@touch-kinds.io',
+      name: 'Reply Tester',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: touchLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'auto_reply',
+      summary: 'Automatic out of office responder',
+    })
+    let currentTouchLead = await ae.collection('leads').get(touchLead.id)
+    expect(currentTouchLead?.status).toBe('new')
+    expect(currentTouchLead?.dossierRequestedAt ?? null).toBeNull()
+
+    await caller.action('logTouch', {
+      lead: touchLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'neutral_reply',
+      summary: 'Could you share pricing?',
+    })
+    currentTouchLead = await ae.collection('leads').get(touchLead.id)
+    expect(currentTouchLead?.status).toBe('engaged')
+    expect(currentTouchLead?.dossierRequestedAt).toBeTruthy()
+    const neutralDossierTs = currentTouchLead!.dossierRequestedAt!
+
+    await caller.action('logTouch', {
+      lead: touchLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'positive_reply',
+      summary: 'Let us meet Thursday.',
+    })
+    currentTouchLead = await ae.collection('leads').get(touchLead.id)
+    expect(currentTouchLead?.status).toBe('qualified')
+    expect(Date.parse(currentTouchLead!.dossierRequestedAt!)).toBeGreaterThanOrEqual(Date.parse(neutralDossierTs))
+
+    const negLead = (await caller.action('ingestLead', {
+      email: 'no@negative-reply.io',
+      name: 'Negative Reply',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    await caller.action('logTouch', {
+      lead: negLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'negative_reply',
+      summary: 'Please stop contacting us about this.',
+    })
+    const negAfter = await ae.collection('leads').get(negLead.id)
+    expect(negAfter?.status).toBe('closed')
+    expect(negAfter?.stageType).toBe('lost')
+    expect(negAfter?.cooldownUntil).toBeTruthy()
+    expect(await caller.action('checkDomain', { market: marketRef, domain: 'negative-reply.io' })).toEqual({
+      eligible: false,
+      reason: 'cooldown',
+    })
+
+    // policyStats counts ONLY human decisions (auto-approved and veto-expired excluded)
+    const autoProp = (await caller.action('proposeTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      kind: 'rehab_cold',
+      subject: 'Auto approved after recovery',
+      body: 'Should NOT count as human unchanged approval',
+    })) as { status: string }
+    expect(autoProp.status).toBe('approved')
+
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'rehab_veto_only',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 15,
+      dailyCap: 20,
+    })
+    const vetoOnlyProp = (await caller.action('proposeTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      kind: 'rehab_veto_only',
+      subject: 'Veto expired',
+      body: 'Should NOT count as human unchanged approval',
+    })) as { proposalId: string }
+    await adm.triggers.fire('vetoWindowExpired', vetoOnlyProp.proposalId)
+    await adm.triggers.settle()
+
+    // One human decision on rehabProp (approved unchanged)
+    await ae.action('decideProposal', { proposal: rehabProp.proposalId, decision: 'approve' })
+
+    const stats = (await caller.action('getPolicyStats', { market: marketRef })) as {
+      windowDays: number
+      policies: { channel: string; kind: string; approvedUnchanged: number; approvedEdited: number; rejected: number }[]
+      sends: number
+      bounces: number
+      unsubscribes: number
+    }
+    expect(stats.policies).toContainEqual({
+      channel: 'email',
+      kind: 'rehab_cold',
+      approvedUnchanged: 1,
+      approvedEdited: 0,
+      rejected: 0,
+    })
+    // veto-expired proposal must NOT appear as a human decision
+    expect(stats.policies.find((p) => p.kind === 'rehab_veto_only')).toBeUndefined()
+    expect(stats.sends).toBe(50)
+    expect(stats.bounces).toBe(1)
+  })
+
+  it('[S26] [S27] enforces separate dossierReaders grant, contact isolation, sensitive history masking, strict atomic addAccountFacts, decideProposal null subject/edited immutability and full account+leads dossier erasure', async () => {
+    const adm = admin()
+    const ae = manager()
+    const emp = employee()
+    const caller = callerApp()
+    const now = new Date().toISOString()
+
+    // Grant write/caller + reader access WITHOUT dossierReaders -> getLeadDossier must be refused!
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [],
+    })
+
+    const acct = (await ae.action('upsertAccount', {
+      name: 'Isolation Corp',
+      domain: 'isolation-corp.io',
+    })) as { id: string }
+
+    // Invalid date 2026-02-31T10:00:00Z rejects the entire batch before writing anything
+    await expect(
+      caller.action('addAccountFacts', {
+        account: acct.id,
+        facts: [
+          {
+            kind: 'specific',
+            text: 'Valid fact that must NOT be persisted',
+            sourceUrl: 'https://isolation-corp.io/about',
+            confidence: 0.9,
+            collectedBy: 'signals-places',
+            collectedAt: now,
+          },
+          {
+            kind: 'specific',
+            text: 'Impossible calendar date',
+            sourceUrl: 'https://isolation-corp.io/blog',
+            confidence: 0.8,
+            collectedBy: 'signals-places',
+            collectedAt: '2026-02-31T10:00:00Z',
+          },
+        ],
+      }),
+    ).rejects.toThrow(/valid ISO date-time/i)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `account:${acct.id}` } })).toHaveLength(0)
+    expect((await ae.collection('accounts').get(acct.id))?.dossierReadyAt ?? null).toBeNull()
+
+    // Omitting collectedAt lets the holder stamp it; retrying the same batch adds 0 duplicates
+    const batch = [
+      {
+        kind: 'firmographic',
+        text: 'Operates 4 logistics hubs across Northern Europe.',
+        sourceUrl: 'https://isolation-corp.io/locations',
+        confidence: 0.95,
+        collectedBy: 'signals-places',
+      },
+    ]
+    const firstAdd = (await caller.action('addAccountFacts', { account: acct.id, facts: batch })) as { added: number }
+    expect(firstAdd.added).toBe(1)
+    const retryAdd = (await caller.action('addAccountFacts', { account: acct.id, facts: batch })) as { added: number }
+    expect(retryAdd.added).toBe(0)
+
+    // Sensitive fields stay masked in history
+    const [storedAcctFact] = await adm.collection('dossierFacts').list({ where: { subjectKey: `account:${acct.id}` } })
+    const factHistory = await adm.collection('dossierFacts').history(storedAcctFact!.id)
+    expect(JSON.stringify(factHistory)).not.toContain('Operates 4 logistics hubs')
+    expect(JSON.stringify(factHistory)).not.toContain('https://isolation-corp.io/locations')
+    expect(JSON.stringify(factHistory)).toContain('[sensitive]')
+
+    // Two contacts at the SAME company (inbound basis) with their own personal dossier facts
+    const leadA = (await ae.action('ingestLead', {
+      email: 'alice@isolation-corp.io',
+      name: 'Alice Isolation',
+      basis: 'inbound',
+      dossier: [
+        {
+          kind: 'owner',
+          text: 'Alice-only personal note about her previous role.',
+          sourceUrl: 'https://isolation-corp.io/team/alice',
+          confidence: 0.9,
+          collectedBy: 'signals-llm',
+          collectedAt: now,
+        },
+      ],
+    })) as { id: string }
+    const leadB = (await ae.action('ingestLead', {
+      email: 'bob@isolation-corp.io',
+      name: 'Bob Isolation',
+      basis: 'inbound',
+      dossier: [
+        {
+          kind: 'owner',
+          text: 'Bob-only personal note that must NEVER appear on Alice dossier.',
+          sourceUrl: 'https://isolation-corp.io/team/bob',
+          confidence: 0.92,
+          collectedBy: 'signals-llm',
+          collectedAt: now,
+        },
+      ],
+    })) as { id: string }
+
+    // App with only write grants (no dossierReaders) is refused by getLeadDossier
+    await expect(caller.action('getLeadDossier', { lead: leadA.id })).rejects.toThrow(/not allowed/i)
+
+    // Plain member sees zero dossier facts
+    expect(await emp.collection('dossierFacts').list({ where: { subjectKey: `lead:${leadA.id}` } }).catch(() => [])).toHaveLength(0)
+
+    // Granting dossierReaders allows getLeadDossier, and lead A NEVER sees lead B's facts
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
+    const aliceDossier = (await caller.action('getLeadDossier', { lead: leadA.id })) as {
+      id: string
+      facts: { text: string }[]
+    }
+    expect(aliceDossier.facts.map((f) => f.text)).toContain('Alice-only personal note about her previous role.')
+    expect(aliceDossier.facts.map((f) => f.text)).toContain('Operates 4 logistics hubs across Northern Europe.')
+    expect(aliceDossier.facts.map((f) => f.text)).not.toContain('Bob-only personal note that must NEVER appear on Alice dossier.')
+
+    // decideProposal with explicit subject: null preserves subject; edited approval cannot be reset by retry
+    const propNull = (await caller.action('proposeTouch', {
+      lead: leadA.id,
+      channel: 'email',
+      kind: 'null_subject_check',
+      subject: 'Keep This Subject',
+      body: 'Original body text',
+    })) as { proposalId: string }
+    const approvedNull = (await ae.action('decideProposal', {
+      proposal: propNull.proposalId,
+      decision: 'approve',
+      subject: null,
+    })) as { proposal: { subject: string | null; edited: boolean; status: string } }
+    expect(approvedNull.proposal.status).toBe('approved')
+    expect(approvedNull.proposal.subject).toBe('Keep This Subject')
+    expect(approvedNull.proposal.edited).toBe(false)
+
+    const propEdit = (await caller.action('proposeTouch', {
+      lead: leadA.id,
+      channel: 'email',
+      kind: 'edit_retry_check',
+      subject: 'Before Edit',
+      body: 'Body before edit',
+    })) as { proposalId: string }
+    const approvedEdited = (await ae.action('decideProposal', {
+      proposal: propEdit.proposalId,
+      decision: 'approve',
+      subject: 'After Edit',
+    })) as { proposal: { edited: boolean; subject: string } }
+    expect(approvedEdited.proposal.edited).toBe(true)
+    // Retrying decideProposal on already-approved proposal is refused and edited stays true
+    await expect(
+      ae.action('decideProposal', { proposal: propEdit.proposalId, decision: 'approve' }),
+    ).rejects.toThrow()
+    expect((await ae.collection('proposals').get(propEdit.proposalId))?.edited).toBe(true)
+
+    // Erasing the ACCOUNT erases account facts AND both leads' facts completely
+    const erasedAll = (await adm.action('eraseDossier', { account: acct.id })) as { erased: number }
+    expect(erasedAll.erased).toBe(3)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `account:${acct.id}` } })).toHaveLength(0)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `lead:${leadA.id}` } })).toHaveLength(0)
+    expect(await adm.collection('dossierFacts').list({ where: { subjectKey: `lead:${leadB.id}` } })).toHaveLength(0)
+    expect(await adm.collection('dossierFacts').list({ where: { accountSubjectKey: `account:${acct.id}` }, deleted: true })).toHaveLength(0)
+  })
+
+  it('prevents direct proposal transition/update bypasses and fails closed with market_unavailable when market is missing or unreadable (Findings 1 & 2)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const marketUuid = '22222222-3333-4444-8555-666666666666'
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    // Missing market on cold email -> fails CLOSED with market_unavailable (no consent fallback task)
+    const noMarketLead = (await caller.action('ingestLead', {
+      email: 'nomarket@closed-fail.io',
+      name: 'No Market Lead',
+      basis: 'opt_out',
+    })) as { id: string }
+    const noMarketProp = (await caller.action('proposeTouch', {
+      lead: noMarketLead.id,
+      channel: 'email',
+      kind: 'cold_closed_check',
+      subject: 'Should fail closed',
+      body: 'No market ref attached',
+    })) as { proposalId: string; status: string; reason: string | null }
+    expect(noMarketProp.status).toBe('blocked')
+    expect(noMarketProp.reason).toContain('market_unavailable')
+    const noMarketAllProps = await ae.collection('proposals').list({ where: { lead: noMarketLead.id } })
+    expect(noMarketAllProps.filter((p) => p.kind === 'consent_fallback')).toHaveLength(0)
+
+    // Start with a readable opt_out market
+    const readableMarkets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: marketUuid, code: 'UNREAD', name: 'Readable Then Locked', language: 'en', contactBasis: 'opt_out' }],
+      },
+      adm,
+    )
+    const marketRef = readableMarkets.refs[0]!
+
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_unreadable_check',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 15,
+      dailyCap: 20,
+    })
+
+    const lead = (await caller.action('ingestLead', {
+      email: 'alex@unreadable-market.io',
+      name: 'Alex Locked',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    const pendingManual = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'manual_guard_check',
+      subject: 'Pending before consent flip',
+      body: 'Body text',
+    })) as { proposalId: string; status: string }
+    expect(pendingManual.status).toBe('pending')
+
+    const approvedBeforeFlip = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'manual_guard_check',
+      subject: 'Approved before market becomes unreadable',
+      body: 'Body text 2',
+    })) as { proposalId: string; status: string }
+    await ae.action('decideProposal', { proposal: approvedBeforeFlip.proposalId, decision: 'approve' })
+
+    const vetoBeforeUnreadable = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'veto_unreadable_check',
+      subject: 'Veto before market becomes unreadable',
+      body: 'Body text 3',
+    })) as { proposalId: string; status: string }
+    expect(vetoBeforeUnreadable.status).toBe('pending')
+
+    // Flip market to consent_required: rep CANNOT bypass via direct collection transition/update
+    await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: marketUuid, code: 'UNREAD', name: 'Readable Then Locked', language: 'en', contactBasis: 'consent_required' }],
+      },
+      adm,
+    )
+    await expect(ae.collection('proposals').transition(pendingManual.proposalId, 'approveProposal')).rejects.toThrow()
+    await expect(ae.collection('proposals').update(pendingManual.proposalId, { status: 'approved' })).rejects.toThrow()
+    await expect(
+      ae.action('decideProposal', { proposal: pendingManual.proposalId, decision: 'approve' }),
+    ).rejects.toThrow(/consent_required/i)
+    expect((await ae.collection('proposals').get(pendingManual.proposalId))?.status).toBe('blocked')
+
+    await expect(ae.collection('proposals').transition(approvedBeforeFlip.proposalId, 'markExecuted')).rejects.toThrow()
+    await expect(ae.collection('proposals').update(approvedBeforeFlip.proposalId, { status: 'executed' })).rejects.toThrow()
+
+    // Now make the market unreadable (`readable: false`): veto timer, proposalStatus & markProposalExecuted ALL fail closed!
+    await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { id: marketUuid, code: 'UNREAD', name: 'Readable Then Locked', language: 'en', contactBasis: 'opt_out', readable: false },
+        ],
+      },
+      adm,
+    )
+
+    await adm.triggers.fire('vetoWindowExpired', vetoBeforeUnreadable.proposalId)
+    await adm.triggers.settle()
+    const vetoAfter = await ae.collection('proposals').get(vetoBeforeUnreadable.proposalId)
+    expect(vetoAfter?.status).toBe('blocked')
+    expect(vetoAfter?.blockReason).toContain('market_unavailable')
+
+    const statusUnreadable = (await caller.action('getProposalStatus', {
+      proposalId: approvedBeforeFlip.proposalId,
+    })) as { status: string; reason: string | null }
+    expect(statusUnreadable.status).toBe('blocked')
+    expect(statusUnreadable.reason).toContain('market_unavailable')
+
+    const execUnreadable = (await caller.action('markProposalExecuted', {
+      proposal: approvedBeforeFlip.proposalId,
+    })) as { executed: boolean; blocked: boolean; reason: string | null }
+    expect(execUnreadable.executed).toBe(false)
+    expect(execUnreadable.blocked).toBe(true)
+    expect(execUnreadable.reason).toContain('market_unavailable')
+  })
+
+  it('enforces daily cap (both rehab cap and policy dailyCap) in getProposalStatus and markProposalExecuted by send/execution day (Finding 3)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'CAP-NORM', name: 'Cap Normal Market', language: 'en', contactBasis: 'opt_out' },
+          { code: 'CAP-REHAB', name: 'Cap Rehab Market', language: 'en', contactBasis: 'opt_out' },
+        ],
+      },
+      adm,
+    )
+    const [normMarket, rehabMarket] = markets.refs as [string, string]
+
+    // 1. Policy dailyCap = 2 (not in rehab): 1 sent touch today + 1 executed proposal today -> 3rd approved returns blocked (daily_cap)
+    await adm.action('setPolicy', {
+      market: normMarket,
+      channel: 'email',
+      kind: 'cap_check',
+      trustLevel: 'manual',
+      dailyCap: 2,
+    })
+    const normLead = (await caller.action('ingestLead', {
+      email: 'cap@norm-cap-test.io',
+      name: 'Cap Norm',
+      market: normMarket,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    // Yesterday's sent touch must NOT count toward today's cap
+    await caller.action('logTouch', {
+      lead: normLead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent yesterday',
+      occurredAt: new Date(Date.now() - DAY_MS).toISOString(),
+    })
+
+    const pExec = (await caller.action('proposeTouch', {
+      lead: normLead.id,
+      channel: 'email',
+      kind: 'cap_check',
+      subject: 'First email',
+      body: 'Body 1',
+    })) as { proposalId: string }
+    const pCheck = (await caller.action('proposeTouch', {
+      lead: normLead.id,
+      channel: 'email',
+      kind: 'cap_check',
+      subject: 'Third email',
+      body: 'Body 3',
+    })) as { proposalId: string }
+    await ae.action('decideProposal', { proposal: pExec.proposalId, decision: 'approve' })
+    await ae.action('decideProposal', { proposal: pCheck.proposalId, decision: 'approve' })
+
+    // 1 sent touch today (count = 1 < 2) -> still approved
+    await caller.action('logTouch', {
+      lead: normLead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Sent today #1',
+      occurredAt: new Date().toISOString(),
+    })
+    const beforeCap = (await caller.action('getProposalStatus', { proposalId: pCheck.proposalId })) as {
+      status: string
+    }
+    expect(beforeCap.status).toBe('approved')
+
+    // Mark pExec executed today (count = 1 sent touch + 1 executed proposal = 2 >= 2) -> pCheck returns blocked (daily_cap)
+    const exec1 = (await caller.action('markProposalExecuted', { proposal: pExec.proposalId })) as {
+      executed: boolean
+    }
+    expect(exec1.executed).toBe(true)
+
+    const atCap = (await caller.action('getProposalStatus', { proposalId: pCheck.proposalId })) as {
+      status: string
+      reason: string | null
+    }
+    expect(atCap.status).toBe('blocked')
+    expect(atCap.reason).toContain('daily_cap')
+
+    // 2. Rehab cap = 10/day overrides configured dailyCap = 100
+    await adm.action('setPolicy', {
+      market: rehabMarket,
+      channel: 'email',
+      kind: 'rehab_cap_check',
+      trustLevel: 'auto',
+      dailyCap: 100,
+    })
+    const rehabLead = (await caller.action('ingestLead', {
+      email: 'send@rehab-cap-test.io',
+      name: 'Rehab Cap Sender',
+      market: rehabMarket,
+      basis: 'opt_out',
+    })) as { id: string }
+    const bounceLead = (await caller.action('ingestLead', {
+      email: 'bounce@rehab-cap-bounce.io',
+      name: 'Rehab Cap Bounce',
+      market: rehabMarket,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    // Trigger rehab using touches from 2 days ago (so today starts at 0 sends!)
+    const twoDaysAgoMs = Date.now() - 2 * DAY_MS
+    for (let i = 0; i < 20; i++) {
+      await caller.action('logTouch', {
+        lead: rehabLead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Historical send ${i + 1}`,
+        occurredAt: new Date(twoDaysAgoMs + i * 1_000).toISOString(),
+      })
+    }
+    await caller.action('logTouch', {
+      lead: bounceLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'bounced',
+      summary: '550 hard bounce',
+      occurredAt: new Date(twoDaysAgoMs + 30_000).toISOString(),
+    })
+    await adm.triggers.fire('rehabDailySweep')
+    await adm.triggers.settle()
+
+    // Human approves an email proposal during rehab
+    const rehabProp = (await caller.action('proposeTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      kind: 'rehab_cap_check',
+      subject: 'Manual email in rehab',
+      body: 'Body during rehab',
+    })) as { proposalId: string; status: string }
+    expect(rehabProp.status).toBe('pending')
+    await ae.action('decideProposal', { proposal: rehabProp.proposalId, decision: 'approve' })
+
+    // Log 9 sent touches today -> under rehab cap (10) -> still approved
+    const todayBaseMs = Date.now() - 60_000
+    for (let i = 0; i < 9; i++) {
+      await caller.action('logTouch', {
+        lead: rehabLead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Rehab send today ${i + 1}`,
+        occurredAt: new Date(todayBaseMs + i * 1_000).toISOString(),
+      })
+    }
+    const atNine = (await caller.action('getProposalStatus', { proposalId: rehabProp.proposalId })) as {
+      status: string
+    }
+    expect(atNine.status).toBe('approved')
+
+    // 10th sent touch today -> hits rehab cap (10/day) -> getProposalStatus returns blocked (daily_cap)
+    await caller.action('logTouch', {
+      lead: rehabLead.id,
+      channel: 'email',
+      direction: 'outbound',
+      kind: 'sent',
+      summary: 'Rehab send today #10',
+      occurredAt: new Date(todayBaseMs + 10_000).toISOString(),
+    })
+    const atTen = (await caller.action('getProposalStatus', { proposalId: rehabProp.proposalId })) as {
+      status: string
+      reason: string | null
+    }
+    expect(atTen.status).toBe('blocked')
+    expect(atTen.reason).toContain('daily_cap')
+  })
+
+  it('keeps configured policy untouched during rehab, never clears rehab on policy edit, serializes concurrent evaluations, and updates/cancels pending veto timers (Findings 4 & 6)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+    const DAY_MS = 86_400_000
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ code: 'EDIT-REHAB', name: 'Edit During Rehab Market', language: 'en', contactBasis: 'opt_out' }],
+      },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+    const marketKey = marketRef.split(':').pop()!
+
+    // 1. Veto duration change reschedules pending veto proposal & policy -> manual cancels it (Finding 6)
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 15,
+      dailyCap: 30,
+    })
+    const lead = (await caller.action('ingestLead', {
+      email: 'veto@rehab-edit-test.io',
+      name: 'Veto Reschedule Lead',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+
+    const vProp = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      subject: 'Initial 15m veto',
+      body: 'Body veto',
+    })) as { proposalId: string; status: string }
+    const beforeChange = await ae.collection('proposals').get(vProp.proposalId)
+    expect(beforeChange?.vetoMinutes).toBe(15)
+    expect(beforeChange?.vetoDeadline).toBeTruthy()
+
+    // Admin widens veto duration from 15m to 180m -> pending proposal deadline recomputed & timer rescheduled
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 180,
+      dailyCap: 30,
+    })
+    const afterWiden = await ae.collection('proposals').get(vProp.proposalId)
+    expect(afterWiden?.vetoMinutes).toBe(180)
+    expect(Date.parse(afterWiden!.vetoDeadline!)).toBeGreaterThan(Date.parse(beforeChange!.vetoDeadline!) + 160 * 60_000)
+
+    // Admin switches policy to manual -> clears vetoDeadline and cancels timer so firing does NOT approve
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      trustLevel: 'manual',
+      dailyCap: 30,
+    })
+    const afterManual = await ae.collection('proposals').get(vProp.proposalId)
+    expect(afterManual?.vetoDeadline ?? null).toBeNull()
+    const firedCancelled = await adm.triggers.fire('vetoWindowExpired', vProp.proposalId)
+    expect(firedCancelled.runId).toBeNull()
+    await adm.triggers.settle()
+    expect((await ae.collection('proposals').get(vProp.proposalId))?.status).toBe('pending')
+
+    // 2. Rehab entry pulls pending veto proposals back to manual and cancels their timers
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      trustLevel: 'veto_15m',
+      vetoMinutes: 30,
+      dailyCap: 40,
+    })
+    const vPropRehab = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      subject: 'Pending veto when rehab hits',
+      body: 'Should be pulled back to manual',
+    })) as { proposalId: string }
+    expect((await ae.collection('proposals').get(vPropRehab.proposalId))?.vetoDeadline).toBeTruthy()
+
+    const bounceLead = (await caller.action('ingestLead', {
+      email: 'bounce@rehab-edit-bounce.io',
+      name: 'Edit Bounce',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    const twoDaysAgoMs = Date.now() - 2 * DAY_MS
+    for (let i = 0; i < 20; i++) {
+      await caller.action('logTouch', {
+        lead: lead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Pre-rehab send ${i + 1}`,
+        occurredAt: new Date(twoDaysAgoMs + i * 1_000).toISOString(),
+      })
+    }
+    // Race a bounce logTouch and daily sweep concurrently (serialized via expectedVersion)
+    await Promise.all([
+      caller.action('logTouch', {
+        lead: bounceLead.id,
+        channel: 'email',
+        direction: 'inbound',
+        kind: 'bounced',
+        summary: '550 bounce triggering rehab',
+        occurredAt: new Date(twoDaysAgoMs + 30_000).toISOString(),
+      }),
+      adm.triggers.fire('rehabDailySweep'),
+    ])
+    await adm.triggers.settle()
+
+    const [rehabActive] = await adm.collection('rehabStates').list({ where: { marketKey, channel: 'email' } })
+    expect(rehabActive?.inRehab).toBe(true)
+
+    // Pending veto proposal had its deadline cleared and timer cancelled
+    const vPropAfterRehab = await ae.collection('proposals').get(vPropRehab.proposalId)
+    expect(vPropAfterRehab?.vetoDeadline ?? null).toBeNull()
+    expect((await adm.triggers.fire('vetoWindowExpired', vPropRehab.proposalId)).runId).toBeNull()
+    expect((await ae.collection('proposals').get(vPropRehab.proposalId))?.status).toBe('pending')
+
+    // 3. Editing policy during rehab updates configured policy WITHOUT clearing rehab (Finding 4)
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      trustLevel: 'auto',
+      dailyCap: 60,
+    })
+    const [rehabStillActive] = await adm.collection('rehabStates').list({ where: { marketKey, channel: 'email' } })
+    expect(rehabStillActive?.inRehab).toBe(true)
+    const [editedPolicy] = await adm
+      .collection('policies')
+      .list({ where: { marketKey, channel: 'email', kind: 'veto_reschedule' } })
+    expect(editedPolicy?.trustLevel).toBe('auto')
+    expect(editedPolicy?.dailyCap).toBe(60)
+
+    // While still in rehab, proposals still queue as manual (pending), NOT auto-approved
+    const duringRehabProp = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      subject: 'Still in rehab after policy edit',
+      body: 'Must stay pending',
+    })) as { status: string }
+    expect(duringRehabProp.status).toBe('pending')
+
+    // After 30 clean sends, rehab ends and the edited configured policy (`auto` / 60) takes effect immediately
+    const postRehabBaseMs = Date.parse(rehabStillActive!.rehabSince!) + 1_000
+    for (let i = 0; i < 30; i++) {
+      await caller.action('logTouch', {
+        lead: lead.id,
+        channel: 'email',
+        direction: 'outbound',
+        kind: 'sent',
+        summary: `Clean send ${i + 1}`,
+        occurredAt: new Date(postRehabBaseMs + i * 1_000).toISOString(),
+      })
+    }
+    await adm.triggers.settle()
+
+    const [rehabDone] = await adm.collection('rehabStates').list({ where: { marketKey, channel: 'email' } })
+    expect(rehabDone?.inRehab).toBe(false)
+    const afterRecoveryProp = (await caller.action('proposeTouch', {
+      lead: lead.id,
+      channel: 'email',
+      kind: 'veto_reschedule',
+      subject: 'After recovery uses newly edited auto policy',
+      body: 'Should auto-approve',
+    })) as { status: string }
+    expect(afterRecoveryProp.status).toBe('approved')
+  })
+
+  it('releases activeDomainClaim in the same write/transition on close/suppress and reconciles stale claims in daily sweep (Finding 5)', async () => {
+    const adm = admin()
+    const ae = manager()
+    const caller = callerApp()
+
+    await adm.action('grantApps', { callers: [TEST_APPS.caller.id], readers: [TEST_APPS.caller.id], dossierReaders: [] })
+
+    const markets = await fakeHolder(
+      'market@1',
+      { records: [{ code: 'CLAIM', name: 'Claim Market', language: 'en', contactBasis: 'opt_out' }] },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    // 1. negative_reply releases activeDomainClaim in the same transition (before triggers settle!)
+    const negLead = (await caller.action('ingestLead', {
+      email: 'alice@atomic-claim-neg.io',
+      name: 'Alice Neg',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    expect((await ae.collection('leads').get(negLead.id))?.activeDomainClaim).toBe('atomic-claim-neg.io')
+
+    await caller.action('logTouch', {
+      lead: negLead.id,
+      channel: 'email',
+      direction: 'inbound',
+      kind: 'negative_reply',
+      summary: 'No thanks',
+    })
+    // Checked BEFORE triggers.settle()!
+    const negAfter = await ae.collection('leads').get(negLead.id)
+    expect(negAfter?.status).toBe('closed')
+    expect(negAfter?.activeDomainClaim ?? null).toBeNull()
+
+    // 2. Direct closeLead transition with data releases activeDomainClaim atomically; without data, daily sweep reconciles it
+    const directLead = (await caller.action('ingestLead', {
+      email: 'bob@stale-claim-sweep.io',
+      name: 'Bob Stale',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string }
+    expect((await ae.collection('leads').get(directLead.id))?.activeDomainClaim).toBe('stale-claim-sweep.io')
+
+    // Direct transition without data leaves activeDomainClaim until cleanup/reconcile runs
+    await ae.collection('leads').transition(directLead.id, 'closeLead')
+    await adm.triggers.fire('rehabDailySweep')
+    await adm.triggers.settle()
+    const afterSweep = await ae.collection('leads').get(directLead.id)
+    expect(afterSweep?.status).toBe('closed')
+    expect(afterSweep?.activeDomainClaim ?? null).toBeNull()
+
+    // A new lead for that domain can now be ingested cleanly (no stale unique constraint collision)
+    const reIngested = (await caller.action('ingestLead', {
+      email: 'carol@stale-claim-sweep.io',
+      name: 'Carol Fresh',
+      market: marketRef,
+      basis: 'opt_out',
+    })) as { id: string; created: boolean }
+    expect(reIngested.created).toBe(true)
+  })
+
+  it('[S28] reports ordered Pipeline setup progress and nextStep through setupStatus', async () => {
+    const adm = admin()
+
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [
+          { code: 'SETUP-DE', name: 'Setup Germany', language: 'de', contactBasis: 'consent_required', slaMinutes: 15 },
+        ],
+      },
+      adm,
+    )
+    const marketRef = markets.refs[0]!
+
+    // Clear grants so setupStatus reports missing companion app permissions and per-market trust policy.
+    await adm.action('grantApps', { callers: [], readers: [], dossierReaders: [] })
+
+    const before = (await adm.action('setupStatus', {})) as {
+      ready: boolean
+      done: string[]
+      missing: string[]
+      optional: string[]
+      nextStep: string | null
+      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
+      blocklistCount: number
+    }
+    expect(before.ready).toBe(false)
+    expect(before.missing.length).toBeGreaterThanOrEqual(2)
+    expect(before.nextStep).toContain('appAccessChoices')
+    expect(before.nextStep).toContain('grantApps')
+    expect(before.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(false)
+
+    // Grant companion app permissions (including dossierReaders) and set the per-market trust policy.
+    await adm.action('grantApps', {
+      callers: [TEST_APPS.caller.id],
+      readers: [TEST_APPS.caller.id],
+      dossierReaders: [TEST_APPS.caller.id],
+    })
+    await adm.action('setPolicy', {
+      market: marketRef,
+      channel: 'email',
+      kind: 'cold_step_1',
+      trustLevel: 'manual',
+      dailyCap: 25,
+    })
+
+    const after = (await adm.action('setupStatus', {})) as {
+      ready: boolean
+      done: string[]
+      missing: string[]
+      optional: string[]
+      nextStep: string | null
+      markets: Array<{ ref: string; name: string; hasPolicy: boolean }>
+    }
+    expect(after.markets.find((m) => m.ref === marketRef)?.hasPolicy).toBe(true)
+    expect(after.done.some((line) => line.includes('Setup Germany'))).toBe(true)
+    // Blocklist stays optional and never blocks setup readiness.
+    expect(after.missing.some((line) => /blocklist/i.test(line))).toBe(false)
+    if (after.ready) {
+      expect(after.nextStep).toBeNull()
+    }
   })
 })

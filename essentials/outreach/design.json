@@ -3,7 +3,7 @@
   "collections": {
     "providerConfig": {
       "label": "InboxKit & transport configuration",
-      "classification": "sensitive",
+      "classification": "internal",
       "access": {
         "read": [
           "role:operator",
@@ -13,13 +13,12 @@
         "write": [
           "admin",
           "app"
-        ],
-        "sensitive": [
-          "admin",
-          "app"
         ]
       },
       "writes": "actions",
+      "removed": [
+        "inboxkitApiKey"
+      ],
       "fields": {
         "scope": {
           "type": "enum",
@@ -39,12 +38,6 @@
           "type": "string",
           "label": "InboxKit workspace ID",
           "maxLength": 160
-        },
-        "inboxkitApiKey": {
-          "type": "string",
-          "label": "InboxKit API key",
-          "sensitive": "personal",
-          "maxLength": 500
         },
         "eventsHookUrl": {
           "type": "string",
@@ -77,6 +70,10 @@
         "lastReplyPollAt": {
           "type": "datetime",
           "label": "Last reply check"
+        },
+        "lastCapacityReportAt": {
+          "type": "datetime",
+          "label": "Last capacity report"
         }
       },
       "unique": [
@@ -1137,7 +1134,7 @@
     },
     "configureInboxKit": {
       "effect": "write",
-      "description": "Configures InboxKit API credentials, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph, and provisions webhook endpoints."
+      "description": "Configures InboxKit workspace ID and base URL, requests HTTPS origins for InboxKit, Gmail and Microsoft Graph (so the InboxKit API key can be connected via OS REST API connections), and provisions webhook endpoints."
     },
     "createSequence": {
       "effect": "write",
@@ -1203,6 +1200,10 @@
       "effect": "write",
       "description": "Changes the hours and weekdays a sequence sends in, in its market's time zone; it also reads the market's time zone, language and postal address again."
     },
+    "setupStatus": {
+      "effect": "read",
+      "description": "Shows what is set up in Outreach and the next step to finish setup: connected mailboxes, pending mailbox sign-in (OAuth), sequences per market, sending hours, autopilot switch and reported sending capacity."
+    },
     "syncInboxKitPool": {
       "effect": "write",
       "description": "Synchronizes outbound domains, DNS verification, warmup scores and Google/Microsoft/Azure mailboxes from InboxKit REST API."
@@ -1222,6 +1223,9 @@
       "lead@1": {
         "for": "Checks workspace suppressions, submits drafts to the unified Pipeline approval queue, logs sent/reply/bounce touches and renders the record:lead@1 extension surface."
       },
+      "deal@1": {
+        "for": "Opens a qualified deal on the lead's account when an inbound reply shows positive or neutral buying interest."
+      },
       "knowledge@1": {
         "for": "Searches verified product and company knowledge in Brain so outbound claims never hallucinate."
       }
@@ -1230,7 +1234,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Only workspace admins may configure InboxKit credentials, request external HTTPS origins, add or change mailboxes, or initiate and store mailbox OAuth tokens; credentials are readable only by admins and the app.",
+      "text": "Only workspace admins may configure InboxKit workspace settings, request external HTTPS origins, add or change mailboxes, or initiate and store mailbox OAuth tokens; the InboxKit API key lives only in OS REST API connections while mailbox OAuth credentials are readable only by admins and the app.",
       "enforcedBy": [
         "configureInboxKit",
         "initiateMailboxOAuth",
@@ -1238,7 +1242,6 @@
         "assignMailbox",
         "providerConfig.access",
         "mailboxes.access",
-        "providerConfig.inboxkitApiKey",
         "mailboxes.oauthClientSecret",
         "mailboxes.oauthRefreshToken"
       ]
@@ -1599,6 +1602,17 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Outreach Operator without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S19",
+      "rule": "R9",
+      "covers": [
+        "setupStatus"
+      ],
+      "expect": "allowed",
+      "given": "an Outreach workspace before and after mailboxes complete OAuth, every market has a sequence, autopilot is switched on, and capacity is reported",
+      "when": "an operator calls setupStatus before and after completing those setup steps",
+      "then": "setupStatus returns ordered done and missing checklists with nextStep pointing to the next setup action or screen until all items are complete"
     }
   ],
   "answers": {},

@@ -162,6 +162,7 @@ export default defineApp({
     },
   },
   surfaces: {
+    'nav:market@1': { title: 'Creators' },
     'record:account@1': { title: 'Customer Advocacy & Creators' },
   },
   collections: {

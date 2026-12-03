@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { checkEmail, isPersonalMailbox, revealPeople, searchPeople } from '../server/providers'
+import { checkEmail, isPersonalMailbox, mapMillionVerifierResponse, revealPeople, searchPeople } from '../server/providers'
 import { admits, dropReasonFor, leadBasisFor, leadsNeeded, nextMorning, revealCount } from '../server/sourcing'
 import { describeSearch, INDUSTRIES, industrySpellings, matchesAnyIndustry, matchesAnyTitle, normalizeCriteria, normalizeIndustry } from '../shared/people-search'
 
-type Sent = { method?: string; url: string; headers?: Record<string, string>; body?: string }
+type Sent = { connector: string; account: string; method?: string; url: string; headers?: Record<string, string>; body?: string; timeoutMs?: number }
 
-function stubHttp(status: number, body: unknown) {
+function stubConnectors(status: number, body: unknown, shouldThrow = false) {
   const sent: Sent[] = []
   return {
     sent,
-    http: {
-      fetch: async (req: Sent) => {
+    connectors: {
+      request: async (req: Sent) => {
         sent.push(req)
-        return { status, headers: {}, body: JSON.stringify(body) }
+        if (shouldThrow) throw new Error('timeout')
+        return { status, headers: {}, body: typeof body === 'string' ? body : JSON.stringify(body) }
       },
     },
   }
@@ -83,10 +84,11 @@ describe('sourcing rules', () => {
     expect(dropReasonFor('unknown')).toBe('unverifiable')
   })
 
-  it('takes the legal basis from the market and refuses consent markets', () => {
+  it('preserves market legal basis for opt_out, legitimate_interest and consent_required without upgrading to consent', () => {
     expect(leadBasisFor('opt_out')).toBe('opt_out')
     expect(leadBasisFor('legitimate_interest')).toBe('legitimate_interest')
-    expect(leadBasisFor('consent_required')).toBeNull()
+    expect(leadBasisFor('consent_required')).toBe('legitimate_interest')
+    expect(leadBasisFor('consent_required')).not.toBe('consent')
     expect(leadBasisFor(null)).toBeNull()
   })
 
@@ -101,14 +103,16 @@ describe('sourcing rules', () => {
   })
 })
 
-describe('provider requests', () => {
-  it('searches Apollo with the documented filters and reads total_entries at the top level', async () => {
-    const { http, sent } = stubHttp(200, { total_entries: 42, people: [{ id: 'p1', title: 'COO', has_email: true }, { id: 'p2', has_email: false }] })
+describe('provider requests (Apollo + MillionVerifier via OS http_api connections)', () => {
+  it('searches Apollo via ctx.connectors.request without sending x-api-key and reads total_entries at the top level', async () => {
+    const { connectors, sent } = stubConnectors(200, { total_entries: 42, people: [{ id: 'p1', title: 'COO', has_email: true }, { id: 'p2', has_email: false }] })
     const c = normalizeCriteria({ titles: ['COO'], seniorities: ['c_suite'], industries: ['Logistics and Supply Chain'], locations: ['Germany'], companySizes: ['s10001_plus'] })
-    const res = await searchPeople(http, 'key-1', c, 3)
+    const res = await searchPeople(connectors, 'acc-apollo', c, 3)
     expect(res).toEqual({ ok: true, total: 42, people: [{ id: 'p1', title: 'COO', hasEmail: true }, { id: 'p2', title: null, hasEmail: false }] })
+    expect(sent[0]!.connector).toBe('http_api')
+    expect(sent[0]!.account).toBe('acc-apollo')
     expect(sent[0]!.url).toBe('https://api.apollo.io/api/v1/mixed_people/api_search')
-    expect(sent[0]!.headers?.['x-api-key']).toBe('key-1')
+    expect(sent[0]!.headers?.['x-api-key']).toBeUndefined()
     expect(JSON.parse(sent[0]!.body!)).toEqual({
       page: 3,
       per_page: 25,
@@ -120,30 +124,59 @@ describe('provider requests', () => {
     })
   })
 
-  it('reveals business emails only and counts the credits Apollo reports', async () => {
-    const { http, sent } = stubHttp(200, {
+  it('reveals business emails only through the granted Apollo connection and counts the credits Apollo reports', async () => {
+    const { connectors, sent } = stubConnectors(200, {
       credits_consumed: 1.5,
       matches: [{ id: 'p1', name: 'Anna Nord', email: 'Anna@NordLogistik.de', organization: { name: 'Nord Logistik', primary_domain: 'nordlogistik.de', industry: 'logistics & supply chain', estimated_num_employees: 120 } }, null],
     })
-    const res = await revealPeople(http, 'key-1', ['p1', 'p2'])
+    const res = await revealPeople(connectors, 'acc-apollo', ['p1', 'p2'])
     expect(res.ok && res.credits).toBe(2)
     expect(res.ok && res.people.get('p1')).toMatchObject({ email: 'anna@nordlogistik.de', domain: 'nordlogistik.de', employees: 120 })
+    expect(sent[0]!.connector).toBe('http_api')
+    expect(sent[0]!.account).toBe('acc-apollo')
+    expect(sent[0]!.headers?.['x-api-key']).toBeUndefined()
     expect(sent[0]!.url).toContain('reveal_personal_emails=false')
     expect(JSON.parse(sent[0]!.body!)).toEqual({ details: [{ id: 'p1' }, { id: 'p2' }] })
   })
 
-  it('maps Bouncer answers and keeps the key out of the address', async () => {
-    const deliverable = stubHttp(200, { status: 'deliverable', reason: 'accepted_email', domain: { acceptAll: 'no', disposable: 'no' } })
-    expect(await checkEmail(deliverable.http, 'secret-key', 'anna@nordlogistik.de')).toEqual({ ok: true, verdict: 'valid', detail: 'accepted_email' })
-    expect(deliverable.sent[0]!.url).not.toContain('secret-key')
-    expect(deliverable.sent[0]!.headers?.['x-api-key']).toBe('secret-key')
+  it('verifies via MillionVerifier v3 without api= in the app URL (valid, invalid, disposable, catch_all, unknown, 429, timeout, 3xx redirect)', async () => {
+    const ok = stubConnectors(200, { result: 'ok', resultcode: 1 })
+    expect(await checkEmail(ok.connectors, 'acc-mv', 'anna@nordlogistik.de')).toEqual({ ok: true, verdict: 'valid', detail: 'mv_ok' })
+    expect(ok.sent[0]!.connector).toBe('http_api')
+    expect(ok.sent[0]!.account).toBe('acc-mv')
+    expect(ok.sent[0]!.url).toBe('https://api.millionverifier.com/api/v3/?email=anna%40nordlogistik.de&timeout=10')
+    expect(ok.sent[0]!.url).not.toContain('api=')
+    expect(ok.sent[0]!.timeoutMs).toBe(15_000)
 
-    const catchAll = stubHttp(200, { status: 'risky', reason: 'low_deliverability', domain: { acceptAll: 'yes' } })
-    expect(await checkEmail(catchAll.http, 'k', 'x@catchall.de')).toMatchObject({ verdict: 'catch_all' })
-    const disposable = stubHttp(200, { status: 'deliverable', domain: { disposable: 'yes' } })
-    expect(await checkEmail(disposable.http, 'k', 'x@trash.example')).toMatchObject({ verdict: 'invalid' })
-    expect(await checkEmail(stubHttp(402, {}).http, 'k', 'x@a.de')).toMatchObject({ ok: false, reason: 'credits' })
-    expect(await checkEmail(stubHttp(401, {}).http, 'k', 'x@a.de')).toMatchObject({ ok: false, reason: 'key' })
-    expect(await checkEmail(stubHttp(503, {}).http, 'k', 'x@a.de')).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await checkEmail(stubConnectors(200, { result: 'invalid', subresult: 'mailbox_not_found' }).connectors, 'acc-mv', 'x@a.de')).toMatchObject({
+      ok: true,
+      verdict: 'invalid',
+    })
+    expect(await checkEmail(stubConnectors(200, { result: 'disposable' }).connectors, 'acc-mv', 'x@trash.de')).toMatchObject({
+      ok: true,
+      verdict: 'invalid',
+      detail: 'mv_disposable',
+    })
+    expect(await checkEmail(stubConnectors(200, { result: 'catch_all' }).connectors, 'acc-mv', 'x@catchall.de')).toEqual({
+      ok: true,
+      verdict: 'catch_all',
+      detail: 'mv_catch_all',
+    })
+    expect(await checkEmail(stubConnectors(200, { result: 'unknown' }).connectors, 'acc-mv', 'x@slow.de')).toEqual({
+      ok: true,
+      verdict: 'unknown',
+      detail: 'mv_unknown',
+    })
+
+    // 429 and timeout return retryable failures, never "invalid"
+    expect(await checkEmail(stubConnectors(429, {}).connectors, 'acc-mv', 'x@a.de')).toEqual({ ok: false, reason: 'rate_limited', status: 429 })
+    expect(await checkEmail(stubConnectors(0, {}, true).connectors, 'acc-mv', 'x@a.de')).toEqual({ ok: false, reason: 'unavailable', status: 0 })
+    // 3xx redirect is never followed on credentialed requests
+    expect(await checkEmail(stubConnectors(302, '').connectors, 'acc-mv', 'x@a.de')).toEqual({ ok: false, reason: 'unavailable', status: 302 })
+
+    // Error payloads map key / credits / rate-limit cleanly
+    expect(mapMillionVerifierResponse({ result: 'error', error: 'Invalid API key' })).toEqual({ ok: false, reason: 'key', status: 200 })
+    expect(mapMillionVerifierResponse({ result: 'error', subresult: 'Insufficient credits' })).toEqual({ ok: false, reason: 'credits', status: 200 })
+    expect(mapMillionVerifierResponse({ result: 'error', subresult: 'Too many requests' })).toEqual({ ok: false, reason: 'rate_limited', status: 429 })
   })
 })

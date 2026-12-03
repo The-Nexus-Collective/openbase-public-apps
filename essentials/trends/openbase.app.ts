@@ -292,6 +292,9 @@ export default defineApp({
     strategist: { label: 'Strategist', description: 'Sets topics, sources, watch list and retention; starts runs', default: 'admin' },
     reviewer: { label: 'Reviewer', description: 'Approves, edits, dismisses and hands over ideas', default: 'admin' },
   },
+  surfaces: {
+    'nav:market@1': { title: 'OpenTrends' },
+  },
   collections: { settings, providers, topics, creators, posts, snapshots, runs, jobs, budgets, charges, ideas },
   contracts: {
     defines: { 'market@1': marketContract, 'social-post@1': socialPostContract },

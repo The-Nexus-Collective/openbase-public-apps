@@ -4,6 +4,7 @@
     "integrations": {
       "label": "App permissions",
       "classification": "internal",
+      "writes": "actions",
       "access": {
         "read": [
           "members",
@@ -14,15 +15,19 @@
           "app"
         ]
       },
-      "writes": "actions",
+      "unique": [
+        [
+          "scope"
+        ]
+      ],
       "fields": {
         "scope": {
           "type": "enum",
-          "required": true,
-          "label": "Scope",
           "values": [
             "workspace"
-          ]
+          ],
+          "required": true,
+          "label": "Scope"
         },
         "callers": {
           "type": "apps",
@@ -31,17 +36,17 @@
         "readers": {
           "type": "apps",
           "label": "Apps allowed to read accounts, leads and deals in the background"
+        },
+        "dossierReaders": {
+          "type": "apps",
+          "label": "Apps allowed to read personal dossier facts"
         }
-      },
-      "unique": [
-        [
-          "scope"
-        ]
-      ]
+      }
     },
     "policies": {
       "label": "Trust policies",
       "classification": "internal",
+      "writes": "actions",
       "access": {
         "read": [
           "members",
@@ -52,12 +57,26 @@
           "app"
         ]
       },
-      "writes": "actions",
+      "unique": [
+        [
+          "marketKey",
+          "channel",
+          "kind"
+        ]
+      ],
       "fields": {
+        "marketKey": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market scope key"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
         "channel": {
           "type": "enum",
-          "required": true,
-          "label": "Channel",
           "values": [
             "email",
             "linkedin",
@@ -66,43 +85,225 @@
             "creator",
             "web",
             "call"
-          ]
+          ],
+          "required": true,
+          "label": "Channel"
         },
         "kind": {
           "type": "string",
           "required": true,
-          "label": "Proposal kind",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Proposal kind"
         },
         "trustLevel": {
           "type": "enum",
-          "required": true,
-          "label": "Trust level",
           "values": [
             "manual",
             "veto_15m",
             "auto"
-          ]
+          ],
+          "required": true,
+          "label": "Trust level"
+        },
+        "vetoMinutes": {
+          "type": "number",
+          "integer": true,
+          "min": 15,
+          "max": 240,
+          "label": "Veto window (minutes)"
         },
         "dailyCap": {
           "type": "number",
           "required": true,
-          "label": "Daily cap",
+          "integer": true,
           "min": 1,
           "max": 5000,
-          "integer": true
+          "label": "Daily cap"
+        },
+        "rehabSince": {
+          "type": "datetime",
+          "label": "In rehab since"
+        },
+        "rehabReason": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Rehab reason"
+        },
+        "preRehabTrustLevel": {
+          "type": "enum",
+          "values": [
+            "manual",
+            "veto_15m",
+            "auto"
+          ],
+          "label": "Trust level before rehab"
+        },
+        "preRehabDailyCap": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 5000,
+          "label": "Daily cap before rehab"
         }
+      }
+    },
+    "rehabStates": {
+      "label": "Channel rehab states",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
       },
       "unique": [
         [
-          "channel",
-          "kind"
+          "marketKey",
+          "channel"
         ]
-      ]
+      ],
+      "fields": {
+        "marketKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market scope key"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "channel": {
+          "type": "enum",
+          "values": [
+            "email",
+            "linkedin",
+            "social",
+            "ads",
+            "creator",
+            "web",
+            "call"
+          ],
+          "required": true,
+          "label": "Channel"
+        },
+        "inRehab": {
+          "type": "boolean",
+          "required": true,
+          "label": "In rehab"
+        },
+        "rehabSince": {
+          "type": "datetime",
+          "label": "In rehab since"
+        },
+        "rehabReason": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Rehab reason"
+        },
+        "deliverabilitySince": {
+          "type": "datetime",
+          "label": "Deliverability evidence floor"
+        },
+        "sends7d": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Sends (7d)"
+        },
+        "bounces7d": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Bounces (7d)"
+        },
+        "unsubscribes7d": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Unsubscribes (7d)"
+        },
+        "sendsSinceRehab": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Clean sends since rehab"
+        },
+        "recoveredAt": {
+          "type": "datetime",
+          "label": "Recovered at"
+        },
+        "lastEvaluatedAt": {
+          "type": "datetime",
+          "label": "Last evaluated at"
+        }
+      }
+    },
+    "marketBlocklist": {
+      "label": "Market blocklist",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "marketKey",
+          "entryKind",
+          "value"
+        ]
+      ],
+      "fields": {
+        "marketKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market scope key"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "entryKind": {
+          "type": "enum",
+          "values": [
+            "domain",
+            "place_type"
+          ],
+          "required": true,
+          "label": "Entry kind"
+        },
+        "value": {
+          "type": "string",
+          "required": true,
+          "maxLength": 253,
+          "label": "Blocked domain or place type"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Note"
+        }
+      }
     },
     "suppressions": {
       "label": "Suppressions",
       "classification": "personal",
+      "writes": "actions",
       "access": {
         "read": [
           "role:rep",
@@ -115,50 +316,56 @@
           "app"
         ]
       },
-      "writes": "actions",
+      "unique": [
+        [
+          "targetKey"
+        ]
+      ],
       "fields": {
         "targetKind": {
           "type": "enum",
-          "required": true,
-          "label": "Target kind",
           "values": [
             "email",
             "domain"
-          ]
+          ],
+          "required": true,
+          "label": "Target kind"
         },
         "targetKey": {
           "type": "string",
           "required": true,
-          "label": "Normalized email or domain",
           "maxLength": 254,
-          "search": true
+          "search": true,
+          "label": "Normalized email or domain"
         },
         "reason": {
           "type": "enum",
-          "required": true,
-          "label": "Reason",
           "values": [
             "unsubscribe",
             "hard_bounce",
             "complaint",
             "manual"
-          ]
+          ],
+          "required": true,
+          "label": "Reason"
         },
         "note": {
           "type": "string",
-          "label": "Note",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Note"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Expires at"
         }
-      },
-      "unique": [
-        [
-          "targetKey"
-        ]
-      ]
+      }
     },
     "accounts": {
       "label": "Accounts",
       "classification": "personal",
+      "custom": true,
+      "writes": "actions",
+      "opens": "/accounts/:id",
       "access": {
         "read": [
           "members",
@@ -171,90 +378,11 @@
           "app"
         ]
       },
-      "writes": "actions",
-      "fields": {
-        "name": {
-          "type": "string",
-          "required": true,
-          "label": "Company name",
-          "maxLength": 200,
-          "search": true
-        },
-        "domain": {
-          "type": "string",
-          "required": true,
-          "label": "Domain",
-          "maxLength": 253,
-          "search": true
-        },
-        "website": {
-          "type": "string",
-          "label": "Website",
-          "maxLength": 500
-        },
-        "market": {
-          "type": "string",
-          "label": "Market ref",
-          "maxLength": 300
-        },
-        "owner": {
-          "type": "person",
-          "label": "Account owner"
-        },
-        "tier": {
-          "type": "enum",
-          "label": "Tier",
-          "values": [
-            "tier_1",
-            "tier_2",
-            "tier_3"
-          ]
-        },
-        "industry": {
-          "type": "string",
-          "label": "Industry",
-          "maxLength": 120,
-          "search": true
-        },
-        "employeeRange": {
-          "type": "string",
-          "label": "Employees",
-          "maxLength": 60
-        },
-        "country": {
-          "type": "string",
-          "label": "Country",
-          "maxLength": 10
-        },
-        "intentScore": {
-          "type": "number",
-          "label": "Derived intent score",
-          "min": -100,
-          "max": 1000
-        },
-        "summary": {
-          "type": "text",
-          "label": "Account dossier summary",
-          "maxLength": 2000,
-          "search": true
-        },
-        "status": {
-          "type": "enum",
-          "required": true,
-          "label": "Status",
-          "values": [
-            "prospect",
-            "signaled",
-            "qualified",
-            "customer",
-            "disqualified"
-          ]
-        },
-        "readers": {
-          "type": "apps",
-          "label": "Background readers"
-        }
-      },
+      "unique": [
+        [
+          "domain"
+        ]
+      ],
       "lifecycle": {
         "field": "status",
         "initial": "prospect",
@@ -310,18 +438,106 @@
           }
         }
       },
-      "unique": [
-        [
-          "domain"
-        ]
-      ],
-      "custom": true,
-      "opens": "/accounts/:id"
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Company name"
+        },
+        "domain": {
+          "type": "string",
+          "required": true,
+          "maxLength": 253,
+          "search": true,
+          "label": "Domain"
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Website"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Account owner"
+        },
+        "tier": {
+          "type": "enum",
+          "values": [
+            "tier_1",
+            "tier_2",
+            "tier_3"
+          ],
+          "label": "Tier"
+        },
+        "industry": {
+          "type": "string",
+          "maxLength": 120,
+          "search": true,
+          "label": "Industry"
+        },
+        "employeeRange": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Employees"
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 10,
+          "label": "Country"
+        },
+        "intentScore": {
+          "type": "number",
+          "min": -100,
+          "max": 1000,
+          "label": "Derived intent score"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "search": true,
+          "label": "Account dossier summary"
+        },
+        "dossierReadyAt": {
+          "type": "datetime",
+          "label": "Dossier ready at"
+        },
+        "cooldownUntil": {
+          "type": "datetime",
+          "label": "Re-sourcing cooldown until"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "prospect",
+            "signaled",
+            "qualified",
+            "customer",
+            "disqualified"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
     },
     "signals": {
       "label": "Signals",
       "kind": "journal",
       "classification": "internal",
+      "writes": "actions",
+      "amounts": [
+        "weight"
+      ],
       "access": {
         "read": [
           "members",
@@ -333,53 +549,53 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "account": {
           "type": "ref",
+          "collection": "accounts",
           "required": true,
-          "label": "Account",
-          "collection": "accounts"
+          "label": "Account"
         },
         "kind": {
           "type": "string",
           "required": true,
-          "label": "Signal kind",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Signal kind"
         },
         "source": {
           "type": "string",
           "required": true,
-          "label": "Source",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Source"
         },
         "weight": {
           "type": "number",
           "required": true,
-          "label": "Signal weight",
           "min": -100,
-          "max": 100
+          "max": 100,
+          "label": "Signal weight"
         },
         "summary": {
           "type": "text",
           "required": true,
-          "label": "Summary",
-          "maxLength": 1000
+          "maxLength": 1000,
+          "label": "Summary"
         },
         "sourceUrl": {
           "type": "string",
-          "label": "Source URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Source URL"
         }
-      },
-      "amounts": [
-        "weight"
-      ]
+      }
     },
     "facts": {
       "label": "Enriched facts",
       "kind": "journal",
       "classification": "internal",
+      "writes": "actions",
+      "amounts": [
+        "confidence"
+      ],
       "access": {
         "read": [
           "members",
@@ -391,59 +607,177 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "account": {
           "type": "ref",
+          "collection": "accounts",
           "required": true,
-          "label": "Account",
-          "collection": "accounts"
+          "label": "Account"
         },
         "lead": {
           "type": "ref",
-          "label": "Contact",
-          "collection": "leads"
+          "collection": "leads",
+          "label": "Contact"
         },
         "factKey": {
           "type": "string",
           "required": true,
-          "label": "Fact attribute",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Fact attribute"
         },
         "factValue": {
           "type": "text",
           "required": true,
-          "label": "Fact value",
           "maxLength": 1000,
-          "search": true
+          "search": true,
+          "label": "Fact value"
         },
         "source": {
           "type": "string",
           "required": true,
-          "label": "Source",
-          "maxLength": 120
+          "maxLength": 120,
+          "label": "Source"
         },
         "confidence": {
           "type": "number",
           "required": true,
-          "label": "Confidence %",
+          "integer": true,
           "min": 0,
           "max": 100,
-          "integer": true
+          "label": "Confidence %"
         },
         "evidenceUrl": {
           "type": "string",
-          "label": "Evidence URL",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Evidence URL"
         }
+      }
+    },
+    "dossierFacts": {
+      "label": "Dossier facts",
+      "classification": "personal",
+      "writes": "actions",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:rep",
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "role:analyst",
+          "admin",
+          "app"
+        ]
       },
-      "amounts": [
-        "confidence"
-      ]
+      "unique": [
+        [
+          "subjectKey",
+          "dedupeKey"
+        ]
+      ],
+      "fields": {
+        "account": {
+          "type": "ref",
+          "collection": "accounts",
+          "onDelete": "nullify",
+          "label": "Account"
+        },
+        "lead": {
+          "type": "ref",
+          "collection": "leads",
+          "onDelete": "nullify",
+          "label": "Lead"
+        },
+        "subjectKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Subject key for erasure"
+        },
+        "accountSubjectKey": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Account subject key for cascade erasure"
+        },
+        "dedupeKey": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Content digest for deduplication"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Lead or account owner"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "proof_of_attention",
+            "mirroring_phrase",
+            "specific",
+            "owner",
+            "role",
+            "trigger",
+            "firmographic",
+            "other"
+          ],
+          "required": true,
+          "label": "Fact kind"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "maxLength": 500,
+          "sensitive": "personal",
+          "label": "Fact text"
+        },
+        "sourceUrl": {
+          "type": "string",
+          "required": true,
+          "format": "url",
+          "maxLength": 500,
+          "sensitive": "personal",
+          "label": "Source URL"
+        },
+        "confidence": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 1,
+          "label": "Confidence"
+        },
+        "collectedBy": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "sensitive": "personal",
+          "label": "Collected by"
+        },
+        "collectedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Collected at"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Expires at"
+        }
+      }
     },
     "leads": {
       "label": "Leads",
       "classification": "personal",
+      "custom": true,
+      "writes": "actions",
+      "opens": "/leads/:id",
       "access": {
         "read": [
           "role:rep",
@@ -457,139 +791,14 @@
           "app"
         ]
       },
-      "writes": "actions",
-      "fields": {
-        "contactEmail": {
-          "type": "string",
-          "required": true,
-          "label": "Work email",
-          "maxLength": 254,
-          "search": true
-        },
-        "name": {
-          "type": "string",
-          "required": true,
-          "label": "Full name",
-          "maxLength": 160,
-          "search": true
-        },
-        "account": {
-          "type": "ref",
-          "label": "Account",
-          "collection": "accounts"
-        },
-        "market": {
-          "type": "string",
-          "label": "Market ref",
-          "maxLength": 300
-        },
-        "owner": {
-          "type": "person",
-          "label": "Owner"
-        },
-        "jobTitle": {
-          "type": "string",
-          "label": "Job title",
-          "maxLength": 160,
-          "search": true
-        },
-        "role": {
-          "type": "enum",
-          "label": "Buying role",
-          "values": [
-            "champion",
-            "decision_maker",
-            "technical",
-            "procurement",
-            "influencer",
-            "unknown"
-          ]
-        },
-        "linkedinUrl": {
-          "type": "string",
-          "label": "LinkedIn URL",
-          "maxLength": 500
-        },
-        "stageType": {
-          "type": "enum",
-          "required": true,
-          "label": "Stage type",
-          "values": [
-            "open",
-            "ongoing",
-            "on_hold",
-            "won",
-            "lost"
-          ]
-        },
-        "score": {
-          "type": "number",
-          "label": "Derived score",
-          "min": -100,
-          "max": 1000
-        },
-        "scoreReasons": {
-          "type": "text",
-          "label": "Score explanation",
-          "maxLength": 1000
-        },
-        "responseDue": {
-          "type": "datetime",
-          "label": "SLA due"
-        },
-        "basis": {
-          "type": "enum",
-          "required": true,
-          "label": "Contact basis",
-          "values": [
-            "opt_out",
-            "legitimate_interest",
-            "consent",
-            "inbound",
-            "customer"
-          ]
-        },
-        "suppressionState": {
-          "type": "enum",
-          "required": true,
-          "label": "Suppression state",
-          "values": [
-            "active",
-            "suppressed"
-          ]
-        },
-        "clickId": {
-          "type": "string",
-          "label": "Ad click ID",
-          "maxLength": 200
-        },
-        "clickNetwork": {
-          "type": "string",
-          "label": "Ad network",
-          "maxLength": 40
-        },
-        "source": {
-          "type": "string",
-          "label": "First source",
-          "maxLength": 80
-        },
-        "status": {
-          "type": "enum",
-          "required": true,
-          "label": "Status",
-          "values": [
-            "new",
-            "engaged",
-            "qualified",
-            "suppressed",
-            "closed"
-          ]
-        },
-        "readers": {
-          "type": "apps",
-          "label": "Background readers"
-        }
-      },
+      "unique": [
+        [
+          "contactEmail"
+        ],
+        [
+          "activeDomainClaim"
+        ]
+      ],
       "lifecycle": {
         "field": "status",
         "initial": "new",
@@ -628,6 +837,11 @@
               "role:rep",
               "admin",
               "app"
+            ],
+            "sets": [
+              "activeDomainClaim",
+              "suppressionState",
+              "stageType"
             ]
           },
           "closeLead": {
@@ -641,22 +855,179 @@
               "role:rep",
               "admin",
               "app"
+            ],
+            "sets": [
+              "activeDomainClaim",
+              "stageType",
+              "cooldownUntil"
             ]
           }
         }
       },
-      "unique": [
-        [
-          "contactEmail"
-        ]
-      ],
-      "custom": true,
-      "opens": "/leads/:id"
+      "fields": {
+        "contactEmail": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "search": true,
+          "label": "Work email"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Full name"
+        },
+        "account": {
+          "type": "ref",
+          "collection": "accounts",
+          "label": "Account"
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 253,
+          "label": "Normalized domain"
+        },
+        "activeDomainClaim": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Active domain claim"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 160,
+          "search": true,
+          "label": "Job title"
+        },
+        "role": {
+          "type": "enum",
+          "values": [
+            "champion",
+            "decision_maker",
+            "technical",
+            "procurement",
+            "influencer",
+            "unknown"
+          ],
+          "label": "Buying role"
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "LinkedIn URL"
+        },
+        "stageType": {
+          "type": "enum",
+          "values": [
+            "open",
+            "ongoing",
+            "on_hold",
+            "won",
+            "lost"
+          ],
+          "required": true,
+          "label": "Stage type"
+        },
+        "score": {
+          "type": "number",
+          "min": -100,
+          "max": 1000,
+          "label": "Derived score"
+        },
+        "scoreReasons": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Score explanation"
+        },
+        "responseDue": {
+          "type": "datetime",
+          "label": "SLA due"
+        },
+        "basis": {
+          "type": "enum",
+          "values": [
+            "opt_out",
+            "legitimate_interest",
+            "consent",
+            "inbound",
+            "customer"
+          ],
+          "required": true,
+          "label": "Contact basis"
+        },
+        "suppressionState": {
+          "type": "enum",
+          "values": [
+            "active",
+            "suppressed"
+          ],
+          "required": true,
+          "label": "Suppression state"
+        },
+        "clickId": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Ad click ID"
+        },
+        "clickNetwork": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Ad network"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Messaging angle ref"
+        },
+        "dossierRequestedAt": {
+          "type": "datetime",
+          "label": "Dossier requested at"
+        },
+        "cooldownUntil": {
+          "type": "datetime",
+          "label": "Re-sourcing cooldown until"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "First source"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "new",
+            "engaged",
+            "qualified",
+            "suppressed",
+            "closed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
     },
     "touches": {
       "label": "Touches",
       "kind": "journal",
       "classification": "personal",
+      "writes": "actions",
+      "amounts": [
+        "points"
+      ],
       "access": {
         "read": [
           "role:rep",
@@ -669,18 +1040,15 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "lead": {
           "type": "ref",
+          "collection": "leads",
           "required": true,
-          "label": "Lead",
-          "collection": "leads"
+          "label": "Lead"
         },
         "channel": {
           "type": "enum",
-          "required": true,
-          "label": "Channel",
           "values": [
             "email",
             "linkedin",
@@ -689,21 +1057,21 @@
             "creator",
             "web",
             "call"
-          ]
+          ],
+          "required": true,
+          "label": "Channel"
         },
         "direction": {
           "type": "enum",
-          "required": true,
-          "label": "Direction",
           "values": [
             "outbound",
             "inbound"
-          ]
+          ],
+          "required": true,
+          "label": "Direction"
         },
         "kind": {
           "type": "enum",
-          "required": true,
-          "label": "Touch kind",
           "values": [
             "sent",
             "replied",
@@ -712,51 +1080,71 @@
             "bounced",
             "unsubscribed",
             "meeting_booked",
-            "note"
-          ]
+            "note",
+            "auto_reply",
+            "negative_reply",
+            "neutral_reply"
+          ],
+          "required": true,
+          "label": "Touch kind"
         },
         "points": {
           "type": "number",
           "required": true,
-          "label": "Score points",
+          "integer": true,
           "min": -100,
           "max": 100,
-          "integer": true
+          "label": "Score points"
         },
         "subject": {
           "type": "string",
-          "label": "Subject",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Subject"
         },
         "summary": {
           "type": "text",
           "required": true,
-          "label": "Summary",
-          "maxLength": 2000
+          "maxLength": 2000,
+          "label": "Summary"
         },
         "externalId": {
           "type": "string",
-          "label": "External message id",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "External message id"
         },
         "message": {
           "type": "string",
-          "label": "Message ref",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Message ref"
         },
         "actor": {
           "type": "person",
           "label": "Actor"
+        },
+        "marketKey": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market scope key"
+        },
+        "domain": {
+          "type": "string",
+          "maxLength": 253,
+          "label": "Normalized domain"
+        },
+        "occurredAt": {
+          "type": "datetime",
+          "label": "Occurred at"
         }
-      },
-      "amounts": [
-        "points"
-      ]
+      }
     },
     "stageHistory": {
       "label": "Stage transitions",
       "kind": "journal",
       "classification": "internal",
+      "writes": "actions",
+      "amounts": [
+        "dwellMinutes"
+      ],
       "access": {
         "read": [
           "members",
@@ -768,55 +1156,52 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "entityKind": {
           "type": "enum",
-          "required": true,
-          "label": "Entity kind",
           "values": [
             "lead",
             "deal"
-          ]
+          ],
+          "required": true,
+          "label": "Entity kind"
         },
         "entityRef": {
           "type": "string",
           "required": true,
-          "label": "Entity ID",
-          "maxLength": 120
+          "maxLength": 120,
+          "label": "Entity ID"
         },
         "fromStage": {
           "type": "string",
           "required": true,
-          "label": "From stage",
-          "maxLength": 60
+          "maxLength": 60,
+          "label": "From stage"
         },
         "toStage": {
           "type": "string",
           "required": true,
-          "label": "To stage",
-          "maxLength": 60
+          "maxLength": 60,
+          "label": "To stage"
         },
         "dwellMinutes": {
           "type": "number",
           "required": true,
-          "label": "Dwell minutes",
+          "integer": true,
           "min": 0,
-          "integer": true
+          "label": "Dwell minutes"
         },
         "note": {
           "type": "string",
-          "label": "Transition note",
-          "maxLength": 400
+          "maxLength": 400,
+          "label": "Transition note"
         }
-      },
-      "amounts": [
-        "dwellMinutes"
-      ]
+      }
     },
     "proposals": {
       "label": "Approval queue",
       "classification": "personal",
+      "writes": "actions",
       "access": {
         "read": [
           "role:rep",
@@ -829,18 +1214,20 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "lead": {
           "type": "ref",
+          "collection": "leads",
           "required": true,
-          "label": "Lead",
-          "collection": "leads"
+          "label": "Lead"
+        },
+        "marketKey": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market scope key"
         },
         "channel": {
           "type": "enum",
-          "required": true,
-          "label": "Channel",
           "values": [
             "email",
             "linkedin",
@@ -849,43 +1236,52 @@
             "creator",
             "web",
             "call"
-          ]
+          ],
+          "required": true,
+          "label": "Channel"
         },
         "kind": {
           "type": "string",
           "required": true,
-          "label": "Kind",
-          "maxLength": 80
+          "maxLength": 80,
+          "label": "Kind"
         },
         "subject": {
           "type": "string",
-          "label": "Proposed subject",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Proposed subject"
         },
         "body": {
           "type": "text",
           "required": true,
-          "label": "Proposed body",
-          "maxLength": 20000
+          "maxLength": 20000,
+          "label": "Proposed body"
         },
         "rationale": {
           "type": "text",
-          "label": "Why now",
-          "maxLength": 1000
+          "maxLength": 1000,
+          "label": "Why now"
         },
         "senderAddress": {
           "type": "string",
-          "label": "Sender mailbox address",
-          "maxLength": 254
+          "maxLength": 254,
+          "label": "Sender mailbox address"
         },
         "message": {
           "type": "string",
-          "label": "Message ref",
-          "maxLength": 300
+          "maxLength": 300,
+          "label": "Message ref"
         },
         "assignee": {
           "type": "person",
           "label": "Assigned rep"
+        },
+        "vetoMinutes": {
+          "type": "number",
+          "integer": true,
+          "min": 15,
+          "max": 240,
+          "label": "Veto window (minutes)"
         },
         "vetoDeadline": {
           "type": "datetime",
@@ -893,77 +1289,58 @@
         },
         "blockReason": {
           "type": "string",
-          "label": "Policy or suppression note",
-          "maxLength": 500
+          "maxLength": 500,
+          "label": "Policy or suppression note"
+        },
+        "edited": {
+          "type": "boolean",
+          "label": "Edited before approval"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "executedAt": {
+          "type": "datetime",
+          "label": "Executed at"
+        },
+        "decisionBy": {
+          "type": "enum",
+          "values": [
+            "human",
+            "auto",
+            "veto",
+            "system",
+            "app"
+          ],
+          "label": "Decision source"
+        },
+        "sourceProposal": {
+          "type": "ref",
+          "collection": "proposals",
+          "onDelete": "nullify",
+          "label": "Origin blocked email proposal"
         },
         "status": {
           "type": "enum",
-          "required": true,
-          "label": "Status",
           "values": [
             "pending",
             "approved",
             "rejected",
             "executed",
             "blocked"
-          ]
-        }
-      },
-      "lifecycle": {
-        "field": "status",
-        "initial": "pending",
-        "transitions": {
-          "approveProposal": {
-            "from": [
-              "pending"
-            ],
-            "to": "approved",
-            "by": [
-              "role:rep",
-              "admin",
-              "app"
-            ]
-          },
-          "rejectProposal": {
-            "from": [
-              "pending",
-              "approved"
-            ],
-            "to": "rejected",
-            "by": [
-              "role:rep",
-              "admin",
-              "app"
-            ]
-          },
-          "markExecuted": {
-            "from": [
-              "approved"
-            ],
-            "to": "executed",
-            "by": [
-              "role:rep",
-              "admin",
-              "app"
-            ]
-          },
-          "blockProposal": {
-            "from": [
-              "pending"
-            ],
-            "to": "blocked",
-            "by": [
-              "role:rep",
-              "admin",
-              "app"
-            ]
-          }
+          ],
+          "required": true,
+          "label": "Status"
         }
       }
     },
     "deals": {
       "label": "Deals",
       "classification": "personal",
+      "custom": true,
+      "writes": "actions",
+      "opens": "/deals/:id",
       "access": {
         "read": [
           "role:rep",
@@ -976,93 +1353,6 @@
           "admin",
           "app"
         ]
-      },
-      "writes": "actions",
-      "fields": {
-        "title": {
-          "type": "string",
-          "required": true,
-          "label": "Deal title",
-          "maxLength": 200,
-          "search": true
-        },
-        "account": {
-          "type": "ref",
-          "required": true,
-          "label": "Account",
-          "collection": "accounts"
-        },
-        "market": {
-          "type": "string",
-          "label": "Market ref",
-          "maxLength": 300
-        },
-        "owner": {
-          "type": "person",
-          "label": "Deal owner"
-        },
-        "amount": {
-          "type": "number",
-          "label": "Deal value",
-          "min": 0
-        },
-        "currency": {
-          "type": "string",
-          "label": "Currency",
-          "maxLength": 8
-        },
-        "stageType": {
-          "type": "enum",
-          "required": true,
-          "label": "Stage type",
-          "values": [
-            "open",
-            "ongoing",
-            "on_hold",
-            "won",
-            "lost"
-          ]
-        },
-        "closeDate": {
-          "type": "date",
-          "label": "Expected close"
-        },
-        "lostReason": {
-          "type": "string",
-          "label": "Lost reason",
-          "maxLength": 300
-        },
-        "dealRoomNotes": {
-          "type": "text",
-          "label": "Shared Deal Room brief",
-          "maxLength": 4000
-        },
-        "signatureStatus": {
-          "type": "enum",
-          "label": "Signature status",
-          "values": [
-            "not_started",
-            "ready_for_signature",
-            "buyer_requested",
-            "signed"
-          ]
-        },
-        "status": {
-          "type": "enum",
-          "required": true,
-          "label": "Stage",
-          "values": [
-            "discovery",
-            "proposal",
-            "negotiation",
-            "won",
-            "lost"
-          ]
-        },
-        "readers": {
-          "type": "apps",
-          "label": "Background readers"
-        }
       },
       "lifecycle": {
         "field": "status",
@@ -1115,12 +1405,99 @@
           }
         }
       },
-      "custom": true,
-      "opens": "/deals/:id"
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Deal title"
+        },
+        "account": {
+          "type": "ref",
+          "collection": "accounts",
+          "required": true,
+          "label": "Account"
+        },
+        "market": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market ref"
+        },
+        "owner": {
+          "type": "person",
+          "label": "Deal owner"
+        },
+        "amount": {
+          "type": "number",
+          "min": 0,
+          "label": "Deal value"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8,
+          "label": "Currency"
+        },
+        "stageType": {
+          "type": "enum",
+          "values": [
+            "open",
+            "ongoing",
+            "on_hold",
+            "won",
+            "lost"
+          ],
+          "required": true,
+          "label": "Stage type"
+        },
+        "closeDate": {
+          "type": "date",
+          "label": "Expected close"
+        },
+        "lostReason": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Lost reason"
+        },
+        "dealRoomNotes": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Shared Deal Room brief"
+        },
+        "signatureStatus": {
+          "type": "enum",
+          "values": [
+            "not_started",
+            "ready_for_signature",
+            "buyer_requested",
+            "signed"
+          ],
+          "label": "Signature status"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "discovery",
+            "proposal",
+            "negotiation",
+            "won",
+            "lost"
+          ],
+          "required": true,
+          "label": "Stage"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
     },
     "dealRooms": {
       "label": "Deal Rooms",
       "classification": "internal",
+      "links": true,
+      "writes": "actions",
+      "opens": "/rooms/:id",
       "access": {
         "read": [
           "role:rep",
@@ -1133,43 +1510,41 @@
           "app"
         ]
       },
-      "writes": "actions",
       "fields": {
         "deal": {
           "type": "ref",
+          "collection": "deals",
           "required": true,
-          "label": "Deal",
-          "collection": "deals"
+          "label": "Deal"
         },
         "headline": {
           "type": "string",
           "required": true,
-          "label": "Headline",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "Headline"
         },
         "brief": {
           "type": "text",
           "required": true,
-          "label": "Buyer-facing mutual action plan",
-          "maxLength": 8000
+          "maxLength": 8000,
+          "label": "Buyer-facing mutual action plan"
         },
         "commercialSummary": {
           "type": "text",
-          "label": "Commercial options",
-          "maxLength": 4000
+          "maxLength": 4000,
+          "label": "Commercial options"
         },
         "securitySummary": {
           "type": "text",
-          "label": "Security & architecture overview",
-          "maxLength": 4000
+          "maxLength": 4000,
+          "label": "Security & architecture overview"
         }
-      },
-      "opens": "/rooms/:id",
-      "links": true
+      }
     },
     "roomBuyers": {
       "label": "Deal Room stakeholders",
       "classification": "personal",
+      "writes": "actions",
       "access": {
         "read": [
           "role:rep",
@@ -1181,67 +1556,68 @@
           "admin",
           "app"
         ]
-      },
-      "writes": "actions",
-      "fields": {
-        "room": {
-          "type": "ref",
-          "required": true,
-          "label": "Deal Room",
-          "collection": "dealRooms"
-        },
-        "buyerName": {
-          "type": "string",
-          "required": true,
-          "label": "Stakeholder name",
-          "maxLength": 160,
-          "search": true
-        },
-        "buyerEmail": {
-          "type": "string",
-          "required": true,
-          "label": "Stakeholder email",
-          "maxLength": 254,
-          "search": true
-        },
-        "buyerRole": {
-          "type": "enum",
-          "required": true,
-          "label": "Stakeholder role",
-          "values": [
-            "champion",
-            "decision_maker",
-            "procurement",
-            "legal",
-            "evaluator"
-          ]
-        },
-        "lastResponse": {
-          "type": "text",
-          "label": "Latest stakeholder note",
-          "maxLength": 2000
-        },
-        "status": {
-          "type": "enum",
-          "required": true,
-          "label": "Portal state",
-          "values": [
-            "invited",
-            "viewed",
-            "approved_scope"
-          ]
-        }
       },
       "unique": [
         [
           "room",
           "buyerEmail"
         ]
-      ]
+      ],
+      "fields": {
+        "room": {
+          "type": "ref",
+          "collection": "dealRooms",
+          "required": true,
+          "label": "Deal Room"
+        },
+        "buyerName": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Stakeholder name"
+        },
+        "buyerEmail": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "search": true,
+          "label": "Stakeholder email"
+        },
+        "buyerRole": {
+          "type": "enum",
+          "values": [
+            "champion",
+            "decision_maker",
+            "procurement",
+            "legal",
+            "evaluator"
+          ],
+          "required": true,
+          "label": "Stakeholder role"
+        },
+        "lastResponse": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Latest stakeholder note"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "invited",
+            "viewed",
+            "approved_scope"
+          ],
+          "required": true,
+          "label": "Portal state"
+        }
+      }
     },
     "calls": {
       "label": "Deal calls & briefings",
       "classification": "personal",
+      "writes": "actions",
+      "opens": "/calls/:id",
       "access": {
         "read": [
           "role:rep",
@@ -1253,89 +1629,6 @@
           "admin",
           "app"
         ]
-      },
-      "writes": "actions",
-      "fields": {
-        "deal": {
-          "type": "ref",
-          "required": true,
-          "label": "Deal",
-          "collection": "deals"
-        },
-        "account": {
-          "type": "ref",
-          "required": true,
-          "label": "Account",
-          "collection": "accounts"
-        },
-        "callTitle": {
-          "type": "string",
-          "required": true,
-          "label": "Call title",
-          "maxLength": 200,
-          "search": true
-        },
-        "host": {
-          "type": "person",
-          "label": "Host"
-        },
-        "scheduledAt": {
-          "type": "datetime",
-          "label": "Scheduled start"
-        },
-        "guestUrl": {
-          "type": "string",
-          "label": "Guest join link",
-          "maxLength": 500
-        },
-        "recording": {
-          "type": "file",
-          "label": "Call recording",
-          "accept": [
-            "video/mp4",
-            "audio/*"
-          ],
-          "maxSizeMb": 2000
-        },
-        "transcript": {
-          "type": "file",
-          "label": "Call transcript",
-          "accept": [
-            "text/plain"
-          ],
-          "maxSizeMb": 50
-        },
-        "meddicSummary": {
-          "type": "text",
-          "label": "MEDDIC qualification summary",
-          "maxLength": 4000,
-          "search": true
-        },
-        "extractedObjections": {
-          "type": "text",
-          "label": "Surfaced objections",
-          "maxLength": 2000
-        },
-        "competitorsMentioned": {
-          "type": "string",
-          "label": "Competitors mentioned",
-          "maxLength": 500
-        },
-        "nextSteps": {
-          "type": "text",
-          "label": "Agreed next steps",
-          "maxLength": 2000
-        },
-        "status": {
-          "type": "enum",
-          "required": true,
-          "label": "Status",
-          "values": [
-            "scheduled",
-            "analyzed",
-            "cancelled"
-          ]
-        }
       },
       "lifecycle": {
         "field": "status",
@@ -1364,7 +1657,88 @@
           }
         }
       },
-      "opens": "/calls/:id"
+      "fields": {
+        "deal": {
+          "type": "ref",
+          "collection": "deals",
+          "required": true,
+          "label": "Deal"
+        },
+        "account": {
+          "type": "ref",
+          "collection": "accounts",
+          "required": true,
+          "label": "Account"
+        },
+        "callTitle": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "search": true,
+          "label": "Call title"
+        },
+        "host": {
+          "type": "person",
+          "label": "Host"
+        },
+        "scheduledAt": {
+          "type": "datetime",
+          "label": "Scheduled start"
+        },
+        "guestUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Guest join link"
+        },
+        "recording": {
+          "type": "file",
+          "label": "Call recording",
+          "accept": [
+            "video/mp4",
+            "audio/*"
+          ],
+          "maxSizeMb": 2000
+        },
+        "transcript": {
+          "type": "file",
+          "label": "Call transcript",
+          "accept": [
+            "text/plain"
+          ],
+          "maxSizeMb": 50
+        },
+        "meddicSummary": {
+          "type": "text",
+          "maxLength": 4000,
+          "search": true,
+          "label": "MEDDIC qualification summary"
+        },
+        "extractedObjections": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Surfaced objections"
+        },
+        "competitorsMentioned": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Competitors mentioned"
+        },
+        "nextSteps": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Agreed next steps"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "scheduled",
+            "analyzed",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "Status"
+        }
+      }
     }
   },
   "roles": {
@@ -1372,9 +1746,18 @@
       "label": "Account Executive",
       "description": "Works accounts, leads, the approval queue, video calls and active deals.",
       "default": "admin"
+    },
+    "analyst": {
+      "label": "Revenue Analyst",
+      "description": "Reads sourced lead and account dossier facts and reviews conversion quality.",
+      "default": "admin"
     }
   },
   "actions": {
+    "addAccountFacts": {
+      "effect": "write",
+      "description": "Appends sourced dossier facts with provenance and confidence to an account and stamps dossierReadyAt."
+    },
     "advanceDealStage": {
       "effect": "write",
       "description": "Advances a deal across discovery, proposal, negotiation, won or lost while recording stage dwell time."
@@ -1391,6 +1774,10 @@
       "effect": "write",
       "description": "External stakeholder posts mutual-action-plan feedback or requests contract signature."
     },
+    "checkDomain": {
+      "effect": "read",
+      "description": "Checks whether a company domain is eligible to be sourced in a market (not already in pipeline or suppressed)."
+    },
     "checkSuppression": {
       "effect": "read",
       "description": "Checks whether an email address or its domain is currently suppressed before any external send."
@@ -1403,6 +1790,14 @@
       "effect": "write",
       "description": "Approves (with optional subject/body edits) or rejects a pending proposal in the unified queue."
     },
+    "getLeadDossier": {
+      "effect": "read",
+      "description": "Returns the sourced dossier facts (with source URL and confidence) attached to a lead and its account."
+    },
+    "getPolicyStats": {
+      "effect": "read",
+      "description": "Aggregates 30-day approval-queue decision counts per channel and kind plus 30-day sends, bounces and unsubscribes for a market."
+    },
     "getProposalStatus": {
       "effect": "read",
       "description": "Reads the current approval status and approved subject/body of a proposal in the unified approval queue."
@@ -1410,6 +1805,10 @@
     "draftAccountBrief": {
       "effect": "write",
       "description": "Synthesizes an executive account dossier from signals, facts, touches and Company Brain knowledge."
+    },
+    "eraseDossier": {
+      "effect": "write",
+      "description": "Erases and purges personal dossier facts stored for a lead or account."
     },
     "grantApps": {
       "effect": "write",
@@ -1459,6 +1858,10 @@
       "effect": "write",
       "description": "Configures the trust level (manual, veto_15m, auto) and daily cap for a channel and proposal kind."
     },
+    "setupStatus": {
+      "effect": "read",
+      "description": "Shows what is set up in Pipeline and the next step to finish setup: companion app permissions, per-market trust policies and optional blocklists."
+    },
     "signalAccount": {
       "effect": "write",
       "description": "Appends a buying or product signal to the account journal and recalculates its derived intent score."
@@ -1470,6 +1873,18 @@
     "upsertAccount": {
       "effect": "write",
       "description": "Finds an account by normalized domain or creates it when none exists yet."
+    },
+    "addBlocklistEntry": {
+      "effect": "write",
+      "description": "Blocks a company domain or Google Places business type from being sourced in a target market (or across the whole workspace when market is omitted)."
+    },
+    "removeBlocklistEntry": {
+      "effect": "write",
+      "description": "Removes a domain or Google Places type entry from the market blocklist so matching companies can be sourced again."
+    },
+    "markProposalExecuted": {
+      "effect": "write",
+      "description": "Re-checks market contact basis, channel, suppression and current trust policy before marking an approved proposal as executed; blocks the proposal if any rule changed after approval."
     }
   },
   "contracts": {
@@ -1534,19 +1949,20 @@
         "checkSuppression",
         "proposeTouch",
         "suppressions.writes",
-        "proposals.blockProposal"
+        "proposals.writes"
       ]
     },
     {
       "id": "R4",
-      "text": "Outbound proposals enforce market consent_required rules and graduated trust policies (manual queue, 15-minute veto timer auto-approval, and daily-capped auto approval), and only reps or admins may decide proposals.",
+      "text": "Outbound proposals enforce market consent_required rules and graduated trust policies (manual queue, 15-minute veto timer auto-approval, and daily-capped auto approval), and only guarded server actions may approve, reject or execute proposals.",
       "enforcedBy": [
         "proposeTouch",
         "decideProposal",
+        "markProposalExecuted",
         "getProposalStatus",
         "setPolicy",
         "myQueue",
-        "proposals.lifecycle",
+        "proposals.writes",
         "policies.writes"
       ]
     },
@@ -1600,6 +2016,70 @@
       "text": "Workspace admins hold the Account Executive role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "suppressions.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Sourced dossier facts are personal data read only by the lead or account owner, Revenue Analysts, admins and authorized apps, and are erased on admin request or when their lead or account is deleted.",
+      "enforcedBy": [
+        "addAccountFacts",
+        "getLeadDossier",
+        "eraseDossier",
+        "dossierFacts.access"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Another app checks domain eligibility, reads policy stats, adds dossier facts or reads a lead dossier only when a workspace admin allowed it as a caller.",
+      "enforcedBy": [
+        "checkDomain",
+        "getPolicyStats",
+        "addAccountFacts",
+        "getLeadDossier",
+        "integrations.access"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Domain eligibility enforces market domain and place-type blocklists, 90-day domain contact caps, cooldowns and atomic single-claim per domain so concurrent sourcing plans create at most one active lead per domain.",
+      "enforcedBy": [
+        "addBlocklistEntry",
+        "removeBlocklistEntry",
+        "checkDomain",
+        "ingestLead",
+        "leads.unique(activeDomainClaim)",
+        "marketBlocklist.writes"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Cold email is allowed for opt_out and legitimate_interest markets, while consent_required markets block cold email and create a separate manual call or LinkedIn task; market basis, suppression and per-market trust policies (with workspace fallback and 15m-4h veto window) are re-checked at veto expiry and before marking executed.",
+      "enforcedBy": [
+        "proposeTouch",
+        "markProposalExecuted",
+        "getProposalStatus",
+        "setPolicy",
+        "policies.unique(marketKey,channel,kind)"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Per-market channel rehab drops policies to manual capped at 10/day when 7-day bounce rate >= 3% or unsubscribe rate >= 2% over >= 20 sends and recovers after >= 30 clean sends; reply touches stamp dossierRequestedAt, negative_reply closes the open sequence, auto_reply makes no stage change, and policyStats counts human decisions only.",
+      "enforcedBy": [
+        "logTouch",
+        "getPolicyStats",
+        "rehabStates.writes"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Personal dossier reads by apps require a separate dossierReaders grant, lead dossiers never mix facts across contacts of the same company, sensitive dossier fields stay masked in history, addAccountFacts validates strictly and writes atomically, account erasure drains all account and lead facts including soft-deleted rows, and decideProposal preserves null subjects and commits edits atomically.",
+      "enforcedBy": [
+        "getLeadDossier",
+        "addAccountFacts",
+        "eraseDossier",
+        "decideProposal",
+        "dossierFacts.access"
       ]
     }
   ],
@@ -1675,8 +2155,7 @@
         "suppressAddress",
         "checkSuppression",
         "proposeTouch",
-        "leads.suppressLead",
-        "proposals.blockProposal"
+        "leads.suppressLead"
       ],
       "expect": "allowed",
       "given": "an active lead with a pending proposal and a bounced lead",
@@ -1689,12 +2168,10 @@
       "covers": [
         "proposeTouch",
         "decideProposal",
+        "markProposalExecuted",
         "getProposalStatus",
         "setPolicy",
-        "myQueue",
-        "proposals.approveProposal",
-        "proposals.rejectProposal",
-        "proposals.markExecuted"
+        "myQueue"
       ],
       "expect": "allowed",
       "given": "manual, veto_15m and daily-capped auto policies",
@@ -1706,15 +2183,12 @@
       "rule": "R4",
       "covers": [
         "decideProposal",
-        "proposals.approveProposal",
-        "proposals.rejectProposal",
-        "proposals.markExecuted",
-        "proposals.blockProposal"
+        "markProposalExecuted"
       ],
       "expect": "refused",
-      "given": "a queued proposal and an employee without the rep role",
-      "when": "the employee attempts decideProposal or direct proposal transitions",
-      "then": "every restricted decision and transition is refused"
+      "given": "a queued proposal and an employee without the rep role or a rep attempting direct collection transitions/writes",
+      "when": "the employee attempts decideProposal or markProposalExecuted, or any caller attempts direct proposal transitions or updates",
+      "then": "every unauthorized decision and direct mutation is refused"
     },
     {
       "id": "S8",
@@ -1827,6 +2301,157 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Account Executive without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S17",
+      "rule": "R10",
+      "covers": [
+        "addAccountFacts",
+        "getLeadDossier",
+        "eraseDossier"
+      ],
+      "expect": "allowed",
+      "given": "an account and lead with dossier facts added via addAccountFacts and ingestLead",
+      "when": "the owner, an analyst or a granted app reads the lead dossier and an admin erases the dossier",
+      "then": "both lead and account facts are returned with provenance and confidence, and erased cleanly when eraseDossier runs"
+    },
+    {
+      "id": "S18",
+      "rule": "R10",
+      "covers": [
+        "eraseDossier"
+      ],
+      "expect": "refused",
+      "given": "a lead and account with dossier facts and an employee who is neither owner nor analyst",
+      "when": "the employee reads dossierFacts or tries to run eraseDossier",
+      "then": "the employee sees no dossier facts and eraseDossier is refused with forbidden"
+    },
+    {
+      "id": "S19",
+      "rule": "R11",
+      "covers": [
+        "checkDomain",
+        "getPolicyStats"
+      ],
+      "expect": "allowed",
+      "given": "a granted caller app checking domain eligibility and 30-day policy statistics for a market",
+      "when": "it calls checkDomain and getPolicyStats",
+      "then": "checkDomain reports in_pipeline, suppressed or eligible, and getPolicyStats returns per channel+kind decision counts and delivery totals"
+    },
+    {
+      "id": "S20",
+      "rule": "R11",
+      "covers": [
+        "addAccountFacts",
+        "getLeadDossier",
+        "checkDomain",
+        "getPolicyStats"
+      ],
+      "expect": "refused",
+      "given": "an app an admin has not allowed as a caller",
+      "when": "it invokes addAccountFacts, getLeadDossier, checkDomain or getPolicyStats",
+      "then": "every call is refused with forbidden"
+    },
+    {
+      "id": "S21",
+      "rule": "R12",
+      "covers": [
+        "addBlocklistEntry",
+        "removeBlocklistEntry",
+        "checkDomain",
+        "ingestLead"
+      ],
+      "expect": "allowed",
+      "given": "a market with blocklist rules and a domain contacted 89 vs 91 days ago",
+      "when": "an admin adds and removes domain and place-type blocklist entries and callers check domain eligibility at day 89 and day 91",
+      "then": "blocklisted domains and place types return blocked, day 89 returns contacted_90d, and day 91 returns eligible"
+    },
+    {
+      "id": "S22",
+      "rule": "R12",
+      "covers": [
+        "ingestLead"
+      ],
+      "expect": "refused",
+      "given": "two sourcing plans racing to ingest different contacts at the same corporate domain at once",
+      "when": "both plans call ingestLead concurrently",
+      "then": "exactly one lead is created and the second concurrent claim is refused with conflict"
+    },
+    {
+      "id": "S23",
+      "rule": "R13",
+      "covers": [
+        "proposeTouch",
+        "markProposalExecuted",
+        "getProposalStatus",
+        "setPolicy"
+      ],
+      "expect": "allowed",
+      "given": "opt_out, legitimate_interest and consent_required markets with workspace fallback and per-market policies using 15m and 4h veto windows",
+      "when": "proposals are submitted across markets, policies resolve market-first with workspace fallback, veto windows expire and approved proposals are marked executed",
+      "then": "opt_out and legitimate_interest allow cold email, consent_required returns blocked with zero email sends and queues one separate call or LinkedIn manual task, and valid proposals execute cleanly"
+    },
+    {
+      "id": "S24",
+      "rule": "R13",
+      "covers": [
+        "markProposalExecuted",
+        "getProposalStatus",
+        "proposeTouch"
+      ],
+      "expect": "refused",
+      "given": "an approved cold-email proposal whose market later changes to consent_required",
+      "when": "status is checked or markProposalExecuted runs",
+      "then": "the proposal is blocked and execution is refused"
+    },
+    {
+      "id": "S25",
+      "rule": "R14",
+      "covers": [
+        "logTouch",
+        "getPolicyStats"
+      ],
+      "expect": "allowed",
+      "given": "a market channel with 7-day send, bounce and unsubscribe touches plus auto-approved, veto-approved and human-decided proposals",
+      "when": "rehab thresholds are crossed and then 30 clean sends are logged, new touch kinds arrive, and getPolicyStats runs",
+      "then": "rehab drops policies to manual capped at 10/day at >=20 sends with >=3% bounce or >=2% unsubscribe and recovers at 30 clean sends, dossierRequestedAt stamps on positive/neutral/replied, negative_reply closes the lead, auto_reply makes no stage change, and policyStats counts human decisions only"
+    },
+    {
+      "id": "S26",
+      "rule": "R15",
+      "covers": [
+        "getLeadDossier",
+        "addAccountFacts",
+        "eraseDossier",
+        "decideProposal"
+      ],
+      "expect": "allowed",
+      "given": "two leads at the same account with personal dossier facts, a granted dossierReaders app, and a pending proposal",
+      "when": "getLeadDossier reads one lead, addAccountFacts retries an identical batch, decideProposal approves with subject: null, and eraseDossier erases the account including soft-deleted facts",
+      "then": "lead dossiers stay isolated per contact, sensitive fields are masked in history, retries create zero duplicates, subject is preserved, and account erasure purges both account and lead dossier facts"
+    },
+    {
+      "id": "S27",
+      "rule": "R15",
+      "covers": [
+        "getLeadDossier",
+        "addAccountFacts"
+      ],
+      "expect": "refused",
+      "given": "an app with write/caller grants but without dossierReaders, and an addAccountFacts batch containing an impossible date 2026-02-31T10:00:00Z",
+      "when": "the app calls getLeadDossier or a caller submits the invalid fact batch",
+      "then": "getLeadDossier is refused with forbidden and addAccountFacts rejects the entire batch without writing any fact"
+    },
+    {
+      "id": "S28",
+      "rule": "R6",
+      "covers": [
+        "setupStatus"
+      ],
+      "expect": "allowed",
+      "given": "a workspace with a Playbooks market before and after companion app permissions and a per-market trust policy are configured",
+      "when": "an admin calls setupStatus before and after running grantApps and setPolicy",
+      "then": "setupStatus reports ordered done and missing checklists plus nextStep pointing to appAccessChoices/grantApps and setPolicy, while keeping the blocklist optional"
     }
   ],
   "answers": {},

@@ -19,6 +19,7 @@ import {
   Form,
   Grid,
   isExtensionTab,
+  Link,
   List,
   ListItem,
   Meeting,
@@ -41,29 +42,79 @@ import {
   usePath,
 } from '@openbase/app-sdk/ui'
 import app, {
+  BLOCKLIST_KINDS,
   DEAL_STATUSES,
+  DEFAULT_VETO_MINUTES,
   ROOM_BUYER_ROLES,
   SUPPRESSION_REASONS,
   TRUST_LEVELS,
+  WORKSPACE_POLICY_KEY,
 } from '../openbase.app'
+import { ACCOUNT_TIERS, BUYING_ROLES, LEAD_BASES, MESSAGE_CHANNELS, type DossierFact } from '../shared/contracts'
+import { titles, useStrings } from './i18n'
+
+type MarketChoice = {
+  ref: string
+  marketKey: string
+  code: string
+  name: string
+  contactBasis: string
+}
 
 type AppAccessChoices = {
   apps: { id: string; name: string; usesPipeline: boolean }[]
   callers: string[]
   readers: string[]
+  dossierReaders: string[]
   ungranted: { id: string; name: string }[]
   proposalKinds: { kind: string; channels: string[] }[]
+  markets: MarketChoice[]
 }
 
 const humanize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ')
 
-const TRUST_LABELS: Record<string, string> = {
-  manual: 'Always ask me',
-  veto_15m: 'Send after 15 minutes unless someone stops it',
-  auto: 'Send right away',
-}
+const VETO_WINDOW_OPTIONS = [
+  { value: '15', label: '15 min' },
+  { value: '30', label: '30 min' },
+  { value: '60', label: '60 min (1 h)' },
+  { value: '120', label: '120 min (2 h)' },
+  { value: '240', label: '240 min (4 h)' },
+]
 
 const OTHER_KIND = '__other'
+
+function DossierFactsPanel({ facts, emptyTitle, emptyDesc }: { facts: readonly DossierFact[]; emptyTitle: string; emptyDesc: string }) {
+  const t = useStrings()
+  if (facts.length === 0) {
+    return <EmptyState icon="search" title={emptyTitle} description={emptyDesc} />
+  }
+  return (
+    <Stack>
+      {facts.map((fact, idx) => (
+        <Card key={`${fact.sourceUrl}-${idx}`}>
+          <Stack>
+            <Stack direction="horizontal" justify="between" align="center">
+              <Stack direction="horizontal" align="center">
+                <Badge tone="info">{humanize(fact.kind)}</Badge>
+                <Badge tone={fact.confidence >= 0.8 ? 'success' : fact.confidence >= 0.5 ? 'warning' : 'neutral'}>
+                  {`${t.dossierConfidence}: ${Math.round(fact.confidence * 100)}%`}
+                </Badge>
+              </Stack>
+              <Text tone="muted" size="sm">
+                {`${t.dossierCollectedBy}: ${fact.collectedBy} · ${fact.collectedAt.slice(0, 10)}`}
+              </Text>
+            </Stack>
+            <Text>{fact.text}</Text>
+            <Stack direction="horizontal" align="center">
+              <Text tone="muted" size="sm">{`${t.dossierSource}:`}</Text>
+              <Link href={fact.sourceUrl}>{fact.sourceUrl}</Link>
+            </Stack>
+          </Stack>
+        </Card>
+      ))}
+    </Stack>
+  )
+}
 
 function useAppAccess() {
   return useReadAction<AppAccessChoices>(app, 'appAccessChoices', {}, { collections: ['integrations', 'proposals', 'policies'] })
@@ -99,8 +150,6 @@ function GrantBanner() {
     </Banner>
   )
 }
-import { ACCOUNT_TIERS, BUYING_ROLES, LEAD_BASES, MESSAGE_CHANNELS } from '../shared/contracts'
-import { titles, useStrings } from './i18n'
 
 type CollectionName = keyof (typeof app)['collections'] & string
 
@@ -339,21 +388,31 @@ function QueuePage() {
               {proposals.items.map((p) => {
                 const lead = leadMap.get(p.lead)
                 const isEditing = editingId === p.id
+                const isManualTask = p.channel === 'call' || p.channel === 'linkedin'
+                const channelLabel =
+                  p.channel === 'call' ? t.callTask : p.channel === 'linkedin' ? t.linkedinTask : p.channel
                 return (
                   <Card key={p.id}>
                     <Stack>
                       <Stack direction="horizontal" justify="between" align="center">
                         <Stack direction="horizontal" align="center">
-                          <Badge tone="info">{p.channel}</Badge>
-                          <Badge tone="neutral">{p.kind}</Badge>
-                          {p.vetoDeadline ? <Badge tone="warning">15m veto window</Badge> : null}
+                          <Badge tone={isManualTask ? 'success' : 'info'}>{channelLabel}</Badge>
+                          <Badge tone="neutral">{p.kind === 'consent_fallback' ? t.manualOutreachTask : p.kind}</Badge>
+                          {p.vetoDeadline ? (
+                            <Badge tone="warning">{`${t.vetoWindowBadge} · ${p.vetoMinutes ?? DEFAULT_VETO_MINUTES}m`}</Badge>
+                          ) : null}
                           <Text weight="semibold">{lead ? `${lead.name} (${lead.contactEmail})` : p.lead}</Text>
                         </Stack>
-                        {lead ? (
-                          <Button variant="ghost" size="sm" onPress={() => navigate(`/leads/${lead.id}`)}>
-                            Inspect lead
-                          </Button>
-                        ) : null}
+                        <Stack direction="horizontal" align="center">
+                          {p.channel === 'linkedin' && lead?.linkedinUrl ? (
+                            <Link href={lead.linkedinUrl}>{t.openLinkedin}</Link>
+                          ) : null}
+                          {lead ? (
+                            <Button variant="ghost" size="sm" onPress={() => navigate(`/leads/${lead.id}`)}>
+                              Inspect lead
+                            </Button>
+                          ) : null}
+                        </Stack>
                       </Stack>
                       {p.rationale ? <Text tone="muted" size="sm">{`Why now: ${p.rationale}`}</Text> : null}
                       {isEditing ? (
@@ -764,24 +823,37 @@ function AccountsAndLeadsPage() {
 
 function GuardrailsPage() {
   const t = useStrings()
-  const policies = useCollection(app, 'policies', { limit: 100 })
+  const policies = useCollection(app, 'policies', { limit: 200 })
+  const rehabStates = useCollection(app, 'rehabStates', { limit: 200 })
+  const blocklist = useCollection(app, 'marketBlocklist', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
   const suppressions = useCollection(app, 'suppressions', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
   const integrations = useCollection(app, 'integrations', { limit: 5 })
   const savePolicy = useAction(app, 'setPolicy')
+  const addBlocklist = useAction(app, 'addBlocklistEntry')
+  const removeBlocklist = useAction(app, 'removeBlocklistEntry')
   const suppressAddress = useAction(app, 'suppressAddress')
   const saveIntegrations = useAction(app, 'grantApps')
-  const [view, setView] = useState<'policies' | 'suppressions' | 'integrations'>('policies')
+  const [view, setView] = useState<'policies' | 'blocklist' | 'suppressions' | 'integrations'>('policies')
 
+  const [policyMarket, setPolicyMarket] = useState('')
   const [channel, setChannel] = useState<(typeof MESSAGE_CHANNELS)[number]>('email')
   const access = useAppAccess()
   const knownKinds = access.data?.proposalKinds ?? []
+  const markets = access.data?.markets ?? []
   const [kindChoice, setKindChoice] = useState('')
   const [customKind, setCustomKind] = useState('')
   const kind = kindChoice === OTHER_KIND || knownKinds.length === 0 ? customKind.trim() : kindChoice
   const [callers, setCallers] = useState<string[]>([])
   const [readers, setReaders] = useState<string[]>([])
+  const [dossierReaders, setDossierReaders] = useState<string[]>([])
   const [trustLevel, setTrustLevel] = useState<(typeof TRUST_LEVELS)[number]>('manual')
+  const [vetoMinutes, setVetoMinutes] = useState(String(DEFAULT_VETO_MINUTES))
   const [dailyCap, setDailyCap] = useState('50')
+
+  const [blMarket, setBlMarket] = useState('')
+  const [blKind, setBlKind] = useState<(typeof BLOCKLIST_KINDS)[number]>('domain')
+  const [blValue, setBlValue] = useState('')
+  const [blNote, setBlNote] = useState('')
 
   const [supTarget, setSupTarget] = useState('')
   const [supReason, setSupReason] = useState<(typeof SUPPRESSION_REASONS)[number]>('manual')
@@ -790,8 +862,22 @@ function GuardrailsPage() {
     if (access.data) {
       setCallers(access.data.callers)
       setReaders(access.data.readers)
+      setDossierReaders(access.data.dossierReaders ?? [])
     }
   }, [access.data])
+
+  const trustLabels: Record<string, string> = {
+    manual: t.trustManual,
+    veto_15m: t.trustVeto,
+    auto: t.trustAuto,
+  }
+
+  const marketNameByKey = new Map(markets.map((m) => [m.marketKey, `${m.name} (${m.code})`]))
+  const marketOptions = [
+    { value: '', label: t.workspaceFallback },
+    ...markets.map((m) => ({ value: m.ref, label: `${m.name} (${m.code})` })),
+  ]
+  const rehabByKey = new Map(rehabStates.items.map((r) => [`${r.marketKey}:${r.channel}`, r]))
 
   return (
     <Page
@@ -799,36 +885,53 @@ function GuardrailsPage() {
       subtitle={t.policiesSub}
       icon="lock"
       views={[
-        { value: 'policies', label: 'Trust Policies' },
-        { value: 'suppressions', label: 'Suppressions', count: suppressions.items.length },
-        { value: 'integrations', label: 'App Permissions' },
+        { value: 'policies', label: t.trustPoliciesTab, count: policies.items.length },
+        { value: 'blocklist', label: t.blocklistTab, count: blocklist.items.length },
+        { value: 'suppressions', label: t.suppressionsTab, count: suppressions.items.length },
+        { value: 'integrations', label: t.integrationsTab },
       ]}
       view={view}
-      onViewChange={(v) => setView(v as 'policies' | 'suppressions' | 'integrations')}
+      onViewChange={(v) => setView(v as 'policies' | 'blocklist' | 'suppressions' | 'integrations')}
     >
       {view === 'policies' ? (
         <Stack gap="lg">
           <Card>
-            <Section title="Configure Graduated Trust Policy">
+            <Section title={t.policySectionTitle}>
               <Form
                 onSubmit={() => {
-                  void savePolicy.run({ channel, kind, trustLevel, dailyCap: Number(dailyCap) || 50 }).then(() => {
-                    void notify(t.saved)
-                    void policies.refresh()
-                  })
+                  void savePolicy
+                    .run({
+                      ...(policyMarket ? { market: policyMarket } : {}),
+                      channel,
+                      kind,
+                      trustLevel,
+                      vetoMinutes: Number(vetoMinutes) || DEFAULT_VETO_MINUTES,
+                      dailyCap: Number(dailyCap) || 50,
+                    })
+                    .then(() => {
+                      void notify(t.saved)
+                      void policies.refresh()
+                      void rehabStates.refresh()
+                    })
                 }}
               >
                 <Stack>
-                  <Grid columns={4}>
+                  <Grid columns={3}>
                     <Select
-                      label="Channel"
+                      label={t.marketLabel}
+                      value={policyMarket}
+                      onChange={setPolicyMarket}
+                      options={marketOptions}
+                    />
+                    <Select
+                      label={t.channelLabel}
                       value={channel}
                       onChange={(v) => setChannel(v as (typeof MESSAGE_CHANNELS)[number])}
                       options={MESSAGE_CHANNELS.map((c) => ({ value: c, label: humanize(c) }))}
                     />
                     {knownKinds.length > 0 ? (
                       <Select
-                        label="Kind of draft"
+                        label={t.kindLabel}
                         value={kindChoice}
                         placeholder="Choose what the rule covers"
                         onChange={setKindChoice}
@@ -837,17 +940,27 @@ function GuardrailsPage() {
                           { value: OTHER_KIND, label: 'Another kind…' },
                         ]}
                       />
-                    ) : null}
-                    {knownKinds.length === 0 || kindChoice === OTHER_KIND ? (
-                      <TextField label="Kind of draft" value={customKind} onChange={setCustomKind} placeholder="cold_step_1" />
-                    ) : null}
+                    ) : (
+                      <TextField label={t.kindLabel} value={customKind} onChange={setCustomKind} placeholder="cold_step_1" />
+                    )}
+                  </Grid>
+                  {knownKinds.length > 0 && kindChoice === OTHER_KIND ? (
+                    <TextField label={t.kindLabel} value={customKind} onChange={setCustomKind} placeholder="cold_step_1" />
+                  ) : null}
+                  <Grid columns={3}>
                     <Select
-                      label="Trust level"
+                      label={t.trustLevelLabel}
                       value={trustLevel}
                       onChange={(v) => setTrustLevel(v as (typeof TRUST_LEVELS)[number])}
-                      options={TRUST_LEVELS.map((tl) => ({ value: tl, label: TRUST_LABELS[tl] ?? humanize(tl) }))}
+                      options={TRUST_LEVELS.map((tl) => ({ value: tl, label: trustLabels[tl] ?? humanize(tl) }))}
                     />
-                    <TextField label="Daily cap" value={dailyCap} onChange={setDailyCap} />
+                    <Select
+                      label={t.vetoWindowLabel}
+                      value={vetoMinutes}
+                      onChange={setVetoMinutes}
+                      options={VETO_WINDOW_OPTIONS}
+                    />
+                    <TextField label={t.dailyCapLabel} value={dailyCap} onChange={setDailyCap} />
                   </Grid>
                   {knownKinds.length === 0 ? (
                     <Text tone="muted" size="sm">
@@ -855,7 +968,7 @@ function GuardrailsPage() {
                     </Text>
                   ) : null}
                   <Button type="submit" variant="primary" disabled={!kind} loading={savePolicy.loading}>
-                    Save policy
+                    {t.savePolicy}
                   </Button>
                 </Stack>
               </Form>
@@ -864,19 +977,152 @@ function GuardrailsPage() {
 
           <Table
             columns={[
-              { key: 'channel', label: 'Channel', width: 'sm' },
-              { key: 'kind', label: 'Proposal kind', width: 'md' },
-              { key: 'trustLevel', label: 'Trust level', type: 'badge', tones: { auto: 'success', veto_15m: 'warning', manual: 'neutral' } },
-              { key: 'dailyCap', label: 'Daily cap', type: 'number', align: 'end' },
+              { key: 'market', label: t.marketLabel, width: 'md' },
+              { key: 'channel', label: t.channelLabel, width: 'sm' },
+              { key: 'kind', label: t.kindLabel, width: 'md' },
+              { key: 'trustLevel', label: t.trustLevelLabel, type: 'badge', tones: { auto: 'success', veto_15m: 'warning', manual: 'neutral' } },
+              { key: 'vetoWindow', label: t.vetoWindowLabel, width: 'sm' },
+              { key: 'dailyCap', label: t.dailyCapLabel, type: 'number', align: 'end' },
+              { key: 'rehab', label: t.rehabStateLabel, type: 'badge', tones: { rehab: 'danger', healthy: 'success' } },
             ]}
-            rows={policies.items.map((p) => ({
-              id: p.id,
-              channel: p.channel,
-              kind: p.kind,
-              trustLevel: TRUST_LABELS[p.trustLevel] ?? p.trustLevel,
-              dailyCap: p.dailyCap,
-            }))}
+            rows={policies.items.map((p) => {
+              const scopeKey = p.marketKey ?? WORKSPACE_POLICY_KEY
+              const channelRehab = rehabByKey.get(`${scopeKey}:${p.channel}`)
+              const inRehab = Boolean(channelRehab?.inRehab || (!channelRehab && p.rehabSince))
+              const configuredTrust = p.rehabSince && p.preRehabTrustLevel ? p.preRehabTrustLevel : p.trustLevel
+              const configuredCap = p.rehabSince && p.preRehabDailyCap ? p.preRehabDailyCap : p.dailyCap
+              const effectiveTrust = inRehab ? 'manual' : configuredTrust
+              const effectiveCap = inRehab ? Math.min(configuredCap, 10) : configuredCap
+              return {
+                id: p.id,
+                market:
+                  scopeKey === WORKSPACE_POLICY_KEY
+                    ? t.workspaceFallback
+                    : (marketNameByKey.get(scopeKey) ?? p.market ?? scopeKey),
+                channel: p.channel,
+                kind: p.kind,
+                trustLevel: effectiveTrust,
+                vetoWindow: effectiveTrust === 'veto_15m' ? `${p.vetoMinutes ?? DEFAULT_VETO_MINUTES}m` : '—',
+                dailyCap: effectiveCap,
+                rehab: inRehab ? 'rehab' : 'healthy',
+              }
+            })}
           />
+
+          <Card>
+            <Section title={t.rehabSectionTitle}>
+              {rehabStates.items.length === 0 ? (
+                <EmptyState icon="check" title={t.rehabEmpty} description={t.rehabEmptyDesc} />
+              ) : (
+                <List>
+                  {rehabStates.items.map((r) => (
+                    <ListItem
+                      key={r.id}
+                      icon={r.inRehab ? 'lock' : 'check'}
+                      title={`${marketNameByKey.get(r.marketKey) ?? r.market ?? r.marketKey} · ${humanize(r.channel)}`}
+                      subtitle={
+                        r.inRehab
+                          ? `${r.rehabReason ?? t.rehabActive} · ${t.rehabProgress}: ${r.sendsSinceRehab ?? 0}/30`
+                          : `7d: ${r.sends7d ?? 0} sends, ${r.bounces7d ?? 0} bounces, ${r.unsubscribes7d ?? 0} unsubs`
+                      }
+                      meta={r.inRehab ? t.rehabActive : t.rehabHealthy}
+                    />
+                  ))}
+                </List>
+              )}
+            </Section>
+          </Card>
+        </Stack>
+      ) : view === 'blocklist' ? (
+        <Stack gap="lg">
+          <Card>
+            <Section title={t.blocklistSectionTitle}>
+              <Form
+                onSubmit={() => {
+                  if (!blValue.trim()) return
+                  void addBlocklist
+                    .run({
+                      ...(blMarket ? { market: blMarket } : {}),
+                      entryKind: blKind,
+                      value: blValue.trim(),
+                      note: blNote.trim() || undefined,
+                    })
+                    .then(() => {
+                      void notify(t.saved)
+                      setBlValue('')
+                      setBlNote('')
+                      void blocklist.refresh()
+                    })
+                }}
+              >
+                <Stack>
+                  <Grid columns={4}>
+                    <Select label={t.marketLabel} value={blMarket} onChange={setBlMarket} options={marketOptions} />
+                    <Select
+                      label={t.blocklistKindLabel}
+                      value={blKind}
+                      onChange={(v) => setBlKind(v as (typeof BLOCKLIST_KINDS)[number])}
+                      options={[
+                        { value: 'domain', label: t.blocklistDomain },
+                        { value: 'place_type', label: t.blocklistPlaceType },
+                      ]}
+                    />
+                    <TextField
+                      label={t.blocklistValueLabel}
+                      value={blValue}
+                      onChange={setBlValue}
+                      placeholder={blKind === 'domain' ? 'competitor.com' : 'government_office'}
+                      required
+                    />
+                    <TextField label={t.blocklistNoteLabel} value={blNote} onChange={setBlNote} />
+                  </Grid>
+                  <Button type="submit" variant="primary" loading={addBlocklist.loading}>
+                    {t.addBlocklist}
+                  </Button>
+                </Stack>
+              </Form>
+            </Section>
+          </Card>
+
+          {blocklist.items.length === 0 ? (
+            <EmptyState icon="lock" title={t.blocklistEmpty} description={t.blocklistEmptyDesc} />
+          ) : (
+            <Stack>
+              {blocklist.items.map((item) => (
+                <Card key={item.id}>
+                  <Stack direction="horizontal" justify="between" align="center">
+                    <Stack>
+                      <Stack direction="horizontal" align="center">
+                        <Badge tone={item.entryKind === 'domain' ? 'warning' : 'info'}>
+                          {item.entryKind === 'domain' ? t.blocklistDomain : t.blocklistPlaceType}
+                        </Badge>
+                        <Text weight="semibold">{item.value}</Text>
+                        <Text tone="muted" size="sm">
+                          {item.marketKey === WORKSPACE_POLICY_KEY
+                            ? t.workspaceFallback
+                            : (marketNameByKey.get(item.marketKey) ?? item.market ?? item.marketKey)}
+                        </Text>
+                      </Stack>
+                      {item.note ? <Text tone="muted" size="sm">{item.note}</Text> : null}
+                    </Stack>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={removeBlocklist.loading}
+                      onPress={() => {
+                        void removeBlocklist.run({ id: item.id }).then(() => {
+                          void notify(t.removed)
+                          void blocklist.refresh()
+                        })
+                      }}
+                    >
+                      {t.removeBlocklist}
+                    </Button>
+                  </Stack>
+                </Card>
+              ))}
+            </Stack>
+          )}
         </Stack>
       ) : view === 'suppressions' ? (
         <Stack gap="lg">
@@ -935,7 +1181,7 @@ function GuardrailsPage() {
           <Section title="Apps that work with your accounts, leads and deals">
             <Form
               onSubmit={() => {
-                void saveIntegrations.run({ callers, readers }).then(() => {
+                void saveIntegrations.run({ callers, readers, dossierReaders }).then(() => {
                   void notify('App permissions updated')
                   void integrations.refresh()
                   access.refresh()
@@ -954,14 +1200,19 @@ function GuardrailsPage() {
                       </Stack>
                       <Stack direction="horizontal">
                         <Checkbox
-                          label="Read in the background"
+                          label={t.permReadBg}
                           checked={readers.includes(a.id)}
                           onChange={(on) => setReaders((cur) => (on ? [...new Set([...cur, a.id])] : cur.filter((x) => x !== a.id)))}
                         />
                         <Checkbox
-                          label="Send drafts and updates"
+                          label={t.permCallers}
                           checked={callers.includes(a.id)}
                           onChange={(on) => setCallers((cur) => (on ? [...new Set([...cur, a.id])] : cur.filter((x) => x !== a.id)))}
+                        />
+                        <Checkbox
+                          label={t.permDossierReaders}
+                          checked={dossierReaders.includes(a.id)}
+                          onChange={(on) => setDossierReaders((cur) => (on ? [...new Set([...cur, a.id])] : cur.filter((x) => x !== a.id)))}
                         />
                       </Stack>
                     </Stack>
@@ -980,12 +1231,18 @@ function GuardrailsPage() {
 }
 
 function AccountDetailPage() {
+  const t = useStrings()
   const path = usePath()
   const navigate = useNavigate()
   const accountId = path.split('/')[2] ?? ''
   const { item: account, refresh: refreshAccount } = useRecord('accounts', accountId)
   const signals = useCollection(app, 'signals', { where: { account: accountId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
   const facts = useCollection(app, 'facts', { where: { account: accountId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 50 })
+  const acctDossier = useCollection(app, 'dossierFacts', {
+    where: { subjectKey: `account:${accountId}` },
+    orderBy: { field: 'collectedAt', direction: 'desc' },
+    limit: 100,
+  })
   const leads = useCollection(app, 'leads', { where: { account: accountId }, limit: 50 })
   const draftBrief = useAction(app, 'draftAccountBrief')
   const [tab, setTab] = useState('overview')
@@ -997,6 +1254,17 @@ function AccountDetailPage() {
       </Page>
     )
   }
+
+  const visibleAccountDossier: DossierFact[] = acctDossier.items
+    .filter((f) => typeof f.text === 'string' && typeof f.sourceUrl === 'string' && typeof f.collectedBy === 'string')
+    .map((f) => ({
+      kind: f.kind,
+      text: f.text!,
+      sourceUrl: f.sourceUrl!,
+      confidence: f.confidence,
+      collectedBy: f.collectedBy!,
+      collectedAt: f.collectedAt,
+    }))
 
   return (
     <Page
@@ -1021,6 +1289,7 @@ function AccountDetailPage() {
           onChange={setTab}
           tabs={[
             { value: 'overview', label: 'Overview' },
+            { value: 'dossier', label: t.dossier, count: visibleAccountDossier.length },
             { value: 'signals', label: 'Signals & Facts', count: signals.items.length + facts.items.length },
             { value: 'contacts', label: 'Contacts', count: leads.items.length },
             { value: 'audit', label: 'Audit' },
@@ -1034,11 +1303,12 @@ function AccountDetailPage() {
           <Stack>
             <Card>
               <Properties>
-                <Property label="Domain">{account.domain}</Property>
-                <Property label="Tier"><Badge tone="info">{account.tier ?? 'tier_2'}</Badge></Property>
-                <Property label="Status"><Badge tone="info">{account.status}</Badge></Property>
-                <Property label="Industry">{account.industry ?? '—'}</Property>
-                <Property label="Intent score">{String(account.intentScore ?? 0)}</Property>
+                <Property label="Domain" value={account.domain} />
+                <Property label="Tier" type="badge" value={account.tier ?? 'tier_2'} />
+                <Property label="Status" type="badge" value={account.status} />
+                <Property label="Industry" value={account.industry ?? '—'} />
+                <Property label="Intent score" value={String(account.intentScore ?? 0)} />
+                {account.dossierReadyAt ? <Property label={t.dossierReadyAt} value={account.dossierReadyAt} /> : null}
               </Properties>
             </Card>
             {account.summary ? (
@@ -1050,6 +1320,10 @@ function AccountDetailPage() {
             ) : null}
             <CustomFields app={app} collection="accounts" record={account} />
           </Stack>
+        ) : tab === 'dossier' ? (
+          <Section title={t.dossierFactsTitle}>
+            <DossierFactsPanel facts={visibleAccountDossier} emptyTitle={t.dossierEmpty} emptyDesc={t.dossierEmptyDesc} />
+          </Section>
         ) : tab === 'signals' ? (
           <Grid columns={2}>
             <Card>
@@ -1105,10 +1379,17 @@ function AccountDetailPage() {
 }
 
 function LeadDetailPage() {
+  const t = useStrings()
   const path = usePath()
   const leadId = path.split('/')[2] ?? ''
   const { item: lead } = useRecord('leads', leadId)
   const touches = useCollection(app, 'touches', { where: { lead: leadId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
+  const leadDossier = useReadAction<{ id: string; facts: DossierFact[] }>(
+    app,
+    'getLeadDossier',
+    leadId ? { lead: leadId } : null,
+    { collections: ['dossierFacts'] },
+  )
   const [tab, setTab] = useState('timeline')
 
   if (!lead) {
@@ -1119,6 +1400,8 @@ function LeadDetailPage() {
     )
   }
 
+  const dossierList = leadDossier.data?.facts ?? []
+
   return (
     <Page title={lead.name} subtitle={`${lead.contactEmail} · Score ${lead.score ?? 0}`} icon="user">
       <Stack gap="lg">
@@ -1128,6 +1411,7 @@ function LeadDetailPage() {
           onChange={setTab}
           tabs={[
             { value: 'timeline', label: 'Timeline', count: touches.items.length },
+            { value: 'dossier', label: t.dossier, count: dossierList.length },
             { value: 'details', label: 'Details' },
             { value: 'audit', label: 'Audit' },
           ]}
@@ -1140,11 +1424,12 @@ function LeadDetailPage() {
           <Stack>
             <Card>
               <Properties>
-                <Property label="Score">{`${lead.score ?? 0} (${lead.scoreReasons ?? 'initial'})`}</Property>
-                <Property label="Legal basis">{lead.basis}</Property>
-                <Property label="Suppression">{lead.suppressionState}</Property>
-                <Property label="SLA due">{lead.responseDue ?? '—'}</Property>
-                {lead.clickId ? <Property label="Attributed Click">{`${lead.clickNetwork ?? 'ads'} · ${lead.clickId}`}</Property> : null}
+                <Property label="Score" value={`${lead.score ?? 0} (${lead.scoreReasons ?? 'initial'})`} />
+                <Property label="Legal basis" value={lead.basis} />
+                <Property label="Suppression" value={lead.suppressionState} />
+                <Property label="SLA due" value={lead.responseDue ?? '—'} />
+                {lead.dossierRequestedAt ? <Property label={t.dossierRequestedAt} value={lead.dossierRequestedAt} /> : null}
+                {lead.clickId ? <Property label="Attributed Click" value={`${lead.clickNetwork ?? 'ads'} · ${lead.clickId}`} /> : null}
               </Properties>
             </Card>
             <Card>
@@ -1163,6 +1448,10 @@ function LeadDetailPage() {
               </Section>
             </Card>
           </Stack>
+        ) : tab === 'dossier' ? (
+          <Section title={t.dossierFactsTitle}>
+            <DossierFactsPanel facts={dossierList} emptyTitle={t.dossierEmpty} emptyDesc={t.dossierEmptyDesc} />
+          </Section>
         ) : tab === 'details' ? (
           <CustomFields app={app} collection="leads" record={lead} />
         ) : (
@@ -1432,10 +1721,8 @@ function CallDetailPage() {
             <Section title="AI MEDDIC & Objection Summary">
               <Stack>
                 <Properties>
-                  <Property label="Status">
-                    <Badge tone={call.status === 'analyzed' ? 'success' : 'info'}>{call.status}</Badge>
-                  </Property>
-                  <Property label="Competitors">{call.competitorsMentioned ?? 'None surfaced'}</Property>
+                  <Property label="Status" type="badge" value={call.status} tones={{ [call.status]: call.status === 'analyzed' ? 'success' : 'info' }} />
+                  <Property label="Competitors" value={call.competitorsMentioned ?? 'None surfaced'} />
                 </Properties>
                 <Text weight="semibold">MEDDIC Summary</Text>
                 <Text size="sm">{call.meddicSummary ?? 'Run AI analysis after the call or paste notes to extract MEDDIC qualification.'}</Text>

@@ -9,6 +9,65 @@ export const STAGE_TYPES = ['open', 'ongoing', 'on_hold', 'won', 'lost'] as cons
 export const LEAD_BASES = ['opt_out', 'legitimate_interest', 'consent', 'inbound', 'customer'] as const
 export const SUPPRESSION_STATES = ['active', 'suppressed'] as const
 export const AD_NETWORKS = ['google', 'linkedin', 'meta', 'tiktok'] as const
+export const TOUCH_KINDS = [
+  'sent',
+  'replied',
+  'positive_reply',
+  'ooo',
+  'bounced',
+  'unsubscribed',
+  'meeting_booked',
+  'note',
+  'auto_reply',
+  'negative_reply',
+  'neutral_reply',
+] as const
+export const DOSSIER_FACT_KINDS = [
+  'proof_of_attention',
+  'mirroring_phrase',
+  'specific',
+  'owner',
+  'role',
+  'trigger',
+  'firmographic',
+  'other',
+] as const
+export type DossierFactKind = (typeof DOSSIER_FACT_KINDS)[number]
+export type DossierFact = {
+  kind: DossierFactKind
+  text: string
+  sourceUrl: string
+  confidence: number
+  collectedBy: string
+  collectedAt: string
+}
+export const DOMAIN_ELIGIBILITY_REASONS = [
+  'in_pipeline',
+  'cooldown',
+  'contacted_90d',
+  'blocked',
+  'suppressed',
+] as const
+export type DomainEligibilityReason = (typeof DOMAIN_ELIGIBILITY_REASONS)[number]
+
+const DOSSIER_FACT_ITEM_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    kind: { type: 'string' as const, enum: [...DOSSIER_FACT_KINDS] },
+    text: { type: 'string' as const, minLength: 1, maxLength: 500 },
+    sourceUrl: { type: 'string' as const, format: 'uri' as const, maxLength: 500 },
+    confidence: { type: 'number' as const, minimum: 0, maximum: 1 },
+    collectedBy: { type: 'string' as const, minLength: 1, maxLength: 80 },
+    collectedAt: { type: 'string' as const, format: 'date-time' as const },
+  },
+  required: ['kind', 'text', 'sourceUrl', 'confidence', 'collectedBy', 'collectedAt'],
+}
+
+const DOSSIER_FACTS_SCHEMA = {
+  type: 'array' as const,
+  maxItems: 50,
+  items: DOSSIER_FACT_ITEM_SCHEMA,
+}
 
 export const marketContract = defineContract({
   label: {
@@ -35,11 +94,12 @@ export const marketContract = defineContract({
     productProfileUpdatedAt: { type: 'datetime' },
     activeFacts: { type: 'text' },
     activeLessons: { type: 'text' },
+    icpConfirmedAt: { type: 'datetime' },
   },
   actions: {
     getBriefing: {
       description:
-        'Returns what a writer needs for a market: the product profile researched from the product website (claims only from its pages, gaps marked), the active confirmed facts and the active lessons, also as ready text blocks. A missing or old profile is researched in the background unless `ensureProfile` is false; `productProfileStatus` then says `researching`.',
+        'Returns what a writer needs for a market: the product profile researched from the product website (claims only from its pages, gaps marked), the active confirmed facts and the active lessons, also as ready text blocks, plus confirmed ICP, personas, competitors, USP block and reported sending capacity when available. A missing or old profile is researched in the background unless `ensureProfile` is false; `productProfileStatus` then says `researching`.',
       optional: true,
       apps: true,
       target: 'market',
@@ -96,8 +156,81 @@ export const marketContract = defineContract({
           },
           factsBlock: { type: ['string', 'null'], maxLength: 8_000 },
           lessonsBlock: { type: ['string', 'null'], maxLength: 8_000 },
+          icp: {
+            type: 'object',
+            properties: {
+              industries: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 120 } },
+              sizes: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 80 } },
+              regions: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 120 } },
+              triggers: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 300 } },
+              exclusions: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 200 } },
+            },
+            required: ['industries', 'sizes', 'regions', 'triggers', 'exclusions'],
+          },
+          personas: {
+            type: 'array',
+            maxItems: 4,
+            items: {
+              type: 'object',
+              properties: {
+                role: { type: 'string', maxLength: 160 },
+                pains: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+                objections: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+                language: { type: 'string', maxLength: 200 },
+              },
+              required: ['role', 'pains', 'objections', 'language'],
+            },
+          },
+          competitors: {
+            type: 'array',
+            maxItems: 8,
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string', maxLength: 160 },
+                domain: { type: 'string', maxLength: 253 },
+                positioning: { type: 'string', maxLength: 500 },
+                weaknesses: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+              },
+              required: ['name', 'domain', 'positioning', 'weaknesses'],
+            },
+          },
+          uspBlock: { type: ['string', 'null'], maxLength: 8_000 },
+          capacity: {
+            type: 'object',
+            properties: {
+              reportedAt: { type: 'string', format: 'date-time' },
+              mailboxes: { type: 'number', integer: true, minimum: 0 },
+              firstTouchSlotsPerDay: { type: 'number', integer: true, minimum: 0 },
+            },
+            required: ['reportedAt', 'mailboxes', 'firstTouchSlotsPerDay'],
+          },
         },
         required: ['id', 'code', 'name', 'language', 'productProfileStatus', 'facts', 'lessons'],
+      },
+    },
+    reportCapacity: {
+      description:
+        'Reports the current active sending capacity (mailbox count and daily first-touch slots) for a market so sourcing allocators can size the lead buffer.',
+      optional: true,
+      apps: true,
+      target: 'market',
+      input: {
+        type: 'object',
+        properties: {
+          market: { type: 'string', ref: 'market@1' },
+          mailboxes: { type: 'number', integer: true, minimum: 0 },
+          firstTouchSlotsPerDay: { type: 'number', integer: true, minimum: 0 },
+        },
+        required: ['market', 'mailboxes', 'firstTouchSlotsPerDay'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'market@1' },
+          reportedAt: { type: 'string', format: 'date-time' },
+        },
+        required: ['id', 'reportedAt'],
       },
     },
   },
@@ -152,6 +285,30 @@ export const messageContract = defineContract({
         required: ['id', 'outcomeId'],
       },
     },
+    getSourcingHints: {
+      description:
+        'Returns sourcing hints derived for a messaging angle: up to 3 Google Places search terms, up to 5 web-research hints and an optional audience note.',
+      optional: true,
+      apps: true,
+      target: 'message',
+      input: {
+        type: 'object',
+        properties: {
+          message: { type: 'string', ref: 'message@1' },
+        },
+        required: ['message'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'message@1' },
+          placesTerms: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 160 } },
+          researchHints: { type: 'array', maxItems: 5, items: { type: 'string', maxLength: 300 } },
+          audienceNote: { type: ['string', 'null'], maxLength: 1_000 },
+        },
+        required: ['id', 'placesTerms', 'researchHints', 'audienceNote'],
+      },
+    },
   },
   states: {
     draft: {},
@@ -186,6 +343,7 @@ export const accountContract = defineContract({
     country: { type: 'string' },
     intentScore: { type: 'number' },
     summary: { type: 'text' },
+    dossierReadyAt: { type: 'datetime' },
   },
   actions: {
     upsert: {
@@ -240,6 +398,28 @@ export const accountContract = defineContract({
         required: ['id', 'intentScore'],
       },
     },
+    addFacts: {
+      description: 'Appends sourced dossier facts with provenance and confidence to an account and stamps dossierReadyAt.',
+      optional: true,
+      apps: true,
+      target: 'account',
+      input: {
+        type: 'object',
+        properties: {
+          account: { type: 'string', ref: 'account@1' },
+          facts: DOSSIER_FACTS_SCHEMA,
+        },
+        required: ['account', 'facts'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'account@1' },
+          added: { type: 'number', integer: true, minimum: 0 },
+        },
+        required: ['id', 'added'],
+      },
+    },
   },
   states: {
     prospect: {},
@@ -279,6 +459,8 @@ export const leadContract = defineContract({
     suppressionState: { type: 'enum', values: [...SUPPRESSION_STATES] },
     clickId: { type: 'string' },
     clickNetwork: { type: 'string' },
+    message: { type: 'ref', ref: 'message@1' },
+    dossierRequestedAt: { type: 'datetime' },
   },
   actions: {
     ingest: {
@@ -299,6 +481,8 @@ export const leadContract = defineContract({
           source: { type: 'string', maxLength: 80 },
           clickId: { type: 'string', maxLength: 200 },
           clickNetwork: { type: 'string', maxLength: 40 },
+          message: { type: 'string', ref: 'message@1' },
+          dossier: DOSSIER_FACTS_SCHEMA,
         },
         required: ['email', 'name'],
       },
@@ -322,7 +506,7 @@ export const leadContract = defineContract({
           lead: { type: 'string', ref: 'lead@1' },
           channel: { type: 'string', enum: [...MESSAGE_CHANNELS] },
           direction: { type: 'string', enum: ['outbound', 'inbound'] },
-          kind: { type: 'string', enum: ['sent', 'replied', 'positive_reply', 'ooo', 'bounced', 'unsubscribed', 'meeting_booked', 'note'] },
+          kind: { type: 'string', enum: [...TOUCH_KINDS] },
           subject: { type: 'string', maxLength: 300 },
           summary: { type: 'string', minLength: 1, maxLength: 2_000 },
           externalId: { type: 'string', maxLength: 200 },
@@ -431,6 +615,93 @@ export const leadContract = defineContract({
           reason: { type: ['string', 'null'] },
         },
         required: ['proposalId', 'status'],
+      },
+    },
+    dossier: {
+      description:
+        'Returns the sourced dossier facts (with source URL and confidence) attached to a lead and its account.',
+      optional: true,
+      apps: true,
+      target: 'lead',
+      input: {
+        type: 'object',
+        properties: {
+          lead: { type: 'string', ref: 'lead@1' },
+        },
+        required: ['lead'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', ref: 'lead@1' },
+          facts: DOSSIER_FACTS_SCHEMA,
+        },
+        required: ['id', 'facts'],
+      },
+    },
+    checkDomain: {
+      description:
+        'Checks whether a company domain is eligible to be sourced in a market (not already in pipeline, in cooldown, contacted within 90 days, blocked or suppressed).',
+      optional: true,
+      apps: true,
+      input: {
+        type: 'object',
+        properties: {
+          market: { type: 'string', ref: 'market@1' },
+          domain: { type: 'string', minLength: 3, maxLength: 253 },
+          placeTypes: {
+            type: 'array',
+            maxItems: 50,
+            items: { type: 'string', maxLength: 80 },
+          },
+        },
+        required: ['market', 'domain'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          eligible: { type: 'boolean' },
+          reason: { type: ['string', 'null'], enum: [...DOMAIN_ELIGIBILITY_REASONS] },
+        },
+        required: ['eligible', 'reason'],
+      },
+    },
+    policyStats: {
+      description:
+        'Returns 30-day approval-queue decision counts (approved unchanged, approved edited, rejected) per channel and proposal kind, plus 30-day delivery totals (sends, bounces, unsubscribes) for a market.',
+      optional: true,
+      apps: true,
+      input: {
+        type: 'object',
+        properties: {
+          market: { type: 'string', ref: 'market@1' },
+        },
+        required: ['market'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          windowDays: { type: 'number', integer: true, minimum: 1 },
+          policies: {
+            type: 'array',
+            maxItems: 100,
+            items: {
+              type: 'object',
+              properties: {
+                channel: { type: 'string', enum: [...MESSAGE_CHANNELS] },
+                kind: { type: 'string', maxLength: 80 },
+                approvedUnchanged: { type: 'number', integer: true, minimum: 0 },
+                approvedEdited: { type: 'number', integer: true, minimum: 0 },
+                rejected: { type: 'number', integer: true, minimum: 0 },
+              },
+              required: ['channel', 'kind', 'approvedUnchanged', 'approvedEdited', 'rejected'],
+            },
+          },
+          sends: { type: 'number', integer: true, minimum: 0 },
+          bounces: { type: 'number', integer: true, minimum: 0 },
+          unsubscribes: { type: 'number', integer: true, minimum: 0 },
+        },
+        required: ['windowDays', 'policies', 'sends', 'bounces', 'unsubscribes'],
       },
     },
   },

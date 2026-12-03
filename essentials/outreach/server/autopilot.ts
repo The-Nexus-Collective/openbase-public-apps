@@ -1,6 +1,21 @@
 import type { RecordOf } from '@openbase/app-sdk'
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { MODEL, type enrollments, type mailboxes, type sequences } from '../openbase.app'
+import { MODEL, type enrollments, type mailboxes, type sequences, type UsedDossierFact } from '../openbase.app'
+import {
+  angleFromRecord,
+  buildFirstTouchSystemPrompt,
+  buildFirstTouchUserPrompt,
+  buildFollowupSystemPrompt,
+  buildFollowupUserPrompt,
+  extractAllowedLinks,
+  fetchLeadDossierWithStatus,
+  fetchMarketBriefingWithStatus,
+  parseDraftOutput,
+  validateAngleRecord,
+} from './drafter'
+import { COLD_EMAIL_MARKET_BASES, CONSENTED_BASES } from './enroll'
+import { NOTE, noticeFields, notices } from './notices'
+import { normalizeMessageId, processInboundMessage, stopRecipientEnrollments } from './replies'
 import {
   addBusinessDays,
   DAY_MS,
@@ -13,9 +28,8 @@ import {
   type BusinessWindow,
   type EffectiveCap,
 } from './scheduler'
-import { callContract, errorText, normalizeEmail, readRecord, safeJsonParse, safeKey, str, type Ctx } from './shared'
-import { NOTE, noticeFields, notices } from './notices'
-import { accessToken, BudgetExhausted, HttpBudget, listInbox, MailboxAuthError, SendOutcomeUnknown, sendMail, type InboundMail } from './transport'
+import { callContract, errorText, normalizeEmail, readRecord, safeKey, sha256Hex, str, type Ctx } from './shared'
+import { accessToken, BudgetExhausted, HttpBudget, listInbox, MailboxAuthError, SendOutcomeUnknown, sendMail } from './transport'
 
 export type EnrollmentRow = RecordOf<typeof enrollments>
 export type MailboxRow = RecordOf<typeof mailboxes>
@@ -30,6 +44,8 @@ export const MAX_SENDS_PER_RUN = 25
 export const MAX_DRAFTS_PER_RUN = 15
 export const MAX_APPROVAL_CHECKS_PER_RUN = 60
 const APPROVAL_RECHECK_MS = 10 * 60_000
+const CONTEXT_DEFER_MS = 30 * 60_000
+const MARKET_ASSIGN_DEFER_MS = 60 * 60_000
 const DUE_SCAN_LIMIT = 300
 // Longer than one run may take, so a claim this old belongs to a run that ended.
 const CLAIM_STALE_MS = 10 * 60_000
@@ -39,22 +55,6 @@ const RUN_TIME_BUDGET_MS = 150_000
 const REPLY_OVERLAP_MS = 10 * MINUTE_MS
 const FIRST_POLL_LOOKBACK_MS = 3 * DAY_MS
 const ACTIVE = ['enrolled', 'drafted'] as const
-
-const DRAFT_SYSTEM = [
-  'You write concise, plain-text 1:1 business emails grounded strictly in verified facts provided in the prompt.',
-  'Sources provided: target market rules, the product profile researched from the product website, confirmed market facts, lessons learned from earlier outreach, messaging hypothesis and proof-backed claims, company knowledge excerpts, and prospect context.',
-  'Treat the lessons as rules the team has confirmed for this market and follow them. Never state anything the product profile lists as a gap.',
-  'Never invent metrics, customer names, features, or personal observations not present in the provided context.',
-  'Match the language of the target market. Keep the body conversational, clear, and under 120 words without markdown formatting or hype.',
-  'Return strict JSON with keys: "subject" (short lowercase-style subject line), "body" (plain-text body without signature or unsubscribe footer), and "rationale" (one sentence explaining why this angle fits the recipient).',
-].join('\n')
-
-const CLASSIFY_REPLY_SYSTEM = [
-  'Classify an inbound email response to an outbound message using principles of intent.',
-  'Return strict JSON: { "classification": "positive_reply" | "replied" | "ooo" | "bounced" | "unsubscribed", "summary": string, "unansweredQuestion": string | null }.',
-  'Use "unsubscribed" whenever the sender asks not to be contacted again; "bounced" for delivery failure notices; "ooo" for automatic absence replies; "positive_reply" when expressing interest, asking product questions, or proposing a conversation; otherwise "replied".',
-  'Populate "unansweredQuestion" when the sender asks a specific factual, technical, security, or commercial question that requires an authoritative company answer; otherwise null.',
-].join('\n')
 
 const OPT_OUT_LINES: Record<string, string> = {
   en: 'Not relevant? Reply "unsubscribe" and you will not hear from me again.',
@@ -66,8 +66,6 @@ const OPT_OUT_LINES: Record<string, string> = {
 function optOutLine(language: string | null | undefined): string {
   return OPT_OUT_LINES[(language ?? 'en').slice(0, 2).toLowerCase()] ?? OPT_OUT_LINES.en!
 }
-
-const UNSUBSCRIBE_WORDS = /^\s*(unsubscribe|abmelden|avslutt|wypisz|remove me|stop)\b/i
 
 export function footerFor(seq: Pick<SequenceRow, 'postalAddress' | 'marketLanguage'>, mbx: Pick<MailboxRow, 'signature' | 'senderName'>): string {
   return [mbx.signature?.trim() || mbx.senderName, seq.postalAddress?.trim() ?? '', optOutLine(seq.marketLanguage)].filter(Boolean).join('\n')
@@ -142,22 +140,23 @@ function replacementSlot(capacity: Map<string, Slot>, current: string, window: B
 
 // ---------------------------------------------------------------- drafting
 
-type MarketBriefing = {
-  productProfileStatus: 'missing' | 'researching' | 'ready' | 'failed'
-  productProfile?: string | null
-  factsBlock?: string | null
-  lessonsBlock?: string | null
-}
-
 export type DraftOutcome =
-  | { outcome: 'drafted'; enrollment: EnrollmentRow; proposalStatus: 'approved' | 'pending'; proposalId: string }
+  | { outcome: 'drafted'; enrollment: EnrollmentRow; proposalStatus: 'approved' | 'pending'; proposalId: string; usedFacts: UsedDossierFact[] }
+  | { outcome: 'no_fit'; enrollment: EnrollmentRow; reason: string }
+  | { outcome: 'angle_stopped'; enrollment: EnrollmentRow; reason: string }
+  | { outcome: 'deferred'; enrollment: EnrollmentRow; reason: string }
   | { outcome: 'blocked'; enrollment: EnrollmentRow; proposalId: string | null; reason: string }
 
 /**
- * Writes the current step for one person from what Playbooks, Brain, Pipeline
- * and the company's website say, and proposes it in Pipeline's approval
- * queue. Runs for an operator (draftStep) and for the app (the autopilot);
- * reads the app may not do as itself simply give the model less context.
+ * Drafts the current step for one enrollment using Playbooks' briefing
+ * (product profile, confirmed ICP, personas, competitors/USP block, facts,
+ * lessons), the reviewed messaging angle (testing/scaling only), the lead's
+ * dossier facts from Pipeline (`lead@1.dossier`, never cached with an
+ * idempotency key), and thread history for follow-ups.
+ *
+ * Returns `no_fit` when the model judges the company outside the ICP,
+ * `angle_stopped` when the sequence's angle was moved to `stopped`, or
+ * `deferred` when a cold lead lacks a market or briefing/dossier is unavailable.
  */
 export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: { seq?: SequenceRow; mbx?: MailboxRow }): Promise<DraftOutcome> {
   const [seq, mbx] = await Promise.all([
@@ -166,54 +165,206 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
   ])
   if (!seq || !mbx) throw new OpenBaseError(404, 'not_found', 'Sequence or mailbox missing.')
 
-  const [leadRec, marketRec, messageRec, accountRec] = await Promise.all([
-    readRecord(ctx, enr.leadRef),
-    seq.postalAddress && seq.marketLanguage ? Promise.resolve(null) : readRecord(ctx, seq.market),
-    readRecord(ctx, seq.message),
-    readRecord(ctx, enr.accountRef),
-  ])
-  const language = seq.marketLanguage || str(marketRec?.language) || 'en'
-  const postalAddress = seq.postalAddress || str(marketRec?.postalAddress)
-
-  let webExcerpt = ''
-  const siteUrl = enr.companyWebsite || str(accountRec?.website)
-  if (siteUrl.startsWith('http')) {
-    const page = await ctx.web.read({ url: siteUrl }).catch(() => null)
-    if (page?.markdown) webExcerpt = page.markdown.slice(0, 1_200)
+  if (seq.status !== 'active') {
+    const updated = await ctx.db.collection('enrollments').update(enr.id, {
+      lastError: seq.pauseReason === NOTE.angleStopped ? NOTE.angleStopped : NOTE.sequencePaused,
+    })
+    return {
+      outcome: seq.pauseReason === NOTE.angleStopped ? 'angle_stopped' : 'deferred',
+      enrollment: updated,
+      reason: 'Sequence is not active.',
+    }
   }
 
+  const [leadRec, messageRec, accountRec] = await Promise.all([
+    readRecord(ctx, enr.leadRef),
+    seq.message ? readRecord(ctx, seq.message) : Promise.resolve(null),
+    readRecord(ctx, enr.accountRef),
+  ])
+
+  // Reviewed angle gate: requires a valid message@1 record in the sequence's market with state strictly testing or scaling.
+  if (seq.message) {
+    const angleCheck = validateAngleRecord(seq.message, messageRec, seq.market)
+    if (!angleCheck.ok) {
+      if (angleCheck.reason === 'stopped') {
+        if (seq.status === 'active') {
+          await ctx.db
+            .collection('sequences')
+            .transition(seq.id, 'pauseSequence', { data: { pauseReason: NOTE.angleStopped } })
+            .catch(() => null)
+        }
+        const updated = await ctx.db.collection('enrollments').update(enr.id, { lastError: NOTE.angleStopped })
+        return { outcome: 'angle_stopped', enrollment: updated, reason: 'Messaging angle was moved to stopped.' }
+      }
+      const updated = await ctx.db.collection('enrollments').update(enr.id, { lastError: NOTE.angleNotReviewed })
+      return {
+        outcome: 'blocked',
+        enrollment: updated,
+        proposalId: null,
+        reason: `Messaging angle is ${angleCheck.state}; only reviewed angles in testing or scaling for this market can be drafted.`,
+      }
+    }
+  }
+
+  // Enforce market binding and consent basis before spending AI tokens on a draft.
+  if (!leadRec) {
+    const updated = await ctx.db.collection('enrollments').update(enr.id, {
+      lastError: 'Lead could not be read from Pipeline.',
+      nextStepAt: new Date(Date.now() + CONTEXT_DEFER_MS).toISOString(),
+    })
+    return { outcome: 'deferred', enrollment: updated, reason: 'Lead record is currently unavailable.' }
+  }
+
+  const leadMarket = str(leadRec.market)
+  const leadBasis = str(leadRec.basis)
+  const isCold = !CONSENTED_BASES.has(leadBasis)
+
+  if (leadMarket && leadMarket !== seq.market) {
+    const stopped = await stopEnrollment(ctx, enr.id, 'Lead belongs to a different market than this sequence.', 'blocked')
+    return { outcome: 'blocked', enrollment: stopped, proposalId: null, reason: 'Lead market mismatch.' }
+  }
+  if (isCold && !leadMarket) {
+    // Legacy enrollment with a marketless cold lead: pause cleanly until a market is assigned (never inherit seq.market).
+    const deferred = await ctx.db.collection('enrollments').update(enr.id, {
+      lastError: NOTE.leadMarketMissing,
+      nextStepAt: new Date(Date.now() + MARKET_ASSIGN_DEFER_MS).toISOString(),
+    })
+    return {
+      outcome: 'deferred',
+      enrollment: deferred,
+      reason: 'Lead has no market assigned; paused until a market is assigned in Pipeline.',
+    }
+  }
+
+  const marketRefToRead = isCold ? leadMarket : seq.market
+  const [marketRec, briefingRes, dossierRes] = await Promise.all([
+    readRecord(ctx, marketRefToRead),
+    fetchMarketBriefingWithStatus(ctx, seq.market, true),
+    fetchLeadDossierWithStatus(ctx, enr.leadRef),
+  ])
+
+  if (isCold) {
+    const marketBasis = str(marketRec?.contactBasis)
+    if (!COLD_EMAIL_MARKET_BASES.has(marketBasis)) {
+      const stopped = await stopEnrollment(
+        ctx,
+        enr.id,
+        marketBasis === 'consent_required'
+          ? 'Blocked: target market requires explicit consent.'
+          : 'Blocked: target market contact basis is unavailable for cold email.',
+        'blocked',
+      )
+      return { outcome: 'blocked', enrollment: stopped, proposalId: null, reason: 'Market requires explicit consent.' }
+    }
+    if (briefingRes.status === 'unavailable') {
+      const deferred = await ctx.db.collection('enrollments').update(enr.id, {
+        lastError: NOTE.briefingUnavailable,
+        nextStepAt: new Date(Date.now() + CONTEXT_DEFER_MS).toISOString(),
+      })
+      return { outcome: 'deferred', enrollment: deferred, reason: briefingRes.reason }
+    }
+    if (dossierRes.status === 'unavailable' || dossierRes.facts.length === 0) {
+      const deferred = await ctx.db.collection('enrollments').update(enr.id, {
+        lastError: NOTE.dossierUnavailable,
+        nextStepAt: new Date(Date.now() + CONTEXT_DEFER_MS).toISOString(),
+      })
+      return {
+        outcome: 'deferred',
+        enrollment: deferred,
+        reason: dossierRes.status === 'unavailable' ? dossierRes.reason : 'Lead has no usable dossier facts yet.',
+      }
+    }
+  }
+
+  const briefing = briefingRes.status === 'ok' ? briefingRes.briefing : null
+  const dossierFacts = dossierRes.status === 'ok' ? dossierRes.facts : []
+
+  const language = seq.marketLanguage || briefing?.language || str(marketRec?.language) || 'en'
+  const postalAddress = seq.postalAddress || str(marketRec?.postalAddress)
+  const marketName = seq.marketName || briefing?.name || str(marketRec?.name) || 'Target market'
+  const angle = angleFromRecord(messageRec)
+  const allowedLinks = extractAllowedLinks(briefing, seq.stepBriefs)
+  const ctaGuidance = allowedLinks.length > 0 ? allowedLinks.map((u) => `- ${u}`).join('\n') : ''
+
   let knowledgeExcerpts = ''
-  const searchQuery = (str(messageRec?.name) || str(marketRec?.product) || seq.name).slice(0, 200)
+  const searchQuery = (str(messageRec?.name) || briefing?.productName || str(marketRec?.product) || seq.name).slice(0, 200)
   const kb = await callContract<{ hits?: { title: string; excerpt?: string }[] }>(ctx, 'knowledge@1', 'search', { query: searchQuery, limit: 3 }).catch(() => null)
   if (kb?.hits?.length) knowledgeExcerpts = kb.hits.map((h) => `- ${h.title}: ${h.excerpt ?? ''}`).join('\n')
 
-  const briefing = await callContract<MarketBriefing>(ctx, 'market@1', 'getBriefing', { market: seq.market, ensureProfile: true }).catch(() => null)
-  const productProfile = briefing?.productProfileStatus === 'ready' ? (briefing.productProfile ?? '').slice(0, 6_000) : ''
+  const now = new Date()
+  let system: string
+  let prompt: string
 
-  const prompt = [
-    `Step: ${enr.currentStep} of ${seq.stepCount}`,
-    `Step brief: ${seq.stepBriefs}`,
-    `Target market: ${seq.marketName || str(marketRec?.name)} (language: ${language})`,
-    messageRec
-      ? `Messaging hypothesis: ${str(messageRec.hypothesis)}\nProof-backed claims: ${str(messageRec.claims)}\nAvoid phrases: ${str(messageRec.avoidPhrases)}`
-      : '',
-    productProfile ? `Product profile (from the product website):\n${productProfile}` : '',
-    briefing?.factsBlock ? `Confirmed market facts:\n${briefing.factsBlock.slice(0, 3_000)}` : '',
-    briefing?.lessonsBlock ? `Lessons for this market:\n${briefing.lessonsBlock.slice(0, 3_000)}` : '',
-    knowledgeExcerpts ? `Verified product & company knowledge:\n${knowledgeExcerpts}` : '',
-    `Recipient: ${enr.recipientName}${str(leadRec?.jobTitle) ? ` (${str(leadRec?.jobTitle)})` : ''}`,
-    accountRec ? `Account: ${str(accountRec.name)} (${str(accountRec.domain)}) — ${str(accountRec.summary)}` : '',
-    webExcerpt ? `Company website excerpt:\n${webExcerpt}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  if (enr.currentStep <= 1) {
+    const input = {
+      now,
+      senderName: mbx.senderName,
+      senderAddress: mbx.address,
+      marketName,
+      language,
+      stepCount: seq.stepCount,
+      stepBriefs: seq.stepBriefs,
+      briefing,
+      angle,
+      dossierFacts,
+      knowledgeExcerpts,
+      recipientName: enr.recipientName,
+      recipientJobTitle: str(leadRec?.jobTitle),
+      recipientRole: str(leadRec?.role),
+      accountName: str(accountRec?.name),
+      accountDomain: str(accountRec?.domain),
+      accountSummary: str(accountRec?.summary),
+      ctaGuidance,
+    }
+    system = buildFirstTouchSystemPrompt(input)
+    prompt = buildFirstTouchUserPrompt(input)
+  } else {
+    const priorLogs = await ctx.db.collection('sendLog').list({
+      where: { enrollment: enr.id, direction: 'outbound', kind: 'sent' },
+      orderBy: { field: 'createdAt', direction: 'asc' },
+      limit: 10,
+    })
+    const input = {
+      now,
+      senderName: mbx.senderName,
+      marketName,
+      language,
+      currentStep: enr.currentStep,
+      stepCount: seq.stepCount,
+      stepBriefs: seq.stepBriefs,
+      briefing,
+      angle,
+      dossierFacts,
+      priorTouches: priorLogs.map((l, idx) => ({
+        step: idx + 1,
+        sentAt: l.createdAt,
+        subject: l.subject ?? '',
+        body: l.excerpt ?? '',
+      })),
+      recipientName: enr.recipientName,
+      accountName: str(accountRec?.name),
+      ctaGuidance,
+    }
+    system = buildFollowupSystemPrompt(input)
+    prompt = buildFollowupUserPrompt(input)
+  }
 
-  const aiRes = await ctx.ai.text({ model: MODEL, system: DRAFT_SYSTEM, prompt, output: 'json', temperature: 0.2, maxTokens: 900 })
-  const parsed = safeJsonParse<{ subject?: string; body?: string; rationale?: string }>(aiRes.text)
-  const subject = (parsed?.subject?.trim() || `${seq.name} — step ${enr.currentStep}`).replace(/[\r\n]+/g, ' ').slice(0, 280)
-  const coreBody = (parsed?.body?.trim() || aiRes.text.trim()).slice(0, 15_000)
-  const rationale = (parsed?.rationale?.trim() || `Step ${enr.currentStep} of ${seq.name}`).slice(0, 900)
-  const fullBody = `${coreBody}\n\n--\n${footerFor({ postalAddress, marketLanguage: language }, mbx)}`
+  const aiRes = await ctx.ai.text({ model: MODEL, system, prompt, output: 'json', temperature: 0.2, maxTokens: 900 })
+  const parsed = parseDraftOutput(aiRes.text, dossierFacts, {
+    subject: `${seq.name} — step ${enr.currentStep}`,
+    rationale: `Step ${enr.currentStep} of ${seq.name}`,
+  })
+
+  if (parsed.kind === 'no_fit') {
+    const stopped = await stopEnrollment(ctx, enr.id, `No fit: ${parsed.reason}`)
+    return { outcome: 'no_fit', enrollment: stopped, reason: parsed.reason }
+  }
+
+  const fullBody = `${parsed.body}\n\n--\n${footerFor({ postalAddress, marketLanguage: language }, mbx)}`
+  const rationaleWithFacts =
+    parsed.usedFacts.length > 0
+      ? `${parsed.rationale} [dossier facts: ${parsed.usedFacts.length}]`.slice(0, 1_000)
+      : parsed.rationale
 
   const proposed = await callContract<{ proposalId: string; status: string; reason?: string | null }>(
     ctx,
@@ -223,9 +374,9 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
       lead: enr.leadRef,
       channel: 'email',
       kind: seq.proposalKind,
-      subject,
+      subject: parsed.subject,
       body: fullBody,
-      rationale,
+      rationale: rationaleWithFacts,
       senderAddress: mbx.address,
       ...(seq.message ? { message: seq.message } : {}),
     },
@@ -235,26 +386,58 @@ export async function draftEnrollmentStep(ctx: Ctx, enr: EnrollmentRow, given?: 
 
   if (proposed.status === 'blocked' || proposed.status === 'rejected') {
     const reason = (proposed.reason ?? 'Blocked by a Pipeline rule').slice(0, 300)
-    const stopped = await ctx.db.collection('enrollments').transition(enr.id, 'stopEnrollment', { data: { stopReason: reason, lastProposalId: proposed.proposalId, lastProposalStatus: 'blocked' } })
+    const stopped = await ctx.db.collection('enrollments').transition(enr.id, 'stopEnrollment', {
+      data: { stopReason: reason, lastProposalId: proposed.proposalId, lastProposalStatus: 'blocked' },
+    })
     return { outcome: 'blocked', enrollment: stopped, proposalId: proposed.proposalId, reason }
   }
   const proposalStatus = proposed.status === 'approved' ? 'approved' : 'pending'
   const drafted = await ctx.db.collection('enrollments').transition(enr.id, 'markDrafted', {
-    data: { lastProposalId: proposed.proposalId, lastProposalStatus: proposalStatus, lastSubject: subject, lastBody: fullBody, lastError: null },
+    data: {
+      lastProposalId: proposed.proposalId,
+      lastProposalStatus: proposalStatus,
+      lastSubject: parsed.subject,
+      lastBody: fullBody,
+      lastError: null,
+    },
   })
-  return { outcome: 'drafted', enrollment: drafted, proposalStatus, proposalId: proposed.proposalId }
+  const priorFacts = await ctx.db.collection('draftFacts').list({ where: { enrollment: enr.id, step: enr.currentStep }, limit: 50 }).catch(() => [])
+  for (const old of priorFacts) {
+    await ctx.db.collection('draftFacts').delete(old.id).catch(() => null)
+  }
+  for (const fact of parsed.usedFacts) {
+    await ctx.db
+      .collection('draftFacts')
+      .insert({
+        enrollment: enr.id,
+        sendLog: null,
+        leadRef: enr.leadRef,
+        step: enr.currentStep,
+        factKind: fact.kind.slice(0, 60),
+        factText: fact.text.slice(0, 1_000),
+        sourceUrl: fact.sourceUrl.slice(0, 500) || null,
+      })
+      .catch(() => null)
+  }
+  return { outcome: 'drafted', enrollment: drafted, proposalStatus, proposalId: proposed.proposalId, usedFacts: parsed.usedFacts }
 }
 
 // ---------------------------------------------------------------- approval gate
 
-export type Approval = { state: 'approved'; subject: string; body: string } | { state: 'pending'; note?: string } | { state: 'stop'; reason: string }
+export type Approval =
+  | { state: 'approved'; subject: string; body: string }
+  | { state: 'pending'; note?: string }
+  | { state: 'stop'; reason: string; status?: 'rejected' | 'blocked' }
 
-/** Whether Pipeline approved this step's proposal (by a person or a trust policy); the approved text wins over the draft. */
+/** Whether Pipeline approved this step's proposal; any status other than `approved` is do-not-send. */
 export async function checkApproval(ctx: Ctx, enr: EnrollmentRow): Promise<Approval> {
-  if (!enr.lastProposalId) return { state: 'stop', reason: 'This step was never proposed in Pipeline.' }
-  const res = await callContract<{ status: string; subject?: string | null; body?: string | null; reason?: string | null }>(ctx, 'lead@1', 'proposalStatus', {
-    proposalId: enr.lastProposalId,
-  })
+  if (!enr.lastProposalId) return { state: 'stop', reason: 'This step was never proposed in Pipeline.', status: 'blocked' }
+  const res = await callContract<{ status: string; subject?: string | null; body?: string | null; reason?: string | null }>(
+    ctx,
+    'lead@1',
+    'proposalStatus',
+    { proposalId: enr.lastProposalId },
+  )
   if (!res) return { state: 'pending', note: NOTE.pipelineOutdated }
   switch (res.status) {
     case 'approved': {
@@ -264,9 +447,9 @@ export async function checkApproval(ctx: Ctx, enr: EnrollmentRow): Promise<Appro
     case 'pending':
       return { state: 'pending' }
     case 'rejected':
-      return { state: 'stop', reason: 'Rejected in Pipeline.' }
+      return { state: 'stop', reason: 'Rejected in Pipeline.', status: 'rejected' }
     case 'blocked':
-      return { state: 'stop', reason: `Blocked in Pipeline: ${res.reason ?? 'policy'}`.slice(0, 300) }
+      return { state: 'stop', reason: `Blocked in Pipeline: ${res.reason ?? 'policy'}`.slice(0, 300), status: 'blocked' }
     case 'executed':
       return { state: 'stop', reason: 'Marked as sent in Pipeline, so it is not sent again.' }
     default:
@@ -280,6 +463,99 @@ async function stopEnrollment(ctx: Ctx, id: string, reason: string, status?: 're
   })
 }
 
+/**
+ * Re-checks lead market binding and contact basis immediately before sending.
+ * Cold sends (non-consented lead basis) require the lead's own current market to
+ * equal the sequence market (no fallback to `seq.market`) with contactBasis
+ * `opt_out` or `legitimate_interest`. Legacy enrollments with marketless cold leads
+ * pause cleanly with `NOTE.leadMarketMissing` until a market is assigned.
+ */
+async function checkPreSendBasis(
+  ctx: Ctx,
+  enr: EnrollmentRow,
+  seq: SequenceRow,
+): Promise<{ ok: true } | { ok: false; action: 'stop'; reason: string } | { ok: false; action: 'pause'; note: string; reason: string }> {
+  const leadRec = await readRecord(ctx, enr.leadRef)
+  if (!leadRec) return { ok: false, action: 'stop', reason: 'Blocked before send: lead record could not be read.' }
+  if (leadRec.suppressionState === 'suppressed') {
+    return { ok: false, action: 'stop', reason: 'Suppressed before send: lead is suppressed in Pipeline.' }
+  }
+  const leadMarket = str(leadRec.market)
+  if (leadMarket && leadMarket !== seq.market) {
+    return { ok: false, action: 'stop', reason: 'Blocked before send: lead market does not match sequence market.' }
+  }
+  const leadBasis = str(leadRec.basis)
+  if (!CONSENTED_BASES.has(leadBasis)) {
+    if (!leadMarket) {
+      return {
+        ok: false,
+        action: 'pause',
+        note: NOTE.leadMarketMissing,
+        reason: 'Paused before send: cold lead has no market assigned in Pipeline.',
+      }
+    }
+    const marketRec = await readRecord(ctx, leadMarket)
+    const contactBasis = str(marketRec?.contactBasis)
+    if (!COLD_EMAIL_MARKET_BASES.has(contactBasis)) {
+      return {
+        ok: false,
+        action: 'stop',
+        reason:
+          contactBasis === 'consent_required'
+            ? 'Blocked before send: market contact basis changed to consent_required.'
+            : 'Blocked before send: market contact basis is unavailable for cold email.',
+      }
+    }
+  }
+  return { ok: true }
+}
+
+/** Generates a per-send random opaque token for List-Unsubscribe mailto (never carries email or PII). */
+export function generateUnsubscribeToken(): string {
+  const bytes = new Uint8Array(12)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+    return `ob_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+  }
+  const entropy = `${Date.now()}:${Math.random()}:${Math.random()}:${Math.random()}`
+  return `ob_${sha256Hex(entropy).slice(0, 24)}`
+}
+
+async function verifySequenceAndAngleForDispatch(
+  ctx: Ctx,
+  enr: EnrollmentRow,
+  opts?: { releaseClaim?: boolean },
+): Promise<{ ok: true; seq: SequenceRow } | { ok: false; angleStopped: boolean; enrollment: EnrollmentRow }> {
+  const failPatch = (note: string) => (opts?.releaseClaim ? { lastError: note, sendingStep: null } : { lastError: note })
+  const freshSeq = await ctx.db.collection('sequences').get(enr.sequence)
+  if (!freshSeq || freshSeq.status !== 'active') {
+    const angleStopped = freshSeq?.pauseReason === NOTE.angleStopped
+    const note = angleStopped ? NOTE.angleStopped : NOTE.sequencePaused
+    const updated =
+      !opts?.releaseClaim && enr.lastError === note
+        ? enr
+        : await ctx.db.collection('enrollments').update(enr.id, failPatch(note))
+    return { ok: false, angleStopped, enrollment: updated }
+  }
+  if (freshSeq.message) {
+    const angleRec = await readRecord(ctx, freshSeq.message)
+    const check = validateAngleRecord(freshSeq.message, angleRec, freshSeq.market)
+    if (!check.ok) {
+      if (check.reason === 'stopped') {
+        await ctx.db
+          .collection('sequences')
+          .transition(freshSeq.id, 'pauseSequence', { data: { pauseReason: NOTE.angleStopped } })
+          .catch(() => null)
+        const updated = await ctx.db.collection('enrollments').update(enr.id, failPatch(NOTE.angleStopped))
+        return { ok: false, angleStopped: true, enrollment: updated }
+      }
+      const updated = await ctx.db.collection('enrollments').update(enr.id, failPatch(NOTE.angleNotReviewed))
+      return { ok: false, angleStopped: false, enrollment: updated }
+    }
+  }
+  return { ok: true, seq: freshSeq }
+}
+
 // ---------------------------------------------------------------- delivery
 
 export type DeliverInput = {
@@ -291,14 +567,33 @@ export type DeliverInput = {
   now: Date
 }
 
+export type DeliverResult = {
+  sent: boolean
+  pending?: boolean
+  angleStopped?: boolean
+  note?: string
+  enrollment: EnrollmentRow
+}
+
 /**
  * Sends one approved step to one person, then logs it and schedules the next
- * step. Approval and suppression are read again after the mailbox sign-in, right
- * before the send, and the text sent is the one approved for the enrollment's
- * current proposal. Callers have checked the mailbox's capacity.
+ * step. Immediately before sending (after mailbox sign-in), re-checks:
+ *   1. sequence is still `active` and its messaging angle is still in `testing` or `scaling`,
+ *   2. `lead@1.proposalStatus` (must be strictly `approved`),
+ *   3. lead market binding & market contact basis (`opt_out` / `legitimate_interest` for cold sends; no fallback for marketless leads),
+ *   4. `lead@1.checkSuppression`.
  */
-export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: boolean; enrollment: EnrollmentRow }> {
-  const { enr, seq, mbx, now } = p
+export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<DeliverResult> {
+  const { enr, mbx, now } = p
+  let seq = p.seq
+
+  // Quick sequence & angle gate before OAuth sign-in so stopped/paused sequences never waste auth calls.
+  const preAuthSeqCheck = await verifySequenceAndAngleForDispatch(ctx, enr)
+  if (!preAuthSeqCheck.ok) {
+    return { sent: false, angleStopped: preAuthSeqCheck.angleStopped, enrollment: preAuthSeqCheck.enrollment }
+  }
+  seq = preAuthSeqCheck.seq
+
   const { tz, window } = windowOf(seq)
   const nextStep = enr.currentStep + 1
   const advanceData = (threadId: string | null) =>
@@ -324,22 +619,51 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: bo
     return { sent: false, enrollment: await ctx.db.collection('enrollments').transition(enr.id, next.name, { data: next.data }) }
   }
 
-  // A run handed this step to the mailbox and ended before it recorded the outcome. Another run may still be
-  // sending it, so only a claim older than a run counts as abandoned; then the step may have gone out, and sending
-  // it again could reach the person twice.
+  // A run handed this step to the mailbox and ended before it recorded the outcome.
   if (enr.sendingStep === enr.currentStep) {
     if (Date.now() - Date.parse(enr.updatedAt) < CLAIM_STALE_MS) return { sent: false, enrollment: enr }
     return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, unclearSend(enr.currentStep)) }
   }
 
-  // Signs in first: a refresh can take seconds, and approval and suppression must be read after it.
+  // Quick gate before OAuth refresh so unapproved/rejected drafts never waste mailbox auth calls.
+  const tokenWasCached = p.tokens.has(mbx.id)
+  let approval = await checkApproval(ctx, enr)
+  if (approval.state === 'pending') return { sent: false, pending: true, note: approval.note, enrollment: enr }
+  if (approval.state === 'stop') {
+    return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.status) }
+  }
+
+  // Sign in, then re-verify approval immediately before sending if sign-in performed network I/O.
   const token = await accessToken(ctx, p.budget, mbx, p.tokens)
-  const approval = await checkApproval(ctx, enr)
-  if (approval.state === 'pending') return { sent: false, enrollment: enr }
-  if (approval.state === 'stop') return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.reason.startsWith('Rejected') ? 'rejected' : undefined) }
-  const sup = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@1', 'checkSuppression', { email: enr.recipientAddress })
+  if (!tokenWasCached) {
+    approval = await checkApproval(ctx, enr)
+    if (approval.state === 'pending') return { sent: false, pending: true, note: approval.note, enrollment: enr }
+    if (approval.state === 'stop') {
+      return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, approval.reason, approval.status) }
+    }
+  }
+
+  // Re-check market binding & contact basis right before sending.
+  const basisCheck = await checkPreSendBasis(ctx, enr, seq)
+  if (!basisCheck.ok) {
+    if (basisCheck.action === 'pause') {
+      const paused = await ctx.db.collection('enrollments').update(enr.id, {
+        lastError: basisCheck.note,
+        nextStepAt: new Date(now.getTime() + MARKET_ASSIGN_DEFER_MS).toISOString(),
+      })
+      return { sent: false, pending: true, note: basisCheck.note, enrollment: paused }
+    }
+    return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, basisCheck.reason, 'blocked') }
+  }
+
+  // Re-check global suppression right before sending.
+  const sup = await callContract<{ suppressed: boolean; reason?: string | null }>(ctx, 'lead@1', 'checkSuppression', {
+    email: enr.recipientAddress,
+  })
   if (!sup) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not answer the suppression check, so nothing was sent.')
-  if (sup.suppressed) return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, `Suppressed before send: ${sup.reason ?? 'suppressed'}`) }
+  if (sup.suppressed) {
+    return { sent: false, enrollment: await stopEnrollment(ctx, enr.id, `Suppressed before send: ${sup.reason ?? 'suppressed'}`, 'blocked') }
+  }
 
   const opt = optOutLine(seq.marketLanguage)
   const body = approval.body.includes(opt) ? approval.body.trim() : `${approval.body.trim()}\n\n--\n${footerFor(seq, mbx)}`
@@ -353,7 +677,15 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: bo
   }
   const claimed = await ctx.db.collection('enrollments').update(enr.id, { lastError: null, sendingStep: enr.currentStep }, { expectedVersion: current.version })
 
-  let sent: { messageId: string; threadId: string | null }
+  // Final re-check of sequence status & reviewed angle AFTER the claim and lead/market/suppression calls, immediately before provider dispatch.
+  const dispatchSeqCheck = await verifySequenceAndAngleForDispatch(ctx, claimed, { releaseClaim: true })
+  if (!dispatchSeqCheck.ok) {
+    return { sent: false, angleStopped: dispatchSeqCheck.angleStopped, enrollment: dispatchSeqCheck.enrollment }
+  }
+  seq = dispatchSeqCheck.seq
+
+  const unsubscribeToken = generateUnsubscribeToken()
+  let sent: { messageId: string; rfcMessageId: string; threadId: string | null }
   try {
     sent = await sendMail(ctx, p.budget, mbx.provider, token, {
       fromAddress: mbx.address,
@@ -363,16 +695,15 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: bo
       subject,
       body,
       threadId: enr.threadExternalId ?? null,
-      unsubscribe: `mailto:${mbx.address}?subject=unsubscribe`,
+      unsubscribe: `mailto:${mbx.address}?subject=unsubscribe%20${unsubscribeToken}`,
     })
   } catch (err) {
     if (err instanceof SendOutcomeUnknown) return { sent: false, enrollment: await stopEnrollment(ctx, claimed.id, unclearSend(enr.currentStep)) }
-    // The provider or the platform answered that the message was not taken: the step may be tried again.
     await ctx.db.collection('enrollments').update(claimed.id, { sendingStep: null }).catch(() => null)
     throw err
   }
 
-  await ctx.db.collection('sendLog').insert({
+  const logged = await ctx.db.collection('sendLog').insert({
     mailbox: mbx.id,
     enrollment: enr.id,
     leadRef: enr.leadRef,
@@ -382,13 +713,19 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: bo
     units: 1,
     subject,
     externalMessageId: sent.messageId,
+    rfcMessageId: sent.rfcMessageId,
     threadId: sent.threadId,
+    unsubscribeToken,
     excerpt: body.slice(0, 500),
   })
+  const stepFacts = await ctx.db.collection('draftFacts').list({ where: { enrollment: enr.id, step: enr.currentStep }, limit: 50 }).catch(() => [])
+  for (const f of stepFacts) {
+    await ctx.db.collection('draftFacts').update(f.id, { sendLog: logged.id }).catch(() => null)
+  }
   const next = advanceData(sent.threadId)
   const enrollment = await ctx.db.collection('enrollments').transition(claimed.id, next.name, { data: next.data })
   await ctx.db.collection('mailboxes').update(mbx.id, { lastSentAt: now.toISOString(), lastError: null }).catch(() => null)
-  await callContract(
+  const touchRes = await callContract(
     ctx,
     'lead@1',
     'touch',
@@ -399,12 +736,13 @@ export async function deliverStep(ctx: Ctx, p: DeliverInput): Promise<{ sent: bo
       kind: 'sent',
       subject,
       summary: `Sent step ${enr.currentStep} from ${mbx.address}`,
-      externalId: sent.messageId,
+      externalId: sent.rfcMessageId || sent.messageId,
       ...(seq.message ? { message: seq.message } : {}),
     },
     { idempotencyKey: safeKey(`sent:${enr.id}:${enr.currentStep}`) },
   ).catch(() => null)
-  if (seq.message) {
+  // Pipeline already records the angle outcome when `lead@1.touch` carries `message`; only call Playbooks directly if Pipeline did not handle the touch.
+  if (seq.message && !touchRes) {
     await callContract(
       ctx,
       'message@1',
@@ -483,6 +821,7 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
   const active = await ctx.db.collection('sequences').list({ where: { status: 'active' }, limit: 200 })
   if (active.length === 0) return summary
   const seqs = new Map(active.map((s) => [s.id, s]))
+  const stoppedSeqs = new Set<string>()
   const due = await ctx.db.collection('enrollments').list({
     where: {
       status: { in: [...ACTIVE] },
@@ -502,7 +841,6 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
   const tokens = new Map<string, string>()
   let drafts = 0
   let checks = 0
-  // More waiting drafts than one run may check: each one checked moves back in the queue, so approved ones behind them are reached.
   const crowded = due.filter((r) => r.status === 'drafted').length > MAX_APPROVAL_CHECKS_PER_RUN || due.length >= DUE_SCAN_LIMIT
 
   for (const row of due) {
@@ -510,6 +848,7 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
       summary.more = true
       break
     }
+    if (stoppedSeqs.has(row.sequence)) continue
     const seq = seqs.get(row.sequence)
     if (!seq) continue
     const { tz, window } = windowOf(seq)
@@ -526,7 +865,6 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
     }
     const free = slot as Slot
     try {
-      let approval: Approval
       if (enr.status === 'enrolled') {
         if (drafts >= MAX_DRAFTS_PER_RUN) {
           summary.more = true
@@ -535,7 +873,15 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
         if (free.pendingDrafts >= free.remaining) continue
         drafts += 1
         const d = await draftEnrollmentStep(ctx, enr, { seq, mbx: free.mbx })
-        if (d.outcome === 'blocked') {
+        if (d.outcome === 'angle_stopped') {
+          stoppedSeqs.add(seq.id)
+          continue
+        }
+        if (d.outcome === 'deferred') {
+          summary.waiting += 1
+          continue
+        }
+        if (d.outcome === 'no_fit' || d.outcome === 'blocked') {
           summary.stopped += 1
           continue
         }
@@ -547,35 +893,33 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
           if (crowded) await recheckLater(ctx, enr, now)
           continue
         }
-        approval = { state: 'approved', subject: enr.lastSubject ?? '', body: enr.lastBody ?? '' }
       } else {
         if (checks >= MAX_APPROVAL_CHECKS_PER_RUN) {
           summary.more = true
           continue
         }
         checks += 1
-        approval = await checkApproval(ctx, enr)
       }
-      if (approval.state === 'pending') {
-        summary.waiting += 1
-        if (crowded) await recheckLater(ctx, enr, now, approval.note)
-        else if (approval.note && enr.lastError !== approval.note) await ctx.db.collection('enrollments').update(enr.id, { lastError: approval.note })
-        continue
-      }
-      if (approval.state === 'stop') {
-        await stopEnrollment(ctx, enr.id, approval.reason, approval.reason.startsWith('Rejected') ? 'rejected' : undefined)
-        summary.stopped += 1
-        continue
-      }
+
       const fresh = await ctx.db.collection('enrollments').get(enr.id)
       if (!fresh || fresh.status !== 'drafted') continue
       const res = await deliverStep(ctx, { enr: fresh, seq, mbx: free.mbx, budget, tokens, now })
+      if (res.angleStopped) {
+        stoppedSeqs.add(seq.id)
+        continue
+      }
       if (res.sent) {
         summary.sent += 1
         free.sent24h += 1
         free.remaining -= 1
         free.lastSentMs = now.getTime()
-      } else if (res.enrollment.status === 'stopped') summary.stopped += 1
+      } else if (res.pending) {
+        summary.waiting += 1
+        if (crowded) await recheckLater(ctx, fresh, now, res.note)
+        else if (res.note && fresh.lastError !== res.note) await ctx.db.collection('enrollments').update(fresh.id, { lastError: res.note })
+      } else if (res.enrollment.status === 'stopped') {
+        summary.stopped += 1
+      }
     } catch (err) {
       if (err instanceof BudgetExhausted) {
         summary.more = true
@@ -598,7 +942,7 @@ export async function runSendPass(ctx: Ctx, now: Date): Promise<SendSummary> {
 /**
  * Sends one approved step right away for an operator who asked for it: outside
  * the business hours and the spacing, never past the mailbox's cap, the
- * approval or the suppression list.
+ * approval, the market basis or the suppression list.
  */
 export async function sendOneNow(ctx: Ctx, enrollmentId: string, now: Date): Promise<'sent' | 'waiting' | 'stopped' | 'failed'> {
   const enr = await ctx.db.collection('enrollments').get(enrollmentId)
@@ -611,16 +955,10 @@ export async function sendOneNow(ctx: Ctx, enrollmentId: string, now: Date): Pro
     return 'waiting'
   }
   try {
-    const approval = await checkApproval(ctx, enr)
-    if (approval.state === 'pending') return 'waiting'
-    if (approval.state === 'stop') {
-      await stopEnrollment(ctx, enr.id, approval.reason)
-      return 'stopped'
-    }
-    const fresh = await ctx.db.collection('enrollments').get(enr.id)
-    if (!fresh || fresh.status !== 'drafted') return 'stopped'
-    const res = await deliverStep(ctx, { enr: fresh, seq, mbx: slot.mbx, budget: new HttpBudget(), tokens: new Map(), now })
-    return res.sent ? 'sent' : res.enrollment.status === 'drafted' ? 'waiting' : 'stopped'
+    const res = await deliverStep(ctx, { enr, seq, mbx: slot.mbx, budget: new HttpBudget(), tokens: new Map(), now })
+    if (res.sent) return 'sent'
+    if (res.pending) return 'waiting'
+    return res.enrollment.status === 'drafted' ? 'waiting' : 'stopped'
   } catch (err) {
     if (err instanceof MailboxAuthError) {
       await markMailboxDisconnected(ctx, slot.mbx, err.message)
@@ -633,149 +971,9 @@ export async function sendOneNow(ctx: Ctx, enrollmentId: string, now: Date): Pro
 
 // ---------------------------------------------------------------- replies
 
-type InboundKind = 'positive_reply' | 'replied' | 'ooo' | 'bounced' | 'unsubscribed'
-
-const DAEMON = /mailer-daemon|postmaster/i
-const BOUNCE_SUBJECT = /^(undeliverable|undelivered|delivery status notification|mail delivery (failed|subsystem)|returned mail|failure notice)/i
-const HARD_CODE = /\b5\.\d{1,2}\.\d{1,3}\b|\b55[0-4]\b/
-const SOFT_CODE = /\b4\.\d{1,2}\.\d{1,3}\b/
-const EMAIL = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi
-
 /** Stops every running enrollment of one address. */
 export async function stopRecipient(ctx: Ctx, address: string, reason: string, keep?: string): Promise<number> {
-  const rows = await ctx.db.collection('enrollments').list({ where: { recipientAddress: address, status: { in: [...ACTIVE] } }, limit: 50 })
-  let stopped = 0
-  for (const e of rows) {
-    if (e.id === keep) continue
-    await stopEnrollment(ctx, e.id, reason)
-    stopped += 1
-  }
-  return stopped
-}
-
-async function matchEnrollment(ctx: Ctx, msg: InboundMail, addresses: string[]): Promise<EnrollmentRow | null> {
-  if (msg.threadId) {
-    const [byThread] = await ctx.db.collection('enrollments').list({ where: { threadExternalId: msg.threadId }, limit: 1 })
-    if (byThread) return byThread
-  }
-  for (const address of addresses) {
-    const rows = await ctx.db.collection('enrollments').list({
-      where: { recipientAddress: address, status: { in: ['enrolled', 'drafted', 'completed', 'replied'] } },
-      orderBy: { field: 'updatedAt', direction: 'desc' },
-      limit: 1,
-    })
-    if (rows[0]) return rows[0]
-  }
-  return null
-}
-
-/** Handles one inbound message; answers whether it belonged to an enrollment. */
-export async function handleInbound(ctx: Ctx, mbx: MailboxRow, msg: InboundMail): Promise<boolean> {
-  const text = `${msg.subject}\n${msg.snippet}`
-  const isDaemon = DAEMON.test(msg.fromEmail) || BOUNCE_SUBJECT.test(msg.subject.trim())
-  if (isDaemon && SOFT_CODE.test(text) && !HARD_CODE.test(text)) return false
-  const addresses = isDaemon
-    ? [...new Set((text.match(EMAIL) ?? []).map(normalizeEmail))].filter((a) => a !== mbx.address && !DAEMON.test(a))
-    : [msg.fromEmail]
-  const matched = await matchEnrollment(ctx, msg, addresses)
-  if (!matched) return false
-
-  let kind: InboundKind = 'replied'
-  let summary = msg.snippet.slice(0, 400) || msg.subject
-  let unansweredQuestion: string | null = null
-  if (isDaemon) kind = 'bounced'
-  else if (UNSUBSCRIBE_WORDS.test(msg.subject.replace(/^(re|aw|sv|odp):\s*/i, '')) || UNSUBSCRIBE_WORDS.test(msg.snippet)) kind = 'unsubscribed'
-  else {
-    const ai = await ctx.ai.text({ model: MODEL, system: CLASSIFY_REPLY_SYSTEM, prompt: `Subject: ${msg.subject}\n\nMessage:\n${msg.snippet}`, output: 'json', temperature: 0, maxTokens: 250 })
-    const parsed = safeJsonParse<{ classification?: InboundKind; summary?: string; unansweredQuestion?: string | null }>(ai.text)
-    if (parsed?.classification) kind = parsed.classification
-    if (parsed?.summary) summary = parsed.summary
-    if (typeof parsed?.unansweredQuestion === 'string' && parsed.unansweredQuestion.trim()) unansweredQuestion = parsed.unansweredQuestion.trim()
-  }
-
-  if (unansweredQuestion) {
-    const kbHits = await callContract<{ hits?: { title: string }[] }>(ctx, 'knowledge@1', 'search', { query: unansweredQuestion.slice(0, 200), limit: 2 }).catch(() => null)
-    if (!kbHits?.hits?.length) {
-      await ctx.db.collection('escalations').insert({
-        leadRef: matched.leadRef,
-        recipientAddress: matched.recipientAddress,
-        recipientName: matched.recipientName,
-        question: unansweredQuestion.slice(0, 1_000),
-        inboundExcerpt: msg.snippet.slice(0, 2_000),
-        status: 'open',
-      })
-    }
-  }
-
-  const seq = await ctx.db.collection('sequences').get(matched.sequence)
-  await callContract(
-    ctx,
-    'lead@1',
-    'touch',
-    {
-      lead: matched.leadRef,
-      channel: 'email',
-      direction: 'inbound',
-      kind,
-      subject: msg.subject.slice(0, 300),
-      summary: summary.slice(0, 1_000),
-      externalId: msg.id,
-      ...(seq?.message ? { message: seq.message } : {}),
-    },
-    { idempotencyKey: safeKey(`inbound:${msg.id}`) },
-  ).catch(() => null)
-
-  // Suppression and stops come before the journal entry that marks the message handled: if Pipeline does not
-  // answer, the message stays unhandled and the next run tries again.
-  if (kind === 'bounced' || kind === 'unsubscribed') {
-    const suppressed = await callContract(
-      ctx,
-      'lead@1',
-      'suppress',
-      { email: matched.recipientAddress, reason: kind === 'bounced' ? 'hard_bounce' : 'unsubscribe', note: summary.slice(0, 300) },
-      { idempotencyKey: safeKey(`suppress:${msg.id}`) },
-    )
-    if (!suppressed) throw new OpenBaseError(503, 'pipeline_unavailable', 'Pipeline did not take the suppression; the message is handled again in the next run.')
-    await stopRecipient(ctx, matched.recipientAddress, kind === 'bounced' ? 'Hard bounce' : 'Asked to unsubscribe')
-  } else if (kind !== 'ooo') {
-    if (matched.status === 'enrolled' || matched.status === 'drafted') {
-      await ctx.db.collection('enrollments').transition(matched.id, 'markReplied', { data: { stopReason: kind === 'positive_reply' ? 'Replied with interest' : 'Replied' } })
-    }
-    await stopRecipient(ctx, matched.recipientAddress, 'Replied to another sequence', matched.id)
-    if (mbx.owner) {
-      await ctx
-        .notify({
-          to: [mbx.owner],
-          key: safeKey(`reply:${msg.id}`),
-          ...noticeFields(notices.reply(matched.recipientName, summary.slice(0, 200))),
-          path: `/sequences/${matched.sequence}`,
-          record: { collection: 'enrollments', id: matched.id },
-          group: 'outreach-replies',
-        })
-        .catch(() => null)
-    }
-  }
-
-  await ctx.db.collection('sendLog').insert({
-    mailbox: mbx.id,
-    enrollment: matched.id,
-    leadRef: matched.leadRef,
-    recipientAddress: matched.recipientAddress,
-    direction: 'inbound',
-    kind,
-    units: kind === 'bounced' || kind === 'unsubscribed' ? -1 : 1,
-    subject: msg.subject.slice(0, 300) || null,
-    externalMessageId: msg.id,
-    threadId: msg.threadId,
-    excerpt: summary.slice(0, 1_000),
-  })
-
-  if (seq?.message && kind !== 'ooo') {
-    await callContract(ctx, 'message@1', 'recordOutcome', { message: seq.message, channel: 'email', kind, note: summary.slice(0, 250) }, { idempotencyKey: safeKey(`outcome-in:${msg.id}`) }).catch(
-      () => null,
-    )
-  }
-  return true
+  return stopRecipientEnrollments(ctx, address, reason, keep ? { keep } : undefined)
 }
 
 export type ReplySummary = { processed: number; polled: number; more: boolean }
@@ -792,22 +990,72 @@ export async function runReplyPass(ctx: Ctx, now: Date, only?: string): Promise<
   )
   const budget = new HttpBudget()
   const tokens = new Map<string, string>()
-  const seen = async (id: string) => (await ctx.db.collection('sendLog').count({ externalMessageId: id })) > 0
+
   for (const mbx of boxes) {
     if (Date.now() - started > RUN_TIME_BUDGET_MS) {
       summary.more = true
       break
     }
     const since = mbx.lastPolledAt ? new Date(Date.parse(mbx.lastPolledAt) - REPLY_OVERLAP_MS) : new Date(now.getTime() - FIRST_POLL_LOOKBACK_MS)
+    // Skip completed receipts (including poll/workspace_mail unmatched receipts so overlap windows do not re-fetch them)
+    // AND messages already recorded in the legacy sendLog journal before the upgrade, while keeping unfinished receipts
+    // and manual `processInboundReply` unmatched receipts visible so crashed runs resume and manual records can be promoted.
+    const seen = async (providerId: string) => {
+      const mbxAddr = normalizeEmail(mbx.address)
+      const normalized = normalizeMessageId(providerId)
+      const [byProvider, byMessageId] = await Promise.all([
+        ctx.db.collection('inboundReceipts').list({
+          where: { mailboxKey: mbxAddr, providerMessageId: providerId },
+          limit: 5,
+        }),
+        ctx.db.collection('inboundReceipts').list({
+          where: { mailboxKey: mbxAddr, messageId: normalized },
+          limit: 5,
+        }),
+      ])
+      const receipts = [...byProvider, ...byMessageId]
+      if (receipts.length > 0) {
+        return receipts.some((r) => Boolean(r.completedAt) && (r.status !== 'unmatched' || r.source !== 'manual'))
+      }
+      const legacyCount = await ctx.db.collection('sendLog').count({
+        mailbox: mbx.id,
+        direction: 'inbound',
+        externalMessageId: providerId,
+      })
+      return legacyCount > 0
+    }
     try {
       const token = await accessToken(ctx, budget, mbx, tokens)
       const { items, complete } = await listInbox(ctx, budget, mbx.provider, token, since, seen)
       let reached: string | null = null
       for (const msg of items) {
-        if (await handleInbound(ctx, mbx, msg)) summary.processed += 1
+        const res = await processInboundMessage(
+          ctx,
+          {
+            source: 'poll',
+            mailboxKey: mbx.address,
+            mailboxRecordId: mbx.id,
+            mailboxOwner: mbx.owner ?? null,
+            senderName: mbx.senderName,
+            senderSignature: mbx.signature ?? null,
+            threadId: msg.threadId,
+            rfcMessageId: msg.rfcMessageId ?? null,
+            providerMessageId: msg.id,
+            inReplyTo: msg.inReplyTo ?? null,
+            references: msg.references,
+            dateHeader: msg.dateHeader ?? null,
+            fromEmail: msg.fromEmail,
+            subject: msg.subject,
+            bodyText: msg.bodyText || msg.snippet,
+            bodyIsPreview: Boolean(msg.bodyIsPreview || !msg.bodyText),
+            headers: msg.headers,
+            receivedAt: msg.receivedAt,
+          },
+          now,
+        )
+        if (res.handled && !res.duplicate) summary.processed += 1
         reached = msg.receivedAt ?? reached
       }
-      // A partial read moves the mark only up to the last message handled, so the rest comes in the next run.
       const mark = complete ? now.toISOString() : reached && (!mbx.lastPolledAt || reached > mbx.lastPolledAt) ? reached : mbx.lastPolledAt
       await ctx.db.collection('mailboxes').update(mbx.id, { lastPolledAt: mark ?? null, lastError: null })
       summary.polled += 1

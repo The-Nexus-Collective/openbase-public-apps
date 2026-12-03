@@ -14,6 +14,14 @@ export const NOTE = {
   waitingApproval: 'note:waiting_approval',
   noCapacity: 'note:no_capacity_today',
   pipelineOutdated: 'note:pipeline_outdated',
+  angleStopped: 'note:angle_stopped',
+  angleNotReviewed: 'note:angle_not_reviewed',
+  basisChanged: 'note:basis_changed',
+  leadMarketMissing: 'note:lead_market_missing',
+  sequencePaused: 'note:sequence_paused',
+  briefingUnavailable: 'note:briefing_unavailable',
+  dossierUnavailable: 'note:dossier_unavailable',
+  humanReview: 'note:human_review',
 } as const
 
 export function noticeFields(notice: Notice): Text & { translations: Partial<Record<Language, Text>> } {
@@ -45,5 +53,11 @@ export const notices = {
     de: { title: `${sequence}: alle sind hinzugefügt`, body: `${enrolled} hinzugefügt, ${skipped} übersprungen.` },
     pl: { title: `${sequence}: wszyscy dodani`, body: `Dodano ${enrolled}, pominięto ${skipped}.` },
     nb: { title: `${sequence}: alle er lagt til`, body: `${enrolled} lagt til, ${skipped} hoppet over.` },
+  }),
+  humanReview: (name: string, reason: string): Notice => ({
+    en: { title: `Review needed for ${name}`, body: reason },
+    de: { title: `Prüfung nötig für ${name}`, body: reason },
+    pl: { title: `Wymagana weryfikacja dla ${name}`, body: reason },
+    nb: { title: `Gjennomgang nødvendig for ${name}`, body: reason },
   }),
 }

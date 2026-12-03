@@ -1,5 +1,13 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CONTACT_BASES, MESSAGE_CHANNELS, OUTCOME_KINDS, marketContract, messageContract } from './shared/contracts'
+import {
+  CONTACT_BASES,
+  MESSAGE_CHANNELS,
+  OUTCOME_KINDS,
+  accountContract,
+  leadContract,
+  marketContract,
+  messageContract,
+} from './shared/contracts'
 import { knowledgeContract } from './shared/knowledge'
 
 export const MODEL = 'anthropic/claude-sonnet-5.5'
@@ -9,6 +17,13 @@ export const MESSAGE_STATUSES = ['draft', 'testing', 'scaling', 'stopped'] as co
 export const MESSAGE_ORIGINS = ['manual', 'proposed'] as const
 export const BUDGET_STATUSES = ['planned', 'approved', 'closed'] as const
 export const PRODUCT_PROFILE_STATUSES = ['empty', 'researching', 'ready', 'failed'] as const
+export const PRODUCT_PROFILE_SOURCES = ['website', 'team'] as const
+export type ProductProfileSource = (typeof PRODUCT_PROFILE_SOURCES)[number]
+export const COMPETITOR_STATUSES = ['suggested', 'confirmed', 'dismissed'] as const
+export const ICP_VERSION_STATUSES = ['suggested', 'confirmed', 'superseded'] as const
+export const RESEARCH_JOB_KINDS = ['product', 'competitor', 'suggest_competitors'] as const
+export const RESEARCH_JOB_STATUSES = ['running', 'done', 'failed', 'discarded'] as const
+export const RESEARCH_JOB_PHASES = ['read_home', 'read_subpages', 'search', 'synthesize'] as const
 export const VERDICT_KINDS = ['scale', 'keep_testing', 'stop'] as const
 export const VERDICT_STATUSES = ['pending', 'accepted', 'dismissed'] as const
 export const FACT_SOURCES = ['person', 'outcome'] as const
@@ -17,20 +32,59 @@ export const LESSON_KINDS = ['messaging', 'targeting', 'next_step', 'tone', 'obj
 export const VERDICT_RULES = ['too_early', 'complaints', 'no_interest', 'below_floor', 'clear_interest', 'unclear'] as const
 export const KNOWLEDGE_ITEM_STATUSES = ['proposed', 'active', 'retired'] as const
 
+export type SourcedClaim = {
+  text: string
+  sourceUrl: string
+  excerpt?: string
+}
+
 export type ProductObjection = {
   objection: string
   response: string
+  sourceUrl?: string
+  excerpt?: string
 }
 
 export type ProductProfileData = {
+  groundingVersion?: number
+  profileSource?: ProductProfileSource
   whatItIs: string
+  capabilities?: string[]
   whoItIsFor: string[]
   pains: string[]
   proofPoints: string[]
   pricing: string
+  competitiveLandscape?: string[]
+  buyingTriggers?: string[]
   differentiators: string[]
   objections: ProductObjection[]
   gaps: string[]
+  sourcedClaims?: SourcedClaim[]
+}
+
+export type CompetitorProfileData = {
+  groundingVersion?: number
+  positioning: SourcedClaim | null
+  audience: SourcedClaim | null
+  pricing: SourcedClaim | null
+  strengths: SourcedClaim[]
+  weaknesses: SourcedClaim[]
+  gaps: string[]
+}
+
+export type StructuredIcp = {
+  industries: string[]
+  sizes: string[]
+  regions: string[]
+  triggers: string[]
+  exclusions: string[]
+}
+
+export type MarketPersona = {
+  role: string
+  pains: string[]
+  objections: string[]
+  language: string
 }
 
 export const integrations = defineCollection({
@@ -62,7 +116,10 @@ export const products = defineCollection({
     sourceUrls: f.json<string[]>({ label: 'Extracted website pages' }),
     profileGaps: f.text({ maxLength: 2_000, label: 'Not verified on the website' }),
     profileStatus: f.enum(PRODUCT_PROFILE_STATUSES, { required: true, label: 'Profile status' }),
+    profileSource: f.enum(PRODUCT_PROFILE_SOURCES, { label: 'Profile source' }),
     profileUpdatedAt: f.datetime({ label: 'Last researched' }),
+    groundingVersion: f.number({ integer: true, min: 0, label: 'Profile grounding format version' }),
+    upgradeRequestedAt: f.datetime({ label: 'Upgrade research queued at' }),
     profileError: f.string({ maxLength: 500, label: 'Last research note' }),
     readers: f.apps({ label: 'Background readers' }),
   },
@@ -102,6 +159,13 @@ export const markets = defineCollection({
     contactBasis: f.enum(CONTACT_BASES, { required: true, label: 'Legal contact basis' }),
     postalAddress: f.text({ maxLength: 500, label: 'Physical postal address', description: 'Required for opt-out outbound markets (CAN-SPAM).' }),
     icpSummary: f.text({ maxLength: 2_000, search: true, label: 'Ideal customer profile' }),
+    icpConfirmedAt: f.datetime({ label: 'ICP confirmed at' }),
+    icpStructured: f.json<StructuredIcp>({ label: 'Confirmed structured ICP' }),
+    confirmedIcpVersion: f.ref('icpVersions', { onDelete: 'nullify', label: 'Confirmed ICP version' }),
+    icpConfirmedRevision: f.number({ integer: true, min: 0, label: 'Confirmed ICP revision' }),
+    uspMatrix: f.text({ maxLength: 8_000, label: 'USP matrix' }),
+    uspUpdatedAt: f.datetime({ label: 'USP matrix updated' }),
+    uspInputSignature: f.string({ maxLength: 500, label: 'USP matrix input signature' }),
     slaMinutes: f.number({ integer: true, min: 1, max: 10_080, label: 'Inbound SLA (minutes)' }),
     minSampleSends: f.number({ integer: true, min: 20, max: 10_000, label: 'Sends before an angle is judged', description: 'How many sends an angle needs before scaling or stopping it is proposed (default 100).' }),
     status: f.enum(MARKET_STATUSES, { required: true, label: 'Status' }),
@@ -136,6 +200,12 @@ export const messages = defineCollection({
     avoidPhrases: f.text({ maxLength: 1_000, label: 'Phrases to avoid' }),
     origin: f.enum(MESSAGE_ORIGINS, { label: 'Origin' }),
     proposalRationale: f.text({ maxLength: 1_500, label: 'Why this angle was proposed' }),
+    evidence: f.json<string[]>({ label: 'Supporting evidence' }),
+    differsFrom: f.text({ maxLength: 500, label: 'How this differs from prior angles' }),
+    successCriterion: f.string({ maxLength: 300, label: 'Success criterion' }),
+    placesTerms: f.json<string[]>({ label: 'Google Places search terms' }),
+    researchHints: f.json<string[]>({ label: 'Web research hints' }),
+    audienceNote: f.text({ maxLength: 1_000, label: 'Audience targeting note' }),
     rejectionReason: f.string({ maxLength: 500, label: 'Rejection note' }),
     status: f.enum(MESSAGE_STATUSES, { required: true, label: 'Status' }),
     readers: f.apps({ label: 'Background readers' }),
@@ -258,6 +328,123 @@ export const budgets = defineCollection({
   },
 })
 
+export const competitors = defineCollection({
+  label: 'Competitors',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  unique: [['market', 'domain']],
+  fields: {
+    product: f.ref('products', { onDelete: 'nullify', label: 'Product' }),
+    market: f.ref('markets', { required: true, label: 'Market' }),
+    name: f.string({ required: true, maxLength: 160, search: true, label: 'Competitor name' }),
+    domain: f.string({ required: true, maxLength: 253, label: 'Domain' }),
+    website: f.string({ maxLength: 500, label: 'Website' }),
+    status: f.enum(COMPETITOR_STATUSES, { required: true, label: 'Status' }),
+    suggestionNote: f.text({ maxLength: 500, label: 'Why suggested' }),
+    researchStatus: f.enum(PRODUCT_PROFILE_STATUSES, { required: true, label: 'Research status' }),
+    profile: f.json<CompetitorProfileData>({ label: 'Competitor profile' }),
+    sources: f.json<string[]>({ label: 'Source URLs' }),
+    researchedAt: f.datetime({ label: 'Last researched' }),
+    researchError: f.string({ maxLength: 500, label: 'Last research note' }),
+    suggestionBatch: f.number({ integer: true, min: 1, label: 'Suggestion version' }),
+    confirmedAt: f.datetime({ label: 'Confirmed at' }),
+    confirmedBy: f.person({ label: 'Confirmed by' }),
+    readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const icpVersions = defineCollection({
+  label: 'ICP & persona versions',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  unique: [['market', 'revision']],
+  fields: {
+    market: f.ref('markets', { required: true, label: 'Market' }),
+    revision: f.number({ required: true, integer: true, min: 1, label: 'Revision' }),
+    baseConfirmedRevision: f.number({ required: true, integer: true, min: 0, label: 'Base confirmed revision' }),
+    status: f.enum(ICP_VERSION_STATUSES, { required: true, label: 'Status' }),
+    icp: f.json<StructuredIcp>({ required: true, label: 'Structured ICP' }),
+    summary: f.text({ maxLength: 2_000, label: 'ICP summary' }),
+    rationale: f.text({ maxLength: 1_500, label: 'Derivation rationale' }),
+    confirmedAt: f.datetime({ label: 'Confirmed at' }),
+    confirmedBy: f.person({ label: 'Confirmed by' }),
+    readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const icpPersonas = defineCollection({
+  label: 'ICP buying personas',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'field:readers', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  fields: {
+    market: f.ref('markets', { required: true, label: 'Market' }),
+    icpVersion: f.ref('icpVersions', { required: true, label: 'ICP version' }),
+    role: f.string({ required: true, maxLength: 160, search: true, label: 'Role' }),
+    pains: f.json<string[]>({ label: 'Pains' }),
+    objections: f.json<string[]>({ label: 'Objections' }),
+    language: f.string({ required: true, maxLength: 200, label: 'Vocabulary' }),
+    readers: f.apps({ label: 'Background readers' }),
+  },
+})
+
+export const researchJobs = defineCollection({
+  label: 'Research jobs',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  unique: [['activeKey']],
+  fields: {
+    kind: f.enum(RESEARCH_JOB_KINDS, { required: true, label: 'Job kind' }),
+    targetId: f.string({ required: true, maxLength: 100, label: 'Target record id' }),
+    activeKey: f.string({ maxLength: 160, label: 'Active job lock key' }),
+    targetWebsite: f.string({ maxLength: 500, label: 'Target website at job start' }),
+    targetVersion: f.number({ integer: true, min: 0, label: 'Target record version at job start' }),
+    market: f.ref('markets', { onDelete: 'nullify', label: 'Market' }),
+    status: f.enum(RESEARCH_JOB_STATUSES, { required: true, label: 'Status' }),
+    phase: f.enum(RESEARCH_JOB_PHASES, { required: true, label: 'Current phase' }),
+    fresh: f.boolean({ label: 'Force fresh page reads' }),
+    feedback: f.text({ maxLength: 1_000, label: 'Feedback or focus' }),
+    pendingUrls: f.json<string[]>({ label: 'Queued URLs' }),
+    readUrls: f.json<string[]>({ label: 'Read URLs' }),
+    cursor: f.number({ required: true, integer: true, min: 0, label: 'Cursor' }),
+    pagesRead: f.number({ required: true, integer: true, min: 0, label: 'Pages read' }),
+    finishedAt: f.datetime({ label: 'Finished at' }),
+    error: f.string({ maxLength: 500, label: 'Last error' }),
+    permanentFailure: f.boolean({ label: 'Permanent refusal (no cooldown)' }),
+  },
+})
+
+export const researchPages = defineCollection({
+  label: 'Research pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  fields: {
+    job: f.ref('researchJobs', { required: true, label: 'Research job' }),
+    url: f.string({ required: true, maxLength: 1_000, label: 'Requested URL' }),
+    finalUrl: f.string({ required: true, maxLength: 1_000, label: 'Final URL' }),
+    title: f.string({ maxLength: 500, label: 'Page title' }),
+    markdown: f.text({ maxLength: 12_000, label: 'Extracted content' }),
+  },
+})
+
+export const marketCapacities = defineCollection({
+  label: 'Market sending capacity',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['role:strategist', 'admin', 'app'] },
+  unique: [['market']],
+  fields: {
+    market: f.ref('markets', { required: true, label: 'Market' }),
+    mailboxes: f.number({ required: true, integer: true, min: 0, label: 'Active mailboxes' }),
+    firstTouchSlotsPerDay: f.number({ required: true, integer: true, min: 0, label: 'First-touch slots per day' }),
+    reportedAt: f.datetime({ required: true, label: 'Last reported at' }),
+  },
+})
+
 export const reviews = defineCollection({
   label: 'Weekly GTM council',
   classification: 'personal',
@@ -300,6 +487,12 @@ export default defineApp({
     marketFacts,
     marketLessons,
     budgets,
+    competitors,
+    icpVersions,
+    icpPersonas,
+    researchJobs,
+    researchPages,
+    marketCapacities,
     reviews,
   },
   widgets: {
@@ -312,9 +505,11 @@ export default defineApp({
     defines: {
       'market@1': marketContract,
       'message@1': messageContract,
+      'account@1': accountContract,
+      'lead@1': leadContract,
       'knowledge@1': knowledgeContract,
     },
-    asks: ['knowledge@1'],
+    asks: ['knowledge@1', 'lead@1'],
     holds: {
       'market@1': {
         collection: 'markets',
@@ -336,6 +531,7 @@ export default defineApp({
           productProfileUpdatedAt: 'productProfileUpdatedAt',
           activeFacts: 'activeFacts',
           activeLessons: 'activeLessons',
+          icpConfirmedAt: 'icpConfirmedAt',
         },
         states: {
           active: ['active'],
@@ -343,6 +539,7 @@ export default defineApp({
         },
         actions: {
           getBriefing: 'getMarketBriefing',
+          reportCapacity: 'reportMarketCapacity',
         },
         callers: 'integrations.callers',
       },
@@ -365,6 +562,7 @@ export default defineApp({
         },
         actions: {
           recordOutcome: 'recordOutcome',
+          getSourcingHints: 'getSourcingHints',
         },
         callers: 'integrations.callers',
       },

@@ -200,6 +200,7 @@ export default defineApp({
     },
   },
   surfaces: {
+    'nav:market@1': { title: 'Ads' },
     'record:account@1': { title: 'Paid ABM & Conversions' },
   },
   collections: {

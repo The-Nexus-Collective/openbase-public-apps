@@ -1,9 +1,9 @@
 {
-  "summary": "Market, account, intent and PLG intelligence engine for OpenGTM — running batched waterfall TAM enrichment, community/job/champion listening, PLG PQA webhooks, privacy-masked session-replay links and OS statistics consent snippets, and lead sourcing that keeps each market’s fresh, email-checked leads topped up in Pipeline from an Apollo people search and Bouncer email checks.",
+  "summary": "Market, account, intent and PLG intelligence engine for OpenGTM — running batched waterfall TAM enrichment, community/job/champion listening, PLG PQA webhooks, privacy-masked session-replay links and OS statistics consent snippets, and lead sourcing per market, active messaging angle and source (Google Places, weekly agentic LLM web research, optional Apollo) with MillionVerifier email checks, cited lead dossiers with refresh triggers, demand-based allocation and atomic per-market EUR spend caps.",
   "collections": {
     "providerConfig": {
       "label": "Signal provider configuration",
-      "classification": "sensitive",
+      "classification": "internal",
       "access": {
         "read": [
           "role:analyst",
@@ -13,14 +13,16 @@
         "write": [
           "admin",
           "app"
-        ],
-        "sensitive": [
-          "role:analyst",
-          "admin",
-          "app"
         ]
       },
       "writes": "actions",
+      "removed": [
+        "bouncerApiKey",
+        "googlePlacesApiKey",
+        "millionVerifierApiKey",
+        "apolloApiKey",
+        "enrichmentApiKey"
+      ],
       "fields": {
         "scope": {
           "type": "enum",
@@ -34,12 +36,6 @@
           "type": "string",
           "maxLength": 500,
           "label": "Firmographic enrichment API URL"
-        },
-        "enrichmentApiKey": {
-          "type": "string",
-          "maxLength": 500,
-          "sensitive": "personal",
-          "label": "Firmographic enrichment API key"
         },
         "replayBaseUrl": {
           "type": "string",
@@ -75,18 +71,6 @@
           "type": "string",
           "maxLength": 500,
           "label": "Session replay webhook URL"
-        },
-        "apolloApiKey": {
-          "type": "string",
-          "maxLength": 200,
-          "sensitive": "personal",
-          "label": "Apollo API key"
-        },
-        "bouncerApiKey": {
-          "type": "string",
-          "maxLength": 200,
-          "sensitive": "personal",
-          "label": "Bouncer API key"
         },
         "dailyLookupBudget": {
           "type": "number",
@@ -499,7 +483,7 @@
       "kind": "journal"
     },
     "sourcingPlans": {
-      "label": "Lead sourcing per market",
+      "label": "Lead sourcing per market and angle",
       "classification": "personal",
       "access": {
         "read": [
@@ -526,6 +510,26 @@
           "maxLength": 160,
           "search": true,
           "label": "Market name"
+        },
+        "messageRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Messaging angle"
+        },
+        "messageName": {
+          "type": "string",
+          "maxLength": 160,
+          "search": true,
+          "label": "Messaging angle name"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "apollo",
+            "places",
+            "llm_research"
+          ],
+          "label": "Sourcing source"
         },
         "titles": {
           "type": "json",
@@ -570,6 +574,56 @@
           ],
           "label": "Company size (employees)"
         },
+        "placesQueries": {
+          "type": "json",
+          "label": "Places search terms"
+        },
+        "placesLocalities": {
+          "type": "json",
+          "label": "Priority localities"
+        },
+        "onlyThesePlaces": {
+          "type": "boolean",
+          "label": "Only search listed places"
+        },
+        "placesLocalityCursor": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Next locality cursor"
+        },
+        "placesQueryCursor": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Next search term cursor"
+        },
+        "researchHints": {
+          "type": "json",
+          "label": "LLM research hints"
+        },
+        "researchMaxRounds": {
+          "type": "number",
+          "min": 1,
+          "max": 8,
+          "integer": true,
+          "label": "Max LLM research rounds"
+        },
+        "researchRunCapCents": {
+          "type": "number",
+          "min": 1,
+          "max": 10000,
+          "integer": true,
+          "label": "Per-run LLM research cap (EUR cents)"
+        },
+        "blockedDomains": {
+          "type": "json",
+          "label": "Blocked domains"
+        },
+        "blockedPlaceTypes": {
+          "type": "json",
+          "label": "Blocked business types"
+        },
         "dailyTarget": {
           "type": "number",
           "required": true,
@@ -607,6 +661,61 @@
         "runsAs": {
           "type": "person",
           "label": "Runs every morning as"
+        },
+        "lastCollectedAt": {
+          "type": "datetime",
+          "label": "Last collected at"
+        }
+      },
+      "unique": [
+        [
+          "marketRef",
+          "messageRef",
+          "source"
+        ]
+      ]
+    },
+    "marketLocalities": {
+      "label": "Cached major localities per market",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "marketRef": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market"
+        },
+        "countryName": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Market or country name"
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Market language"
+        },
+        "localities": {
+          "type": "json",
+          "required": true,
+          "label": "Major localities"
+        },
+        "cachedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Cached at"
         }
       },
       "unique": [
@@ -614,6 +723,167 @@
           "marketRef"
         ]
       ]
+    },
+    "marketBudgets": {
+      "label": "Per-market sourcing spend caps and usage",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "marketRef": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market"
+        },
+        "marketName": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Market name"
+        },
+        "dailyCapCents": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 100000000,
+          "integer": true,
+          "label": "Daily spend cap (EUR cents)"
+        },
+        "monthlyCapCents": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 1000000000,
+          "integer": true,
+          "label": "Monthly spend cap (EUR cents)"
+        },
+        "dayKey": {
+          "type": "date",
+          "required": true,
+          "label": "Current UTC day"
+        },
+        "daySpentCents": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Spent and reserved today (EUR cents)"
+        },
+        "monthKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Current UTC month (YYYY-MM)"
+        },
+        "monthSpentCents": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Spent and reserved this month (EUR cents)"
+        },
+        "bufferDays": {
+          "type": "number",
+          "min": 1,
+          "max": 30,
+          "integer": true,
+          "label": "Target lead buffer (days)"
+        }
+      },
+      "unique": [
+        [
+          "marketRef"
+        ]
+      ]
+    },
+    "budgetReservations": {
+      "label": "Paid step budget reservations",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "marketRef": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Market"
+        },
+        "dayKey": {
+          "type": "date",
+          "required": true,
+          "label": "UTC day"
+        },
+        "monthKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "UTC month"
+        },
+        "stepKind": {
+          "type": "enum",
+          "values": [
+            "places_page",
+            "millionverifier",
+            "apollo_reveal",
+            "web_search",
+            "web_read",
+            "ai_fast",
+            "ai_standard"
+          ],
+          "required": true,
+          "label": "Paid step kind"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "reserved",
+            "settled",
+            "uncertain",
+            "released"
+          ],
+          "required": true,
+          "label": "Reservation status"
+        },
+        "reservedCents": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "label": "Reserved EUR cents"
+        },
+        "actualCents": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Settled EUR cents"
+        },
+        "runRef": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Run ID"
+        }
+      }
     },
     "sourcingRuns": {
       "label": "Lead sourcing runs",
@@ -630,12 +900,20 @@
         ]
       },
       "writes": "actions",
+      "unique": [
+        [
+          "activeLockKey"
+        ],
+        [
+          "scheduleSlotKey"
+        ]
+      ],
       "fields": {
         "plan": {
           "type": "ref",
           "collection": "sourcingPlans",
           "required": true,
-          "label": "Market"
+          "label": "Sourcing plan"
         },
         "day": {
           "type": "date",
@@ -646,6 +924,7 @@
           "type": "enum",
           "values": [
             "daily",
+            "weekly",
             "by_hand"
           ],
           "required": true,
@@ -677,6 +956,20 @@
           "type": "string",
           "maxLength": 500,
           "label": "What happened"
+        },
+        "runState": {
+          "type": "json",
+          "label": "Run cursor and step state"
+        },
+        "activeLockKey": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Active run lock key"
+        },
+        "scheduleSlotKey": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Schedule slot deduplication key"
         }
       }
     },
@@ -714,7 +1007,23 @@
           "required": true,
           "min": 0,
           "integer": true,
-          "label": "People found"
+          "label": "Candidates found"
+        },
+        "gatesPassed": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "backfill": 0,
+          "label": "Passed gates"
+        },
+        "emailsFound": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "backfill": 0,
+          "label": "Emails extracted"
         },
         "verified": {
           "type": "number",
@@ -722,6 +1031,14 @@
           "min": 0,
           "integer": true,
           "label": "Emails confirmed"
+        },
+        "dossiersReady": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "integer": true,
+          "backfill": 0,
+          "label": "Dossiers ready"
         },
         "dropped": {
           "type": "number",
@@ -761,7 +1078,10 @@
       },
       "amounts": [
         "found",
+        "gatesPassed",
+        "emailsFound",
         "verified",
+        "dossiersReady",
         "dropped",
         "added",
         "lookups",
@@ -794,20 +1114,39 @@
         "personKey": {
           "type": "string",
           "required": true,
-          "maxLength": 120,
-          "label": "Provider person id"
+          "maxLength": 160,
+          "label": "Provider candidate key"
         },
         "plan": {
           "type": "ref",
           "collection": "sourcingPlans",
           "required": true,
-          "label": "Market"
+          "label": "Sourcing plan"
         },
         "run": {
           "type": "ref",
           "collection": "sourcingRuns",
           "onDelete": "nullify",
           "label": "Run"
+        },
+        "stage": {
+          "type": "enum",
+          "values": [
+            "discovered",
+            "place_lookup",
+            "extracting",
+            "ai_extract",
+            "verifying",
+            "dossier",
+            "ingesting",
+            "done"
+          ],
+          "label": "Processing stage"
+        },
+        "workState": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Temporary extraction state"
         },
         "emailHash": {
           "type": "string",
@@ -873,7 +1212,9 @@
           "values": [
             "added",
             "dropped",
-            "retry"
+            "retry",
+            "pending",
+            "held"
           ],
           "required": true,
           "label": "Outcome"
@@ -889,9 +1230,44 @@
             "catch_all",
             "risky",
             "unverifiable",
-            "outside_profile"
+            "outside_profile",
+            "closed",
+            "no_website",
+            "platform_domain",
+            "redirected_domain",
+            "blocked",
+            "cooldown",
+            "contacted_90d",
+            "read_failed",
+            "no_dossier",
+            "judge_rejected"
           ],
           "label": "Why left out"
+        },
+        "dossierStatus": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "building",
+            "ready",
+            "failed"
+          ],
+          "label": "Dossier status"
+        },
+        "dossierFactsCount": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Dossier facts written"
+        },
+        "dossierBuiltAt": {
+          "type": "datetime",
+          "label": "Dossier built at"
+        },
+        "accountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline account"
         },
         "leadRef": {
           "type": "string",
@@ -902,6 +1278,82 @@
       "unique": [
         [
           "personKey"
+        ]
+      ]
+    },
+    "dossierRefreshes": {
+      "label": "Lead dossier refreshes",
+      "classification": "sensitive",
+      "access": {
+        "read": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:analyst",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "role:analyst",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "leadRef": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Pipeline lead"
+        },
+        "accountRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pipeline account"
+        },
+        "marketRef": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Market"
+        },
+        "lastHandledRequestedAt": {
+          "type": "datetime",
+          "label": "Last handled dossier request timestamp"
+        },
+        "completedAt": {
+          "type": "datetime",
+          "label": "Last refresh completed at"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "idle",
+            "running",
+            "done",
+            "budget_reached",
+            "failed"
+          ],
+          "required": true,
+          "label": "Refresh status"
+        },
+        "factsCount": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Facts written"
+        },
+        "refreshState": {
+          "type": "json",
+          "sensitive": "personal",
+          "label": "Temporary refresh state"
+        }
+      },
+      "unique": [
+        [
+          "leadRef"
         ]
       ]
     }
@@ -952,33 +1404,40 @@
     },
     "configureLeadSourcing": {
       "effect": "write",
-      "description": "Stores the Apollo and Bouncer API keys and the daily budget of paid lookups for lead sourcing, and asks the workspace admin to allow both services (admin only)."
+      "description": "Saves the daily budget of paid lookups for lead sourcing and requests outside-service origins for Google Places, MillionVerifier and Apollo so OS REST API connections can be granted to Signals and approved by an admin (admin only)."
+    },
+    "saveMarketBudget": {
+      "effect": "write",
+      "description": "Sets the daily and monthly EUR spend caps (in cents) and optional lead buffer window (in days) for one Playbooks market. Every paid sourcing and dossier step reserves atomically against these caps before calling a provider or model."
     },
     "leadSourcingSetup": {
       "effect": "read",
-      "description": "Says whether lead sourcing is connected (Apollo, Bouncer, admin approval of both), the daily budget of paid lookups and how much of it is used today, and lists the markets to source for."
+      "description": "Reports which lead sourcing providers are connected (Google Places, MillionVerifier, Apollo and their outgoing-request approvals), today’s paid lookup budget and usage, per-market EUR spend caps and reported sending capacity, and lists Playbooks markets and active messaging angles with sourcing hints."
     },
     "saveLeadSourcing": {
       "effect": "write",
-      "description": "Sets whom lead sourcing looks for in a market (job titles, seniority, industries, regions, company size), how many fresh leads to keep ready and what to do with addresses the email check cannot confirm. Active sourcing runs every morning as the person who saves it."
+      "description": "Creates or updates a lead sourcing plan for one market, active messaging angle (message@1) and source (Google Places, weekly LLM web research, or Apollo). Places and Apollo plans run every morning when active; LLM research plans run weekly via the weekly schedule and can also be started by hand. Every sourced lead receives a cited dossier before entering Pipeline."
     },
     "setLeadSourcingActive": {
       "effect": "write",
-      "description": "Pauses or resumes the morning lead sourcing of a market. Resumed sourcing runs as the person who resumes it."
+      "description": "Pauses or resumes scheduled lead sourcing for a plan (daily for Places/Apollo, weekly for LLM research). Resuming requires an active messaging angle and runs as the person who resumes it."
     },
     "runLeadSourcing": {
       "effect": "write",
-      "description": "Starts a lead sourcing run for a market now: tops its fresh leads in Pipeline up to the target, within today’s budget of paid lookups. The run goes on in the background."
+      "description": "Starts a lead sourcing run for a plan now (Google Places, LLM web research, or Apollo): sizes demand from reported sending capacity and fresh dossier-ready leads in Pipeline, respects per-market daily/monthly EUR caps and builds a cited dossier for every lead. Requires an active messaging angle. Runs in background timer steps."
     },
     "suggestLeadSearch": {
       "effect": "read",
-      "description": "Proposes whom to look for in a market (job titles, seniority, industries, regions, company size) from the customer profile Playbooks holds for it. Nothing is saved."
+      "description": "Proposes Apollo people-search filters (job titles, seniority, industries, regions, company size) from the customer profile Playbooks holds for a market. Nothing is saved."
     }
   },
   "contracts": {
     "asks": {
       "market@1": {
         "for": "Validates Playbooks target market references for listening streams and TAM candidate routing, and reads each market’s customer profile and legal contact basis for lead sourcing."
+      },
+      "message@1": {
+        "for": "Reads active messaging angles and their sourcing hints so each sourcing plan targets companies matching the angle and tags ingested leads with the angle."
       },
       "account@1": {
         "for": "Upserts enriched TAM companies, posts intent/PLG/replay signals and renders the record:account@1 extension surface."
@@ -994,7 +1453,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Only workspace admins may configure external firmographic API origins, provision PLG/replay webhooks or register OS statistics consent snippets, and sensitive API credentials remain hidden from general members.",
+      "text": "Only workspace admins may configure external firmographic API origins, provision PLG/replay webhooks or register OS statistics consent snippets, and provider configuration remains restricted to analysts and admins while API keys stay in OS REST API connections.",
       "enforcedBy": [
         "configureSignals",
         "providerConfig.access"
@@ -1032,7 +1491,7 @@
     },
     {
       "id": "R5",
-      "text": "Only workspace admins connect lead sourcing: the Apollo and Bouncer API keys and the daily budget of paid lookups; the keys never reach members or the screens, and both services are called only after an admin allowed them. Signals Analysts and admins set whom to look for per market; sourcing runs every morning as the person who turned it on, in small timer steps.",
+      "text": "Only workspace admins configure lead sourcing lookup budgets and request provider origins; API keys live solely in granted workspace OS REST API connections and services are called only after admin approval. Signals Analysts and admins create at most one plan per (marketRef, messageRef, source) requiring an active messaging angle; legacy plans without an angle stay paused until assigned one.",
       "enforcedBy": [
         "configureLeadSourcing",
         "leadSourcingSetup",
@@ -1041,12 +1500,13 @@
         "runLeadSourcing",
         "suggestLeadSearch",
         "providerConfig.access",
-        "sourcingPlans.access"
+        "sourcingPlans.access",
+        "sourcingPlans.unique(marketRef,messageRef,source)"
       ]
     },
     {
       "id": "R6",
-      "text": "A sourced person reaches Pipeline only through lead@1 ingest with the market’s legal basis, after personal mailboxes and people already in Pipeline are left out, the Pipeline suppression check passes and Bouncer confirmed the email (catch-all and risky addresses only when the market allows them). Markets that need consent get no sourced leads. Runs stop at the daily budget of paid lookups, and every verdict is kept on the sourced person and on its signal.",
+      "text": "Sourcing runs in every market (opt_out, legitimate_interest and consent_required) and hands leads to Pipeline with the plan’s messaging angle and the market’s non-consented basis (never upgraded to consent). Places candidates pass operational, website, platform-domain, blocklist and Pipeline checkDomain gates (held when checkDomain is unavailable), extract contacts via web.read and cheap AI, and verify via MillionVerifier (429/timeout retried later, not invalid) within the daily budget.",
       "enforcedBy": [
         "runLeadSourcing",
         "sourcedPeople.access",
@@ -1059,6 +1519,19 @@
       "text": "Workspace admins hold the Signals Analyst role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "providerConfig.access"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Weekly agentic LLM research plans run at most 8 search/read rounds within their per-run and per-market daily/monthly EUR caps, require read-URL evidence and a fail-closed judge before keeping any lead, and deduplicate weekly schedule replays. Every sourced lead receives a cited dossier (≤3 rounds, ≤€0.15) written via account@1.addFacts and lead@1.ingest before counting as ready; dossier refreshes run only on strictly newer lead@1 dossierRequestedAt (never recreating erased dossiers); demand allocation scales from reported capacity and fresh dossier-ready leads, and every paid step reserves atomically against per-market EUR caps.",
+      "enforcedBy": [
+        "saveMarketBudget",
+        "saveLeadSourcing",
+        "runLeadSourcing",
+        "marketBudgets.access",
+        "budgetReservations.access",
+        "dossierRefreshes.access",
+        "sourcingRuns.unique(scheduleSlotKey)"
       ]
     }
   ],
@@ -1179,9 +1652,9 @@
         "leadSourcingSetup"
       ],
       "expect": "allowed",
-      "given": "a workspace admin with Apollo and Bouncer API keys",
-      "when": "they save both keys and a daily budget of paid lookups",
-      "then": "the keys are stored hidden, both services wait for the admin’s approval, and the setup shows only whether keys are saved"
+      "given": "a workspace admin setting up Google Places, MillionVerifier and optional Apollo via OS REST API connections",
+      "when": "they save a daily budget of paid lookups and request provider origins",
+      "then": "no API key is stored in Signals, provider origins wait for the admin’s approval, and the setup reports per-provider origin request, connection grant and admin approval state"
     },
     {
       "id": "S10",
@@ -1192,9 +1665,9 @@
         "runLeadSourcing"
       ],
       "expect": "refused",
-      "given": "an analyst or an employee",
-      "when": "they try to connect lead sourcing, or an employee tries to set up or run a market",
-      "then": "the change is refused"
+      "given": "an analyst, an employee, or a duplicate (marketRef, messageRef, source) plan update",
+      "when": "they try to connect lead sourcing, an employee tries to set up or run a plan, or a plan update collides with an existing tuple",
+      "then": "the unauthorized change or duplicate tuple is refused"
     },
     {
       "id": "S11",
@@ -1205,9 +1678,9 @@
         "accountSignalsView"
       ],
       "expect": "allowed",
-      "given": "a connected workspace and an opt-out market with a sourcing profile",
-      "when": "an analyst runs lead sourcing and Apollo finds people",
-      "then": "only new business addresses Bouncer confirmed reach Pipeline with the market’s basis; known, personal, invalid and catch-all addresses are left out with their reason, and the verdict shows on the lead"
+      "given": "a connected workspace and an opt-out market with an active angle and sourcing plan",
+      "when": "an analyst runs Apollo sourcing and MillionVerifier verifies addresses",
+      "then": "only confirmed new business addresses reach Pipeline with the market’s basis and messaging angle; known, personal, invalid and catch-all addresses are left out with their reason"
     },
     {
       "id": "S12",
@@ -1216,9 +1689,9 @@
         "runLeadSourcing"
       ],
       "expect": "refused",
-      "given": "a suppressed person, or a market that needs consent",
-      "when": "lead sourcing runs",
-      "then": "the suppressed person is left out and nothing is ingested; the consent market gets no leads and the run says why"
+      "given": "a suppressed person, a stopped angle, or unavailable Pipeline checkDomain",
+      "when": "lead sourcing runs or resumes",
+      "then": "suppressed people are never ingested, stopped angles are refused, and Places candidates are held rather than passed when checkDomain is unavailable"
     },
     {
       "id": "S13",
@@ -1227,9 +1700,9 @@
         "runLeadSourcing"
       ],
       "expect": "refused",
-      "given": "a daily budget of paid lookups nearly used up and a check Bouncer did not answer",
+      "given": "a daily budget of paid lookups nearly used up and a MillionVerifier timeout or 429 response",
       "when": "lead sourcing runs twice",
-      "then": "each run stops at the budget, and the unchecked address is checked first in the next run before anything new is bought"
+      "then": "each run stops at the budget and timed-out or rate-limited addresses stay queued for retry later (never marked invalid)"
     },
     {
       "id": "S14",
@@ -1240,7 +1713,7 @@
         "setLeadSourcingActive"
       ],
       "expect": "allowed",
-      "given": "a market with a customer profile in Playbooks",
+      "given": "a market with a customer profile and active messaging angle in Playbooks",
       "when": "an analyst asks for a suggestion, saves it and the morning comes",
       "then": "only known industries and seniorities are proposed, the morning run starts as that analyst, and sourcing can be paused and resumed"
     },
@@ -1252,6 +1725,55 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Signals Analyst without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S16",
+      "rule": "R6",
+      "covers": [
+        "saveLeadSourcing",
+        "runLeadSourcing"
+      ],
+      "expect": "allowed",
+      "given": "a connected Google Places and MillionVerifier workspace across opt_out, legitimate_interest and consent_required markets with active angles",
+      "when": "an analyst runs Google Places sourcing with locality-major search, gates, website contact extraction and MillionVerifier",
+      "then": "operational non-platform eligible businesses are extracted, verified and ingested with the angle and non-consented market basis, pagination replay is idempotent, and funnel counters reflect found -> gates -> email -> verified -> dossiers -> added"
+    },
+    {
+      "id": "S17",
+      "rule": "R8",
+      "covers": [
+        "saveLeadSourcing",
+        "runLeadSourcing"
+      ],
+      "expect": "allowed",
+      "given": "an active weekly LLM research plan with scripted web search/read, judge approval, contact extraction, MillionVerifier and dossier synthesis",
+      "when": "the weekly schedule trigger fires twice in the same week and completes its bounded timer steps",
+      "then": "the schedule replay does not start a second run, the agentic loop respects the 8-round ceiling, verified leads receive cited dossiers via account@1.addFacts and lead@1.ingest with read sourceUrl and 0-1 confidence, and dossiersReady increments"
+    },
+    {
+      "id": "S18",
+      "rule": "R8",
+      "covers": [
+        "saveMarketBudget",
+        "runLeadSourcing"
+      ],
+      "expect": "refused",
+      "given": "fabricated citation URLs never read, a failing or rejecting judge model, an erased lead dossier without a newer dossierRequestedAt, or an employee calling saveMarketBudget",
+      "when": "LLM research, dossier synthesis, lead@1 changed triggers, or unauthorized cap edits run",
+      "then": "fabricated citations are dropped, judge failure produces zero leads, erased dossiers are not re-created without a newer dossierRequestedAt, and unauthorized cap edits are refused"
+    },
+    {
+      "id": "S19",
+      "rule": "R8",
+      "covers": [
+        "saveMarketBudget",
+        "leadSourcingSetup",
+        "runLeadSourcing"
+      ],
+      "expect": "allowed",
+      "given": "a market with configured daily and monthly EUR caps, reported sending capacity, and a lead requesting a dossier refresh",
+      "when": "an analyst sets market caps, concurrent reservations race for the last euro, day/month rollovers occur, allocator sizing runs across capacity states, and lead@1 changed carries a strictly newer dossierRequestedAt",
+      "then": "at most one concurrent reservation wins the last euro, daily and monthly counters roll over cleanly, allocator sizes demand per capacity state and explore/exploit weights, and dossier refresh writes updated facts via account@1.addFacts"
     }
   ],
   "answers": {},

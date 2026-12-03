@@ -9,6 +9,16 @@ import {
 import app, { ACCOUNT_TIERS, MODEL, STREAM_SOURCES } from '../openbase.app'
 import { requireAdminOnly, requireAnalystOrAdmin } from './guards'
 import { sourcingActions, sourcingTriggers } from './lead-sourcing'
+import {
+  buildProviderStatus,
+  ENRICHMENT_PURPOSE,
+  failureFromConnectorError,
+  listHttpApiAccounts,
+  providerConnectStep,
+  providerFailureFromHttp,
+  selectHttpApiAccount,
+  SIGNAL_PROVIDERS,
+} from './providers'
 
 const BATCH = 20
 
@@ -68,11 +78,11 @@ const configureSignals = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Configure signal enrichment and webhooks',
     description:
-      'Configures B2B firmographic API origins, session-replay bridges, PLG/replay webhooks and OS statistics consent snippets (admin only).',
+      'Saves optional company-enrichment API URL (and requests its origin for Admin → Outgoing requests), sets up product-milestone and session-replay webhook links, and installs website statistics consent snippets (admin only). API keys are never action inputs — connect the enrichment API key via the assistant’s secure key card or Settings → Connections → REST API (auth style bearer) and grant it to Signals. Use configureLeadSourcing instead for Google Places, MillionVerifier and Apollo.',
     input: {
-      enrichmentEndpointUrl: f.string({ maxLength: 500, label: 'Firmographic enrichment API URL' }),
-      enrichmentApiKey: f.string({ maxLength: 500, label: 'Firmographic API key' }),
+      enrichmentEndpointUrl: f.string({ maxLength: 500, label: 'Company enrichment API URL' }),
       replayBaseUrl: f.string({ maxLength: 500, label: 'Session replay base URL' }),
       consentDomains: f.string({
         maxLength: 500,
@@ -90,7 +100,7 @@ const configureSignals = defineAction(
       const origin = new URL(input.enrichmentEndpointUrl).origin
       await ctx.http.origins.request({
         origin,
-        purpose: 'Query firmographic and technographic B2B enrichment data during Signals TAM waterfalls.',
+        purpose: ENRICHMENT_PURPOSE,
       })
     }
 
@@ -153,7 +163,6 @@ const configureSignals = defineAction(
     const patch = {
       scope: 'workspace' as const,
       enrichmentEndpointUrl: input.enrichmentEndpointUrl ?? existing?.enrichmentEndpointUrl ?? null,
-      enrichmentApiKey: input.enrichmentApiKey ?? existing?.enrichmentApiKey ?? null,
       replayBaseUrl: input.replayBaseUrl ?? existing?.replayBaseUrl ?? null,
       consentDomains: domainList.length > 0 ? domainList.join(', ') : (existing?.consentDomains ?? null),
       snippetKey: snippetKey ?? existing?.snippetKey ?? null,
@@ -182,10 +191,12 @@ const createListeningStream = defineAction(
   app,
   {
     effect: 'write',
-    description: 'Creates a recurring web, community, social, job-board or review listening stream tied to a Playbooks market.',
+    title: 'Add web listening stream',
+    description:
+      'Adds a recurring web, community, social, job-board or review search stream in Signals to watch for buying-intent mentions tied to an existing market (does not create a market). Get market refs from leadSourcingSetup.',
     input: {
       name: f.string({ required: true, maxLength: 160, label: 'Stream name' }),
-      marketRef: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
+      marketRef: f.string({ maxLength: 200, label: 'Market', description: 'Optional Playbooks market ref (from leadSourcingSetup).' }),
       sourceKind: f.enum(STREAM_SOURCES, { required: true, label: 'Source kind' }),
       query: f.string({ required: true, maxLength: 400, label: 'Search query' }),
       minIntentWeight: f.number({ min: 1, max: 100, integer: true, label: 'Minimum intent weight (default 20)' }),
@@ -213,13 +224,14 @@ const queueTamAccounts = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Queue company for enrichment',
     description:
-      'Queues target companies or former-champion job changes into the dynamic TAM waterfall and schedules batched background enrichment (BATCH = 20).',
+      'Adds a target company or former-champion job change to the Signals enrichment queue for background research. Use enrichCandidate to enrich one queued company right away.',
     input: {
       companyName: f.string({ required: true, maxLength: 200, label: 'Company name' }),
       domain: f.string({ required: true, maxLength: 253, label: 'Company domain' }),
       website: f.string({ maxLength: 500, label: 'Website URL' }),
-      marketRef: f.string({ maxLength: 200, label: 'Playbooks market ref (market@1)' }),
+      marketRef: f.string({ maxLength: 200, label: 'Market', description: 'Optional Playbooks market ref (from leadSourcingSetup).' }),
       tier: f.enum(ACCOUNT_TIERS, { label: 'Target tier' }),
       source: f.string({ maxLength: 80, label: 'Discovery source' }),
       championName: f.string({ maxLength: 160, label: 'Former champion / contact name' }),
@@ -264,10 +276,16 @@ const enrichCandidate = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Enrich queued company now',
     description:
-      'Executes the 3-step waterfall (firmographic API + live website crawl + Brain synthesis) for a TAM candidate and promotes it into Pipeline.',
+      'Runs company research right now (enrichment API, live website read and Company Brain notes) for one queued company and pushes the enriched account and optional champion lead into Pipeline.',
     input: {
-      candidateId: f.string({ required: true, maxLength: 120, label: 'TAM candidate ID' }),
+      candidateId: f.string({
+        required: true,
+        maxLength: 120,
+        label: 'Queued company ID',
+        description: 'Candidate ID returned by queueTamAccounts (or from reading tamCandidates).',
+      }),
     },
   },
   async (input, ctx) => {
@@ -286,18 +304,84 @@ const enrichCandidate = defineAction(
 
     const [cfg] = await ctx.db.collection('providerConfig').list({ where: { scope: 'workspace' }, limit: 1 })
     let firmographics: Record<string, unknown> = {}
+    let enrichmentProvider:
+      | { status: 'not_configured' }
+      | { status: 'ok'; httpStatus: number }
+      | { status: 'needs_setup'; reason: string; nextStep: string | null }
+      | { status: 'failed'; reason: string; httpStatus: number } = { status: 'not_configured' }
 
     if (cfg?.enrichmentEndpointUrl) {
-      const endpoint = `${cfg.enrichmentEndpointUrl.replace(/\/$/, '')}?domain=${encodeURIComponent(candidate.domain)}`
-      const res = await ctx.http
-        .fetch({
-          url: endpoint,
-          method: 'GET',
-          headers: cfg.enrichmentApiKey ? { authorization: `Bearer ${cfg.enrichmentApiKey}` } : {},
+      let enrichmentOrigin: string | null = null
+      let enrichmentBaseUrl: string | null = null
+      let enrichmentPath: string | null = null
+      try {
+        const parsedUrl = new URL(cfg.enrichmentEndpointUrl)
+        enrichmentOrigin = parsedUrl.origin
+        enrichmentPath = parsedUrl.pathname || '/'
+        enrichmentBaseUrl = `${parsedUrl.origin}${parsedUrl.pathname}`.replace(/\/+$/, '') || parsedUrl.origin
+      } catch {
+        enrichmentOrigin = null
+        enrichmentBaseUrl = null
+        enrichmentPath = null
+      }
+      if (enrichmentOrigin && enrichmentBaseUrl && enrichmentPath) {
+        const [accounts, origins] = await Promise.all([listHttpApiAccounts(ctx.connectors), ctx.http.origins.list()])
+        const providerStatus = buildProviderStatus(SIGNAL_PROVIDERS.enrichment, {
+          origin: enrichmentOrigin,
+          baseUrl: enrichmentBaseUrl,
+          requiredPaths: [enrichmentPath],
+          origins,
+          accounts,
+          requestAction: 'configureSignals',
         })
-        .catch(() => null)
-      if (res && res.status >= 200 && res.status < 300) {
-        firmographics = safeJsonParse<Record<string, unknown>>(res.body, {})
+        const account = selectHttpApiAccount(accounts, enrichmentOrigin, [enrichmentPath])
+        if (!account || !providerStatus.originApproved) {
+          enrichmentProvider = {
+            status: 'needs_setup',
+            reason: !account ? 'not_connected' : 'not_approved',
+            nextStep: providerStatus.nextStep,
+          }
+        } else {
+          const endpoint = `${cfg.enrichmentEndpointUrl.replace(/\/$/, '')}?domain=${encodeURIComponent(candidate.domain)}`
+          try {
+            const res = await ctx.connectors.request({
+              connector: 'http_api',
+              account: account.id,
+              url: endpoint,
+              method: 'GET',
+            })
+            if (res.status >= 200 && res.status < 300) {
+              firmographics = safeJsonParse<Record<string, unknown>>(res.body, {})
+              enrichmentProvider = { status: 'ok', httpStatus: res.status }
+            } else {
+              const failure = providerFailureFromHttp(res.status, res.body)
+              enrichmentProvider = { status: 'failed', reason: failure.reason, httpStatus: res.status }
+            }
+          } catch (err) {
+            const failure = failureFromConnectorError(err)
+            if (failure.reason === 'not_connected') {
+              enrichmentProvider = {
+                status: 'needs_setup',
+                reason: 'not_connected',
+                nextStep: providerConnectStep(
+                  {
+                    name: SIGNAL_PROVIDERS.enrichment.name,
+                    origin: enrichmentOrigin,
+                    baseUrl: enrichmentBaseUrl,
+                    authStyle: SIGNAL_PROVIDERS.enrichment.authStyle,
+                    authName: SIGNAL_PROVIDERS.enrichment.authName,
+                  },
+                  { originRequested: providerStatus.originRequested, connectionGranted: false, originApproved: providerStatus.originApproved },
+                  'configureSignals',
+                ),
+              }
+            } else {
+              enrichmentProvider = { status: 'failed', reason: failure.reason, httpStatus: failure.status }
+            }
+          }
+        }
+      } else {
+        enrichmentProvider = { status: 'failed', reason: 'invalid_endpoint', httpStatus: 0 }
       }
     }
 
@@ -485,6 +569,7 @@ const enrichCandidate = defineAction(
       accountRef,
       leadRef,
       proposalId,
+      enrichmentProvider,
     }
   },
 )
@@ -493,10 +578,16 @@ const scanListeningStream = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Scan listening stream now',
     description:
-      'Runs live web search for a listening stream, classifies genuine buying intent vs noise with Brain context, logs signals and updates Pipeline accounts.',
+      'Searches the web right now for one active listening stream, filters genuine buying intent from chatter using Company Brain notes, logs signal events and updates Pipeline accounts.',
     input: {
-      streamId: f.string({ required: true, maxLength: 120, label: 'Listening stream ID' }),
+      streamId: f.string({
+        required: true,
+        maxLength: 120,
+        label: 'Listening stream ID',
+        description: 'Stream ID returned by createListeningStream (or from reading listeningStreams).',
+      }),
     },
   },
   async (input, ctx) => {
@@ -614,13 +705,24 @@ const proposeSocialReply = defineAction(
   app,
   {
     effect: 'write',
+    title: 'Propose community or LinkedIn reply',
     description:
-      'Submits a Brain-grounded community or LinkedIn comment/reply for a captured signal event into the central Pipeline approval queue (never auto-posts without human sign-off).',
+      'Submits a draft community or LinkedIn reply for a captured buying signal into the Pipeline approval queue so a person can review and approve it before posting.',
     input: {
-      signalEventId: f.string({ required: true, maxLength: 120, label: 'Signal event ID' }),
-      leadRef: f.string({ required: true, maxLength: 300, label: 'Target lead@1 ref' }),
+      signalEventId: f.string({
+        required: true,
+        maxLength: 120,
+        label: 'Signal event ID',
+        description: 'Signal event ID returned by scanListeningStream (or from reading signalEvents).',
+      }),
+      leadRef: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Lead ref',
+        description: 'Pipeline lead ref (from formChoices).',
+      }),
       channel: f.enum(['social', 'linkedin'], { label: 'Channel' }),
-      customBody: f.text({ maxLength: 3_000, label: 'Optional edited response text' }),
+      customBody: f.text({ maxLength: 3_000, label: 'Optional edited reply text' }),
     },
   },
   async (input, ctx) => {
@@ -658,7 +760,7 @@ const handleSignalWebhook = defineAction(
     effect: 'write',
     hook: true,
     description:
-      'Ingests PLG product-qualified-account milestones and privacy-masked session-replay friction jump links via signed webhooks.',
+      'Receives signed webhook events for product milestones (plg-events) or session-replay friction (replay-events) and logs them onto Pipeline accounts and leads.',
     input: {
       target: f.string({ required: true, maxLength: 120, label: 'Webhook target' }),
       payload: f.json({
@@ -838,9 +940,14 @@ const accountSignalsView = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Returns enriched TAM dossier facts, buying signals and session-replay jump links for an account@1 or lead@1 record surface.',
+    description: 'Shows company research summaries, buying signals and session-replay links recorded in Signals for one Pipeline account or lead.',
     input: {
-      ref: f.string({ required: true, maxLength: 300, label: 'Contract record ref' }),
+      ref: f.string({
+        required: true,
+        maxLength: 300,
+        label: 'Account or lead ref',
+        description: 'Pipeline account@1 or lead@1 ref (get lead refs from formChoices).',
+      }),
     },
   },
   async (input, ctx) => {
@@ -867,7 +974,8 @@ const signalsOverview = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Returns live radar metrics across TAM enrichment waterfalls, community intent hits, PLG milestones and session-replay friction.',
+    description:
+      'Shows current Signals activity counts: active listening streams, queued and promoted companies, and captured buying, product and session signals. Use leadSourcingSetup instead to check setup progress, provider connections, approvals and market spend caps.',
     input: {},
   },
   async (_input, ctx) => {
@@ -952,7 +1060,7 @@ const formChoices = defineAction(
   app,
   {
     effect: 'read',
-    description: 'Lists the Pipeline leads a reply can be proposed for, by name, so nobody types references.',
+    description: 'Lists non-suppressed Pipeline leads by name and email (with lead refs for proposeSocialReply and accountSignalsView).',
     input: {},
   },
   async (_input, ctx) => {

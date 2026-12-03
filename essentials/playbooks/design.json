@@ -104,9 +104,27 @@
           "required": true,
           "label": "Profile status"
         },
+        "profileSource": {
+          "type": "enum",
+          "values": [
+            "website",
+            "team"
+          ],
+          "label": "Profile source"
+        },
         "profileUpdatedAt": {
           "type": "datetime",
           "label": "Last researched"
+        },
+        "groundingVersion": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Profile grounding format version"
+        },
+        "upgradeRequestedAt": {
+          "type": "datetime",
+          "label": "Upgrade research queued at"
         },
         "profileError": {
           "type": "string",
@@ -241,6 +259,40 @@
           "search": true,
           "label": "Ideal customer profile"
         },
+        "icpConfirmedAt": {
+          "type": "datetime",
+          "label": "ICP confirmed at"
+        },
+        "icpStructured": {
+          "type": "json",
+          "label": "Confirmed structured ICP"
+        },
+        "confirmedIcpVersion": {
+          "type": "ref",
+          "collection": "icpVersions",
+          "onDelete": "nullify",
+          "label": "Confirmed ICP version"
+        },
+        "icpConfirmedRevision": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Confirmed ICP revision"
+        },
+        "uspMatrix": {
+          "type": "text",
+          "maxLength": 8000,
+          "label": "USP matrix"
+        },
+        "uspUpdatedAt": {
+          "type": "datetime",
+          "label": "USP matrix updated"
+        },
+        "uspInputSignature": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "USP matrix input signature"
+        },
         "slaMinutes": {
           "type": "number",
           "integer": true,
@@ -373,6 +425,33 @@
           "type": "text",
           "maxLength": 1500,
           "label": "Why this angle was proposed"
+        },
+        "evidence": {
+          "type": "json",
+          "label": "Supporting evidence"
+        },
+        "differsFrom": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "How this differs from prior angles"
+        },
+        "successCriterion": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Success criterion"
+        },
+        "placesTerms": {
+          "type": "json",
+          "label": "Google Places search terms"
+        },
+        "researchHints": {
+          "type": "json",
+          "label": "Web research hints"
+        },
+        "audienceNote": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Audience targeting note"
         },
         "rejectionReason": {
           "type": "string",
@@ -954,6 +1033,481 @@
         ]
       ]
     },
+    "competitors": {
+      "label": "Competitors",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "product": {
+          "type": "ref",
+          "collection": "products",
+          "onDelete": "nullify",
+          "label": "Product"
+        },
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Competitor name"
+        },
+        "domain": {
+          "type": "string",
+          "required": true,
+          "maxLength": 253,
+          "label": "Domain"
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Website"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "suggested",
+            "confirmed",
+            "dismissed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "suggestionNote": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Why suggested"
+        },
+        "researchStatus": {
+          "type": "enum",
+          "values": [
+            "empty",
+            "researching",
+            "ready",
+            "failed"
+          ],
+          "required": true,
+          "label": "Research status"
+        },
+        "profile": {
+          "type": "json",
+          "label": "Competitor profile"
+        },
+        "sources": {
+          "type": "json",
+          "label": "Source URLs"
+        },
+        "researchedAt": {
+          "type": "datetime",
+          "label": "Last researched"
+        },
+        "researchError": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Last research note"
+        },
+        "suggestionBatch": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "label": "Suggestion version"
+        },
+        "confirmedAt": {
+          "type": "datetime",
+          "label": "Confirmed at"
+        },
+        "confirmedBy": {
+          "type": "person",
+          "label": "Confirmed by"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "unique": [
+        [
+          "market",
+          "domain"
+        ]
+      ]
+    },
+    "icpVersions": {
+      "label": "ICP & persona versions",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "revision": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Revision"
+        },
+        "baseConfirmedRevision": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Base confirmed revision"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "suggested",
+            "confirmed",
+            "superseded"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "icp": {
+          "type": "json",
+          "required": true,
+          "label": "Structured ICP"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "ICP summary"
+        },
+        "rationale": {
+          "type": "text",
+          "maxLength": 1500,
+          "label": "Derivation rationale"
+        },
+        "confirmedAt": {
+          "type": "datetime",
+          "label": "Confirmed at"
+        },
+        "confirmedBy": {
+          "type": "person",
+          "label": "Confirmed by"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      },
+      "unique": [
+        [
+          "market",
+          "revision"
+        ]
+      ]
+    },
+    "icpPersonas": {
+      "label": "ICP buying personas",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "field:readers",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "icpVersion": {
+          "type": "ref",
+          "collection": "icpVersions",
+          "required": true,
+          "label": "ICP version"
+        },
+        "role": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Role"
+        },
+        "pains": {
+          "type": "json",
+          "label": "Pains"
+        },
+        "objections": {
+          "type": "json",
+          "label": "Objections"
+        },
+        "language": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Vocabulary"
+        },
+        "readers": {
+          "type": "apps",
+          "label": "Background readers"
+        }
+      }
+    },
+    "researchJobs": {
+      "label": "Research jobs",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "activeKey"
+        ]
+      ],
+      "fields": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "product",
+            "competitor",
+            "suggest_competitors"
+          ],
+          "required": true,
+          "label": "Job kind"
+        },
+        "targetId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Target record id"
+        },
+        "activeKey": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Active job lock key"
+        },
+        "targetWebsite": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Target website at job start"
+        },
+        "targetVersion": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Target record version at job start"
+        },
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "onDelete": "nullify",
+          "label": "Market"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "running",
+            "done",
+            "failed",
+            "discarded"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "read_home",
+            "read_subpages",
+            "search",
+            "synthesize"
+          ],
+          "required": true,
+          "label": "Current phase"
+        },
+        "fresh": {
+          "type": "boolean",
+          "label": "Force fresh page reads"
+        },
+        "feedback": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Feedback or focus"
+        },
+        "pendingUrls": {
+          "type": "json",
+          "label": "Queued URLs"
+        },
+        "readUrls": {
+          "type": "json",
+          "label": "Read URLs"
+        },
+        "cursor": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Cursor"
+        },
+        "pagesRead": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Pages read"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished at"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Last error"
+        },
+        "permanentFailure": {
+          "type": "boolean",
+          "label": "Permanent refusal (no cooldown)"
+        }
+      }
+    },
+    "researchPages": {
+      "label": "Research pages",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "job": {
+          "type": "ref",
+          "collection": "researchJobs",
+          "required": true,
+          "label": "Research job"
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "maxLength": 1000,
+          "label": "Requested URL"
+        },
+        "finalUrl": {
+          "type": "string",
+          "required": true,
+          "maxLength": 1000,
+          "label": "Final URL"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Page title"
+        },
+        "markdown": {
+          "type": "text",
+          "maxLength": 12000,
+          "label": "Extracted content"
+        }
+      }
+    },
+    "marketCapacities": {
+      "label": "Market sending capacity",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:strategist",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "market": {
+          "type": "ref",
+          "collection": "markets",
+          "required": true,
+          "label": "Market"
+        },
+        "mailboxes": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Active mailboxes"
+        },
+        "firstTouchSlotsPerDay": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "First-touch slots per day"
+        },
+        "reportedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Last reported at"
+        }
+      },
+      "unique": [
+        [
+          "market"
+        ]
+      ]
+    },
     "reviews": {
       "label": "Weekly GTM council",
       "classification": "personal",
@@ -1025,11 +1579,47 @@
     },
     "upsertMarket": {
       "effect": "write",
-      "description": "Creates or updates a target market with its linked product, legal contact regime, hierarchy, domain, ICP summary, minimum verdict sample and response SLA."
+      "description": "Creates or updates a target market with its linked product, legal contact regime, hierarchy, domain, ICP summary, minimum verdict sample and response SLA. Changing contactBasis on an existing market requires workspace admin."
+    },
+    "setMarketContactBasis": {
+      "effect": "write",
+      "description": "Changes a target market legal contact basis (opt_out, legitimate_interest or consent_required). Restricted to workspace admins; returns compliance notices when choosing legitimate_interest or leaving consent_required."
     },
     "linkMarketProduct": {
       "effect": "write",
       "description": "Sets which product a market sells, picking an existing product or adding one with its website. Writers of that market then get its researched profile."
+    },
+    "suggestCompetitors": {
+      "effect": "write",
+      "description": "Starts a background research job that searches the public web and suggests 3 to 8 competitors for a target market in status suggested. Existing confirmed or dismissed competitors are never overwritten."
+    },
+    "addCompetitor": {
+      "effect": "write",
+      "description": "Adds a competitor manually to a target market as confirmed (or confirms an existing record with the same domain) so it can be researched and included in the USP matrix and market briefings."
+    },
+    "confirmCompetitor": {
+      "effect": "write",
+      "description": "Confirms a suggested or dismissed competitor for a target market so it may be researched, used in the USP matrix, and returned in market briefings. Repeating on an already confirmed competitor is idempotent."
+    },
+    "dismissCompetitor": {
+      "effect": "write",
+      "description": "Dismisses a competitor for a target market so it is excluded from briefings, USP matrices and future suggestions. Repeating on an already dismissed competitor is idempotent."
+    },
+    "researchCompetitor": {
+      "effect": "write",
+      "description": "Starts a background research job that reads a competitor website and pricing page (one web or AI call per timer tick) and extracts positioning, target audience, pricing, strengths and weaknesses with verified source URLs."
+    },
+    "buildUspMatrix": {
+      "effect": "write",
+      "description": "Synthesizes and stores the competitive USP matrix for a target market from the product profile and confirmed competitors only, making it available to angle proposals and market@1 briefings."
+    },
+    "deriveIcp": {
+      "effect": "write",
+      "description": "Generates a versioned ICP (industries, sizes, regions, triggers, exclusions) and 2 to 4 buying personas as a suggested draft for a market from the product profile, confirmed competitors and market context. Unconfirmed suggestions never reach briefings or drafts."
+    },
+    "confirmIcp": {
+      "effect": "write",
+      "description": "Confirms a suggested ICP version (optionally edited) or saves a directly edited structured ICP and 2 to 4 personas for a market, sets icpConfirmedAt, and keeps version history. Refuses stale suggestions made before a newer confirmation; confirming the current version twice is idempotent."
     },
     "createMessage": {
       "effect": "write",
@@ -1083,21 +1673,41 @@
       "effect": "write",
       "description": "Returns what a writer needs for a market: the product profile researched from the product website, the active confirmed facts and the active lessons. A missing or old profile is researched in the background; the answer says so."
     },
+    "reportMarketCapacity": {
+      "effect": "write",
+      "description": "Stores the latest active mailbox count and daily first-touch sending slots reported for a market so sourcing allocators can size the lead buffer."
+    },
+    "getSourcingHints": {
+      "effect": "read",
+      "description": "Returns stored Google Places search terms (up to 3), web-research hints (up to 5) and optional audience note for a messaging angle so sourcing apps target the right companies."
+    },
+    "getPromotionSuggestions": {
+      "effect": "read",
+      "description": "Reads 30-day approval statistics from Pipeline (lead@1.policyStats) for a market and suggests raising trust levels where at least 90% of at least 30 decisions were approved unchanged. Never changes policies automatically."
+    },
     "setBudget": {
       "effect": "write",
       "description": "Creates or updates a channel budget allocation for a market and period."
     },
     "logReview": {
       "effect": "write",
-      "description": "Records the weekly GTM council review with capital allocation and messaging decisions."
+      "description": "Records or updates the weekly GTM council review for an ISO week with a performance summary, capital and messaging decisions, and optional winning messaging angle."
+    },
+    "appAccessChoices": {
+      "effect": "read",
+      "description": "Lists installed workspace apps with their id, slug, name, requested Playbooks contracts (market@1 or message@1), and current caller/reader grants. Call this first to look up the workspace app ids that grantApps takes."
     },
     "grantApps": {
       "effect": "write",
-      "description": "Grants workspace GTM apps background read access to markets, products, angles, facts and lessons, and permission to report outcomes or fetch market briefings."
+      "description": "Sets the full caller and reader allow-lists of installed workspace GTM apps authorized to read Playbooks data and call Playbooks contract actions. Each list replaces the whole current list and an omitted list clears it; read current grants with appAccessChoices first and send them back with the new app. Restricted to workspace admins."
+    },
+    "gtmSetupStatus": {
+      "effect": "read",
+      "description": "Shows what is set up for go-to-market and the next step to complete across Playbooks (grounded product profile, target market with contact basis and postal address, confirmed competitors, fresh USP matrix, confirmed ICP and buying personas, active messaging angle in testing, and Playbooks app access) plus the ordered remaining steps in Pipeline, Signals, and Outreach. Call this first when asked for GTM setup status, readiness, or what to do next."
     },
     "cockpitSummary": {
       "effect": "read",
-      "description": "Returns active markets, products, messaging conversion metrics derived from the outcomes journal, sample-gated evaluation recommendations, pending verdict proposals, active facts/lessons counts and approved budgets."
+      "description": "Returns active markets, products, messaging angle conversion metrics from the outcomes journal, evaluation recommendations, pending verdict proposals, active fact and lesson counts, budgets, and installed workspace apps. Use gtmSetupStatus to check setup progress and what to do next."
     }
   },
   "contracts": {
@@ -1116,7 +1726,7 @@
   "rules": [
     {
       "id": "R1",
-      "text": "Opt-out outbound markets must carry a physical postal address before activation, and only strategists or admins modify markets.",
+      "text": "Opt-out outbound markets require a physical postal address (CAN-SPAM); time zone and currency are derived from the market country (multi-timezone countries like US require an explicit time zone); and only strategists or admins modify markets.",
       "enforcedBy": [
         "upsertMarket",
         "markets.access",
@@ -1212,9 +1822,11 @@
     },
     {
       "id": "R11",
-      "text": "Another app gets a market briefing only when a workspace admin allowed it as a caller.",
+      "text": "Another app gets a market briefing, reports sending capacity or reads angle sourcing hints only when a workspace admin allowed it as a caller.",
       "enforcedBy": [
         "getMarketBriefing",
+        "reportMarketCapacity",
+        "getSourcingHints",
         "integrations.access"
       ]
     },
@@ -1223,6 +1835,51 @@
       "text": "Workspace admins hold the Strategist role from the start; anyone else, a manager or team lead included, holds it only once an admin gives it to them or to a group they are in (ADR 0062).",
       "enforcedBy": [
         "products.access"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Competitors suggested from web search stay unconfirmed until a strategist confirms or dismisses them; only confirmed competitors are researched into USP matrices and shared in briefings, and every researched claim requires a read source URL.",
+      "enforcedBy": [
+        "suggestCompetitors",
+        "addCompetitor",
+        "confirmCompetitor",
+        "dismissCompetitor",
+        "researchCompetitor",
+        "buildUspMatrix",
+        "competitors.unique(market,domain)"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Derived ICP and persona suggestions are versioned separately from confirmed data; unconfirmed suggestions never reach briefings or drafts, confirming a stale suggestion is refused, and confirming the current version twice is idempotent.",
+      "enforcedBy": [
+        "deriveIcp",
+        "confirmIcp",
+        "icpVersions.unique(market,revision)"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Changing a market's legal contactBasis is restricted to workspace admins and returns explicit notices when choosing legitimate_interest or leaving consent_required.",
+      "enforcedBy": [
+        "setMarketContactBasis",
+        "upsertMarket"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Trust-level promotion hints are computed read-only from Pipeline's lead@1.policyStats where at least 90% of at least 30 decisions were approved unchanged without altering policies automatically.",
+      "enforcedBy": [
+        "getPromotionSuggestions"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Workspace members and the assistant can inspect installed workspace apps for Playbooks authorization and check ordered GTM setup progress and the next missing step in one read action.",
+      "enforcedBy": [
+        "appAccessChoices",
+        "gtmSetupStatus"
       ]
     }
   ],
@@ -1234,9 +1891,9 @@
         "upsertMarket"
       ],
       "expect": "allowed",
-      "given": "a strategist configures the US target market with opt_out contact basis",
-      "when": "upsertMarket is called without and then with a physical postal address",
-      "then": "the missing postal address is rejected and the complete US market is created as active"
+      "given": "an admin configures a US target market with opt_out contact basis",
+      "when": "upsertMarket is called without a time zone, then with a time zone and without a postal address, and then with a physical postal address",
+      "then": "the missing US time zone and missing opt-out postal address are refused with 400, and saving with both succeeds and lets a child market inherit them"
     },
     {
       "id": "S2",
@@ -1509,6 +2166,132 @@
       "when": "both look at the roles they hold, then an admin gives the team lead the role",
       "then": "the admin holds Strategist without being given it; the team lead holds it only after the admin gave it",
       "covers": []
+    },
+    {
+      "id": "S24",
+      "rule": "R11",
+      "covers": [
+        "reportMarketCapacity",
+        "getSourcingHints",
+        "getMarketBriefing"
+      ],
+      "expect": "allowed",
+      "given": "an admin grants a caller app permissions on a market and messaging angle",
+      "when": "the caller reports sending capacity and requests sourcing hints and the market briefing",
+      "then": "capacity is persisted and returned in getMarketBriefing and getSourcingHints answers safely"
+    },
+    {
+      "id": "S25",
+      "rule": "R11",
+      "covers": [
+        "reportMarketCapacity",
+        "getSourcingHints"
+      ],
+      "expect": "refused",
+      "given": "an app an admin has not allowed",
+      "when": "it reports sending capacity or asks for angle sourcing hints",
+      "then": "both calls are refused with forbidden"
+    },
+    {
+      "id": "S26",
+      "rule": "R13",
+      "covers": [
+        "suggestCompetitors",
+        "confirmCompetitor",
+        "dismissCompetitor",
+        "addCompetitor",
+        "researchCompetitor",
+        "buildUspMatrix"
+      ],
+      "expect": "allowed",
+      "given": "a market with a researched product",
+      "when": "competitors are suggested via web search, confirmed or dismissed idempotently, researched with source URL validation, and combined into a USP matrix",
+      "then": "claims without a read page are dropped, confirmed competitors and uspBlock reach getMarketBriefing, and unconfirmed or dismissed competitors stay out"
+    },
+    {
+      "id": "S27",
+      "rule": "R13",
+      "covers": [
+        "suggestCompetitors",
+        "confirmCompetitor",
+        "researchCompetitor",
+        "buildUspMatrix"
+      ],
+      "expect": "refused",
+      "given": "an employee without the strategist role or a malformed AI answer",
+      "when": "the employee mutates competitors or the model returns malformed JSON",
+      "then": "the unauthorized call is refused and malformed AI output is rejected without corrupting confirmed records"
+    },
+    {
+      "id": "S28",
+      "rule": "R14",
+      "covers": [
+        "deriveIcp",
+        "confirmIcp"
+      ],
+      "expect": "allowed",
+      "given": "a market with a product profile and confirmed competitors",
+      "when": "ICP and 2 to 4 personas are derived, confirmed idempotently, and updated to a second version",
+      "then": "unconfirmed suggestions stay absent from getMarketBriefing, confirmed ICP and personas reach getMarketBriefing with icpConfirmedAt set, and version history is preserved"
+    },
+    {
+      "id": "S29",
+      "rule": "R14",
+      "covers": [
+        "deriveIcp",
+        "confirmIcp"
+      ],
+      "expect": "refused",
+      "given": "two pending ICP suggestions from the same base revision or a malformed AI answer",
+      "when": "one suggestion is confirmed and the second stale suggestion is later confirmed, or a non-strategist calls deriveIcp",
+      "then": "the stale confirmation is refused with conflict and unauthorized calls are refused"
+    },
+    {
+      "id": "S30",
+      "rule": "R15",
+      "covers": [
+        "setMarketContactBasis",
+        "upsertMarket"
+      ],
+      "expect": "allowed",
+      "given": "a consent_required market",
+      "when": "a workspace admin changes contactBasis to legitimate_interest via setMarketContactBasis",
+      "then": "the basis updates and both the legitimate_interest and leaving consent_required notices are returned"
+    },
+    {
+      "id": "S31",
+      "rule": "R15",
+      "covers": [
+        "setMarketContactBasis",
+        "upsertMarket"
+      ],
+      "expect": "refused",
+      "given": "an existing market and a non-admin strategist or employee",
+      "when": "they attempt to change contactBasis via setMarketContactBasis or upsertMarket",
+      "then": "both calls are refused with forbidden"
+    },
+    {
+      "id": "S32",
+      "rule": "R16",
+      "covers": [
+        "getPromotionSuggestions"
+      ],
+      "expect": "allowed",
+      "given": "a market where Pipeline reports lead@1.policyStats with at least 90% unchanged approvals over at least 30 decisions",
+      "when": "getPromotionSuggestions is called",
+      "then": "only policies meeting the 90% and 30-decision thresholds with healthy delivery are suggested and nothing changes automatically"
+    },
+    {
+      "id": "S33",
+      "rule": "R17",
+      "covers": [
+        "appAccessChoices",
+        "gtmSetupStatus"
+      ],
+      "expect": "allowed",
+      "given": "a newly created market progressing through product profile, postal address, competitors, USP matrix, ICP confirmation, active angle, and Playbooks app grants",
+      "when": "appAccessChoices and gtmSetupStatus are called at each stage",
+      "then": "appAccessChoices lists installed workspace apps with id, slug and name, and gtmSetupStatus reports each done/missing step and advances nextStep through Playbooks and downstream apps"
     }
   ],
   "answers": {},

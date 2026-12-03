@@ -1,15 +1,27 @@
 import { loadCapacity, windowOf } from './autopilot'
 import { DAY_MS, isWithinBusinessHours, nextWindowOpen, sendGapMs } from './scheduler'
 import { workspaceConfig } from './pool'
+import { UNMATCHED_RECEIPT_REASON } from './replies'
 import type { Ctx } from './shared'
 
-const REPLY_KINDS = ['replied', 'positive_reply', 'ooo', 'bounced', 'unsubscribed'] as const
+const REPLY_KINDS = [
+  'replied',
+  'positive_reply',
+  'neutral_reply',
+  'negative_reply',
+  'auto_reply',
+  'ooo',
+  'bounced',
+  'unsubscribed',
+  'notification',
+] as const
 
 /** Everything the overview shows, computed once on the server: capacity, queue, mailbox health and replies. */
 export async function buildOverview(ctx: Ctx, now: Date) {
   const nowIso = now.toISOString()
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString()
-  const [cfg, capacity, domainList, sequenceList, upcoming, dueNow, waitingApproval, activeCount, inbound, escalations, warmSent, allTime] = await Promise.all([
+  const isAdmin = ctx.user.role === 'admin'
+  const [cfg, capacity, domainList, sequenceList, upcoming, dueNow, waitingApproval, activeCount, inbound, unmatchedReceipts, adminUnmatchedCount, escalations, warmSent, allTime] = await Promise.all([
     workspaceConfig(ctx),
     loadCapacity(ctx, now),
     ctx.db.collection('domains').list({ limit: 500 }),
@@ -19,10 +31,18 @@ export async function buildOverview(ctx: Ctx, now: Date) {
     ctx.db.collection('enrollments').count({ status: 'drafted', lastProposalStatus: 'pending' }),
     ctx.db.collection('enrollments').count({ status: { in: ['enrolled', 'drafted'] } }),
     ctx.db.collection('sendLog').list({ where: { direction: 'inbound' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 10 }),
+    isAdmin
+      ? ctx.db
+          .collection('inboundReceipts')
+          .list({ where: { status: 'unmatched' }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 20 })
+          .catch(() => [])
+      : Promise.resolve([]),
+    isAdmin ? ctx.db.collection('inboundReceipts').count({ status: 'unmatched' }).catch(() => 0) : Promise.resolve<number | null>(null),
     ctx.db.collection('escalations').count({ status: 'open' }),
     ctx.db.collection('warmMessages').count({ status: 'sent' }),
     ctx.db.collection('sendLog').balance({ sum: ['units'], groupBy: ['kind'] }),
   ])
+  const unmatchedRepliesCount = isAdmin ? (adminUnmatchedCount ?? 0) : (cfg?.unmatchedRepliesCount ?? 0)
   const week = await ctx.db.collection('sendLog').balance({ sum: ['units'], groupBy: ['kind'], where: { createdAt: { gte: weekAgo } } })
   const byKind = (rows: typeof week, kind: string) => rows.find((r) => r.group.kind === kind)?.count ?? 0
   const seqs = new Map(sequenceList.map((s) => [s.id, s]))
@@ -48,6 +68,7 @@ export async function buildOverview(ctx: Ctx, now: Date) {
     }))
   const capacityToday = mailboxes.reduce((sum, m) => sum + m.capToday, 0)
   const sentToday = mailboxes.reduce((sum, m) => sum + m.sentToday, 0)
+  const remainingDailyCapacity = mailboxes.reduce((sum, m) => sum + Math.max(0, m.capToday - m.sentToday), 0)
 
   const queue = upcoming.map((e) => {
     const seq = seqs.get(e.sequence)
@@ -92,7 +113,7 @@ export async function buildOverview(ctx: Ctx, now: Date) {
     },
     sentToday,
     capacityToday,
-    remainingDailyCapacity: Math.max(0, capacityToday - sentToday),
+    remainingDailyCapacity,
     dueNow,
     waitingApproval,
     activeEnrollmentsCount: activeCount,
@@ -101,7 +122,28 @@ export async function buildOverview(ctx: Ctx, now: Date) {
     mailboxes,
     replies7d: Object.fromEntries(REPLY_KINDS.map((k) => [k, byKind(week, k)])) as Record<(typeof REPLY_KINDS)[number], number>,
     sent7d: byKind(week, 'sent'),
-    recentReplies: inbound.map((l) => ({ id: l.id, recipientAddress: l.recipientAddress, kind: l.kind, excerpt: l.excerpt ?? l.subject ?? '', at: l.createdAt })),
+    recentReplies: inbound.map((l) => ({
+      id: l.id,
+      recipientAddress: l.recipientAddress,
+      kind: l.kind,
+      classification: l.classification ?? null,
+      sentiment: l.sentiment ?? null,
+      classificationReason: l.classificationReason ?? null,
+      excerpt: l.excerpt ?? l.subject ?? '',
+      at: l.createdAt,
+    })),
+    unmatchedRepliesCount,
+    unmatchedReplies: isAdmin
+      ? unmatchedReceipts.map((r) => ({
+          id: r.id,
+          source: r.source,
+          mailboxKey: r.mailboxKey,
+          fromEmail: r.fromEmail,
+          subject: r.subject ?? null,
+          receivedAt: r.receivedAt ?? r.createdAt,
+          reason: r.reviewReason ?? UNMATCHED_RECEIPT_REASON,
+        }))
+      : [],
     domainsCount: domainList.length,
     readyDomainsCount: domainList.filter((d) => d.status === 'ready').length,
     activeMailboxesCount: mailboxes.filter((m) => m.status === 'active').length,
@@ -109,7 +151,7 @@ export async function buildOverview(ctx: Ctx, now: Date) {
     quarantinedMailboxesCount: mailboxes.filter((m) => m.status === 'quarantined').length,
     activeSequencesCount: sequenceList.filter((s) => s.status === 'active').length,
     totalSent: byKind(allTime, 'sent'),
-    totalReplied: byKind(allTime, 'replied') + byKind(allTime, 'positive_reply'),
+    totalReplied: byKind(allTime, 'replied') + byKind(allTime, 'positive_reply') + byKind(allTime, 'neutral_reply') + byKind(allTime, 'negative_reply'),
     totalBounces: byKind(allTime, 'bounced'),
     openEscalationsCount: escalations,
     warmSentCount: warmSent,

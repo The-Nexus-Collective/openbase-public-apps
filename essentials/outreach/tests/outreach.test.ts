@@ -1,6 +1,8 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
 import { createApiTestClient, createTestClient, fakeHolder, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../openbase.app'
+import { inboxkitRequiredPaths, readInboxKitStatus, selectHttpApiAccount, syncPoolIfConnected } from '../server/pool'
 import {
   addBusinessDays,
   effectiveDailyCap,
@@ -41,12 +43,37 @@ const ACC_US_UUID = '55555555-5555-4555-8555-555555555555'
 
 type LeadAnswers = Record<string, { result: Record<string, unknown> }>
 
+const SAMPLE_DOSSIER_FACT = {
+  kind: 'specific',
+  text: 'Operates multi-branch regional operations across North America.',
+  sourceUrl: 'https://company.example/about',
+  confidence: 0.9,
+  collectedBy: 'signals-llm',
+  collectedAt: '2026-11-28T10:00:00Z',
+}
+
 const baseLeadAnswers = (proposalId: string, leadId: string, extra: LeadAnswers = {}): LeadAnswers => ({
   checkSuppression: { result: { suppressed: false, reason: null } },
+  dossier: { result: { id: leadId, facts: [SAMPLE_DOSSIER_FACT] } },
   propose: { result: { id: leadId, proposalId, status: 'pending', reason: null } },
   touch: { result: { id: leadId, touchId: `${proposalId}_touch`, suppressed: false } },
   suppress: { result: { suppressedLeads: 1 } },
   ...extra,
+})
+
+const marketBriefingAnswer = (id: string, code: string, name: string, language = 'en') => ({
+  getBriefing: {
+    result: {
+      id,
+      code,
+      name,
+      language,
+      productProfileStatus: 'ready',
+      productProfile: 'Tenant-isolated operations platform.',
+      facts: [],
+      lessons: [],
+    },
+  },
 })
 
 const approval = (proposalId: string, status: string, subject: string | null = null) => ({
@@ -81,12 +108,12 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const op = operator()
     const emp = employee()
 
-    await expect(emp.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_secret' })).rejects.toThrow()
-    await expect(op.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_secret' })).rejects.toThrow()
+    await expect(emp.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1' })).rejects.toThrow()
+    await expect(op.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1' })).rejects.toThrow()
     await expect(emp.action('syncInboxKitPool', {})).rejects.toThrow()
     await expect(op.action('syncInboxKitPool', {})).rejects.toThrow()
 
-    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1', inboxkitApiKey: 'ik_live_us_test_key' })) as {
+    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_1' })) as {
       configured: boolean
       eventsHookUrl: string
       unsubscribeHookUrl: string
@@ -211,7 +238,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const op = operator()
     const emp = employee()
 
-    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_2', inboxkitApiKey: 'ik_key_2' })
+    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_2' })
     await approveAllOrigins(adm)
     await adm.http.script(
       [
@@ -239,13 +266,15 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('initiateMailboxOAuth', { mailbox: graphBox.id, oauthClientId: 'mid', oauthClientSecret: 'msec', oauthRefreshToken: 'mref', oauthTenantId: 'common' })
     await adm.triggers.settle()
 
+    const mUsId = '11111111-0000-4000-8000-000000000001'
     const markets = await fakeHolder(
       'market@1',
       {
         records: [
-          { code: 'US', name: 'United States', language: 'en', contactBasis: 'opt_out', postalAddress: '548 Market St, San Francisco, CA 94104' },
+          { id: mUsId, code: 'US', name: 'United States', language: 'en', contactBasis: 'opt_out', postalAddress: '548 Market St, San Francisco, CA 94104' },
           { code: 'DE', name: 'Germany', language: 'de', contactBasis: 'consent_required' },
         ],
+        answers: marketBriefingAnswer(mUsId, 'US', 'United States', 'en'),
       },
       adm,
     )
@@ -289,7 +318,8 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       leads: { value: string; label: string }[]
     }
     expect(choices.markets.map((m) => m.label).sort()).toEqual(['Germany', 'United States'])
-    expect(choices.messages).toEqual([{ value: messages.refs[0], label: 'Replace Fragmented Ops Stack', market: markets.refs[0] }])
+    // Fake holders emit state: null; reviewed-angle gate strictly requires testing or scaling and rejects null.
+    expect(choices.messages).toEqual([])
     expect(choices.leads.find((l) => l.value === leads.refs[0])?.label).toBe('Claire Bennett · claire@cascadefreight.com')
     expect(choices.leads).toHaveLength(3)
 
@@ -304,11 +334,11 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     )
 
     await expect(emp.action('createSequence', { name: 'Blocked Seq', market: markets.refs[0], stepBriefs: 'Step 1' })).rejects.toThrow()
+    await expect(op.action('createSequence', { name: 'Null State Angle Seq', market: markets.refs[0], message: messages.refs[0], stepBriefs: 'Step 1' })).rejects.toThrow(/testing or scaling/i)
 
     const { sequence } = (await op.action('createSequence', {
       name: 'US Mid-Market Ops — Q4',
       market: markets.refs[0],
-      message: messages.refs[0],
       stepCount: 2,
       stepGapDays: 3,
       proposalKind: 'cold_step_1',
@@ -431,7 +461,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const adm = admin()
     const op = operator()
 
-    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_3', inboxkitApiKey: 'ik_key_3' })) as { eventsHookUrl: string; unsubscribeHookUrl: string }
+    const cfg = (await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_us_3' })) as { eventsHookUrl: string; unsubscribeHookUrl: string }
     await approveAllOrigins(adm)
     await adm.http.script(
       [
@@ -459,7 +489,15 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('initiateMailboxOAuth', { mailbox: mBox.id, oauthClientId: 'm', oauthClientSecret: 's', oauthRefreshToken: 'r' })
     await adm.triggers.settle()
 
-    const markets = await fakeHolder('market@1', { records: [{ code: 'US', name: 'US', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] }, adm)
+    const mS8Id = '77777777-0000-4000-8000-000000000001'
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: mS8Id, code: 'US', name: 'US', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }],
+        answers: marketBriefingAnswer(mS8Id, 'US', 'US', 'en'),
+      },
+      adm,
+    )
     const l1 = '77777777-7777-4777-8777-777777777771'
     const l2 = '77777777-7777-4777-8777-777777777772'
     const l3 = '77777777-7777-4777-8777-777777777773'
@@ -475,7 +513,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
           { id: l4, email: 'feed@suppressed-later.com', name: 'Feed Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
           { id: l5, email: 'stop@reply-stop.com', name: 'Stop Buyer', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
         ],
-        answers: baseLeadAnswers('p1', l1),
+        answers: baseLeadAnswers('p1', l1, approval('p1', 'approved')),
       },
       adm,
     )
@@ -490,7 +528,63 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const e4 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[3], mailbox: gBox.id })) as { enrollment: { id: string } }
     const e5 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[4], mailbox: gBox.id })) as { enrollment: { id: string } }
 
-    await adm.ai.script([{ text: JSON.stringify({ classification: 'positive_reply', summary: 'Buyer asked for Thursday afternoon architecture call.' }) }], { reset: true })
+    // Send actual outbound step 1 touches so inbound replies and bounces correlate to real sent messages.
+    await adm.ai.script(
+      [
+        { text: JSON.stringify({ subject: 'US Outbound Triage', body: 'Hi Reply Buyer, quick note.', rationale: 'step 1' }) },
+        { text: JSON.stringify({ subject: 'US Outbound Triage', body: 'Hi Bounce Buyer, quick note.', rationale: 'step 1' }) },
+        { text: JSON.stringify({ subject: 'US Outbound Triage', body: 'Hi Stop Buyer, quick note.', rationale: 'step 1' }) },
+      ],
+      { reset: true },
+    )
+    await op.action('draftStep', { enrollment: e1.enrollment.id })
+    await op.action('draftStep', { enrollment: e2.enrollment.id })
+    await op.action('draftStep', { enrollment: e5.enrollment.id })
+    await adm.http.script(
+      [
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'out_g_1', threadId: 'thr_g_1' }) },
+        { match: 'login.microsoftonline.com', status: 200, body: JSON.stringify({ access_token: 'm_tok' }) },
+        { match: 'graph.microsoft.com/v1.0/me/sendMail', status: 202, body: '' },
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'out_g_2', threadId: 'thr_g_2' }) },
+      ],
+      { reset: true },
+    )
+    await op.action('sendApprovedEmail', { enrollment: e1.enrollment.id })
+    await adm.triggers.settle()
+    await op.action('sendApprovedEmail', { enrollment: e2.enrollment.id })
+    await adm.triggers.settle()
+    await op.action('sendApprovedEmail', { enrollment: e5.enrollment.id })
+    await adm.triggers.settle()
+    const [sentGraphLog] = await op.collection('sendLog').list({ where: { enrollment: e2.enrollment.id, direction: 'outbound' }, limit: 1 })
+    expect(sentGraphLog?.rfcMessageId).toBeTruthy()
+
+    await adm.ai.script(
+      [
+        {
+          match: 'Thursday afternoon works well',
+          text: JSON.stringify({
+            category: 'human_reply',
+            sentiment: 'positive',
+            confidence: 0.96,
+            reason: 'Buyer asked for an architecture walkthrough.',
+            summary: 'Buyer asked for Thursday afternoon architecture call.',
+          }),
+        },
+        {
+          match: 'Latest inbound message to answer',
+          text: JSON.stringify({
+            subject: 'Re: US Outbound Triage',
+            body: 'Happy to walk through permissions on Thursday afternoon — does 14:00 or 15:30 work?',
+            nextStep: 'call_times',
+            proposedTimes: [new Date(Date.now() + 2 * DAY).toISOString()],
+            rationale: 'Prospect requested Thursday afternoon call.',
+          }),
+        },
+      ],
+      { reset: true },
+    )
     await adm.http.script(
       [
         { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
@@ -527,6 +621,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
                 subject: 'Undeliverable: US Outbound Triage',
                 bodyPreview: '550 5.1.1 <bounce@dead-host.com>: Recipient address rejected',
                 from: { emailAddress: { address: 'postmaster@dead-host.com' } },
+                internetMessageHeaders: [{ name: 'In-Reply-To', value: `<${sentGraphLog!.rfcMessageId}>` }],
               },
             ],
           }),
@@ -584,7 +679,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const op = operator()
     const emp = employee()
 
-    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_kb_1', inboxkitApiKey: 'ik_kb' })
+    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_kb_1' })
     await approveAllOrigins(adm)
     await adm.http.script(
       [
@@ -599,7 +694,15 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.action('initiateMailboxOAuth', { mailbox: kbBox.id, oauthClientId: 'g', oauthClientSecret: 's', oauthRefreshToken: 'r' })
     await adm.triggers.settle()
 
-    const markets = await fakeHolder('market@1', { records: [{ code: 'US-KB', name: 'US KB', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }] }, adm)
+    const mKbId = '88888888-0000-4000-8000-000000000001'
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: mKbId, code: 'US-KB', name: 'US KB', language: 'en', contactBasis: 'opt_out', postalAddress: '100 Congress Ave, Austin, TX 78701' }],
+        answers: marketBriefingAnswer(mKbId, 'US-KB', 'US KB', 'en'),
+      },
+      adm,
+    )
     const lQuestion = '88888888-8888-4888-8888-888888888881'
     const lWarm = '88888888-8888-4888-8888-888888888882'
     const lCold = '88888888-8888-4888-8888-888888888883'
@@ -611,7 +714,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
           { id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' },
           { id: lCold, email: 'cold@prospect-only.com', name: 'Carl Cold', market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' },
         ],
-        answers: baseLeadAnswers('prop_esc_1', lQuestion),
+        answers: baseLeadAnswers('prop_esc_1', lQuestion, approval('prop_esc_1', 'approved')),
       },
       adm,
     )
@@ -623,13 +726,73 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     )
 
     const { sequence } = (await op.action('createSequence', { name: 'US Security Sequence', market: markets.refs[0], stepCount: 2, stepBriefs: 'Step 1' })) as { sequence: { id: string } }
-    await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: kbBox.id })
-    await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: kbBox.id })
+    const kbEnr1 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[0], mailbox: kbBox.id })) as { enrollment: { id: string } }
+    const kbEnr2 = (await op.action('enrollLead', { sequence: sequence.id, leadRef: leads.refs[2], mailbox: kbBox.id })) as { enrollment: { id: string } }
+
+    // Send step 1 so replies correlate to actual outbound touches on thr_kb_1 and thr_kb_2.
+    await adm.ai.script(
+      [
+        { text: JSON.stringify({ subject: 'US Security Sequence', body: 'Hi Clara, quick note.', rationale: 'step 1' }) },
+        { text: JSON.stringify({ subject: 'US Security Sequence', body: 'Hi Carl, quick note.', rationale: 'step 1' }) },
+      ],
+      { reset: true },
+    )
+    await op.action('draftStep', { enrollment: kbEnr1.enrollment.id })
+    await op.action('draftStep', { enrollment: kbEnr2.enrollment.id })
+    await adm.http.script(
+      [
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'out_kb_1', threadId: 'thr_kb_1' }) },
+        { match: 'oauth2.googleapis.com/token', status: 200, body: JSON.stringify({ access_token: 'g_tok' }) },
+        { match: 'gmail.googleapis.com/gmail/v1/users/me/messages/send', status: 200, body: JSON.stringify({ id: 'out_kb_2', threadId: 'thr_kb_2' }) },
+      ],
+      { reset: true },
+    )
+    await op.action('sendApprovedEmail', { enrollment: kbEnr1.enrollment.id })
+    await adm.triggers.settle()
+    await op.action('sendApprovedEmail', { enrollment: kbEnr2.enrollment.id })
+    await adm.triggers.settle()
 
     await adm.ai.script(
       [
-        { text: JSON.stringify({ classification: 'replied', summary: 'Buyer asks whether FIPS 140-3 HSM key wrapping is supported in EU regions.', unansweredQuestion: 'Do you support FIPS 140-3 HSM key wrapping in EU regions?' }) },
-        { text: JSON.stringify({ classification: 'replied', summary: 'Prospect asks off-topic legacy question.', unansweredQuestion: 'Do you maintain legacy AS/400 tape drivers?' }) },
+        {
+          match: 'FIPS 140-3',
+          text: JSON.stringify({
+            category: 'human_reply',
+            sentiment: 'neutral',
+            reason: 'Prospect asked a technical encryption question.',
+            summary: 'Buyer asks whether FIPS 140-3 HSM key wrapping is supported in EU regions.',
+            unansweredQuestion: 'Do you support FIPS 140-3 HSM key wrapping in EU regions?',
+          }),
+        },
+        {
+          match: 'AS/400',
+          text: JSON.stringify({
+            category: 'human_reply',
+            sentiment: 'neutral',
+            reason: 'Prospect asked a legacy hardware question.',
+            summary: 'Prospect asks off-topic legacy question.',
+            unansweredQuestion: 'Do you maintain legacy AS/400 tape drivers?',
+          }),
+        },
+        {
+          match: 'Latest inbound message to answer',
+          text: JSON.stringify({
+            subject: 'Re: US Security Sequence',
+            body: 'Good question — let me confirm with engineering and come right back to you.',
+            nextStep: 'answer_only',
+            rationale: 'Acknowledge question pending verification.',
+          }),
+        },
+        {
+          match: 'Latest inbound message to answer',
+          text: JSON.stringify({
+            subject: 'Re: US Security Sequence',
+            body: 'Let me double-check that detail and follow up shortly.',
+            nextStep: 'answer_only',
+            rationale: 'Acknowledge question pending verification.',
+          }),
+        },
       ],
       { reset: true },
     )
@@ -688,6 +851,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     const dismissed = await op.collection('escalations').transition(escOther.id, 'dismissEscalation')
     expect(dismissed.status).toBe('dismissed')
 
+    const warmSentBefore = ((await op.action('poolOverview', {})) as { warmSentCount: number }).warmSentCount
     await expect(emp.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Hi', body: 'Hello' })).rejects.toThrow()
     await expect(op.action('queueWarmEmail', { leadRef: leads.refs[2], subject: 'Cold lead blocked from workspace mail', body: 'Nope' })).rejects.toThrow()
     const warm1 = (await op.action('queueWarmEmail', { leadRef: leads.refs[1], subject: 'Following up on your inbound workshop signup', body: 'Thanks for joining — here are the slides.' })) as { id: string }
@@ -701,7 +865,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
       'lead@1',
       {
         records: [{ id: lWarm, email: 'warm@optin-buyer.com', name: 'Will Warm', market: markets.refs[0], basis: 'inbound', suppressionState: 'active' }],
-        answers: { checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } },
+        answers: { ...baseLeadAnswers('prop_esc_1', lWarm, approval('prop_esc_1', 'approved')), checkSuppression: { result: { suppressed: true, reason: 'unsubscribe' } } },
       },
       adm,
     )
@@ -710,7 +874,7 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
 
     const snap = (await op.action('poolOverview', {})) as { openEscalationsCount: number; warmSentCount: number }
     expect(snap.openEscalationsCount).toBe(0)
-    expect(snap.warmSentCount).toBe(1)
+    expect(snap.warmSentCount).toBe(warmSentBefore + 1)
   })
 
   it('[S11] sends automatically: drafts due steps, waits for Pipeline approval, sends one email per mailbox slot inside the market\'s hours and schedules the follow-up', async () => {
@@ -731,9 +895,13 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.triggers.settle()
     await isolatePool(adm, ['ava@auto-send.io', 'ben@auto-send.io'])
 
+    const mNoId = 'aaaaaaaa-0000-4000-8000-000000000099'
     const markets = await fakeHolder(
       'market@1',
-      { records: [{ code: 'NO', name: 'Norway', language: 'nb', contactBasis: 'opt_out', timeZone: 'Europe/Oslo', postalAddress: 'Karl Johans gate 1, 0154 Oslo' }] },
+      {
+        records: [{ id: mNoId, code: 'NO', name: 'Norway', language: 'nb', contactBasis: 'opt_out', timeZone: 'Europe/Oslo', postalAddress: 'Karl Johans gate 1, 0154 Oslo' }],
+        answers: marketBriefingAnswer(mNoId, 'NO', 'Norway', 'nb'),
+      },
       adm,
     )
     const ids = ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003']
@@ -830,7 +998,15 @@ describe('Outreach (InboxKit + Path A Gmail/Graph HTTPS)', () => {
     await adm.triggers.settle()
     await isolatePool(adm, ['cy@gate-send.io'])
 
-    const markets = await fakeHolder('market@1', { records: [{ code: 'UK', name: 'United Kingdom', language: 'en', contactBasis: 'opt_out', timeZone: 'UTC', postalAddress: '1 Fleet St, London EC4Y 1AA' }] }, adm)
+    const mUkId = 'bbbbbbbb-0000-4000-8000-000000000099'
+    const markets = await fakeHolder(
+      'market@1',
+      {
+        records: [{ id: mUkId, code: 'UK', name: 'United Kingdom', language: 'en', contactBasis: 'opt_out', timeZone: 'UTC', postalAddress: '1 Fleet St, London EC4Y 1AA' }],
+        answers: marketBriefingAnswer(mUkId, 'UK', 'United Kingdom', 'en'),
+      },
+      adm,
+    )
     const ids = ['bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000003']
     const leadRecords = ids.map((id, i) => ({ id, email: `gate${i + 1}@uk-buyers.co.uk`, name: `Gate Buyer ${i + 1}`, market: markets.refs[0], basis: 'opt_out', suppressionState: 'active' }))
     const leads = await fakeHolder('lead@1', { records: leadRecords, answers: baseLeadAnswers('p_gate', ids[0]!, approval('p_gate', 'pending')) }, adm)
@@ -1117,5 +1293,138 @@ describe('sending hours, spacing and the warmup ramp', () => {
     expect(picks.filter((p) => p === 'b')).toHaveLength(2)
     expect(pickMailbox(slots, 'p1')?.id).toBe('b')
     expect(pickMailbox([], null)).toBeNull()
+  })
+
+  it('uses OS http_api connections for InboxKit, removes inboxkitApiKey, and pauses sync cleanly when unconnected', async () => {
+    expect(app.connectors).toContain('http_api')
+    expect('inboxkitApiKey' in app.collections.providerConfig.fields).toBe(false)
+    expect(app.collections.providerConfig.removed).toContain('inboxkitApiKey')
+
+    const adm = admin()
+    await adm.action('configureInboxKit', { inboxkitWorkspaceId: 'ws_os_keys' })
+
+    // Simulate missing/revoked OS connection by rejecting the InboxKit origin
+    await adm.http.decide('https://api.inboxkit.com', 'rejected')
+    try {
+      const disconnected = (await adm.action('setupStatus', {})) as {
+        ready: boolean
+        missing: string[]
+        nextStep: string | null
+        inboxkit: {
+          origin: string
+          baseUrl: string
+          authStyle: string
+          originRequested: boolean
+          connectionGranted: boolean
+          originApproved: boolean
+          workspaceIdConfigured: boolean
+          nextStep: string | null
+        }
+      }
+      expect(disconnected.inboxkit.origin).toBe('https://api.inboxkit.com')
+      expect(disconnected.inboxkit.baseUrl).toBe('https://api.inboxkit.com/v1')
+      expect(disconnected.inboxkit.authStyle).toBe('bearer')
+      expect(disconnected.inboxkit.originRequested).toBe(true)
+      expect(disconnected.inboxkit.connectionGranted).toBe(false)
+      expect(disconnected.inboxkit.originApproved).toBe(false)
+      expect(disconnected.inboxkit.workspaceIdConfigured).toBe(true)
+      expect(disconnected.inboxkit.nextStep).toMatch(/REST API|key card/i)
+      expect(disconnected.inboxkit.nextStep).toMatch(/Bearer/i)
+      expect(disconnected.inboxkit.nextStep).toMatch(/Admin → Outgoing requests/i)
+      expect(disconnected.missing).toContain(disconnected.inboxkit.nextStep)
+
+      await expect(adm.action('syncInboxKitPool', {})).rejects.toThrow(/REST API|key card/i)
+
+      // Scheduled dailyPoolSync skips cleanly when no InboxKit connection is granted
+      await adm.triggers.fire('dailyPoolSync')
+      await adm.triggers.settle()
+    } finally {
+      await adm.http.decide('https://api.inboxkit.com', 'approved')
+    }
+
+    // Re-approving restores the connection and lets pool sync resume cleanly
+    const connected = (await adm.action('setupStatus', {})) as {
+      inboxkit: { connectionGranted: boolean; originApproved: boolean; nextStep: string | null }
+    }
+    expect(connected.inboxkit.connectionGranted).toBe(true)
+    expect(connected.inboxkit.originApproved).toBe(true)
+    expect(connected.inboxkit.nextStep).toBeNull()
+
+    await adm.http.script(
+      [
+        { match: '/api/domains', status: 200, body: JSON.stringify({ domains: [] }) },
+        { match: '/api/mailboxes/list', status: 200, body: JSON.stringify({ mailboxes: [] }) },
+      ],
+      { reset: true },
+    )
+    const synced = (await adm.action('syncInboxKitPool', {})) as { syncedDomains: number; syncedMailboxes: number }
+    expect(synced).toEqual({ syncedDomains: 0, syncedMailboxes: 0 })
+  })
+
+  it('selects same-origin InboxKit http_api accounts by full route coverage, specificity and newest timestamp, and pauses with needs_setup on request-time revocation', async () => {
+    const routes = inboxkitRequiredPaths('https://api.inboxkit.com/v1')
+    expect(routes).toContain('/v1/api/domains')
+    expect(routes).toContain('/v1/api/mailboxes/list')
+
+    // 1. Incompatible same-origin connections (narrower than all InboxKit routes, or wrong version) do not qualify.
+    const incompatible = [
+      { id: 'only-domains', label: 'Domains only', scope: 'workspace' as const, origins: ['https://api.inboxkit.com'], baseUrl: 'https://api.inboxkit.com/v1/api/domains', createdAt: '2026-12-03T10:00:00Z' },
+      { id: 'wrong-v2', label: 'V2', scope: 'workspace' as const, origins: ['https://api.inboxkit.com'], baseUrl: 'https://api.inboxkit.com/v2', createdAt: '2026-12-03T11:00:00Z' },
+    ]
+    expect(selectHttpApiAccount(incompatible, 'https://api.inboxkit.com', routes)).toBeNull()
+
+    // 2. When several qualify, most specific base path wins over root; on tie, newest wins.
+    const mixed = [
+      ...incompatible,
+      { id: 'root-newer', label: 'Root', scope: 'workspace' as const, origins: ['https://api.inboxkit.com'], baseUrl: 'https://api.inboxkit.com', createdAt: '2026-12-03T12:00:00Z' },
+      { id: 'v1-older', label: 'V1 old', scope: 'workspace' as const, origins: ['https://api.inboxkit.com'], baseUrl: 'https://api.inboxkit.com/v1', createdAt: '2026-12-03T09:00:00Z' },
+      { id: 'v1-newer', label: 'V1 new', scope: 'workspace' as const, origins: ['https://api.inboxkit.com'], baseUrl: 'https://api.inboxkit.com/v1', createdAt: '2026-12-03T11:30:00Z' },
+    ]
+    expect(selectHttpApiAccount(mixed, 'https://api.inboxkit.com', routes)?.id).toBe('v1-newer')
+
+    // 3. Setup status uses the exact same selection function and tells which base URL to use when none qualifies.
+    const cfg = { id: 'cfg_1', scope: 'workspace', inboxkitBaseUrl: 'https://api.inboxkit.com/v1', inboxkitWorkspaceId: 'ws_1' }
+    const makeMockCtx = (accounts: typeof mixed, requestImpl: () => Promise<unknown>) =>
+      ({
+        db: {
+          collection: (name: string) => ({
+            list: async () => (name === 'providerConfig' ? [cfg] : []),
+          }),
+        },
+        http: {
+          origins: {
+            list: async () => [{ origin: 'https://api.inboxkit.com', status: 'approved' }],
+          },
+        },
+        connectors: {
+          accounts: async () => accounts,
+          request: requestImpl,
+        },
+      }) as unknown as Parameters<typeof readInboxKitStatus>[0]
+
+    const mismatched = await readInboxKitStatus(makeMockCtx(incompatible, async () => ({ status: 200, body: '{}' })))
+    expect(mismatched.accountId).toBeNull()
+    expect(mismatched.status.connectionGranted).toBe(false)
+    expect(mismatched.status.ready).toBe(false)
+    expect(mismatched.status.nextStep).toContain('https://api.inboxkit.com/v1')
+
+    // 4. Grant revoked between check and request (conflict / forbidden) pauses syncPoolIfConnected with needs_setup (no rethrow, no loop).
+    let requestsSent = 0
+    for (const err of [
+      new OpenBaseError(409, 'conflict', 'Grant was revoked'),
+      new OpenBaseError(403, 'forbidden', 'Grant is read-only'),
+    ]) {
+      requestsSent = 0
+      const revoked = await syncPoolIfConnected(
+        makeMockCtx(mixed, async () => {
+          requestsSent += 1
+          throw err
+        }),
+      )
+      expect(revoked.status).toBe('needs_setup')
+      expect(revoked.status === 'needs_setup' && revoked.reason).toBe('not_connected')
+      expect(revoked.status === 'needs_setup' && revoked.nextStep).toContain('https://api.inboxkit.com/v1')
+      expect(requestsSent).toBeLessThanOrEqual(2)
+    }
   })
 })

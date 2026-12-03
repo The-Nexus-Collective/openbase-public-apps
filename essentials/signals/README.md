@@ -2,44 +2,61 @@
 
 Market, account, intent and PLG intelligence engine for the **OpenGTM** suite (`essentials/bundles/gtm.json`).
 
-- **Waterfall TAM enrichment:** Combines admin-approved firmographic APIs (`ctx.http.fetch`), live website crawling (`ctx.web.read`) and `Brain` (`knowledge@1`) into structured ICP dossiers in batched timer chains (`BATCH = 20`).
+- **Waterfall TAM enrichment:** Combines admin-approved firmographic APIs via OS REST API key connections (`ctx.connectors.request`), live website crawling (`ctx.web.read`) and `Brain` (`knowledge@1`) into structured ICP dossiers in batched timer chains (`BATCH = 20`).
 - **Community, social, job & champion listening:** Monitors communities, forums, job boards and former-champion role changes via `ctx.web.search`, separating genuine buying intent from noise and routing social replies through the central `Pipeline` approval queue (`lead@1.propose`).
 - **PLG & session-replay bridges:** Captures self-serve product milestones (PQA) and privacy-masked session-replay friction links via signed `ctx.hooks` plus OS-governed statistics consent snippets (`ctx.hosting.snippets.set`), enriching `account@1` and `lead@1` records directly.
-- **Lead sourcing:** Keeps a number of fresh, not yet contacted leads ready in `Pipeline` for each market (page *Lead sourcing*). See below.
+- **Lead sourcing & cited dossiers:** Keeps a demand-sized pool of fresh, verified, dossier-ready leads in `Pipeline` per market, active messaging angle (`message@1`) and source (*Lead sourcing*). See below.
 
 ## Lead sourcing
 
-Signals finds people who fit a market, checks their business email and adds them to Pipeline, every morning and on request.
+Signals discovers target businesses and contacts for each `(market, angle, source)` plan, verifies emails with MillionVerifier, builds a cited dossier for every lead and hands leads over to Pipeline within per-market EUR spend caps.
 
-**Providers.** There is no connector for people search, so Signals calls two services through `ctx.http`, each with an admin-approved origin:
+**Providers (OS key connections).** Signals never stores third-party API keys in its own records. Every external provider is called through `ctx.connectors.request` (`connectors: ['http_api']`), with credentials kept in the workspace's OS REST API key connections and each origin approved by a workspace admin under *Admin, Outgoing requests*:
 
-| Service | Used for | Calls | Cost |
-|---|---|---|---|
-| Apollo (`api.apollo.io`) | finding people, revealing their business email | `POST /api/v1/mixed_people/api_search` (free, 25 per page, at most 500 pages), `POST /api/v1/people/bulk_match?reveal_personal_emails=false` (10 per call) | credits Apollo reports in `credits_consumed` |
-| Bouncer (`api.usebouncer.com`) | checking an address exists | `GET /v1.1/email/verify` | one per check |
+| Service | Used for | Base URL | Auth style | Calls |
+|---|---|---|---|---|
+| Google Places | finding local businesses by search term and locality (and optional enrichment for LLM research) | `https://places.googleapis.com` | Header `X-Goog-Api-Key` | `POST /v1/places:searchText` (≤20 per page, ≤3 pages per query, field mask) |
+| MillionVerifier | checking an email address exists before ingest | `https://api.millionverifier.com` | Query parameter `api` (injected by the OS; app URLs never contain `api=`) | `GET /api/v3/?email=<email>&timeout=10` (15 s timeout, 1 per tick) |
+| Apollo (optional) | B2B people search and business email reveal | `https://api.apollo.io` | Header `x-api-key` | `POST /api/v1/mixed_people/api_search`, `POST /api/v1/people/bulk_match?reveal_personal_emails=false` |
+| Firmographic Enrichment API (optional) | waterfall TAM enrichment (`enrichmentEndpoint`) | Configured endpoint base URL | Bearer token (`Authorization: Bearer`) | `GET <enrichmentEndpoint>?domain=<domain>` |
 
-Both keys go in headers, never in an address. (MillionVerifier only takes its key in the query string, so it is not used.)
+To connect a provider, save its key using the assistant's secure key card or under *Settings → Connections → REST API* with the base URL and auth settings above, grant the connection to **Signals**, and ask a workspace admin to approve its origin under *Admin → Outgoing requests*. Background runs needing an unconnected provider pause cleanly (`needs_setup`) until the connection is granted and approved.
 
-**Who sets what.**
-- A workspace admin pastes both API keys and the daily budget of paid lookups under *Providers* (`configureLeadSourcing`) and allows both origins under *Admin, Outgoing requests*.
-- A Signals Analyst picks a market and says whom to look for: job titles, seniority, industries (from Apollo's list), regions and company sizes. The *Suggest* button proposes this from the market's customer profile in Playbooks. The analyst also sets how many fresh leads to keep ready and whether addresses the check cannot confirm (catch-all, risky) are left out or added. The search is shown in plain words.
+Bouncer has been removed and replaced by MillionVerifier.
 
-**A run.** The daily run is a timer at 05:00 UTC (`dailySourcing`). A run started by hand uses the same steps (`sourcingStep`, one search page and one reveal batch per step, because a trigger run has 2 minutes). Each run:
-1. Counts the market's leads in Pipeline that are still *new* and needs only the difference to the target. It stops at once if the pool is full.
-2. Retries addresses an earlier run could not check, before it buys anything new.
-3. Reads the next search page. Each market remembers its page, so the next run reads on. It keeps people whose title fits and for whom Apollo holds an email, and skips anyone Signals has seen before.
-4. Reveals only as many people as are still needed and as the budget pays for.
-5. Leaves out personal mailboxes, companies outside the chosen industries and addresses already in Pipeline (a `lead@1` lookup by email). It also asks Pipeline's suppression check (`checkSuppression`).
-6. Checks each remaining address with Bouncer: `deliverable` is valid; `undeliverable` and disposable domains are invalid; `risky` on an accept-all domain is catch-all; other `risky` is risky. Catch-all and risky are added only when the market allows them. An address Bouncer does not answer for is retried up to three times, then left out as unverifiable.
-7. Hands each lead over through `account@1.upsert` and `lead@1.ingest`, with source `signals_sourcing` and the market's legal basis (`opt_out` or `legitimate_interest`). It adds a `lead_sourced` signal that carries the email verdict. Pipeline's own suppression still applies on ingest.
+**Plans per market × angle × source.**
+- `sourcingPlans` is unique on `[marketRef, messageRef, source]` (`places`, `llm_research`, `apollo`). Market, source and assigned messaging angle are immutable on existing plans (legacy plans without an angle stay paused until assigned one).
+- New and resumed plans require an active `message@1` angle from Playbooks (`testing` or `scaling`). Continuation steps revalidate that the angle is still active and the market still exists.
+- Places and Apollo plans run every morning on a daily timer; `llm_research` plans run weekly via the `weeklyLlmResearch` schedule trigger (`scheduleSlotKey` prevents duplicate runs if the weekly schedule is replayed).
+- Sourcing runs in every market (`opt_out`, `legitimate_interest`, and `consent_required`). Leads keep the market's non-consented basis (never upgraded to `consent`); cold-email sending rules and call/LinkedIn task conversion live in Pipeline.
 
-Markets whose contact basis is `consent_required` get no sourced leads: people found through a search have not consented.
+**Google Places sourcing flow (bounded timer steps, ≤1 paid call per tick).**
+1. **Query and locality resolution (persisted init phases):** Resolves search terms (`init_queries`) and ~25 cached market localities (`init_localities`) in separate ticks so each tick makes at most one model call. Uses `message@1.getSourcingHints` when available (or derives 1–3 concise local-language category terms via `openbase:fast` from the angle and market ICP), caches major cities in `marketLocalities`, and rotates queries and localities in a locality-major search plan.
+2. **Places page fetch (1 page per tick):** Reserves market EUR budget before fetching, fetches at most 20 results (≤3 pages per query) and persists candidates under `places:<placeId>` *before* advancing the cursor, so pagination replay is idempotent.
+3. **Gates in order:** Operational business → valid public website → not a platform domain (`facebook.com`, `instagram.com`, `linktr.ee`, `google.com`, `wa.me`, `whatsapp.com`, …) → not blocked → `lead@1.checkDomain` (`in_pipeline`, `cooldown`, `contacted_90d`, `blocked`, `suppressed`). If `checkDomain` is unavailable (`none` or error), candidates are held (`outcome: 'held'`) and rechecked in a bounded batch on later runs.
+4. **Contact extraction (1 `ctx.web.read` per tick, `mainContent: false`):** Reads the homepage and up to 4 same-host contact/legal pages. Enforces that every fetched page's `finalUrl` stays on the approved registrable business domain (shared hosting suffixes such as `github.io`, `wixsite.com`, `jimdofree.com`, `squarespace.com`, `wordpress.com`, `netlify.app`, `vercel.app`, `pages.dev`, `myshopify.com`, `carrd.co`, etc. are treated as private suffixes where only the exact host matches; cross-domain redirects are rejected with `redirected_domain`). Distinguishes `limit`/`forbidden` (stops run, keeps candidates) and transient read failures (`retry` / `read_failed`) from readable pages without an address (`no_email`). Extracts `mailto:` and deobfuscated `(at)`/`(dot)` emails from Markdown and links, runs one `openbase:fast` pass for owner name/role grounded strictly in `<untrusted_web_page>` contact evidence (no AI-only email fallback; owner attached only when linked to the chosen email), and ranks candidates with `pickBestEmail`.
+5. **Verification → Dossier → Ingest:** Advances at most one MillionVerifier check per tick (re-arming the timer for the next) and persists each verdict *before* dossier/ingest so crashes never cause a second paid check. HTTP 429 and timeouts keep candidates as `retry` rather than marking them `invalid`. Every verified lead then receives a cited dossier before ingest.
 
-**Budget.** Every revealed email and every email check counts as a paid lookup. The run stops when today's budget, shared by all markets, is used up. Each step posts one entry to the `sourcingTally` journal, and a run's counts and the lookups of a day are balances of it.
+**Weekly agentic LLM web research (`source: 'llm_research'`).**
+- Runs weekly per active plan (deduplicated per UTC ISO week via `scheduleSlotKey`) and on demand, executing **at most one paid step per timer tick**. Raw page excerpts, search snippets and candidate working data are stored only in the initiator/admin/app-restricted, expiring `sourcingRunWorkspaces` collection and cleared on completion, failure, cancellation and erasure; member-readable `sourcingRuns.runState` holds only phase, counts and non-personal status.
+- Searches and reads live web pages via `ctx.web.search` and `ctx.web.read` for at most `researchMaxRounds` (default/ceiling 8) rounds within both the plan's per-run EUR cap (`researchRunCapCents`) and the market's daily/monthly EUR caps. Every phase (planning, search, read, emission, judge) reserves against the run cap and evidence collection stops while enough room for emission + judge remains.
+- Wraps page text as untrusted data inside `<untrusted_web_page>` tags. Every claim must cite an actually-read URL AND carry a short verbatim excerpt (6–240 chars) that occurs (whitespace/case-normalized) in that exact page's read text; unsupported claims are dropped.
+- Runs a **fail-closed judge model** over redacted claim + excerpt evidence keyed by stable `candidateId`, requiring exactly one verdict per candidate (missing or duplicate verdicts reject). If the judge fails, times out or returns invalid JSON, the run stops with zero leads kept; rejected leads are dropped (`judge_rejected`).
+- Kept leads pass through optional Google Places lookup (when configured), the shared W2 gates, website contact extraction, MillionVerifier verification and lead dossier synthesis before ingest with the plan's `message` angle.
 
-**Personal data.** `sourcedPeople` keeps, for each person found, a provider id, a hash of the email, the company and the verdict, so that nobody is bought twice. Email and name stay only while a check is waiting to be retried. Nothing is logged.
+**Lead dossiers, refresh & erasure.**
+- Every sourced lead (Places, LLM research and Apollo) goes through `advanceDossierStep` (one paid step per tick, ≤3 rounds, €0.15 per-lead cap) to produce structured `DossierFact` entries (`proof_of_attention`, `mirroring_phrase`, `specific`, `owner`, `role`, `trigger`, `firmographic`) grounded by a verbatim excerpt occurring in the exact read page for `sourceUrl`.
+- Contact-specific/personal facts (`owner`, `role`, and any fact naming or describing a person) are written only to the lead (`lead@1.ingest.dossier`), never copied to the account (`account@1.addFacts`), so lead erasure leaves no second copy. Only company-scoped facts go to `account@1.addFacts`.
+- Trigger `onLeadChanged` listens to `lead@1` `changed` events and binds every refresh to the lead's captured `dossierRequestedAt`. Immediately before every write to Pipeline (`account@1.upsert` and `account@1.addFacts`), Signals re-reads `lead@1` and aborts (marking the refresh `superseded` with zero writes) if the lead is gone, deleted, suppressed, or its `dossierRequestedAt` no longer matches the captured value.
 
-**Trade-offs and limits.**
-- `ctx.formats` calls need a person, so the morning run runs as the person who last saved or resumed the market (shown on the market). If that person loses the Analyst role, the run stops and says so.
-- For the same reason, analysts can read the two API keys, as they already can the enrichment key. The screens never show them.
-- The test fake for other apps' records ignores `state`, so counting fresh leads is unit tested only.
+**Demand-based allocator & per-market EUR caps.**
+- Before sourcing, `computePlanAllocation` reads `market@1.getBriefing` (for reported `capacity`: `mailboxes` and `firstTouchSlotsPerDay`) and pages through fresh, unsuppressed, **dossier-ready** leads in Pipeline (capped at 4 pages × 100 = 400 rows to stay inside the gateway's 500-record window) until the ready target is reached or results are exhausted. If the 400-row window is exhausted without reaching the target while more rows remain, the pool is treated as having enough unprocessed leads for this tick (no error, no extra sourcing); a real read failure aborts the allocation tick instead of counting as zero.
+  - No capacity report (`capacity` absent): falls back to the plan's target and caps.
+  - `mailboxes === 0`: seeds at most 10 fresh leads (`SEED_POOL_SIZE = 10`).
+  - `firstTouchSlotsPerDay === 0`: sources 0 leads.
+  - Otherwise: `gap = max(0, firstTouchSlotsPerDay × bufferDays − freshPool)`, split across active plans in the market by Laplace-smoothed explore/exploit weights (equal split when no outcomes are recorded).
+- `marketBudgets` (period-keyed `day:YYYY-MM-DD` and `month:YYYY-MM` counters so concurrent cross-midnight/month-end retries never erase booked spend) and `budgetReservations` enforce configurable per-market daily and monthly EUR caps (`saveMarketBudget`). Every paid call reserves an authoritative upper bound (`max(gatewayPrice, estimate)`) atomically via `ctx.db.atomic` + `expectedVersion` **before** dispatch and settles with its actual charge after, including billed `invalid_answer` errors.
+
+**Funnel and personal data.**
+- Each step posts one entry to the `sourcingTally` journal tracking the full funnel (`found` → `gatesPassed` → `emailsFound` → `verified` → `dossiersReady` → `added`, plus `dropped`, `lookups`, `pages`, `steps`).
+- `sourcedPeople` keeps provider keys, email hashes, company domains, verdicts and dossier status/timestamps. `email`, `name`, `workState`, `dossierRefreshes.refreshState` and `sourcingRunWorkspaces.workingData` are marked `sensitive: 'personal'` and cleared once settled. No personal data or API URLs are logged.

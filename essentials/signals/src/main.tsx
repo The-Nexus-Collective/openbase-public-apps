@@ -33,8 +33,9 @@ import {
   Text,
   TextField,
   useNavigate,
+  useShellContext,
 } from '@openbase/app-sdk/ui'
-import app, { ACCOUNT_TIERS, STREAM_SOURCES } from '../openbase.app'
+import app, { ACCOUNT_TIERS, STREAM_SOURCES, type SOURCING_SOURCES } from '../openbase.app'
 import {
   COMPANY_SIZE_LABELS,
   COMPANY_SIZES,
@@ -47,6 +48,7 @@ import {
   type SearchCriteria,
   type Seniority,
 } from '../shared/people-search'
+import { fmt, titles, useStrings } from './i18n'
 
 const BUNDLE_HINT = 'Pipeline comes with the OpenGTM bundle in the App Store; install it there if it is missing from your workspace.'
 
@@ -461,23 +463,59 @@ function StreamsPage() {
 }
 
 
-type SourcingSetup = {
-  apollo: { keySaved: boolean; approval: string }
-  bouncer: { keySaved: boolean; approval: string }
-  dailyLookupBudget: number
-  usedToday: number
-  markets: { value: string; label: string; consentRequired: boolean; hasProfile: boolean }[]
+type SourcingSource = (typeof SOURCING_SOURCES)[number]
+
+type MarketBudgetSetupRow = {
+  marketRef: string
+  marketName: string
+  dailyCapCents: number
+  monthlyCapCents: number
+  dayKey: string
+  daySpentCents: number
+  monthKey: string
+  monthSpentCents: number
+  bufferDays: number
+  capacity: { mailboxes: number; firstTouchSlotsPerDay: number; reportedAt: string } | null
 }
 
-const RUN_STATUS_LABELS: Record<string, string> = {
-  running: 'Running',
-  done: 'Done',
-  pool_full: 'Enough fresh leads',
-  budget_reached: 'Budget used up',
-  exhausted: 'No new matches',
-  needs_setup: 'Needs setup',
-  failed: 'Failed',
-  stopped: 'Stopped',
+type ProviderConnectionView = {
+  id: string
+  name: string
+  origin: string | null
+  baseUrl: string | null
+  authStyle: 'bearer' | 'header' | 'query'
+  authName: string | null
+  optional: boolean
+  originRequested: boolean
+  connectionGranted: boolean
+  originApproved: boolean
+  approval: string
+  ready: boolean
+  nextStep: string | null
+}
+
+type SourcingSetup = {
+  ready: boolean
+  nextStep: string | null
+  googlePlaces: ProviderConnectionView
+  millionVerifier: ProviderConnectionView
+  apollo: ProviderConnectionView
+  enrichment: ProviderConnectionView & { configured: boolean }
+  providers: ProviderConnectionView[]
+  dailyLookupBudget: number
+  usedToday: number
+  readErrors: string[]
+  marketBudgets: MarketBudgetSetupRow[]
+  markets: { value: string; label: string; contactBasis: string; language: string; hasProfile: boolean }[]
+  messages: {
+    value: string
+    label: string
+    marketRef: string
+    state: string | null
+    placesTerms: string[]
+    researchHints: string[]
+    audienceNote: string | null
+  }[]
 }
 
 const RUN_STATUS_TONES = {
@@ -493,16 +531,34 @@ const RUN_STATUS_TONES = {
 
 const splitList = (value: string) => value.split(/[,;\n]/).map((v) => v.trim()).filter(Boolean)
 
+function formatEur(cents: number, locale?: string): string {
+  try {
+    return new Intl.NumberFormat(locale || undefined, { style: 'currency', currency: 'EUR' }).format(cents / 100)
+  } catch {
+    return `€${(cents / 100).toFixed(2)}`
+  }
+}
+
 function waitingHosts(setup: SourcingSetup | null): string[] {
   if (!setup) return []
   const hosts: string[] = []
-  if (setup.apollo.approval !== 'approved') hosts.push('api.apollo.io')
-  if (setup.bouncer.approval !== 'approved') hosts.push('api.usebouncer.com')
+  if (setup.googlePlaces.connectionGranted && !setup.googlePlaces.originApproved) hosts.push('places.googleapis.com')
+  if (setup.millionVerifier.connectionGranted && !setup.millionVerifier.originApproved) hosts.push('api.millionverifier.com')
+  if (setup.apollo.connectionGranted && !setup.apollo.originApproved) hosts.push('api.apollo.io')
   return hosts
 }
 
 type PlanForm = {
+  planId: string | null
+  hasAssignedAngle: boolean
   market: string
+  message: string
+  source: SourcingSource
+  placesQueries: string
+  placesLocalities: string
+  researchHints: string
+  researchMaxRounds: string
+  researchRunCapEur: string
   titles: string
   seniorities: Seniority[]
   industries: string[]
@@ -512,10 +568,42 @@ type PlanForm = {
   uncertainEmails: 'skip' | 'add'
 }
 
-const emptyForm = (): PlanForm => ({ market: '', titles: '', seniorities: [], industries: [], locations: '', companySizes: [], dailyTarget: '25', uncertainEmails: 'skip' })
+type BudgetForm = {
+  marketRef: string
+  marketName: string
+  dailyCapEur: string
+  monthlyCapEur: string
+  bufferDays: string
+}
+
+const emptyForm = (): PlanForm => ({
+  planId: null,
+  hasAssignedAngle: false,
+  market: '',
+  message: '',
+  source: 'places',
+  placesQueries: '',
+  placesLocalities: '',
+  researchHints: '',
+  researchMaxRounds: '8',
+  researchRunCapEur: '0.60',
+  titles: '',
+  seniorities: [],
+  industries: [],
+  locations: '',
+  companySizes: [],
+  dailyTarget: '25',
+  uncertainEmails: 'skip',
+})
 
 function formCriteria(form: PlanForm): SearchCriteria {
-  return normalizeCriteria({ titles: splitList(form.titles), seniorities: form.seniorities, industries: form.industries, locations: splitList(form.locations), companySizes: form.companySizes })
+  return normalizeCriteria({
+    titles: splitList(form.titles),
+    seniorities: form.seniorities,
+    industries: form.industries,
+    locations: splitList(form.locations),
+    companySizes: form.companySizes,
+  })
 }
 
 function toggle<T>(list: T[], value: T, on: boolean): T[] {
@@ -523,34 +611,80 @@ function toggle<T>(list: T[], value: T, on: boolean): T[] {
 }
 
 function SourcingPage() {
+  const sText = useStrings()
+  const { locale } = useShellContext()
   const navigate = useNavigate()
-  const setup = useReadAction<SourcingSetup>(app, 'leadSourcingSetup', {}, { collections: ['providerConfig', 'sourcingRuns'] })
+  const setup = useReadAction<SourcingSetup>(app, 'leadSourcingSetup', {}, { collections: ['providerConfig', 'sourcingRuns', 'marketBudgets'] })
   const plans = useCollection(app, 'sourcingPlans', { orderBy: { field: 'marketName', direction: 'asc' }, limit: 100 })
   const runs = useCollection(app, 'sourcingRuns', { orderBy: { field: 'createdAt', direction: 'desc' }, limit: 30 })
   const today = new Date().toISOString().slice(0, 10)
-  const tally = useBalance(app, 'sourcingTally', { sum: ['found', 'verified', 'dropped', 'added'], groupBy: ['run'], where: { run: { in: runs.items.map((r) => r.id) } } })
+  const tally = useBalance(app, 'sourcingTally', {
+    sum: ['found', 'gatesPassed', 'emailsFound', 'verified', 'dossiersReady', 'dropped', 'added'],
+    groupBy: ['run'],
+    where: { run: { in: runs.items.map((r) => r.id) } },
+  })
   const addedToday = useBalance(app, 'sourcingTally', { sum: ['added'], where: { day: today } })
   const totals = new Map(tally.rows.map((row) => [String(row.group.run), row.sums]))
-  const countOf = (runId: string, key: 'found' | 'verified' | 'dropped' | 'added') => totals.get(runId)?.[key] ?? 0
+  const countOf = (runId: string, key: 'found' | 'gatesPassed' | 'emailsFound' | 'verified' | 'dossiersReady' | 'dropped' | 'added') =>
+    totals.get(runId)?.[key] ?? 0
   const people = usePeople(app, { ids: plans.items.map((p) => p.runsAs).filter((id): id is string => Boolean(id)) })
   const save = useAction(app, 'saveLeadSourcing')
+  const saveBudget = useAction(app, 'saveMarketBudget')
   const suggest = useAction<{ criteria: SearchCriteria }>(app, 'suggestLeadSearch')
   const runNow = useAction(app, 'runLeadSourcing')
   const setActive = useAction(app, 'setLeadSourcingActive')
   const [form, setForm] = useState<PlanForm | null>(null)
+  const [budgetForm, setBudgetForm] = useState<BudgetForm | null>(null)
   const [industryPick, setIndustryPick] = useState('')
 
   const s = setup.data
-  const connected = Boolean(s?.apollo.keySaved && s?.bouncer.keySaved)
+  const connected = Boolean(s?.millionVerifier.connectionGranted && (s?.googlePlaces.connectionGranted || s?.apollo.connectionGranted))
   const waiting = waitingHosts(s)
-  const planned = new Set(plans.items.map((p) => p.marketRef))
   const chosenMarket = s?.markets.find((m) => m.value === form?.market)
+  const marketAngles = (s?.messages ?? []).filter((m) => !form?.market || m.marketRef === form.market)
+  const chosenAngle = marketAngles.find((a) => a.value === form?.message)
   const criteria = form ? formCriteria(form) : null
-  const nameOf = (id: string | null | undefined) => (id && people.byId.has(id) ? people.name(id) : 'a former member')
+  const nameOf = (id: string | null | undefined) => (id && people.byId.has(id) ? people.name(id) : sText.formerMember)
+
+  const statusLabel = (status: string): string => {
+    const map: Record<string, string> = {
+      running: sText.statusRunning,
+      done: sText.statusDone,
+      pool_full: sText.statusPoolFull,
+      budget_reached: sText.statusBudgetReached,
+      exhausted: sText.statusExhausted,
+      needs_setup: sText.statusNeedsSetup,
+      failed: sText.statusFailed,
+      stopped: sText.statusStopped,
+    }
+    return map[status] ?? status
+  }
+
+  const sourceLabel = (src: string | null | undefined): string => {
+    if (src === 'places') return sText.sourcePlaces
+    if (src === 'llm_research') return sText.sourceLlm
+    return sText.sourceApollo
+  }
+
+  const capacityLabel = (cap: MarketBudgetSetupRow['capacity']): string => {
+    if (!cap) return sText.capacityNotReported
+    if (cap.mailboxes === 0) return sText.capacityZeroMailboxes
+    if (cap.firstTouchSlotsPerDay === 0) return fmt(sText.capacityZeroSlots, { mailboxes: cap.mailboxes })
+    return fmt(sText.capacityActive, { mailboxes: cap.mailboxes, slots: cap.firstTouchSlotsPerDay })
+  }
 
   const edit = (plan: (typeof plans.items)[number]) =>
     setForm({
+      planId: plan.id,
+      hasAssignedAngle: Boolean(plan.messageRef),
       market: plan.marketRef,
+      message: plan.messageRef ?? '',
+      source: plan.source ?? 'apollo',
+      placesQueries: (plan.placesQueries ?? []).join(', '),
+      placesLocalities: (plan.placesLocalities ?? []).join(', '),
+      researchHints: (plan.researchHints ?? []).join(', '),
+      researchMaxRounds: String(plan.researchMaxRounds ?? 8),
+      researchRunCapEur: String(((plan.researchRunCapCents ?? 60) / 100).toFixed(2).replace(/\.00$/, '')),
       titles: (plan.titles ?? []).join(', '),
       seniorities: plan.seniorities ?? [],
       industries: plan.industries ?? [],
@@ -560,10 +694,17 @@ function SourcingPage() {
       uncertainEmails: plan.uncertainEmails,
     })
 
+  const canSubmit = Boolean(
+    form &&
+      form.market &&
+      form.message &&
+      (form.source !== 'apollo' || (criteria && (criteria.titles.length > 0 || criteria.seniorities.length > 0))),
+  )
+
   return (
     <Page
-      title="Lead sourcing"
-      subtitle="Finds people who fit a market, checks their business email and adds them to Pipeline every morning"
+      title={sText.sourcing}
+      subtitle={sText.sourcingSub}
       icon="users"
       onRefresh={() => {
         setup.refresh()
@@ -574,78 +715,204 @@ function SourcingPage() {
       }}
       actions={
         <Button variant="primary" icon="add" onPress={() => setForm(emptyForm())}>
-          Set up a market
+          {sText.setupPlan}
         </Button>
       }
     >
       <Stack gap="lg">
+        {s && s.readErrors && s.readErrors.length > 0 ? (
+          <Banner tone="warning" title={sText.playbooksReadErrorTitle}>
+            {s.readErrors.join(' ')}
+          </Banner>
+        ) : null}
         {s && !connected ? (
           <Stack>
-            <Banner tone="warning" title="Not connected yet">
-              Lead sourcing uses Apollo to find people and Bouncer to check their email. A workspace admin pastes both API keys under Providers.
+            <Banner tone="warning" title={sText.notConnectedTitle}>
+              {s.nextStep || sText.notConnectedBody}
             </Banner>
-            <Button variant="secondary" icon="settings" onPress={() => navigate('/providers')}>Open Providers</Button>
+            <Button variant="secondary" icon="settings" onPress={() => navigate('/providers')}>
+              {sText.openProviders}
+            </Button>
           </Stack>
         ) : null}
         {s && connected && waiting.length > 0 ? (
-          <Banner tone="warning" title="Waiting for approval">
-            {`A workspace admin allows ${waiting.join(' and ')} under Admin, Outgoing requests. Until then nothing is searched.`}
+          <Banner tone="warning" title={sText.waitingApprovalTitle}>
+            {fmt(sText.waitingApprovalBody, { hosts: waiting.join(', ') })}
           </Banner>
         ) : null}
         {s ? (
           <Grid columns={3}>
-            <Stat label="Paid lookups today" value={`${s.usedToday} of ${s.dailyLookupBudget}`} hint="Each revealed email and each email check counts" tone={s.dailyLookupBudget > 0 && s.usedToday >= s.dailyLookupBudget ? 'warning' : 'neutral'} />
-            <Stat label="Markets sourcing" value={String(plans.items.filter((p) => p.status === 'active').length)} hint={`${plans.items.length} set up`} />
-            <Stat label="Added today" value={String(addedToday.rows[0]?.sums.added ?? 0)} hint="New leads in Pipeline" tone="success" />
+            <Stat
+              label={sText.paidLookupsToday}
+              value={`${s.usedToday} / ${s.dailyLookupBudget}`}
+              hint={sText.paidLookupsHint}
+              tone={s.dailyLookupBudget > 0 && s.usedToday >= s.dailyLookupBudget ? 'warning' : 'neutral'}
+            />
+            <Stat
+              label={sText.activePlans}
+              value={String(plans.items.filter((p) => p.status === 'active').length)}
+              hint={fmt(sText.plansConfigured, { count: plans.items.length })}
+            />
+            <Stat
+              label={sText.addedToday}
+              value={String(addedToday.rows[0]?.sums.added ?? 0)}
+              hint={sText.addedTodayHint}
+              tone="success"
+            />
           </Grid>
         ) : null}
 
+        {s && s.marketBudgets && s.marketBudgets.length > 0 ? (
+          <Section title={sText.marketBudgetsTitle}>
+            <Stack>
+              <Text tone="muted" size="sm">{sText.marketBudgetsDesc}</Text>
+              {s.marketBudgets.map((mb) => (
+                <Card key={mb.marketRef}>
+                  <Stack direction="horizontal" justify="between" align="center" wrap>
+                    <Stack>
+                      <Text weight="semibold">{mb.marketName}</Text>
+                      <Stack direction="horizontal" wrap>
+                        <Badge tone={mb.daySpentCents >= mb.dailyCapCents && mb.dailyCapCents > 0 ? 'warning' : 'neutral'}>
+                          {`${sText.colDailySpend}: ${formatEur(mb.daySpentCents, locale)} / ${formatEur(mb.dailyCapCents, locale)}`}
+                        </Badge>
+                        <Badge tone={mb.monthSpentCents >= mb.monthlyCapCents && mb.monthlyCapCents > 0 ? 'warning' : 'neutral'}>
+                          {`${sText.colMonthlySpend}: ${formatEur(mb.monthSpentCents, locale)} / ${formatEur(mb.monthlyCapCents, locale)}`}
+                        </Badge>
+                        <Badge tone="neutral">
+                          {`${sText.colBufferDays}: ${fmt(sText.bufferDaysValue, { days: mb.bufferDays })}`}
+                        </Badge>
+                        <Badge tone={mb.capacity ? 'info' : 'neutral'}>
+                          {`${sText.colCapacity}: ${capacityLabel(mb.capacity)}`}
+                        </Badge>
+                      </Stack>
+                    </Stack>
+                    <Button
+                      variant="secondary"
+                      onPress={() =>
+                        setBudgetForm({
+                          marketRef: mb.marketRef,
+                          marketName: mb.marketName,
+                          dailyCapEur: (mb.dailyCapCents / 100).toFixed(2).replace(/\.00$/, ''),
+                          monthlyCapEur: (mb.monthlyCapCents / 100).toFixed(2).replace(/\.00$/, ''),
+                          bufferDays: String(mb.bufferDays),
+                        })
+                      }
+                    >
+                      {sText.editCapsBtn}
+                    </Button>
+                  </Stack>
+                </Card>
+              ))}
+            </Stack>
+          </Section>
+        ) : null}
+
         {plans.items.length === 0 ? (
-          <EmptyState icon="users" title="No market set up yet" description="Choose a market, say whom to look for, and Signals keeps a number of fresh, checked leads ready in Pipeline." />
+          <EmptyState icon="users" title={sText.emptyPlansTitle} description={sText.emptyPlansDesc} />
         ) : (
           plans.items.map((plan) => {
             const last = runs.items.find((r) => r.plan === plan.id)
+            const needsAngle = !plan.messageRef
+            const isWeekly = plan.source === 'llm_research'
+            const llmRounds = plan.researchMaxRounds ?? 8
+            const llmCap = formatEur(plan.researchRunCapCents ?? 60, locale)
             return (
               <Card key={plan.id}>
                 <Stack>
                   <Stack direction="horizontal" justify="between" align="center">
-                    <Stack direction="horizontal" align="center">
+                    <Stack direction="horizontal" align="center" wrap>
                       <Text weight="semibold">{plan.marketName}</Text>
-                      <Badge tone={plan.status === 'active' ? 'success' : 'neutral'}>{plan.status === 'active' ? 'Every morning' : 'Paused'}</Badge>
+                      {plan.messageName ? <Badge tone="info">{plan.messageName}</Badge> : null}
+                      <Badge tone="neutral">{sourceLabel(plan.source)}</Badge>
+                      <Badge tone={plan.status === 'active' ? 'success' : 'neutral'}>
+                        {plan.status === 'active' ? (isWeekly ? sText.weeklySchedule : sText.everyMorning) : sText.paused}
+                      </Badge>
+                      {needsAngle ? <Badge tone="warning">{sText.missingAngleBadge}</Badge> : null}
                     </Stack>
                     <Stack direction="horizontal">
                       <Button
                         variant="primary"
                         icon="search"
+                        disabled={needsAngle}
                         loading={runNow.loading}
-                        onPress={() => void runNow.run({ plan: plan.id }).then(() => { void runs.refresh(); void notify('Searching. Results appear here as they come in.') })}
+                        onPress={() =>
+                          void runNow.run({ plan: plan.id }).then(() => {
+                            void runs.refresh()
+                            void notify(sText.searchingNotify)
+                          })
+                        }
                       >
-                        Find leads now
+                        {sText.findLeadsNow}
                       </Button>
-                      <Button variant="secondary" onPress={() => edit(plan)}>Edit</Button>
+                      <Button variant="secondary" onPress={() => edit(plan)}>
+                        {sText.edit}
+                      </Button>
                       <Button
                         variant="ghost"
+                        disabled={needsAngle && plan.status !== 'active'}
                         loading={setActive.loading}
-                        onPress={() => void setActive.run({ plan: plan.id, active: plan.status !== 'active' }).then(() => void plans.refresh())}
+                        onPress={() =>
+                          void setActive
+                            .run({ plan: plan.id, active: plan.status !== 'active' })
+                            .then(() => void plans.refresh())
+                        }
                       >
-                        {plan.status === 'active' ? 'Pause' : 'Resume'}
+                        {plan.status === 'active' ? sText.pause : sText.resume}
                       </Button>
                     </Stack>
                   </Stack>
-                  <Text>{describeSearch(normalizeCriteria(plan))}</Text>
+                  {needsAngle ? <Text tone="muted" size="sm">{sText.missingAngleHint}</Text> : null}
+                  <Text>
+                    {plan.source === 'places'
+                      ? (plan.placesQueries ?? []).length > 0
+                        ? fmt(sText.planSummaryPlacesTerms, { terms: (plan.placesQueries ?? []).join(', ') })
+                        : sText.planSummaryPlacesAuto
+                      : plan.source === 'llm_research'
+                        ? (plan.researchHints ?? []).length > 0
+                          ? fmt(sText.planSummaryLlmHints, {
+                              rounds: llmRounds,
+                              cap: llmCap,
+                              hints: (plan.researchHints ?? []).join(', '),
+                            })
+                          : fmt(sText.planSummaryLlmAuto, { rounds: llmRounds, cap: llmCap })
+                        : describeSearch(normalizeCriteria(plan))}
+                  </Text>
                   <Text tone="muted" size="sm">
-                    {`Keeps ${plan.dailyTarget} fresh leads ready in Pipeline. ${plan.uncertainEmails === 'add' ? 'Addresses the check cannot confirm are added too, marked as such.' : 'Addresses the check cannot confirm are left out.'}${plan.status === 'active' && plan.runsAs ? ` Runs every morning as ${nameOf(plan.runsAs)}.` : ''}`}
+                    {[
+                      fmt(sText.planSummaryTarget, { target: plan.dailyTarget }),
+                      plan.uncertainEmails === 'add' ? sText.planSummaryUncertainAdd : sText.planSummaryUncertainSkip,
+                      plan.status === 'active'
+                        ? isWeekly
+                          ? sText.planSummaryRunsWeekly
+                          : plan.runsAs
+                            ? fmt(sText.planSummaryRunsAs, { name: nameOf(plan.runsAs) })
+                            : ''
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                   </Text>
                   {last ? (
                     <Stack>
-                      <Stack direction="horizontal" align="center">
-                        <Badge tone={RUN_STATUS_TONES[last.status]}>{RUN_STATUS_LABELS[last.status] ?? last.status}</Badge>
-                        <Text size="sm">{`Last run ${last.day}: ${countOf(last.id, 'found')} found, ${countOf(last.id, 'verified')} emails confirmed, ${countOf(last.id, 'dropped')} left out, ${countOf(last.id, 'added')} added to Pipeline`}</Text>
+                      <Stack direction="horizontal" align="center" wrap>
+                        <Badge tone={RUN_STATUS_TONES[last.status]}>{statusLabel(last.status)}</Badge>
+                        <Text size="sm">
+                          {fmt(sText.lastRunFunnel, {
+                            day: last.day,
+                            found: countOf(last.id, 'found'),
+                            gates: countOf(last.id, 'gatesPassed'),
+                            emails: countOf(last.id, 'emailsFound'),
+                            verified: countOf(last.id, 'verified'),
+                            dossiers: countOf(last.id, 'dossiersReady'),
+                            added: countOf(last.id, 'added'),
+                            dropped: countOf(last.id, 'dropped'),
+                          })}
+                        </Text>
                       </Stack>
                       {last.message ? <Text tone="muted" size="sm">{last.message}</Text> : null}
                     </Stack>
                   ) : (
-                    <Text tone="muted" size="sm">Not run yet.</Text>
+                    <Text tone="muted" size="sm">{sText.notRunYet}</Text>
                   )}
                 </Stack>
               </Card>
@@ -654,139 +921,375 @@ function SourcingPage() {
         )}
 
         {runs.items.length > 0 ? (
-          <Section title="Recent runs">
+          <Section title={sText.recentRuns}>
             <Table
               columns={[
-                { key: 'day', label: 'Day', width: 'sm' },
-                { key: 'market', label: 'Market', width: 'md' },
-                { key: 'status', label: 'Result', type: 'badge', tones: RUN_STATUS_TONES },
-                { key: 'found', label: 'Found', align: 'end', width: 'sm' },
-                { key: 'verified', label: 'Confirmed', align: 'end', width: 'sm' },
-                { key: 'dropped', label: 'Left out', align: 'end', width: 'sm' },
-                { key: 'added', label: 'Added', align: 'end', width: 'sm' },
-                { key: 'message', label: 'What happened' },
+                { key: 'day', label: sText.colDay, width: 'sm' },
+                { key: 'market', label: sText.colMarket, width: 'md' },
+                { key: 'angle', label: sText.colAngle, width: 'md' },
+                { key: 'source', label: sText.colSource, width: 'sm' },
+                { key: 'status', label: sText.colResult, type: 'badge', tones: RUN_STATUS_TONES },
+                { key: 'found', label: sText.colFound, align: 'end', width: 'sm' },
+                { key: 'gatesPassed', label: sText.colGates, align: 'end', width: 'sm' },
+                { key: 'emailsFound', label: sText.colEmails, align: 'end', width: 'sm' },
+                { key: 'verified', label: sText.colVerified, align: 'end', width: 'sm' },
+                { key: 'dossiersReady', label: sText.colDossiers, align: 'end', width: 'sm' },
+                { key: 'added', label: sText.colAdded, align: 'end', width: 'sm' },
+                { key: 'message', label: sText.colMessage },
               ]}
-              rows={runs.items.map((r) => ({
-                id: r.id,
-                day: r.day,
-                market: plans.items.find((p) => p.id === r.plan)?.marketName ?? '',
-                status: r.status,
-                found: countOf(r.id, 'found'),
-                verified: countOf(r.id, 'verified'),
-                dropped: countOf(r.id, 'dropped'),
-                added: countOf(r.id, 'added'),
-                message: r.message ?? '',
-              }))}
+              rows={runs.items.map((r) => {
+                const plan = plans.items.find((p) => p.id === r.plan)
+                return {
+                  id: r.id,
+                  day: r.day,
+                  market: plan?.marketName ?? '',
+                  angle: plan?.messageName ?? '—',
+                  source: sourceLabel(plan?.source),
+                  status: r.status,
+                  found: countOf(r.id, 'found'),
+                  gatesPassed: countOf(r.id, 'gatesPassed'),
+                  emailsFound: countOf(r.id, 'emailsFound'),
+                  verified: countOf(r.id, 'verified'),
+                  dossiersReady: countOf(r.id, 'dossiersReady'),
+                  added: countOf(r.id, 'added'),
+                  message: r.message ?? '',
+                }
+              })}
             />
           </Section>
         ) : null}
       </Stack>
 
-      <Dialog open={form !== null} title="Lead sourcing for a market" onClose={() => setForm(null)}>
-        {form ? (
+      <Dialog open={budgetForm !== null} title={sText.budgetDialogTitle} onClose={() => setBudgetForm(null)}>
+        {budgetForm ? (
           <Form
             onSubmit={() => {
-              const c = formCriteria(form)
-              void save
-                .run({ market: form.market, ...c, dailyTarget: Number(form.dailyTarget) || 25, uncertainEmails: form.uncertainEmails, active: true })
+              const dailyCapCents = Math.max(0, Math.round((Number(budgetForm.dailyCapEur) || 0) * 100))
+              const monthlyCapCents = Math.max(0, Math.round((Number(budgetForm.monthlyCapEur) || 0) * 100))
+              const bufferDays = Math.max(1, Math.min(30, Math.round(Number(budgetForm.bufferDays) || 3)))
+              void saveBudget
+                .run({
+                  market: budgetForm.marketRef,
+                  dailyCapCents,
+                  monthlyCapCents,
+                  bufferDays,
+                })
                 .then(() => {
-                  setForm(null)
-                  void plans.refresh()
-                  void notify('Saved. Signals looks for new leads every morning.')
+                  setBudgetForm(null)
+                  setup.refresh()
+                  void notify(sText.savedCapsNotify)
                 })
             }}
           >
             <Stack>
+              <Text weight="semibold">{budgetForm.marketName}</Text>
+              <TextField
+                label={sText.dailyCapEurLabel}
+                type="number"
+                min="0"
+                value={budgetForm.dailyCapEur}
+                onChange={(dailyCapEur) => setBudgetForm({ ...budgetForm, dailyCapEur })}
+              />
+              <TextField
+                label={sText.monthlyCapEurLabel}
+                type="number"
+                min="0"
+                value={budgetForm.monthlyCapEur}
+                onChange={(monthlyCapEur) => setBudgetForm({ ...budgetForm, monthlyCapEur })}
+              />
+              <TextField
+                label={sText.bufferDaysLabel}
+                description={sText.bufferDaysDesc}
+                type="number"
+                min="1"
+                max="30"
+                value={budgetForm.bufferDays}
+                onChange={(bufferDays) => setBudgetForm({ ...budgetForm, bufferDays })}
+              />
+              <Button type="submit" variant="primary" loading={saveBudget.loading}>
+                {sText.saveCapsBtn}
+              </Button>
+            </Stack>
+          </Form>
+        ) : null}
+      </Dialog>
+
+      <Dialog open={form !== null} title={sText.dialogTitle} onClose={() => setForm(null)}>
+        {form ? (
+          <Form
+            onSubmit={() => {
+              const c = formCriteria(form)
+              const runCapCents = Math.max(1, Math.min(10_000, Math.round((Number(form.researchRunCapEur) || 5) * 100)))
+              const maxRounds = Math.max(1, Math.min(8, Math.round(Number(form.researchMaxRounds) || 8)))
+              void save
+                .run({
+                  ...(form.planId ? { plan: form.planId } : {}),
+                  market: form.market,
+                  message: form.message,
+                  source: form.source,
+                  ...(form.source === 'apollo' ? c : {}),
+                  ...(form.source === 'places'
+                    ? {
+                        placesQueries: splitList(form.placesQueries),
+                        placesLocalities: splitList(form.placesLocalities),
+                      }
+                    : {}),
+                  ...(form.source === 'llm_research'
+                    ? {
+                        researchHints: splitList(form.researchHints),
+                        placesLocalities: splitList(form.placesLocalities),
+                        researchMaxRounds: maxRounds,
+                        researchRunCapCents: runCapCents,
+                      }
+                    : {}),
+                  dailyTarget: Number(form.dailyTarget) || 25,
+                  uncertainEmails: form.uncertainEmails,
+                  active: true,
+                })
+                .then(() => {
+                  const isWeekly = form.source === 'llm_research'
+                  setForm(null)
+                  void plans.refresh()
+                  void notify(isWeekly ? sText.savedPlanWeeklyNotify : sText.savedPlanNotify)
+                })
+            }}
+          >
+            <Stack>
+              {form.planId ? <Text tone="muted" size="sm">{sText.immutablePlanHint}</Text> : null}
               {s && s.markets.length === 0 ? (
-                <Banner tone="warning" title="No markets yet">Markets come from Playbooks, part of the OpenGTM bundle in the App Store.</Banner>
+                <Banner tone="warning" title={sText.noMarketsTitle}>{sText.noMarketsBody}</Banner>
               ) : (
                 <Select
-                  label="Market"
+                  label={sText.marketLabel}
                   value={form.market}
-                  placeholder="Choose a market"
+                  placeholder={sText.marketPlaceholder}
+                  disabled={form.planId !== null}
                   searchable={(s?.markets.length ?? 0) > 12}
-                  onChange={(market) => setForm({ ...form, market })}
-                  options={(s?.markets ?? []).filter((m) => m.value === form.market || !planned.has(m.value)).map((m) => ({ value: m.value, label: m.label }))}
+                  onChange={(market) => setForm({ ...form, market, message: '' })}
+                  options={(s?.markets ?? []).map((m) => ({ value: m.value, label: m.label }))}
                 />
               )}
-              {chosenMarket?.consentRequired ? (
-                <Banner tone="warning" title="This market needs consent first">
-                  People found through a search have not agreed to be contacted, so Signals finds no leads for this market.
-                </Banner>
-              ) : null}
-              {chosenMarket?.hasProfile ? (
-                <Button
-                  variant="secondary"
-                  icon="sparkles"
-                  loading={suggest.loading}
-                  onPress={() =>
-                    void suggest.run({ market: form.market }).then((res) => {
-                      if (!res) return
-                      setForm({
-                        ...form,
-                        titles: res.criteria.titles.join(', '),
-                        seniorities: res.criteria.seniorities,
-                        industries: res.criteria.industries,
-                        locations: res.criteria.locations.join(', '),
-                        companySizes: res.criteria.companySizes,
-                      })
+              {form.market && marketAngles.length === 0 ? (
+                <Banner tone="warning" title={sText.noAnglesTitle}>{sText.noAnglesBody}</Banner>
+              ) : (
+                <Select
+                  label={sText.angleLabel}
+                  value={form.message}
+                  placeholder={sText.anglePlaceholder}
+                  disabled={form.planId !== null && form.hasAssignedAngle}
+                  searchable={marketAngles.length > 12}
+                  onChange={(message) => {
+                    const angle = marketAngles.find((a) => a.value === message)
+                    setForm({
+                      ...form,
+                      message,
+                      placesQueries: form.placesQueries || (angle?.placesTerms ?? []).join(', '),
+                      researchHints: form.researchHints || (angle?.researchHints ?? []).join(', '),
                     })
-                  }
-                >
-                  Suggest from the market’s customer profile
-                </Button>
+                  }}
+                  options={marketAngles.map((a) => ({ value: a.value, label: a.label }))}
+                />
+              )}
+              {chosenMarket?.contactBasis === 'consent_required' ? (
+                <Banner tone="info" title={sText.consentInfoTitle}>{sText.consentInfoBody}</Banner>
               ) : null}
-              <TextField label="Job titles" description="Separate them with commas" value={form.titles} onChange={(titles) => setForm({ ...form, titles })} placeholder="Head of Operations, COO, Plant Manager" />
-              <Section title="Seniority">
-                <Grid columns={3}>
-                  {SENIORITIES.map((value) => (
-                    <Checkbox key={value} label={SENIORITY_LABELS[value]} checked={form.seniorities.includes(value)} onChange={(on) => setForm({ ...form, seniorities: toggle(form.seniorities, value, on) })} />
-                  ))}
-                </Grid>
-              </Section>
-              <Select
-                label="Industries"
-                value={industryPick}
-                placeholder="Add an industry"
-                searchable
-                onChange={(value) => {
-                  setIndustryPick('')
-                  if (value) setForm({ ...form, industries: toggle(form.industries, value, true) })
-                }}
-                options={INDUSTRIES.filter((i) => !form.industries.includes(i)).map((i) => ({ value: i, label: i }))}
-              />
-              {form.industries.length > 0 ? (
-                <Stack direction="horizontal" wrap>
-                  {form.industries.map((i) => (
-                    <Button key={i} size="sm" variant="secondary" icon="close" onPress={() => setForm({ ...form, industries: toggle(form.industries, i, false) })}>
-                      {i}
-                    </Button>
-                  ))}
-                </Stack>
-              ) : null}
-              <TextField label="Countries or regions" description="Where the people work; separate them with commas" value={form.locations} onChange={(locations) => setForm({ ...form, locations })} placeholder="Germany, Austria" />
-              <Section title="Company size (employees)">
-                <Grid columns={4}>
-                  {COMPANY_SIZES.map((value) => (
-                    <Checkbox key={value} label={COMPANY_SIZE_LABELS[value]} checked={form.companySizes.includes(value)} onChange={(on) => setForm({ ...form, companySizes: toggle(form.companySizes, value, on) })} />
-                  ))}
-                </Grid>
-              </Section>
-              <TextField label="Fresh leads to keep ready" type="number" min="1" max="500" description="Each morning Signals tops Pipeline up to this many leads nobody contacted yet" value={form.dailyTarget} onChange={(dailyTarget) => setForm({ ...form, dailyTarget })} />
               <SegmentedControl
-                label="Addresses the check cannot confirm (the company accepts every address, or it may bounce)"
+                label={sText.sourceLabel}
+                value={form.source}
+                onChange={(v) => {
+                  if (form.planId !== null) return
+                  const next: SourcingSource = v === 'apollo' ? 'apollo' : v === 'llm_research' ? 'llm_research' : 'places'
+                  setForm({ ...form, source: next })
+                }}
+                options={[
+                  { value: 'places', label: sText.sourcePlaces },
+                  { value: 'llm_research', label: sText.sourceLlm },
+                  { value: 'apollo', label: sText.sourceApollo },
+                ]}
+              />
+              {form.source === 'places' ? (
+                <Stack>
+                  {chosenAngle && chosenAngle.placesTerms.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      icon="sparkles"
+                      onPress={() => setForm({ ...form, placesQueries: chosenAngle.placesTerms.join(', ') })}
+                    >
+                      {sText.applyPlaybooksHintsBtn}
+                    </Button>
+                  ) : null}
+                  <TextField
+                    label={sText.placesTermsLabel}
+                    description={sText.placesTermsDesc}
+                    value={form.placesQueries}
+                    onChange={(placesQueries) => setForm({ ...form, placesQueries })}
+                    placeholder={sText.placesTermsPlaceholder}
+                  />
+                  <TextField
+                    label={sText.placesLocalitiesLabel}
+                    description={sText.placesLocalitiesDesc}
+                    value={form.placesLocalities}
+                    onChange={(placesLocalities) => setForm({ ...form, placesLocalities })}
+                    placeholder={sText.placesLocalitiesPlaceholder}
+                  />
+                </Stack>
+              ) : form.source === 'llm_research' ? (
+                <Stack>
+                  {chosenAngle && chosenAngle.researchHints.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      icon="sparkles"
+                      onPress={() => setForm({ ...form, researchHints: chosenAngle.researchHints.join(', ') })}
+                    >
+                      {sText.applyPlaybooksHintsBtn}
+                    </Button>
+                  ) : null}
+                  <TextField
+                    label={sText.researchHintsLabel}
+                    description={sText.researchHintsDesc}
+                    value={form.researchHints}
+                    onChange={(researchHints) => setForm({ ...form, researchHints })}
+                    placeholder={sText.researchHintsPlaceholder}
+                  />
+                  <TextField
+                    label={sText.placesLocalitiesLabel}
+                    description={sText.placesLocalitiesDesc}
+                    value={form.placesLocalities}
+                    onChange={(placesLocalities) => setForm({ ...form, placesLocalities })}
+                    placeholder={sText.placesLocalitiesPlaceholder}
+                  />
+                  <Grid columns={2}>
+                    <TextField
+                      label={sText.researchMaxRoundsLabel}
+                      description={sText.researchMaxRoundsDesc}
+                      type="number"
+                      min="1"
+                      max="8"
+                      value={form.researchMaxRounds}
+                      onChange={(researchMaxRounds) => setForm({ ...form, researchMaxRounds })}
+                    />
+                    <TextField
+                      label={sText.researchRunCapLabel}
+                      description={sText.researchRunCapDesc}
+                      type="number"
+                      min="0.01"
+                      max="100"
+                      value={form.researchRunCapEur}
+                      onChange={(researchRunCapEur) => setForm({ ...form, researchRunCapEur })}
+                    />
+                  </Grid>
+                </Stack>
+              ) : (
+                <Stack>
+                  {chosenMarket?.hasProfile ? (
+                    <Button
+                      variant="secondary"
+                      icon="sparkles"
+                      loading={suggest.loading}
+                      onPress={() =>
+                        void suggest.run({ market: form.market }).then((res) => {
+                          if (!res) return
+                          setForm({
+                            ...form,
+                            titles: res.criteria.titles.join(', '),
+                            seniorities: res.criteria.seniorities,
+                            industries: res.criteria.industries,
+                            locations: res.criteria.locations.join(', '),
+                            companySizes: res.criteria.companySizes,
+                          })
+                        })
+                      }
+                    >
+                      {sText.suggestBtn}
+                    </Button>
+                  ) : null}
+                  <TextField
+                    label={sText.jobTitlesLabel}
+                    description={sText.jobTitlesDesc}
+                    value={form.titles}
+                    onChange={(titles) => setForm({ ...form, titles })}
+                    placeholder="Head of Operations, COO, Plant Manager"
+                  />
+                  <Section title={sText.seniorityLabel}>
+                    <Grid columns={3}>
+                      {SENIORITIES.map((value) => (
+                        <Checkbox
+                          key={value}
+                          label={SENIORITY_LABELS[value]}
+                          checked={form.seniorities.includes(value)}
+                          onChange={(on) => setForm({ ...form, seniorities: toggle(form.seniorities, value, on) })}
+                        />
+                      ))}
+                    </Grid>
+                  </Section>
+                  <Select
+                    label={sText.industriesLabel}
+                    value={industryPick}
+                    placeholder={sText.industriesPlaceholder}
+                    searchable
+                    onChange={(value) => {
+                      setIndustryPick('')
+                      if (value) setForm({ ...form, industries: toggle(form.industries, value, true) })
+                    }}
+                    options={INDUSTRIES.filter((i) => !form.industries.includes(i)).map((i) => ({ value: i, label: i }))}
+                  />
+                  {form.industries.length > 0 ? (
+                    <Stack direction="horizontal" wrap>
+                      {form.industries.map((i) => (
+                        <Button
+                          key={i}
+                          size="sm"
+                          variant="secondary"
+                          icon="close"
+                          onPress={() => setForm({ ...form, industries: toggle(form.industries, i, false) })}
+                        >
+                          {i}
+                        </Button>
+                      ))}
+                    </Stack>
+                  ) : null}
+                  <TextField
+                    label={sText.locationsLabel}
+                    description={sText.locationsDesc}
+                    value={form.locations}
+                    onChange={(locations) => setForm({ ...form, locations })}
+                    placeholder="Germany, Austria"
+                  />
+                  <Section title={sText.companySizeLabel}>
+                    <Grid columns={4}>
+                      {COMPANY_SIZES.map((value) => (
+                        <Checkbox
+                          key={value}
+                          label={COMPANY_SIZE_LABELS[value]}
+                          checked={form.companySizes.includes(value)}
+                          onChange={(on) => setForm({ ...form, companySizes: toggle(form.companySizes, value, on) })}
+                        />
+                      ))}
+                    </Grid>
+                  </Section>
+                  {criteria ? <Banner tone="info" title={sText.previewTitle}>{describeSearch(criteria)}</Banner> : null}
+                </Stack>
+              )}
+              <TextField
+                label={sText.dailyTargetLabel}
+                type="number"
+                min="1"
+                max="500"
+                description={sText.dailyTargetDesc}
+                value={form.dailyTarget}
+                onChange={(dailyTarget) => setForm({ ...form, dailyTarget })}
+              />
+              <SegmentedControl
+                label={sText.uncertainLabel}
                 value={form.uncertainEmails}
                 onChange={(v) => setForm({ ...form, uncertainEmails: v === 'add' ? 'add' : 'skip' })}
                 options={[
-                  { value: 'skip', label: 'Leave them out' },
-                  { value: 'add', label: 'Add them, marked' },
+                  { value: 'skip', label: sText.uncertainSkip },
+                  { value: 'add', label: sText.uncertainAdd },
                 ]}
               />
-              {criteria ? (
-                <Banner tone="info" title="Signals will look for">{describeSearch(criteria)}</Banner>
-              ) : null}
-              <Button type="submit" variant="primary" loading={save.loading} disabled={!form.market || chosenMarket?.consentRequired || (criteria ? criteria.titles.length === 0 && criteria.seniorities.length === 0 : true)}>
-                Save and run every morning
+              <Button type="submit" variant="primary" loading={save.loading} disabled={!canSubmit}>
+                {form.source === 'llm_research' ? sText.savePlanWeeklyBtn : sText.savePlanBtn}
               </Button>
             </Stack>
           </Form>
@@ -796,51 +1299,93 @@ function SourcingPage() {
   )
 }
 
-function LeadSourcingConnection() {
-  const setup = useReadAction<SourcingSetup>(app, 'leadSourcingSetup', {}, { collections: ['providerConfig'] })
-  const configure = useAction(app, 'configureLeadSourcing')
-  const [apolloApiKey, setApolloApiKey] = useState('')
-  const [bouncerApiKey, setBouncerApiKey] = useState('')
-  const [budget, setBudget] = useState('')
-  const s = setup.data
-  const approval = (value: string | undefined) => (value === 'approved' ? 'Allowed' : value === 'rejected' ? 'Refused by an admin' : value === 'pending' ? 'Waiting for an admin (Admin, Outgoing requests)' : 'Not asked yet')
+function ProviderConnectionCard({ provider }: { provider: ProviderConnectionView }) {
+  const sText = useStrings()
+  const approvalLabel =
+    provider.approval === 'approved'
+      ? sText.approvalAllowed
+      : provider.approval === 'rejected'
+        ? sText.approvalRejected
+        : provider.approval === 'pending'
+          ? sText.approvalPending
+          : sText.approvalNotAsked
+  const authSummary =
+    provider.authStyle === 'header'
+      ? `${provider.authStyle} (${provider.authName ?? ''})`
+      : provider.authStyle === 'query'
+        ? `${provider.authStyle} (${provider.authName ?? ''})`
+        : provider.authStyle
 
   return (
     <Card>
-      <Section title="Lead sourcing">
+      <Stack>
+        <Stack direction="horizontal" justify="between" align="center" wrap>
+          <Text weight="semibold">{provider.optional ? `${provider.name} (${sText.optionalLabel})` : provider.name}</Text>
+          <Badge tone={provider.ready ? 'success' : provider.connectionGranted ? 'info' : 'warning'}>
+            {provider.ready ? sText.providerReady : provider.connectionGranted ? sText.providerWaitingApproval : sText.providerNotConnected}
+          </Badge>
+        </Stack>
+        <Properties>
+          <Property label={sText.propOriginRequested} value={provider.originRequested ? sText.yesLabel : sText.approvalNotAsked} />
+          <Property label={sText.propConnectionGranted} value={provider.connectionGranted ? sText.connectionGrantedLabel : sText.noConnectionLabel} />
+          <Property label={sText.propAdminApproval} value={approvalLabel} />
+          {provider.baseUrl ? <Property label={sText.propBaseUrl} value={provider.baseUrl} /> : null}
+          <Property label={sText.propAuthStyle} value={authSummary} />
+        </Properties>
+        {provider.nextStep ? <Text tone="muted" size="sm">{provider.nextStep}</Text> : null}
+      </Stack>
+    </Card>
+  )
+}
+
+function LeadSourcingConnection() {
+  const sText = useStrings()
+  const setup = useReadAction<SourcingSetup>(app, 'leadSourcingSetup', {}, { collections: ['providerConfig'] })
+  const configure = useAction(app, 'configureLeadSourcing')
+  const [budget, setBudget] = useState('')
+  const s = setup.data
+
+  return (
+    <Card>
+      <Section title={sText.sourcing}>
         <Stack>
-          <Text tone="muted" size="sm">
-            Apollo finds people who fit a market and reveals their business email; Bouncer checks that the address exists. Each revealed email and each check is one paid lookup at the provider.
-          </Text>
+          <Text tone="muted" size="sm">{sText.providersSectionDesc}</Text>
           {s ? (
-            <Properties>
-              <Property label="Apollo">{`${s.apollo.keySaved ? 'Key saved' : 'No key'} · ${approval(s.apollo.approval)}`}</Property>
-              <Property label="Bouncer">{`${s.bouncer.keySaved ? 'Key saved' : 'No key'} · ${approval(s.bouncer.approval)}`}</Property>
-              <Property label="Paid lookups per day">{`${s.dailyLookupBudget} (used today: ${s.usedToday})`}</Property>
-            </Properties>
+            <Stack>
+              <Properties>
+                <Property label={sText.propDailyBudget} value={`${s.dailyLookupBudget} (${fmt(sText.usedTodayLabel, { used: s.usedToday })})`} />
+              </Properties>
+              <ProviderConnectionCard provider={s.googlePlaces} />
+              <ProviderConnectionCard provider={s.millionVerifier} />
+              <ProviderConnectionCard provider={s.apollo} />
+            </Stack>
           ) : null}
           <Form
             onSubmit={() => {
               void configure
                 .run({
-                  ...(apolloApiKey ? { apolloApiKey } : {}),
-                  ...(bouncerApiKey ? { bouncerApiKey } : {}),
                   ...(budget ? { dailyLookupBudget: Number(budget) } : {}),
                 })
                 .then(() => {
-                  setApolloApiKey('')
-                  setBouncerApiKey('')
                   setBudget('')
                   setup.refresh()
-                  void notify('Saved. Allow both services under Admin, Outgoing requests.')
+                  void notify(sText.savedProvidersNotify)
                 })
             }}
           >
             <Stack>
-              <TextField label="Apollo API key" type="password" value={apolloApiKey} onChange={setApolloApiKey} description="Apollo, Settings, Integrations, API. Leave empty to keep the saved key." />
-              <TextField label="Bouncer API key" type="password" value={bouncerApiKey} onChange={setBouncerApiKey} description="Bouncer, API. Leave empty to keep the saved key." />
-              <TextField label="Paid lookups per day (all markets)" type="number" min="0" value={budget} onChange={setBudget} placeholder={s ? String(s.dailyLookupBudget) : '200'} description="Sourcing stops for the day when this many are used." />
-              <Button type="submit" variant="primary" loading={configure.loading}>Save lead sourcing</Button>
+              <TextField
+                label={sText.budgetLabel}
+                type="number"
+                min="0"
+                value={budget}
+                onChange={setBudget}
+                placeholder={s ? String(s.dailyLookupBudget) : '200'}
+                description={sText.budgetDesc}
+              />
+              <Button type="submit" variant="primary" loading={configure.loading}>
+                {sText.saveProvidersBtn}
+              </Button>
             </Stack>
           </Form>
         </Stack>
@@ -852,28 +1397,30 @@ function LeadSourcingConnection() {
 function ProvidersPage() {
   const me = useMe(app)
   const cfgList = useCollection(app, 'providerConfig', { limit: 1 })
+  const setup = useReadAction<SourcingSetup>(app, 'leadSourcingSetup', {}, { collections: ['providerConfig'] })
   const configure = useAction(app, 'configureSignals')
   const existing = cfgList.items[0]
 
   const [enrichmentEndpointUrl, setEnrichmentEndpointUrl] = useState('')
-  const [enrichmentApiKey, setEnrichmentApiKey] = useState('')
   const [replayBaseUrl, setReplayBaseUrl] = useState('')
   const [consentDomains, setConsentDomains] = useState('')
   const [replayScriptUrl, setReplayScriptUrl] = useState('')
 
   return (
-    <Page title="Providers & Consent" subtitle="Firmographic API origins, PLG/replay webhooks and OS statistics consent snippets" icon="settings">
+    <Page title="Providers & Consent" subtitle="REST API connections, PLG/replay webhooks and OS statistics consent snippets" icon="settings">
       <Stack gap="lg">
         {existing ? (
           <Card>
             <Properties>
-              <Property label="Enrichment endpoint">{existing.enrichmentEndpointUrl ?? 'Not set'}</Property>
-              <Property label="PLG webhook URL">{existing.plgHookUrl ?? 'Provisioned on save'}</Property>
-              <Property label="Replay webhook URL">{existing.replayHookUrl ?? 'Provisioned on save'}</Property>
-              <Property label="Consent snippet key">{existing.snippetKey ?? 'None'}</Property>
+              <Property label="Enrichment endpoint" value={existing.enrichmentEndpointUrl ?? 'Not set'} />
+              <Property label="PLG webhook URL" value={existing.plgHookUrl ?? 'Provisioned on save'} />
+              <Property label="Replay webhook URL" value={existing.replayHookUrl ?? 'Provisioned on save'} />
+              <Property label="Consent snippet key" value={existing.snippetKey ?? 'None'} />
             </Properties>
           </Card>
         ) : null}
+
+        {setup.data?.enrichment.configured ? <ProviderConnectionCard provider={setup.data.enrichment} /> : null}
 
         {me.user?.role === 'admin' ? <LeadSourcingConnection /> : null}
 
@@ -884,20 +1431,19 @@ function ProvidersPage() {
                 void configure
                   .run({
                     ...(enrichmentEndpointUrl ? { enrichmentEndpointUrl } : {}),
-                    ...(enrichmentApiKey ? { enrichmentApiKey } : {}),
                     ...(replayBaseUrl ? { replayBaseUrl } : {}),
                     ...(consentDomains ? { consentDomains } : {}),
                     ...(replayScriptUrl ? { replayScriptUrl } : {}),
                   })
                   .then(() => {
                     void cfgList.refresh()
+                    setup.refresh()
                     void notify('Signals providers & webhooks configured')
                   })
               }}
             >
               <Stack>
-                <TextField label="Firmographic enrichment API URL" value={enrichmentEndpointUrl} onChange={setEnrichmentEndpointUrl} placeholder="https://api.enrichment.example/v1/companies" />
-                <TextField label="Firmographic API key" value={enrichmentApiKey} onChange={setEnrichmentApiKey} />
+                <TextField label="Firmographic enrichment API URL" value={enrichmentEndpointUrl} onChange={setEnrichmentEndpointUrl} placeholder="https://api.enrichment.example/v1/companies" description="Connect the API key via the assistant’s secure key card or Settings → Connections → REST API (auth style bearer) and grant it to Signals." />
                 <TextField label="Session replay app base URL" value={replayBaseUrl} onChange={setReplayBaseUrl} placeholder="https://eu.posthog.example" />
                 <TextField label="Public domains for statistics consent snippet" value={consentDomains} onChange={setConsentDomains} placeholder="openbase.one, docs.openbase.one" />
                 <TextField label="Replay script URL" value={replayScriptUrl} onChange={setReplayScriptUrl} placeholder="https://eu.posthog.example/static/array.js" />
@@ -906,7 +1452,7 @@ function ProvidersPage() {
             </Form>
           </Card>
         ) : (
-          <Text tone="muted">Only workspace admins can modify external enrichment credentials and hosting consent snippets.</Text>
+          <Text tone="muted">Only workspace admins can modify external enrichment settings and hosting consent snippets.</Text>
         )}
       </Stack>
     </Page>
@@ -924,11 +1470,11 @@ function RecordSignalsSurface({ object }: { object: SurfaceObject }) {
           <Card>
             <Stack>
               <Properties>
-                <Property label="Industry">{d.dossier.industry ?? '—'}</Property>
-                <Property label="Employees">{String(d.dossier.employeeCount ?? '—')}</Property>
-                <Property label="Funding">{d.dossier.fundingStage ?? '—'}</Property>
-                <Property label="ICP Fit">{`${d.dossier.icpFitScore ?? 0}/100`}</Property>
-                <Property label="Tech Stack">{d.dossier.techStack ?? '—'}</Property>
+                <Property label="Industry" value={d.dossier.industry ?? '—'} />
+                <Property label="Employees" value={String(d.dossier.employeeCount ?? '—')} />
+                <Property label="Funding" value={d.dossier.fundingStage ?? '—'} />
+                <Property label="ICP Fit" value={`${d.dossier.icpFitScore ?? 0}/100`} />
+                <Property label="Tech Stack" value={d.dossier.techStack ?? '—'} />
               </Properties>
               {d.dossier.dossierSummary ? <Text size="sm">{d.dossier.dossierSummary}</Text> : null}
             </Stack>
@@ -972,11 +1518,11 @@ function HotSignalsWidget() {
 
 mountApp({
   pages: {
-    '/': { title: 'Radar', icon: 'eye', component: RadarPage },
-    '/sourcing': { title: 'Lead sourcing', icon: 'users', component: SourcingPage },
-    '/tam': { title: 'TAM Waterfall', icon: 'building', component: TamWaterfallPage },
-    '/streams': { title: 'Streams', icon: 'search', component: StreamsPage },
-    '/providers': { title: 'Providers', icon: 'settings', component: ProvidersPage },
+    '/': { title: 'Radar', titles: titles('radar'), icon: 'eye', component: RadarPage },
+    '/sourcing': { title: 'Lead sourcing', titles: titles('sourcing'), icon: 'users', component: SourcingPage },
+    '/tam': { title: 'TAM Waterfall', titles: titles('tam'), icon: 'building', component: TamWaterfallPage },
+    '/streams': { title: 'Streams', titles: titles('streams'), icon: 'search', component: StreamsPage },
+    '/providers': { title: 'Providers', titles: titles('providers'), icon: 'settings', component: ProvidersPage },
   },
   surfaces: {
     'record:account@1': RecordSignalsSurface,

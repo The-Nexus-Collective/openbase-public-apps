@@ -1,9 +1,36 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { EnrollmentRow, MailboxRow, SequenceRow } from './autopilot'
+import { isMessageRef, validateAngleRecord } from './drafter'
 import { pickMailbox, type MailboxSlot } from './scheduler'
 import { callContract, listRecords, normalizeEmail, readChanges, readRecord, str, type Ctx } from './shared'
 
-export type SkipReason = 'no_email' | 'suppressed' | 'consent_required' | 'already_contacted' | 'other_market'
+export type SkipReason = 'no_email' | 'suppressed' | 'consent_required' | 'already_contacted' | 'other_market' | 'no_market'
+
+/** Lead bases that count as warm / consented (allowed for warm mail and in consent_required markets). */
+export const CONSENTED_BASES = new Set(['consent', 'inbound', 'customer'])
+
+/** Market contact bases that allow cold email outreach. */
+export const COLD_EMAIL_MARKET_BASES = new Set(['opt_out', 'legitimate_interest'])
+
+/** Throws 400/409 if a sequence's message@1 angle ref is invalid, belongs to another market, or is not in testing/scaling state. */
+export async function assertSequenceAngleActive(ctx: Ctx, seq: Pick<SequenceRow, 'market' | 'message'>): Promise<void> {
+  if (!seq.message) return
+  if (!isMessageRef(seq.message)) {
+    throw new OpenBaseError(400, 'invalid_angle', 'Messaging angle must be a valid message@1 record reference.')
+  }
+  const angle = await readRecord(ctx, seq.message)
+  const check = validateAngleRecord(seq.message, angle, seq.market)
+  if (!check.ok) {
+    if (check.reason === 'market_mismatch') {
+      throw new OpenBaseError(409, 'angle_market_mismatch', 'Messaging angle belongs to a different market than this sequence.')
+    }
+    throw new OpenBaseError(
+      409,
+      'angle_not_reviewed',
+      `Messaging angle is ${check.state}; only reviewed angles in testing or scaling state can be used.`,
+    )
+  }
+}
 
 export type LeadInfo = {
   ref: string
@@ -49,26 +76,25 @@ export async function assignmentPool(ctx: Ctx): Promise<{ slots: MailboxSlot[]; 
 
 type MarketRules = { contactBasis: string | null }
 
-/** Lead bases that count as consent where a market requires it; cold contacts (opt_out, legitimate_interest) do not. */
-const CONSENTED_BASES = new Set(['consent', 'inbound', 'customer'])
-
 export async function marketRules(ctx: Ctx, seq: SequenceRow): Promise<MarketRules> {
   const market = await readRecord(ctx, seq.market)
   return { contactBasis: str(market?.contactBasis) || null }
 }
 
 /**
- * Why a lead may not be enrolled, or null when it may. `bulk` also skips
- * everyone Outreach has written to or enrolled before and everyone whose Pipeline
- * stage is past open, so a market can be enrolled again and again
- * without anyone hearing twice.
+ * Why a lead may not be enrolled, or null when it may. Enforces market binding
+ * for both single and bulk enrollment so a lead can never bypass its market's
+ * consent basis through a different market's sequence.
  */
 export async function skipReason(ctx: Ctx, lead: LeadInfo, seq: SequenceRow, rules: MarketRules, bulk: boolean): Promise<SkipReason | null> {
   if (!lead.email.includes('@')) return 'no_email'
   if (lead.suppressed) return 'suppressed'
-  if (rules.contactBasis === 'consent_required' && !CONSENTED_BASES.has(lead.basis)) return 'consent_required'
+  if (lead.market && lead.market !== seq.market) return 'other_market'
+  if (!CONSENTED_BASES.has(lead.basis)) {
+    if (!lead.market) return 'no_market'
+    if (!rules.contactBasis || !COLD_EMAIL_MARKET_BASES.has(rules.contactBasis)) return 'consent_required'
+  }
   if (bulk) {
-    if (lead.market && lead.market !== seq.market) return 'other_market'
     if (lead.stage && lead.stage !== 'open') return 'already_contacted'
     const before = await ctx.db.collection('enrollments').count({ or: [{ leadRef: lead.ref }, { recipientAddress: lead.email }] })
     if (before > 0) return 'already_contacted'
@@ -103,7 +129,7 @@ export type BulkTotals = { enrolled: number; skipped: Record<SkipReason, number>
 
 export const emptyTotals = (): BulkTotals => ({
   enrolled: 0,
-  skipped: { no_email: 0, suppressed: 0, consent_required: 0, already_contacted: 0, other_market: 0 },
+  skipped: { no_email: 0, suppressed: 0, consent_required: 0, already_contacted: 0, other_market: 0, no_market: 0 },
 })
 
 export function addTotals(a: BulkTotals, b: BulkTotals): BulkTotals {
