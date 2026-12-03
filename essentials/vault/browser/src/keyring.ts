@@ -421,9 +421,11 @@ export class Keyring {
     return found ? savedFillDestination(found.contents) : null
   }
 
-  async fillForDestination(id: string, target: URL): Promise<{ username: string; password: string } | null> {
+  async fillForDestination(id: string, target: URL, observed: URL = target): Promise<{ username: string; password: string } | null> {
     const found = await this.contents(id)
     if (!found || savedFillDestination(found.contents)?.href !== target.href) return null
+    const site = service('url', observed.href)
+    if (!site || !fits(found.contents, [site])) return null
     return { username: found.contents.username, password: found.contents.password }
   }
 

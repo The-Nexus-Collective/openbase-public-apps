@@ -66,6 +66,16 @@ describe('listing items', () => {
     expect(JSON.stringify(list)).not.toContain('correct horse battery')
   })
 
+  it('uses the saved domain rule for Open and fill on a secure alternate hostname', async () => {
+    const { keyring } = await unlocked()
+    const { entries } = await keyring.list(null)
+    const login = entries.find(({ title }) => title === 'Example login')!
+    const target = await keyring.fillDestination(login.id)
+    expect(target?.href).toBe('https://login.example.com/sign-in')
+    const destination = new URL('https://www.example.com')
+    expect(await keyring.fillForDestination(login.id, target!, destination)).toMatchObject({ username: 'ana@example.com' })
+  })
+
   it('reports copyable field keys and labels without any contents', async () => {
     const h = await unlocked()
     const { entries } = await h.keyring.list(null)

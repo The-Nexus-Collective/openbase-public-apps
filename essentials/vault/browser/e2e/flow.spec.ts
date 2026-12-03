@@ -99,11 +99,18 @@ test('disconnecting while OpenBase.one is out of reach still forgets the workspa
   expect(platform.calls.some((c) => c.path === '/api/mcp/oauth/revoke')).toBe(false)
 })
 
-test('another site offers Open and fill for the saved login without filling the current tab', async ({ context, openPopup }) => {
+test('Open and fill waits for a form on an allowed redirect without filling the current tab', async ({ context, openPopup, platform }) => {
   const elsewhere = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(LOGIN_PAGE))
   await new Promise<void>((resolve) => elsewhere.listen(4792, resolve))
   const other = await context.newPage()
   await other.goto('http://localhost:4792/login')
+  platform.setLoginPage((url) => {
+    if (url.pathname === '/login') return new Response(null, { status: 302, headers: { location: '/late-login' } })
+    if (url.pathname !== '/late-login') return null
+    return new Response(`<!doctype html><body><script>setTimeout(() => {
+      document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(LOGIN_PAGE.match(/<form[\s\S]*?<\/form>/)?.[0] ?? '')})
+    }, 350)</script></body>`, { headers: { 'content-type': 'text/html' } })
+  })
   const popup = await openPopup()
   await popup.getByRole('button', { name: 'Connect', exact: true }).click()
   await popup.getByLabel('Master password').fill(OWNER.password)
@@ -118,12 +125,27 @@ test('another site offers Open and fill for the saved login without filling the 
   const opened = context.waitForEvent('page')
   await popup.getByRole('button', { name: 'Open and fill', exact: true }).click()
   const target = await opened
-  await expect(target).toHaveURL(`${ORIGIN}/login`)
+  await expect(target).toHaveURL(`${ORIGIN}/late-login`)
   await expect(target.locator('#user')).toHaveValue('ana@example.com')
   await expect(target.locator('#pass')).toHaveValue('correct horse battery')
   await expect(other.locator('#pass')).toHaveValue('')
   elsewhere.closeAllConnections()
   elsewhere.close()
+})
+
+test('Open and fill keeps the popup open when no sign-in form appears', async ({ context, openPopup, platform }) => {
+  const page = await context.newPage()
+  await page.goto('about:blank')
+  platform.setLoginPage((url) => url.pathname === '/login'
+    ? new Response('<!doctype html><h1>Account information</h1>', { headers: { 'content-type': 'text/html' } })
+    : null)
+  const popup = await openPopup()
+  await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+  await popup.getByLabel('Master password').fill(OWNER.password)
+  await popup.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await popup.getByRole('button', { name: /Example login/ }).first().click()
+  await popup.getByRole('button', { name: 'Open and fill', exact: true }).click()
+  await expect(popup.getByText('Vault couldn’t fill this sign-in. Switch to the site tab to sign in manually.')).toBeVisible({ timeout: 12_000 })
 })
 
 test('saved website links open without filling the page', async ({ context, openPopup }) => {

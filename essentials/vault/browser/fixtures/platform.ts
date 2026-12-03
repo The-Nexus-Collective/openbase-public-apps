@@ -25,6 +25,7 @@ export type Platform = {
   calls: Call[]
   revoke(): void
   expireSessions(): void
+  setLoginPage(response: (url: URL) => Response | null): void
   vaults: Vault[]
   items: Item[]
   grants: Grant[]
@@ -111,6 +112,7 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
   let refresh = new Set<string>()
   let sessions = new Map<string, number>()
   const calls: Call[] = []
+  let loginPage: (url: URL) => Response | null = () => null
   const ttl = options.accessTtlSeconds ?? 3600
   const frame = `${origin}/_app/${WORKSPACE.appSlug}--${WORKSPACE.slug}--live/`
 
@@ -211,6 +213,8 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
       if (result && typeof result === 'object' && 'error' in result) return json({ error: result.error }, 409)
       return json({ result })
     }
+    const samplePage = loginPage(url)
+    if (samplePage) return samplePage
     if (url.pathname === '/login') return new Response(LOGIN_PAGE, { headers: { 'content-type': 'text/html' } })
     if (url.pathname === '/passkeys.html') return new Response(readFileSync(new URL('./passkeys.html', import.meta.url), 'utf8'), { headers: { 'content-type': 'text/html' } })
     const form = /^\/forms\/([a-z-]+\.html)$/.exec(url.pathname)?.[1]
@@ -219,7 +223,7 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
   }
 
   return {
-    handle,
+    setLoginPage: (response: (url: URL) => Response | null) => { loginPage = response }, handle,
     calls,
     vaults,
     items,

@@ -233,9 +233,9 @@ const handlers: Handlers = {
     await requireUnlocked()
     const target = await keyring.fillDestination(id)
     if (!target) throw new Error('not_found')
-    const filled = await openSavedLogin(target, async () => {
+    const filled = await openSavedLogin(target, async (observed) => {
       if (!(await locks.isUnlocked())) return null
-      return keyring.fillForDestination(id, target)
+      return keyring.fillForDestination(id, target, observed)
     })
     return { filled }
   },

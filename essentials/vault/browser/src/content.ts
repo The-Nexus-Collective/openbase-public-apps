@@ -385,9 +385,9 @@ if (window.top === window) {
 chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
   if (message.type === 'navigationProbe' || message.type === 'navigationFill') {
     if (sender.id !== chrome.runtime.id || window.top !== window) return false
-    if (message.type === 'navigationProbe') respond({ origin: location.origin, document: navigationDocument })
+    if (message.type === 'navigationProbe') respond({ origin: location.origin, document: navigationDocument, ready: !!fillFrame(location.origin, '', '', 'probe') })
     else if (message.document === navigationDocument && message.origin === location.origin) {
-      respond(fillFrame(message.origin, message.username, message.password))
+      respond(fillFrame(message.origin, message.username, message.password, 'navigation'))
     }
     return false
   }

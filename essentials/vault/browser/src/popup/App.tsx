@@ -334,8 +334,8 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
     setFillNotice('')
     try {
       const result = await ask({ type, id })
-      if (result.filled || type === 'openAndFill') window.close()
-      else setFillNotice(t('fillNothing'))
+      if (result.filled) window.close()
+      else setFillNotice(t(type === 'openAndFill' ? 'openFillNothing' : 'fillNothing'))
     } catch (error) {
       actionFailed(error)
     }
@@ -508,8 +508,8 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
       const type = detail?.fillAction
       if (!type) return
       const { filled } = await ask({ type, id })
-      if (filled || type === 'openAndFill') window.close()
-      setNotice(filled ? t('filled') : t('fillNothing'))
+      if (filled) window.close()
+      setNotice(t(filled ? 'filled' : type === 'openAndFill' ? 'openFillNothing' : 'fillNothing'))
     } catch (e) {
       failed(e)
     }
