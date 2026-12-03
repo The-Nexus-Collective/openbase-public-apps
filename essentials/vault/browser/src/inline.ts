@@ -230,12 +230,9 @@ export class Inline {
   async capture(frame: Frame, captured: Captured): Promise<void> {
     const epoch = this.#offerEpoch
     if (!captured.password || !service('url', frame.url) || (await this.#suppressed(frame.url))) return
-    if (await this.deps.unlocked()) {
-      const same = await this.deps.keyring.same(frame.url, captured.username)
-      if (same.some((s) => s.password === captured.password)) {
-        await this.#forgetDraft(frame.url, captured.password)
-        return
-      }
+    if (await this.deps.unlocked() && await this.#alreadySaved(frame.url, captured)) {
+      await this.#forgetDraft(frame.url, captured.password)
+      return
     }
     const token = this.deps.token()
     const next = await this.#changeOffers((offers) => {
@@ -263,11 +260,22 @@ export class Inline {
     return offer && offer.tabId === viewer.tabId ? offer : null
   }
 
+  async #alreadySaved(url: string, captured: Captured): Promise<boolean> {
+    const matches = await this.deps.keyring.same(url, captured.username)
+    return matches.some(({ password }) => password === captured.password)
+  }
+
   async offerView(token: string, viewer: Viewer): Promise<OfferView> {
     const offer = await this.#offer(token, viewer)
     if (!offer || (await this.#suppressed(offer.url))) return { state: 'gone' }
     const site = hostOf(offer.url)
     if (!(await this.deps.unlocked())) return { state: 'locked', site, username: offer.username }
+    // Offers captured while locked couldn't be compared at capture time.
+    if (await this.#alreadySaved(offer.url, offer)) {
+      await this.#forgetDraft(offer.url, offer.password)
+      await this.offerDismiss(token, viewer)
+      return { state: 'gone' }
+    }
     const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
     if (candidates.length) return { state: 'update', site, username: offer.username, candidates }
     return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }

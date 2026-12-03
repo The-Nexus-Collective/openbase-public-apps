@@ -228,6 +228,18 @@ describe('save and update', () => {
     expect(sent).toEqual([])
   })
 
+  it('dismisses the pending offer after unlock when the saved password is already current', async () => {
+    const { inline, keyring, frame, sent, session } = await setup({ unlock: false })
+    await inline.capture(frame(), { username: 'ana@example.com', password: 'correct horse battery' })
+    const token = (await inline.pending(TAB))!
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'locked' })
+    await keyring.unlock(OWNER.password, inProcess)
+    expect(await inline.offerView(token, { tabId: TAB })).toEqual({ state: 'gone' })
+    expect(await inline.pending(TAB)).toBeNull()
+    expect(await session.get('offers')).not.toHaveProperty('offers')
+    expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
+  })
+
   it('keeps the offer while locked and turns it into a save after unlocking, for at most five minutes', async () => {
     const { inline, keyring, clock, sent, frame } = await setup({ unlock: false })
     await inline.capture(frame(), { username: 'later@example.com', password: 'pw' })
