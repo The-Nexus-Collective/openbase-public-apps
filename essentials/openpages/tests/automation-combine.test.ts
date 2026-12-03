@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { automate } from '../server/automations'
+import { automate, noticeEdit, type RowEvent } from '../server/automations'
 import type { Ctx } from '../server/engine'
 import { as, client, people, settle } from './helpers'
 
@@ -96,6 +96,21 @@ describe('automations: combined triggers, variables, formulas and locked databas
       expect(logged?.title).toBe('Ada scored 14')
       expect(await automation(at.saved.id)).toMatchObject({ lastStatus: 'done' })
     })
+  })
+
+  it('notices only what an edit wrote, and two edits that end at once apart', async () => {
+    const schema = { properties: [{ id: 'flag', name: 'Flag', type: 'checkbox', slot: 'check1' }, { id: 'count', name: 'Count', type: 'number', slot: 'num1' }], clearing: [] }
+    const timers: { key: string; data: RowEvent }[] = []
+    const ctx = {
+      user: { id: people.employee.id },
+      db: { collection: (name: string) => ({ list: async () => (name === 'cells' ? [{ id: 'cell', page: 'row', check1: true, num1: 1, version: 5, updatedAt: '2026-01-01T00:00:00.000Z' }] : []) }) },
+      timers: { set: async (t: { key: string; data: RowEvent }) => void timers.push(t) },
+    } as unknown as Ctx
+    const watched = (chain: string[]) => ({ row: 'row', database: 'db', schema, before: { flag: false, count: null }, chain }) as unknown as Parameters<typeof noticeEdit>[1]
+    await noticeEdit(ctx, watched(['one']), { count: 1 })
+    await noticeEdit(ctx, watched(['two']), { flag: true })
+    expect(timers.map((t) => [t.data.chain, t.data.changed])).toEqual([[['one'], ['count']], [['two'], ['flag']]])
+    expect(new Set(timers.map((t) => t.key)).size).toBe(2)
   })
 
   it('does not fire a row trigger while its database is locked', async () => {

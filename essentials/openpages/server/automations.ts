@@ -397,11 +397,11 @@ async function rowAutomations(ctx: Ctx, database: string): Promise<boolean> {
   return list.some((a) => a.rule?.trigger && !scheduled(a.rule.trigger) && a.rule.trigger.kind !== 'pressed')
 }
 
-async function storedRow(ctx: Ctx, schema: DatabaseSchema, row: string): Promise<{ values: RowValues; stamp: string; at: string | null; template: boolean }> {
+async function storedRow(ctx: Ctx, schema: DatabaseSchema, row: string): Promise<{ values: RowValues; at: string | null; template: boolean }> {
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row }, limit: 1 })
   const times = [cell?.updatedAt, rel?.updatedAt].filter((t): t is string => typeof t === 'string').sort()
-  return { values: valuesOf(schema, cell ?? null, rel ?? null), stamp: `${cell?.version ?? 0}.${rel?.version ?? 0}`, at: times.at(-1) ?? null, template: cell?.template === true }
+  return { values: valuesOf(schema, cell ?? null, rel ?? null), at: times.at(-1) ?? null, template: cell?.template === true }
 }
 
 export async function watchRow(ctx: Ctx, row: string, chain: string[] = []): Promise<Watched | null> {
@@ -412,14 +412,14 @@ export async function watchRow(ctx: Ctx, row: string, chain: string[] = []): Pro
   return { row, database: page.parent, schema, before: (await storedRow(ctx, schema, row)).values, chain }
 }
 
-export async function noticeEdit(ctx: Ctx, watched: Watched | null): Promise<void> {
+export async function noticeEdit(ctx: Ctx, watched: Watched | null, written: Record<string, unknown> | null = null): Promise<void> {
   if (!watched) return
   const now = await storedRow(ctx, watched.schema, watched.row)
   if (now.template) return
-  const changed = watched.schema.properties.filter((p) => !isComputed(p) && JSON.stringify(watched.before[p.id] ?? null) !== JSON.stringify(now.values[p.id] ?? null)).map((p) => p.id)
+  const changed = watched.schema.properties.filter((p) => !isComputed(p) && (!written || p.id in written) && JSON.stringify(watched.before[p.id] ?? null) !== JSON.stringify(now.values[p.id] ?? null)).map((p) => p.id)
   if (!changed.length) return
   const data: RowEvent = { row: watched.row, database: watched.database, event: 'edited', changed, chain: watched.chain }
-  await ctx.timers.set({ trigger: 'automate', key: `automate:${watched.row}:${now.stamp}`, at: now.at ? new Date(now.at) : new Date(), data })
+  await ctx.timers.set({ trigger: 'automate', key: `automate:${watched.row}:${crypto.randomUUID()}`, at: now.at ? new Date(now.at) : new Date(), data })
 }
 
 export async function noticeAdded(ctx: Ctx, database: string, row: string, chain: string[] = []): Promise<void> {
@@ -497,8 +497,9 @@ async function currentValues(ctx: Ctx, id: string): Promise<RowValues> {
 export async function editRow(ctx: Ctx, row: string, values: Record<string, unknown> | ((before: RowValues) => Record<string, unknown>), chain: string[]): Promise<void> {
   const watched = await watchRow(ctx, row, chain)
   const before = typeof values === 'function' ? (watched?.before ?? (await currentValues(ctx, row))) : null
-  await setCells(ctx, { row, values: typeof values === 'function' ? values(before ?? {}) : values })
-  await noticeEdit(ctx, watched)
+  const written = typeof values === 'function' ? values(before ?? {}) : values
+  await setCells(ctx, { row, values: written })
+  await noticeEdit(ctx, watched, written)
 }
 
 const people = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : [])

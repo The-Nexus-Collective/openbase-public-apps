@@ -1644,7 +1644,7 @@ const setCellAction = defineAction(
   async (input, ctx) => {
     const watched = await watchRow(ctx, input.row)
     const values = await setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null })
-    await noticeEdit(ctx, watched)
+    await noticeEdit(ctx, watched, { [input.property]: input.value })
     await republishRow(ctx, input.row)
     return values
   },
@@ -1874,7 +1874,7 @@ const setCellsAction = defineAction(
     const before = input.view ? await spanBefore(ctx, { row: input.row, view: input.view }) : null
     const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
     if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view, before })
-    await noticeEdit(ctx, watched)
+    await noticeEdit(ctx, watched, values as Record<string, unknown>)
     await republishRow(ctx, input.row)
     return written
   },
@@ -1917,7 +1917,7 @@ const editRowsAction = defineAction(
     for (const row of rows) {
       const watched = await watchRow(ctx, row.id)
       await setCells(ctx, { row: row.id, values: values as Record<string, unknown> })
-      await noticeEdit(ctx, watched)
+      await noticeEdit(ctx, watched, values as Record<string, unknown>)
     }
     for (const db of new Set(rows.map((r) => r.parent!))) await republishSoon(ctx, db)
     return { edited: rows.length }
