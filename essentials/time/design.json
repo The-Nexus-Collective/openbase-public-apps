@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11).",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -145,6 +145,7 @@
         ],
         "write": [
           "owner",
+          "manager",
           "role:timeAdmin",
           "app"
         ]
@@ -1026,6 +1027,151 @@
           "description": "Empty while the dispute lasts."
         }
       }
+    },
+    "policies": {
+      "label": "Policies",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note",
+          "description": "Who it is for and why."
+        },
+        "clock": {
+          "type": "boolean",
+          "label": "Clock in and out",
+          "description": "Off: these people do not use the clock."
+        },
+        "timesheet": {
+          "type": "boolean",
+          "label": "Own timesheet",
+          "description": "Off: these people read their timesheet but only their manager or HR changes it."
+        },
+        "account": {
+          "type": "boolean",
+          "label": "Overtime account",
+          "description": "Off: no account, e.g. for the hourly paid."
+        },
+        "managersCorrect": {
+          "type": "boolean",
+          "label": "Managers correct time",
+          "description": "Their managers add and change their time, with a reason."
+        },
+        "editDays": {
+          "type": "number",
+          "min": 0,
+          "max": 62,
+          "integer": true,
+          "label": "Days people change their entries"
+        },
+        "splitHours": {
+          "type": "number",
+          "min": 2,
+          "max": 14,
+          "integer": true,
+          "label": "Break that starts a new workday"
+        },
+        "countDeficits": {
+          "type": "boolean",
+          "label": "Count hours below target"
+        },
+        "coveredHours": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "label": "Hours a month covered by the salary"
+        },
+        "lowerCap": {
+          "type": "number",
+          "min": -500,
+          "max": 0,
+          "label": "Lowest balance"
+        },
+        "upperCap": {
+          "type": "number",
+          "min": 0,
+          "max": 2000,
+          "label": "Highest balance"
+        },
+        "timeOffFactor": {
+          "type": "number",
+          "min": 0.5,
+          "max": 3,
+          "label": "Hours off per overtime hour"
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "assignments": {
+      "label": "Policy assignments",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "policy": {
+          "type": "ref",
+          "collection": "policies",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Policy"
+        },
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "to": {
+          "type": "date",
+          "label": "Until",
+          "description": "Empty: until another assignment starts."
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
     }
   },
   "roles": {
@@ -1043,6 +1189,10 @@
     "allowApp": {
       "effect": "write",
       "description": "HR lets an app of the workspace draw time off in lieu from overtime accounts (allowed: true), e.g. Leave, or stops it (false)."
+    },
+    "assignPolicy": {
+      "effect": "write",
+      "description": "HR assigns a policy to one or many people from a day, until a day or for good (§1). After `to` they fall back to their legal entity’s settings; a later assignment takes over from its own day. Time admins only."
     },
     "bookAccount": {
       "effect": "write",
@@ -1071,6 +1221,10 @@
     "drawingApps": {
       "effect": "read",
       "description": "The apps of the workspace, those asking for overtime-account@1 first, with whether HR lets them draw time off in lieu."
+    },
+    "endAssignment": {
+      "effect": "write",
+      "description": "HR ends a person’s policy assignment on a day (its last day); from the next day the legal entity’s settings apply again, unless another assignment starts. Time admins only."
     },
     "endFlag": {
       "effect": "write",
@@ -1118,7 +1272,11 @@
     },
     "saveEntry": {
       "effect": "write",
-      "description": "Adds or changes an entry on the timesheet with start and end (T2) and a break inside it. The person changes their own days within the edit window at once; an older day needs a reason and waits for an approval (T3). HR records or changes anyone’s time with a reason. Overlapping another entry is refused. The entry counts for the workday it starts on, or the one before when it follows within the workday split (T4)."
+      "description": "Adds or changes an entry with start and end (T2) and a break inside it. The person changes their own days within the edit window at once (not with a read-only timesheet; a running clock stops first); an older day needs a reason and waits for an approval (T3). HR, and managers where the policy lets them, record or change anyone’s time with a reason. Overlaps are refused. The entry counts for the day it starts on, or the one before within the workday split (T4)."
+    },
+    "savePolicy": {
+      "effect": "write",
+      "description": "HR saves a policy for a group of people inside their legal entity (§1, §3, §11): clock on or off, own timesheet or read-only, an overtime account or none (the hourly paid), whether managers correct time, and company values that differ for them (edit window, workday split, deficits, hours covered by the salary, balance limits, time-off factor). Empty fields keep the legal entity’s settings. Saving with an id changes that policy."
     },
     "saveSettings": {
       "effect": "write",
@@ -1494,6 +1652,42 @@
       "enforcedBy": [
         "days.access",
         "days.findings"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "HR keeps policies for groups inside a legal entity and assigns them to people from a day, until a day or for good; a policy's empty fields keep the legal entity's settings, and after an assignment ends the legal entity's settings apply again (§1).",
+      "enforcedBy": [
+        "savePolicy",
+        "assignPolicy",
+        "endAssignment",
+        "assignments.access"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "A policy decides how its people record (§3, §7): without the clock they cannot clock in; with a read-only timesheet they change none of their time; where it lets managers correct, the person's manager adds and changes their time with a reason, like HR; nobody else does.",
+      "enforcedBy": [
+        "clockIn",
+        "saveEntry",
+        "withdrawEntry",
+        "entries.access"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "People whose policy has no overtime account (the hourly paid) have no balance, no period bookings and no time off in lieu (§11).",
+      "enforcedBy": [
+        "myBalances",
+        "drawTimeOff",
+        "closeMonth"
+      ]
+    },
+    {
+      "id": "R44",
+      "text": "Changing one's own time while the clock runs stops the clock first and records it as an entry until now (§4).",
+      "enforcedBy": [
+        "saveEntry"
       ]
     }
   ],
@@ -2335,6 +2529,81 @@
       "given": "a colleague of the Polish company with a planned workday yesterday and no time",
       "when": "the morning reminder runs",
       "then": "they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day"
+    },
+    {
+      "id": "S78",
+      "rule": "R42",
+      "covers": [
+        "savePolicy",
+        "assignPolicy",
+        "endAssignment",
+        "saveEntry",
+        "clockIn"
+      ],
+      "expect": "allowed",
+      "given": "a member under a policy without the clock, with a read-only timesheet and managers who correct",
+      "when": "the member clocks in and adds time, the manager adds time without and with a reason, and a colleague adds time",
+      "then": "the member and the colleague are refused, the manager's time without a reason is refused, with one it counts and names the manager"
+    },
+    {
+      "id": "S79",
+      "rule": "R42",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "refused",
+      "given": "a member under a policy where managers do not correct",
+      "when": "their manager adds time for them with a reason",
+      "then": "it is refused: only HR does"
+    },
+    {
+      "id": "S80",
+      "rule": "R43",
+      "covers": [
+        "bookAccount",
+        "myBalances",
+        "drawTimeOff"
+      ],
+      "expect": "allowed",
+      "given": "a member with 5 hours on the account",
+      "when": "they come under a policy without an overtime account",
+      "then": "no balance is shown and time off in lieu is refused"
+    },
+    {
+      "id": "S81",
+      "rule": "R44",
+      "covers": [
+        "clockIn",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a member whose clock runs",
+      "when": "they add time for an earlier day",
+      "then": "the clock has stopped"
+    },
+    {
+      "id": "S82",
+      "rule": "R41",
+      "expect": "allowed",
+      "given": "an assignment from January to March 2027 to a policy with a 3-day edit window and no clock",
+      "when": "Time asks for the policy on days before, in and after it",
+      "then": "none, the policy, none; the policy's values win, the rest stays the legal entity's"
+    },
+    {
+      "id": "S83",
+      "rule": "R41",
+      "expect": "allowed",
+      "given": "a member under a policy",
+      "when": "their manager lists the member's policy assignments",
+      "then": "they read them"
+    },
+    {
+      "id": "S84",
+      "rule": "R41",
+      "expect": "refused",
+      "given": "a member under a policy",
+      "when": "a colleague lists the member's policy assignments",
+      "then": "they see nothing"
     }
   ],
   "answers": {},

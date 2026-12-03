@@ -5,11 +5,11 @@ import { addDays, addMonths, firstOfMonth, type Finding, type PlannedDay } from 
 import type { Entry, OvertimeLine } from '../rules/time'
 import { quietly, text } from '../shared/hr'
 import { creditedHours } from '../shared/account'
-import { settingsOn } from '../shared/settings'
+import type { Settings } from '../shared/settings'
 import { DAY, localDay, localTime } from '../shared/time'
 import { absentOf, contextOf, planOf, type Context } from './facts'
 import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
-import { settingsRows } from './entries'
+import { settingsFor } from './entries'
 import { trustBased } from './weeks'
 
 type Booking = Rec<'account'>
@@ -54,8 +54,10 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
     findings.push(...result.findings)
     at = addDays(span.to, 1)
   }
-  const rows2 = await settingsRows(ctx, c.facts.legalEntity || null)
-  const hours = creditedHours(lines, (month) => settingsOn(rows2, c.facts.legalEntity, `${month}-01`))
+  const months = [...new Set(lines.map((l) => l.date.slice(0, 7)))]
+  const perMonth = new Map<string, Settings>()
+  for (const m of months) perMonth.set(m, await settingsFor(ctx, person, c.facts.legalEntity || null, `${m}-01`))
+  const hours = creditedHours(lines, (month) => perMonth.get(month)!)
   return { hours, lines, findings }
 }
 
@@ -70,7 +72,7 @@ export function bySupplement(lines: readonly OvertimeLine[]): Record<string, num
 
 export type ShownFinding = { rule: string; severity: 'info' | 'warning'; to: Finding['to']; on: string | null; data: Record<string, string | number> }
 
-export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[] }
+export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[]; account: boolean }
 
 /**
  * The oldest day of the hours above zero that are still on the account,
@@ -102,7 +104,9 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
   // Overtime already booked for closed periods of the same year counts against a yearly cap (PL36).
   const usedBefore = rows.filter((r) => r.kind === 'period' && r.hours > 0 && r.date.slice(0, 4) === since.slice(0, 4) && (r.until ?? r.date) < since).reduce((t, r) => t + r.hours, 0)
   const open = await openOvertime(ctx, c, person, employment, since, on, usedBefore)
-  const s = settingsOn(await settingsRows(ctx, c.facts.legalEntity || null), c.facts.legalEntity, on)
+  const s = await settingsFor(ctx, person, c.facts.legalEntity || null, on)
+  // Without an overtime account (the policy says so, e.g. for the hourly paid) nothing is counted or warned.
+  if (!s.account) return { hours: 0, booked: 0, open: 0, floor: 0, upperCap: null, since, findings: [], account: false }
   const hours = round(booked + open.hours)
   const findings: ShownFinding[] = open.findings.map((f) => ({ rule: f.rule, severity: f.severity, to: f.to, on: f.on ?? null, data: { ...f.data } }))
   if (s.upperCap !== null && hours > s.upperCap) findings.push({ rule: 'time.balance-above-cap', severity: 'warning', to: 'manager', on, data: { hours, limit: s.upperCap } })
@@ -113,7 +117,7 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
     const oldest = oldestOpenCredit(rows.filter((r) => r.date <= on))
     if (oldest && oldest < addMonths(on, -settle.months)) findings.push({ rule: 'time.account-age', severity: 'warning', to: 'hr', on, data: { since: oldest, months: settle.months } })
   }
-  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings }
+  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings, account: true }
 }
 
 /** How many months account hours may stay for this employment, when its pack says so for a flag it carries. */
@@ -139,8 +143,7 @@ export async function timeOffFactor(ctx: Ctx, person: string, employment: string
   const c = await contextOf(ctx, reader(ctx), person, employment, null)
   const law = c.pack.overtime({ facts: c.facts, period: { from: on, to: on }, days: [], plan: [], absent: [], usedThisYear: 0 }).timeOff
   if (law) return by === 'employer' ? law.byEmployer : law.onRequest
-  const s = settingsOn(await settingsRows(ctx, c.facts.legalEntity || null), c.facts.legalEntity, on)
-  return s.timeOffFactor
+  return (await settingsFor(ctx, person, c.facts.legalEntity || null, on)).timeOffFactor
 }
 
 /** Whether an app calling as itself is one HR lets draw time off. */
@@ -205,6 +208,7 @@ export const drawTimeOff = defineAction(
     const drawn = rows.find((r) => r.kind === 'time-off')
     const before = await balanceOf(ctx, person, input.employment, today())
     if (drawn) return { id: drawn.id, balance: before.hours }
+    if (!before.account) throw conflict('This person has no overtime account')
     const factor = await timeOffFactor(ctx, person, input.employment, input.date, input.by ?? 'person')
     // Hours off per overtime hour: the account gives up hours off divided by the factor (T13, PL36).
     const cost = round(input.hours / factor)
@@ -314,6 +318,7 @@ export const myBalances = defineAction(
       const jobs = [...new Set([...rows.map((e) => e.employment), ...booked.map((b) => b.employment)].filter((e): e is string => Boolean(e)))]
       for (const employment of jobs) {
         const b = await balanceOf(ctx, person, employment, today())
+        if (!b.account) continue
         // Findings for HR (a flag's consequences, a legal cap) reach the person and HR, never the manager.
         const findings = person === ctx.user.id || hr ? b.findings : b.findings.filter((f) => f.to !== 'hr')
         items.push({ person, employment, ...b, findings })

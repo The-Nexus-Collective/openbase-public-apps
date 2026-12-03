@@ -7,7 +7,7 @@ import { settingsOn } from '../shared/settings'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
 import { balanceOf, bySupplement, openOvertime, type ShownFinding } from './account'
-import { settingsRows } from './entries'
+import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf } from './facts'
 import { conflict, invalid, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
@@ -87,7 +87,8 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
   let overtime = 0
   let supplements: Record<string, number> = {}
   let findings: ShownFinding[] = []
-  if (employment && plan && !trust) {
+  const hasAccount = employment ? (await settingsFor(ctx, m.person, m.legalEntity ?? null, to)).account : false
+  if (employment && plan && !trust && hasAccount) {
     const period = c.pack.period({ facts: c.facts, on: to }) ?? { from, to }
     const month = await openOvertime(ctx, c, m.person, employment, from, to)
     overtime = month.hours
@@ -117,7 +118,7 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
     trustBased: trust,
     rules: c.pack.country ?? '',
   }
-  if (employment && !trust) {
+  if (employment && !trust && hasAccount) {
     const b = await balanceOf(ctx, m.person, employment, to)
     totals.balance = b.hours
     for (const f of b.findings) if (!totals.findings.some((x) => x.rule === f.rule)) totals.findings.push(f)

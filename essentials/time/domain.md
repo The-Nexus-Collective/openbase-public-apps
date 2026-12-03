@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11).
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8). Clock, timesheet and entries are also an API for other programs (§21); a person's timesheet exports as CSV for an inspection or their request (G9, PL31); a page says what Time records and who sees it (G11). Policies for groups inside a legal entity set the clock, an own or read-only timesheet, an overtime account or none, and whether managers correct time; HR assigns them from a day, until a day or for good.
 
 ## Rules
 
@@ -86,6 +86,14 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: drawTimeOff, saveSettings
 - **R40** In Poland an absence is reported by its second day (PL22, agreed with Leave): the morning reminder of a planned workday without time or absence names that duty, and the manager sees it on the missing day; nobody is told per case (T5).
   - Enforced by: days.access, days.findings
+- **R41** HR keeps policies for groups inside a legal entity and assigns them to people from a day, until a day or for good; a policy's empty fields keep the legal entity's settings, and after an assignment ends the legal entity's settings apply again (§1).
+  - Enforced by: savePolicy, assignPolicy, endAssignment, assignments.access
+- **R42** A policy decides how its people record (§3, §7): without the clock they cannot clock in; with a read-only timesheet they change none of their time; where it lets managers correct, the person's manager adds and changes their time with a reason, like HR; nobody else does.
+  - Enforced by: clockIn, saveEntry, withdrawEntry, entries.access
+- **R43** People whose policy has no overtime account (the hourly paid) have no balance, no period bookings and no time off in lieu (§11).
+  - Enforced by: myBalances, drawTimeOff, closeMonth
+- **R44** Changing one's own time while the clock runs stops the clock first and records it as an entry until now (§4).
+  - Enforced by: saveEntry
 
 ## Scenarios
 
@@ -616,6 +624,52 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given a colleague of the Polish company with a planned workday yesterday and no time
 - When the morning reminder runs
 - Then they are reminded with the duty to report an absence by its second day, and their manager sees it on the missing day
+
+### S78 (R42)
+
+- Given a member under a policy without the clock, with a read-only timesheet and managers who correct
+- When the member clocks in and adds time, the manager adds time without and with a reason, and a colleague adds time
+- Then the member and the colleague are refused, the manager's time without a reason is refused, with one it counts and names the manager
+- Covers: savePolicy, assignPolicy, endAssignment, saveEntry, clockIn
+
+### S79 (R42) - refused
+
+- Given a member under a policy where managers do not correct
+- When their manager adds time for them with a reason
+- Then it is refused: only HR does
+- Covers: saveEntry
+
+### S80 (R43)
+
+- Given a member with 5 hours on the account
+- When they come under a policy without an overtime account
+- Then no balance is shown and time off in lieu is refused
+- Covers: bookAccount, myBalances, drawTimeOff
+
+### S81 (R44)
+
+- Given a member whose clock runs
+- When they add time for an earlier day
+- Then the clock has stopped
+- Covers: clockIn, saveEntry
+
+### S82 (R41)
+
+- Given an assignment from January to March 2027 to a policy with a 3-day edit window and no clock
+- When Time asks for the policy on days before, in and after it
+- Then none, the policy, none; the policy's values win, the rest stays the legal entity's
+
+### S83 (R41)
+
+- Given a member under a policy
+- When their manager lists the member's policy assignments
+- Then they read them
+
+### S84 (R41) - refused
+
+- Given a member under a policy
+- When a colleague lists the member's policy assignments
+- Then they see nothing
 
 ## Shared data
 

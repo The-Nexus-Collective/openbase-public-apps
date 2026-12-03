@@ -6,11 +6,12 @@ import { clockIn, clockOut, myEmployments, saveEntry, withdrawEntry } from './en
 import { exportTimesheet, listEntries, workingTimeRules } from './extras'
 import { endFlag, setFlag } from './flags'
 import { remindClock, remindMissing } from './reminders'
+import { assignPolicy, endAssignment, savePolicy } from './policies'
 import { closeMonth, closeMonths, exportMonth, holdRecords, reopenMonth, retention } from './months'
 import { legalEntityList, saveSettings } from './settings'
 import { askApprovals, decideWeek, weekApproved, weekDecided, weekRejected, weekWithdrawn } from './weeks'
 
 export default createWorker(app, {
-  actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules },
+  actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules, savePolicy, assignPolicy, endAssignment },
   triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, owedDays },
 })

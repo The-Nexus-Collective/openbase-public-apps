@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { settingsOn, type SettingsRow } from '../shared/settings'
+import { DEFAULTS, settingsOn, type SettingsRow } from '../shared/settings'
 import { as, entities, hr } from './helpers'
 
 type Row = SettingsRow & { id: string }
@@ -47,7 +47,7 @@ describe('settings', () => {
     ]
     expect(settingsOn(rows, 'le', '2027-03-15')).toMatchObject({ closeDay: 10, editDays: 10, splitHours: 4, livePresence: false })
     expect(settingsOn(rows, 'le', '2027-08-01')).toMatchObject({ editDays: 3, livePresence: true })
-    expect(settingsOn(rows, 'le', '2026-12-31')).toEqual({ closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null, timeOffFactor: 1 })
+    expect(settingsOn(rows, 'le', '2026-12-31')).toEqual(DEFAULTS)
   })
 
   it('[S7] HR sees the legal entities with their countries and whether their rules are reviewed', async () => {

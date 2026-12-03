@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { accountOf, employmentsOfPerson, legalEntities, quietly, text, timeZoneOf, type Employment } from '../shared/hr'
-import { settingsOn, type Settings, type SettingsRow } from '../shared/settings'
+import { assignmentOn, settingsOn, withPolicy, type PolicyRow, type Settings, type SettingsRow } from '../shared/settings'
 import { COUNTING } from '../shared/states'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
 import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, type Ctx, type Rec } from './model'
@@ -40,6 +40,18 @@ export async function settingsRows(ctx: Ctx, legalEntity: string | null): Promis
 }
 
 /**
+ * A person's settings on a day: their legal entity's, with the policy they
+ * are assigned to laid over them (§1); without an assignment, the legal
+ * entity's alone.
+ */
+export async function settingsFor(ctx: Ctx, person: string, legalEntity: string | null, day: Day): Promise<Settings> {
+  const base = settingsOn(await settingsRows(ctx, legalEntity), legalEntity ?? '', day)
+  const assigned = assignmentOn(await ctx.db.collection('assignments').list({ where: { person }, limit: 100 }), person, day)
+  const policy = assigned ? await ctx.db.collection('policies').get(assigned.policy) : null
+  return withPolicy(base, policy as PolicyRow | null)
+}
+
+/**
  * The recording context of a person on a day. With several running
  * employments the caller names one; HR Core missing or silent gives none,
  * and the time is still recorded (the duty to record never waits for HR).
@@ -51,20 +63,35 @@ export async function recordingFor(ctx: Ctx, person: string, day: Day, wanted: s
   const employment = (wanted ? running.find((e) => e.ref === wanted) : running[0]) ?? null
   const legalEntity = employment?.legalEntity ?? null
   const timeZone = (await timeZoneOf(r, employment?.location ?? null)) ?? knownZone(deviceZone)
-  const settings = settingsOn(await settingsRows(ctx, legalEntity), legalEntity ?? '', day)
+  const settings = await settingsFor(ctx, person, legalEntity, day)
   const manager = await accountOf(r, employment?.manager ?? null)
   const times = employment ? (await quietly(() => r.list('working-time@1', { where: { employment: employment.ref }, limit: 50 }), { items: [] })).items : []
   const trustBased = times.some((w) => text(w.kind) === 'trust-based' && (text(w.validFrom) ?? '') <= day && (!text(w.validTo) || day <= (text(w.validTo) ?? '')))
   return { employment, legalEntity, timeZone, settings, manager, trustBased }
 }
 
-/** Whether the caller acts for themselves; HR may act for others. */
-async function requireFor(ctx: Ctx, person: string): Promise<{ self: boolean; hr: boolean }> {
+type Who = { self: boolean; hr: boolean; manager: boolean }
+
+/** Who acts: the person, HR, or the person's manager; anyone else is refused. */
+async function requireFor(ctx: Ctx, person: string): Promise<Who> {
   if (ctx.user.app) throw forbidden('People record their own time; HR records for others')
   const hr = await isTimeAdmin(ctx)
   const self = person === ctx.user.id
-  if (!self && !hr) throw forbidden('Only HR records or changes the time of someone else')
-  return { self, hr }
+  const manager = !self && !hr && (await ctx.access.me()).reports.includes(person)
+  if (!self && !hr && !manager) throw forbidden('Only HR, or the manager where the policy lets them, records or changes the time of someone else')
+  return { self, hr, manager }
+}
+
+/**
+ * What the caller may do under the person's policy (§3, §7): a manager
+ * corrects their reports' time only where the policy lets them, and then
+ * like HR, with a reason; a person whose timesheet is read-only changes
+ * nothing of their own.
+ */
+function actingAs(who: Who, rec: Recording): { self: boolean; hr: boolean } {
+  if (who.manager && !rec.settings.managersCorrect) throw forbidden('This person’s policy lets only HR correct their time')
+  if (who.self && !who.hr && !rec.settings.timesheet) throw forbidden('Your timesheet is read-only: your manager or HR changes it')
+  return { self: who.self, hr: who.hr || who.manager }
 }
 
 /** The person's counting entries around a day, for overlaps and workdays. */
@@ -138,6 +165,7 @@ export const clockIn = defineAction(
     if (running) throw conflict('You are already clocked in')
     const now = new Date().toISOString()
     const rec = await recordingFor(ctx, person, localDay(now, knownZone(input.timeZone)), input.employment, input.timeZone)
+    if (!rec.settings.clock) throw forbidden('Your policy has no clock: add your time on the timesheet')
     const made = await clocks.insert({
       person,
       employment: rec.employment?.ref ?? null,
@@ -169,39 +197,46 @@ export const clockOut = defineAction(
   async (input, ctx) => {
     const person = ctx.user.id
     const who = await requireFor(ctx, person)
-    const clocks = ctx.db.collection('clocks')
-    const [clock] = await clocks.list({ where: { person }, limit: 1 })
-    if (!clock) throw notFound('Running clock')
-    const now = Date.now()
-    const end = input.end ?? new Date(now).toISOString()
-    if (!input.end && now - Date.parse(clock.start) > MAX_ENTRY_HOURS * 3_600_000) {
-      throw invalid('The clock ran more than 24 hours: enter when you stopped', ['end: required after 24 hours'])
-    }
-    const issues = entryIssues({ start: clock.start, end, breakMinutes: input.breakMinutes ?? 0 }, now)
-    if (issues.length) throw invalid('The time is not complete', issues)
-    const rec = await recordingFor(ctx, person, localDay(clock.start, clock.timeZone), clock.employment, clock.timeZone)
-    const workday = await place(ctx, person, { id: 'new', start: clock.start, end }, rec)
-    await requireOpen(ctx, person, clock.employment ?? null, [workday])
-    const state = stateOf([workday], rec, who, null)
-    const made = await ctx.db.collection('entries').insert({
-      person,
-      employment: clock.employment,
-      legalEntity: clock.legalEntity,
-      start: clock.start,
-      end,
-      breakMinutes: input.breakMinutes ?? 0,
-      workday,
-      timeZone: rec.timeZone,
-      source: 'clock',
-      state,
-      note: clean(input.note) ?? clock.note,
-      reason: null,
-      changedBy: null,
-    })
-    await clocks.delete(clock.id)
-    return { id: made.id, workday, state }
+    const done = await stopClock(ctx, person, who, input)
+    if (!done) throw notFound('Running clock')
+    return done
   },
 )
+
+/** Ends a person's running clock as an entry (T2, T4); none when no clock runs. */
+async function stopClock(ctx: Ctx, person: string, who: Who, input: { end?: string | null; breakMinutes?: number | null; note?: string | null }): Promise<{ id: string; workday: string; state: string } | null> {
+  const clocks = ctx.db.collection('clocks')
+  const [clock] = await clocks.list({ where: { person }, limit: 1 })
+  if (!clock) return null
+  const now = Date.now()
+  const end = input.end ?? new Date(now).toISOString()
+  if (!input.end && now - Date.parse(clock.start) > MAX_ENTRY_HOURS * 3_600_000) {
+    throw invalid('The clock ran more than 24 hours: enter when you stopped', ['end: required after 24 hours'])
+  }
+  const issues = entryIssues({ start: clock.start, end, breakMinutes: input.breakMinutes ?? 0 }, now)
+  if (issues.length) throw invalid('The time is not complete', issues)
+  const rec = await recordingFor(ctx, person, localDay(clock.start, clock.timeZone), clock.employment, clock.timeZone)
+  const workday = await place(ctx, person, { id: 'new', start: clock.start, end }, rec)
+  await requireOpen(ctx, person, clock.employment ?? null, [workday])
+  const state = stateOf([workday], rec, { self: who.self, hr: who.hr }, null)
+  const made = await ctx.db.collection('entries').insert({
+    person,
+    employment: clock.employment,
+    legalEntity: clock.legalEntity,
+    start: clock.start,
+    end,
+    breakMinutes: input.breakMinutes ?? 0,
+    workday,
+    timeZone: rec.timeZone,
+    source: 'clock',
+    state,
+    note: clean(input.note) ?? clock.note,
+    reason: null,
+    changedBy: null,
+  })
+  await clocks.delete(clock.id)
+  return { id: made.id, workday, state }
+}
 
 export const saveEntry = defineAction(
   app,
@@ -209,7 +244,7 @@ export const saveEntry = defineAction(
     title: 'Save time entry',
     api: true,
     description:
-      'Adds or changes an entry on the timesheet with start and end (T2) and a break inside it. The person changes their own days within the edit window at once; an older day needs a reason and waits for an approval (T3). HR records or changes anyone’s time with a reason. Overlapping another entry is refused. The entry counts for the workday it starts on, or the one before when it follows within the workday split (T4).',
+      'Adds or changes an entry with start and end (T2) and a break inside it. The person changes their own days within the edit window at once (not with a read-only timesheet; a running clock stops first); an older day needs a reason and waits for an approval (T3). HR, and managers where the policy lets them, record or change anyone’s time with a reason. Overlaps are refused. The entry counts for the day it starts on, or the one before within the workday split (T4).',
     effect: 'write',
     input: {
       id: f.string({ maxLength: 60, label: 'Entry', description: 'The entry to change; empty for a new one.' }),
@@ -234,10 +269,13 @@ export const saveEntry = defineAction(
     const issues = entryIssues({ start: input.start, end: input.end, breakMinutes: input.breakMinutes ?? 0 })
     if (issues.length) throw invalid('The entry is not complete', issues)
     const rec = await recordingFor(ctx, person, localDay(input.start, existing?.timeZone ?? knownZone(input.timeZone)), input.employment ?? existing?.employment, input.timeZone)
+    const as = actingAs(who, rec)
+    // Editing one's time while the clock runs stops the clock first, as an entry until now (§4).
+    if (who.self) await stopClock(ctx, person, who, {})
     const workday = await place(ctx, person, { id: existing?.id ?? 'new', start: input.start, end: input.end }, rec)
     await requireOpen(ctx, person, rec.employment?.ref ?? null, existing ? [existing.workday, workday] : [workday])
     const reason = clean(input.reason)
-    const state = stateOf(existing ? [existing.workday, workday] : [workday], rec, who, reason)
+    const state = stateOf(existing ? [existing.workday, workday] : [workday], rec, as, reason)
     const data = {
       employment: rec.employment?.ref ?? null,
       legalEntity: rec.legalEntity,
@@ -249,7 +287,7 @@ export const saveEntry = defineAction(
       state,
       note: clean(input.note),
       reason,
-      changedBy: who.self ? null : ctx.user.id,
+      changedBy: as.self ? null : ctx.user.id,
     }
     const saved = existing
       ? await rows.update(existing.id, data, { expectedVersion: existing.version })
@@ -280,12 +318,13 @@ export const withdrawEntry = defineAction(
     if (!COUNTING.includes(entry.state)) return { id: entry.id, state: entry.state }
     await requireOpen(ctx, entry.person, entry.employment ?? null, [entry.workday])
     const zoneToday = localDay(Date.now(), entry.timeZone)
-    const settings = settingsOn(await settingsRows(ctx, entry.legalEntity ?? null), entry.legalEntity ?? '', entry.workday)
+    const settings = await settingsFor(ctx, entry.person, entry.legalEntity ?? null, entry.workday)
+    const as = actingAs(who, { settings } as Recording)
     const inside = inEditWindow(entry.workday, zoneToday, settings.editDays)
     const reason = clean(input.reason)
-    if (!who.hr && !inside) throw forbidden('This day is outside the edit window: ask HR to withdraw the entry')
-    if (who.hr && (!who.self || !inside) && !reason) throw invalid('Say why you withdraw this entry', ['reason: required'])
-    const done = await rows.update(entry.id, { state: 'withdrawn', reason, changedBy: who.self ? null : ctx.user.id }, { expectedVersion: entry.version })
+    if (!as.hr && !inside) throw forbidden('This day is outside the edit window: ask HR to withdraw the entry')
+    if (as.hr && (!as.self || !inside) && !reason) throw invalid('Say why you withdraw this entry', ['reason: required'])
+    const done = await rows.update(entry.id, { state: 'withdrawn', reason, changedBy: as.self ? null : ctx.user.id }, { expectedVersion: entry.version })
     return { id: done.id, state: done.state }
   },
 )

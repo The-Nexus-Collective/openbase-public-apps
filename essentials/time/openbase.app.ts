@@ -55,7 +55,8 @@ const entries = defineCollection({
     owner: 'person',
     // The manager is the workspace's: they read their reports' days, totals and warnings (T18).
     read: ['owner', 'manager', ...HR],
-    write: ['owner', ...HR],
+    // Managers correct their reports' time where the policy lets them; the actions check it and ask for a reason.
+    write: ['owner', 'manager', ...HR],
   },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
@@ -303,6 +304,52 @@ const holds = defineCollection({
   },
 })
 
+/**
+ * A policy for a group of people inside their legal entity (§1, §3, §11):
+ * what they record with, whether they have an overtime account (not for the
+ * hourly paid), whether managers correct their time, and the company values
+ * that differ for them. Empty fields keep the legal entity's settings; a
+ * value the law sets stays the country pack's.
+ */
+const policies = defineCollection({
+  label: 'Policies',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['name']],
+  fields: {
+    name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
+    note: f.text({ maxLength: 1000, label: 'Note', description: 'Who it is for and why.' }),
+    clock: f.boolean({ label: 'Clock in and out', description: 'Off: these people do not use the clock.' }),
+    timesheet: f.boolean({ label: 'Own timesheet', description: 'Off: these people read their timesheet but only their manager or HR changes it.' }),
+    account: f.boolean({ label: 'Overtime account', description: 'Off: no account, e.g. for the hourly paid.' }),
+    managersCorrect: f.boolean({ label: 'Managers correct time', description: 'Their managers add and change their time, with a reason.' }),
+    editDays: f.number({ min: LIMITS.editDays.min, max: LIMITS.editDays.max, integer: true, label: 'Days people change their entries' }),
+    splitHours: f.number({ min: LIMITS.splitHours.min, max: LIMITS.splitHours.max, integer: true, label: 'Break that starts a new workday' }),
+    countDeficits: f.boolean({ label: 'Count hours below target' }),
+    coveredHours: f.number({ min: 0, max: 100, label: 'Hours a month covered by the salary' }),
+    lowerCap: f.number({ min: -500, max: 0, label: 'Lowest balance' }),
+    upperCap: f.number({ min: 0, max: 2000, label: 'Highest balance' }),
+    timeOffFactor: f.number({ min: 0.5, max: 3, label: 'Hours off per overtime hour' }),
+  },
+  guarantees: { revision: true },
+})
+
+/** Which policy applies to a person from a day, until a day or for good; without one, the legal entity's settings. */
+const assignments = defineCollection({
+  label: 'Policy assignments',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: [...HR] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    policy: f.ref('policies', { required: true, onDelete: 'restrict', label: 'Policy' }),
+    from: f.date({ required: true, label: 'From' }),
+    to: f.date({ label: 'Until', description: 'Empty: until another assignment starts.' }),
+  },
+  guarantees: { revision: true },
+})
+
 export default defineApp({
   name: 'Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -313,7 +360,7 @@ export default defineApp({
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds, policies, assignments },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1'],
