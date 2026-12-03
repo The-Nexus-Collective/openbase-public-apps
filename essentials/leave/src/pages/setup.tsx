@@ -3,7 +3,7 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Dialog, EmptyState, Form, Page, Section, Select, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES } from '../../rules/leave'
-import type { TypeDef } from '../../shared/catalog'
+import { COLOURS, type TypeDef } from '../../shared/catalog'
 import type { Key } from '../../shared/strings'
 import { attempt, typeName, useAccess, useT } from '../i18n'
 
@@ -88,8 +88,11 @@ export function SetupPage() {
   const save = useAction(app, 'saveType')
   const listed = useReadAction<{ types: TypeDef[] }>(app, 'listTypes', hr ? {} : null, { collections: ['types'] })
   if (!hr) return <Page title={t('setup')} icon="settings"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
-  const types = listed.data?.types ?? []
-  const set = (key: string, patch: Record<string, boolean>) => void attempt(t, () => save.run({ key, ...patch }))
+  const all = listed.data?.types ?? []
+  const types = all.filter((x) => !x.archived)
+  const archived = all.filter((x) => x.archived)
+  const set = (key: string, patch: Record<string, unknown>) => void attempt(t, () => save.run({ key, ...patch }))
+  const colours = [{ value: '', label: t('colourNone') }, ...COLOURS.map((c) => ({ value: c, label: t(`colour_${c}`) }))]
   return (
     <Page
       title={t('setup')}
@@ -108,6 +111,7 @@ export function SetupPage() {
             { key: 'approval', label: t('approvalMode') },
             { key: 'on', label: t('on'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
             { key: 'shown', label: t('shown'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
+            { key: 'color', label: t('colour'), width: 'sm', editor: { type: 'select', options: colours } },
           ]}
           rows={types.map((x) => ({
             id: x.key,
@@ -116,14 +120,33 @@ export function SetupPage() {
             approval: t(`approval_${x.approval}`),
             on: x.active,
             shown: x.shown,
+            color: x.color ?? '',
           }))}
+          rowActions={[{ id: 'archive', label: t('archive'), icon: 'archive' }]}
+          onRowAction={(d) => {
+            const row = types.find((x) => x.key === d.rowId)
+            if (row?.source === 'company') set(row.key, { archived: true })
+            else if (row) set(row.key, { active: false })
+          }}
           onCellChange={(c) => {
             const row = types.find((x) => x.key === c.rowId)
-            if (!row || typeof c.value !== 'boolean' || (c.key === 'shown' && row.health)) return
+            if (!row) return
+            if (c.key === 'color') return set(row.key, { color: typeof c.value === 'string' && c.value ? c.value : null })
+            if (typeof c.value !== 'boolean' || (c.key === 'shown' && row.health)) return
             set(row.key, c.key === 'on' ? { active: c.value } : { shown: c.value })
           }}
         />
       </Section>
+      {archived.length > 0 && (
+        <Section title={t('archivedTypes')}>
+          <Table
+            columns={[{ key: 'name', label: t('name') }, { key: 'category', label: t('category') }]}
+            rows={archived.map((x) => ({ id: x.key, name: typeName(t, x.key, x.name), category: t(`category-${x.category}` as Key) }))}
+            rowActions={[{ id: 'restore', label: t('restore'), icon: 'undo' }]}
+            onRowAction={(d) => set(d.rowId, { archived: false })}
+          />
+        </Section>
+      )}
       <Policy />
       <NewType open={open} onClose={() => setOpen(false)} />
     </Page>

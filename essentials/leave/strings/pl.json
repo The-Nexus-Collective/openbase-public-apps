@@ -258,5 +258,19 @@
   "skippedCount": "Pominięto: {count} (mają już wtedy nieobecność lub nie mają konta)",
   "everyone": "Wszyscy",
   "teamFilter": "Pokaż",
-  "followsIllness": "Kontynuacja wcześniejszej choroby"
+  "followsIllness": "Kontynuacja wcześniejszej choroby",
+  "colour": "Kolor",
+  "colourNone": "Domyślny",
+  "colour_gray": "Szary",
+  "colour_brown": "Brązowy",
+  "colour_orange": "Pomarańczowy",
+  "colour_yellow": "Żółty",
+  "colour_green": "Zielony",
+  "colour_blue": "Niebieski",
+  "colour_purple": "Fioletowy",
+  "colour_pink": "Różowy",
+  "colour_red": "Czerwony",
+  "archive": "Archiwizuj",
+  "restore": "Przywróć",
+  "archivedTypes": "Zarchiwizowane rodzaje"
 }

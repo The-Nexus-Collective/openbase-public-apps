@@ -258,5 +258,19 @@
   "skippedCount": "Utelatt: {count} (har allerede fravær da, eller ingen konto)",
   "everyone": "Alle",
   "teamFilter": "Vis",
-  "followsIllness": "Følger en tidligere sykdom"
+  "followsIllness": "Følger en tidligere sykdom",
+  "colour": "Farge",
+  "colourNone": "Standard",
+  "colour_gray": "Grå",
+  "colour_brown": "Brun",
+  "colour_orange": "Oransje",
+  "colour_yellow": "Gul",
+  "colour_green": "Grønn",
+  "colour_blue": "Blå",
+  "colour_purple": "Lilla",
+  "colour_pink": "Rosa",
+  "colour_red": "Rød",
+  "archive": "Arkiver",
+  "restore": "Gjenopprett",
+  "archivedTypes": "Arkiverte typer"
 }

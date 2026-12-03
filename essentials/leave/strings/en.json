@@ -258,5 +258,19 @@
   "skippedCount": "Left out: {count} (they already have an absence then, or no account)",
   "everyone": "Everyone",
   "teamFilter": "Show",
-  "followsIllness": "Follows an earlier illness"
+  "followsIllness": "Follows an earlier illness",
+  "colour": "Colour",
+  "colourNone": "Default",
+  "colour_gray": "Gray",
+  "colour_brown": "Brown",
+  "colour_orange": "Orange",
+  "colour_yellow": "Yellow",
+  "colour_green": "Green",
+  "colour_blue": "Blue",
+  "colour_purple": "Purple",
+  "colour_pink": "Pink",
+  "colour_red": "Red",
+  "archive": "Archive",
+  "restore": "Restore",
+  "archivedTypes": "Archived types"
 }

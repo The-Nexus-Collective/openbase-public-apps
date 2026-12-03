@@ -3,7 +3,7 @@ import { importCollections } from '@openbase/app-sdk/import'
 import { CONTRACTS, AWAY, HALF } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
-import { ABSENCE_STATES, APPROVAL_MODES, COUNTS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
+import { ABSENCE_STATES, APPROVAL_MODES, COLOURS, COUNTS, ENTRY_KINDS, PARTS, ROUNDINGS, UNITS } from './shared/catalog'
 
 /** HR for leave (the app role) and workspace admins. */
 const HR = ['role:leaveAdmin', 'admin'] as const
@@ -66,6 +66,8 @@ const types = defineCollection({
     shown: f.boolean({ label: 'Shown to colleagues', description: 'Colleagues see the type’s name in the team calendar; never for sickness.' }),
     halfDays: f.boolean({ label: 'Half days' }),
     active: f.boolean({ label: 'On' }),
+    color: f.enum(COLOURS, { label: 'Colour', description: 'The type’s colour in calendars.' }),
+    archived: f.boolean({ label: 'Archived', description: 'A company type HR archived: off and out of the list; its bookings stay.' }),
   },
 })
 

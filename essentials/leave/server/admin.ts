@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { checkSetting, createValues, isDay, SETTING_BASES, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
-import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
+import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
 import { conflict, invalid, notFound, requireHr } from './model'
@@ -19,7 +19,7 @@ export const saveType = defineAction(
   {
     title: 'Save absence type',
     description:
-      'Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, and for built-in types whether approval is asked. HR for leave.',
+      'Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, its colour in calendars, and for built-in types whether approval is asked. A company type is archived instead of deleted (off and out of the list, its bookings kept). Once an absence of a company type exists, its payroll category and what it takes are locked. HR for leave.',
     effect: 'write',
     input: {
       key: f.string({ required: true, maxLength: 60, label: 'Key' }),
@@ -32,6 +32,8 @@ export const saveType = defineAction(
       shown: f.boolean({ label: 'Shown to colleagues' }),
       halfDays: f.boolean({ label: 'Half days' }),
       active: f.boolean({ label: 'On' }),
+      color: f.enum(COLOURS, { label: 'Colour' }),
+      archived: f.boolean({ label: 'Archived', description: 'Company types only.' }),
     },
     output: { id: f.string({ required: true }), key: f.string({ required: true }) },
   },
@@ -41,24 +43,36 @@ export const saveType = defineAction(
     const company = isCompanyKey(key)
     const known = BUILTIN_TYPES.some((t) => t.key === key) || ['DE', 'PL'].some((c) => leavePackFor(c).types.some((t) => t.key === key))
     if (!company && !known) throw invalid('Unknown type', ['key: a company type starts with c-, lower-case letters, digits and dashes'])
-    if (company && !input.name?.trim()) throw invalid('A company type needs a name', ['name: required'])
-    if (company && input.counts === 'own' && !input.limitDays) throw invalid('A type with its own limit needs its days a year', ['limitDays: required'])
+    if (!company && input.archived !== undefined) throw invalid('Only company types are archived; switch the others off', ['archived'])
+    const types = ctx.db.collection('types')
+    const [row] = await types.list({ where: { key }, limit: 1 })
+    const name = input.name?.trim() || row?.name || ''
+    const counts = input.counts ?? row?.counts ?? 'none'
+    const limitDays = counts === 'own' ? (input.limitDays ?? row?.limitDays ?? null) : null
+    if (company && !name) throw invalid('A company type needs a name', ['name: required'])
+    if (company && counts === 'own' && !limitDays) throw invalid('A type with its own limit needs its days a year', ['limitDays: required'])
+    // L19: payroll reads the category; once a booking exists, the category and what the type takes stay.
+    if (company && row && ((input.category && input.category !== row.category) || (input.counts && input.counts !== row.counts))) {
+      const used = (await ctx.db.collection('absences').count({ type: key })) > 0
+      if (used) throw conflict('This type is in use: its payroll category and what it takes are locked', ['category, counts: archive it and create a new type'])
+    }
+    const color = input.color !== undefined ? { color: input.color } : {}
     const data = company
       ? {
           key,
-          name: input.name!.trim(),
-          category: input.category ?? 'other',
-          counts: input.counts ?? 'none',
-          limitDays: input.counts === 'own' ? (input.limitDays ?? null) : null,
-          approval: input.approval ?? 'request',
-          away: input.away ?? true,
-          shown: input.shown ?? false,
-          halfDays: input.halfDays ?? true,
-          active: input.active ?? true,
+          name,
+          category: input.category ?? row?.category ?? 'other',
+          counts,
+          limitDays,
+          approval: input.approval ?? row?.approval ?? 'request',
+          away: input.away ?? row?.away ?? true,
+          shown: input.shown ?? row?.shown ?? false,
+          halfDays: input.halfDays ?? row?.halfDays ?? true,
+          active: input.active ?? row?.active ?? true,
+          archived: input.archived ?? row?.archived ?? false,
+          ...color,
         }
-      : { key, active: input.active ?? null, shown: input.shown ?? null, halfDays: input.halfDays ?? null, approval: input.approval ?? null }
-    const types = ctx.db.collection('types')
-    const [row] = await types.list({ where: { key }, limit: 1 })
+      : { key, active: input.active ?? row?.active ?? null, shown: input.shown ?? row?.shown ?? null, halfDays: input.halfDays ?? row?.halfDays ?? null, approval: input.approval ?? row?.approval ?? null, ...color }
     const saved = row ? await types.update(row.id, data) : await types.insert(data)
     return { id: saved.id, key }
   },

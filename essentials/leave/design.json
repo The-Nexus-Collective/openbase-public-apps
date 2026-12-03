@@ -156,6 +156,27 @@
         "active": {
           "type": "boolean",
           "label": "On"
+        },
+        "color": {
+          "type": "enum",
+          "values": [
+            "gray",
+            "brown",
+            "orange",
+            "yellow",
+            "green",
+            "blue",
+            "purple",
+            "pink",
+            "red"
+          ],
+          "label": "Colour",
+          "description": "The type’s colour in calendars."
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived",
+          "description": "A company type HR archived: off and out of the list; its bookings stay."
         }
       },
       "unique": [
@@ -1558,7 +1579,7 @@
     },
     "saveType": {
       "effect": "write",
-      "description": "Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, and for built-in types whether approval is asked. HR for leave."
+      "description": "Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, its colour in calendars, and for built-in types whether approval is asked. A company type is archived instead of deleted (off and out of the list, its bookings kept). Once an absence of a company type exists, its payroll category and what it takes are locked. HR for leave."
     },
     "savePolicy": {
       "effect": "write",
@@ -1969,6 +1990,13 @@
         "listAbsences",
         "getAbsence",
         "legalEntities"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "HR gives a type a colour for calendars. A company type is archived, never deleted: it is off and out of the list, and its bookings stay. Once an absence of a company type exists, its payroll category and what it takes are locked.",
+      "enforcedBy": [
+        "saveType"
       ]
     }
   ],
@@ -2604,6 +2632,18 @@
       "given": "an approved absence and a request after a day, and one running over it",
       "when": "HR Core records the exit on that day",
       "then": "the one after is cancelled, the request withdrawn, the one running over stays and is a finding"
+    },
+    {
+      "id": "S54",
+      "rule": "R32",
+      "covers": [
+        "saveType",
+        "listTypes"
+      ],
+      "expect": "allowed",
+      "given": "a company type nobody has used yet",
+      "when": "HR colours it, changes its category, someone books it, HR tries to change the category again, archives it and restores it",
+      "then": "the colour and the first change hold; after the booking the category and what it takes are refused while name and colour change; archived, it is off and cannot be asked for, the booking stays; a built-in type cannot be archived; restored, it is on again"
     }
   ],
   "confirmed": true

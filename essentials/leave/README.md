@@ -33,8 +33,10 @@ Till releases it. What it does and why is in
   (`prepareAbsence`) and are booked by HR; a balance is reached by an
   adjustment of the difference (`core.L23.opening`). People are found by work
   email or personnel number at HR Core.
-- **Setup** (`/setup`, HR for leave): types on or off and shown to
-  colleagues, company types, the leave policy.
+- **Setup** (`/setup`, HR for leave): types on or off, shown to
+  colleagues and their colour in calendars; company types, archived instead
+  of deleted (their bookings stay) and with category and what they take
+  locked once used; the leave policy.
 - **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
   reductions; one person's account with every entry, adjustments with a
   reason and booking for them; company leave per legal entity; births; the

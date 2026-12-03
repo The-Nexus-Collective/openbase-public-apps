@@ -258,5 +258,19 @@
   "skippedCount": "Ausgelassen: {count} (dann schon abwesend oder ohne Konto)",
   "everyone": "Alle",
   "teamFilter": "Anzeigen",
-  "followsIllness": "Folgeerkrankung von"
+  "followsIllness": "Folgeerkrankung von",
+  "colour": "Farbe",
+  "colourNone": "Standard",
+  "colour_gray": "Grau",
+  "colour_brown": "Braun",
+  "colour_orange": "Orange",
+  "colour_yellow": "Gelb",
+  "colour_green": "Grün",
+  "colour_blue": "Blau",
+  "colour_purple": "Lila",
+  "colour_pink": "Rosa",
+  "colour_red": "Rot",
+  "archive": "Archivieren",
+  "restore": "Wiederherstellen",
+  "archivedTypes": "Archivierte Arten"
 }

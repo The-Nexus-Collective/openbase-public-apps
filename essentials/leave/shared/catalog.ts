@@ -10,6 +10,9 @@ export const ENTRY_KINDS = ['grant', 'booking', 'adjustment', 'expiry', 'reducti
 export type EntryKind = (typeof ENTRY_KINDS)[number]
 export const UNITS = ['days', 'hours'] as const
 export type Unit = (typeof UNITS)[number]
+/** A type's colour in calendars: the shell's tints. */
+export const COLOURS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
+export type Colour = (typeof COLOURS)[number]
 export const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
 export type Rounding = (typeof ROUNDINGS)[number]
 
@@ -26,6 +29,10 @@ export type TypeDef = StatutoryType & {
   halfDays: boolean
   active: boolean
   limitDays: number | null
+  /** The company's colour for it in calendars; null: the calendar's default. */
+  color: Colour | null
+  /** A company type HR archived: off, out of the setup list, its bookings kept. */
+  archived: boolean
 }
 
 const builtin = (key: string, t: Partial<TypeDef> & Pick<TypeDef, 'category' | 'counts' | 'approval'>): TypeDef => ({
@@ -40,6 +47,8 @@ const builtin = (key: string, t: Partial<TypeDef> & Pick<TypeDef, 'category' | '
   halfDays: true,
   active: true,
   limitDays: null,
+  color: null,
+  archived: false,
   ...t,
 })
 
@@ -74,6 +83,8 @@ export type TypeRow = {
   shown?: boolean | null
   halfDays?: boolean | null
   active?: boolean | null
+  color?: Colour | null
+  archived?: boolean | null
 }
 
 /** Whether a key names a company type. */
@@ -87,7 +98,7 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
   const byKey = new Map(rows.map((r) => [r.key, r]))
   const known: TypeDef[] = [
     ...BUILTIN_TYPES,
-    ...statutory.map((s): TypeDef => ({ source: 'statutory', name: null, shown: false, halfDays: true, active: true, limitDays: null, ...s })),
+    ...statutory.map((s): TypeDef => ({ source: 'statutory', name: null, shown: false, halfDays: true, active: true, limitDays: null, color: null, archived: false, ...s })),
   ]
   const out = known.map((t): TypeDef => {
     const r = byKey.get(t.key)
@@ -97,6 +108,7 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
       active: r.active ?? t.active,
       shown: !t.health && (r.shown ?? t.shown),
       halfDays: r.halfDays ?? t.halfDays,
+      color: r.color ?? null,
       // A company may ask for approval of a built-in type it books freely, never drop one the law leaves open.
       approval: t.source === 'builtin' && r.approval ? r.approval : t.approval,
     }
@@ -116,8 +128,10 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
       name: r.name ?? r.key,
       shown: r.shown ?? false,
       halfDays: r.halfDays ?? true,
-      active: r.active ?? true,
+      active: !r.archived && (r.active ?? true),
       limitDays: r.counts === 'own' ? (r.limitDays ?? 0) : null,
+      color: r.color ?? null,
+      archived: Boolean(r.archived),
     })
   }
   return out

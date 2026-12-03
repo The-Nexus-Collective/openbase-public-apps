@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useCollection, usePeople } from '@openbase/app-sdk/react'
+import type { Colour } from '../../shared/catalog'
 import { EmptyState, Page, Select, Stack, Timeline } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths, firstOfMonth, lastOfMonth } from '../../rules/core/dates'
@@ -23,6 +24,8 @@ export function CalendarPage() {
     limit: 500,
   })
   const { name } = usePeople(app, { ids: [...new Set(items.map((a) => a.person))] })
+  const types = useCollection(app, 'types', { limit: 200 })
+  const colourOf = new Map(types.items.filter((x) => x.color).map((x) => [x.key, x.color as Colour]))
   if (!me) return <Page title={t('calendar')} icon="calendar" />
   const collator = new Intl.Collator(locale, { sensitivity: 'base' })
   const people = [...new Set(items.map((a) => a.person))].sort((x, y) => collator.compare(name(x) || x, name(y) || y))
@@ -39,6 +42,8 @@ export function CalendarPage() {
       start: a.startDate,
       end: a.endDate,
       tone: a.state === 'requested' ? ('warning' as const) : a.away === 'no' ? ('info' as const) : ('success' as const),
+      // HR's colour for the type the reader sees; a request keeps its warning tone.
+      ...(a.state === 'approved' && colourOf.get(a.type || a.shownAs || '') ? { tint: colourOf.get(a.type || a.shownAs || '') } : {}),
       group: name(a.person) || a.person,
     }
   })
