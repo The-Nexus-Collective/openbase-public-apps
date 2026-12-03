@@ -97,6 +97,10 @@ Chrome's on-page prompts follow the page's declared light or dark color
 scheme and default to light on an unthemed page. Save prompts display the
 hostname; saved website URLs and matching retain their actual origin.
 New items show a confirmation that clears automatically.
+A new login starts with the current website's origin, without its path or
+query. Leaving New item or closing the popup keeps its unfinished draft
+only while Vault remains unlocked in that browser session. Saving, locking
+or disconnecting a workspace clears the draft.
 
 Vault for Chrome offers to save a login after a browser form submission,
 including a keyboard submission. Ordinary buttons and key presses do not

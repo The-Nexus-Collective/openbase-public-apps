@@ -11,6 +11,7 @@ import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
 import { siteLabel } from './matching'
 import { openSavedLogin } from './navigation'
+import { freshDraft } from './new-draft'
 import { HOST, Pairing } from './pairing'
 import { Passkeys } from './passkeys'
 import {
@@ -191,9 +192,29 @@ const handlers: Handlers = {
     await requireUnlocked()
     return keyring.destinations()
   },
-  createItem: async ({ item, destination }) => {
-    await requireUnlocked()
+  newItemDraft: () => locks.withUnlocked(async () => {
+    let record = await store.popupDraft()
+    if (!record) {
+      record = { id: newToken(), draft: null }
+      await store.savePopupDraft(record)
+    }
+    const draft = record.draft ?? freshDraft((await activeTab())?.url)
+    return { id: record.id, draft }
+  }),
+  saveNewItemDraft: ({ id, draft }) => locks.withUnlocked(async () => {
+    if ((await store.popupDraft())?.id !== id) throw new Error('stale_draft')
+    await store.savePopupDraft({ id, draft })
+    return null
+  }),
+  createItem: async ({ item, destination, draftId }) => {
+    if (draftId) await locks.withUnlocked(async () => {
+      if ((await store.popupDraft())?.id !== draftId) throw new Error('stale_draft')
+    })
+    else await requireUnlocked()
     await keyring.createItem(destination, item.kind === 'login' ? { ...item, url: website(item.url)?.href ?? '' } : item)
+    if (draftId) await locks.withUnlocked(async () => {
+      if ((await store.popupDraft())?.id === draftId) await store.savePopupDraft(null)
+    }).catch(() => undefined)
     return null
   },
   generatePassword: async () => {
@@ -263,7 +284,7 @@ const handlers: Handlers = {
   disconnect: async ({ workspace }) => {
     const revoked = await connections.revoke(workspace)
     keyring.forget(workspace)
-    await store.removeWorkspace(workspace)
+    await locks.removeWorkspace(workspace)
     return { revoked }
   },
 }
@@ -373,7 +394,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     const parsed = request.safeParse(message)
     if (!parsed.success) return false
     // Activity is accepted only from Vault's own popup, never from content scripts.
-    if (parsed.data.type === 'activity' && sender.url !== chrome.runtime.getURL('popup.html')) return false
+    if (['activity', 'newItemDraft', 'saveNewItemDraft', 'createItem'].includes(parsed.data.type) &&
+      sender.url !== chrome.runtime.getURL('popup.html')) return false
     const run = handlers[parsed.data.type] as (m: Request) => Promise<unknown>
     return answer(run(parsed.data), reply)
   }

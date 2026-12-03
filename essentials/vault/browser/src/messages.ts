@@ -6,6 +6,7 @@ import type { MenuView, OfferView } from './inline'
 import { passkeyRequest, type PasskeyStart, type PasskeyView } from './passkeys'
 import type { Paired } from './pairing'
 import type { Blocked, CopyField, Destination, Detail, Entry, PasskeyRow, WorkspaceProblem } from './keyring'
+import { draftId, newDraft, type NewDraft } from './new-draft'
 import { oneOf, profileSchema, type LockReason } from './store'
 
 const id = z.string().min(1).max(400)
@@ -24,7 +25,9 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('list') }),
   z.object({ type: z.literal('itemDestinations') }),
-  z.object({ type: z.literal('createItem'), destination: id, item: itemDraft }),
+  z.object({ type: z.literal('createItem'), destination: id, item: itemDraft, draftId: draftId.optional() }),
+  z.object({ type: z.literal('newItemDraft') }),
+  z.object({ type: z.literal('saveNewItemDraft'), id: draftId, draft: newDraft }),
   z.object({ type: z.literal('generatePassword') }),
   z.object({ type: z.literal('search'), query: z.string().max(MAX_SEARCH_QUERY) }),
   z.object({ type: z.literal('detail'), id, reveal: z.array(z.string().max(40)).max(50) }),
@@ -56,6 +59,8 @@ export type Responses = {
   list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }
   itemDestinations: Destination[]
   createItem: null
+  newItemDraft: { id: string; draft: NewDraft }
+  saveNewItemDraft: null
   generatePassword: string
   search: string[]
   detail: Detail | null

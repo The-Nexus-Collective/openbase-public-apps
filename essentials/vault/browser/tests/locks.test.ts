@@ -1,3 +1,4 @@
+import { freshDraft } from '../src/new-draft'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IDLE_ALARM, Locks } from '../src/locks'
 import { Store } from '../src/store'
@@ -116,4 +117,25 @@ describe('locks', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await store.unlocked()).toEqual({})
   })
+})
+
+it('clears the popup draft on lock and refuses any pending write from that session', async () => {
+  const { store, locks } = await setup()
+  const draft = { id: 'a'.repeat(32), draft: { ...freshDraft(), title: 'Fixture draft', password: 'synthetic secret' } }
+  await locks.withUnlocked(() => store.savePopupDraft(draft))
+  expect(await store.popupDraft()).toEqual(draft)
+  expect((await store.local.get('popupDraft')).popupDraft).toBeUndefined()
+  // The fake secret lives only in the trusted session area, never in the persistent area.
+  const locking = locks.lock('manual')
+  const late = locks.withUnlocked(() => store.savePopupDraft(draft))
+  await expect(late).rejects.toThrow('locked')
+  await locking
+  expect(await store.popupDraft()).toBeNull()
+})
+
+it('clears an unfinished draft when disconnecting a workspace', async () => {
+  const { store, locks } = await setup()
+  await locks.withUnlocked(() => store.savePopupDraft({ id: 'a'.repeat(32), draft: freshDraft() }))
+  await locks.removeWorkspace('acme')
+  expect(await store.popupDraft()).toBeNull()
 })

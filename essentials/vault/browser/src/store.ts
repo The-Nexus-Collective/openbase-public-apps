@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { draftRecord, type DraftRecord } from './new-draft'
 import { CLIPBOARD_CHOICES, DEFAULT_SETTINGS, IDLE_CHOICES, type Settings } from './config'
 
 export type Area = {
@@ -80,7 +81,7 @@ export class Store {
   }
   async removeWorkspace(slug: string): Promise<void> {
     await this.local.set({ workspaces: without(await this.workspaces(), slug) })
-    await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug) })
+    await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug), popupDraft: null })
   }
 
   async settings(): Promise<Settings> {
@@ -116,7 +117,14 @@ export class Store {
     await this.session.set({ unlocked: { ...(await this.unlocked()), [slug]: value } })
   }
   async clearUnlocked(): Promise<void> {
-    await this.session.set({ unlocked: {}, deadline: null })
+    await this.session.set({ unlocked: {}, deadline: null, popupDraft: null })
+  }
+
+  popupDraft(): Promise<DraftRecord | null> {
+    return read(this.session, 'popupDraft', draftRecord.nullable(), null)
+  }
+  async savePopupDraft(draft: DraftRecord | null): Promise<void> {
+    await this.session.set({ popupDraft: draft })
   }
 
   deadline(): Promise<number | null> {

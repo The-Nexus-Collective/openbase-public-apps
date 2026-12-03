@@ -57,6 +57,23 @@ export class Locks {
     })
   }
 
+  // Draft work is ordered with lock/unlock commits. A queued lock
+  // invalidates pending writes before any future session can read them.
+  async withUnlocked<T>(apply: () => Promise<T>): Promise<T> {
+    const revision = this.#revision
+    const result = await this.commitUnlock(revision, async () => ({ value: await apply() }), async () => {
+      const [deadline, unlocked] = await Promise.all([this.store.deadline(), this.store.unlocked()])
+      return deadline !== null && this.now() < deadline && Object.keys(unlocked).length > 0
+    })
+    if (!result) throw new Error('locked')
+    return result.value
+  }
+
+  removeWorkspace(slug: string): Promise<void> {
+    this.#revision++
+    return this.#ordered(() => this.store.removeWorkspace(slug))
+  }
+
   commitPairing<T>(revision: number, explicit: boolean, apply: () => Promise<T>): Promise<T | null> {
     return this.commitUnlock(revision, apply, () => this.#pairingPermitted(explicit))
   }
