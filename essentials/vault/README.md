@@ -26,6 +26,11 @@ with the current version before keeping the current version or explicitly
 replacing it with your draft. If the item changes again, review the new
 version before replacing it.
 
+Vault on the web also preserves your draft when someone saves that item
+first. Compare the current version with your draft, then choose
+**Use current version** or **Save my version**. A newer change requires
+another review before it can be replaced.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.

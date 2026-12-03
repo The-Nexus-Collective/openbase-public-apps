@@ -11,6 +11,8 @@ export class VaultLoad {
     reset()
   }
 
+  isSelected(id: string): boolean { return this.selected === id }
+
   refresh(id: string): (() => boolean) | null {
     if (this.selected !== id) return null
     const revision = ++this.revision

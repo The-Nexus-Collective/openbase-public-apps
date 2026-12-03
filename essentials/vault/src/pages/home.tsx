@@ -32,6 +32,7 @@ import { STRENGTH_TEXT, passwordStrength } from '../strength'
 import type { GrantRow } from '../dtos'
 import { vaultActions } from '../vault-api'
 import { VaultLoad } from '../vault-load'
+import { keepCurrentMetadata, saveRevision } from '../edit-conflict'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url: 'typedUrl', email: 'typedEmail', phone: 'typedPhone', date: 'typedDate', otp: 'typedOneTimePassword', securityAnswer: 'typedSecurityQuestion', address: 'typedAddress', signIn: 'typedSignIn' }
@@ -96,6 +97,10 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [repicturing, setRepicturing] = useState(false), personalRequested = useRef(false)
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
   const [editMode, setEditMode] = useState(false), [revealed, setRevealed] = useState<Set<string>>(new Set())
+  const [conflict, setConflict] = useState<Row | null>(null), [preview, setPreview] = useState(false), [editError, setEditError] = useState('')
+  const drafted = useRef(draft)
+  drafted.current = draft
+  const clearConflict = () => { setConflict(null); setPreview(false); setEditError('') }
   const [sharing, setSharing] = useState(false), [recipient, setRecipient] = useState(''), [role, setRole] = useState('viewer')
   const shareOpened = useOpened(sharing)
   const [recipientKey, setRecipientKey] = useState(''), [recipientFingerprint, setRecipientFingerprint] = useState(''), [recipientVerified, setRecipientVerified] = useState(false)
@@ -146,7 +151,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   function selectVault(id: string | null) {
     vaultLoad.current.select(id, () => {
       setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE)
-      setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set())
+      setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set()); clearConflict()
     })
   }
   async function refreshVault(v: Vault): Promise<Loaded | null> {
@@ -237,7 +242,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const row = rows.get(itemId)
     if (!row || row.damaged) return
     routedItem.current = itemId
-    touch(); seen(itemId); setDraft(typed({ ...row.content })); setEditing(row.record); setEditMode(false); setRevealed(new Set())
+    touch(); seen(itemId); clearConflict(); setDraft(typed({ ...row.content })); setEditing(row.record); setEditMode(false); setRevealed(new Set())
   }, [itemId, details, rows, editMode])
 
   const named = useRef(new Set<string>())
@@ -280,27 +285,59 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     setRepicturing(false)
   }
   const v = details?.vault
-  const canEdit = !!(session && v && !v.rotationRequired && (v.owner === session.identity().personId || v.editors?.includes(session.identity().personId)))
+  const editable = (vault: Vault | undefined) => !!(session && vault && !vault.rotationRequired && !vault.pendingKeyVersion &&
+    (vault.owner === session.identity().personId || vault.editors?.includes(session.identity().personId)))
+  const canEdit = editable(v)
   const isOwner = !!(session && v && v.owner === session.identity().personId)
   const canDelete = canEdit || isOwner
   const present = facets(rows.values(), filter.archive, locale)
   const shownFilter = within(filter, present)
   const filtered = shownRows(rows.values(), shownFilter, sort, locale, t, () => (v ? vaultTitle(v, labels, directory.name, t) : ''), recent)
-  async function persist(old: Item | null, content: Contents): Promise<Item | null> {
-    if (!session || !v || !canEdit) return null
+  async function persist(old: Item | null, content: Contents, target = v, active = alive): Promise<Item | null> {
+    if (!session || !target || !editable(target) || !active() || (old && old.vault !== target.id)) return null
     const keyId = old?.keyId ?? crypto.randomUUID()
-    const { results: [vault, record] } = await vaultAction('saveItem', { vault: v.id, expectedVersion: v.version, keyId, keyVersion: v.keyVersion, payload: encrypt(session.vault(v.keyId, v.keyVersion), content, { vaultId: v.keyId, itemId: keyId, keyVersion: v.keyVersion, revision: old ? old.version + 1 : 1 }), ...(old ? { item: old.id, expectedItemVersion: old.version } : {}) })
-    if (!alive()) return null
-    setDetails((d) => d && { ...d, vault })
-    setRows((rowsBefore) => new Map(rowsBefore).set(record.id, { record, content }))
+    const { results: [vault, record] } = await vaultAction('saveItem', { vault: target.id, expectedVersion: target.version, keyId, keyVersion: target.keyVersion, payload: encrypt(session.vault(target.keyId, target.keyVersion), content, { vaultId: target.keyId, itemId: keyId, keyVersion: target.keyVersion, revision: old ? old.version + 1 : 1 }), ...(old ? { item: old.id, expectedItemVersion: old.version } : {}) })
+    if (!active()) return null
+    setDetails((d) => d?.vault.id === vault.id && d.vault.version <= vault.version ? { ...d, vault } : d)
+    setRows((before) => (before.get(record.id)?.record.version ?? 0) > record.version ? before : new Map(before).set(record.id, { record, content }))
     return record
   }
-  async function save() {
-    if (!editing || !draft.title.trim()) return
-    const content = { ...draft, title: draft.title.trim(), sections: tidySections(draft.sections) }
-    const record = await persist(editing === 'new' ? null : editing, content)
-    if (!record || shownItem.current !== editing) return
-    setEditing(record); setDraft(content); setEditMode(false); setRevealed(new Set())
+  async function save(confirmed?: Row) {
+    if (!v || !editing || !canEdit || !draft.title.trim() || (conflict && confirmed !== conflict)) return
+    const original = editing
+    const active = () => alive() && shownItem.current === original && vaultLoad.current.isSelected(v.id)
+    const candidate = { ...draft, title: draft.title.trim(), sections: tidySections(draft.sections) }
+    const content = confirmed ? keepCurrentMetadata(candidate, confirmed.content) : candidate
+    const finish = (record: Item) => {
+      if (!active()) return
+      clearConflict(); setEditing(record); setRevealed(new Set())
+      if (drafted.current === draft) { setDraft(content); setEditMode(false) }
+    }
+    setEditError('')
+    try {
+      if (editing === 'new') {
+        const record = await persist(null, content, v, active)
+        if (record) finish(record)
+        return
+      }
+      const result = await saveRevision({
+        expected: confirmed?.record ?? editing,
+        vault: v,
+        known: rows.get(editing.id),
+        active,
+        refresh: async () => {
+          const loaded = await refreshVault(v)
+          return loaded && { vault: loaded.data.vault, current: loaded.rows.get(editing.id) }
+        },
+        write: (expected, vault) => persist(expected, content, vault, active),
+      })
+      if (!active()) return
+      if (result.kind === 'saved') finish(result.record)
+      if (result.kind === 'conflict') { setConflict(result.current); setPreview(true); setRevealed(new Set()) }
+      if (result.kind === 'unavailable' || result.kind === 'stale') setEditError(t(result.kind === 'unavailable' ? 'editConflictUnavailable' : 'vaultChanged'))
+    } catch (error) {
+      if (active()) setEditError(error instanceof Error ? error.message : t('somethingWrong'))
+    }
   }
   async function deletePasskey() {
     const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined
@@ -458,14 +495,21 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
-  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
-  const newItem = (type: string) => { touch(); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
-  const closeItem = () => { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
-  const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) { setEditing(row.record); setDraft(typed({ ...row.content })); setEditMode(false) } else closeItem() }
+  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); clearConflict(); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
+  const newItem = (type: string) => { touch(); clearConflict(); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
+  const closeItem = () => { clearConflict(); setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+  const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) openItem(row.record, row.content); else closeItem() }
+  const useCurrent = () => { if (openRow && !openRow.damaged) openItem(openRow.record, openRow.content) }
   const secret = (key: string, label: string, value: string, shown: ReactNode = value, slot?: Slot) => <Line key={key} label={label} value={revealed.has(key) ? shown : '••••••••'}>
     <Button icon={revealed.has(key) ? 'eye-off' : 'eye'} onPress={() => { touch(); setRevealed((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next }) }}>{revealed.has(key) ? t('hide') : t('show')}</Button>
     <Button icon="copy" copy={value} onPress={touch}>{t('copy')}</Button>
     {slot && editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setOldPasswords({ slot, label }) }}>{t('passwordHistory')}</Button>}
+  </Line>
+  const reviewSecret = (key: string, label: string, value: string) => <Line key={key} label={label} value={revealed.has(key) ? value : '••••••••'}>
+    <Button onPress={() => {
+      touch()
+      setRevealed((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next })
+    }}>{revealed.has(key) ? t('hide') : t('show')}</Button>
   </Line>
   const typeLabel = (kind: FieldType) => t(FIELD_TYPE_KEYS[kind])
   const fillMenu = (rule: FillRule | undefined, set: (rule: FillRule | undefined) => void) => <Menu icon="settings" tooltip={t('autofill')} variant="ghost" align="end" disabled={!canEdit} onSelect={(id) => set(id === 'host' || id === 'never' ? id : undefined)}
@@ -531,7 +575,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     <Dialog open={newVault} title={t('newVault')} onClose={() => setNewVault(false)} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault)}>{t('createVault')}</Button>}><Stack><TextField label={t('vaultName')} value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
     <Dialog open={repicturing && !!v} title={t('changePicture')} onClose={() => setRepicturing(false)} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture)}>{t('savePicture')}</Button>}><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
     <Dialog open={editing !== null} title={editing === 'new' ? t('newItem') : draft.title} side="right" size="lg" modal={editMode} dismissible={!editMode} onClose={closeItem} actions={editMode
-      ? <>{editing !== 'new' && editing && canDelete && <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button>}<Button onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(save)}>{t('save')}</Button></>
+      ? conflict
+        ? <><Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button disabled={busy || !openRow || !!openRow.damaged} onPress={useCurrent}>{t('editUseCurrent')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(conflict))}>{t('editSaveMine')}</Button></>
+        : <>{editing !== 'new' && editing && canDelete && <Button variant="danger" disabled={busy} onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button>}<Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save())}>{t('save')}</Button></>
       : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived)) }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button> : undefined}</>}>
       {!editMode ? <Stack gap="lg">
         {draft.archived && <Banner tone="info">{t('archivedBanner')}</Banner>}
@@ -578,6 +624,34 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         {draft.tags.length > 0 && <Line label={t('tags')} value={draft.tags.join(', ')} />}
         {editing && editing !== 'new' && <Stack gap="lg"><Line label={t('lastModified')} value={stamp(editing.updatedAt)} /><Line label={t('itemCreated')} value={stamp(editing.createdAt)} /></Stack>}
       </Stack> : <Stack gap="lg">
+      {editError && <Banner tone="danger">{editError}</Banner>}
+      {conflict && <><Banner tone="warning">{t('editConflictText')}</Banner>
+        <Stack direction="horizontal">
+          <Button disabled={preview} onPress={() => { touch(); setPreview(true) }}>{t('editCurrentVersion')}</Button>
+          <Button disabled={!preview} onPress={() => { touch(); setPreview(false); setRevealed(new Set()) }}>{t('editYourDraft')}</Button>
+        </Stack></>}
+      {conflict && preview ? <Section title={t('editCurrentVersion')}><Stack gap="lg">
+        <Line label={t('title')} value={conflict.content.title} />
+        {conflict.content.username && <Line label={t('username')} value={conflict.content.username} />}
+        {conflict.content.password && reviewSecret('review-password', t('password'), conflict.content.password)}
+        {conflict.content.totp && reviewSecret('review-totp', t('oneTimeSecret'), conflict.content.totp)}
+        {conflict.content.passkey && <Line label={t('passkey')} value={conflict.content.passkey.rpId} />}
+        {conflict.content.url && <Line label={t('website')} value={conflict.content.url} />}
+        {conflict.content.urls.map((link, index) => <Line key={index} label={link.label || t('website')} value={link.url} />)}
+        {conflict.content.sections.map((section, index) => <Section key={index} title={section.title || t('details')}><Stack>
+          {section.fields.map((field, j) => {
+            const fixed = templateField(conflict.content.type, field.id)
+            const label = fixed ? t(fieldKey(fixed)) : field.label
+            if (!field.value) return null
+            return field.concealed || field.kind === 'otp'
+              ? reviewSecret(`review-field-${index}-${j}`, label, field.value)
+              : <Line key={j} label={label} value={field.kind === 'signIn' ? rows.get(field.value)?.content.title || t('signInMissing') : field.value} />
+          })}
+        </Stack></Section>)}
+        {conflict.content.notes && <Line label={t('notes')} value={lines(conflict.content.notes)} />}
+        {conflict.content.tags.length > 0 && <Line label={t('tags')} value={conflict.content.tags.join(', ')} />}
+        <Line label={t('lastModified')} value={stamp(conflict.record.updatedAt)} />
+      </Stack></Section> : <>
       <Stack direction="horizontal" align="center">
         <Icon name={typeIcon(categoryOf(draft))} tone="primary" size="xl" />
         {!draft.type && !draft.passkey && canEdit && <Menu icon="chevron-down" tooltip={t('type')} variant="ghost" size="sm" onSelect={(kind) => change('kind', kind as 'login' | 'note')}
@@ -639,6 +713,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       <TextField label={t('notes')} multiline value={draft.notes} disabled={!canEdit} onChange={(s) => change('notes', s)} />
       <Properties><Property label={t('tags')} type="multi-select" value={draft.tags} options={tagOptions} placeholder={t('addTag')} readOnly={!canEdit}
         onChange={(value) => change('tags', mergeTags([], Array.isArray(value) ? value : [value]))} onOptionCreate={(tag) => change('tags', mergeTags(draft.tags, [tag]))} /></Properties>
+      </>}
     </Stack>}</Dialog>
     <Dialog open={choosing} title={t('chooseItemType')} onClose={() => setChoosing(false)}><List>{creatable().map((type) => <ListItem key={type.name} icon={type.icon} title={typeName(type.name, t)} onPress={() => newItem(type.name)} />)}</List></Dialog>
     <PasswordGenerator open={generating || generatingField !== null} t={t} touch={touch} onClose={() => { setGenerating(false); setGeneratingField(null) }} onUse={(value) => {
