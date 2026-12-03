@@ -32,6 +32,7 @@ const settings = defineCollection({
     coveredHours: f.number({ min: 0, max: 100, label: 'Hours a month covered by the salary', description: 'Overtime up to this many hours a month is not credited (T11).' }),
     lowerCap: f.number({ min: -500, max: 0, label: 'Lowest balance', description: 'How far below zero the account may go; time off is refused below it (T11, T13). Default 0.' }),
     upperCap: f.number({ min: 0, max: 2000, label: 'Highest balance', description: 'Above it HR and the manager are warned (T11).' }),
+    timeOffFactor: f.number({ min: 0.5, max: 3, label: 'Hours off per overtime hour', description: 'Where the law sets no ratio (Germany): the contractual factor for time off in lieu (T13). Default 1.' }),
     values: f.json({ label: 'Values within the law', description: 'Company values the country pack lets a legal entity set, by key, e.g. { "pl.time.periodMonths": 3, "pl.time.nightWindow": { "from": "22:00", "to": "06:00" } }; each is checked against the pack’s room.' }),
     basis: f.enum(SETTING_BASES, { label: 'Basis', description: 'company, or the agreement a value beyond the company’s room rests on (CP2).' }),
     reference: f.string({ maxLength: 300, label: 'Agreement', description: 'Name and date of the collective agreement, works agreement or work regulations.' }),
@@ -146,6 +147,8 @@ const days = defineCollection({
     findings: f.json({ label: 'Warnings', description: 'What the country rules found: [{ rule, severity, data }]; never blocks.' }),
     hrFindings: f.json({ label: 'Protected warnings', description: 'Warnings that follow from a flag, for the person and HR only.', access: { read: ['owner', ...HR], write: ['app'] } }),
     windows: f.json({ label: 'Premium windows', description: 'Hours per window kind, e.g. { "night": 2.5, "sunday": 8 } (T16).' }),
+    owed: f.json({ label: 'Days off owed', description: 'What the law owes for work on this day, with its span and whether it was given: [{ kind, rule, from, to, state, givenOn }] (G5, PL38).' }),
+    owedOpen: f.number({ min: 0, integer: true, label: 'Days off still owed', description: 'How many of them are open or overdue.' }),
   },
 })
 

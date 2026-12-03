@@ -219,5 +219,14 @@
   "aboutWho": "Who sees what: you see all of your own time. Your manager sees your days, hours, balance and warnings, but not who is clocked in right now unless your works agreement allows it, and never why stricter rules apply to someone. HR sees everything to run payroll and the law.",
   "aboutKeep": "How long: Germany two years after the end of the year; Poland ten years after the year the employment ended. Then it is deleted, unless a dispute needs it.",
   "aboutEntities": "Per legal entity",
-  "agreement": "Agreement"
+  "agreement": "Agreement",
+  "rule_time_owed_open": "A day off is owed for this day, between {from} and {to}.",
+  "rule_time_owed_overdue": "The day off owed for this day was not given by {to}.",
+  "rule_time_owed_overdue_supplement": "The day off owed for this day was not given by {to}: a {supplement} % supplement is due instead.",
+  "rule_time_balance_above_cap": "{hours} hours on the overtime account: above the highest balance of {limit}.",
+  "rule_time_balance_below_floor": "{hours} hours on the overtime account: below the lowest balance of {limit}.",
+  "rule_time_account_age": "Account hours from {since} are still open: they must be paid or given back within {months} months.",
+  "csv_owedOpen": "Days off still owed",
+  "csv_overtimeAt": "Overtime at {percent} %",
+  "balanceWarnings": "Account warnings"
 }

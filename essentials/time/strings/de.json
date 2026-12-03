@@ -219,5 +219,14 @@
   "aboutWho": "Wer was sieht: Du siehst deine ganze Zeit. Deine Führungskraft sieht deine Tage, Stunden, deinen Saldo und Hinweise, aber nicht, wer gerade eingestempelt ist, außer eure Betriebsvereinbarung erlaubt es, und nie, warum für jemanden strengere Regeln gelten. HR sieht alles, um Lohnabrechnung und Gesetz zu erfüllen.",
   "aboutKeep": "Wie lange: Deutschland zwei Jahre nach Jahresende; Polen zehn Jahre nach dem Jahr, in dem die Beschäftigung endete. Danach wird gelöscht, außer ein Streitfall braucht es.",
   "aboutEntities": "Je Gesellschaft",
-  "agreement": "Vereinbarung"
+  "agreement": "Vereinbarung",
+  "rule_time_owed_open": "Für diesen Tag ist ein freier Tag fällig, zwischen {from} und {to}.",
+  "rule_time_owed_overdue": "Der für diesen Tag fällige freie Tag wurde bis {to} nicht gewährt.",
+  "rule_time_owed_overdue_supplement": "Der für diesen Tag fällige freie Tag wurde bis {to} nicht gewährt: stattdessen ist ein Zuschlag von {supplement} % fällig.",
+  "rule_time_balance_above_cap": "{hours} Stunden auf dem Überstundenkonto: über dem Höchstsaldo von {limit}.",
+  "rule_time_balance_below_floor": "{hours} Stunden auf dem Überstundenkonto: unter dem Mindestsaldo von {limit}.",
+  "rule_time_account_age": "Kontostunden seit {since} sind noch offen: sie müssen binnen {months} Monaten ausgezahlt oder ausgeglichen werden.",
+  "csv_owedOpen": "Noch fällige freie Tage",
+  "csv_overtimeAt": "Überstunden mit {percent} %",
+  "balanceWarnings": "Hinweise zum Konto"
 }

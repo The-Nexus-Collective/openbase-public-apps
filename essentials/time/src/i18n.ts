@@ -70,7 +70,7 @@ export type ShownFinding = { rule: string; data?: Record<string, string | number
 
 /** A warning of the country rules in the person's language, its numbers in their number format. */
 export function findingText(t: T, f: ShownFinding, locale: string): string {
-  const data = Object.fromEntries(Object.entries(f.data ?? {}).map(([k, v]) => [k, typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : String(v)]))
+  const data = Object.fromEntries(Object.entries(f.data ?? {}).map(([k, v]) => [k, typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v), locale) : String(v)]))
   return t(ruleKey(f.rule), data)
 }
 

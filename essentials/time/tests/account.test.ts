@@ -38,6 +38,7 @@ describe('the overtime account', () => {
 
   it('[S49][S54] Leave draws time off in lieu only once HR allows it, once per absence, never below the floor', async () => {
     const input = { employment: job.employeeJob, hours: 5, date: daysAgo(-3), source: 'absence@1:leave:a1' }
+    await hr.action('allowApp', { app: LEAVE.id, allowed: false })
     await expect(leave.action('drawTimeOff', input)).rejects.toMatchObject({ status: 403 })
     await hr.action('allowApp', { app: LEAVE.id, allowed: true })
     const first = await leave.action<{ id: string; balance: number }>('drawTimeOff', input)

@@ -1,7 +1,7 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { accountBalance, allowApp, bookAccount, drawingApps, drawTimeOff, myBalances, releaseTimeOff, reverseBooking } from './account'
-import { entryCreated, entryUpdated, flagChanged, flagCreated } from './days'
+import { entryCreated, entryUpdated, flagChanged, flagCreated, owedDays } from './days'
 import { clockIn, clockOut, myEmployments, saveEntry, withdrawEntry } from './entries'
 import { exportTimesheet, listEntries, workingTimeRules } from './extras'
 import { endFlag, setFlag } from './flags'
@@ -12,5 +12,5 @@ import { askApprovals, decideWeek, weekApproved, weekDecided, weekRejected, week
 
 export default createWorker(app, {
   actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules },
-  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention },
+  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, owedDays },
 })

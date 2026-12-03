@@ -6,7 +6,7 @@ import { legalEntities, quietly, text } from '../shared/hr'
 import { settingsOn } from '../shared/settings'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
-import { balanceOf, openOvertime } from './account'
+import { balanceOf, bySupplement, openOvertime, type ShownFinding } from './account'
 import { settingsRows } from './entries'
 import { absentOf, contextOf, planOf } from './facts'
 import { conflict, invalid, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
@@ -28,6 +28,12 @@ export type Totals = {
   payoutFactor: number | null
   timeOff: number
   warnings: number
+  /** Days off owed in the month that were not given yet (G5, PL38). */
+  owedOpen: number
+  /** Overtime hours by supplement percent (PL36). */
+  supplements: Record<string, number>
+  /** What the country rules and the account found for the month: caps, the Saturday holiday, account age. */
+  findings: ShownFinding[]
   windows: Record<string, number>
   trustBased: boolean
   rules: string
@@ -79,9 +85,14 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
   const payouts = inMonth.filter((b) => b.kind === 'payout')
   const trust = trustBased(c, to)
   let overtime = 0
+  let supplements: Record<string, number> = {}
+  let findings: ShownFinding[] = []
   if (employment && plan && !trust) {
     const period = c.pack.period({ facts: c.facts, on: to }) ?? { from, to }
-    overtime = (await openOvertime(ctx, c, m.person, employment, from, to)).hours
+    const month = await openOvertime(ctx, c, m.person, employment, from, to)
+    overtime = month.hours
+    supplements = bySupplement(month.lines)
+    findings = month.findings.map((f) => ({ rule: f.rule, severity: f.severity, to: f.to, on: f.on ?? null, data: { ...f.data } }))
     if (period.to === to) {
       const span = { from: period.from < from ? period.from : from, to }
       const booked = period.from < from ? (await openOvertime(ctx, c, m.person, employment, span.from, to)).hours : overtime
@@ -94,15 +105,24 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
     worked: round(days.reduce((s, d) => s + (d.workedMinutes ?? 0), 0) / 60),
     absent: round(absent.reduce((s, a) => s + a.hours, 0)),
     overtime,
-    balance: employment && !trust ? (await balanceOf(ctx, m.person, employment, to)).hours : null,
+    balance: null,
     paidOut: round(-payouts.reduce((s, b) => s + b.hours, 0)),
     payoutFactor: payouts[0]?.factor ?? null,
     timeOff: round(-inMonth.filter((b) => b.kind === 'time-off').reduce((s, b) => s + b.hours, 0)),
-    warnings: days.reduce((s, d) => s + (d.warnings ?? 0), 0),
+    warnings: 0,
+    owedOpen: days.reduce((s, d) => s + (d.owedOpen ?? 0), 0),
+    supplements,
+    findings,
     windows,
     trustBased: trust,
     rules: c.pack.country ?? '',
   }
+  if (employment && !trust) {
+    const b = await balanceOf(ctx, m.person, employment, to)
+    totals.balance = b.hours
+    for (const f of b.findings) if (!totals.findings.some((x) => x.rule === f.rule)) totals.findings.push(f)
+  }
+  totals.warnings = days.reduce((s, d) => s + (d.warnings ?? 0), 0) + totals.findings.length
   const fresh = await ctx.db.collection('months').get(m.id)
   return ctx.db.collection('months').transition(m.id, 'close', { expectedVersion: fresh?.version, data: { totals, closedAt: new Date().toISOString(), closedBy: by, reason } })
 }
@@ -200,8 +220,9 @@ export const exportMonth = defineAction(
     const me = await ctx.people.get(ctx.user.id)
     const t = strings.for(me?.locale ?? null)
     const kinds = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.windows) ?? {})))].sort()
-    const header = ['personnelNumber', 'person', 'costCenter', 'month', 'monthState', 'target', 'worked', 'absent', 'overtime', 'balance', 'paidOut', 'payoutFactor', 'timeOff', 'warnings'].map((k) => t(`csv_${k}` as Key))
-    const lines = [[...header, ...kinds.map((k) => `${t('csv_window' as Key)} ${k}`)].map(csvCell).join(',')]
+    const rates = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.supplements) ?? {})))].filter((r) => Number(r) > 0).sort((a, b) => Number(a) - Number(b))
+    const header = ['personnelNumber', 'person', 'costCenter', 'month', 'monthState', 'target', 'worked', 'absent', 'overtime', 'balance', 'paidOut', 'payoutFactor', 'timeOff', 'warnings', 'owedOpen'].map((k) => t(`csv_${k}` as Key))
+    const lines = [[...header, ...rates.map((r) => t('csv_overtimeAt' as Key, { percent: r })), ...kinds.map((k) => `${t('csv_window' as Key)} ${k}`)].map(csvCell).join(',')]
     for (const m of rows) {
       const job = m.employment ? await quietly(() => reader(ctx).get(m.employment!), null) : null
       const person = await ctx.people.get(m.person)
@@ -222,6 +243,8 @@ export const exportMonth = defineAction(
           tot?.payoutFactor ?? '',
           tot?.timeOff ?? '',
           tot?.warnings ?? '',
+          tot?.owedOpen ?? '',
+          ...rates.map((r) => tot?.supplements?.[r] ?? ''),
           ...kinds.map((k) => tot?.windows?.[k] ?? ''),
         ]
           .map(csvCell)

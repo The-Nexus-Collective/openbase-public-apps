@@ -1,7 +1,7 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { addDays, firstOfMonth, type PlannedDay } from '../rules/core'
+import { addDays, addMonths, firstOfMonth, type Finding, type PlannedDay } from '../rules/core'
 import type { Entry, OvertimeLine } from '../rules/time'
 import { quietly, text } from '../shared/hr'
 import { creditedHours } from '../shared/account'
@@ -29,31 +29,66 @@ function standing(rows: readonly Booking[]): Booking[] {
  * count nothing (T6). The company's settings apply per month: deficits
  * counted or not, and the hours covered by the salary.
  */
-export async function openOvertime(ctx: Ctx, c: Context, person: string, employment: string, from: string, to: string): Promise<{ hours: number; lines: OvertimeLine[] }> {
-  if (from > to) return { hours: 0, lines: [] }
+export async function openOvertime(ctx: Ctx, c: Context, person: string, employment: string, from: string, to: string, usedBefore = 0): Promise<Open> {
+  if (from > to) return { hours: 0, lines: [], findings: [] }
   const start = from < addDays(to, -365) ? addDays(to, -365) : from
   const rows = (await ctx.db.collection('entries').list({ where: { person, workday: { gte: start, lte: to }, state: 'confirmed' }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })).filter((e) => e.employment === employment)
   const planned = await planOf(ctx, employment, start, to)
   // Without target hours from HR Core there is no overtime to count: nothing is invented.
-  if (!planned) return { hours: 0, lines: [] }
+  if (!planned) return { hours: 0, lines: [], findings: [] }
   const plan: PlannedDay[] = planned.filter((p) => !trustBased(c, p.date))
   const absent = await absentOf(ctx, employment, start, to)
   const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
   const days = c.pack.workdays({ facts: c.facts, entries, plan }).filter((d) => d.date >= start && d.date <= to && !trustBased(c, d.date))
   const lines: OvertimeLine[] = []
+  const findings: Finding[] = []
+  const used = new Map<number, number>([[Number(start.slice(0, 4)), usedBefore]])
   for (let at = start; at <= to; ) {
     const period = c.pack.period({ facts: c.facts, on: at }) ?? { from: firstOfMonth(at), to: addDays(firstOfMonth(addDays(firstOfMonth(at), 32)), -1) }
     const span = { from: at, to: period.to < to ? period.to : to }
-    const result = c.pack.overtime({ facts: c.facts, period: { from: period.from, to: span.to }, days: days.filter((d) => d.date >= span.from && d.date <= span.to), plan: plan.filter((p) => p.date >= span.from && p.date <= span.to), absent, usedThisYear: 0 })
-    lines.push(...result.lines.filter((l) => l.date >= span.from && l.date <= span.to))
+    const year = Number(span.to.slice(0, 4))
+    const result = c.pack.overtime({ facts: c.facts, period: { from: period.from, to: span.to }, days: days.filter((d) => d.date >= span.from && d.date <= span.to), plan: plan.filter((p) => p.date >= span.from && p.date <= span.to), absent, usedThisYear: used.get(year) ?? 0 })
+    const mine = result.lines.filter((l) => l.date >= span.from && l.date <= span.to)
+    lines.push(...mine)
+    used.set(year, (used.get(year) ?? 0) + mine.reduce((t, l) => t + Math.max(0, l.hours), 0))
+    findings.push(...result.findings)
     at = addDays(span.to, 1)
   }
   const rows2 = await settingsRows(ctx, c.facts.legalEntity || null)
   const hours = creditedHours(lines, (month) => settingsOn(rows2, c.facts.legalEntity, `${month}-01`))
-  return { hours, lines }
+  return { hours, lines, findings }
 }
 
-export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string }
+export type Open = { hours: number; lines: OvertimeLine[]; findings: Finding[] }
+
+/** Positive overtime hours by supplement percent, e.g. { "50": 3, "100": 2 }: what payroll pays at which rate (PL36). */
+export function bySupplement(lines: readonly OvertimeLine[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const l of lines) if (l.hours > 0) out[String(l.supplement)] = round((out[String(l.supplement)] ?? 0) + l.hours)
+  return out
+}
+
+export type ShownFinding = { rule: string; severity: 'info' | 'warning'; to: Finding['to']; on: string | null; data: Record<string, string | number> }
+
+export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[] }
+
+/**
+ * The oldest day of the hours above zero that are still on the account,
+ * counting what was taken out against the oldest first: for the rule that
+ * account hours are paid or given back within a time (MiLoG § 2 (2), G10).
+ */
+export function oldestOpenCredit(bookings: readonly { date: string; hours: number }[]): string | null {
+  const plus = bookings.filter((b) => b.hours > 0).sort((a, b) => (a.date < b.date ? -1 : 1))
+  let minus = -bookings.filter((b) => b.hours < 0).reduce((t, b) => t + b.hours, 0)
+  for (const b of plus) {
+    if (minus >= b.hours) {
+      minus -= b.hours
+      continue
+    }
+    return b.date
+  }
+  return null
+}
 
 /** The balance of an employment on a day: standing bookings up to it, and the open overtime after the last closed period. */
 export async function balanceOf(ctx: Ctx, person: string, employment: string, on: string): Promise<Balance> {
@@ -64,12 +99,49 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
   const opening = rows.filter((r) => r.kind === 'opening').map((r) => r.date).sort().pop()
   const c = await contextOf(ctx, reader(ctx), person, employment, null)
   const since = closedUntil ? addDays(closedUntil, 1) : opening ?? (c.facts.start > c.pack.firstDay ? c.facts.start : c.pack.firstDay)
-  const open = await openOvertime(ctx, c, person, employment, since, on)
+  // Overtime already booked for closed periods of the same year counts against a yearly cap (PL36).
+  const usedBefore = rows.filter((r) => r.kind === 'period' && r.hours > 0 && r.date.slice(0, 4) === since.slice(0, 4) && (r.until ?? r.date) < since).reduce((t, r) => t + r.hours, 0)
+  const open = await openOvertime(ctx, c, person, employment, since, on, usedBefore)
   const s = settingsOn(await settingsRows(ctx, c.facts.legalEntity || null), c.facts.legalEntity, on)
-  return { hours: round(booked + open.hours), booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since }
+  const hours = round(booked + open.hours)
+  const findings: ShownFinding[] = open.findings.map((f) => ({ rule: f.rule, severity: f.severity, to: f.to, on: f.on ?? null, data: { ...f.data } }))
+  if (s.upperCap !== null && hours > s.upperCap) findings.push({ rule: 'time.balance-above-cap', severity: 'warning', to: 'manager', on, data: { hours, limit: s.upperCap } })
+  if (hours < s.lowerCap) findings.push({ rule: 'time.balance-below-floor', severity: 'warning', to: 'manager', on, data: { hours, limit: s.lowerCap } })
+  // The pack names how long account hours may stay before they are paid or given back, for those it flags (G10).
+  const settle = settleMonthsOf(c, on)
+  if (settle) {
+    const oldest = oldestOpenCredit(rows.filter((r) => r.date <= on))
+    if (oldest && oldest < addMonths(on, -settle.months)) findings.push({ rule: 'time.account-age', severity: 'warning', to: 'hr', on, data: { since: oldest, months: settle.months } })
+  }
+  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings }
+}
+
+/** How many months account hours may stay for this employment, when its pack says so for a flag it carries. */
+function settleMonthsOf(c: Context, on: string): { months: number } | null {
+  const cc = (c.pack.country ?? '').toLowerCase()
+  if (!cc) return null
+  const key = `${cc}.time.accountSettleMonths`
+  const row = c.pack.values.find((v) => v.key === key && v.validFrom <= on && (v.validUntil === null || on <= v.validUntil))
+  const flag = c.pack.values.find((v) => v.key === `${cc}.time.accountSettleFlag` && v.validFrom <= on && (v.validUntil === null || on <= v.validUntil))
+  if (!row || typeof row.value !== 'number') return null
+  if (flag && typeof flag.value === 'string' && !c.facts.flags.some((f) => f.kind === flag.value && f.from <= on && (f.to === null || on <= f.to))) return null
+  return { months: row.value }
 }
 
 const today = () => localDay(Date.now(), 'Europe/Berlin')
+
+/**
+ * Hours off per overtime hour (T13): the country rules' ratio where the law
+ * sets one (Poland: 1 at the person's request, 1.5 set by the employer),
+ * else the legal entity's own factor (Germany: contractual, default 1).
+ */
+export async function timeOffFactor(ctx: Ctx, person: string, employment: string, on: string, by: 'person' | 'employer'): Promise<number> {
+  const c = await contextOf(ctx, reader(ctx), person, employment, null)
+  const law = c.pack.overtime({ facts: c.facts, period: { from: on, to: on }, days: [], plan: [], absent: [], usedThisYear: 0 }).timeOff
+  if (law) return by === 'employer' ? law.byEmployer : law.onRequest
+  const s = settingsOn(await settingsRows(ctx, c.facts.legalEntity || null), c.facts.legalEntity, on)
+  return s.timeOffFactor
+}
 
 /** Whether an app calling as itself is one HR lets draw time off. */
 async function requireCaller(ctx: Ctx): Promise<string> {
@@ -121,6 +193,7 @@ export const drawTimeOff = defineAction(
       hours: f.number({ required: true, min: 0.01, max: 2000, label: 'Hours' }),
       date: f.date({ required: true, label: 'Day' }),
       source: f.string({ required: true, maxLength: 300, label: 'Absence' }),
+      by: f.enum(['person', 'employer'] as const, { label: 'Set by', description: 'Who set the time off: the person asked for it, or the employer set it; the country rules may give more hours off per overtime hour then (1.5 in Poland).' }),
     },
     output: { id: f.string({ required: true }), balance: f.number({ required: true }) },
   },
@@ -132,11 +205,14 @@ export const drawTimeOff = defineAction(
     const drawn = rows.find((r) => r.kind === 'time-off')
     const before = await balanceOf(ctx, person, input.employment, today())
     if (drawn) return { id: drawn.id, balance: before.hours }
-    if (before.hours - input.hours < before.floor) throw conflict(`The overtime account has ${before.hours} hours; ${input.hours} would take it below ${before.floor}`)
+    const factor = await timeOffFactor(ctx, person, input.employment, input.date, input.by ?? 'person')
+    // Hours off per overtime hour: the account gives up hours off divided by the factor (T13, PL36).
+    const cost = round(input.hours / factor)
+    if (before.hours - cost < before.floor) throw conflict(`The overtime account has ${before.hours} hours; ${cost} would take it below ${before.floor}`)
     const [made] = await ctx.db.collection('account').post([
-      { person, employment: input.employment, hours: -round(input.hours), kind: 'time-off', date: input.date, source: input.source, callerApp: [caller], note: null },
+      { person, employment: input.employment, hours: -cost, kind: 'time-off', date: input.date, source: input.source, callerApp: [caller], factor, note: null },
     ])
-    return { id: made!.id, balance: round(before.hours - input.hours) }
+    return { id: made!.id, balance: round(before.hours - cost) }
   },
 )
 
@@ -236,7 +312,12 @@ export const myBalances = defineAction(
       const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: addDays(today(), -62) } }, limit: 200 })
       const booked = await ctx.db.collection('account').list({ where: { person }, limit: 200 })
       const jobs = [...new Set([...rows.map((e) => e.employment), ...booked.map((b) => b.employment)].filter((e): e is string => Boolean(e)))]
-      for (const employment of jobs) items.push({ person, employment, ...(await balanceOf(ctx, person, employment, today())) })
+      for (const employment of jobs) {
+        const b = await balanceOf(ctx, person, employment, today())
+        // Findings for HR (a flag's consequences, a legal cap) reach the person and HR, never the manager.
+        const findings = person === ctx.user.id || hr ? b.findings : b.findings.filter((f) => f.to !== 'hr')
+        items.push({ person, employment, ...b, findings })
+      }
     }
     return { items }
   },

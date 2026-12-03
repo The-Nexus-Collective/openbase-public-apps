@@ -316,6 +316,31 @@
       "checked": "secondary",
       "url": "https://www.gesetze-im-internet.de/arbzg/",
       "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.accountSettleMonths",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (2) MiLoG: hours above the contract on a working-time account are paid or given back within 12 calendar months",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/milog/__2.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.time.accountSettleFlag",
+      "value": "minimum-wage-account",
+      "unit": "flag",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (2) MiLoG applies where the minimum wage is not covered otherwise: the flag HR sets (T7)",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary",
+      "note": "T7 (Till, 2026-12-03)"
     }
   ],
   "rooms": [

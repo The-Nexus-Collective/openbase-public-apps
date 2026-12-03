@@ -32,11 +32,11 @@ export const overtimeAccountContract: ContractDefinition = {
     },
     draw: {
       description:
-        'Books time off in lieu: `hours` taken from the account of an employment on `date`, for the absence `source` (the calling app’s ref). Refused with conflict when the account would go below its floor. Drawing again for the same source answers the first booking. Answers the booking and the balance after it.',
+        'Books time off in lieu: `hours` off on `date` for the absence `source` (the calling app’s ref), set `by` the person (default) or the employer. The account gives up the hours divided by the time-off factor: the country’s where the law sets one (Poland 1 or 1.5), else the legal entity’s. Refused with conflict when the account would go below its floor. Drawing again for the same source answers the first booking. Answers the booking and the balance after it.',
       apps: true,
       input: {
         type: 'object',
-        properties: { employment, hours: { type: 'number', minimum: 0.01, maximum: 2000 }, date, source: { type: 'string', minLength: 1, maxLength: 300 } },
+        properties: { employment, hours: { type: 'number', minimum: 0.01, maximum: 2000 }, date, source: { type: 'string', minLength: 1, maxLength: 300 }, by: { type: 'string', enum: ['person', 'employer'] } },
         required: ['employment', 'hours', 'date', 'source'],
       },
       output: { type: 'object', properties: { id: { type: 'string', ref: 'overtime-account@1' }, balance: { type: 'number' } }, required: ['id', 'balance'] },

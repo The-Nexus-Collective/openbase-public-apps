@@ -2,12 +2,62 @@ import { defineTrigger } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { addDays, type Finding, type PlannedDay } from '../rules/core'
 import { breakNeed, dailyWindowsHours, type Entry, type Workday } from '../rules/time'
+import { settle, type OwedDay } from '../shared/owed'
 import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
-import { contextOf, planOf, type Context } from './facts'
+import { absentOf, contextOf, planOf, type Context } from './facts'
 import { reader, type Ctx, type Rec } from './model'
 import { ensureMonth } from './months'
 import { noteWeeks } from './weeks'
+
+export const owedOf = (v: unknown): OwedDay[] => (Array.isArray(v) ? (v as OwedDay[]).filter((o) => o && typeof o.rule === 'string') : [])
+
+/** The owed-day findings a workday shows: open as a hint, overdue as a warning. */
+function owedFindings(owed: readonly OwedDay[]): StoredFinding[] {
+  return owed
+    .filter((o) => o.state !== 'given')
+    .map((o) => ({
+      rule: o.state === 'overdue' ? (o.supplement ? 'time.owed-overdue-supplement' : 'time.owed-overdue') : 'time.owed-open',
+      severity: o.state === 'overdue' ? ('warning' as const) : ('info' as const),
+      data: { from: o.from, to: o.to, owedFor: o.rule, ...(o.supplement ? { supplement: o.supplement } : {}) },
+    }))
+}
+
+/**
+ * Settles the days off owed for work from `from` to `to` (G5, PL38): given
+ * on a free weekday or a day off from Leave, still open in their span, or
+ * overdue once it is over; the workday shows the open and overdue ones.
+ */
+export async function reviewOwed(ctx: Ctx, person: string, employment: string | null, from: string, to: string, today: string = new Date().toISOString().slice(0, 10)): Promise<void> {
+  const store = ctx.db.collection('days')
+  const days = (await store.list({ where: { person, date: { gte: from, lte: to }, owedOpen: { gte: 0 } }, limit: 500 })).filter((d) => (d.employment ?? null) === employment && owedOf(d.owed).length)
+  if (!days.length) return
+  const spans = days.flatMap((d) => owedOf(d.owed))
+  const span = { from: spans.map((o) => o.from).sort()[0]!, to: spans.map((o) => o.to).sort().pop()! }
+  const worked = new Set((await store.list({ where: { person, date: { gte: span.from, lte: span.to }, workedMinutes: { gt: 0 } }, limit: 500 })).filter((d) => (d.employment ?? null) === employment).map((d) => d.date))
+  const plan = new Map(((await planOf(ctx, employment, span.from, span.to)) ?? []).map((p) => [p.date, { hours: p.hours, reason: p.reason }]))
+  const absent = new Set(employment ? (await absentOf(ctx, employment, span.from, span.to)).map((a) => a.date) : [])
+  for (const d of days) {
+    const owed = owedOf(d.owed).map((o) => settle(o, { worked, plan, absent }, today))
+    const findings = [...(Array.isArray(d.findings) ? (d.findings as StoredFinding[]) : []).filter((f) => !f.rule.startsWith('time.owed-')), ...owedFindings(owed)]
+    const hr = Array.isArray(d.hrFindings) ? d.hrFindings.length : 0
+    const next = { owed, owedOpen: owed.filter((o) => o.state !== 'given').length, findings, warnings: findings.length + hr }
+    if (JSON.stringify(next.owed) !== JSON.stringify(d.owed) || next.warnings !== d.warnings) await store.update(d.id, next, { expectedVersion: d.version })
+  }
+}
+
+/** Every morning: days off owed whose span ended without one become overdue (G5, PL38). */
+export const owedDays = defineTrigger(app, { on: { schedule: 'daily', at: '06:00' }, as: 'app', description: 'Marks days off owed for Sunday and holiday work as given or overdue (G5, PL38).' }, async (_event, ctx) => {
+  const today = new Date().toISOString().slice(0, 10)
+  const open = await ctx.db.collection('days').list({ where: { owedOpen: { gte: 1 }, date: { gte: addDays(today, -120) } }, limit: 500 })
+  const seen = new Set<string>()
+  for (const d of open) {
+    const key = `${d.person}:${d.employment ?? '-'}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    await reviewOwed(ctx, d.person, d.employment ?? null, addDays(today, -120), today, today)
+  }
+})
 
 export const dayKey = (person: string, employment: string | null, date: string) => `${person}:${employment ?? '-'}:${date}`
 
@@ -42,7 +92,10 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
   const plan: PlannedDay[] = (await planOf(ctx, employment, look.from, look.to)) ?? []
   const entries: Entry[] = rows.map((e) => ({ id: e.id, start: localTime(e.start, e.timeZone), end: localTime(e.end, e.timeZone), breakMinutes: e.breakMinutes ?? 0 }))
   const workdays = c.pack.workdays({ facts: c.facts, entries, plan })
+  // People whose hours are only offered (§ 18 ArbZG, PQ14) record what they choose; the pack decides which rules still apply.
   const limits = c.pack.limits({ facts: c.facts, days: workdays, plan, span: { from, to } })
+  // A company day the law owes for a Saturday holiday (PQ10) is HR's in HR Core; the overtime findings carry it.
+  const owedNow = c.pack.daysOff({ facts: c.facts, days: workdays, plan, span: { from, to } }).filter((o) => o.kind !== 'company-day')
   const planOn = new Map(plan.map((p) => [p.date, p]))
   const store = ctx.db.collection('days')
   const existing = await store.list({ where: { person, date: { gte: from, lte: to } }, limit: 500 })
@@ -56,6 +109,14 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
     const windows = dailyWindowsHours(day, (on) => c.pack.windows({ facts: c.facts, on, plan: planOn.get(on) ?? { date: on, hours: 0, scheduled: 0, reason: 'working' }, previous: planOn.get(addDays(on, -1)) }))
     const key = dayKey(person, employment, day.date)
     seen.add(key)
+    const found = mine.find((d) => d.key === key)
+    const before = owedOf(found?.owed)
+    const owed: OwedDay[] = owedNow
+      .filter((o) => o.because === day.date)
+      .map((o) => {
+        const had = before.find((b) => b.rule === o.rule)
+        return { kind: o.kind, rule: o.rule, because: o.because, from: o.between.from, to: o.between.to, state: had?.state ?? 'open', ...(had?.givenOn ? { givenOn: had.givenOn } : {}), ...(o.otherwise ? { supplement: o.otherwise.supplement } : {}) }
+      })
     const data = {
       person,
       employment,
@@ -66,17 +127,19 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
       deductedMinutes: brk.deducted,
       plannedHours: planOn.get(day.date)?.hours ?? null,
       missing: false,
-      warnings: open.length + hr.length,
-      findings: open,
+      warnings: open.length + owedFindings(owed).length + hr.length,
+      findings: [...open, ...owedFindings(owed)],
       hrFindings: hr,
       windows,
+      owed,
+      owedOpen: owed.filter((o) => o.state !== 'given').length,
     }
     await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
-    const found = mine.find((d) => d.key === key)
     if (found) await store.update(found.id, data, { expectedVersion: found.version })
     else await store.insert({ key, ...data })
   }
   for (const d of mine) if (!seen.has(d.key) && !d.missing) await store.delete(d.id)
+  await reviewOwed(ctx, person, employment, addDays(from, -56), to)
   await noteWeeks(ctx, c, person, employment, c.facts.legalEntity || legalEntity, from, to)
 }
 

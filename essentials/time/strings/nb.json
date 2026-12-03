@@ -219,5 +219,14 @@
   "aboutWho": "Hvem ser hva: du ser all din egen tid. Lederen din ser dagene, timene, saldoen og varslene dine, men ikke hvem som er stemplet inn akkurat nå med mindre avtalen tillater det, og aldri hvorfor strengere regler gjelder for noen. HR ser alt for å kjøre lønn og følge loven.",
   "aboutKeep": "Hvor lenge: Tyskland to år etter årets slutt; Polen ti år etter året arbeidsforholdet endte. Deretter slettes det, med mindre en tvist trenger det.",
   "aboutEntities": "Per juridisk enhet",
-  "agreement": "Avtale"
+  "agreement": "Avtale",
+  "rule_time_owed_open": "For denne dagen skal det gis en fridag, mellom {from} og {to}.",
+  "rule_time_owed_overdue": "Fridagen denne dagen ga rett til, ble ikke gitt innen {to}.",
+  "rule_time_owed_overdue_supplement": "Fridagen denne dagen ga rett til, ble ikke gitt innen {to}: i stedet skal det betales {supplement} % tillegg.",
+  "rule_time_balance_above_cap": "{hours} timer på overtidskontoen: over den høyeste saldoen på {limit}.",
+  "rule_time_balance_below_floor": "{hours} timer på overtidskontoen: under den laveste saldoen på {limit}.",
+  "rule_time_account_age": "Kontotimer fra {since} er fortsatt åpne: de må betales ut eller avspaseres innen {months} måneder.",
+  "csv_owedOpen": "Fridager som fortsatt skal gis",
+  "csv_overtimeAt": "Overtid med {percent} %",
+  "balanceWarnings": "Varsler for kontoen"
 }

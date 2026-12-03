@@ -3,9 +3,9 @@ import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react
 import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
-import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding } from '../i18n'
 
-type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null }
+type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; findings?: ShownFinding[] }
 type DrawingApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -19,13 +19,34 @@ export function useHours() {
 
 /** The balances of people's overtime accounts (T11, T18): the caller's own, or their reports' (HR: anyone's). */
 export function Balances({ people }: { people: string[] | null }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const hours = useHours()
   const read = useReadAction<{ items: Balance[] }>(app, 'myBalances', people ? { people: people.slice(0, 50) } : {}, { collections: ['account', 'entries'] })
   const items = read.data?.items ?? []
   if (!items.length) return null
-  if (!people) return <Stat label={t('balance')} value={hours(items.reduce((s, b) => s + b.hours, 0))} hint={t('balanceHint')} />
+  const warnings = items.flatMap((b) => (b.findings ?? []).map((f, i) => ({ id: `${b.person}:${b.employment}:${i}`, person: b.person, text: findingText(t, f, locale) })))
+  if (!people)
+    return (
+      <Stack gap="xs">
+        <Stat label={t('balance')} value={hours(items.reduce((s, b) => s + b.hours, 0))} hint={t('balanceHint')} />
+        {warnings.map((w) => (
+          <Text key={w.id} tone="muted">
+            {w.text}
+          </Text>
+        ))}
+      </Stack>
+    )
   return (
+    <Stack gap="sm">
+    {warnings.length > 0 && (
+      <Table
+        columns={[
+          { key: 'person', label: t('person'), type: 'person' },
+          { key: 'text', label: t('balanceWarnings') },
+        ]}
+        rows={warnings}
+      />
+    )}
     <Table
       columns={[
         { key: 'person', label: t('person'), type: 'person' },
@@ -34,6 +55,7 @@ export function Balances({ people }: { people: string[] | null }) {
       ]}
       rows={items.map((b) => ({ id: `${b.person}:${b.employment}`, person: b.person, hours: hours(b.hours), open: hours(b.open) }))}
     />
+    </Stack>
   )
 }
 

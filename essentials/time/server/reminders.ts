@@ -5,7 +5,7 @@ import { quietly, text } from '../shared/hr'
 import { strings, type Key } from '../shared/strings'
 import { dayKey } from './days'
 import { localDay } from '../shared/time'
-import { planOf } from './facts'
+import { contextOf, planOf } from './facts'
 import { reader, type Ctx } from './model'
 
 const CLOCK_HOURS = 12
@@ -37,7 +37,14 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
     const person = text(employee.account)
     if (!person || employee.state === 'former') continue
     const jobs = (await quietly(() => r.list('employment@1', { where: { employee: employee.ref }, limit: 10 }), { items: [] })).items.filter((e) => e.state !== 'left')
+    let offered = false
     for (const job of jobs) {
+      // People whose hours are only offered (§ 18 ArbZG, PQ14) are never reminded to record them.
+      const c = await contextOf(ctx, r, person, job.ref, text(job.legalEntity))
+      if (c.pack.recording({ facts: c.facts, on: yesterday }) === 'offered') {
+        offered = true
+        continue
+      }
       const plan = (await planOf(ctx, job.ref, yesterday, yesterday)) ?? []
       if (!plan.some((p) => p.date === yesterday && p.hours > 0)) continue
       const recorded = await ctx.db.collection('entries').count({ person, workday: yesterday })
@@ -51,6 +58,7 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       await tell(ctx, person, 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
     }
     // MiLoG § 17 (G9): for the flagged, a planned workday six days ago still without time is due by the end of tomorrow.
+    if (offered) continue
     const sixth = addDays(yesterday, -5)
     const flagged = (await ctx.db.collection('flags').list({ where: { person, kind: 'minimum-wage-records' }, limit: 5 })).some((f) => f.from <= sixth && (!f.to || sixth <= f.to))
     if (!flagged) continue

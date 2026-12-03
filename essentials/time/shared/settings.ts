@@ -10,9 +10,9 @@ export const LIMITS = {
   splitHours: { min: 2, max: 14 },
 } as const
 
-export type Settings = { closeDay: number; editDays: number; splitHours: number; livePresence: boolean; countDeficits: boolean; coveredHours: number; lowerCap: number; upperCap: number | null }
+export type Settings = { closeDay: number; editDays: number; splitHours: number; livePresence: boolean; countDeficits: boolean; coveredHours: number; lowerCap: number; upperCap: number | null; timeOffFactor: number }
 
-export const DEFAULTS: Settings = { closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null }
+export const DEFAULTS: Settings = { closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null, timeOffFactor: 1 }
 
 export type SettingsRow = { legalEntity: string; validFrom: string } & { [K in keyof Settings]?: Settings[K] | null }
 
@@ -30,5 +30,6 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, da
     coveredHours: row?.coveredHours ?? DEFAULTS.coveredHours,
     lowerCap: row?.lowerCap ?? DEFAULTS.lowerCap,
     upperCap: row?.upperCap ?? DEFAULTS.upperCap,
+    timeOffFactor: row?.timeOffFactor ?? DEFAULTS.timeOffFactor,
   }
 }

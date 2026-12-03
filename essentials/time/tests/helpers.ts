@@ -35,6 +35,8 @@ export const at = (day: string, time: string) => `${day}T${time}:00.000Z`
  */
 export async function hrCore() {
   const { de, pl } = await entities()
+  // No target hours unless a file sets them: a fake's answer stays for every file after it.
+  await fakeHolder('working-time@1', { records: [] })
   const locations = await fakeHolder('location@1', {
     records: [
       { name: 'Berlin', country: 'DE', legalEntity: de, timeZone: 'Europe/Berlin' },

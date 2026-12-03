@@ -90,6 +90,13 @@
           "label": "Highest balance",
           "description": "Above it HR and the manager are warned (T11)."
         },
+        "timeOffFactor": {
+          "type": "number",
+          "min": 0.5,
+          "max": 3,
+          "label": "Hours off per overtime hour",
+          "description": "Where the law sets no ratio (Germany): the contractual factor for time off in lieu (T13). Default 1."
+        },
         "values": {
           "type": "json",
           "label": "Values within the law",
@@ -461,6 +468,18 @@
           "type": "json",
           "label": "Premium windows",
           "description": "Hours per window kind, e.g. { \"night\": 2.5, \"sunday\": 8 } (T16)."
+        },
+        "owed": {
+          "type": "json",
+          "label": "Days off owed",
+          "description": "What the law owes for work on this day, with its span and whether it was given: [{ kind, rule, from, to, state, givenOn }] (G5, PL38)."
+        },
+        "owedOpen": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Days off still owed",
+          "description": "How many of them are open or overdue."
         }
       },
       "unique": [
@@ -1435,6 +1454,39 @@
       "enforcedBy": [
         "workingTimeRules"
       ]
+    },
+    {
+      "id": "R36",
+      "text": "Work on a Sunday or holiday owes what the country's law says (G5, PL38): the workday keeps each day off owed with its span; it is given on a free weekday in Germany, or a day off from Leave or a company day in Poland, and becomes overdue when its span ends without one; the person and the manager see open and overdue ones, and the month export counts those not given.",
+      "enforcedBy": [
+        "days.owed",
+        "saveEntry"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "People whose hours the country rules only offer (senior executives in Germany, the exempt in Poland) are not reminded to record them, and ArbZG warns nothing for senior executives (§ 18 ArbZG, PQ14).",
+      "enforcedBy": [
+        "setFlag",
+        "days.access"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. A closed month keeps them and its overtime by supplement, which the export shows (PL36).",
+      "enforcedBy": [
+        "myBalances",
+        "closeMonth",
+        "exportMonth"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "Time off in lieu costs the account its hours divided by the time-off factor: the law's where it sets one (Poland 1 at the person's request, 1.5 set by the employer), else the legal entity's factor (T13).",
+      "enforcedBy": [
+        "drawTimeOff",
+        "saveSettings"
+      ]
     }
   ],
   "scenarios": [
@@ -2193,6 +2245,80 @@
       "given": "that employee's month with 1 hour of overtime",
       "when": "HR closes it, then reopens it",
       "then": "closing keeps 16 target, 17 worked and 1 overtime hours and books 1 hour once, the balance staying 1; reopening reverses the booking and the hour is open again"
+    },
+    {
+      "id": "S70",
+      "rule": "R36",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH",
+      "when": "HR records four hours of their work on a Sunday four weeks ago",
+      "then": "the workday owes a rest day, given on the first free weekday of its fortnight"
+    },
+    {
+      "id": "S71",
+      "rule": "R36",
+      "expect": "allowed",
+      "given": "a Sunday's rest day with every weekday of its fortnight worked, and a Polish day off",
+      "when": "Time checks them during the span, after it, and with a day off from Leave",
+      "then": "open, then overdue; the Polish one overdue without the day off, given with it"
+    },
+    {
+      "id": "S72",
+      "rule": "R37",
+      "covers": [
+        "setFlag"
+      ],
+      "expect": "allowed",
+      "given": "two people with a planned workday yesterday and no time, one exempt from hour records",
+      "when": "the morning reminder runs",
+      "then": "only the other one is reminded and gets a missing day"
+    },
+    {
+      "id": "S73",
+      "rule": "R38",
+      "covers": [
+        "saveSettings",
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "a colleague of the Polish company with a highest balance of 1 hour",
+      "when": "HR records 10 and 8 hours on two planned days",
+      "then": "the balance is 2 hours and warns that it is above the highest balance"
+    },
+    {
+      "id": "S74",
+      "rule": "R38",
+      "covers": [
+        "closeMonth",
+        "exportMonth"
+      ],
+      "expect": "allowed",
+      "given": "that month",
+      "when": "HR closes and exports it",
+      "then": "its overtime is 2 hours at 50 %, a column of the export"
+    },
+    {
+      "id": "S75",
+      "rule": "R39",
+      "covers": [
+        "drawTimeOff",
+        "releaseTimeOff"
+      ],
+      "expect": "allowed",
+      "given": "2 hours on a Polish account",
+      "when": "the employer sets 3 hours off",
+      "then": "the account gives up 2 hours, at the factor 1.5"
+    },
+    {
+      "id": "S76",
+      "rule": "R38",
+      "expect": "allowed",
+      "given": "5 account hours from January and 4 from June, 5 taken out in August",
+      "when": "Time asks since when hours are open",
+      "then": "since June; with only January's 5 and 5 taken out, none"
     }
   ],
   "answers": {},

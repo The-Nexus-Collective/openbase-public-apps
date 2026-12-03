@@ -219,5 +219,14 @@
   "aboutWho": "Kto co widzi: widzisz cały swój czas. Twój przełożony widzi Twoje dni, godziny, saldo i ostrzeżenia, ale nie widzi, kto jest teraz w pracy, chyba że pozwala na to porozumienie, i nigdy nie widzi, dlaczego kogoś obowiązują surowsze przepisy. HR widzi wszystko, aby prowadzić płace i przestrzegać prawa.",
   "aboutKeep": "Jak długo: w Niemczech dwa lata po końcu roku; w Polsce dziesięć lat po roku zakończenia zatrudnienia. Potem dane są usuwane, chyba że są potrzebne w sporze.",
   "aboutEntities": "Według podmiotu",
-  "agreement": "Porozumienie"
+  "agreement": "Porozumienie",
+  "rule_time_owed_open": "Za ten dzień należy się dzień wolny, między {from} a {to}.",
+  "rule_time_owed_overdue": "Dzień wolny należny za ten dzień nie został udzielony do {to}.",
+  "rule_time_owed_overdue_supplement": "Dzień wolny należny za ten dzień nie został udzielony do {to}: zamiast niego należy się dodatek {supplement}%.",
+  "rule_time_balance_above_cap": "{hours} godz. na koncie nadgodzin: powyżej najwyższego salda {limit}.",
+  "rule_time_balance_below_floor": "{hours} godz. na koncie nadgodzin: poniżej najniższego salda {limit}.",
+  "rule_time_account_age": "Godziny na koncie od {since} są wciąż otwarte: trzeba je wypłacić lub oddać w ciągu {months} miesięcy.",
+  "csv_owedOpen": "Należne dni wolne",
+  "csv_overtimeAt": "Nadgodziny z dodatkiem {percent}%",
+  "balanceWarnings": "Ostrzeżenia dotyczące konta"
 }

@@ -67,8 +67,10 @@ function nightMinutes(day: Workday, window: string): number {
   return workIn(day.parts, dailyWindow(addDays(day.date, -1), from, to)) + workIn(day.parts, dailyWindow(day.date, from, to))
 }
 
-function limits({ facts, days, plan, span: within }: Parameters<TimePack['limits']>[0]): Finding[] {
+function limits({ facts, days: all, plan, span: within }: Parameters<TimePack['limits']>[0]): Finding[] {
   const out: Finding[] = []
+  // ArbZG does not apply to senior executives (§ 18 (1) Nr. 1 ArbZG): their days are left out.
+  const days = all.filter((d) => !flagged(facts.flags, 'senior-executive', d.date))
   const planOf = new Map(plan.map((p) => [p.date, p]))
   const inside = days.filter((d) => d.date >= within.from && d.date <= within.to)
   for (const d of inside) {
@@ -143,6 +145,7 @@ function limits({ facts, days, plan, span: within }: Parameters<TimePack['limits
 
 function breaks({ facts, day }: { facts: Facts; day: Workday }): Breaks {
   const on = day.date
+  if (flagged(facts.flags, 'senior-executive', on)) return { rule: 'de.G2.break', rules: [], minPart: v<number>('de.time.breakMinPart', on), paid: false, deductMax: 0 }
   const list = (flagged(facts.flags, 'under-18', on) ? v<{ after: number; min: number }[]>('de.time.minor.breaks', on) : v<{ after: number; min: number }[]>('de.time.breaks', on)).map((r) => ({
     afterMinutes: r.after,
     inclusive: false,

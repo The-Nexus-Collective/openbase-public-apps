@@ -76,6 +76,14 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: exportTimesheet, exports.access
 - **R35** The written terms and documents get an employment's working-time rules from its country pack: breaks, paid or deducted, daily maximum and rest, the overtime model and its period (G15); for the person, their manager and HR.
   - Enforced by: workingTimeRules
+- **R36** Work on a Sunday or holiday owes what the country's law says (G5, PL38): the workday keeps each day off owed with its span; it is given on a free weekday in Germany, or a day off from Leave or a company day in Poland, and becomes overdue when its span ends without one; the person and the manager see open and overdue ones, and the month export counts those not given.
+  - Enforced by: days.owed, saveEntry
+- **R37** People whose hours the country rules only offer (senior executives in Germany, the exempt in Poland) are not reminded to record them, and ArbZG warns nothing for senior executives (§ 18 ArbZG, PQ14).
+  - Enforced by: setFlag, days.access
+- **R38** The balance shows what the country rules and the account find: the legal caps, the Saturday holiday, the highest and lowest balance, and account hours older than the law allows for those flagged (G10, PL30, PL36); findings for HR reach the person and HR only. A closed month keeps them and its overtime by supplement, which the export shows (PL36).
+  - Enforced by: myBalances, closeMonth, exportMonth
+- **R39** Time off in lieu costs the account its hours divided by the time-off factor: the law's where it sets one (Poland 1 at the person's request, 1.5 set by the employer), else the legal entity's factor (T13).
+  - Enforced by: drawTimeOff, saveSettings
 
 ## Scenarios
 
@@ -553,6 +561,53 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR closes it, then reopens it
 - Then closing keeps 16 target, 17 worked and 1 overtime hours and books 1 hour once, the balance staying 1; reopening reverses the booking and the hour is open again
 - Covers: closeMonth, reopenMonth
+
+### S70 (R36)
+
+- Given an employee of the German GmbH
+- When HR records four hours of their work on a Sunday four weeks ago
+- Then the workday owes a rest day, given on the first free weekday of its fortnight
+- Covers: saveEntry
+
+### S71 (R36)
+
+- Given a Sunday's rest day with every weekday of its fortnight worked, and a Polish day off
+- When Time checks them during the span, after it, and with a day off from Leave
+- Then open, then overdue; the Polish one overdue without the day off, given with it
+
+### S72 (R37)
+
+- Given two people with a planned workday yesterday and no time, one exempt from hour records
+- When the morning reminder runs
+- Then only the other one is reminded and gets a missing day
+- Covers: setFlag
+
+### S73 (R38)
+
+- Given a colleague of the Polish company with a highest balance of 1 hour
+- When HR records 10 and 8 hours on two planned days
+- Then the balance is 2 hours and warns that it is above the highest balance
+- Covers: saveSettings, myBalances
+
+### S74 (R38)
+
+- Given that month
+- When HR closes and exports it
+- Then its overtime is 2 hours at 50 %, a column of the export
+- Covers: closeMonth, exportMonth
+
+### S75 (R39)
+
+- Given 2 hours on a Polish account
+- When the employer sets 3 hours off
+- Then the account gives up 2 hours, at the factor 1.5
+- Covers: drawTimeOff, releaseTimeOff
+
+### S76 (R38)
+
+- Given 5 account hours from January and 4 from June, 5 taken out in August
+- When Time asks since when hours are open
+- Then since June; with only January's 5 and 5 taken out, none
 
 ## Shared data
 

@@ -1,0 +1,32 @@
+{
+  "id": "de-21",
+  "obligations": [
+    "G1",
+    "G7"
+  ],
+  "title": "A senior executive's eleven hours warn of nothing: ArbZG does not apply to them",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "senior-executive",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T07:00",
+        "end": "2026-03-02T18:30",
+        "breakMinutes": 30
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-02"
+    }
+  },
+  "expect": []
+}
