@@ -169,6 +169,11 @@ impl<S: DeviceStore> Vaults<S> {
                 self.writable(vault)?;
                 self.delete(session, vault, item).map(|()| true)
             }
+            BulkAction::Archive { archived } => self.revise(session, vault, item, |contents| {
+                let changed = contents.archived != *archived;
+                contents.archived = *archived;
+                changed
+            }),
             BulkAction::Favorite { favorite } => self.revise(session, vault, item, |contents| {
                 let changed = contents.favorite != *favorite;
                 contents.favorite = *favorite;

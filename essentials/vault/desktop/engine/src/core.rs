@@ -1627,8 +1627,13 @@ impl Space {
             self.bulk.stop();
             return false;
         };
+        let was_archived = self.item.as_ref().map(|item| item.archived);
         let again = self.bulk.run(act, &mut self.vaults, session);
         self.reopen();
+        if self.item.as_ref().is_some_and(|item| Some(item.archived) != was_archived) {
+            self.item = None;
+            self.totp.clear();
+        }
         again
     }
 

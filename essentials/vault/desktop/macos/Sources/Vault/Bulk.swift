@@ -23,6 +23,7 @@ extension BulkAction {
         case .move: return "move"
         case .copy: return "copy"
         case .delete: return "delete"
+        case .archive(let archive): return archive ? "archive" : "restore"
         case .favorite: return "favorite"
         case .addTag: return "addTag"
         case .removeTag: return "removeTag"
@@ -84,6 +85,7 @@ extension AppModel {
         case .move(let to): return tr("bulk.moved", count: n, ["vault": vaultName(to)])
         case .copy(let to): return tr("bulk.copied", count: n, ["vault": vaultName(to)])
         case .delete: return tr("bulk.deleted", count: n)
+        case .archive(let archive): return tr(archive ? "bulk.archived" : "bulk.restored", count: n)
         case .favorite(let on): return on ? tr("bulk.favorited", count: n) : tr("bulk.unfavorited", count: n)
         case .addTag(let tag): return tr("bulk.tagged", count: n, ["tag": tag])
         case .removeTag(let tag): return tr("bulk.untagged", count: n, ["tag": tag])
@@ -153,6 +155,11 @@ struct BulkMenu: View {
             }
         }
         .disabled(busy || none || tags.isEmpty)
+        let archive = model.screen.scope != .archive
+        Button(tr(archive ? "bulk.archive" : "bulk.restore")) {
+            model.runBulk(editable, .archive(archived: archive))
+        }
+        .disabled(busy || none)
         Button(tr("scopes.deleteEllipsis"), role: .destructive) {
             model.pendingBulk = PendingBulk(rows: editable, action: .delete)
         }

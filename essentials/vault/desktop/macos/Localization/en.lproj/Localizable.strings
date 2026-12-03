@@ -17,6 +17,9 @@
 "autofillNotSetUp" = "Vault for Mac isn't set up for AutoFill on this Mac";
 "bulk.add" = "Add";
 "bulk.addTag" = "Add Tag …";
+"bulk.archive" = "Archive Items";
+"bulk.archived.one" = "{n} item archived";
+"bulk.archived.other" = "{n} items archived";
 "bulk.copied.one" = "{n} item copied to {vault}";
 "bulk.copied.other" = "{n} items copied to {vault}";
 "bulk.deleteMessage" = "The items are removed from their vaults for everyone and move to Recently Deleted, where each vault's owner and editors can restore them.";
@@ -36,6 +39,9 @@
 "bulk.progress.one" = "{done} of {n} item done";
 "bulk.progress.other" = "{done} of {n} items done";
 "bulk.removeTag" = "Remove Tag";
+"bulk.restore" = "Restore Items";
+"bulk.restored.one" = "{n} item restored";
+"bulk.restored.other" = "{n} items restored";
 "bulk.selected.one" = "{n} item selected";
 "bulk.selected.other" = "{n} items selected";
 "bulk.tagName" = "Tag";

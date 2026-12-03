@@ -112,6 +112,43 @@ fn a_mixed_selection_changes_what_it_may_and_reports_the_rest_by_title() {
 }
 
 #[test]
+fn archiving_and_restoring_a_selection_preserves_items_and_leaves_viewers_unchanged() {
+    let world = world();
+    let owner = person("owner");
+    let (personal, personal_key) = world.vault(&world.me, &[], "Personal");
+    let (work, work_key) = world.vault(&world.me, &[], "Work");
+    let (team, team_key) = world.vault(&owner, &[(&world.me, "viewer")], "Read only");
+    let first = world.put(&personal, &personal_key, login("First", &["tag"], true));
+    let second = world.put(&work, &work_key, login("Second", &[], false));
+    let viewer = world.put(&team, &team_key, login("Shared", &[], false));
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    for id in [&personal, &work, &team] {
+        vaults.load(&mut session, id).unwrap();
+    }
+    vaults.confirm(&mut session, &team).unwrap();
+
+    let mut bulk = Bulk::default();
+    let items = || vec![at(&personal, &first), at(&work, &second), at(&team, &viewer), at(&work, &second)];
+    for archived in [true, false] {
+        run(&mut bulk, &mut vaults, &mut session, items(), BulkAction::Archive { archived });
+        let result = bulk.view().unwrap();
+        assert_eq!((result.total, result.done, result.changed, result.failures.len()), (3, 3, 2, 1));
+        assert_eq!(result.failures[0].title, "Shared");
+        assert_eq!(world.server_item(&first, &personal_key)["archived"].as_bool().unwrap_or(false), archived);
+        assert_eq!(world.server_item(&second, &work_key)["archived"].as_bool().unwrap_or(false), archived);
+        assert_eq!(world.server_item(&first, &personal_key)["tags"], json!(["tag"]));
+        assert!(world.fake.state().deleted.is_empty());
+        assert_eq!(world.fake.state().items[&viewer].version, 1);
+
+        run(&mut bulk, &mut vaults, &mut session, items(), BulkAction::Archive { archived });
+        assert_eq!(bulk.view().unwrap().changed, 0);
+    }
+    assert_eq!(world.fake.state().items[&first].version, 3);
+    assert_eq!(world.fake.state().items[&second].version, 3);
+}
+
+#[test]
 fn copying_into_the_same_vault_duplicates() {
     let world = world();
     let (personal, key) = world.vault(&world.me, &[], "Personal");

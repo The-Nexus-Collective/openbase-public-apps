@@ -17,6 +17,11 @@
 "autofillNotSetUp" = "Vault for Mac nie jest skonfigurowany do autouzupełniania na tym Macu";
 "bulk.add" = "Dodaj";
 "bulk.addTag" = "Dodaj tag …";
+"bulk.archive" = "Archiwizuj elementy";
+"bulk.archived.few" = "Zarchiwizowano {n} elementy";
+"bulk.archived.many" = "Zarchiwizowano {n} elementów";
+"bulk.archived.one" = "Zarchiwizowano {n} element";
+"bulk.archived.other" = "Zarchiwizowano {n} elementu";
 "bulk.copied.few" = "Skopiowano {n} elementy do {vault}";
 "bulk.copied.many" = "Skopiowano {n} elementów do {vault}";
 "bulk.copied.one" = "Skopiowano {n} element do {vault}";
@@ -52,6 +57,11 @@
 "bulk.progress.one" = "Gotowe: {done} z {n} elementu";
 "bulk.progress.other" = "Gotowe: {done} z {n} elementu";
 "bulk.removeTag" = "Usuń tag";
+"bulk.restore" = "Przywróć elementy";
+"bulk.restored.few" = "Przywrócono {n} elementy";
+"bulk.restored.many" = "Przywrócono {n} elementów";
+"bulk.restored.one" = "Przywrócono {n} element";
+"bulk.restored.other" = "Przywrócono {n} elementu";
 "bulk.selected.few" = "Zaznaczono {n} elementy";
 "bulk.selected.many" = "Zaznaczono {n} elementów";
 "bulk.selected.one" = "Zaznaczono {n} element";

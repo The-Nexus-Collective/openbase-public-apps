@@ -24,6 +24,10 @@ with the current version before keeping the current version or explicitly
 replacing it with your draft. If the item changes again, review the new
 version before replacing it.
 
+Select several items in Vault for Mac and choose **Archive Items** from
+the selection menu. In the Archive, choose **Restore Items** to bring
+selected items back. Items you can only view are left unchanged.
+
 On Mac, unlocking Vault from an SSH or command-line approval prompt only
 approves that requesting prompt. Unlocking the main window is not a request
 approval.

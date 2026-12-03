@@ -17,6 +17,9 @@
 "autofillNotSetUp" = "Vault for Mac er ikke konfigurert for autoutfylling på denne Macen";
 "bulk.add" = "Legg til";
 "bulk.addTag" = "Legg til stikkord …";
+"bulk.archive" = "Arkiver elementer";
+"bulk.archived.one" = "{n} element arkivert";
+"bulk.archived.other" = "{n} elementer arkivert";
 "bulk.copied.one" = "{n} element kopiert til {vault}";
 "bulk.copied.other" = "{n} elementer kopiert til {vault}";
 "bulk.deleteMessage" = "Elementene fjernes fra hvelvene sine for alle og flyttes til Nylig slettet, der eieren og redaktørene av hvert hvelv kan gjenopprette dem.";
@@ -36,6 +39,9 @@
 "bulk.progress.one" = "{done} av {n} element ferdig";
 "bulk.progress.other" = "{done} av {n} elementer ferdig";
 "bulk.removeTag" = "Fjern stikkord";
+"bulk.restore" = "Gjenopprett elementer";
+"bulk.restored.one" = "{n} element gjenopprettet";
+"bulk.restored.other" = "{n} elementer gjenopprettet";
 "bulk.selected.one" = "{n} element valgt";
 "bulk.selected.other" = "{n} elementer valgt";
 "bulk.tagName" = "Stikkord";

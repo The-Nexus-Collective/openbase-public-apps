@@ -294,7 +294,12 @@ struct ItemList: View {
             .onDeleteCommand {
                 guard model.screen.scope != .archive else { return }
                 let refs = selection.wrappedValue
-                model.screen.items.filter { refs.contains($0.ref) && $0.editable }.forEach(model.toggleArchived)
+                let rows = model.screen.items.filter { refs.contains($0.ref) && $0.editable }
+                if refs.count > 1 {
+                    model.runBulk(rows, .archive(archived: true))
+                } else if let row = rows.first {
+                    model.toggleArchived(row)
+                }
             }
             .deleteConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 if let row = deleting { model.engine.deleteItem(vault: row.vault, item: row.id) }

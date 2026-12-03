@@ -17,6 +17,9 @@
 "autofillNotSetUp" = "Vault for Mac ist auf diesem Mac nicht für automatisches Ausfüllen eingerichtet";
 "bulk.add" = "Hinzufügen";
 "bulk.addTag" = "Schlagwort hinzufügen …";
+"bulk.archive" = "Einträge archivieren";
+"bulk.archived.one" = "{n} Eintrag archiviert";
+"bulk.archived.other" = "{n} Einträge archiviert";
 "bulk.copied.one" = "{n} Objekt nach {vault} kopiert";
 "bulk.copied.other" = "{n} Objekte nach {vault} kopiert";
 "bulk.deleteMessage" = "Die Objekte werden für alle aus ihren Tresoren entfernt und kommen in „Zuletzt gelöscht“, wo Eigentümer und Bearbeiter des jeweiligen Tresors sie wiederherstellen können.";
@@ -36,6 +39,9 @@
 "bulk.progress.one" = "{done} von {n} Objekt erledigt";
 "bulk.progress.other" = "{done} von {n} Objekten erledigt";
 "bulk.removeTag" = "Schlagwort entfernen";
+"bulk.restore" = "Einträge wiederherstellen";
+"bulk.restored.one" = "{n} Eintrag wiederhergestellt";
+"bulk.restored.other" = "{n} Einträge wiederhergestellt";
 "bulk.selected.one" = "{n} Objekt ausgewählt";
 "bulk.selected.other" = "{n} Objekte ausgewählt";
 "bulk.tagName" = "Schlagwort";

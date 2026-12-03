@@ -117,6 +117,7 @@ pub enum BulkAction {
     RemoveTag { tag: String },
     RenameTag { from: String, to: String },
     DeleteTag { tag: String },
+    Archive { archived: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

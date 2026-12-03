@@ -832,6 +832,44 @@ mod tests {
     }
 
     #[test]
+    fn walkthrough_archives_and_restores_the_same_selection_between_scopes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let send = |core: &mut super::Core, command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let all = send(&mut core, Command::SelectScope(ItemScope::All));
+        let picked: Vec<ItemRef> =
+            all.items.iter().filter(|row| row.editable).take(2).map(|row| ItemRef { vault: row.vault.clone(), id: row.id.clone() }).collect();
+        assert_eq!(picked.len(), 2);
+
+        let selected = |screen: &crate::bridge::ScreenView| {
+            screen.items.iter().filter(|row| picked.iter().any(|item| item.vault == row.vault && item.id == row.id)).count()
+        };
+        for archived in [true, false] {
+            let from = if archived { ItemScope::All } else { ItemScope::Archive };
+            let to = if archived { ItemScope::Archive } else { ItemScope::All };
+            assert_eq!(selected(&send(&mut core, Command::SelectScope(from))), 2);
+            let start = send(&mut core, Command::Bulk(BulkAct::Start(picked.clone(), BulkAction::Archive { archived })));
+            assert!(start.bulk.unwrap().running);
+            let workspace = core.current.clone().unwrap();
+            while core.spaces[&workspace].bulk.running() {
+                core.handle(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+            }
+            core.publish();
+            let done = shared.views().screen.clone();
+            assert_eq!(selected(&done), 0);
+            let result = done.bulk.unwrap();
+            assert_eq!((result.done, result.changed, result.failures.len()), (2, 2, 0));
+            assert_eq!(selected(&send(&mut core, Command::SelectScope(to))), 2);
+        }
+    }
+
+    #[test]
     fn bulk_changes_continue_in_their_workspace_when_the_selection_changes() {
         let dir = tempfile::tempdir().unwrap();
         let (tx, rx) = channel();
