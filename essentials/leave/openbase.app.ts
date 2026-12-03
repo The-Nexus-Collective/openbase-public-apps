@@ -68,6 +68,7 @@ const types = defineCollection({
     active: f.boolean({ label: 'On' }),
     color: f.enum(COLOURS, { label: 'Colour', description: 'The type’s colour in calendars.' }),
     archived: f.boolean({ label: 'Archived', description: 'A company type HR archived: off and out of the list; its bookings stay.' }),
+    legalEntities: f.json({ label: 'Legal entities', description: 'The legal-entity@1 refs where people may ask for the type; empty: every legal entity.' }),
   },
 })
 
@@ -91,6 +92,7 @@ const policies = defineCollection({
     person: f.person({ label: 'Person', description: 'The person of a policy for one employment.' }),
     name: f.string({ maxLength: 100, search: true, label: 'Name' }),
     description: f.text({ maxLength: 1000, label: 'Description', description: 'A note for HR; people do not see it.', access: { read: [...HR, 'app'] } }),
+    changeNote: f.text({ maxLength: 500, label: 'Change note', description: 'Why it was last changed; the record history keeps the earlier ones.', access: { read: [...HR, 'app'] } }),
     archived: f.boolean({ label: 'Archived', description: 'No longer applies; kept with the years it applied to.' }),
     carryCap: f.number({ min: 0, max: 366, label: 'Contractual days carried over at most', description: 'Contractual days left at the end of a leave year beyond this expire on the first day of the next. Empty: no cap.' }),
     limitDays: f.number({ min: 0, max: 366, label: 'Days a year', description: 'For a company type with its own limit: its yearly days under this policy.' }),

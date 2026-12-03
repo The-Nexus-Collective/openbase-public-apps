@@ -40,7 +40,8 @@ describe('policies (L1, L7, L20)', () => {
     expect(await hr.collection('policies').get(copy.id)).toBeNull()
     const applied = await hr.action<{ id: string }>('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Since start' })
     await expect(hr.action('deletePolicy', { policy: applied.id })).rejects.toMatchObject({ status: 409 })
-    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Again', policy: undefined, extraDays: 1, type: 'vacation', legalEntity: undefined })).resolves.toBeTruthy()
+    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Again', extraDays: 1 })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2026, name: 'Again', extraDays: 1, changeNote: 'One more day agreed' })).resolves.toBeTruthy()
     await expect(hr.action('savePolicy', { employment: c.eColleague, fromYear: 2025, name: 'Earlier' })).rejects.toMatchObject({ status: 409 })
     await hr.action('archivePolicy', { policy: applied.id, archived: true })
 

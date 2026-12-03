@@ -297,5 +297,12 @@
   "notifyRecountedHours": "{name}: {period} zajmuje teraz {after} godz. zamiast {before}, bo zmieniły się godziny zaplanowane w HR Core",
   "holidays": "Święta i dni wolne w firmie",
   "holiday": "Święto",
-  "companyDay": "Dzień wolny w firmie"
+  "companyDay": "Dzień wolny w firmie",
+  "takeBack": "Cofnij",
+  "adjustMode": "Sposób",
+  "adjustAdd": "Dodaj lub odejmij",
+  "adjustSet": "Ustaw pozostałe",
+  "changeNote": "Powód zmiany",
+  "legalEntities": "Spółki",
+  "monthView": "Miesiąc"
 }

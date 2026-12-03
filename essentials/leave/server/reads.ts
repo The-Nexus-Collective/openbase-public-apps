@@ -2,6 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, isDay, rulesState } from '../rules/core'
+import { offeredIn } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { typesOf } from './absences'
 import { accountLines, stateOf } from './account'
@@ -51,7 +52,7 @@ export const account = defineAction(
     if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [] }
     const state = await stateOf(ctx, employment)
     const { lines, pending, available } = accountLines(state)
-    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
+    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active && offeredIn(t, employment.legalEntity)).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}), ...(t.limit?.per === 'child' ? { perChild: true } : {}), ...(t.limit?.choose ? { inHours: true } : {}) }))
     return {
       employment: employment.ref,
       unit: state.unit.unit,

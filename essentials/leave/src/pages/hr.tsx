@@ -74,7 +74,7 @@ function Export() {
   )
 }
 
-type Entry = { id: string; year: number; part: string; kind: string; amount: number; unit: string; label: string | null; rule: string | null; on: string | null; note: string | null; createdAt?: string }
+type Entry = { id: string; year: number; part: string; kind: string; amount: number; unit: string; label: string | null; rule: string | null; on: string | null; note: string | null; createdAt?: string; reverses?: string | null }
 
 /** LD13: HR links a sick period to an earlier one of the same illness; no diagnosis is kept. */
 function FollowsDialog({ absence, person, onClose }: { absence: string | null; person: string; onClose: () => void }) {
@@ -114,12 +114,47 @@ function FollowsDialog({ absence, person, onClose }: { absence: string | null; p
 function Entries({ person }: { person: string }) {
   const { t, locale } = useT()
   const entries = useCollection(app, 'ledger', { where: { person }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
-  if (!entries.items.length) return null
+  const undo = useAction(app, 'undoAdjustment')
+  const [taking, setTaking] = useState<string | null>(null)
+  const [why, setWhy] = useState('')
+  const list = entries.items as unknown as Entry[]
+  const reversed = new Set(list.map((e) => e.reverses).filter(Boolean))
+  // HR's own adjustments can be taken back; what the rules post follows the rules.
+  const undoable = new Set(list.filter((e) => e.kind === 'adjustment' && !e.reverses && !reversed.has(e.id)).map((e) => e.id))
+  if (!list.length) return null
   return (
-    <Table
-      columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'kind', label: t('entry') }, { key: 'amount', label: t('amount'), align: 'end' }, { key: 'what', label: t('note') }, { key: 'on', label: t('on'), width: 'sm' }]}
-      rows={(entries.items as unknown as Entry[]).map((e) => ({ id: e.id, year: String(e.year), kind: `${t(`kind_${e.kind}` as Key)} · ${t(`part_${e.part}` as Key)}`, amount: formatNumber(e.amount, locale), what: e.note ?? (e.rule ? t(ruleKey(e.rule) as Key) : ''), on: formatDate(e.on ?? e.createdAt?.slice(0, 10), locale) }))}
-    />
+    <>
+      <Table
+        columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'kind', label: t('entry') }, { key: 'amount', label: t('amount'), align: 'end' }, { key: 'what', label: t('note') }, { key: 'on', label: t('on'), width: 'sm' }]}
+        rows={list.map((e) => ({ id: e.id, year: String(e.year), kind: `${t(`kind_${e.kind}` as Key)} · ${t(`part_${e.part}` as Key)}`, amount: formatNumber(e.amount, locale), what: e.note ?? (e.rule ? t(ruleKey(e.rule) as Key) : ''), on: formatDate(e.on ?? e.createdAt?.slice(0, 10), locale) }))}
+        rowActions={[{ id: 'undo', label: t('takeBack'), icon: 'undo' }]}
+        onRowAction={(d) => {
+          if (undoable.has(d.rowId)) setTaking(d.rowId)
+        }}
+      />
+      <Dialog
+        open={taking !== null}
+        title={t('takeBack')}
+        onClose={() => setTaking(null)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setTaking(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={undo.loading}
+              disabled={!why.trim()}
+              onPress={() => void attempt(t, () => undo.run({ entry: taking!, note: why })).then((ok) => ok && (setTaking(null), setWhy('')))}
+            >
+              {t('takeBack')}
+            </Button>
+          </>
+        }
+      >
+        <TextField label={t('note')} value={why} multiline onChange={setWhy} />
+      </Dialog>
+    </>
   )
 }
 
@@ -134,12 +169,15 @@ function PersonAccount() {
   const [year, setYear] = useState(String(new Date().getFullYear()))
   const [part, setPart] = useState('statutory')
   const [amount, setAmount] = useState('')
+  const [mode, setMode] = useState('add')
+  const [on, setOn] = useState('')
   const [note, setNote] = useState('')
   const data = account.data
   const unit = t(data?.unit === 'hours' ? 'unit_hours' : 'unit_days')
   async function submit() {
     if (!data?.employment) return
-    const ok = await attempt(t, () => adjust.run({ employment: data.employment!, year: Number(year), part: part as 'statutory', amount: Number(amount), note }))
+    const value = Number(amount)
+    const ok = await attempt(t, () => adjust.run({ employment: data.employment!, year: Number(year), part: part as 'statutory', ...(mode === 'set' ? { setTo: value } : { amount: value }), ...(on ? { on } : {}), note }))
     if (ok) {
       setAdjusting(false)
       setAmount('')
@@ -178,7 +216,7 @@ function PersonAccount() {
             <Button variant="secondary" onPress={() => setAdjusting(false)}>
               {t('cancel')}
             </Button>
-            <Button variant="primary" type="submit" loading={adjust.loading} disabled={!Number(amount) || !note.trim()}>
+            <Button variant="primary" type="submit" loading={adjust.loading} disabled={amount.trim() === '' || (mode === 'add' && !Number(amount)) || !note.trim()}>
               {t('save')}
             </Button>
           </>
@@ -187,7 +225,9 @@ function PersonAccount() {
         <Form onSubmit={() => void submit()}>
           <TextField label={t('year')} type="number" value={year} onChange={setYear} />
           <Select label={t('part')} value={part} options={(['statutory', 'contractual', 'company'] as const).map((p) => ({ value: p, label: t(`part_${p}`) }))} onChange={setPart} />
-          <TextField label={`${t('amount')} (${unit})`} type="number" value={amount} onChange={setAmount} />
+          <Select label={t('adjustMode')} value={mode} options={[{ value: 'add', label: t('adjustAdd') }, { value: 'set', label: t('adjustSet') }]} onChange={setMode} />
+          <TextField label={`${t(mode === 'set' ? 'left' : 'amount')} (${unit})`} type="number" value={amount} onChange={setAmount} />
+          <TextField label={t('from')} type="date" value={on} onChange={setOn} />
           <TextField label={t('note')} value={note} multiline onChange={setNote} />
         </Form>
       </Dialog>

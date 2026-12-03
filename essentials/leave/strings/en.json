@@ -297,5 +297,12 @@
   "notifyRecountedHours": "{name}: {period} now takes {after} hours instead of {before}, as HR Core’s planned hours changed",
   "holidays": "Holidays and company days",
   "holiday": "Public holiday",
-  "companyDay": "Company day"
+  "companyDay": "Company day",
+  "takeBack": "Take back",
+  "adjustMode": "How",
+  "adjustAdd": "Add or take",
+  "adjustSet": "Set what is left",
+  "changeNote": "Why it changes",
+  "legalEntities": "Legal entities",
+  "monthView": "Month"
 }

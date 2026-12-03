@@ -177,6 +177,11 @@
           "type": "boolean",
           "label": "Archived",
           "description": "A company type HR archived: off and out of the list; its bookings stay."
+        },
+        "legalEntities": {
+          "type": "json",
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs where people may ask for the type; empty: every legal entity."
         }
       },
       "unique": [
@@ -245,6 +250,19 @@
           "maxLength": 1000,
           "label": "Description",
           "description": "A note for HR; people do not see it.",
+          "access": {
+            "read": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "changeNote": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Change note",
+          "description": "Why it was last changed; the record history keeps the earlier ones.",
           "access": {
             "read": [
               "role:leaveAdmin",
@@ -1695,7 +1713,11 @@
     },
     "adjustAccount": {
       "effect": "write",
-      "description": "Books an adjustment on a leave account with a reason, in the account’s unit: days or hours added (positive) or taken (negative) in one leave year and part, e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR for leave."
+      "description": "Books an adjustment on a leave account with a reason, in the account’s unit, in one leave year and part: days or hours added (positive) or taken (negative) with `amount`, or the part set to what is left with `setTo` (the difference is booked), from the day `on` (today when left out), e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR takes one back with undoAdjustment. HR for leave."
+    },
+    "undoAdjustment": {
+      "effect": "write",
+      "description": "Takes back an adjustment HR booked: the journal keeps it and books its reversal with the reason. Grants, bookings and expiries the rules post are not taken back this way. HR for leave."
     },
     "recalculate": {
       "effect": "write",
@@ -2148,6 +2170,16 @@
       "text": "The person's page lists the public holidays and company days of the coming year as HR Core plans their days, a half day as half; the manager reads their reports' and HR everyone's.",
       "enforcedBy": [
         "holidays"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "HR adjusts a leave account by an amount or by setting what is left, from a day, always with a reason, and takes its own adjustment back once; what the rules post is never taken back this way. A changed policy names why. HR offers a type in some legal entities only. Company leave imports as an absence of its own type.",
+      "enforcedBy": [
+        "adjustAccount",
+        "undoAdjustment",
+        "savePolicy",
+        "saveType"
       ]
     }
   ],
@@ -2869,6 +2901,21 @@
       "given": "HR Core plans a public holiday and a half company day in the coming weeks",
       "when": "the person, their manager and a colleague ask for the person's days",
       "then": "the person and the manager see the holiday with its name and the half company day; working days are not listed; the colleague is refused"
+    },
+    {
+      "id": "S61",
+      "rule": "R39",
+      "covers": [
+        "adjustAccount",
+        "undoAdjustment",
+        "savePolicy",
+        "saveType",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "a German employee with contractual days, a policy of their legal entity and a type offered elsewhere",
+      "when": "HR sets the contractual days left to 4 from a day, takes that back twice, tries to take back a grant, changes the policy without and with a reason, offers the type only in another legal entity and then in theirs, and imports Betriebsferien for three days",
+      "then": "4 are left from that day, then not; the second take-back and the grant are refused; the change needs its reason, which the employee does not read; the type is refused and not listed until it is offered in their legal entity; the import books company leave that takes three days, approved"
     }
   ],
   "confirmed": true

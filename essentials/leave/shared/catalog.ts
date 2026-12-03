@@ -33,6 +33,8 @@ export type TypeDef = StatutoryType & {
   color: Colour | null
   /** A company type HR archived: off, out of the setup list, its bookings kept. */
   archived: boolean
+  /** The legal entities where it may be asked for; null: every one. */
+  legalEntities: readonly string[] | null
 }
 
 const builtin = (key: string, t: Partial<TypeDef> & Pick<TypeDef, 'category' | 'counts' | 'approval'>): TypeDef => ({
@@ -49,6 +51,7 @@ const builtin = (key: string, t: Partial<TypeDef> & Pick<TypeDef, 'category' | '
   limitDays: null,
   color: null,
   archived: false,
+  legalEntities: null,
   ...t,
 })
 
@@ -85,7 +88,13 @@ export type TypeRow = {
   active?: boolean | null
   color?: Colour | null
   archived?: boolean | null
+  legalEntities?: unknown
 }
+
+const entitiesOf = (v: unknown): string[] | null => (Array.isArray(v) && v.length ? v.filter((x): x is string => typeof x === 'string') : null)
+
+/** Whether a type may be asked for in a legal entity: every one unless HR named some. */
+export const offeredIn = (t: Pick<TypeDef, 'legalEntities'>, legalEntity: string) => !t.legalEntities || t.legalEntities.includes(legalEntity)
 
 /** Whether a key names a company type. */
 export const isCompanyKey = (key: string) => /^c-[a-z0-9-]{1,56}$/.test(key)
@@ -98,7 +107,7 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
   const byKey = new Map(rows.map((r) => [r.key, r]))
   const known: TypeDef[] = [
     ...BUILTIN_TYPES,
-    ...statutory.map((s): TypeDef => ({ source: 'statutory', name: null, shown: false, halfDays: true, active: true, limitDays: null, color: null, archived: false, ...s })),
+    ...statutory.map((s): TypeDef => ({ source: 'statutory', name: null, shown: false, halfDays: true, active: true, limitDays: null, color: null, archived: false, legalEntities: null, ...s })),
   ]
   const out = known.map((t): TypeDef => {
     const r = byKey.get(t.key)
@@ -109,6 +118,7 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
       shown: !t.health && (r.shown ?? t.shown),
       halfDays: r.halfDays ?? t.halfDays,
       color: r.color ?? null,
+      legalEntities: entitiesOf(r.legalEntities),
       // A company may ask for approval of a built-in type it books freely, never drop one the law leaves open.
       approval: t.source === 'builtin' && r.approval ? r.approval : t.approval,
     }
@@ -132,6 +142,7 @@ export function typesFor(statutory: readonly StatutoryType[], rows: readonly Typ
       limitDays: r.counts === 'own' ? (r.limitDays ?? 0) : null,
       color: r.color ?? null,
       archived: Boolean(r.archived),
+      legalEntities: entitiesOf(r.legalEntities),
     })
   }
   return out

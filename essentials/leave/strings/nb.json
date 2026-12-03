@@ -297,5 +297,12 @@
   "notifyRecountedHours": "{name}: {period} tar nå {after} timer i stedet for {before}, fordi de planlagte timene i HR Core er endret",
   "holidays": "Helligdager og firmadager",
   "holiday": "Helligdag",
-  "companyDay": "Firmadag"
+  "companyDay": "Firmadag",
+  "takeBack": "Ta tilbake",
+  "adjustMode": "Hvordan",
+  "adjustAdd": "Legg til eller trekk fra",
+  "adjustSet": "Sett det som er igjen",
+  "changeNote": "Hvorfor det endres",
+  "legalEntities": "Selskaper",
+  "monthView": "Måned"
 }

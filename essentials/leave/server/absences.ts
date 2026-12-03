@@ -5,7 +5,7 @@ import app from '../openbase.app'
 import { addDays, isDay, maxDay, minDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
 import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
-import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
+import { approvalKind, typeKey, healthTypeOf, offeredIn, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, countFrom, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { strings, type Key } from '../shared/strings'
 import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
@@ -180,7 +180,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
 
     const country = await countryOf(ctx, employment.legalEntity)
     const type = (await typesOf(ctx, country)).find((t) => t.key === input.type && t.active)
-    if (!type) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
+    if (!type || !offeredIn(type, employment.legalEntity)) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
     if (half !== 'none' && !type.halfDays) throw invalid('This type takes whole days', ['half: none'])
     // Statutory types HR records (maternity, long leave) are booked by HR; a person asks for the others.
     if (!forOther && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')

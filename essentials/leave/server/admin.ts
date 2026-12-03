@@ -1,13 +1,14 @@
 import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { checkSetting, createValues, isDay, SETTING_BASES, type Value } from '../rules/core'
+import { checkSetting, createValues, isDay, round, SETTING_BASES, type Value } from '../rules/core'
 import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
+import { accountLines, stateOf } from './account'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
-import { conflict, invalid, listAll, notFound, requireHr, type Ctx } from './model'
+import { conflict, invalid, listAll, notFound, requireHr, today, type Ctx } from './model'
 
 /** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
 const FIGURES = ['children']
@@ -34,6 +35,7 @@ export const saveType = defineAction(
       active: f.boolean({ label: 'On' }),
       color: f.enum(COLOURS, { label: 'Colour' }),
       archived: f.boolean({ label: 'Archived', description: 'Company types only.' }),
+      legalEntities: f.json({ label: 'Legal entities', description: 'The legal-entity@1 refs where people may ask for the type; an empty list: every legal entity.' }),
     },
     output: { id: f.string({ required: true }), key: f.string({ required: true }) },
   },
@@ -57,6 +59,10 @@ export const saveType = defineAction(
       if (used) throw conflict('This type is in use: its payroll category and what it takes are locked', ['category, counts: archive it and create a new type'])
     }
     const color = input.color !== undefined ? { color: input.color } : {}
+    if (input.legalEntities !== undefined && input.legalEntities !== null && (!Array.isArray(input.legalEntities) || input.legalEntities.length > 50 || input.legalEntities.some((e) => typeof e !== 'string' || e.length > 300))) {
+      throw invalid('Legal entities are a list of legal-entity@1 refs', ['legalEntities: at most 50'])
+    }
+    const where = input.legalEntities !== undefined ? { legalEntities: Array.isArray(input.legalEntities) && input.legalEntities.length ? (input.legalEntities as string[]) : null } : {}
     const data = company
       ? {
           key,
@@ -71,8 +77,9 @@ export const saveType = defineAction(
           active: input.active ?? row?.active ?? true,
           archived: input.archived ?? row?.archived ?? false,
           ...color,
+          ...where,
         }
-      : { key, active: input.active ?? row?.active ?? null, shown: input.shown ?? row?.shown ?? null, halfDays: input.halfDays ?? row?.halfDays ?? null, approval: input.approval ?? row?.approval ?? null, ...color }
+      : { key, active: input.active ?? row?.active ?? null, shown: input.shown ?? row?.shown ?? null, halfDays: input.halfDays ?? row?.halfDays ?? null, approval: input.approval ?? row?.approval ?? null, ...color, ...where }
     const saved = row ? await types.update(row.id, data) : await types.insert(data)
     return { id: saved.id, key }
   },
@@ -85,6 +92,7 @@ const POLICY_FIELDS = {
   fromYear: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'From year' }),
   name: f.string({ maxLength: 100, label: 'Name' }),
   description: f.text({ maxLength: 1000, label: 'Description', description: 'A note for HR.' }),
+  changeNote: f.text({ maxLength: 500, label: 'Change note', description: 'Why a policy that exists is changed; required then, kept in its history.' }),
   extraDays: f.number({ min: 0, max: 100, label: 'Extra days' }),
   defaultDays: f.number({ min: 0, max: 366, label: 'Days when the contract names none' }),
   negativeDays: f.number({ min: 0, max: 100, label: 'Below zero' }),
@@ -95,7 +103,7 @@ const POLICY_FIELDS = {
 }
 
 type Opt<T> = T | null | undefined
-type PolicyInput = { type?: Opt<string>; legalEntity?: Opt<string>; employment?: Opt<string>; fromYear: number; name?: Opt<string>; description?: Opt<string>; extraDays?: Opt<number>; defaultDays?: Opt<number>; negativeDays?: Opt<number>; rounding?: Opt<(typeof ROUNDINGS)[number]>; contractualExpires?: Opt<string>; carryCap?: Opt<number>; limitDays?: Opt<number> }
+type PolicyInput = { changeNote?: Opt<string>; type?: Opt<string>; legalEntity?: Opt<string>; employment?: Opt<string>; fromYear: number; name?: Opt<string>; description?: Opt<string>; extraDays?: Opt<number>; defaultDays?: Opt<number>; negativeDays?: Opt<number>; rounding?: Opt<(typeof ROUNDINGS)[number]>; contractualExpires?: Opt<string>; carryCap?: Opt<number>; limitDays?: Opt<number> }
 
 /** Where a policy applies: one employment (over its legal entity's), a legal entity, or every one (*). */
 async function scopeOf(ctx: Ctx, input: Pick<PolicyInput, 'legalEntity' | 'employment'>): Promise<{ legalEntity: string; employment: string | null; person: string | null }> {
@@ -167,8 +175,11 @@ export const savePolicy = defineAction(
       ? await policies.get(input.policy)
       : (await listAll(ctx, 'policies', { type: data.type, legalEntity: data.legalEntity, fromYear: data.fromYear })).find((p) => (p.employment ?? null) === data.employment)
     if (input.policy && !existing) throw notFound('Policy')
+    if (existing && !input.changeNote?.trim()) throw invalid('Say why the policy changes', ['changeNote: required when a policy is changed'])
     await checkFromYear(ctx, data, existing?.id ?? null)
-    const saved = existing ? await policies.update(existing.id, { ...data, archived: existing.archived ?? false }) : await policies.insert(data)
+    const saved = existing
+      ? await policies.update(existing.id, { ...data, archived: existing.archived ?? false, changeNote: input.changeNote!.trim() })
+      : await policies.insert({ ...data, changeNote: null })
     await recalculateScope(ctx, data)
     return { id: saved.id }
   },
@@ -337,32 +348,63 @@ export const adjustAccount = defineAction(
   {
     title: 'Adjust leave account',
     description:
-      'Books an adjustment on a leave account with a reason, in the account’s unit: days or hours added (positive) or taken (negative) in one leave year and part, e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR for leave.',
+      'Books an adjustment on a leave account with a reason, in the account’s unit, in one leave year and part: days or hours added (positive) or taken (negative) with `amount`, or the part set to what is left with `setTo` (the difference is booked), from the day `on` (today when left out), e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR takes one back with undoAdjustment. HR for leave.',
     effect: 'write',
     api: true,
     input: {
       employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
       year: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'Leave year' }),
       part: f.enum(PARTS, { required: true, label: 'Part' }),
-      amount: f.number({ required: true, min: -366, max: 366, label: 'Amount' }),
+      amount: f.number({ min: -366 * 24, max: 366 * 24, label: 'Amount', description: 'Added (positive) or taken (negative).' }),
+      setTo: f.number({ min: -366 * 24, max: 366 * 24, label: 'Left after', description: 'What the part should have left; instead of amount.' }),
+      on: f.date({ label: 'From', description: 'The day it counts from; today when left out.' }),
       label: f.string({ maxLength: 60, label: 'What', description: 'e.g. disability, correction, carry-over.' }),
       note: f.text({ required: true, maxLength: 500, label: 'Reason' }),
     },
-    output: { id: f.string({ required: true }) },
+    output: { id: f.string(), amount: f.number({ required: true }) },
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    if (!input.amount) throw invalid('An adjustment changes the account', ['amount: not 0'])
+    if ((input.amount === undefined || input.amount === null) === (input.setTo === undefined || input.setTo === null)) throw invalid('Give either an amount or what is left after', ['amount or setTo'])
+    if (input.on && !isDay(input.on)) throw invalid('Not a day', ['on: YYYY-MM-DD'])
     const employment = await getEmployment(ctx, input.employment)
     if (!employment) throw notFound('Employment')
     const person = await accountOf(ctx, employment)
     if (!person) throw conflict('This person has no Openbase account yet')
-    const facts = await factsOf(ctx, employment)
-    const unit = leavePackFor(facts.country).unit({ facts, on: `${input.year}-01-01` }).unit
+    const state = await stateOf(ctx, employment)
+    const left = accountLines(state).lines.find((l) => l.year === input.year && l.part === input.part)?.left ?? 0
+    const amount = round(input.setTo !== undefined && input.setTo !== null ? input.setTo - left : input.amount!, 4)
+    if (!amount) {
+      if (input.setTo !== undefined && input.setTo !== null) return { id: null, amount: 0 }
+      throw invalid('An adjustment changes the account', ['amount: not 0'])
+    }
     const [made] = await ctx.db.collection('ledger').post([
-      { person, employment: employment.ref, account: ANNUAL, year: input.year, part: input.part, kind: 'adjustment', amount: input.amount, unit, label: input.label?.trim() || 'adjustment', note: input.note.trim(), rule: null, keys: null, absence: null, on: null },
+      { person, employment: employment.ref, account: ANNUAL, year: input.year, part: input.part, kind: 'adjustment', amount, unit: state.unit.unit, label: input.label?.trim() || (input.setTo !== undefined && input.setTo !== null ? 'set' : 'adjustment'), note: input.note.trim(), rule: null, keys: null, absence: null, on: input.on ?? today() },
     ])
-    return { id: made!.id }
+    return { id: made!.id, amount }
+  },
+)
+
+export const undoAdjustment = defineAction(
+  app,
+  {
+    title: 'Take back adjustment',
+    description: 'Takes back an adjustment HR booked: the journal keeps it and books its reversal with the reason. Grants, bookings and expiries the rules post are not taken back this way. HR for leave.',
+    effect: 'write',
+    api: true,
+    input: { entry: f.string({ required: true, maxLength: 60, label: 'Entry' }), note: f.text({ required: true, maxLength: 500, label: 'Reason' }) },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const ledger = ctx.db.collection('ledger')
+    const entry = await ledger.get(input.entry)
+    if (!entry) throw notFound('Entry')
+    if (entry.kind !== 'adjustment' || (entry as { reverses?: string | null }).reverses) throw conflict('Only an adjustment HR booked is taken back')
+    const taken = (await listAll(ctx, 'ledger', { employment: entry.employment })).some((e) => (e as { reverses?: string | null }).reverses === entry.id)
+    if (taken) throw conflict('This adjustment is taken back already')
+    const done = await ledger.reverse(entry.id, { note: input.note.trim() })
+    return { id: (done as { id: string }).id }
   },
 )
 

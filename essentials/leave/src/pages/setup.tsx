@@ -87,6 +87,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
   const [expires, setExpires] = useState(policy?.contractualExpires ?? '')
   const [cap, setCap] = useState(policy?.carryCap != null ? String(policy.carryCap) : '')
   const [limit, setLimit] = useState(policy?.limitDays != null ? String(policy.limitDays) : '')
+  const [changeNote, setChangeNote] = useState('')
   const account = useReadAction<{ employment: string | null }>(app, 'account', open && scope === 'person' && person ? { person } : null, { collections: [] })
   const list = entities.data?.entities ?? []
   const where =
@@ -103,6 +104,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
             fromYear: Number(fromYear),
             name,
             description,
+            ...(policy ? { changeNote } : {}),
             ...(type === 'vacation'
               ? { extraDays: num(extra), negativeDays: num(negative), contractualExpires: expires || undefined, carryCap: num(cap) }
               : { limitDays: num(limit) }),
@@ -110,7 +112,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
     )
     if (ok) onClose()
   }
-  const blocked = (scope === 'person' && !account.data?.employment) || (scope === 'entity' && !(entity || list[0]))
+  const blocked = (scope === 'person' && !account.data?.employment) || (scope === 'entity' && !(entity || list[0])) || (Boolean(policy) && !copy && !changeNote.trim())
   return (
     <Dialog
       open={open}
@@ -160,6 +162,7 @@ function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; p
         )}
         {!copy && type !== 'vacation' && <TextField label={t('limitDays')} type="number" value={limit} onChange={setLimit} />}
         {!copy && <TextField label={t('description')} value={description} multiline onChange={setDescription} />}
+        {policy && !copy && <TextField label={t('changeNote')} value={changeNote} multiline onChange={setChangeNote} />}
       </Form>
     </Dialog>
   )
@@ -237,12 +240,14 @@ export function SetupPage() {
   const [open, setOpen] = useState(false)
   const save = useAction(app, 'saveType')
   const listed = useReadAction<{ types: TypeDef[] }>(app, 'listTypes', hr ? {} : null, { collections: ['types'] })
+  const entities = useReadAction<{ entities: { ref: string; name: string }[] }>(app, 'legalEntities', hr ? {} : null, { collections: [] })
   if (!hr) return <Page title={t('setup')} icon="settings"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
   const all = listed.data?.types ?? []
   const types = all.filter((x) => !x.archived)
   const archived = all.filter((x) => x.archived)
   const set = (key: string, patch: Record<string, unknown>) => void attempt(t, () => save.run({ key, ...patch }))
   const colours = [{ value: '', label: t('colourNone') }, ...COLOURS.map((c) => ({ value: c, label: t(`colour_${c}`) }))]
+  const entityOptions = (entities.data?.entities ?? []).map((e) => ({ value: e.ref, label: e.name }))
   return (
     <Page
       title={t('setup')}
@@ -262,6 +267,7 @@ export function SetupPage() {
             { key: 'on', label: t('on'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
             { key: 'shown', label: t('shown'), width: 'sm', type: 'checkbox', editor: { type: 'checkbox' } },
             { key: 'color', label: t('colour'), width: 'sm', editor: { type: 'select', options: colours } },
+            ...(entityOptions.length > 1 ? [{ key: 'entities', label: t('legalEntities'), editor: { type: 'multi-select' as const, options: entityOptions } }] : []),
           ]}
           rows={types.map((x) => ({
             id: x.key,
@@ -271,6 +277,7 @@ export function SetupPage() {
             on: x.active,
             shown: x.shown,
             color: x.color ?? '',
+            entities: x.legalEntities ? [...x.legalEntities] : [],
           }))}
           rowActions={[{ id: 'archive', label: t('archive'), icon: 'archive' }]}
           onRowAction={(d) => {
@@ -282,6 +289,7 @@ export function SetupPage() {
             const row = types.find((x) => x.key === c.rowId)
             if (!row) return
             if (c.key === 'color') return set(row.key, { color: typeof c.value === 'string' && c.value ? c.value : null })
+            if (c.key === 'entities') return set(row.key, { legalEntities: Array.isArray(c.value) ? c.value : [] })
             if (typeof c.value !== 'boolean' || (c.key === 'shown' && row.health)) return
             set(row.key, c.key === 'on' ? { active: c.value } : { shown: c.value })
           }}

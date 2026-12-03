@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Calendar, Checkbox, Dialog, EmptyState, Form, Grid, Page, Section, Select, Stat, Table, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
@@ -98,6 +98,24 @@ export function RulesBanner({ account }: { account: Account }) {
 
 type FreeDay = { date: string; kind: 'holiday' | 'company-day'; name: string | null; half: boolean }
 
+/** A month of the person's own absences and the holidays ahead; on a phone a week as an agenda. */
+function MonthView({ person, absences }: { person: string; absences: { id: string; startDate: string; endDate: string; type?: string | null; healthType?: string | null; state: string }[] }) {
+  const { t } = useT()
+  const navigate = useNavigate()
+  const days = useReadAction<{ days: FreeDay[] }>(app, 'holidays', { person }, { collections: [] })
+  const events = [
+    ...absences
+      .filter((a) => a.state === 'requested' || a.state === 'approved')
+      .map((a) => ({ id: a.id, title: typeName(t, a.healthType || a.type || null), start: a.startDate, end: a.endDate, allDay: true, tone: a.state === 'requested' ? ('warning' as const) : ('success' as const) })),
+    ...(days.data?.days ?? []).map((d) => ({ id: `day:${d.date}`, title: d.name ?? t(d.kind === 'company-day' ? 'companyDay' : 'holiday'), start: d.date, end: d.date, allDay: true, tone: 'neutral' as const })),
+  ]
+  return (
+    <Section title={t('monthView')}>
+      <Calendar view="month" events={events} label={t('monthView')} onSelect={(id) => !id.startsWith('day:') && navigate(`/absences/${id}`)} />
+    </Section>
+  )
+}
+
 /** The public holidays and company days ahead, as HR Core plans the person's days. */
 function Holidays({ person }: { person: string }) {
   const { t, locale } = useT()
@@ -194,6 +212,7 @@ export function MinePage() {
       ) : (
         <EmptyState icon="calendar" title={t('noAbsences')} description={t('noAbsencesHint')} />
       )}
+      <MonthView person={me} absences={mine.items} />
       <Holidays person={me} />
       <RequestDialog open={open} account={data} onClose={() => setOpen(false)} />
     </Page>

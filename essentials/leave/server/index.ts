@@ -18,7 +18,7 @@ import {
   syncTimer,
   withdrawAbsence,
 } from './absences'
-import { adjustAccount, allowApp, archivePolicy, copyPolicy, deletePolicy, legalEntities, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType } from './admin'
+import { adjustAccount, allowApp, archivePolicy, copyPolicy, deletePolicy, legalEntities, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType, undoAdjustment } from './admin'
 import { balanceExport, decideReduction, exitFigures, findings, keepRecord, markCertificate, monthExport, undoGiveBack } from './hr-desk'
 import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
@@ -50,6 +50,7 @@ export default createWorker(app, {
     saveSetting,
     saveFact,
     adjustAccount,
+    undoAdjustment,
     recalculate,
     allowApp,
     listTypes,

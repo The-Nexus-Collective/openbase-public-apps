@@ -16,7 +16,8 @@ Till releases it. What it does and why is in
 - **My leave** (`/`): the account per leave year and part (statutory,
   contractual, company) with what is granted, taken, left and when it
   expires, what open requests hold, the person's absences, and the public
-  holidays and company days of the coming year from HR Core (`holidays`).
+  holidays and company days of the coming year from HR Core (`holidays`),
+  also as a month.
   "Request absence" counts the working days (or hours) before it is sent.
 - **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
   or Cancel for those who may. A request not decided yet is edited and asked
@@ -39,16 +40,18 @@ Till releases it. What it does and why is in
   adjustment of the difference (`core.L23.opening`). People are found by work
   email or personnel number at HR Core.
 - **Setup** (`/setup`, HR for leave): types on or off, shown to
-  colleagues and their colour in calendars; company types, archived instead
+  colleagues, their colour in calendars and the legal entities they are
+  offered in; company types, archived instead
   of deleted (their bookings stay) and with category and what they take
   locked once used; named policies with a note for HR, for a legal entity,
   every legal entity or one person (over the legal entity's), for vacation
   (extra days, below zero, rounding, expiry and a cap on carried-over
   contractual days) or a company type's yearly days; copied, archived once
-  applied, deleted only before.
+  applied, deleted only before; a change names why.
 - **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
   reductions; one person's account with every entry, adjustments with a
-  reason and booking for them; company leave per legal entity; births; the
+  reason (an amount, or what is left, from a day; HR takes its own back) and
+  booking for them; company leave per legal entity; births; the
   month's export (with the sick note's state for HR (leave, health)) and a
   balance export.
 
