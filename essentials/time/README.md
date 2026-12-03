@@ -88,8 +88,10 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   pack's retention are deleted for good (Germany: two years after their
   year; Poland: ten years after the employment's last year, 50 with the
   flag); HR holds a person's records during a dispute. Without country
-  rules nothing is deleted. Account bookings are a journal and are not
-  deleted.
+  rules nothing is deleted. Overtime account bookings are kept beyond
+  that (Till, 2026-12-03): the bookings are journal entries and the
+  platform never deletes them, while the retention job deletes the time
+  records themselves.
 
 - **API and exports** (§21, G9, PL31): `clockIn`, `clockOut`, `saveEntry`,
   `withdrawEntry` and `listEntries` are API actions (`api: true`) for
