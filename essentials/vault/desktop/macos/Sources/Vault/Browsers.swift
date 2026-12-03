@@ -118,7 +118,6 @@ struct BrowserPeer: Sendable {
 protocol BrowserHost: AnyObject {
     var browserUnlocked: Bool { get }
     func approve(_ browser: Browsers.Known) -> Bool
-    func identities(_ people: [BrowserPerson]) -> [BrowserIdentity]
     func showUnlock()
 }
 
@@ -139,14 +138,16 @@ private final class BrowserConnection: @unchecked Sendable {
 
 final class BrowserServer: @unchecked Sendable {
     private let path: String
+    private let engine: Engine
     private weak var host: (any BrowserHost)?
     private var listener: Int32 = -1
     private let lock = NSLock()
     private var connections = BrowserConnections<BrowserConnection>()
     private let broadcasts = DispatchQueue(label: "vault-browser-broadcasts")
 
-    init(path: String, host: any BrowserHost) {
+    init(path: String, engine: Engine, host: any BrowserHost) {
         self.path = path
+        self.engine = engine
         self.host = host
     }
 
@@ -253,10 +254,13 @@ final class BrowserServer: @unchecked Sendable {
                 guard let id = p["personId"] as? String, let key = p["publicKey"] as? String else { return nil }
                 return BrowserPerson(personId: id, publicKey: key)
             }
-            let found = DispatchQueue.main.sync {
-                MainActor.assumeIsolated { authorized(connection) ? host?.identities(Array(people)) : nil }
+            let generation = engine.accessGeneration()
+            let found = engine.browserIdentities(people: people)
+            guard authorized(connection) else { return ["type": "denied"] }
+            guard engine.accessIsCurrent(generation: generation),
+                  DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { host?.browserUnlocked ?? false } }) else {
+                return ["type": "needs_unlock"]
             }
-            guard let found else { return ["type": "denied"] }
             return ["type": "identities", "identities": found.map { ["personId": $0.personId, "secret": $0.secret] }, "idleSeconds": idle]
         default:
             return ["type": "unknown"]
@@ -313,10 +317,6 @@ extension AppModel: BrowserHost {
         let allowed = alert.runModal() == .alertFirstButtonReturn
         BrowserApprovals.store(browser, allowed: allowed)
         return allowed
-    }
-
-    func identities(_ people: [BrowserPerson]) -> [BrowserIdentity] {
-        engine.browserIdentities(people: people)
     }
 
     func showUnlock() {

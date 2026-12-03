@@ -690,7 +690,7 @@ pub struct IdentitySet {
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self);
-    fn clipboard(&self, text: String);
+    fn clipboard(&self, text: String, generation: u64);
 }
 
 #[uniffi::export(callback_interface)]
@@ -755,35 +755,51 @@ impl Engine {
     }
 
     pub fn browser_identities(&self, people: Vec<BrowserPerson>) -> Vec<BrowserIdentity> {
+        let Some(generation) = self.shared.access_token() else { return Default::default() };
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Browser(people, reply));
-        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
+        let found = answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default();
+        if self.access_is_current(generation) { found } else { Default::default() }
     }
 
     pub fn ssh_agent_keys(&self, config: Option<String>) -> SshAgentKeys {
+        let Some(generation) = self.shared.access_token() else { return Default::default() };
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SshKeys(config, reply));
-        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
+        let found = answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default();
+        if self.access_is_current(generation) { found } else { Default::default() }
     }
 
     pub fn resolve_secret_reference(&self, reference: String) -> Result<String, SecretRefError> {
+        let generation = self.shared.access_token().ok_or(SecretRefError::Locked)?;
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SecretRef(reference, reply));
         let late = || Err(SecretRefError::Failed { message: "Vault did not answer in time".into() });
-        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late()).map(|value| value.to_string())
+        let found = answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late());
+        if !self.access_is_current(generation) {
+            return Err(SecretRefError::Locked);
+        }
+        found.map(|value| value.to_string())
     }
 
     pub fn cli_items(&self, item: Option<String>, vault: Option<String>) -> Result<String, SecretRefError> {
+        let generation = self.shared.access_token().ok_or(SecretRefError::Locked)?;
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Items(item, vault, reply));
         let late = || Err(SecretRefError::Failed { message: "Vault did not answer in time".into() });
-        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late()).map(|value| value.to_string())
+        let found = answer.recv_timeout(Duration::from_secs(3)).unwrap_or_else(|_| late());
+        if !self.access_is_current(generation) {
+            return Err(SecretRefError::Locked);
+        }
+        found.map(|value| value.to_string())
     }
 
     pub fn secret_reference(&self, vault: String, item: String, field: Field) -> Option<String> {
+        let generation = self.shared.access_token()?;
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::SecretRefFor(vault, item, field, reply));
-        answer.recv_timeout(Duration::from_secs(3)).ok().flatten()
+        let found = answer.recv_timeout(Duration::from_secs(3)).ok().flatten();
+        if self.access_is_current(generation) { found } else { None }
     }
 
     pub fn take_identities(&self) -> Vec<IdentitySet> {
@@ -835,7 +851,17 @@ impl Engine {
     }
 
     pub fn lock(&self) {
-        self.send(Command::Lock);
+        let tx = self.tx.lock().unwrap_or_else(PoisonError::into_inner);
+        let generation = self.shared.request_lock();
+        let _ = tx.send(Input::LockBarrier(generation));
+    }
+
+    pub fn access_generation(&self) -> u64 {
+        self.shared.views().access_generation
+    }
+
+    pub fn access_is_current(&self, generation: u64) -> bool {
+        self.shared.access_token() == Some(generation)
     }
 
     pub fn select_vault(&self, id: String) {
@@ -1135,10 +1161,15 @@ impl Engine {
     }
 
     pub fn export_vaults(&self, password: String, format: ExportFormat) -> Result<ExportFile, ExportError> {
+        let locked = || ExportError::Refused { message: text::msg("exportFailed") };
+        let generation = self.shared.access_token().ok_or_else(locked)?;
         let (reply, answer) = channel();
         let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Export(Zeroizing::new(password), format, reply));
         let refused = |message: String| ExportError::Refused { message };
         let mut exported = answer.recv_timeout(Duration::from_secs(120)).unwrap_or_else(|_| Err(text::msg("exportFailed"))).map_err(refused)?;
+        if !self.access_is_current(generation) {
+            return Err(locked());
+        }
         Ok(ExportFile { bytes: std::mem::take(&mut *exported.bytes), items: exported.items, left_out: exported.left_out })
     }
 }

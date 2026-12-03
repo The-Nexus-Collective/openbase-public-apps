@@ -1014,6 +1014,40 @@ mod tests {
     }
 
     #[test]
+    fn lock_revokes_the_published_view_before_the_actor_can_process_the_barrier() {
+        use super::TENANT;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let current = shared.access_token().unwrap();
+        assert_eq!(shared.views().screen.state, LockState::Unlocked);
+        assert!(!shared.views().screen.items.is_empty());
+
+        let generation = shared.request_lock();
+        assert_ne!(generation, current);
+        {
+            let views = shared.views();
+            assert_eq!(views.screen.state, LockState::Locked);
+            assert!(views.account.unlocked_workspaces.is_empty());
+            assert!(views.screen.items.is_empty() && views.windows.is_empty() && views.identities.is_empty());
+        }
+        assert!(core.spaces.get(TENANT).unwrap().session.is_some());
+        assert_eq!(shared.access_token(), None);
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+
+        let (reply, result) = channel();
+        core.handle(Input::Browser(Vec::new(), reply));
+        assert!(result.try_recv().is_err());
+        core.handle(Input::LockBarrier(generation));
+        assert_eq!(shared.access_token(), Some(generation));
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        assert!(core.spaces.get(TENANT).unwrap().session.is_none());
+    }
+
+    #[test]
     fn first_sync_serves_browser_and_cached_ssh_while_the_server_read_is_waiting() {
         use super::{PERSON, TENANT, start_with_backend};
         use crate::browser::BrowserPerson;

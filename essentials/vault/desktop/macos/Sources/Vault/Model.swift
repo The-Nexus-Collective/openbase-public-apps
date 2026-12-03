@@ -94,7 +94,7 @@ final class AppModel {
         engine.sortItems(sort: sort)
         bridge.model = self
         Browsers.writeManifests()
-        let browsers = BrowserServer(path: Browsers.socketPath, host: self)
+        let browsers = BrowserServer(path: Browsers.socketPath, engine: engine, host: self)
         browsers.start()
         browserServer = browsers
         let agent = SshAgentServer(path: SshAgent.socketPath, engine: engine, host: self)
@@ -191,7 +191,12 @@ final class AppModel {
 
     func lockAll() {
         guard canLockAll else { return }
+        lockNow()
+    }
+
+    private func lockNow() {
         engine.lock()
+        refresh()
     }
 
     func hotKeyPressed(_ key: HotKey) {
@@ -365,10 +370,10 @@ final class AppModel {
 
     private func observe() {
         let lock: @Sendable (Notification) -> Void = { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.engine.lock() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.lockNow() } }
         }
         let sleep: @Sendable (Notification) -> Void = { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { if Preferences.locksOnSleep { self?.engine.lock() } } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if Preferences.locksOnSleep { self?.lockNow() } } }
         }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
@@ -398,9 +403,12 @@ final class Bridge: Listener, @unchecked Sendable {
         }
     }
 
-    func clipboard(text: String) {
+    func clipboard(text: String, generation: UInt64) {
         DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated { self?.model?.copied(text) }
+            MainActor.assumeIsolated {
+                guard let model = self?.model, model.engine.accessIsCurrent(generation: generation) else { return }
+                model.copied(text)
+            }
         }
     }
 }

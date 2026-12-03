@@ -234,6 +234,9 @@ final class CliServer: @unchecked Sendable {
         default:
             return Self.invalid
         }
+        let generation = engine.accessGeneration()
+        let locked = ["error": "Vault is locked", "code": "locked"]
+        guard engine.accessIsCurrent(generation: generation) else { return locked }
         let allowed = approve(caller)
         let entry = ActivityEntry(kind: .cli, app: caller.app, request: Self.summary(request, references: references), allowed: allowed)
         DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.record(entry) } }
@@ -241,15 +244,17 @@ final class CliServer: @unchecked Sendable {
             Log.info("command-line integration: \(caller.app) was denied")
             return ["error": "Vault did not allow \(caller.app) to use it", "code": "denied"]
         }
-        guard unlocked() else { return ["error": "Vault is locked", "code": "locked"] }
+        guard engine.accessIsCurrent(generation: generation), unlocked() else { return locked }
         switch op {
         case "whoami":
             let account = DispatchQueue.main.sync { MainActor.assumeIsolated { host?.cliAccount } }
-            return account.map { ["account": $0] } ?? ["error": "Vault is locked", "code": "locked"]
+            guard engine.accessIsCurrent(generation: generation) else { return locked }
+            return account.map { ["account": $0] } ?? locked
         case "items", "item":
             do {
                 let text = try engine.cliItems(item: request["item"] as? String, vault: vault)
                 let found = try JSONSerialization.jsonObject(with: Data(text.utf8))
+                guard engine.accessIsCurrent(generation: generation) else { return locked }
                 return op == "items" ? ["items": found] : ["item": found]
             } catch let error as SecretRefError {
                 let (code, message) = Self.describe(error)
@@ -262,6 +267,7 @@ final class CliServer: @unchecked Sendable {
         }
         var values: [String] = []
         for reference in references {
+            guard engine.accessIsCurrent(generation: generation) else { return locked }
             do {
                 values.append(try engine.resolveSecretReference(reference: reference))
             } catch let error as SecretRefError {
@@ -271,6 +277,7 @@ final class CliServer: @unchecked Sendable {
                 return ["error": "\(reference): \(error.localizedDescription)", "code": "failed"]
             }
         }
+        guard engine.accessIsCurrent(generation: generation) else { return locked }
         return op == "read" ? ["value": values.first ?? ""] : ["values": values]
     }
 
@@ -367,6 +374,8 @@ extension AppModel: CliHost {
     }
 
     func approveCli(_ caller: CliCaller, done: @escaping @Sendable (Bool) -> Void) {
+        let generation = engine.accessGeneration()
+        guard engine.accessIsCurrent(generation: generation) else { return done(false) }
         if cliUnlocked && cliSessions.allows(caller.session) { return done(true) }
         #if VAULT_WALKTHROUGH
         if cliUnlocked, let approved = Walkthrough.cliApproval {
@@ -379,6 +388,7 @@ extension AppModel: CliHost {
             approve: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"), deny: tr("cli.deny"), everyApp: false
         )
         RequestPrompt.present(ask, from: caller.bundle, model: self) { outcome in
+            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
             switch outcome {
             case .denied: done(false)
             case .unlocked:
@@ -390,6 +400,7 @@ extension AppModel: CliHost {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             withExtendedLifetime(context) {}
+                            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
                             if approved { self.cliSessions.approve(caller.session) }
                             done(approved)
                         }
@@ -407,10 +418,22 @@ extension AppModel: CliHost {
     }
 
     func copySecretReference(_ field: Field, of item: ItemView) {
-        guard let reference = engine.secretReference(vault: item.vault, item: item.id, field: field) else { return say(tr("notice.noSecretReference")) }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(reference, forType: .string)
-        say(tr("notice.copied"))
+        let engine = self.engine
+        let workspace = account.current
+        let generation = engine.accessGeneration()
+        let vault = item.vault
+        let id = item.id
+        Task { @MainActor [weak self] in
+            let reference = await Task.detached {
+                engine.secretReference(vault: vault, item: id, field: field)
+            }.value
+            guard let self, account.current == workspace, screen.state == .unlocked,
+                  engine.accessIsCurrent(generation: generation) else { return }
+            guard let reference else { return say(tr("notice.noSecretReference")) }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(reference, forType: .string)
+            say(tr("notice.copied"))
+        }
     }
 }
 

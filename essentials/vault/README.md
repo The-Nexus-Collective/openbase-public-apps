@@ -59,6 +59,11 @@ After unlocking on Mac, Vault can respond to Chrome and serve already cached
 SSH keys while the first sync is still fetching data. Items not cached locally
 become available after the sync.
 
+Lock immediately hides Mac Vault content and stops approval of pending
+integration replies. The engine finishes clearing its session as soon as its
+current operation returns. Browser and clipboard requests do not block the Mac
+window while waiting for the engine.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

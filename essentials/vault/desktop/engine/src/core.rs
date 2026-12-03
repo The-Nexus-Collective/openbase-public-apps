@@ -154,6 +154,7 @@ pub enum WorkspaceJob {
 
 pub enum Input {
     Cmd(Command),
+    LockBarrier(u64),
     ContinueJob(String, WorkspaceJob),
     InitialSync(String, u64, Result<SyncSnapshot, ApiError>),
     SignedIn(Result<(), String>),
@@ -180,6 +181,8 @@ pub struct Views {
     pub windows: Vec<QuickItem>,
     pub notice: Option<String>,
     pub identities: Vec<IdentitySet>,
+    pub access_generation: u64,
+    lock_pending: bool,
 }
 
 impl Default for Views {
@@ -203,6 +206,8 @@ impl Default for Views {
             windows: Vec::new(),
             notice: None,
             identities: Vec::new(),
+            access_generation: 0,
+            lock_pending: false,
         }
     }
 }
@@ -215,6 +220,33 @@ pub struct Shared {
 impl Shared {
     pub fn views(&self) -> MutexGuard<'_, Views> {
         self.views.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn request_lock(&self) -> u64 {
+        let mut views = self.views();
+        let access_generation = views.access_generation.wrapping_add(1);
+        let mut account = views.account.clone();
+        account.unlocked_workspaces.clear();
+        // Clear all published data immediately, without waiting for the actor.
+        // Preserve the locked screen, including its non-secret unlock options.
+        let screen = match views.screen.state {
+            LockState::Unlocked | LockState::Unlocking => {
+                let mut locked = screen(LockState::Locked);
+                locked.touch_id = views.screen.touch_id;
+                locked.quick_unlock = views.screen.quick_unlock;
+                locked.mac_password = views.screen.mac_password;
+                locked.password_due = views.screen.password_due;
+                locked
+            }
+            _ => views.screen.clone(),
+        };
+        *views = Views { account, screen, access_generation, lock_pending: true, ..Views::default() };
+        access_generation
+    }
+
+    pub fn access_token(&self) -> Option<u64> {
+        let views = self.views();
+        (!views.lock_pending).then_some(views.access_generation)
     }
 }
 
@@ -1882,8 +1914,10 @@ impl Core {
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            self.tick();
-            self.publish();
+            if self.shared.access_token().is_some() {
+                self.tick();
+                self.publish();
+            }
         }
         for space in self.spaces.values_mut() {
             space.lock();
@@ -1995,6 +2029,34 @@ impl Core {
     }
 
     fn handle(&mut self, input: Input) {
+        if let Input::LockBarrier(generation) = input {
+            if self.shared.views().access_generation == generation {
+                self.command(Command::Lock);
+                self.recheck(false);
+                {
+                    let mut views = self.shared.views();
+                    if views.access_generation == generation {
+                        views.lock_pending = false;
+                    }
+                }
+                self.notify = true;
+                self.publish();
+            }
+            return;
+        }
+        if self.shared.access_token().is_none() {
+            match input {
+                Input::Cmd(Command::Listen(listener)) => self.command(Command::Listen(listener)),
+                Input::Cmd(Command::UnlockRequest { completion, .. }) => completion.completed(false),
+                // An account sign-in result is not a Vault unlock. Keep it
+                // until the barrier is handled instead of losing it.
+                Input::SignedIn(_) => {
+                    let _ = self.inbox.send(input);
+                }
+                _ => {}
+            }
+            return;
+        }
         match input {
             Input::Cmd(command) => {
                 // A snapshot taken before a write or an access change may not
@@ -2097,7 +2159,7 @@ impl Core {
                 let space = self.current.as_ref().and_then(|tenant| self.spaces.get_mut(tenant));
                 let _ = reply.send(space.ok_or_else(|| crypto_message(Error::Locked)).and_then(|space| space.export(&password, format)));
             }
-            Input::Quit => {}
+            Input::Quit | Input::LockBarrier(_) => {}
         }
     }
 
@@ -2136,7 +2198,7 @@ impl Core {
                         Some(password) => self.unlock(&password),
                         None => self.quick_unlock(),
                     };
-                completion.completed(unlocked);
+                completion.completed(unlocked && self.shared.access_token().is_some());
             }
             Command::SetQuickUnlock(enabled) => {
                 let binding = self.current.clone().and_then(|tenant| self.binding(&tenant));
@@ -2154,6 +2216,7 @@ impl Core {
             }
             Command::RequirePassword(seconds) => self.set_require(session::require(seconds)),
             Command::Lock => {
+                self.initial_sync.clear();
                 for space in self.spaces.values_mut() {
                     space.lock();
                     space.refresh_unlock(self.clock.as_ref());
@@ -2357,8 +2420,8 @@ impl Core {
             }
             Recover::CopyOld(index) => match self.space().map(|space| space.old_password(index)) {
                 Some(Ok(value)) => {
-                    if let Some(listener) = &self.listener {
-                        listener.clipboard(value.to_string());
+                    if let (Some(listener), Some(generation)) = (&self.listener, self.shared.access_token()) {
+                        listener.clipboard(value.to_string(), generation);
                     }
                 }
                 Some(Err(e)) => self.say(e),
@@ -2366,8 +2429,8 @@ impl Core {
             },
             Recover::CopyVersion(version) => match self.space().map(|space| space.version_password(version)) {
                 Some(Ok(value)) => {
-                    if let Some(listener) = &self.listener {
-                        listener.clipboard(value.to_string());
+                    if let (Some(listener), Some(generation)) = (&self.listener, self.shared.access_token()) {
+                        listener.clipboard(value.to_string(), generation);
                     }
                 }
                 Some(Err(e)) => self.say(e),
@@ -2551,8 +2614,8 @@ impl Core {
                     remember(&mut self.recent, (tenant, vault, item));
                     self.keep_recent();
                 }
-                if let Some(listener) = &self.listener {
-                    listener.clipboard(value.to_string());
+                if let (Some(listener), Some(generation)) = (&self.listener, self.shared.access_token()) {
+                    listener.clipboard(value.to_string(), generation);
                 }
             }
             Some(Err(e)) => self.say(e),
@@ -2631,6 +2694,9 @@ impl Core {
     fn offer_identities(&mut self, tenant: &str) {
         let Some(set) = self.spaces.get_mut(tenant).and_then(Space::identities) else { return };
         let mut views = self.shared.views();
+        if views.lock_pending {
+            return;
+        }
         views.identities.retain(|set| set.workspace != tenant);
         views.identities.push(set);
         drop(views);
@@ -3041,6 +3107,9 @@ impl Core {
     }
 
     fn publish(&mut self) {
+        if self.shared.access_token().is_none() {
+            return;
+        }
         let account = self.account();
         let screen = self.screen();
         let quick = self.quick_view();
@@ -3051,6 +3120,9 @@ impl Core {
         let windows = self.window_views();
         let changed = {
             let mut views = self.shared.views();
+            if views.lock_pending {
+                return;
+            }
             let changed = views.account != account
                 || views.screen != screen
                 || views.quick != quick

@@ -24,7 +24,7 @@ extension ExportError {
 }
 
 @MainActor
-private func saveExport(_ data: Data, format: ExportFormat) -> Bool? {
+private func saveExport(_ data: Data, format: ExportFormat, stillUnlocked: () -> Bool) -> Bool? {
     let panel = NSSavePanel()
     panel.title = tr("export.saveTitle")
     let day = Date().formatted(.iso8601.year().month().day())
@@ -32,7 +32,7 @@ private func saveExport(_ data: Data, format: ExportFormat) -> Bool? {
     panel.nameFieldStringValue = "\(tr("export.fileName", ["date": day])).\(ext)"
     panel.allowedContentTypes = [format == .csv ? .commaSeparatedText : UTType(filenameExtension: "1pux") ?? .data]
     panel.canCreateDirectories = true
-    guard panel.runModal() == .OK, let url = panel.url else { return nil }
+    guard panel.runModal() == .OK, let url = panel.url, stillUnlocked() else { return nil }
     do {
         try data.write(to: url)
         return true
@@ -111,6 +111,7 @@ struct ExportSheet: View {
         problem = nil
         let typed = password
         let chosen = format
+        let generation = model.engine.accessGeneration()
         password = ""
         Task { @MainActor in
             let result = await exportVaults(model.engine, password: typed, format: chosen)
@@ -120,8 +121,11 @@ struct ExportSheet: View {
                 problem = error.message
                 focused = true
             case .success(var file):
-                let saved = saveExport(file.bytes, format: chosen)
-                file.bytes.resetBytes(in: 0..<file.bytes.count)
+                defer { file.bytes.resetBytes(in: 0..<file.bytes.count) }
+                guard model.engine.accessIsCurrent(generation: generation) else { return }
+                let saved = saveExport(file.bytes, format: chosen) {
+                    model.engine.accessIsCurrent(generation: generation)
+                }
                 switch saved {
                 case nil:
                     focused = true

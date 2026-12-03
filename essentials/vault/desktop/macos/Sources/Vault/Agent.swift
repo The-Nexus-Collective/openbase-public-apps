@@ -256,6 +256,8 @@ final class SshAgentServer: @unchecked Sendable {
     }
 
     private func answer(_ message: Data, peer: SshPeer?) -> Data {
+        let generation = engine.accessGeneration()
+        guard engine.accessIsCurrent(generation: generation) else { return sshAgentFailure() }
         let config = DispatchQueue.main.sync { MainActor.assumeIsolated { SshAgent.configText() } }
         var found = engine.sshAgentKeys(config: config)
         if found.items.isEmpty, found.problem == nil, let peer, !DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { host?.agentUnlocked ?? false } }),
@@ -263,6 +265,7 @@ final class SshAgentServer: @unchecked Sendable {
         {
             found = engine.sshAgentKeys(config: config)
         }
+        guard engine.accessIsCurrent(generation: generation) else { return sshAgentFailure() }
         let problem = found.problem
         if let problem { Log.info("ssh agent: agent.toml: \(problem)") }
         DispatchQueue.main.async { MainActor.assumeIsolated { self.host?.sshConfig(problem: problem) } }
@@ -281,6 +284,7 @@ final class SshAgentServer: @unchecked Sendable {
                 Log.info("ssh agent: \(peer.app) was denied")
                 return sshAgentFailure()
             }
+            guard engine.accessIsCurrent(generation: generation) else { return sshAgentFailure() }
             return sshAgentReply(message: message, keys: [item.key])
         case .other:
             return sshAgentFailure()
@@ -343,6 +347,8 @@ extension AppModel: SshAgentHost {
     }
 
     func approveSsh(_ peer: SshPeer, _ item: SshAgentItem, done: @escaping @Sendable (Bool) -> Void) {
+        let generation = engine.accessGeneration()
+        guard engine.accessIsCurrent(generation: generation) else { return done(false) }
         let key = "\(item.vault)/\(item.item)"
         if sshApprovals.allows(peer, key: key) { return done(true) }
         #if VAULT_WALKTHROUGH
@@ -357,20 +363,24 @@ extension AppModel: SshAgentHost {
             everyApp: Preferences.sshAskFor != .request
         )
         RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
+            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
             switch outcome {
             case .denied: done(false)
             case .unlocked:
                 self.sshApprovals.unlocked(by: peer)
                 done(true)
-            case .approved(let everyApp): self.confirmSsh(peer, key: key, everyApp: everyApp, done: done)
+            case .approved(let everyApp): self.confirmSsh(peer, key: key, everyApp: everyApp, generation: generation, done: done)
             }
         }
     }
 
     func unlockSsh(_ peer: SshPeer, done: @escaping @Sendable (Bool) -> Void) {
+        let generation = engine.accessGeneration()
+        guard engine.accessIsCurrent(generation: generation) else { return done(false) }
         guard !agentUnlocked else { return done(true) }
         let ask = RequestAsk(app: peer.app, title: tr("ssh.approveAny", ["app": peer.app]), detail: "", approve: tr("unlock"), deny: tr("ssh.deny"), everyApp: false, unlockOnly: true)
         RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
+            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
             switch outcome {
             case .denied: done(false)
             case .unlocked:
@@ -385,12 +395,13 @@ extension AppModel: SshAgentHost {
         if sshConfigProblem != problem { sshConfigProblem = problem }
     }
 
-    private func confirmSsh(_ peer: SshPeer, key: String, everyApp: Bool, done: @escaping @Sendable (Bool) -> Void) {
+    private func confirmSsh(_ peer: SshPeer, key: String, everyApp: Bool, generation: UInt64, done: @escaping @Sendable (Bool) -> Void) {
         let context = LAContext()
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("ssh.reason", ["app": peer.app])) { approved, _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     withExtendedLifetime(context) {}
+                    guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
                     if approved { self.sshApprovals.approve(peer, key: key, everyApp: everyApp) }
                     done(approved)
                 }
