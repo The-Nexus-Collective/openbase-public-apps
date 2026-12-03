@@ -1,0 +1,31 @@
+{
+  "id": "ld2-join-mid-month",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Joins 15 August: four full months of employment, 20 × 4/12 = 6.67 → 7",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-08-15",
+    "workingTime": [
+      {
+        "from": "2027-08-15",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1.0,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 7
+    }
+  ]
+}

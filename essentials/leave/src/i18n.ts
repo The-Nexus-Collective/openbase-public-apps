@@ -2,6 +2,7 @@ import { useMe } from '@openbase/app-sdk/react'
 import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { typeKey } from '../shared/catalog'
 import { strings, type Key } from '../shared/strings'
 
 export function useT() {
@@ -50,7 +51,7 @@ export function formatNumber(n: number, locale: string): string {
 export function typeName(t: T, key: string | null | undefined, own?: string | null): string {
   if (own) return own
   if (!key) return t('away')
-  return t(`type_${key}` as Key)
+  return t(typeKey(key) as Key)
 }
 
 export function periodText(a: { startDate: string; endDate: string }, locale: string): string {

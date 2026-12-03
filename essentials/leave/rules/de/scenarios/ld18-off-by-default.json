@@ -1,0 +1,23 @@
+{
+  "id": "ld18-off-by-default",
+  "obligations": [
+    "LD18"
+  ],
+  "title": "Parental leave reduces nothing unless the legal entity declares reductions (L17)",
+  "fn": "reductions",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "de.parental",
+        "span": {
+          "from": "2027-03-15",
+          "to": "2027-08-20"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": []
+}

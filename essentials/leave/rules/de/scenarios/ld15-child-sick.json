@@ -1,0 +1,20 @@
+{
+  "id": "ld15-child-sick",
+  "obligations": [
+    "LD15"
+  ],
+  "title": "A sick child has its own yearly limit, a hint",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "de.child-sick"
+  },
+  "expect": {
+    "counts": "own",
+    "limit": {
+      "key": "de.release.childSick",
+      "per": "year"
+    },
+    "health": true
+  }
+}

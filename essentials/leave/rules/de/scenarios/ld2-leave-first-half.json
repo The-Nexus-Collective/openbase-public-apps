@@ -1,0 +1,21 @@
+{
+  "id": "ld2-leave-first-half",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Leaves on 31 May after the waiting period: 20 × 5/12 = 8.33, a fraction below a half stays",
+  "fn": "entitlement",
+  "facts": {
+    "exit": "2027-05-31"
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 8.3333,
+      "rule": "de.LD2.pro-rata"
+    }
+  ]
+}

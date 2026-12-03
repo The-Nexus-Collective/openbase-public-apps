@@ -1,0 +1,32 @@
+{
+  "id": "ld13-certificate-day-1",
+  "obligations": [
+    "LD13"
+  ],
+  "title": "The company asks for it from the first day",
+  "fn": "sickness",
+  "facts": {
+    "settings": [
+      {
+        "key": "de.sick.certificateFromDay",
+        "value": 1,
+        "validFrom": "2023-01-01"
+      }
+    ]
+  },
+  "input": {
+    "sick": [
+      {
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-10"
+        },
+        "certificate": "expected"
+      }
+    ],
+    "on": "2027-03-01"
+  },
+  "expect": {
+    "certificateFrom": "2027-03-01"
+  }
+}

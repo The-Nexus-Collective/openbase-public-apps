@@ -1,0 +1,272 @@
+import {
+  addDays,
+  addMonths,
+  clampSetting,
+  createValues,
+  eachDay,
+  firstOfMonth,
+  intersect,
+  onMonthDay,
+  round,
+  yearOf,
+  yearSpan,
+  type Day,
+  type DatedValue,
+  type Facts,
+  type Finding,
+  type Room,
+  type Span,
+  type Value,
+} from '../core'
+import type { Booking, Grant, LeavePack, Reduction, StatutoryType } from '../leave'
+import table from './values.json'
+
+/**
+ * Leave's German pack (docs/designs/hr-bundle/country-rule-packs.md, 2.2; leave/obligations-de.md LD1–LD20).
+ * Every legal number is a dated row of values.json; the functions are pure. Not legal advice: Max and an
+ * employment lawyer review it before a customer goes live (CP1).
+ */
+
+const VALUES = table.values as DatedValue[]
+const ROOMS = table.rooms as Room[]
+const values = createValues(VALUES)
+
+/** A company setting where the pack has one, inside its room on the day; else the law's value. */
+function setting<T extends Value>(facts: Facts, key: string, on: Day): T {
+  const own = facts.settings.get<T>(key, on)
+  if (own === undefined) return values.get<T>(key, on)
+  if (typeof own !== 'number') return own
+  return clampSetting({ rooms: ROOMS, values, key, value: own, on, basis: 'company' }).value as T
+}
+
+/** The working days a week on a day: the working time valid then, else the nearest one. */
+function daysPerWeek(facts: Facts, on: Day): number {
+  const list = facts.workingTime
+  const hit = list.find((w) => w.from <= on && (w.to === null || on <= w.to))
+  if (hit) return hit.daysPerWeek
+  const before = [...list].filter((w) => w.from <= on).pop()
+  return (before ?? list[0])?.daysPerWeek ?? 5
+}
+
+/** § 3 BUrlG: 24 working days on a six-day week, scaled to the days a week, for one twelfth of a year. */
+const twelfth = (facts: Facts, on: Day) => (values.get<number>('de.leave.minimumSixDayWeek', on) * daysPerWeek(facts, on)) / 6 / 12
+
+/** Full months of employment counted from `from` (15 August to 14 September is one), not past `to`. */
+function employmentMonths(from: Day, to: Day): Day[] {
+  const out: Day[] = []
+  for (let n = 1; addDays(addMonths(from, n), -1) <= to; n++) out.push(addMonths(from, n - 1))
+  return out
+}
+
+/** § 5 (2) BUrlG: a fraction of at least half a day rounds up to a whole day; a smaller one stays. */
+function roundProRata(n: number, on: Day): number {
+  const whole = Math.floor(round(n, 6))
+  return round(n - whole, 6) >= values.get<number>('de.leave.proRata.roundUpFrom', on) ? whole + 1 : round(n, 4)
+}
+
+/** The full statutory part of a year, per period by that period's days a week (L3, LD12): each calendar month a twelfth. */
+function fullYear(facts: Facts, year: number): number {
+  let sum = 0
+  for (let m = 1; m <= 12; m++) sum += twelfth(facts, `${year}-${String(m).padStart(2, '0')}-01`)
+  return round(sum, 4)
+}
+
+type Case = { kind: 'full' } | { kind: 'pro-rata'; from: Day; to: Day; leaving: boolean }
+
+/** Which of § 4 and § 5 BUrlG decides a year (LD2). */
+function caseOf(facts: Facts, year: number): Case | null {
+  const y = yearSpan(year)
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  if (!employed) return null
+  const waitingEnd = addDays(addMonths(facts.start, values.get<number>('de.leave.waitingMonths', y.from)), -1)
+  // § 5 (1) a: joined this year and the waiting period is not over within it.
+  if (facts.start >= y.from && waitingEnd > y.to) return { kind: 'pro-rata', from: facts.start, to: employed.to, leaving: !!facts.exit && facts.exit <= y.to }
+  // § 5 (1) b: leaves before the waiting period is over.
+  if (facts.exit && facts.exit < waitingEnd) return { kind: 'pro-rata', from: employed.from, to: facts.exit, leaving: true }
+  // § 5 (1) c: leaves in the first half of a year after the waiting period.
+  if (facts.exit && facts.exit <= `${year}-06-30`) return { kind: 'pro-rata', from: y.from, to: facts.exit, leaving: true }
+  return { kind: 'full' }
+}
+
+/** The statutory part of a year as the law gives it, before what was taken and the previous employer. */
+function statutory(facts: Facts, year: number): { amount: number; rule: string } | null {
+  const c = caseOf(facts, year)
+  if (!c) return null
+  if (c.kind === 'full') return { amount: fullYear(facts, year), rule: 'de.LD1.annual' }
+  const months = employmentMonths(c.from, c.to)
+  const raw = months.reduce((s, m) => s + twelfth(facts, m), 0)
+  return { amount: roundProRata(raw, c.from), rule: 'de.LD2.pro-rata' }
+}
+
+const taken = (bookings: readonly Booking[]) => round(bookings.reduce((s, b) => s + b.amount, 0), 4)
+
+function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly Booking[] }): Grant[] {
+  const s = statutory(facts, year)
+  if (!s) return []
+  const c = caseOf(facts, year)!
+  const on = facts.start > `${year}-01-01` ? facts.start : `${year}-01-01`
+  let amount = s.amount
+  let rule = s.rule
+  // § 5 (3) BUrlG: leave already granted beyond the pro rata part is not taken back on leaving.
+  if (c.kind === 'pro-rata' && c.leaving) {
+    const kept = Math.min(taken(bookings), fullYear(facts, year))
+    if (kept > amount) {
+      amount = kept
+      rule = 'de.LD2.keep-taken'
+    }
+  }
+  const grants: Grant[] = [{ year, on, amount, kind: 'annual', rule, keys: ['de.leave.minimumSixDayWeek', 'de.leave.waitingMonths', 'de.leave.proRata.roundUpFrom'] }]
+  // § 6 (1) BUrlG: what the previous employer granted in the same year is not granted again (LD3).
+  const previous = yearOf(facts.start) === year ? (facts.previous.leaveGranted ?? 0) : 0
+  if (previous > 0) grants.push({ year, on, amount: -Math.min(previous, amount), kind: 'previous', rule: 'de.LD3.previous', keys: [] })
+  return grants
+}
+
+const REDUCING: Record<string, string> = { 'de.parental': 'de.LD18.reduction', 'de.care-leave': 'de.LD19.reduction', unpaid: 'de.unpaid.reduction' }
+
+/** § 17 (1) BEEG, § 4 (4) PflegeZG, unpaid special leave: a twelfth per full calendar month of full release, proposed for HR (L17). */
+function reductions({ facts, year, absences }: { facts: Facts; year: number; absences: readonly { type: string; span: Span; partTimeWork: boolean }[] }): Reduction[] {
+  const on = `${year}-01-01`
+  if (setting<boolean>(facts, 'de.leave.reductions', on) !== true) return []
+  const out: Reduction[] = []
+  for (const a of absences) {
+    const rule = REDUCING[a.type]
+    if (!rule || a.partTimeWork) continue
+    const cut = intersect(a.span, yearSpan(year))
+    if (!cut) continue
+    let amount = 0
+    for (let m = firstOfMonth(cut.from); m <= cut.to; m = addMonths(m, 1)) {
+      const last = addDays(addMonths(m, 1), -1)
+      if (m >= cut.from && last <= cut.to) amount += twelfth(facts, m)
+    }
+    if (amount > 0) out.push({ year, amount: round(amount, 4), because: a.span, rule, mode: 'proposed' })
+  }
+  return out
+}
+
+/** Whether the sick periods cover every day of a span. */
+function covered(sick: readonly { span: Span }[], span: Span): boolean {
+  return eachDay(span).every((d) => sick.some((s) => s.span.from <= d && d <= s.span.to))
+}
+
+function afterYear({ facts, year, left, notices, sick }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[] }) {
+  const y = yearSpan(year)
+  const carry = onMonthDay(values.get<string>('de.leave.carryOverUntil', y.to), year + 1)
+  const noticeOn = onMonthDay(setting<string>(facts, 'de.leave.noticeDate', y.from), year)
+  const weeks = setting<number>(facts, 'de.leave.noticeWeeksBeforeExpiry', y.to)
+  const told = notices.some((n) => n.year === year && n.rule === 'de.LD6.notice')
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  // LD8: sick the whole year (or from the year's end through the carry-over), statutory days lapse 15 months after the year.
+  const lapse = addMonths(y.to, values.get<number>('de.leave.sickLapseMonths', y.to))
+  const sickAllYear = !!employed && covered(sick, employed)
+  const sickThrough = told && covered(sick, { from: y.to, to: carry })
+  const expiresOn = sickAllYear || sickThrough ? lapse : told ? carry : null
+  const running = !facts.exit || facts.exit >= noticeOn
+  const notices_: { on: Day; to: 'person' | 'hr'; rule: string }[] = []
+  if (left > 0 && running && employed) notices_.push({ on: noticeOn, to: 'person', rule: 'de.LD6.notice' })
+  if (left > 0 && told && (!facts.exit || facts.exit > y.to)) notices_.push({ on: addDays(carry, -7 * weeks), to: 'person', rule: 'de.LD6.reminder' })
+  const deadlines = left > 0 && !told && running && employed ? [{ on: addDays(noticeOn, 14), rule: 'de.LD6.not-told' }] : []
+  return { expiresOn, overdueFrom: null, notices: notices_, deadlines }
+}
+
+function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Span; certificate: string }[]; on: Day }) {
+  const fromDay = setting<number>(facts, 'de.sick.certificateFromDay', on)
+  const sorted = [...sick].sort((a, b) => a.span.from.localeCompare(b.span.from))
+  const current = sorted.find((s) => s.span.from <= on && on <= s.span.to) ?? sorted.filter((s) => s.span.from <= on).pop() ?? sorted[0]
+  const limitDays = values.get<number>('de.sick.continuedPayWeeks', on) * 7
+  const findings: Finding[] = []
+  const counters = []
+  if (current) {
+    const used = eachDay({ from: current.span.from, to: current.span.to < on ? current.span.to : on }).length
+    counters.push({ rule: 'de.LD13.continued-pay', used, limit: limitDays, unit: 'days' as const, per: 'illness' as const })
+    if (used > limitDays) findings.push({ rule: 'de.LD13.continued-pay-end', severity: 'info', to: 'hr', on: addDays(current.span.from, limitDays), data: { days: limitDays } })
+    const waitingEnd = addDays(facts.start, values.get<number>('de.sick.waitingWeeks', on) * 7 - 1)
+    if (current.span.from <= waitingEnd) findings.push({ rule: 'de.LD13.waiting', severity: 'info', to: 'hr', on: current.span.from, data: { until: waitingEnd } })
+  }
+  // § 167 (2) SGB IX: more than six weeks of incapacity within twelve months: HR offers the BEM (L9).
+  const bem = values.get<number>('de.sick.bemWeeks', on) * 7
+  const window = { from: addDays(on, -364), to: on }
+  const days = [...new Set(sorted.flatMap((s) => { const cut = intersect(s.span, window); return cut ? eachDay(cut) : [] }))].sort()
+  if (days.length > bem) findings.push({ rule: 'de.L9.bem', severity: 'warning', to: 'hr', on: days[bem]!, data: { days: days.length } })
+  return {
+    reportBy: current?.span.from ?? null,
+    certificateFrom: current ? addDays(current.span.from, fromDay - 1) : null,
+    certificate: 'eau',
+    counters,
+    findings,
+  }
+}
+
+function yearChecks({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly Booking[] }): Finding[] {
+  const unbroken = values.get<number>('de.leave.unbrokenDays', `${year}-01-01`)
+  if (!caseOf(facts, year) || fullYear(facts, year) < unbroken || !bookings.length) return []
+  // § 7 (2) BUrlG: one part of at least 12 consecutive working days where more is due (LD4); a hint, never a block.
+  if (bookings.some((b) => b.amount >= unbroken)) return []
+  return [{ rule: 'de.LD4.unbroken', severity: 'info', to: 'hr', on: `${year}-12-31`, data: { year, days: unbroken } }]
+}
+
+function exitFigures({ facts, year, left, bookings }: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }) {
+  const granted = entitlement({ facts, year, bookings }).reduce((s, g) => s + g.amount, 0)
+  // § 7 (4) BUrlG: what is left at the end is paid (LD11); § 6 (2): the certificate states what was granted and taken (LD3).
+  return { inLieu: Math.max(0, round(left, 4)), figures: { 'de.LD3.granted': round(granted, 4), 'de.LD3.taken': taken(bookings) } }
+}
+
+/** L24: leave records three years after the end of the year the days could last be claimed; sick records one year after the year's end. */
+function retention({ record, date }: { record: string; facts: Facts; date: Day }): Day | null {
+  const y = yearOf(date)
+  if (record === 'sickness' || record === 'certificate') return `${y + values.get<number>('de.records.sickYears', date)}-12-31`
+  return `${y + 1 + values.get<number>('de.records.leaveYears', date)}-12-31`
+}
+
+const type = (key: string, t: Omit<StatutoryType, 'key'>): StatutoryType => ({ key, ...t })
+
+const TYPES: StatutoryType[] = [
+  type('de.child-sick', { category: 'child-sick', counts: 'own', limit: { key: 'de.release.childSick', per: 'year' }, approval: 'none', away: true, health: true, interruptsLeave: false, reducesAnnual: false }),
+  type('de.maternity', { category: 'maternity', counts: 'none', approval: 'none', away: true, health: true, interruptsLeave: true, reducesAnnual: false, bookedBy: 'hr' }),
+  type('de.parental', { category: 'parental', counts: 'none', approval: 'none', away: true, health: false, interruptsLeave: false, reducesAnnual: true, bookedBy: 'hr' }),
+  type('de.short-term-care', { category: 'care', counts: 'own', limit: { key: 'de.release.shortTermCare', per: 'occasion' }, approval: 'grant', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+  type('de.care-leave', { category: 'care', counts: 'none', approval: 'none', away: true, health: false, interruptsLeave: false, reducesAnnual: true, bookedBy: 'hr' }),
+  type('de.rehabilitation', { category: 'sick', counts: 'none', approval: 'none', away: true, health: true, interruptsLeave: true, reducesAnnual: false }),
+  type('de.special-wedding', { category: 'special', counts: 'own', limit: { key: 'de.release.wedding', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+  type('de.special-birth', { category: 'special', counts: 'own', limit: { key: 'de.release.birth', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+  type('de.special-death', { category: 'special', counts: 'own', limit: { key: 'de.release.death', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+  type('de.special-moving', { category: 'special', counts: 'own', limit: { key: 'de.release.moving', per: 'occasion' }, approval: 'request', away: true, health: false, interruptsLeave: false, reducesAnnual: false }),
+]
+
+export const dePack: LeavePack = {
+  country: 'DE',
+  firstDay: '2023-01-01',
+  values: VALUES,
+  rooms: ROOMS,
+  flags: [],
+  reviewed: null,
+  types: TYPES,
+  rules: [
+    'de.LD1.annual',
+    'de.LD2.pro-rata',
+    'de.LD2.keep-taken',
+    'de.LD3.previous',
+    'de.LD4.unbroken',
+    'de.LD6.notice',
+    'de.LD6.reminder',
+    'de.LD6.not-told',
+    'de.LD13.continued-pay',
+    'de.LD13.continued-pay-end',
+    'de.LD13.waiting',
+    'de.L9.bem',
+    'de.LD18.reduction',
+    'de.LD19.reduction',
+    'de.unpaid.reduction',
+  ],
+  unit: () => ({ unit: 'days', halfDays: true }),
+  entitlement,
+  reductions,
+  afterYear,
+  sickness,
+  yearChecks,
+  exitFigures,
+  retention,
+}
+
+/** For tests and the review list: the full statutory part of a year, as HR Core's `statutoryLeave` hints it. */
+export const deFullYear = fullYear

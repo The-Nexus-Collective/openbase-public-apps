@@ -1,0 +1,25 @@
+{
+  "id": "ld5-expiry-after-notice",
+  "obligations": [
+    "LD5",
+    "LD6"
+  ],
+  "title": "Told in 2026: what is left of 2026 expires on 31 March 2027",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 4,
+    "notices": [
+      {
+        "year": 2026,
+        "on": "2026-10-01",
+        "rule": "de.LD6.notice"
+      }
+    ],
+    "sick": []
+  },
+  "expect": {
+    "expiresOn": "2027-03-31"
+  }
+}

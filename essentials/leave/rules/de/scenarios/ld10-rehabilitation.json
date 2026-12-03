@@ -1,0 +1,17 @@
+{
+  "id": "ld10-rehabilitation",
+  "obligations": [
+    "LD10"
+  ],
+  "title": "Rehabilitation takes no leave and gives leave back",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "de.rehabilitation"
+  },
+  "expect": {
+    "counts": "none",
+    "interruptsLeave": true,
+    "health": true
+  }
+}

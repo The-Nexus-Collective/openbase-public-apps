@@ -1,0 +1,31 @@
+{
+  "id": "ld6-not-told",
+  "obligations": [
+    "LD6"
+  ],
+  "title": "Not told: the days do not expire; a notice is due on 1 October and HR sees who was not told",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 4,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "expiresOn": null,
+    "notices": [
+      {
+        "on": "2026-10-01",
+        "to": "person",
+        "rule": "de.LD6.notice"
+      }
+    ],
+    "deadlines": [
+      {
+        "on": "2026-10-15",
+        "rule": "de.LD6.not-told"
+      }
+    ]
+  }
+}

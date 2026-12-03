@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
-type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean }
+type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr' }
 type Line = { year: number; part: string; granted: number; taken: number; left: number; expiresOn: string | null }
 export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[] }
 
@@ -14,7 +14,7 @@ const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', wi
 export function RequestDialog({ open, account, person, onClose }: { open: boolean; account: Account; person?: string; onClose: () => void }) {
   const { t } = useT()
   const request = useAction(app, 'requestAbsence')
-  const types = account.types.filter((x) => !(x.source === 'statutory' && x.approval === 'none' && !x.health) || person)
+  const types = account.types.filter((x) => !x.bookedBy || person)
   const [type, setType] = useState(types[0]?.key ?? 'vacation')
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')

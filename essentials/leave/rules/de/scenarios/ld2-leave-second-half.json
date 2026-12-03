@@ -1,0 +1,21 @@
+{
+  "id": "ld2-leave-second-half",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Leaves on 30 September after the waiting period: the full year",
+  "fn": "entitlement",
+  "facts": {
+    "exit": "2027-09-30"
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 20,
+      "rule": "de.LD1.annual"
+    }
+  ]
+}

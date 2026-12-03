@@ -1,0 +1,19 @@
+{
+  "id": "ld19-short-term-care",
+  "obligations": [
+    "LD19"
+  ],
+  "title": "Short-term care: up to ten working days per case",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "de.short-term-care"
+  },
+  "expect": {
+    "counts": "own",
+    "limit": {
+      "key": "de.release.shortTermCare",
+      "per": "occasion"
+    }
+  }
+}

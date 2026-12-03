@@ -1,0 +1,32 @@
+{
+  "id": "ld2-join-march-full",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Joins 1 March, the waiting period ends within the year: the full 20 days (§ 4)",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-03-01",
+    "workingTime": [
+      {
+        "from": "2027-03-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1.0,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 20,
+      "rule": "de.LD1.annual"
+    }
+  ]
+}

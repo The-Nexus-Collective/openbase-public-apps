@@ -1,0 +1,31 @@
+{
+  "id": "ld2-keep-taken",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Leaves on 31 March having taken 15 days: they are not taken back (§ 5 (3))",
+  "fn": "entitlement",
+  "facts": {
+    "exit": "2027-03-31"
+  },
+  "input": {
+    "year": 2027,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-01-22"
+        },
+        "amount": 15,
+        "days": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 15,
+      "rule": "de.LD2.keep-taken"
+    }
+  ]
+}

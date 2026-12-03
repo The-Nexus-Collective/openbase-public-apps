@@ -1,0 +1,26 @@
+{
+  "id": "ld8-sick-all-year",
+  "obligations": [
+    "LD8"
+  ],
+  "title": "Unable to work all of 2026: statutory days lapse 15 months after the year",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 20,
+    "notices": [],
+    "sick": [
+      {
+        "span": {
+          "from": "2025-11-01",
+          "to": "2027-02-28"
+        },
+        "certificate": "received"
+      }
+    ]
+  },
+  "expect": {
+    "expiresOn": "2028-03-31"
+  }
+}

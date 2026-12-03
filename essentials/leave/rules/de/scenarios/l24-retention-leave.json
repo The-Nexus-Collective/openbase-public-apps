@@ -1,0 +1,14 @@
+{
+  "id": "l24-retention-leave",
+  "obligations": [
+    "L24"
+  ],
+  "title": "An absence of May 2026 is kept until the end of 2030",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "absence",
+    "date": "2026-05-01"
+  },
+  "expect": "2030-12-31"
+}

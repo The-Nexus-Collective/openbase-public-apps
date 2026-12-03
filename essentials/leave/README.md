@@ -69,6 +69,7 @@ The law comes from packs in `rules/`, never from the core:
 | `rules/leave.ts` | What Leave asks a pack: `unit`, `entitlement`, `reductions`, `afterYear`, `sickness`, `yearChecks`, `exitFigures`, `retention`, and its statutory types. |
 | `rules/neutral.ts` | The neutral pack for a country without rules: days, no statutory grants or types, no expiry. HR sees that nothing is checked against the law. |
 | `rules/registry.ts` | The countries with packs. A new country is a new folder and a line here. |
+| `rules/de/` | Germany (LD1–LD20, L9, L24): `values.json` (dated values and the rooms of company settings), `pack.ts` (the functions), `obligations.json` (each obligation and where it is carried) and `scenarios/` (one case or more per obligation the pack carries). Not reviewed by a lawyer yet: HR sees "German rules not yet reviewed" (CP1). |
 
 A pack's legal values are dated rows (`values.json`, one row per key and
 validity span, each with its source); a calculation reads the row valid on
@@ -76,9 +77,23 @@ the day it concerns, and a law change is a new row. Company settings
 (`settings`) apply per legal entity from a day on and may only move a value
 inside the pack's room.
 
+## Daily duties
+
+Every night, and when HR recalculates an account, Leave as the app brings each
+account in line, sends the notices a pack schedules (kept in `notices` as
+evidence), expects sick notes from the pack's day, proposes the statutory
+reductions HR declares or dismisses, and deletes absences and sick notes past
+the pack's retention date unless HR keeps them. HR's desk (`/hr`) shows what
+to look at, the sick notes to mark, the reductions to decide and the month's
+export for payroll.
+
 ## Tests
 
-`tests/rules-core.test.ts` tests the shared core with plain data; the app's
-own tests run as for every Essential (`scripts/essentials/test.ts leave`).
+`tests/rules-core.test.ts` tests the shared core with plain data;
+`tests/packs.test.ts` runs every pack's scenarios, checks that each carried
+obligation has one, sweeps every function over the months from the pack's
+first day to two years ahead, checks the tables and rooms and that every rule
+code and type has a string in every language. The app's own tests run as for
+every Essential (`scripts/essentials/test.ts leave`).
 
 It speaks English, German, Polish and Norwegian.

@@ -1,0 +1,42 @@
+{
+  "id": "ld13-l9-six-weeks",
+  "obligations": [
+    "LD13",
+    "L9"
+  ],
+  "title": "Fifty days of one illness: continued pay ends after six weeks; HR is asked to offer a BEM",
+  "fn": "sickness",
+  "facts": {},
+  "input": {
+    "sick": [
+      {
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-02-22"
+        },
+        "certificate": "received"
+      }
+    ],
+    "on": "2027-02-22"
+  },
+  "expect": {
+    "counters": [
+      {
+        "rule": "de.LD13.continued-pay",
+        "used": 50,
+        "limit": 42
+      }
+    ],
+    "findings": [
+      {
+        "rule": "de.LD13.continued-pay-end",
+        "on": "2027-02-15"
+      },
+      {
+        "rule": "de.L9.bem",
+        "to": "hr",
+        "on": "2027-02-15"
+      }
+    ]
+  }
+}

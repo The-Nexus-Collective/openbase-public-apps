@@ -1,0 +1,36 @@
+{
+  "id": "ld19-care",
+  "obligations": [
+    "LD19"
+  ],
+  "title": "Declared: two full months of care leave",
+  "fn": "reductions",
+  "facts": {
+    "settings": [
+      {
+        "key": "de.leave.reductions",
+        "value": true,
+        "validFrom": "2023-01-01"
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "de.care-leave",
+        "span": {
+          "from": "2027-02-01",
+          "to": "2027-03-31"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 3.3333,
+      "rule": "de.LD19.reduction"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "ld3-ld11-exit",
+  "obligations": [
+    "LD3",
+    "LD11"
+  ],
+  "title": "Leaves on 30 September with 3 days left: paid in lieu; the certificate states granted and taken",
+  "fn": "exitFigures",
+  "facts": {
+    "exit": "2027-09-30"
+  },
+  "input": {
+    "year": 2027,
+    "left": 3,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-06-07",
+          "to": "2027-06-18"
+        },
+        "amount": 10,
+        "days": []
+      }
+    ]
+  },
+  "expect": {
+    "inLieu": 3,
+    "figures": {
+      "de.LD3.granted": 20,
+      "de.LD3.taken": 10
+    }
+  }
+}

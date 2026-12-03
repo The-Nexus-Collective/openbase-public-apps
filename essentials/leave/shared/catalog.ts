@@ -131,5 +131,8 @@ export const typeOfAbsence = (a: { type: string; healthType?: string | null }) =
 /** What colleagues see: the type when HR shows it, else nothing (away). */
 export const shownAsOf = (t: TypeDef) => (t.shown && !t.health ? t.key : null)
 
+/** The string key naming a built-in or statutory type: `pl.on-demand` → `type_pl-on-demand`. */
+export const typeKey = (key: string) => `type_${key.replace(/[^A-Za-z0-9-]/g, '-')}` as `type_${string}`
+
 /** Approvals' kind: lower-case letters, digits and dashes. */
 export const approvalKind = (key: string) => key.replace(/[^a-z0-9-]/g, '-')

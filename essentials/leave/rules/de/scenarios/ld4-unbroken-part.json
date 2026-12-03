@@ -1,0 +1,25 @@
+{
+  "id": "ld4-unbroken-part",
+  "obligations": [
+    "LD4"
+  ],
+  "title": "A part of twelve working days: nothing to say",
+  "fn": "yearChecks",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-07-06",
+          "to": "2026-07-21"
+        },
+        "amount": 12,
+        "days": []
+      }
+    ],
+    "plan": []
+  },
+  "expect": []
+}

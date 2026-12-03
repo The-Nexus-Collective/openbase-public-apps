@@ -66,6 +66,8 @@ export type StatutoryType = {
   askAheadDays?: number
   /** The figure from the previous employer that counts against the limit. */
   acrossEmployers?: string
+  /** Booked only by HR, never asked for by the person (maternity, parental and care leave). */
+  bookedBy?: 'hr'
 }
 
 export type LeavePack = PackBase & {

@@ -1,0 +1,33 @@
+{
+  "id": "ld6-reminder",
+  "obligations": [
+    "LD6"
+  ],
+  "title": "Told: a second notice six weeks before 31 March",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 4,
+    "notices": [
+      {
+        "year": 2026,
+        "on": "2026-10-01",
+        "rule": "de.LD6.notice"
+      }
+    ],
+    "sick": []
+  },
+  "expect": {
+    "notices": [
+      {
+        "on": "2026-10-01",
+        "rule": "de.LD6.notice"
+      },
+      {
+        "on": "2027-02-17",
+        "rule": "de.LD6.reminder"
+      }
+    ]
+  }
+}

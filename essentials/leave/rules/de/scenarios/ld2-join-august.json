@@ -1,0 +1,37 @@
+{
+  "id": "ld2-join-august",
+  "obligations": [
+    "LD2"
+  ],
+  "title": "Four days a week, joins 1 August: 16 × 5/12 = 6.67, rounded up to 7 (§ 5 (2))",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-08-01",
+    "workingTime": [
+      {
+        "from": "2027-08-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 32,
+        "daysPerWeek": 4,
+        "fte": 0.8,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 7,
+      "on": "2027-08-01",
+      "rule": "de.LD2.pro-rata"
+    }
+  ],
+  "golden": {
+    "by": "country-rule-packs.md, 2.2 (example, to be confirmed by the lawyer)",
+    "on": "2026-12-03"
+  }
+}

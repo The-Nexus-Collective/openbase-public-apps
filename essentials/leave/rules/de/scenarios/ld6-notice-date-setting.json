@@ -1,0 +1,31 @@
+{
+  "id": "ld6-notice-date-setting",
+  "obligations": [
+    "LD6"
+  ],
+  "title": "The company sends the notice on 1 September",
+  "fn": "afterYear",
+  "facts": {
+    "settings": [
+      {
+        "key": "de.leave.noticeDate",
+        "value": "09-01",
+        "validFrom": "2023-01-01"
+      }
+    ]
+  },
+  "input": {
+    "year": 2026,
+    "left": 2,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "notices": [
+      {
+        "on": "2026-09-01",
+        "rule": "de.LD6.notice"
+      }
+    ]
+  }
+}

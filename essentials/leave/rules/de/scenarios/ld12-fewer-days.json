@@ -1,0 +1,39 @@
+{
+  "id": "ld12-fewer-days",
+  "obligations": [
+    "LD12"
+  ],
+  "title": "Five days a week until June, three from July: 20 × 6/12 + 12 × 6/12 = 16",
+  "fn": "entitlement",
+  "facts": {
+    "workingTime": [
+      {
+        "from": "2020-01-01",
+        "to": "2027-06-30",
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1.0,
+        "contractualLeave": null
+      },
+      {
+        "from": "2027-07-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 24,
+        "daysPerWeek": 3,
+        "fte": 0.6,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 16
+    }
+  ]
+}

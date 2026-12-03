@@ -1,0 +1,18 @@
+{
+  "id": "ld17-maternity",
+  "obligations": [
+    "LD17"
+  ],
+  "title": "Maternity protection is booked by HR, takes no leave and does not reduce it",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "de.maternity"
+  },
+  "expect": {
+    "counts": "none",
+    "bookedBy": "hr",
+    "reducesAnnual": false,
+    "interruptsLeave": true
+  }
+}

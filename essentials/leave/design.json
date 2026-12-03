@@ -1366,6 +1366,15 @@
         "absences.kept",
         "notices.kept"
       ]
+    },
+    {
+      "id": "R17",
+      "text": "In a German legal entity the DE pack gives the statutory part (§ 3–§ 6 BUrlG), sends the notice before days expire and keeps it as evidence (LD6), checks company settings against the law's room, and proposes the reductions the legal entity declares (L17).",
+      "enforcedBy": [
+        "recalculate",
+        "saveSetting",
+        "decideReduction"
+      ]
     }
   ],
   "scenarios": [
@@ -1653,6 +1662,52 @@
       "given": "a statutory reduction for HR to decide",
       "when": "the employee tries to declare or dismiss it",
       "then": "each is refused: only HR decides a reduction"
+    },
+    {
+      "id": "S25",
+      "rule": "R1",
+      "covers": [],
+      "expect": "allowed",
+      "given": "the neutral pack and the country packs",
+      "when": "a value of one country is read outside its pack",
+      "then": "it is refused: the neutral pack has no values and no pack reads another's"
+    },
+    {
+      "id": "S26",
+      "rule": "R17",
+      "covers": [
+        "recalculate",
+        "account",
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "a German employee with 30 contractual days and days left of 2026",
+      "when": "HR recalculates the account twice",
+      "then": "2027 has 20 statutory and 10 contractual days; one notice for 2026 is kept as evidence and not sent twice; colleagues read none; HR sees the rules are not reviewed yet"
+    },
+    {
+      "id": "S27",
+      "rule": "R17",
+      "covers": [
+        "saveSetting"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity",
+      "when": "HR asks for the sick note from day 5, from day 1, and saves a key the pack does not know",
+      "then": "day 5 and the unknown key are refused, day 1 is taken"
+    },
+    {
+      "id": "S28",
+      "rule": "R17",
+      "covers": [
+        "requestAbsence",
+        "recalculate",
+        "decideReduction"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity that declares reductions and two months of parental leave HR booked",
+      "when": "HR recalculates and declares the proposed reduction",
+      "then": "the employee could not book parental leave; one reduction of 20 × 2/12 days is proposed, and once declared it is on the account"
     }
   ],
   "confirmed": true

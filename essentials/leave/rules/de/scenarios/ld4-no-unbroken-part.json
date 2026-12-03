@@ -1,0 +1,39 @@
+{
+  "id": "ld4-no-unbroken-part",
+  "obligations": [
+    "LD4"
+  ],
+  "title": "Only parts of five days: a hint for HR",
+  "fn": "yearChecks",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-05-04",
+          "to": "2026-05-08"
+        },
+        "amount": 5,
+        "days": []
+      },
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-08-03",
+          "to": "2026-08-07"
+        },
+        "amount": 5,
+        "days": []
+      }
+    ],
+    "plan": []
+  },
+  "expect": [
+    {
+      "rule": "de.LD4.unbroken",
+      "to": "hr"
+    }
+  ]
+}

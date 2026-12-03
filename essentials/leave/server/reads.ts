@@ -50,7 +50,7 @@ export const account = defineAction(
     if (!employment) return { employment: null, unit: null, rules: 'no-employment', country: null, lines: [], pending: 0, available: 0, types: [] }
     const state = await stateOf(ctx, employment)
     const { lines, pending, available } = accountLines(state)
-    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source }))
+    const types = (await typesOf(ctx, state.facts.country)).filter((t) => t.active).map((t) => ({ key: t.key, name: t.name, counts: t.counts, approval: t.approval, away: t.away, halfDays: t.halfDays, health: t.health, source: t.source, ...(t.bookedBy ? { bookedBy: t.bookedBy } : {}) }))
     return {
       employment: employment.ref,
       unit: state.unit.unit,

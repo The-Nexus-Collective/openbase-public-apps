@@ -1,0 +1,396 @@
+{
+  "values": [
+    {
+      "key": "de.leave.yearStart",
+      "value": "01-01",
+      "unit": "month-day",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 1, § 7 (3) BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__7.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.minimumSixDayWeek",
+      "value": 24,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__3.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.waitingMonths",
+      "value": 6,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__4.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.proRata.roundUpFrom",
+      "value": 0.5,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (2) BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__5.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.carryOverUntil",
+      "value": "03-31",
+      "unit": "month-day",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 7 (3) BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__7.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.sickLapseMonths",
+      "value": 15,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "BAG 9 AZR 245/19; EuGH C-214/10 (KHS)",
+      "country": "DE",
+      "basis": "case-law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.unbrokenDays",
+      "value": 12,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 7 (2) BUrlG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/burlg/__7.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.leave.noticeDate",
+      "value": "10-01",
+      "unit": "month-day",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L5 (Till, 2026-12-03); EuGH C-684/16 asks for notice in good time",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.leave.noticeWeeksBeforeExpiry",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L5 (Till, 2026-12-03)",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.leave.reductions",
+      "value": false,
+      "unit": "flag",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L17 (Till, 2026-12-03): reductions for parental, care and unpaid leave are off by default per legal entity; HR declares each",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.sick.certificateFromDay",
+      "value": 4,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgfg/__5.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.continuedPayWeeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgfg/__3.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.newIllnessFreeMonths",
+      "value": 6,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) sentence 2 no. 1 EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.newIllnessMonths",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) sentence 2 no. 2 EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.waitingWeeks",
+      "value": 4,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (3) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.bemWeeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 167 (2) SGB IX: more than six weeks of incapacity within twelve months",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_9_2018/__167.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.release.childSick",
+      "value": 30,
+      "unit": "days",
+      "validFrom": "2023-01-01",
+      "validUntil": "2023-12-31",
+      "source": "§ 45 (2a) SGB V (pandemic rule for 2023)",
+      "country": "DE",
+      "basis": "law",
+      "checked": "not-verified",
+      "note": "per child and parent; check the number for 2023"
+    },
+    {
+      "key": "de.release.childSick",
+      "value": 15,
+      "unit": "days",
+      "validFrom": "2024-01-01",
+      "validUntil": null,
+      "source": "§ 45 (2) SGB V, raised for 2024 and 2025",
+      "country": "DE",
+      "basis": "law",
+      "checked": "not-verified",
+      "note": "per child and parent; check whether 15 also applies from 2026 (obligations-de.md, LD15)"
+    },
+    {
+      "key": "de.release.shortTermCare",
+      "value": 10,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 2 (1) PflegeZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/pflegezg/__2.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.release.wedding",
+      "value": 1,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 616 BGB; our default as OpenHR seeds it, often set by contract or collective agreement",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.release.birth",
+      "value": 1,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 616 BGB; our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.release.death",
+      "value": 2,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 616 BGB; our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.release.moving",
+      "value": 1,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 616 BGB; our default",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.maternity.weeksBefore",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.maternity.weeksAfter",
+      "value": 8,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (2) MuSchG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.maternity.weeksAfterEarly",
+      "value": 12,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (2) MuSchG (premature, multiple birth, disability on request)",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.records.leaveYears",
+      "value": 3,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L24 (Till, 2026-12-03): three years after the end of the year the days could last be claimed (§ 195 BGB); a lawyer confirms",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    },
+    {
+      "key": "de.records.sickYears",
+      "value": 1,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L24 (Till, 2026-12-03): sick records and certificates one year after the year's end; a lawyer confirms",
+      "country": "DE",
+      "basis": "default",
+      "checked": "secondary"
+    }
+  ],
+  "rooms": [
+    {
+      "key": "de.leave.noticeDate",
+      "company": {
+        "kind": "oneOf",
+        "values": [
+          "07-01",
+          "08-01",
+          "09-01",
+          "10-01",
+          "11-01"
+        ]
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "EuGH C-684/16: the notice must come in good time for the days to be taken in the year; L5"
+    },
+    {
+      "key": "de.leave.noticeWeeksBeforeExpiry",
+      "company": {
+        "kind": "between",
+        "min": 4,
+        "max": 12
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "L5: a second notice before 31 March"
+    },
+    {
+      "key": "de.sick.certificateFromDay",
+      "company": {
+        "kind": "between",
+        "min": 1,
+        "max": {
+          "ref": "de.sick.certificateFromDay"
+        }
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) sentence 3 EFZG: the employer may ask for the certificate earlier"
+    },
+    {
+      "key": "de.leave.reductions",
+      "company": {
+        "kind": "oneOf",
+        "values": [
+          true,
+          false
+        ]
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 17 (1) BEEG, § 4 (4) PflegeZG: the employer may reduce; L17"
+    }
+  ]
+}

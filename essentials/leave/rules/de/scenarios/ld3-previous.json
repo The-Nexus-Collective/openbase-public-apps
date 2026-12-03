@@ -1,0 +1,40 @@
+{
+  "id": "ld3-previous",
+  "obligations": [
+    "LD3"
+  ],
+  "title": "Joins 1 March; the previous employer granted 5 days this year",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-03-01",
+    "workingTime": [
+      {
+        "from": "2027-03-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1.0,
+        "contractualLeave": null
+      }
+    ],
+    "previous": {
+      "leaveGranted": 5
+    }
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 20,
+      "kind": "annual"
+    },
+    {
+      "amount": -5,
+      "kind": "previous",
+      "rule": "de.LD3.previous"
+    }
+  ]
+}

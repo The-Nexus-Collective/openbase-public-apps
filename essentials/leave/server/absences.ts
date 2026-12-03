@@ -4,7 +4,7 @@ import { HALF } from '../contract'
 import app from '../openbase.app'
 import { isDay, overlaps, type Day } from '../rules/core'
 import { leavePackFor } from '../rules/registry'
-import { approvalKind, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
+import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { strings, type Key } from '../shared/strings'
 import { accountLines, shortfall, stateOf, syncAccount } from './account'
@@ -70,6 +70,7 @@ export const requestAbsence = defineAction(
       comment: f.text({ maxLength: 1000, label: 'Comment' }),
       person: f.person({ label: 'For', description: 'Someone else, booked by HR for leave or their manager.' }),
       employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
+      partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
     },
     output: {
       id: f.string({ required: true }),
@@ -103,7 +104,8 @@ export const requestAbsence = defineAction(
     if (!type) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
     if (half !== 'none' && !type.halfDays) throw invalid('This type takes whole days', ['half: none'])
     // Statutory types HR records (maternity, long leave) are booked by HR; a person asks for the others.
-    if (!forOther && type.approval === 'none' && !type.health && type.source === 'statutory') throw forbidden('HR for leave books this type')
+    if (!forOther && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
+    if (forOther && !hr && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
     // The manager sees every sickness only as sick, so a kind of sickness beyond that is the person's or HR's to record.
     if (forOther && !hr && healthTypeOf(type)) throw forbidden('HR for leave, or the person, records this kind of absence')
 
@@ -134,7 +136,8 @@ export const requestAbsence = defineAction(
       const limit = limitOf(type, country, input.startDate)
       const year = input.startDate.slice(0, 4)
       const used = mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year)).reduce((s, a) => s + (a.amount ?? 0), 0)
-      if (limit !== null && used + amount > limit + 1e-6) {
+      const over = type.limit?.per === 'occasion' ? amount > (limit ?? Infinity) + 1e-6 : limit !== null && used + amount > limit + 1e-6
+      if (over) {
         if (!hr) throw conflict('More than this type allows in a year', [`limit ${limit}, used ${used}`])
         warning = 'over-limit'
       }
@@ -155,6 +158,7 @@ export const requestAbsence = defineAction(
       days,
       comment: input.comment?.trim() || null,
       bookedBy: forOther ? self : null,
+      partTimeWork: hr && input.partTimeWork ? true : null,
       state: 'requested',
     })
     return { id: made.id, state: made.state, amount, unit: state.unit.unit, warning }
@@ -250,7 +254,7 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
     return
   }
   const name = await nameOf(ctx, a.person)
-  const typeName = type.name ?? strings.for('en')(`type_${type.key}` as Key)
+  const typeName = type.name ?? strings.for('en')(typeKey(type.key) as Key)
   const asked = await formats(ctx).call(
     'approval@1',
     'request',

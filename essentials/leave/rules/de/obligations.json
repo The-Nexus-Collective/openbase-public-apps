@@ -1,0 +1,170 @@
+[
+  {
+    "id": "LD1",
+    "title": "Minimum leave, not to be waived (§ 3, § 13 (1) BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "LD2",
+    "title": "Waiting period and partial leave, rounding (§ 4, § 5 BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "LD3",
+    "title": "No double leave; leave certificate on exit (§ 6 BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement",
+      "exitFigures"
+    ]
+  },
+  {
+    "id": "LD4",
+    "title": "Timing: one part of at least 12 consecutive working days (§ 7 (1), (2) BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "yearChecks"
+    ]
+  },
+  {
+    "id": "LD5",
+    "title": "Carry-over to 31 March (§ 7 (3) BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "afterYear"
+    ]
+  },
+  {
+    "id": "LD6",
+    "title": "Duty to inform before expiry (EuGH C-684/16, BAG 9 AZR 423/16)",
+    "carriedBy": "pack",
+    "functions": [
+      "afterYear"
+    ]
+  },
+  {
+    "id": "LD7",
+    "title": "Contractual days with their own rules",
+    "carriedBy": "core",
+    "reason": "the contractual part is its own part of the account; the policy sets its expiry (contractualExpires) and rounding"
+  },
+  {
+    "id": "LD8",
+    "title": "Long sickness: 15 months (EuGH C-214/10, BAG 9 AZR 245/19)",
+    "carriedBy": "pack",
+    "functions": [
+      "afterYear"
+    ]
+  },
+  {
+    "id": "LD9",
+    "title": "Sick during leave not counted (§ 9 BUrlG)",
+    "carriedBy": "core",
+    "reason": "the give-back of certified sickness during approved leave (L8), for types that interrupt leave; tested in tests/desk.test.ts"
+  },
+  {
+    "id": "LD10",
+    "title": "Rehabilitation not counted as leave (§ 10 BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "LD11",
+    "title": "Payment in lieu on exit (§ 7 (4) BUrlG)",
+    "carriedBy": "pack",
+    "functions": [
+      "exitFigures"
+    ]
+  },
+  {
+    "id": "LD12",
+    "title": "Fewer working days do not cut earned leave (EuGH C-486/08, BAG 9 AZR 53/14)",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "LD13",
+    "title": "Sick notes and continued pay (§ 3, § 5 EFZG)",
+    "carriedBy": "pack",
+    "functions": [
+      "sickness"
+    ]
+  },
+  {
+    "id": "LD14",
+    "title": "eAU retrieval (§ 109 SGB IV)",
+    "carriedBy": "postponed",
+    "reason": "postponed from M2: HR marks certificates by hand (L10); retrieval needs certified software and the insurer from Payroll data"
+  },
+  {
+    "id": "LD15",
+    "title": "Sick child (§ 45 SGB V)",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "LD16",
+    "title": "Health data (GDPR Art. 9, § 26 (3) BDSG)",
+    "carriedBy": "core",
+    "reason": "absence@1 carries no type; colleagues see away, the manager sick, the kind of sickness and sick notes only the person and HR (L11); tested in tests/absences.test.ts and tests/desk.test.ts"
+  },
+  {
+    "id": "LD17",
+    "title": "Maternity protection (MuSchG)",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "LD18",
+    "title": "Parental leave and its reduction (§ 17 BEEG)",
+    "carriedBy": "pack",
+    "functions": [
+      "reductions"
+    ]
+  },
+  {
+    "id": "LD19",
+    "title": "Care leave and its reduction (PflegeZG, FPfZG)",
+    "carriedBy": "pack",
+    "functions": [
+      "reductions",
+      "type"
+    ]
+  },
+  {
+    "id": "LD20",
+    "title": "Extra leave for severely disabled people (§ 208 SGB IX)",
+    "carriedBy": "core",
+    "reason": "in M2 HR books the days as an adjustment of the statutory part (L15); HR Core's narrow fact follows after M2"
+  },
+  {
+    "id": "L9",
+    "title": "BEM notice after six weeks of sickness in twelve months (§ 167 (2) SGB IX)",
+    "carriedBy": "pack",
+    "functions": [
+      "sickness"
+    ]
+  },
+  {
+    "id": "L24",
+    "title": "How long leave and sick records are kept",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  }
+]
