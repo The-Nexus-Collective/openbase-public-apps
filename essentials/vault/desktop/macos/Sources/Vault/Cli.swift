@@ -352,6 +352,7 @@ final class CliServer: @unchecked Sendable {
 
 @MainActor
 extension AppModel: CliHost {
+    // CLI references target the selected workspace. Do not silently resolve them elsewhere.
     var cliUnlocked: Bool { screen.state == .unlocked }
 
     var cliAccount: [String: String]? {

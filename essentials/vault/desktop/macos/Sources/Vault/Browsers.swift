@@ -300,7 +300,7 @@ final class BrowserServer: @unchecked Sendable {
 
 @MainActor
 extension AppModel: BrowserHost {
-    var browserUnlocked: Bool { screen.state == .unlocked }
+    var browserUnlocked: Bool { !account.unlockedWorkspaces.isEmpty }
 
     func approve(_ browser: Browsers.Known) -> Bool {
         if let stored = BrowserApprovals.stored(browser) { return stored }

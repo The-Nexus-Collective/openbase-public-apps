@@ -48,7 +48,9 @@ The Chrome secure-note form warns as you type if the complete item exceeds
 
 On Mac, the new-item editor shows where the item will be saved. If you
 start from All Items and more than one vault can accept it, choose a vault
-before saving.
+before saving. Selecting an already locked workspace does not revoke Chrome
+or terminal approvals for work that was already unlocked. CLI requests still
+target the selected workspace and cannot read it while locked.
 
 ## Development
 

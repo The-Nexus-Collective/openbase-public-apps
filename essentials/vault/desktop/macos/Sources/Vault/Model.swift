@@ -63,7 +63,7 @@ final class AppModel {
     @ObservationIgnored private var traced = ""
     @ObservationIgnored private var tracedProblem: String?
     @ObservationIgnored private var browserServer: BrowserServer?
-    @ObservationIgnored private var browserWasUnlocked = false
+    @ObservationIgnored private var integrationWorkspaces: Set<String> = []
     var sshConfigProblem: String?
     var requestWaiting: String?
     var activity: [ActivityEntry] = []
@@ -296,13 +296,17 @@ final class AppModel {
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
         if screen.state != .unlocked { largeTypePanel.close() }
-        if browserUnlocked != browserWasUnlocked {
-            browserWasUnlocked = browserUnlocked
-            browserServer?.broadcast(["type": browserUnlocked ? "unlocked" : "locked"])
-            if !browserUnlocked {
-                sshApprovals.locked()
-                cliSessions.clear()
-            }
+        let unlocked = Set(account.unlockedWorkspaces)
+        let previous = integrationWorkspaces
+        integrationWorkspaces = unlocked
+        if !previous.isSubset(of: unlocked) {
+            // The browser's lock event and the local approval stores are still global.
+            // Revoke on real session loss, never simply because the sidebar changed.
+            browserServer?.broadcast(["type": "locked"])
+            sshApprovals.locked()
+            cliSessions.clear()
+        } else if previous.isEmpty && !unlocked.isEmpty {
+            browserServer?.broadcast(["type": "unlocked"])
         }
         finishBulk()
         let windows = engine.windows()

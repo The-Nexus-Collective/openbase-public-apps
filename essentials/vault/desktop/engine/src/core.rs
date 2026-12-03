@@ -184,7 +184,14 @@ pub struct Views {
 impl Default for Views {
     fn default() -> Views {
         Views {
-            account: AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None, locale: None },
+            account: AccountView {
+                phase: Phase::Starting,
+                person: None,
+                workspaces: Vec::new(),
+                unlocked_workspaces: Vec::new(),
+                current: None,
+                locale: None,
+            },
             screen: screen(LockState::Loading),
             quick: QuickView::default(),
             watchtower: WatchtowerView::default(),
@@ -2892,8 +2899,17 @@ impl Core {
         }
     }
 
-    fn account(&self) -> AccountView {
+    fn account(&mut self) -> AccountView {
         let ready = self.phase == Phase::Ready;
+        let unlocked_workspaces = if ready {
+            self.spaces
+                .iter_mut()
+                .filter(|(_, space)| space.state == LockState::Unlocked)
+                .filter_map(|(id, space)| space.session.as_mut().is_some_and(|session| !session.locked()).then(|| id.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         AccountView {
             phase: self.phase,
             person: ready.then(|| self.desktop.person().display().to_string()),
@@ -2902,6 +2918,7 @@ impl Core {
             } else {
                 Vec::new()
             },
+            unlocked_workspaces,
             current: self.current.clone(),
             locale: self.locale.clone().filter(|_| ready),
         }

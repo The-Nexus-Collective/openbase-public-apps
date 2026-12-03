@@ -44,6 +44,7 @@ pub struct AccountView {
     pub phase: Phase,
     pub person: Option<String>,
     pub workspaces: Vec<WorkspaceView>,
+    pub unlocked_workspaces: Vec<String>,
     pub current: Option<String>,
     pub locale: Option<String>,
 }

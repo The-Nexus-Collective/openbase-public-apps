@@ -97,7 +97,7 @@ fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
     core.clock = Arc::new(Walk::default());
     core.phase = Phase::Ready;
     core.current = Some(TENANT.into());
-    match space(&core) {
+    match space(&core, TENANT, WORKSPACE) {
         Ok((space, session)) => {
             core.spaces.insert(TENANT.into(), space);
             core.opened(TENANT, session);
@@ -107,8 +107,8 @@ fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
     core
 }
 
-fn space(core: &Core) -> Result<(Space, Session), String> {
-    let scope = Scope { workspace: TENANT.into(), person: PERSON.into() };
+fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session), String> {
+    let scope = Scope { workspace: tenant.into(), person: PERSON.into() };
     let (profile, identity) = Identity::create(PERSON, PASSWORD.as_bytes()).map_err(crypto_message)?;
     let (former, _) = Identity::create(FORMER, PASSWORD.as_bytes()).map_err(crypto_message)?;
     let fake = Arc::new(Fake::default());
@@ -128,8 +128,8 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
     seed(&mut vaults, &mut session).map_err(|e| message(&e))?;
     let space = Space {
         scope,
-        name: WORKSPACE.into(),
-        client: Arc::new(AppClient::new(Arc::clone(&core.desktop), TENANT, SLUG)),
+        name: name.into(),
+        client: Arc::new(AppClient::new(Arc::clone(&core.desktop), tenant, SLUG)),
         backend,
         vaults,
         session: None,
@@ -1001,6 +1001,46 @@ mod tests {
         assert_eq!((offered[0].key.private_key.as_str(), offered[1].key.private_key.as_str()), (alpha.as_str(), zeta.as_str()));
         core.handle(Input::Cmd(Command::Lock));
         assert!(keys(&mut core).is_empty());
+    }
+
+    #[test]
+    fn navigation_keeps_integration_availability_independent_of_the_selected_screen() {
+        use super::{Desktop, NAME, ORIGIN, Person, TENANT, WORKSPACE, Workspace, space};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let other = "another-workspace";
+        let person = Person { name: Some(NAME.into()), email: "walker@example.com".into() };
+        let row = |id: &str, name: &str| Workspace { tenant_id: id.into(), slug: id.into(), name: name.into() };
+        core.desktop = Desktop::offline(ORIGIN, person, vec![row(TENANT, WORKSPACE), row(other, "Another workspace")]);
+        let (locked, _) = space(&core, other, "Another workspace").unwrap();
+        core.spaces.insert(other.into(), locked);
+        core.publish();
+        assert_eq!(shared.views().account.unlocked_workspaces, [TENANT]);
+
+        core.handle(Input::Cmd(Command::Workspace(other.into())));
+        core.publish();
+        {
+            let views = shared.views();
+            assert_eq!(views.account.current.as_deref(), Some(other));
+            assert_eq!(views.screen.state, LockState::Locked);
+            assert_eq!(views.account.unlocked_workspaces, [TENANT]);
+        }
+
+        core.handle(Input::Cmd(Command::Workspace(TENANT.into())));
+        core.publish();
+        {
+            let views = shared.views();
+            assert_eq!(views.account.current.as_deref(), Some(TENANT));
+            assert_eq!(views.screen.state, LockState::Unlocked);
+            assert_eq!(views.account.unlocked_workspaces, [TENANT]);
+        }
+
+        core.handle(Input::Cmd(Command::Lock));
+        core.publish();
+        assert!(shared.views().account.unlocked_workspaces.is_empty());
     }
 
     #[test]
