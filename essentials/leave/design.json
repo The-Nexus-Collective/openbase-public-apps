@@ -2916,6 +2916,17 @@
       "given": "a German employee with contractual days, a policy of their legal entity and a type offered elsewhere",
       "when": "HR sets the contractual days left to 4 from a day, takes that back twice, tries to take back a grant, changes the policy without and with a reason, offers the type only in another legal entity and then in theirs, and imports Betriebsferien for three days",
       "then": "4 are left from that day, then not; the second take-back and the grant are refused; the change needs its reason, which the employee does not read; the type is refused and not listed until it is offered in their legal entity; the import books company leave that takes three days, approved"
+    },
+    {
+      "id": "S62",
+      "rule": "R20",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "an overtime account with 10 hours, Time refusing a draw that would cost more",
+      "when": "HR sets two days (16 hours) of time off in lieu for the employee",
+      "then": "the booking carries a warning instead of a refusal, since what it costs is Time's; Time refuses the draw and the absence is cancelled with Time's message as its note"
     }
   ],
   "confirmed": true

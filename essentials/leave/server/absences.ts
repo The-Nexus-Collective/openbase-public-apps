@@ -255,13 +255,18 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
         warning = 'over-limit'
       }
     }
-    // L27: time off in lieu takes the hours it covers from Time's overtime account, never more than it holds after open requests.
+    // L27: time off in lieu takes its hours from Time's overtime account. What a draw costs is Time's (its factor,
+    // by country or legal entity), so this is a first check on the hours themselves; Time's answer to the draw
+    // decides. A person is stopped here; what HR or the manager sets for the employer only carries a warning.
     if (type.drawsOvertime) {
       const hours = round(days.reduce((s, d) => s + d.hours, 0), 2)
       if (hours <= 0) throw invalid('These days are no working days', ['period: holidays and days off take nothing'])
       const held = await overtimeBalance(ctx, employment.ref, input.startDate)
       const open = mine.filter((a) => typeOfAbsence(a) === type.key && a.state === 'requested').reduce((s, a) => s + ((a.days ?? []) as CountedDay[]).reduce((x, d) => x + d.hours, 0), 0)
-      if (held.hours - open - hours < held.floor - 1e-6) throw conflict('Not enough hours on the overtime account', [`left ${round(held.hours - open, 2)} hours, floor ${held.floor}`])
+      if (held.hours - open - hours < held.floor - 1e-6) {
+        if (!forOther) throw conflict('Not enough hours on the overtime account', [`left ${round(held.hours - open, 2)} hours, floor ${held.floor}`])
+        warning = 'over-limit'
+      }
     }
     if (type.askAheadDays && !hr && input.startDate < addDays(today(), type.askAheadDays)) throw conflict(`Ask for this type ${type.askAheadDays} days ahead`, [`startDate: ${addDays(today(), type.askAheadDays)} or later`])
     // PL8: a part of a day only while less than a full day is left.
@@ -702,7 +707,8 @@ async function overtimeFollows(ctx: Ctx, a: Absence): Promise<void> {
       await formats(ctx).call('overtime-account@1', 'draw', { employment: a.employment, hours, date: a.startDate, source: a.id, by: a.bookedBy ? 'employer' : 'person' }, { idempotencyKey: `draw:${a.id}` })
     } catch (err) {
       if (!(err instanceof OpenBaseError) || err.status !== 409) throw err
-      await ctx.db.collection('absences').transition(a.id, 'cancel', { data: { decidedAt: new Date().toISOString(), note: 'Not enough hours on the overtime account' } })
+      // Time's own words: what the draw would cost and where the account stands.
+      await ctx.db.collection('absences').transition(a.id, 'cancel', { data: { decidedAt: new Date().toISOString(), note: (err.message || 'Not enough hours on the overtime account').slice(0, 1000) } })
     }
   } else if (a.state === 'cancelled') {
     await formats(ctx).call('overtime-account@1', 'release', { source: a.id }, { idempotencyKey: `release:${a.id}` })

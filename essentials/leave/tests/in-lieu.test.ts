@@ -33,4 +33,18 @@ describe('time off in lieu (L27)', () => {
     const after = (await holder.calls()) as { action: string; input: Record<string, unknown> }[]
     expect(after.find((x) => x.action === 'draw' && x.input.source === set.id)?.input).toMatchObject({ by: 'employer' })
   })
+
+  it('[S62] HR sets time off beyond the hours with a warning; when Time refuses the draw, the absence is cancelled with Time’s words', async () => {
+    const said = 'The overtime account has 10 hours; 16 would take it below 0'
+    await fakeHolder('overtime-account@1', {
+      records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-10' }],
+      answers: { balance: { result: { hours: 10, floor: 0 } }, draw: { error: { status: 409, message: said } }, release: { result: { released: false } } },
+    })
+    const set = await hr.action<Made>('requestAbsence', { type: 'time-off-in-lieu', startDate: '2031-03-10', endDate: '2031-03-11', person: people.employee.id })
+    expect(set.warning).toBe('over-limit')
+    await settle()
+    const a = (await hr.collection('absences').get(set.id)) as { state: string; note: string | null }
+    expect(a.state).toBe('cancelled')
+    expect(a.note).toContain('10 hours')
+  })
 })
