@@ -58,9 +58,17 @@ async function read<T>(area: Area, key: string, schema: z.ZodType<T>, fallback: 
 }
 
 export class Store {
-  #savePromptWrites: Promise<void> = Promise.resolve()
+  // The background worker owns these read-modify-write records. Queue
+  // mutations so a write cannot replace a newer snapshot from another action.
+  #writes: Promise<unknown> = Promise.resolve()
 
   constructor(readonly local: Area, readonly session: Area) {}
+
+  #write<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.#writes.then(operation)
+    this.#writes = next.catch(() => undefined)
+    return next
+  }
 
   workspaces(): Promise<Record<string, Workspace>> {
     return read(this.local, 'workspaces', z.record(workspaceSchema), {})
@@ -68,32 +76,41 @@ export class Store {
   async workspace(slug: string): Promise<Workspace | null> {
     return (await this.workspaces())[slug] ?? null
   }
-  async saveWorkspace(workspace: Workspace): Promise<void> {
-    await this.local.set({ workspaces: { ...(await this.workspaces()), [workspace.slug]: workspace } })
+  saveWorkspace(workspace: Workspace): Promise<void> {
+    return this.#write(async () => this.local.set({ workspaces: { ...(await this.workspaces()), [workspace.slug]: workspace } }))
   }
-  async updateWorkspace(slug: string, change: (w: Workspace) => Workspace): Promise<Workspace | null> {
-    const all = await this.workspaces()
-    const current = all[slug]
-    if (!current) return null
-    const next = change(current)
-    await this.local.set({ workspaces: { ...all, [slug]: next } })
-    return next
+  updateWorkspace(slug: string, change: (w: Workspace) => Workspace): Promise<Workspace | null> {
+    return this.#write(async () => {
+      const all = await this.workspaces()
+      const current = all[slug]
+      if (!current) return null
+      const next = change(current)
+      await this.local.set({ workspaces: { ...all, [slug]: next } })
+      return next
+    })
   }
-  async removeWorkspace(slug: string): Promise<void> {
-    await this.local.set({ workspaces: without(await this.workspaces(), slug) })
-    await this.clearWorkspaceSession(slug)
+  removeWorkspace(slug: string): Promise<void> {
+    return this.#write(async () => {
+      await this.local.set({ workspaces: without(await this.workspaces(), slug) })
+      await this.#clearWorkspaceSession(slug)
+    })
   }
-  async clearWorkspaceSession(slug: string): Promise<void> {
+  clearWorkspaceSession(slug: string): Promise<void> {
+    return this.#write(() => this.#clearWorkspaceSession(slug))
+  }
+  async #clearWorkspaceSession(slug: string): Promise<void> {
     await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug), popupDraft: null })
   }
 
   async settings(): Promise<Settings> {
     return { ...DEFAULT_SETTINGS, ...(await read(this.local, 'settings', settingsSchema.partial(), {})) } 
   }
-  async saveSettings(change: Partial<Settings>): Promise<Settings> {
-    const next = { ...(await this.settings()), ...change }
-    await this.local.set({ settings: settingsSchema.parse(next) })
-    return next
+  saveSettings(change: Partial<Settings>): Promise<Settings> {
+    return this.#write(async () => {
+      const next = { ...(await this.settings()), ...change }
+      await this.local.set({ settings: settingsSchema.parse(next) })
+      return next
+    })
   }
 
   suppressedSaveOrigins(): Promise<string[]> {
@@ -103,51 +120,51 @@ export class Store {
   setSavePromptSuppressed(origin: string, suppressed: boolean): Promise<void> {
     const url = new URL(origin)
     if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || origin.length > 512) throw new Error('not_found')
-    const write = this.#savePromptWrites.then(async () => {
+    return this.#write(async () => {
       const current = new Set(await this.suppressedSaveOrigins())
       if (suppressed) current.add(origin)
       else current.delete(origin)
       await this.local.set({ suppressedSaveOrigins: [...current].sort() })
     })
-    this.#savePromptWrites = write.catch(() => undefined)
-    return write
   }
 
   unlocked(): Promise<Record<string, Unlocked>> {
     return read(this.session, 'unlocked', z.record(unlockedSchema), {})
   }
-  async saveUnlocked(slug: string, value: Unlocked): Promise<void> {
-    await this.session.set({ unlocked: { ...(await this.unlocked()), [slug]: value } })
+  saveUnlocked(slug: string, value: Unlocked): Promise<void> {
+    return this.#write(async () => this.session.set({ unlocked: { ...(await this.unlocked()), [slug]: value } }))
   }
-  async clearUnlocked(): Promise<void> {
-    await this.session.set({ unlocked: {}, deadline: null, popupDraft: null })
+  clearUnlocked(): Promise<void> {
+    return this.#write(() => this.session.set({ unlocked: {}, deadline: null, popupDraft: null }))
   }
 
   popupDraft(): Promise<DraftRecord | null> {
     return read(this.session, 'popupDraft', draftRecord.nullable(), null)
   }
-  async savePopupDraft(draft: DraftRecord | null): Promise<void> {
-    await this.session.set({ popupDraft: draft })
+  savePopupDraft(draft: DraftRecord | null): Promise<void> {
+    return this.#write(() => this.session.set({ popupDraft: draft }))
   }
 
   deadline(): Promise<number | null> {
     return read(this.session, 'deadline', z.number().nullable(), null)
   }
-  async saveDeadline(deadline: number | null): Promise<void> {
-    await this.session.set({ deadline })
+  saveDeadline(deadline: number | null): Promise<void> {
+    return this.#write(() => this.session.set({ deadline }))
   }
   lockReason(): Promise<LockReason | null> {
     return read(this.session, 'lockReason', z.enum(lockReasons).nullable(), null)
   }
-  async saveLockReason(reason: LockReason | null): Promise<void> {
-    await this.session.set({ lockReason: reason })
+  saveLockReason(reason: LockReason | null): Promise<void> {
+    return this.#write(() => this.session.set({ lockReason: reason }))
   }
 
   appSessions(): Promise<Record<string, AppSession>> {
     return read(this.session, 'appSessions', z.record(appSessionSchema), {})
   }
-  async saveAppSession(slug: string, value: AppSession | null): Promise<void> {
-    const rest = without(await this.appSessions(), slug)
-    await this.session.set({ appSessions: value ? { ...rest, [slug]: value } : rest })
+  saveAppSession(slug: string, value: AppSession | null): Promise<void> {
+    return this.#write(async () => {
+      const rest = without(await this.appSessions(), slug)
+      await this.session.set({ appSessions: value ? { ...rest, [slug]: value } : rest })
+    })
   }
 }

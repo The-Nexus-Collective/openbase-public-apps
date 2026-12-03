@@ -11,6 +11,7 @@ function Sheet() {
   const [chosen, setChosen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [unlockFailed, setUnlockFailed] = useState(false)
   if (failed) return <Guarded title={frameTitle}><ActionError>{t('somethingWrong')}</ActionError><button type="button" className="button" onClick={reload}>{t('retry')}</button></Guarded>
   if (view?.state === 'gone') return null
   if (!view) return <Guarded title={frameTitle}><p className="muted" role="status">{t('loading')}</p></Guarded>
@@ -42,10 +43,11 @@ function Sheet() {
         <h1>{view.kind === 'create' ? t('passkeySaveTitle') : t('passkeySignInTitle', { site: view.site })}</h1>
         <p className="muted">{view.kind === 'create' ? t('passkeyLockedCreate', { site: view.site }) : t('passkeyLockedGet', { site: view.site })}</p>
         {failure}
+        {unlockFailed && <ActionError>{t('offerUnlockFailed')}</ActionError>}
         <div className="actions">
           {cancel}
           {otherDevice}
-          <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' }).then((result) => setError(!result.opened), () => setError(true))}>
+          <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' }).then((result) => setUnlockFailed(!result.opened), () => setUnlockFailed(true))}>
             {t('unlockVault')}
           </button>
         </div>

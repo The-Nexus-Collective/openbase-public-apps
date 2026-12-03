@@ -109,6 +109,11 @@ query. Leaving New item or closing the popup keeps its unfinished draft
 only while Vault remains unlocked in that browser session. Saving, locking
 or disconnecting a workspace clears the draft.
 
+Vault for Chrome does not promise to hide that the extension is installed:
+inline fill and passkey integration can make its presence observable to a
+website. This is a compatibility tradeoff. The extension's presence does
+not grant the website access to saved items.
+
 Vault for Chrome labels its on-page prompts for assistive technology in
 your workspace language. Prompt errors are announced without moving focus
 away from the page unless you are already interacting with the prompt.

@@ -354,7 +354,16 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize' | 'frameLanguage'> = {
     await passkeys.fallback(token, viewer)
     return null
   },
-  openPopup: async () => ({ opened: await chrome.action.openPopup().then(() => true, () => false) }),
+  openPopup: async () => {
+    // Chrome 116–126 may not expose openPopup for an ordinary installation.
+    if (typeof chrome.action.openPopup !== 'function') return { opened: false }
+    try {
+      await chrome.action.openPopup()
+      return { opened: true }
+    } catch {
+      return { opened: false }
+    }
+  },
 }
 
 type Frame = { tabId: number; frameId: number; documentId: string; url: string }

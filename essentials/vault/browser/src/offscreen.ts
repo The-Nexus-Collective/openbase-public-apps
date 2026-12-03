@@ -46,8 +46,22 @@ function readClipboard(): string {
   }
 }
 
+type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'url' | 'documentId' | 'frameId' | 'origin'> & { tab?: unknown }
+
+export function offscreenSender(sender: Sender, extensionId: string, workerUrl: string): boolean {
+  if (sender.id !== extensionId || sender.tab !== undefined || sender.documentId !== undefined || sender.frameId !== undefined) return false
+  if (sender.origin !== undefined && sender.origin !== `chrome-extension://${extensionId}`) return false
+  // Older Chrome omits the service worker URL. Unlike an extension page,
+  // the worker still has no associated document, frame, or tab.
+  return sender.url === undefined || sender.url === workerUrl
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-  chrome.runtime.onMessage.addListener((message: unknown, _sender, reply) => {
+  // Keep the packaged path in sync with manifest.ts; offscreen documents
+  // have a restricted runtime API.
+  const workerUrl = new URL('background.js', location.href).href
+  chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+    if (!offscreenSender(sender, chrome.runtime.id, workerUrl)) return false
     const parsed = offscreenRequest.safeParse(message)
     if (!parsed.success) return false
     if (parsed.data.type === 'clipboard') {
