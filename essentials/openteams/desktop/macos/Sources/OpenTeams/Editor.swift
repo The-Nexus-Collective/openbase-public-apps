@@ -44,6 +44,10 @@ final class EditorHandle {
 /// label, the `**` and `_` that carry it hidden. It grows with its text, sends on Return,
 /// continues lists on Shift-Return, and hands pasted or dropped files to the composer.
 final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDelegate {
+    /// The composer's font. Never `font`, which answers with the font of the first character: once
+    /// that is an emoji it is Apple Color Emoji, whose space is as wide as an emoji.
+    static let textFont = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+
     var placeholder = ""
     var onKey: ((EditorKey) -> Bool)?
     var onFormat: ((Format) -> Void)?
@@ -213,7 +217,7 @@ final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManager
     }
 
     private func style(_ storage: NSTextStorage) {
-        let base = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let base = Self.textFont
         let size = base.pointSize
         let mono = NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular)
         storage.setAttributes([.font: base, .foregroundColor: NSColor.textColor], range: NSRange(location: 0, length: storage.length))
@@ -365,7 +369,7 @@ final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManager
         super.draw(dirtyRect)
         guard string.isEmpty, !hasMarkedText(), !placeholder.isEmpty else { return }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .font: Self.textFont,
             .foregroundColor: NSColor.placeholderTextColor,
         ]
         let x = textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)
@@ -375,10 +379,9 @@ final class ComposerTextView: NSTextView, NSTextStorageDelegate, NSLayoutManager
     /// The height of the text, between one line and ten, rounded up to whole points so the frame
     /// never cuts the text by a fraction; `capped` when there is more, and the view scrolls.
     var fitting: (height: CGFloat, capped: Bool) {
-        let font = font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
         guard let layout = layoutManager, let container = textContainer else { return (20, false) }
         layout.ensureLayout(for: container)
-        let line = layout.defaultLineHeight(for: font)
+        let line = layout.defaultLineHeight(for: Self.textFont)
         let used = layout.usedRect(for: container).height
         let most = line * 10
         return (ceil(min(max(used, line), most) + textContainerInset.height * 2), used > most + 0.5)
@@ -417,7 +420,7 @@ struct ComposerEditor: NSViewRepresentable {
         view.importsGraphics = false
         view.allowsUndo = true
         view.drawsBackground = false
-        view.font = .systemFont(ofSize: NSFont.systemFontSize)
+        view.font = ComposerTextView.textFont
         view.textContainerInset = NSSize(width: 0, height: 2)
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
