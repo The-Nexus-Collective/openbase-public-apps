@@ -1,7 +1,16 @@
 # OpenPDF
 
 PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft), MIT OR Apache-2.0) as an
-OpenBase.one desktop app. PdfCraft stays as upstream releases it; OpenBase.one adds a shell around it:
+OpenBase.one desktop app. PdfCraft's documents, panels and tools stay as upstream releases them;
+OpenBase.one lays out its window as a Mac document window and adds a shell around it:
+
+- **Window layout** (`look/native_look.rs`): one toolbar (sidebar, page and zoom, then markup,
+  *Fill & Sign*, the inspector and a search field that finds text, ⌘F), a source-list sidebar
+  (the document's panels with their counts, then every tool) and an inspector on the right that
+  shows the panel or tool chosen last. PdfCraft's quick bar is the markup row under the toolbar,
+  shown by the pen button. Shell components and PdfCraft's chrome take the person's accent
+  colour. PdfCraft's document tabs show only while more than one document is open; its mode bar,
+  Tools pane and rail are not drawn. The browser version keeps PdfCraft's own layout.
 
 - **Workspace rail** along the whole left edge, drawn as OpenTeams draws it: a tile per workspace
   in the workspace's colour (the same in every OpenBase.one program), the person at the bottom
@@ -40,6 +49,7 @@ manifest names the fork: `upstream` (PdfCraft's repo, tag and licence) and
 | `build.sh` | Builds one target into one package, as OpenBase.one's desktop build machines call it (`openbase_guide("desktop")`), with the licenses inside and the translations embedded (the interface follows the system language). |
 | `web.sh` | Builds the browser version from the same sources, for the app's `public/upstream/`, translations embedded (it follows the browser's languages). |
 | `shell/` | The `openbase-pdf-shell` crate: bar, dialog, sync, window tools. |
+| `look/native_look.rs` | OpenPDF's window layout, which `sync.sh` puts into PdfCraft's `ui-egui` crate. |
 
 From OpenBase.one's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder of the OpenBase.one platform; the build machines set it):
 
@@ -54,9 +64,13 @@ the name and app id (the bundle id, `OPENBASE_DESKTOP_BUNDLE`, default `one.open
 its own settings/log folders and single-instance socket, one UI control channel shared by
 `--control` and the shell, `links::take` on the arguments before PdfCraft reads them, the Windows
 version info, and `Shell::new(app, …)` around PdfCraft's app. In PdfCraft's crates `sync.sh`
-changes only the name and brand, the update check, and one hook: `PdfCraftApp::host_menu`, File
-menu items the shell adds (shown after the command each names, enabled as the shell says), whose
-clicks come back in `host_clicks`.
+changes only the name and brand, the update check, quiet notice bars, and two hooks:
+`PdfCraftApp::host_menu`, File menu items the shell adds (shown after the command each names,
+enabled as the shell says), whose clicks come back in `host_clicks`; and
+`PdfCraftApp::native_look`, which, when the shell sets it, draws the window with
+`look/native_look.rs` instead of PdfCraft's tab strip, mode bar, Tools pane and rail. The module
+uses PdfCraft's crate-internal API, so a PdfCraft update that changes it fails the build, not the
+sync.
 
 `sync.sh` also makes `apps/openbase-pdf/packaging/` from PdfCraft's manifests, which `build.sh`
 packs: `linux/<bundle>.desktop` (PDFs and `x-scheme-handler/openbase-pdf`) and

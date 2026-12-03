@@ -134,6 +134,18 @@ impl PdfCraftApp {
     }
 }
 RS
+# OpenPDF's window as a Mac document window (look/native_look.rs): one toolbar, a source-list
+# sidebar and an inspector in place of PdfCraft's mode bar, Tools pane and rail, the quick bar as
+# a markup row under the toolbar, and quiet notice bars, whenever the program around PdfCraft sets
+# PdfCraftApp::native_look.
+cp "$here/look/native_look.rs" "$ui/native_look.rs"
+edit "$ui/lib.rs" 1 's/(\nmod hotbar;\n)/$1mod native_look;\npub use native_look::NativeLook;\n/'
+edit "$ui/lib.rs" 1 's/(\n([ \t]*)pub host_clicks: Vec<String>,\n)/$1$2\/\/\/ OpenPDF\x27s window layout; `None`: PdfCraft\x27s own.\n$2pub native_look: Option<NativeLook>,\n/'
+edit "$ui/app.rs" 1 's/(\n([ \t]*)host_clicks: Vec::new\(\),\n)/$1$2native_look: None,\n/'
+edit "$ui/app.rs" 1 's/\n([ \t]*)chrome::tab_strip\(self, ui\);\n[ \t]*chrome::mode_bar\(self, ui\);\n/\n$1if !crate::native_look::chrome(self, ui) {\n$1    chrome::tab_strip(self, ui);\n$1    chrome::mode_bar(self, ui);\n$1}\n/'
+edit "$ui/app.rs" 1 's/\n([ \t]*)side_panels::show\(self, ui\);\n/\n$1if !crate::native_look::panels(self, ui) {\n$1    side_panels::show(self, ui);\n$1}\n/'
+edit "$ui/canvas.rs" 1 's/if app\.mode != crate::Mode::Read && !app\.full_screen \{/if app.mode != crate::Mode::Read \&\& !app.full_screen \&\& crate::native_look::markup_shown(app) {/'
+edit "$ui/canvas/bars.rs" 2 's/egui::Frame::NONE\.fill\(t\.accent_soft\)\.inner_margin\(egui::Margin::symmetric\(14, 7\)\)/egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin::symmetric(14, 7)).stroke(egui::Stroke::new(1.0, t.divider))/'
 edit "$dir/crates/engine/src/commands.rs" 1 's/\n[ \t]*c\("help\.check_updates", [^\n]*//'
 edit "$ui/dialogs/preferences.rs" 1 's/\n[ \t]*#\[cfg\(not\(target_arch = "wasm32"\)\)\]\n[ \t]*ctx\.checkbox\(ui, &mut app\.update_check_at_start, [^\n]*//'
 edit "$ui/chrome.rs" 1 's/\n[ \t]*\/\/ One click to the community, from anywhere in the app\.\n[ \t]*if widgets::ghost_button_sized\(ui, "messages-square", "Discord", tab_h\)[^\n]*\n[ \t]*app\.execute\("help\.discord"\);\n[ \t]*\}//'
