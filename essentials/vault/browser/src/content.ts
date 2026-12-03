@@ -41,16 +41,40 @@ const reveals = new MutationObserver(recordReveals)
 reveals.observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['type'] })
 const wasPassword = (input: HTMLInputElement): boolean => !!input.form && revealedPasswords.get(input) === input.form
 
-function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
+function fieldOverlayParent(input: HTMLInputElement): HTMLElement {
+  return input.closest<HTMLDialogElement>('dialog:modal') ?? document.documentElement
+}
+
+function promptOverlayParent(): HTMLElement {
+  // Native modals are in the browser's top layer. Even the highest z-index
+  // outside the dialog cannot make an iframe interactive while it is open.
+  return document.activeElement?.closest<HTMLDialogElement>('dialog:modal')
+    ?? [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1)
+    ?? document.documentElement
+}
+
+function syncPromptParent(): void {
+  if (!offer && !sheet) return
+  const parent = promptOverlayParent() as HTMLElement & { moveBefore?: (node: Element, before: Element | null) => void }
+  for (const prompt of [offer, sheet]) {
+    if (!prompt || prompt.host.parentElement === parent) continue
+    // Keep an open iframe's focus and local form state on browsers that can
+    // move an element without disconnecting it.
+    if (prompt.host.isConnected && typeof parent.moveBefore === 'function') parent.moveBefore(prompt.host, null)
+    else parent.appendChild(prompt.host)
+  }
+}
+
+function shadowHost(parent: HTMLElement): { host: HTMLElement; root: ShadowRoot } {
   const host = document.createElement('vault-for-chrome')
   host.style.cssText = 'all: initial; position: fixed; z-index: 2147483647; top: 0; left: 0; width: 0; height: 0;'
   const root = host.attachShadow({ mode: 'closed' })
-  document.documentElement.appendChild(host)
+  parent.appendChild(host)
   return { host, root }
 }
 
-function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: string, size: { width: number; height: number }): Mounted {
-  const { host, root } = shadowHost()
+function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: string, size: { width: number; height: number }, parent: HTMLElement): Mounted {
+  const { host, root } = shadowHost(parent)
   const frame = document.createElement('iframe')
   frame.src = `${chrome.runtime.getURL(page)}#${token}`
   frame.setAttribute('allow', '')
@@ -61,7 +85,7 @@ function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: stri
 
 function placeIcon(input: HTMLInputElement): void {
   removeIcon()
-  const { host, root } = shadowHost()
+  const { host, root } = shadowHost(fieldOverlayParent(input))
   const button = document.createElement('button')
   button.type = 'button'
   button.tabIndex = -1
@@ -121,7 +145,7 @@ async function openMenu(keyboard = false): Promise<void> {
   const revision = menuRevision
   const answer = (await chrome.runtime.sendMessage({ type: 'menu', field: field.kind })) as { ok: boolean; value?: { token: string } } | undefined
   if (!answer?.ok || !answer.value || revision !== menuRevision || active !== field || !field.input.isConnected) return
-  const mounted = frameFor('menu.html', answer.value.token, MENU)
+  const mounted = frameFor('menu.html', answer.value.token, MENU, fieldOverlayParent(field.input))
   menu = mounted
   position()
   if (keyboard) {
@@ -150,7 +174,7 @@ function positionPrompt(prompt: Mounted, maxHeight: number): void {
 function showOffer(token: string): void {
   if (window.top !== window) return
   offer?.host.remove()
-  offer = frameFor('offer.html', token, OFFER)
+  offer = frameFor('offer.html', token, OFFER, promptOverlayParent())
   positionPrompt(offer, OFFER.height)
   syncOfferVisibility()
 }
@@ -224,7 +248,16 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else reportNavigation()
 addEventListener('pagehide', () => clearInterval(signInTimer))
 
-document.addEventListener('focusin', (e) => track(e.target), true)
+document.addEventListener('focusin', (e) => {
+  syncPromptParent()
+  track(e.target)
+}, true)
+document.addEventListener('close', (e) => {
+  if (!(e.target instanceof HTMLDialogElement)) return
+  if (menu && e.target.contains(menu.host)) closeMenu()
+  if (icon && e.target.contains(icon.host)) removeIcon()
+  syncPromptParent()
+}, true)
 document.addEventListener('focusout', (e) => {
   if (e.target === active?.input) removeIcon()
 }, true)
@@ -284,7 +317,7 @@ async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): 
   passkeyRequests.set(start.token, message.id)
   if (start.kind === 'sheet') {
     sheet?.host.remove()
-    sheet = frameFor('passkey.html', start.token, SHEET)
+    sheet = frameFor('passkey.html', start.token, SHEET, promptOverlayParent())
     positionPrompt(sheet, SHEET.height)
     syncOfferVisibility()
   }
