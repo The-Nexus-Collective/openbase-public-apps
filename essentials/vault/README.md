@@ -146,6 +146,11 @@ picker to unlock it without using the previous workspace's AutoFill session.
 Imports, passkey removal, and vault access changes refresh both AutoFill and
 Watchtower when the operation finishes.
 
+Mac Vault shows SSH and command-line approval requests one at a time.
+After you lock Vault by hand, Touch ID waits for you to choose it. The Mac
+browser bridge requires a verified signed browser distribution; generic
+Chromium uses the extension’s master-password unlock instead.
+
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 

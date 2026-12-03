@@ -29,6 +29,8 @@ enum Browsers {
         Known(name: "Arc", identifier: "company.thebrowser.Browser", team: "S6N382Y83G"),
     ]
 
+    // Chromium profiles can show the extension's unlock fallback, but the
+    // generic bundle does not replace a verified distribution identity above.
     static let profileRoots = ["Google/Chrome", "Google/Chrome Beta", "Google/Chrome Dev", "Google/Chrome Canary", "Microsoft Edge", "BraveSoftware/Brave-Browser", "Arc/User Data", "Chromium"]
 
     static var support: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support") }

@@ -387,22 +387,26 @@ extension AppModel: CliHost {
             app: caller.app, title: tr("cli.approve", ["app": caller.app]), detail: tr("cli.approveDetail"),
             approve: biometrics ? tr("cli.approveTouchId") : tr("cli.approveButton"), deny: tr("cli.deny"), everyApp: false
         )
-        RequestPrompt.present(ask, from: caller.bundle, model: self) { outcome in
-            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
+        RequestPrompt.present(ask, from: caller.bundle, model: self) { outcome, next in
+            let reply: @Sendable (Bool) -> Void = { allowed in
+                done(allowed)
+                DispatchQueue.main.async { next() }
+            }
+            guard self.engine.accessIsCurrent(generation: generation) else { return reply(false) }
             switch outcome {
-            case .denied: done(false)
+            case .denied: reply(false)
             case .unlocked:
                 self.cliSessions.approve(caller.session)
-                done(true)
+                reply(true)
             case .approved:
                 let context = LAContext()
                 context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr("cli.reason", ["app": caller.app])) { approved, _ in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated {
                             withExtendedLifetime(context) {}
-                            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
+                            guard self.engine.accessIsCurrent(generation: generation) else { return reply(false) }
                             if approved { self.cliSessions.approve(caller.session) }
-                            done(approved)
+                            reply(approved)
                         }
                     }
                 }

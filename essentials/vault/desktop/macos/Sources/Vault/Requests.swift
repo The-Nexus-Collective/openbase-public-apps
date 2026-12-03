@@ -36,33 +36,46 @@ private final class PromptUnlockCompletion: RequestUnlockCompletion, Sendable {
 final class RequestPrompt: NSObject, NSWindowDelegate {
     private(set) static var shown: RequestPrompt?
     private(set) static var waiting: RequestPrompt?
+    private static var queue = RequestQueue<RequestPrompt>()
+    private static var active: RequestPrompt?
+    typealias Advance = @MainActor @Sendable () -> Void
+    typealias Completion = (RequestOutcome, @escaping Advance) -> Void
 
     let ask: RequestAsk
     var everyApp = false
     var password = ""
     private(set) var unlocking = false
     @ObservationIgnored private let workspace: String?
+    @ObservationIgnored private let generation: UInt64
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private var panel: NSPanel?
-    @ObservationIgnored private var done: ((RequestOutcome) -> Void)?
+    @ObservationIgnored private var done: Completion?
     @ObservationIgnored private var bundle: String?
     @ObservationIgnored private var watcher: NSObjectProtocol?
 
-    private init(ask: RequestAsk, model: AppModel, done: @escaping (RequestOutcome) -> Void) {
+    private init(ask: RequestAsk, model: AppModel, done: @escaping Completion) {
         self.ask = ask
         self.model = model
         self.workspace = model.account.current
+        self.generation = model.engine.accessGeneration()
         self.done = done
     }
 
-    static func present(_ ask: RequestAsk, from bundle: String?, model: AppModel, done: @escaping (RequestOutcome) -> Void) {
-        shown?.finish(.denied)
-        waiting?.finish(.denied)
+    static func present(_ ask: RequestAsk, from bundle: String?, model: AppModel, done: @escaping Completion) {
         let prompt = RequestPrompt(ask: ask, model: model, done: done)
         prompt.bundle = bundle
+        guard queue.enqueue(prompt) else { prompt.finish(.denied); return }
+        advance()
+    }
+
+    private static func advance() {
+        guard let prompt = queue.take() else { return }
+        active = prompt
+        prompt.stateChanged()
+        guard active === prompt else { return }
         guard prompt.inFront else {
             waiting = prompt
-            model.requestWaiting = ask.app
+            prompt.model.requestWaiting = prompt.ask.app
             prompt.watcher = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { if prompt.inFront { prompt.show() } }
             }
@@ -75,6 +88,16 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         waiting?.show()
     }
 
+    static func denyPending() {
+        let pending = queue.drain()
+        for prompt in pending { prompt.finish(.denied) }
+        active?.finish(.denied)
+    }
+
+    private var stillCurrent: Bool {
+        workspace == model.account.current && model.engine.accessIsCurrent(generation: generation)
+    }
+
     private var inFront: Bool {
         guard let bundle, bundle != Bundle.main.bundlePath else { return true }
         let front = NSWorkspace.shared.frontmostApplication
@@ -83,7 +106,7 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
     }
 
     private func show() {
-        guard done != nil, panel == nil else { return }
+        guard Self.active === self, done != nil, panel == nil else { return }
         stateChanged()
         guard done != nil else { return }
         stopWaiting()
@@ -131,13 +154,13 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         password = ""
     }
 
-    func touchId() {
-        guard offersTouchId else { return }
+    func touchId(automatically: Bool = false) {
+        guard offersTouchId, !automatically || model.allowsAutomaticTouchId else { return }
         _ = startUnlock(password: nil)
     }
 
     private func startUnlock(password: String?) -> Bool {
-        guard done != nil, !unlocking, model.screen.state == .locked,
+        guard done != nil, stillCurrent, !unlocking, model.screen.state == .locked,
               let workspace, workspace == model.account.current else { return false }
         unlocking = true
         let completion = PromptUnlockCompletion { [weak self] unlocked in
@@ -159,13 +182,13 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
 
     func stateChanged() {
         // App-wide lock state is for rendering only, never proof of approval.
-        if workspace != model.account.current || (ask.unlockOnly && !locked && !unlocking) {
+        if !stillCurrent || (ask.unlockOnly && !locked && !unlocking) {
             finish(.denied)
         }
     }
 
     func approve() {
-        guard !ask.unlockOnly, !locked, !unlocking, workspace == model.account.current else { return }
+        guard stillCurrent, !ask.unlockOnly, !locked, !unlocking else { return }
         finish(.approved(everyApp: everyApp))
     }
 
@@ -177,7 +200,14 @@ final class RequestPrompt: NSObject, NSWindowDelegate {
         if Self.shown === self { Self.shown = nil }
         panel?.delegate = nil
         panel?.close()
-        done(outcome)
+        let ownsSlot = Self.active === self
+        if ownsSlot { Self.active = nil }
+        done(outcome) {
+            if ownsSlot {
+                Self.queue.finished()
+                Self.advance()
+            }
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -243,7 +273,7 @@ struct RequestView: View {
         .ignoresSafeArea()
         .onAppear {
             focused = true
-            prompt.touchId()
+            prompt.touchId(automatically: true)
         }
         .onChange(of: model.screen.state) { prompt.stateChanged() }
         .onChange(of: model.account.current) { prompt.stateChanged() }

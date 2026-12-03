@@ -362,14 +362,18 @@ extension AppModel: SshAgentHost {
             app: peer.app, title: title, detail: tr("ssh.approveDetail"), approve: biometrics ? tr("ssh.approveTouchId") : tr("ssh.approveButton"), deny: tr("ssh.deny"),
             everyApp: Preferences.sshAskFor != .request
         )
-        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
-            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
+        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome, next in
+            let reply: @Sendable (Bool) -> Void = { allowed in
+                done(allowed)
+                DispatchQueue.main.async { next() }
+            }
+            guard self.engine.accessIsCurrent(generation: generation) else { return reply(false) }
             switch outcome {
-            case .denied: done(false)
+            case .denied: reply(false)
             case .unlocked:
                 self.sshApprovals.unlocked(by: peer)
-                done(true)
-            case .approved(let everyApp): self.confirmSsh(peer, key: key, everyApp: everyApp, generation: generation, done: done)
+                reply(true)
+            case .approved(let everyApp): self.confirmSsh(peer, key: key, everyApp: everyApp, generation: generation, done: reply)
             }
         }
     }
@@ -379,14 +383,18 @@ extension AppModel: SshAgentHost {
         guard engine.accessIsCurrent(generation: generation) else { return done(false) }
         guard !agentUnlocked else { return done(true) }
         let ask = RequestAsk(app: peer.app, title: tr("ssh.approveAny", ["app": peer.app]), detail: "", approve: tr("unlock"), deny: tr("ssh.deny"), everyApp: false, unlockOnly: true)
-        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome in
-            guard self.engine.accessIsCurrent(generation: generation) else { return done(false) }
+        RequestPrompt.present(ask, from: peer.bundle, model: self) { outcome, next in
+            let reply: @Sendable (Bool) -> Void = { allowed in
+                done(allowed)
+                DispatchQueue.main.async { next() }
+            }
+            guard self.engine.accessIsCurrent(generation: generation) else { return reply(false) }
             switch outcome {
-            case .denied: done(false)
+            case .denied: reply(false)
             case .unlocked:
                 self.sshApprovals.unlocked(by: peer)
-                done(true)
-            case .approved: done(false)
+                reply(true)
+            case .approved: reply(false)
             }
         }
     }

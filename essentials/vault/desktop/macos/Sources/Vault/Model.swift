@@ -194,15 +194,18 @@ final class AppModel {
             : nil
     }
 
+    private(set) var allowsAutomaticTouchId = true
     var canLockAll: Bool { !account.unlockedWorkspaces.isEmpty }
 
     func lockAll() {
         guard canLockAll else { return }
+        allowsAutomaticTouchId = false
         lockNow()
     }
 
     private func lockNow() {
         engine.lock()
+        RequestPrompt.denyPending()
         refresh()
     }
 
@@ -419,10 +422,12 @@ final class AppModel {
         if !previous.isSubset(of: unlocked) {
             // The browser's lock event and the local approval stores are still global.
             // Revoke on real session loss, never simply because the sidebar changed.
+            RequestPrompt.denyPending()
             browserServer?.broadcast(["type": "locked"])
             sshApprovals.locked()
             cliSessions.clear()
         } else if previous.isEmpty && !unlocked.isEmpty {
+            allowsAutomaticTouchId = true
             browserServer?.broadcast(["type": "unlocked"])
         }
         finishBulk()

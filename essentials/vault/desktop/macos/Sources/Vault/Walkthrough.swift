@@ -301,6 +301,7 @@ enum Walkthrough {
     }
 
     private static func run(_ model: AppModel, _ openSettings: OpenSettingsAction) async {
+        guard RequestQueue<String>.verifiesOrder() else { fail(model, "approval queue did not retain both requests") }
         let ready = await settled { model.account.phase == .ready && model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
         if !ready { fail(model, "the seeded workspace did not open") }
         log("unlocked with \(model.screen.vaults.map(\.name).joined(separator: ", "))")

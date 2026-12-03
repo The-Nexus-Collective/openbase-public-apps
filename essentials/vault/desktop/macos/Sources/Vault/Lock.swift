@@ -71,7 +71,7 @@ struct LockPane: View {
     }
 
     private func promptTouchId() {
-        guard !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.passwordDue == nil, model.screen.state == .locked else { return }
+        guard model.allowsAutomaticTouchId, !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.passwordDue == nil, model.screen.state == .locked else { return }
         prompted = true
         model.engine.quickUnlock()
     }
