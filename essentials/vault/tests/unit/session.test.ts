@@ -133,3 +133,28 @@ it('locks incoming keys if the session has already ended', async () => {
   expect(() => session.attach(key)).toThrow(/locked/)
   expect(key.locked).toBe(true)
 })
+
+it('retires the old key as soon as a resumed rotation reports a newer current version', async () => {
+  const identity = testIdentity('alice')
+  const session = new VaultSession(identity)
+  const old = await VaultKey.create('rotation-resume', 1)
+  const pending = await VaultKey.create('rotation-resume', 2)
+  const other = await VaultKey.create('unrelated', 1)
+  try {
+    session.observe('rotation-resume', 1, 2)
+    session.attach(old); session.attach(pending); session.attach(other)
+    expect(old.locked).toBe(false)
+    expect(session.vault('rotation-resume', 2)).toBe(pending)
+
+    session.observe('rotation-resume', 2)
+    expect(old.locked).toBe(true)
+    expect(session.vault('rotation-resume', 2)).toBe(pending)
+    expect(session.vault('unrelated', 1)).toBe(other)
+    expect(session.locked).toBe(false)
+    expect(() => session.vault('rotation-resume', 1)).toThrow()
+    expect(() => session.observe('rotation-resume', 1, 2)).toThrow(/inconsistent/)
+    const stale = await VaultKey.create('rotation-resume', 1)
+    expect(() => session.attach(stale)).toThrow(/inconsistent/)
+    expect(stale.locked).toBe(true)
+  } finally { session.lock() }
+})

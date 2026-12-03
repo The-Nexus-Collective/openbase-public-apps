@@ -108,3 +108,21 @@ it('a field slot follows its field by id, or by section and label when it has no
   expect(slotValue(c, { kind: 'field', section: 'Admin', label: 'Root' })).toBe('root-2')
   expect(slotValue(c, { kind: 'field', section: '', label: 'Root' })).toBe('')
 })
+
+it('retires the historical key when trusted rotation metadata arrives with a cached current key', async () => {
+  const identity = testIdentity('alice')
+  const session = new VaultSession(identity)
+  const old = await key(1), current = await key(2)
+  try {
+    session.observe(vault.keyId, 1, 2)
+    session.attach(old); session.attach(current)
+    const page: NamePage = {
+      vault: { ...vault, keyVersion: 2, encryptedName: 'not needed to look up cached key' },
+      senderPublicKey: identity.publicKey,
+      grants: [{ keyVersion: 2, sender: identity.personId, wrappedKey: 'not needed to look up cached key' }],
+    }
+    expect(vaultKey(session, page, identity.publicKey)).toBe(current)
+    expect(old.locked).toBe(true)
+    expect(current.locked).toBe(false)
+  } finally { session.lock() }
+})

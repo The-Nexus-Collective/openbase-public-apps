@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { parseContents, withIgnoredAlerts, type Contents } from '../../src/item'
-import { ISSUES, SOON_DAYS, date, days, listed, parseDay, watchtower, type WatchView } from '../../src/watchtower'
+import { EMPTY, parseContents, withIgnoredAlerts, type Contents } from '../../src/item'
+import { ISSUES, SOON_DAYS, date, days, listed, parseDay, watchtower, type WatchView, unsecured } from '../../src/watchtower'
 import { issueTitle, shownIssues, watchMenu, watchNote, websiteOf } from '../../src/watch-banners'
 import { textFor } from '../../src/i18n'
 import { localDate } from '../../src/field-kinds'
@@ -107,4 +107,18 @@ describe('Watchtower in the open item and the list', () => {
     expect(ids(watchMenu(false, true, t))).toEqual([['open', false], ['ignore', false], ['ignoreAll', false]])
     expect(ids(watchMenu(true, false, t))).toEqual([['open', false], ['restore', true], ['restoreAll', true]])
   })
+})
+
+it('omits local HTTP origins but still reports a public HTTP URL on the same item', () => {
+  const site = (url: string) => ({ ...EMPTY, url })
+  for (const url of [
+    'http://localhost:3000', 'http://app.localhost/', 'http://127.0.0.1/',
+    'http://10.12.0.1/', 'http://172.16.0.1/', 'http://192.168.1.1/', 'http://169.254.1.1/',
+    'http://[::1]:8000/', 'http://[fd00::1]/', 'http://[fe80::1]/', 'http://[::ffff:192.168.1.1]/',
+  ]) expect(unsecured(site(url)), url).toBe(false)
+  expect(unsecured(site('http://public.example'))).toBe(true)
+  expect(unsecured(site('http://localhost.example'))).toBe(true)
+  expect(unsecured(site('http://172.32.0.1'))).toBe(true)
+  expect(unsecured(site('https://public.example'))).toBe(false)
+  expect(unsecured({ ...site('http://localhost'), urls: [{ label: 'Live', url: 'http://public.example' }] })).toBe(true)
 })

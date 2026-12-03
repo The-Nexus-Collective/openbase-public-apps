@@ -53,7 +53,27 @@ export const twoFactorSetup = (content: Contents): string | undefined => {
 }
 export const hasOneTimeCode = (content: Contents) => !!content.totp.trim() || typed(content).sections.some((section) => section.fields.some((field) => field.kind === 'otp' && !!field.value.trim()))
 export const twoFactorAvailable = (content: Contents) => (content.kind === 'login' && !!content.password && !hasOneTimeCode(content) ? twoFactorSetup(content) : undefined)
-export const unsecured = (content: Contents) => [content.url, ...content.urls.map((link) => link.url)].some((url) => url.trim().toLowerCase().startsWith('http://'))
+const privateIpv4 = (a: number, b: number): boolean =>
+  a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+
+function localAddress(host: string | null): boolean {
+  if (!host) return false
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::1]' || host === '[::]') return true
+  const ipv4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host)
+  if (ipv4) return privateIpv4(Number(ipv4[1]), Number(ipv4[2]))
+  // URL.hostname serializes IPv6 literals in brackets, with IPv4-mapped
+  // addresses rendered as two hexadecimal groups.
+  const mapped = /^\[::ffff:([a-f0-9]{1,4}):[a-f0-9]{1,4}\]$/.exec(host)
+  if (mapped) {
+    const first = Number.parseInt(mapped[1]!, 16)
+    return privateIpv4(first >>> 8, first & 255)
+  }
+  return /^\[(?:f[cd][a-f0-9]{2}|fe[89ab][a-f0-9]):/.test(host)
+}
+
+export const unsecured = (content: Contents) => [content.url, ...content.urls.map((link) => link.url)].some((url) =>
+  url.trim().toLowerCase().startsWith('http://') && !localAddress(siteHost(url)))
+
 
 export const days = (year: number, month: number, day: number) => Math.floor(Date.UTC(year, month - 1, day) / 86_400_000)
 export const date = (count: number) => new Date(count * 86_400_000).toISOString().slice(0, 10)

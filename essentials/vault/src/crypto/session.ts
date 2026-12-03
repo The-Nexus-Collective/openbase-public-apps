@@ -74,9 +74,17 @@ export class VaultSession {
     this.#assertUnlocked()
     if (keyVersion < (this.#highest.get(vaultId) ?? 0) || (pendingKeyVersion && pendingKeyVersion !== keyVersion + 1)) throw new VaultCryptoError(INCONSISTENT)
     this.#highest.set(vaultId, keyVersion)
+    const versions = this.#keys.get(vaultId)
+    if (!versions) return
+    // A confirmed newer current version retires all earlier keys. Pending
+    // keys may still be needed while rotating and are not retired here.
+    for (const [version, key] of versions) {
+      if (version < keyVersion) { key.lock(); versions.delete(version) }
+    }
   }
   check(key: VaultKey): void {
     this.#assertUnlocked()
+    if (key.keyVersion < (this.#highest.get(key.vaultId) ?? 0)) throw new VaultCryptoError(INCONSISTENT)
     const held = this.#keys.get(key.vaultId)?.get(key.keyVersion)
     if (held && held !== key && !held.locked && !held.equals(key)) throw new VaultCryptoError(INCONSISTENT)
   }

@@ -56,6 +56,11 @@ Editing a hidden multiline field lets you replace it without showing the
 saved value. Item history shows when one-time codes and passkeys were present
 without revealing their seeds or private keys.
 
+Web Watchtower does not flag localhost or private network addresses as
+unsecured websites. Its warning still applies to public sites saved with
+HTTP. After Web Vault confirms key rotation completed, it locks the retired
+key immediately, even if the next refresh fails.
+
 Vault on the web points you to the Archive when all items are archived.
 If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read

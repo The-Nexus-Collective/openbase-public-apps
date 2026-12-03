@@ -550,6 +550,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         setProgress({ done, total: todo.length })
       }
       await vaultAction('finishRotation', { vault: vault.id, expectedVersion: version, keyVersion: pendingVersion, encryptedName: sealLabel(key, vaultLabels()[vault.id]!, nameContext({ keyId: vault.keyId, keyVersion: pendingVersion })) })
+      // The server confirmed completion. Retire the old key even if a
+      // subsequent refresh fails or the user navigates away mid-rotation.
+      if (alive()) session.observe(vault.keyId, pendingVersion)
     } finally { if (alive()) setProgress(null) }
     if (alive()) await refreshVault(vault)
   }
