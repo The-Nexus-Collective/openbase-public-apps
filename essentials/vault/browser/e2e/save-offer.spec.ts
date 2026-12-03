@@ -100,6 +100,18 @@ test('edit the title and username before saving a new login', async ({ context, 
   await expect(newItem).toContainText('edited@example.com')
 })
 
+test('a locked save prompt points to the toolbar if Chrome cannot open the popup', async ({ context, worker }) => {
+  await worker.evaluate(() => {
+    chrome.action.openPopup = async () => { throw new Error('test popup unavailable') }
+  })
+  const page = await context.newPage()
+  await capture(page, 'toolbar@example.com')
+  await expect.poll(() => !!offer(page)).toBe(true)
+  const prompt = offer(page)!
+  await prompt.getByRole('button', { name: 'Unlock Vault', exact: true }).click()
+  await expect(prompt.getByRole('status')).toHaveText('Open Vault from the Chrome toolbar to unlock it.')
+})
+
 test('Never for this site can be undone from Vault settings', async ({ context, openPopup, worker }) => {
   const page = await context.newPage()
   await capture(page, 'first@example.com')

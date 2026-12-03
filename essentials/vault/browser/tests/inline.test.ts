@@ -209,6 +209,25 @@ describe('save and update', () => {
     expect(sent.at(-1)?.message).toEqual({ type: 'offerClose', token })
   })
 
+  it('rejects editing the save username to an existing identity without overwriting it', async () => {
+    const { inline, keyring, platform, frame } = await setup()
+    const viewer = { tabId: TAB }
+    await inline.capture(frame(), { username: 'new@example.com', password: 'synthetic new password' })
+    const token = (await inline.pending(TAB))!
+    const view = await inline.offerView(token, viewer)
+    if (view.state !== 'save') throw new Error(view.state)
+    const existing = (await keyring.same(SITE, 'ana@example.com'))[0]!
+    const before = platform.items.length
+    const destination = view.destinations[0]!.id
+    await expect(inline.offerSave(token, viewer, destination, { title: 'Edited title', username: ' ANA@EXAMPLE.COM ' }))
+      .rejects.toThrow('offer_username_exists')
+    expect(platform.items.length).toBe(before)
+    expect(await keyring.same(SITE, 'ana@example.com')).toEqual([existing])
+    expect(await inline.pending(TAB)).toBe(token)
+    await inline.offerSave(token, viewer, destination, { title: 'Edited title', username: 'different@example.com' })
+    expect(platform.items.length).toBe(before + 1)
+  })
+
   it('offers an update when the username is known with another password, and keeps the item', async () => {
     const { inline, keyring, platform, sent, frame } = await setup()
     await inline.capture(frame(), { username: 'ana@example.com', password: 'changed' })

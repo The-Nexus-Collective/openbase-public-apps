@@ -105,9 +105,10 @@ query. Leaving New item or closing the popup keeps its unfinished draft
 only while Vault remains unlocked in that browser session. Saving, locking
 or disconnecting a workspace clears the draft.
 
-Vault for Chrome offers to save a login after a browser form submission,
-including a keyboard submission. Ordinary buttons and key presses do not
-trigger an offer.
+Vault for Chrome offers to save a login when you submit a form with its
+submit button or by pressing Enter in a field. In the save prompt, an edited
+username must not already have a saved login for that site. If the prompt
+cannot open Vault for unlocking, open Vault from the Chrome toolbar.
 
 Chrome handles automatic passkey upgrades and requests for PRF or large-blob
 extensions directly. Vault still offers to save ordinary passkeys and can

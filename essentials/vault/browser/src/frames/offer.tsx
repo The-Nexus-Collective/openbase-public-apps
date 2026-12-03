@@ -13,6 +13,8 @@ function Offer() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [saveOffline, setSaveOffline] = useState(false)
+  const [duplicate, setDuplicate] = useState(false)
+  const [unlockFailed, setUnlockFailed] = useState(false)
   const dismiss = () => void ask({ type: 'offerDismiss', token }).catch(() => undefined)
   if (failed || !view) return null
   if (view.state === 'gone') {
@@ -22,12 +24,15 @@ function Offer() {
   async function save(chosen: string | null, loginId?: string) {
     setBusy(true)
     setError(false)
+    setDuplicate(false)
     try {
       const edits = view?.state === 'save' && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
       await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
     } catch (error) {
       if (error instanceof Error && error.message === 'offline') {
         setSaveOffline(true)
+      } else if (error instanceof Error && error.message === 'offer_username_exists') {
+        setDuplicate(true)
       } else if (error instanceof Error && error.message === 'offer_destination_changed') {
         setLogin('')
         setDestination(null)
@@ -36,6 +41,14 @@ function Offer() {
         setError(true)
       }
       setBusy(false)
+    }
+  }
+  async function openUnlock() {
+    setUnlockFailed(false)
+    try {
+      setUnlockFailed(!(await ask({ type: 'openPopup' })).opened)
+    } catch {
+      setUnlockFailed(true)
     }
   }
   async function never() {
@@ -76,11 +89,12 @@ function Offer() {
       <Guarded>
         <h1>{t('offerSaveTitle')}</h1>
         <p className="muted">{t('offerLocked', { site: view.site })}</p>
+        {unlockFailed && <p className="field-error" role="status">{t('offerUnlockFailed')}</p>}
         {error && <p className="field-error">{t('offerFailed')}</p>}
         <div className="actions">
           {neverButton}
           {notNow}
-          <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
+          <button type="button" className="button button-primary" onClick={() => void openUnlock()}>
             {t('unlockVault')}
           </button>
         </div>
@@ -132,7 +146,7 @@ function Offer() {
                   <input value={title ?? view.title} onChange={(e) => setTitle(e.target.value)} maxLength={256} autoComplete="off" disabled={busy} />
                 </label>
                 <label className="field">{t('username')}
-                  <input value={username ?? view.username} onChange={(e) => setUsername(e.target.value)} maxLength={1024} autoComplete="off" spellCheck={false} disabled={busy} />
+                  <input value={username ?? view.username} onChange={(e) => { setUsername(e.target.value); setDuplicate(false) }} maxLength={1024} autoComplete="off" spellCheck={false} disabled={busy} />
                 </label>
               </>
             )}
@@ -155,12 +169,13 @@ function Offer() {
           </label>
         )
       )}
+      {duplicate && <p className="field-error" role="status">{t('offerDuplicateUsername')}</p>}
       {error && <p className="field-error">{t('offerFailed')}</p>}
       <div className="actions">
         {neverButton}
         {notNow}
         {chosen && (
-          <button type="button" className="button button-primary" disabled={busy} onClick={() => void save(chosen)}>
+          <button type="button" className="button button-primary" disabled={busy || duplicate} onClick={() => void save(chosen)}>
             {t('offerSave')}
           </button>
         )}

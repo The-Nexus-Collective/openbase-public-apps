@@ -1,3 +1,4 @@
+import { SubmitIntent } from './submit-intent'
 import { frameUrl } from './frames/location'
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
@@ -286,8 +287,16 @@ function onFocusOut(event: Event): void {
   if (event.composedPath()[0] === active?.input) removeIcon()
 }
 
+const submitIntent = new SubmitIntent<HTMLFormElement>()
+
 function onSubmit(event: Event): void {
-  if (event.isTrusted && event.target instanceof HTMLFormElement) send(event.target)
+  if (event.target instanceof HTMLFormElement && submitIntent.consume(event.target, event.isTrusted, performance.now())) send(event.target)
+}
+
+function submitControl(target: EventTarget | undefined): HTMLButtonElement | HTMLInputElement | null {
+  const control = target instanceof Element ? target.closest('button,input') : null
+  return (control instanceof HTMLButtonElement || control instanceof HTMLInputElement)
+    && (control.type === 'submit' || control.type === 'image') && !control.matches(':disabled') ? control : null
 }
 
 function watchEventRoots(event: Event): void {
@@ -316,6 +325,7 @@ document.addEventListener(
   (e) => {
     watchEventRoots(e)
     const target = e.composedPath()[0]
+    if (e.isTrusted) submitIntent.remember(submitControl(target)?.form ?? null, performance.now())
     if (target instanceof HTMLInputElement && active?.input === target && e.isTrusted) {
       void openMenu()
     }
@@ -328,6 +338,13 @@ document.addEventListener('mousedown', (e) => {
 document.addEventListener(
   'keydown',
   (e) => {
+    if (e.isTrusted && !e.isComposing && e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      watchEventRoots(e)
+      const target = e.composedPath()[0]
+      const textInput = target instanceof HTMLInputElement && target.matches(':enabled')
+        && ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(target.type) ? target : null
+      submitIntent.remember((submitControl(target) ?? textInput)?.form ?? null, performance.now())
+    }
     if (e.key === 'Escape' || (e.key === 'Tab' && e.isTrusted)) closeMenu()
     if (e.key === 'ArrowDown' && active && e.composedPath()[0] === active.input && e.isTrusted) {
       e.preventDefault()
@@ -337,8 +354,8 @@ document.addEventListener(
   },
   true,
 )
-// Listen to the browser's form submission, including the native Enter
-// path and SPA submit handlers, rather than guessing from clicks or keys.
+// Read credentials only on a browser submit following an explicit action
+// on that form. A click or key alone does not capture anything.
 document.addEventListener('submit', onSubmit, true)
 addEventListener('scroll', position, true)
 addEventListener('resize', position)
