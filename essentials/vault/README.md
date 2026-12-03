@@ -39,6 +39,10 @@ Vault for Chrome offers to save a login after a browser form submission,
 including a keyboard submission. Ordinary buttons and key presses do not
 trigger an offer.
 
+Chrome handles automatic passkey upgrades and requests for PRF or large-blob
+extensions directly. Vault still offers to save ordinary passkeys and can
+offer them through conditional sign-in.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

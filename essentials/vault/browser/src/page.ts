@@ -1,6 +1,13 @@
 import { CHANNEL, timeoutOf, type ToBridge, type ToPage } from './channel'
 import type { PasskeyRequest, PasskeyResult } from './passkeys'
 
+// Chromium supports mediation for creation even when the DOM types omit it.
+type CreationOptions = CredentialCreationOptions & Pick<CredentialRequestOptions, 'mediation'>
+
+function needsNativeExtensions(extensions?: AuthenticationExtensionsClientInputs): boolean {
+  return extensions?.prf !== undefined || extensions?.largeBlob !== undefined
+}
+
 function install(): void {
   const credentials = navigator.credentials
   if (window.top !== window || !credentials || typeof PublicKeyCredential === 'undefined') return
@@ -110,9 +117,12 @@ function install(): void {
     return Promise.resolve(credential(result))
   }
 
-  credentials.create = async function create(options?: CredentialCreationOptions): Promise<Credential | null> {
+  credentials.create = async function create(options?: CreationOptions): Promise<Credential | null> {
     const key = options?.publicKey
-    if (!key) return native.create(options)
+    // A background upgrade must not open the interactive Vault save sheet.
+    if (!key || options.mediation === 'conditional' || options.mediation === 'silent' || needsNativeExtensions(key.extensions)) {
+      return native.create(options)
+    }
     const request: PasskeyRequest = {
       kind: 'create',
       ...(key.rp.id ? { rpId: key.rp.id } : {}),
@@ -122,7 +132,7 @@ function install(): void {
       algorithms: key.pubKeyCredParams.map((p) => p.alg),
       exclude: (key.excludeCredentials ?? []).map((c) => encode(c.id)),
       ...(key.authenticatorSelection?.authenticatorAttachment ? { attachment: key.authenticatorSelection.authenticatorAttachment } : {}),
-      credProps: !!(key.extensions as { credProps?: boolean } | undefined)?.credProps,
+      credProps: !!key.extensions?.credProps,
       ...(key.timeout ? { timeout: key.timeout } : {}),
     }
     return settle(await ask(request, options.signal), () => native.create(options))
@@ -130,7 +140,7 @@ function install(): void {
 
   credentials.get = async function get(options?: CredentialRequestOptions): Promise<Credential | null> {
     const key = options?.publicKey
-    if (!key) return native.get(options)
+    if (!key || options.mediation === 'silent' || needsNativeExtensions(key.extensions)) return native.get(options)
     const request: PasskeyRequest = {
       kind: 'get',
       ...(key.rpId ? { rpId: key.rpId } : {}),
