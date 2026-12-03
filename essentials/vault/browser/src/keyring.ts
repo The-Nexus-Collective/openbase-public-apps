@@ -6,7 +6,7 @@ import { Identity, publicKeyFingerprint, type Ciphertext, type LockedProfile } f
 import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item'
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
-import { errorCode } from './errors'
+import { errorCode, VaultOffline } from './errors'
 import { savedFillDestination, fits, matches, service, sites, type Site } from './matching'
 import { profileSchema, type Store, type Trust, type Workspace } from './store'
 import type { Paired, Person } from './pairing'
@@ -126,6 +126,7 @@ export class Keyring {
   #held = new Map<string, Held>()
   #vaults = new Map<string, Opened>()
   #listedAt: number | null = null
+  #listingOffline = false
   #listingRevision = 0
   #listingInFlight: Promise<Listing> | null = null
 
@@ -146,6 +147,7 @@ export class Keyring {
   #invalidateListing(): void {
     this.#listingRevision++
     this.#listedAt = null
+    this.#listingOffline = false
     this.#listingInFlight = null
   }
 
@@ -303,6 +305,8 @@ export class Keyring {
     this.#vaults = scan.vaults
     this.#listedAt = this.now()
     const { entries, blocked, problems } = scan
+    this.#listingOffline = problems.some(({ code }) => code === 'offline')
+      || blocked.some((vault) => vault.kind === 'error' && vault.code === 'offline')
     return { entries, blocked, problems }
   }
 
@@ -478,14 +482,15 @@ export class Keyring {
     if (this.#listedAt === null || this.#listingInFlight) await this.#refreshListing()
   }
 
-  async #fresh(): Promise<void> {
-    if (this.#listedAt === null || this.#listingInFlight || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.#refreshListing()
+  async #fresh(requireOnline = false): Promise<void> {
+    if (this.#listedAt === null || this.#listingInFlight || this.#listingOffline || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.#refreshListing()
+    if (requireOnline && this.#listingOffline) throw new VaultOffline()
   }
 
   async suggestions(pageUrl: string, withCode = false): Promise<Suggestion[]> {
     const page = service('url', pageUrl)
     if (!page) return []
-    await this.#fresh()
+    await this.#fresh(true)
     const found: Suggestion[] = []
     for (const id of this.#held.keys()) {
       const opened = await this.contents(id)
@@ -523,7 +528,7 @@ export class Keyring {
   }
 
   async destinations(): Promise<Destination[]> {
-    await this.#fresh()
+    await this.#fresh(true)
     const names = new Map(Object.values(await this.store.workspaces()).map((w) => [w.slug, w.name]))
     const editable = [...this.#vaults.entries()].filter(([, v]) => v.editable)
     editable.sort(([, a], [, b]) => Number(b.vault.kind === 'personal') - Number(a.vault.kind === 'personal'))

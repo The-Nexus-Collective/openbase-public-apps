@@ -369,6 +369,8 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
     }, 120)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [q, data, ctx, onLock])
+  const offlineListing = data?.problems.some(({ code }) => code === 'offline')
+    || data?.blocked.some((vault) => vault.kind === 'error' && vault.code === 'offline')
   const sorted = [...(data?.entries ?? [])].sort((a, b) => a.title.localeCompare(b.title, language))
   const matchedIds = new Set(searchResult?.query === q ? searchResult.ids : [])
   const found = sorted.filter((entry) => q ? matchedIds.has(entry.id) : !entry.suggested)
@@ -411,6 +413,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
           {problem(p.code, ctx)}
         </Banner>
       ))}
+      {offlineListing && !data?.problems.some(({ code }) => code === 'offline') && <Banner tone="danger">{t('offline')}</Banner>}
       <div className="search-dock">
         <input ref={searchInput} className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')}
           value={query} maxLength={MAX_SEARCH_QUERY} autoFocus onChange={(e) => onQuery(e.target.value)} onKeyDown={navigate} />
@@ -434,7 +437,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
                   {found.map(row)}
                 </ul>
               ) : (
-                <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
+                !offlineListing && <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
               )}
             </section>
           )}

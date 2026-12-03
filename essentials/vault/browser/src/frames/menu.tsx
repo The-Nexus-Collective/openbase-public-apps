@@ -6,7 +6,7 @@ import { ask, Guarded, token, useView } from './shared'
 
 function Menu() {
   const load = useCallback(() => ask({ type: 'menuView', token }), [])
-  const { view, failed, t } = useView(load)
+  const { view, failed, t, reload } = useView(load)
   const [query, setQuery] = useState('')
   const [toolbarHelp, setToolbarHelp] = useState(false)
   useEffect(() => {
@@ -37,6 +37,14 @@ function Menu() {
     options[next]?.focus()
   }
   if (failed || !view) return null
+  if (view.state === 'offline') {
+    return (
+      <Guarded focusFirstButton onKeyDown={navigate}>
+        <p className="muted" role="status">{t('offline')}</p>
+        <button type="button" className="button button-primary" onClick={reload}>{t('retry')}</button>
+      </Guarded>
+    )
+  }
   if (view.state === 'locked') {
     return (
       <Guarded focusFirstButton onKeyDown={navigate}>

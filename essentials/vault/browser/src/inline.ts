@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { VaultOffline } from './errors'
 import type { Captured, FieldKind } from './forms'
 import type { Destination, Keyring, Suggestion } from './keyring'
 import type { PasskeyResult } from './passkeys'
@@ -30,11 +31,13 @@ export type Target = { tabId: number; frameId?: number; documentId?: string }
 
 export type MenuView =
   | { state: 'locked' }
+  | { state: 'offline' }
   | { state: 'ready'; field: FieldKind; site: string; entries: Suggestion[]; generated: string | null }
 
 export type OfferView =
   | { state: 'gone' }
   | { state: 'locked'; site: string; username: string }
+  | { state: 'offline'; site: string; username: string }
   | { state: 'save'; site: string; username: string; title: string; destinations: Destination[] }
   | { state: 'update'; site: string; username: string; candidates: Awaited<ReturnType<Keyring['passwordUpdates']>> }
 
@@ -147,7 +150,13 @@ export class Inline {
   async menuView(token: string, viewer: Viewer): Promise<MenuView> {
     const menu = await this.#menu(token, viewer)
     if (!(await this.deps.unlocked())) return { state: 'locked' }
-    const entries = await this.deps.keyring.suggestions(menu.url, menu.field === 'code')
+    let entries: Suggestion[]
+    try {
+      entries = menu.field === 'new' ? [] : await this.deps.keyring.suggestions(menu.url, menu.field === 'code')
+    } catch (error) {
+      if (error instanceof VaultOffline) return { state: 'offline' }
+      throw error
+    }
     let generated: string | null = null
     if (menu.field === 'new') {
       generated = (await this.#drafts())[hostOf(menu.url)]?.password ?? menu.generated ?? (await this.deps.generate())
@@ -230,9 +239,14 @@ export class Inline {
   async capture(frame: Frame, captured: Captured): Promise<void> {
     const epoch = this.#offerEpoch
     if (!captured.password || !service('url', frame.url) || (await this.#suppressed(frame.url))) return
-    if (await this.deps.unlocked() && await this.#alreadySaved(frame.url, captured)) {
-      await this.#forgetDraft(frame.url, captured.password)
-      return
+    try {
+      if (await this.deps.unlocked() && await this.#alreadySaved(frame.url, captured)) {
+        await this.#forgetDraft(frame.url, captured.password)
+        return
+      }
+    } catch (error) {
+      if (error instanceof VaultOffline) return
+      throw error
     }
     const token = this.deps.token()
     const next = await this.#changeOffers((offers) => {
@@ -270,15 +284,20 @@ export class Inline {
     if (!offer || (await this.#suppressed(offer.url))) return { state: 'gone' }
     const site = hostOf(offer.url)
     if (!(await this.deps.unlocked())) return { state: 'locked', site, username: offer.username }
-    // Offers captured while locked couldn't be compared at capture time.
-    if (await this.#alreadySaved(offer.url, offer)) {
-      await this.#forgetDraft(offer.url, offer.password)
-      await this.offerDismiss(token, viewer)
-      return { state: 'gone' }
+    try {
+      // Offers captured while locked couldn't be compared at capture time.
+      if (await this.#alreadySaved(offer.url, offer)) {
+        await this.#forgetDraft(offer.url, offer.password)
+        await this.offerDismiss(token, viewer)
+        return { state: 'gone' }
+      }
+      const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
+      if (candidates.length) return { state: 'update', site, username: offer.username, candidates }
+      return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
+    } catch (error) {
+      if (error instanceof VaultOffline) return { state: 'offline', site, username: offer.username }
+      throw error
     }
-    const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
-    if (candidates.length) return { state: 'update', site, username: offer.username, candidates }
-    return { state: 'save', site, username: offer.username, title: site.replace(/^www\./, ''), destinations: await this.deps.keyring.destinations() }
   }
 
   async offerSave(token: string, viewer: Viewer, destination: string | null, edits?: OfferEdits, login?: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Inline, OFFER_TTL_MS, SIGN_IN_TTL_MS, type Target, type ToContent } from '../src/inline'
 import { publicKeyFingerprint } from '../../src/crypto/vault'
 import { MEMBER, OWNER, WORKSPACE } from '../fixtures/platform'
@@ -92,6 +92,28 @@ describe('inline menu', () => {
     const { inline, frame } = await setup({ unlock: false })
     const token = await inline.openMenu(frame(), 'login')
     expect(await inline.menuView(token, { tabId: TAB })).toEqual({ state: 'locked' })
+  })
+})
+
+describe('offline Vault views', () => {
+  it('distinguishes an unreachable listing from an empty list and retries immediately', async () => {
+    const { inline, frame, connections } = await setup()
+    const token = await inline.openMenu(frame(), 'login')
+    const action = vi.spyOn(connections, 'action').mockRejectedValueOnce(new TypeError('network unavailable'))
+    expect(await inline.menuView(token, { tabId: TAB })).toEqual({ state: 'offline' })
+    expect(await inline.menuView(token, { tabId: TAB })).toMatchObject({ state: 'ready', entries: [{ title: 'Example login' }] })
+    action.mockRestore()
+  })
+
+  it('shows no save choices when a previously pending offer cannot check the workspace', async () => {
+    const { inline, frame, keyring, connections } = await setup({ unlock: false })
+    await inline.capture(frame(), { username: 'synthetic@example.com', password: 'synthetic input' })
+    const token = (await inline.pending(TAB))!
+    await keyring.unlock(OWNER.password, inProcess)
+    const action = vi.spyOn(connections, 'action').mockRejectedValueOnce(new TypeError('network unavailable'))
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'offline' })
+    expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({ state: 'save' })
+    action.mockRestore()
   })
 })
 

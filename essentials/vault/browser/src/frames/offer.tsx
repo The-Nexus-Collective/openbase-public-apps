@@ -12,6 +12,7 @@ function Offer() {
   const [username, setUsername] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [saveOffline, setSaveOffline] = useState(false)
   const dismiss = () => void ask({ type: 'offerDismiss', token }).catch(() => undefined)
   if (failed || !view) return null
   if (view.state === 'gone') {
@@ -25,7 +26,9 @@ function Offer() {
       const edits = view?.state === 'save' && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
       await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
     } catch (error) {
-      if (error instanceof Error && error.message === 'offer_destination_changed') {
+      if (error instanceof Error && error.message === 'offline') {
+        setSaveOffline(true)
+      } else if (error instanceof Error && error.message === 'offer_destination_changed') {
         setLogin('')
         setDestination(null)
         reload()
@@ -57,6 +60,17 @@ function Offer() {
       {t('offerNever')}
     </button>
   )
+  if (view.state === 'offline' || saveOffline) {
+    return (
+      <Guarded>
+        <p className="muted" role="status">{t('offline')}</p>
+        <div className="actions">
+          {notNow}
+          <button type="button" className="button button-primary" onClick={() => { setSaveOffline(false); reload() }}>{t('retry')}</button>
+        </div>
+      </Guarded>
+    )
+  }
   if (view.state === 'locked') {
     return (
       <Guarded>
