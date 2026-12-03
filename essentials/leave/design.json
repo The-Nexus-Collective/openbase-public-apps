@@ -1469,6 +1469,9 @@
       },
       "approval@1": {
         "for": "asking Approvals about a requested absence as the app, and hearing its decision"
+      },
+      "overtime-account@1": {
+        "for": "time off in lieu (L27): the hours on a person's overtime account, drawn when the absence is approved and released when it is taken back"
       }
     }
   },
@@ -1638,6 +1641,14 @@
         "importUndo",
         "importRuns.access",
         "importChunks.access"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Time off in lieu takes the hours it covers from Time's overtime account, never more than it holds after open requests; an approved one draws them as the app, one taken back releases them.",
+      "enforcedBy": [
+        "requestAbsence",
+        "cancelAbsence"
       ]
     }
   ],
@@ -2084,6 +2095,20 @@
       "given": "an import HR started",
       "when": "a colleague asks for its state",
       "then": "it is not found for them: only the person who started a run reads it"
+    },
+    {
+      "id": "S38",
+      "rule": "R20",
+      "covers": [
+        "saveType",
+        "requestAbsence",
+        "decideAbsence",
+        "cancelAbsence"
+      ],
+      "expect": "allowed",
+      "given": "10 hours on the employee's overtime account and HR switching time off in lieu on",
+      "when": "the employee asks for two days, then for one, the manager approves it and later cancels it",
+      "then": "two days are refused; the day is drawn from the overtime account with its 8 hours and released again when cancelled"
     }
   ],
   "confirmed": true

@@ -63,8 +63,11 @@ Till releases it. What it does and why is in
   once HR allowed them (`allowApp`).
 
 Built-in types every country has: vacation, sick, unpaid, special,
-business trip, training and the home-office day (off until HR switches it
-on, never an absence; L26). Packs add their statutory types; companies add
+business trip, training, the home-office day (off until HR switches it
+on, never an absence; L26) and time off in lieu (L27, off until HR switches
+it on): its hours come from Time's overtime account (`overtime-account@1`),
+checked against the balance when asked, drawn as the app when approved and
+released when taken back; Time must allow Leave on its account page. Packs add their statutory types; companies add
 their own (`c-…`).
 
 ## Country rule packs

@@ -15,7 +15,7 @@ const TEAM = ['owner', 'manager', ...HR, 'app'] as const
  * The contracts Leave reads at HR Core (ADR 0007): who works where, from when, how many hours on which day and
  * with how many contractual days, and in which country the legal entity is, which picks the country pack.
  */
-export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'working-time@1', 'approval@1'] as const
+export const READS = ['employee@1', 'employment@1', 'legal-entity@1', 'working-time@1', 'approval@1', 'overtime-account@1'] as const
 
 /**
  * A company setting of one legal entity from a day on (country-rule-packs.md, 1.3): the notice date, the

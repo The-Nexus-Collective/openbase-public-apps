@@ -69,6 +69,8 @@ export type StatutoryType = {
   acrossEmployers?: string
   /** Booked only by HR, never asked for by the person (maternity, parental and care leave). */
   bookedBy?: 'hr'
+  /** Draws its hours on Time's overtime account (L27, `overtime-account@1`), not on the leave account. */
+  drawsOvertime?: boolean
 }
 
 export type LeavePack = PackBase & {

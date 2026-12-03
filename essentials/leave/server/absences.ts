@@ -1,4 +1,4 @@
-import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
@@ -26,6 +26,13 @@ function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
   const pack = leavePackFor(country)
   const v = pack.values.find((r) => r.key === t.limit!.key && r.validFrom <= on && (r.validUntil === null || on <= r.validUntil))?.value
   return typeof v === 'number' ? v : null
+}
+
+/** Time's overtime account of an employment (L27). Without Time in the workspace there is none to draw on. */
+async function overtimeBalance(ctx: Ctx, employment: string, on: Day): Promise<{ hours: number; floor: number }> {
+  const res = await formats(ctx).call('overtime-account@1', 'balance', { employment, on })
+  if (res.status === 'none') throw conflict('Time keeps the overtime account, and no app of the workspace holds it')
+  return { hours: Number(res.result.hours ?? 0), floor: Number(res.result.floor ?? 0) }
 }
 
 /** The days of an absence as a limit counts them: each working day by its share. */
@@ -141,6 +148,14 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
         if (!hr) throw conflict('More than this type allows', [`limit ${limit}, used ${prior}`])
         warning = 'over-limit'
       }
+    }
+    // L27: time off in lieu takes the hours it covers from Time's overtime account, never more than it holds after open requests.
+    if (type.drawsOvertime) {
+      const hours = round(days.reduce((s, d) => s + d.hours, 0), 2)
+      if (hours <= 0) throw invalid('These days are no working days', ['period: holidays and days off take nothing'])
+      const held = await overtimeBalance(ctx, employment.ref, input.startDate)
+      const open = mine.filter((a) => typeOfAbsence(a) === type.key && a.state === 'requested').reduce((s, a) => s + ((a.days ?? []) as CountedDay[]).reduce((x, d) => x + d.hours, 0), 0)
+      if (held.hours - open - hours < held.floor - 1e-6) throw conflict('Not enough hours on the overtime account', [`left ${round(held.hours - open, 2)} hours, floor ${held.floor}`])
     }
     if (type.askAheadDays && !hr && input.startDate < addDays(today(), type.askAheadDays)) throw conflict(`Ask for this type ${type.askAheadDays} days ahead`, [`startDate: ${addDays(today(), type.askAheadDays)} or later`])
     // PL8: a part of a day only while less than a full day is left.
@@ -330,6 +345,7 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
   await withAccount(ctx, a, async (employment, person) => {
     await syncAccount(ctx, employment, person)
   })
+  await overtimeFollows(ctx, a)
   if (a.state === 'withdrawn' && a.approval) {
     const approval = await formats(ctx).get(a.approval)
     if (approval?.state === 'pending') await formats(ctx).call('approval@1', 'withdraw', { approval: a.approval }, { idempotencyKey: `withdraw:${a.id}` })
@@ -339,6 +355,29 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
   const key: Key | null = decided ? 'notifyApproved' : a.state === 'rejected' ? 'notifyRejected' : a.state === 'cancelled' ? 'notifyCancelled' : null
   if (key) await tell(ctx, [a.person], a, key, { period: periodOf(a) })
 })
+
+/**
+ * Time off in lieu (L27): an approved absence draws its hours on Time's overtime account as the app; one taken
+ * back releases them. When Time refuses the draw (the account would go below its floor), HR and the person are
+ * told by the cancellation.
+ */
+async function overtimeFollows(ctx: Ctx, a: Absence): Promise<void> {
+  const employment = await getEmployment(ctx, a.employment)
+  const country = employment ? await countryOf(ctx, employment.legalEntity) : null
+  const type = (await typesOf(ctx, country)).find((t) => t.key === typeOfAbsence(a))
+  if (!type?.drawsOvertime) return
+  if (a.state === 'approved') {
+    const hours = round(((a.days ?? []) as CountedDay[]).reduce((s, d) => s + d.hours, 0), 2)
+    try {
+      await formats(ctx).call('overtime-account@1', 'draw', { employment: a.employment, hours, date: a.startDate, source: a.id }, { idempotencyKey: `draw:${a.id}` })
+    } catch (err) {
+      if (!(err instanceof OpenBaseError) || err.status !== 409) throw err
+      await ctx.db.collection('absences').transition(a.id, 'cancel', { data: { decidedAt: new Date().toISOString(), note: 'Not enough hours on the overtime account' } })
+    }
+  } else if (a.state === 'cancelled') {
+    await formats(ctx).call('overtime-account@1', 'release', { source: a.id }, { idempotencyKey: `release:${a.id}` })
+  }
+}
 
 /** Approvals decided (L13): the absence follows. */
 const fromApproval = (decision: 'approve' | 'reject' | 'withdraw') =>

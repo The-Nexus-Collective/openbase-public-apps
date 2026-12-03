@@ -206,5 +206,6 @@
   "importAbsences": "Fravær",
   "importBalances": "Saldoer ved oppstart",
   "importHint": "Importer fraværet først, så saldoene: Fravær teller fraværet og fører differansen mot saldoen det gamle verktøyet viser.",
-  "rule_core-L23-opening": "Saldo ved oppstart"
+  "rule_core-L23-opening": "Saldo ved oppstart",
+  "type_time-off-in-lieu": "Avspasering"
 }
