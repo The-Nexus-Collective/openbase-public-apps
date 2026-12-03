@@ -2,5 +2,5 @@
   "name": "Czas pracy",
   "subtitle": "Czas pracy ewidencjonowany zgodnie z prawem",
   "description": "Czas pracy dla każdego zatrudnienia, w Niemczech i w Polsce według ich własnych przepisów: rejestracja wejścia i wyjścia w przeglądarce i na telefonie albo karta czasu pracy z początkiem i końcem. Przerwy i limity ostrzegają, nigdy nie blokują. Wyjątki trafiają do Zatwierdzeń, normy godzin pochodzą z HR Core, a nieobecności z Nieobecności, nadgodziny rozlicza się w okresie rozliczeniowym, a każdy miesiąc zamyka się dla płac z godzinami w każdym oknie dodatków.",
-  "releaseNotes": "Czas pracy jako aplikacja eksperymentalna: rejestracja i karta czasu pracy z początkiem i końcem, okres zmian, zmiany nocne w jednym dniu pracy, przepisy Niemiec i Polski z ostrzeżeniami, które nigdy nie blokują, odliczanie przerw tylko tam, gdzie wolno, godziny w oknach dodatków, oznaczenia grup chronionych, przypomnienia i ustawienia podmiotów w granicach prawa."
+  "releaseNotes": "Czas pracy jako aplikacja eksperymentalna dla Niemiec i Polski: rejestracja i karta czasu pracy z początkiem i końcem, przepisy kraju z ostrzeżeniami, które nigdy nie blokują, zatwierdzanie wyjątków w Zatwierdzeniach, konto nadgodzin z czasem wolnym dla Nieobecności, zamknięcie miesiąca i eksport do płac, przechowywanie według kraju."
 }

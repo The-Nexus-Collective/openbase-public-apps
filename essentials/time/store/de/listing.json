@@ -2,5 +2,5 @@
   "name": "Zeiterfassung",
   "subtitle": "Arbeitszeit, rechtssicher erfasst",
   "description": "Arbeitszeit für jede Beschäftigung, in Deutschland und Polen nach deren eigenen Regeln: ein- und ausstempeln im Web und auf dem Handy oder ein Stundenzettel mit Beginn und Ende. Pausen und Höchstgrenzen warnen, sie sperren nie. Ausnahmen gehen an Freigaben, Sollstunden kommen aus HR Core und Abwesenheiten aus Abwesenheiten, das Überstundenkonto läuft je Ausgleichszeitraum, und jeder Monat schließt für die Lohnabrechnung mit Stunden je Zuschlagsfenster.",
-  "releaseNotes": "Zeiterfassung als experimentelle App: Stempeluhr und Stundenzettel mit Beginn und Ende, Änderungsfrist, Nachtschichten auf einem Arbeitstag, Länderregeln für Deutschland und Polen mit Hinweisen, die nie sperren, Pausenabzug nur wo erlaubt, Stunden je Zuschlagsfenster, Merkmale für geschützte Gruppen, Erinnerungen und Einstellungen je Gesellschaft im gesetzlichen Rahmen."
+  "releaseNotes": "Zeiterfassung als experimentelle App für Deutschland und Polen: Stempeluhr und Stundenzettel mit Beginn und Ende, Länderregeln mit Hinweisen, die nie sperren, Freigabe von Ausnahmen über Freigaben, das Überstundenkonto mit Freizeitausgleich für Abwesenheiten, Monatsabschluss und Export für die Lohnabrechnung, Aufbewahrung je Land."
 }

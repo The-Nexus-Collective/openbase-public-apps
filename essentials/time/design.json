@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5).",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5). Each month closes by itself on the legal entity's close day of the next month (T3): the overtime of a period ending with it is booked on the account and the totals are kept; then nobody changes it until HR reopens it with a reason (T14). HR exports a legal entity's month as a CSV for payroll with hours per premium window (T15, T16). Entries past the country's retention are deleted for good unless HR holds them (T17, PQ8).",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -775,6 +775,217 @@
           "description": "Apps that may draw time off in lieu."
         }
       }
+    },
+    "months": {
+      "label": "Months",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Key",
+          "description": "Person, employment and month."
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "month": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Month",
+          "description": "YYYY-MM."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "open",
+            "closed"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "totals": {
+          "type": "json",
+          "label": "Totals",
+          "description": "Target, worked, overtime change, balance, paid out, hours per premium window, warnings: the snapshot at closing."
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "Closed at"
+        },
+        "closedBy": {
+          "type": "person",
+          "label": "Closed by",
+          "description": "Empty when the month closed by itself."
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Reason",
+          "description": "Why HR reopened or closed it by hand."
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "open",
+        "transitions": {
+          "close": {
+            "from": [
+              "open"
+            ],
+            "to": "closed",
+            "label": "Close",
+            "by": [
+              "role:timeAdmin",
+              "app"
+            ],
+            "sets": [
+              "totals",
+              "closedAt",
+              "closedBy",
+              "reason"
+            ]
+          },
+          "reopen": {
+            "from": [
+              "closed"
+            ],
+            "to": "open",
+            "label": "Reopen",
+            "by": [
+              "role:timeAdmin",
+              "app"
+            ],
+            "sets": [
+              "reason"
+            ]
+          }
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "exports": {
+      "label": "Month exports",
+      "access": {
+        "read": [
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name"
+        },
+        "month": {
+          "type": "string",
+          "required": true,
+          "maxLength": 7,
+          "label": "Month"
+        },
+        "people": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "People"
+        },
+        "open": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Months still open"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "text/csv"
+          ],
+          "label": "File"
+        }
+      },
+      "guarantees": {
+        "retention": {
+          "years": 2
+        }
+      }
+    },
+    "holds": {
+      "label": "Retention holds",
+      "access": {
+        "read": [
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "note": {
+          "type": "text",
+          "required": true,
+          "maxLength": 1000,
+          "label": "Why"
+        },
+        "until": {
+          "type": "date",
+          "label": "Until",
+          "description": "Empty while the dispute lasts."
+        }
+      }
     }
   },
   "roles": {
@@ -805,6 +1016,10 @@
       "effect": "write",
       "description": "Stops the calling person’s clock and records the time as an entry with start and end, counted for its workday (T4). `end` is when they stopped, if not now (a forgotten clock); a clock that ran more than 24 hours needs it. `breakMinutes` is a break taken inside the time."
     },
+    "closeMonth": {
+      "effect": "write",
+      "description": "HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). Time admins only."
+    },
     "decideWeek": {
       "effect": "write",
       "description": "Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way."
@@ -821,6 +1036,14 @@
       "effect": "write",
       "description": "Ends a flag on a day (its last day), e.g. when someone turns 18 or maternity protection ends. The days it covered are computed again. Time admins only."
     },
+    "exportMonth": {
+      "effect": "write",
+      "description": "HR makes the month export of a legal entity for payroll as a CSV file (T15): per person their personnel number, cost centre, target and worked hours, overtime change and balance, hours paid out with factor, time off in lieu and hours per premium window, and whether the month is closed. Time admins only."
+    },
+    "holdRecords": {
+      "effect": "write",
+      "description": "HR keeps a person’s time records from deletion while a dispute lasts (T17), with why; `until` ends the hold, empty keeps it open. Time admins only."
+    },
     "legalEntityList": {
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
@@ -836,6 +1059,10 @@
     "releaseTimeOff": {
       "effect": "write",
       "description": "Gives back time off in lieu drawn for an absence of the calling app, e.g. when it is cancelled (overtime-account@1 release): the booking is reversed, never deleted."
+    },
+    "reopenMonth": {
+      "effect": "write",
+      "description": "HR reopens a closed month with a reason, e.g. to correct an entry; the period booked at its close is reversed and booked again when it closes (T3, T14). Time admins only."
     },
     "reverseBooking": {
       "effect": "write",
@@ -874,6 +1101,18 @@
       },
       "working-time@1": {
         "for": "target hours per day (plannedHours, personDays) and the working-time kind, e.g. trust-based"
+      },
+      "absence@1": {
+        "for": "absent hours per day, which lower the target and mark work on an absence day as an exception (T12)"
+      },
+      "approval@1": {
+        "for": "asking once per person and week about exceptions; the decision arrives as its events (T10)"
+      }
+    },
+    "holds": {
+      "overtime-account@1": {
+        "collection": "account",
+        "consumer": "Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)"
       }
     }
   },
@@ -1017,7 +1256,7 @@
     },
     {
       "id": "R18",
-      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks and work on a day without target hours when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.",
+      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.",
       "enforcedBy": [
         "weeks.ask",
         "decideWeek",
@@ -1097,6 +1336,48 @@
       "enforcedBy": [
         "saveSettings",
         "myBalances"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "A month closes by itself on the legal entity's close day of the following month, or by HR before it: the overtime of a period ending with the month is booked on the account once, and the month's totals are kept (T3).",
+      "enforcedBy": [
+        "closeMonth",
+        "months.close"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "Nobody changes time in a closed month, not even HR; HR reopens it with a reason, which reverses its period booking until it closes again (T3, T14).",
+      "enforcedBy": [
+        "saveEntry",
+        "withdrawEntry",
+        "clockOut",
+        "reopenMonth",
+        "months.reopen"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "A month is read by the person, their manager and HR; colleagues never (T18).",
+      "enforcedBy": [
+        "months.access"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "HR exports a legal entity's month for payroll as a CSV file: personnel number, cost centre, target, worked and absent hours, overtime change and balance, hours paid out with factor, time off in lieu, warnings and hours per premium window, whether closed; headers in the exporter's language; only HR reads the exports (T15, T16).",
+      "enforcedBy": [
+        "exportMonth",
+        "exports.access"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8).",
+      "enforcedBy": [
+        "holdRecords",
+        "holds.access"
       ]
     }
   ],
@@ -1693,6 +1974,90 @@
       "given": "8 hours on the account",
       "when": "Leave draws 5 hours for an absence three days from now and asks for today's balance",
       "then": "the balance is 3 at once"
+    },
+    {
+      "id": "S55",
+      "rule": "R28",
+      "expect": "allowed",
+      "given": "a legal entity with the close day 10, or 1",
+      "when": "Time asks when November 2026 and December 2026 close",
+      "then": "on 10 December 2026 and on 1 January 2027"
+    },
+    {
+      "id": "S56",
+      "rule": "R29",
+      "covers": [
+        "closeMonth",
+        "months.close",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a member's month long past with four hours HR recorded",
+      "when": "the member tries to close it, HR closes it, then HR adds an hour",
+      "then": "the member is refused, the month closes with 4 hours worked, and HR's hour is refused"
+    },
+    {
+      "id": "S57",
+      "rule": "R29",
+      "covers": [
+        "reopenMonth",
+        "months.reopen",
+        "closeMonth"
+      ],
+      "expect": "allowed",
+      "given": "the closed month",
+      "when": "HR reopens it without a reason, the member tries, HR reopens with a reason, adds the hour and closes again",
+      "then": "the first two are refused; the month closes again with 5 hours; only HR and Time run its transitions"
+    },
+    {
+      "id": "S58",
+      "rule": "R30",
+      "expect": "allowed",
+      "given": "a member's month",
+      "when": "the member lists their months",
+      "then": "they get it"
+    },
+    {
+      "id": "S59",
+      "rule": "R30",
+      "expect": "refused",
+      "given": "a member's month",
+      "when": "a colleague lists it",
+      "then": "they see nothing"
+    },
+    {
+      "id": "S60",
+      "rule": "R31",
+      "covers": [
+        "exportMonth"
+      ],
+      "expect": "allowed",
+      "given": "an employee's month of the German GmbH",
+      "when": "HR exports it, and the employee tries to export or read it",
+      "then": "the CSV names the personnel number under the header in HR's language; the employee is refused and reads nothing"
+    },
+    {
+      "id": "S61",
+      "rule": "R32",
+      "covers": [
+        "holdRecords"
+      ],
+      "expect": "refused",
+      "given": "an employee in a dispute",
+      "when": "HR holds their records without a reason and with one, and the employee holds their own",
+      "then": "only HR's hold with a reason is kept, and the employee does not read it"
+    },
+    {
+      "id": "S62",
+      "rule": "R29",
+      "covers": [
+        "months.close",
+        "months.reopen"
+      ],
+      "expect": "refused",
+      "given": "a member's month",
+      "when": "the member closes it or reopens it themselves",
+      "then": "both are refused: only HR and Time do"
     }
   ],
   "answers": {},

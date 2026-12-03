@@ -90,3 +90,12 @@ export async function planOf(ctx: Ctx, employment: string | null, from: string, 
       ...(typeof d.holiday === 'string' ? { holiday: d.holiday } : {}),
     }))
 }
+
+/** Absent hours per day from Leave's `absence@1`, once a leave app holds it (T12); none before. */
+export async function absentOf(ctx: Ctx, employment: string, from: string, to: string): Promise<{ date: string; hours: number }[]> {
+  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
+  const res = await quietly(() => formats.call('absence@1', 'days', { employment, from, to }), { status: 'none' })
+  const days = res.status === 'ok' ? (res.result as { days?: { date: string; hours?: number; away?: boolean }[] })?.days ?? [] : []
+  return days.filter((d) => d.away !== false).map((d) => ({ date: d.date, hours: typeof d.hours === 'number' ? d.hours : 0 }))
+}
+

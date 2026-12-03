@@ -229,6 +229,69 @@ const connections = defineCollection({
   fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }) },
 })
 
+/**
+ * One person's month for payroll (T3, T15): open while people still change
+ * it, closed on the legal entity's close day, then fixed (T14). The totals
+ * are the snapshot at closing; only HR reopens it, with a reason.
+ */
+const months = defineCollection({
+  label: 'Months',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  unique: [['key']],
+  fields: {
+    key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and month.' }),
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ maxLength: 200, label: 'Employment' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }),
+    state: f.enum(['open', 'closed'] as const, { required: true, label: 'State' }),
+    totals: f.json({ label: 'Totals', description: 'Target, worked, overtime change, balance, paid out, hours per premium window, warnings: the snapshot at closing.' }),
+    closedAt: f.datetime({ label: 'Closed at' }),
+    closedBy: f.person({ label: 'Closed by', description: 'Empty when the month closed by itself.' }),
+    reason: f.text({ maxLength: 1000, label: 'Reason', description: 'Why HR reopened or closed it by hand.' }),
+  },
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: {
+      close: { from: ['open'], to: 'closed', label: 'Close', by: ['role:timeAdmin', 'app'], sets: ['totals', 'closedAt', 'closedBy', 'reason'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: ['role:timeAdmin', 'app'], sets: ['reason'] },
+    },
+  },
+})
+
+/** A month export for payroll per legal entity (T15): one CSV file, kept for HR. */
+const exports = defineCollection({
+  label: 'Month exports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    people: f.number({ min: 0, integer: true, label: 'People' }),
+    open: f.number({ min: 0, integer: true, label: 'Months still open' }),
+    file: f.file({ accept: ['text/csv'], label: 'File' }),
+  },
+  guarantees: { retention: { years: 2 } },
+})
+
+/** A hold HR puts on a person's records (a dispute): nothing of theirs is deleted while it lasts (T17). */
+const holds = defineCollection({
+  label: 'Retention holds',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    note: f.text({ required: true, maxLength: 1000, label: 'Why' }),
+    until: f.date({ label: 'Until', description: 'Empty while the dispute lasts.' }),
+  },
+})
+
 export default defineApp({
   name: 'Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -239,10 +302,10 @@ export default defineApp({
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds },
   contracts: {
     defines: CONTRACTS,
-    asks: [...ASKED_CONTRACTS, 'approval@1'],
+    asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1'],
     holds: {
       'overtime-account@1': {
         collection: 'account',

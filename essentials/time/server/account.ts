@@ -7,7 +7,7 @@ import { quietly, text } from '../shared/hr'
 import { creditedHours } from '../shared/account'
 import { settingsOn } from '../shared/settings'
 import { DAY, localDay, localTime } from '../shared/time'
-import { contextOf, planOf, type Context } from './facts'
+import { absentOf, contextOf, planOf, type Context } from './facts'
 import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { settingsRows } from './entries'
 import { trustBased } from './weeks'
@@ -20,14 +20,6 @@ const round = (n: number) => Math.round(n * 100) / 100
 function standing(rows: readonly Booking[]): Booking[] {
   const reversed = new Set(rows.map((r) => (r as Booking & { reverses?: string | null }).reverses).filter((x): x is string => Boolean(x)))
   return rows.filter((r) => !reversed.has(r.id) && !(r as Booking & { reverses?: string | null }).reverses)
-}
-
-/** Absent hours per day from Leave's `absence@1`, once a leave app holds it (T12); none before. */
-async function absentOf(ctx: Ctx, employment: string, from: string, to: string): Promise<{ date: string; hours: number }[]> {
-  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
-  const res = await quietly(() => formats.call('absence@1', 'days', { employment, from, to }), { status: 'none' })
-  const days = res.status === 'ok' ? (res.result as { days?: { date: string; hours?: number; away?: boolean }[] })?.days ?? [] : []
-  return days.filter((d) => d.away !== false).map((d) => ({ date: d.date, hours: typeof d.hours === 'number' ? d.hours : 0 }))
 }
 
 /**

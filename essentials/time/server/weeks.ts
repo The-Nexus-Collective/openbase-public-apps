@@ -6,7 +6,7 @@ import { quietly, text } from '../shared/hr'
 import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
-import type { Context } from './facts'
+import { absentOf, type Context } from './facts'
 import { conflict, forbidden, invalid, notFound, type Ctx, type Rec } from './model'
 
 type Week = Rec<'weeks'>
@@ -42,8 +42,10 @@ export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment
       if (!trustBased(c, e.date) && !current.some((x) => same(x, e))) current.push(e)
     }
     for (const e of entries) if ((e.employment ?? null) === employment && e.state === 'pending') add({ kind: 'late-change', date: e.workday, entry: e.id })
+    const absent = employment ? new Set((await absentOf(ctx, employment, monday, sunday)).map((a) => a.date)) : new Set<string>()
     for (const d of days) {
       if ((d.employment ?? null) !== employment || d.missing) continue
+      if (absent.has(d.date) && (d.workedMinutes ?? 0) > 0) add({ kind: 'absence-day', date: d.date })
       const warned = [...(Array.isArray(d.findings) ? d.findings : []), ...(Array.isArray(d.hrFindings) ? d.hrFindings : [])].some((x) => (x as { severity?: string }).severity === 'warning')
       if (warned) add({ kind: 'rule', date: d.date })
       if (d.plannedHours === 0 && (d.workedMinutes ?? 0) > 0) add({ kind: 'free-day', date: d.date })
@@ -101,7 +103,7 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
       target: week.id,
       title: t('approvalTitle', { name: person?.name ?? '', week: new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${week.week}T12:00:00Z`)) }).slice(0, 200),
       summary,
-      attributes: { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day') },
+      attributes: { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day'), absenceDays: count('absence-day') },
       ...(week.employment ? { records: [week.employment] } : {}),
       fallback: [{ mode: 'any', sources: [{ type: 'manager' }] }],
     },

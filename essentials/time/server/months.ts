@@ -1,0 +1,289 @@
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { addDays, addMonths, lastOfMonth } from '../rules/core'
+import { legalEntities, quietly, text } from '../shared/hr'
+import { settingsOn } from '../shared/settings'
+import { strings, type Key } from '../shared/strings'
+import { localDay } from '../shared/time'
+import { balanceOf, openOvertime } from './account'
+import { settingsRows } from './entries'
+import { absentOf, contextOf, planOf } from './facts'
+import { conflict, invalid, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
+import { trustBased } from './weeks'
+
+type Month = Rec<'months'>
+
+export const monthKey = (person: string, employment: string | null, month: string) => `${person}:${employment ?? '-'}:${month}`
+const round = (n: number) => Math.round(n * 100) / 100
+const today = () => localDay(Date.now(), 'Europe/Berlin')
+
+export type Totals = {
+  target: number | null
+  worked: number
+  absent: number
+  overtime: number
+  balance: number | null
+  paidOut: number
+  payoutFactor: number | null
+  timeOff: number
+  warnings: number
+  windows: Record<string, number>
+  trustBased: boolean
+  rules: string
+}
+
+/** The month record of a workday, made when time is first recorded in it. */
+export async function ensureMonth(ctx: Ctx, person: string, employment: string | null, legalEntity: string | null, day: string): Promise<Month> {
+  const key = monthKey(person, employment, day.slice(0, 7))
+  const [had] = await ctx.db.collection('months').list({ where: { key }, limit: 1 })
+  if (had) return had
+  return ctx.db.collection('months').insert({ key, person, employment, legalEntity, month: day.slice(0, 7), state: 'open' })
+}
+
+/** Whether a workday lies in a closed month: then nobody changes it until HR reopens it (T3, T14). */
+export async function isClosed(ctx: Ctx, person: string, employment: string | null, day: string): Promise<boolean> {
+  const [m] = await ctx.db.collection('months').list({ where: { key: monthKey(person, employment, day.slice(0, 7)) }, limit: 1 })
+  return m?.state === 'closed'
+}
+
+export async function requireOpen(ctx: Ctx, person: string, employment: string | null, days: string[]): Promise<void> {
+  for (const day of days) if (await isClosed(ctx, person, employment, day)) throw conflict('This month is closed for payroll: ask HR to reopen it')
+}
+
+const standing = (rows: readonly Rec<'account'>[]) => {
+  const reversed = new Set(rows.map((r) => (r as { reverses?: string | null }).reverses).filter(Boolean))
+  return rows.filter((r) => !reversed.has(r.id) && !(r as { reverses?: string | null }).reverses)
+}
+
+/**
+ * Closes a person's month (T3): books the overtime of a period that ends with
+ * it on the account (a running account books each month; Poland at the end
+ * of the settlement period) and keeps the totals as they are now. A period
+ * booked before for the same span is reversed first, so closing again after
+ * a reopening books it once.
+ */
+async function close(ctx: Ctx, m: Month, by: string | null, reason: string | null): Promise<Month> {
+  const from = `${m.month}-01`
+  const to = lastOfMonth(from)
+  const c = await contextOf(ctx, reader(ctx), m.person, m.employment ?? null, m.legalEntity ?? null)
+  const employment = m.employment ?? null
+  const plan = (await planOf(ctx, employment, from, to)) ?? null
+  const absent = employment ? await absentOf(ctx, employment, from, to) : []
+  const absentOn = new Map(absent.map((a) => [a.date, a.hours]))
+  const days = (await ctx.db.collection('days').list({ where: { person: m.person, date: { gte: from, lte: to } }, limit: 50 })).filter((d) => (d.employment ?? null) === employment)
+  const windows: Record<string, number> = {}
+  for (const d of days) for (const [k, h] of Object.entries((d.windows as Record<string, number>) ?? {})) windows[k] = round((windows[k] ?? 0) + h)
+  const bookings = employment ? standing(await ctx.db.collection('account').list({ where: { employment }, limit: 500 })) : []
+  const inMonth = bookings.filter((b) => b.date >= from && b.date <= to)
+  const payouts = inMonth.filter((b) => b.kind === 'payout')
+  const trust = trustBased(c, to)
+  let overtime = 0
+  if (employment && plan && !trust) {
+    const period = c.pack.period({ facts: c.facts, on: to }) ?? { from, to }
+    overtime = (await openOvertime(ctx, c, m.person, employment, from, to)).hours
+    if (period.to === to) {
+      const span = { from: period.from < from ? period.from : from, to }
+      const booked = period.from < from ? (await openOvertime(ctx, c, m.person, employment, span.from, to)).hours : overtime
+      for (const b of bookings.filter((x) => x.kind === 'period' && x.until === to)) await ctx.db.collection('account').reverse(b.id, { note: 'closed again' })
+      await ctx.db.collection('account').post([{ person: m.person, employment, kind: 'period', hours: booked, date: span.from, until: to, note: null }])
+    }
+  }
+  const totals: Totals = {
+    target: plan ? round(plan.reduce((s, p) => s + Math.max(0, p.hours - (absentOn.get(p.date) ?? 0)), 0)) : null,
+    worked: round(days.reduce((s, d) => s + (d.workedMinutes ?? 0), 0) / 60),
+    absent: round(absent.reduce((s, a) => s + a.hours, 0)),
+    overtime,
+    balance: employment && !trust ? (await balanceOf(ctx, m.person, employment, to)).hours : null,
+    paidOut: round(-payouts.reduce((s, b) => s + b.hours, 0)),
+    payoutFactor: payouts[0]?.factor ?? null,
+    timeOff: round(-inMonth.filter((b) => b.kind === 'time-off').reduce((s, b) => s + b.hours, 0)),
+    warnings: days.reduce((s, d) => s + (d.warnings ?? 0), 0),
+    windows,
+    trustBased: trust,
+    rules: c.pack.country ?? '',
+  }
+  const fresh = await ctx.db.collection('months').get(m.id)
+  return ctx.db.collection('months').transition(m.id, 'close', { expectedVersion: fresh?.version, data: { totals, closedAt: new Date().toISOString(), closedBy: by, reason } })
+}
+
+/** The day a month closes by itself: its close day in the following month. */
+export const closeDue = (month: string, closeDay: number): string => addDays(addMonths(`${month}-01`, 1), closeDay - 1)
+
+/**
+ * Every morning: months before the current one close by themselves on the
+ * legal entity's close day (default the 10th) of the following month (T3).
+ */
+export const closeMonths = defineTrigger(app, { on: { schedule: 'daily', at: '05:00' }, as: 'app', description: 'Closes the months before the current one on the legal entity’s close day of the following month (T3).' }, async (_event, ctx) => {
+  const now = today()
+  const open = await ctx.db.collection('months').list({ where: { state: 'open', month: { lt: now.slice(0, 7) } }, orderBy: { field: 'month', direction: 'asc' }, limit: 200 })
+  for (const m of open) {
+    const s = settingsOn(await settingsRows(ctx, m.legalEntity ?? null), m.legalEntity ?? '', addMonths(`${m.month}-01`, 1))
+    if (now >= closeDue(m.month, s.closeDay)) await close(ctx, m, null, null)
+  }
+})
+
+export const closeMonth = defineAction(
+  app,
+  {
+    title: 'Close month',
+    description: 'HR closes a person’s month by hand before the close day, e.g. at an exit: the overtime of a period ending with it is booked and the totals are kept (T3). Time admins only.',
+    effect: 'write',
+    input: { month: f.string({ required: true, maxLength: 60, label: 'Month record' }), reason: f.text({ maxLength: 1000, label: 'Reason' }) },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireTimeAdmin(ctx)
+    const m = await ctx.db.collection('months').get(input.month)
+    if (!m) throw notFound('Month')
+    if (m.state !== 'open') throw conflict('This month is closed already')
+    if (m.month >= today().slice(0, 7)) throw invalid('Only a month that is over closes', ['month: before the current one'])
+    const done = await close(ctx, m, ctx.user.id, input.reason?.trim() || null)
+    return { id: done.id, state: done.state }
+  },
+)
+
+export const reopenMonth = defineAction(
+  app,
+  {
+    title: 'Reopen month',
+    description: 'HR reopens a closed month with a reason, e.g. to correct an entry; the period booked at its close is reversed and booked again when it closes (T3, T14). Time admins only.',
+    effect: 'write',
+    input: { month: f.string({ required: true, maxLength: 60, label: 'Month record' }), reason: f.text({ required: true, maxLength: 1000, label: 'Reason' }) },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireTimeAdmin(ctx)
+    const m = await ctx.db.collection('months').get(input.month)
+    if (!m) throw notFound('Month')
+    if (m.state !== 'closed') throw conflict('This month is open')
+    const reason = input.reason.trim()
+    if (!reason) throw invalid('Say why you reopen the month', ['reason: required'])
+    const to = lastOfMonth(`${m.month}-01`)
+    if (m.employment) {
+      const bookings = standing(await ctx.db.collection('account').list({ where: { employment: m.employment, kind: 'period' }, limit: 100 }))
+      for (const b of bookings.filter((x) => x.until === to)) await ctx.db.collection('account').reverse(b.id, { note: reason })
+    }
+    const done = await ctx.db.collection('months').transition(m.id, 'reopen', { expectedVersion: m.version, data: { reason } })
+    return { id: done.id, state: done.state }
+  },
+)
+
+const csvCell = (v: string | number | null | undefined) => {
+  const s = v === null || v === undefined ? '' : String(v)
+  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/**
+ * The month export of a legal entity for payroll (T15, T16): one row per
+ * person's month with personnel number, cost centre, target, worked hours,
+ * overtime change and balance, hours paid out with their factor, time off
+ * in lieu and hours per premium window, closed or still open. Headers in the
+ * language of the person exporting; numbers with a dot, for payroll software.
+ */
+export const exportMonth = defineAction(
+  app,
+  {
+    title: 'Export month',
+    description:
+      'HR makes the month export of a legal entity for payroll as a CSV file (T15): per person their personnel number, cost centre, target and worked hours, overtime change and balance, hours paid out with factor, time off in lieu and hours per premium window, and whether the month is closed. Time admins only.',
+    effect: 'write',
+    input: { legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }), month: f.string({ required: true, maxLength: 7, label: 'Month' }) },
+    output: { id: f.string({ required: true }), people: f.number({ required: true }), open: f.number({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireTimeAdmin(ctx)
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw invalid('Name a month', ['month: YYYY-MM'])
+    const entity = (await legalEntities(reader(ctx))).find((e) => e.ref === input.legalEntity)
+    if (!entity) throw invalid('Not a legal entity HR Core shares with you', ['legalEntity'])
+    const rows = await ctx.db.collection('months').list({ where: { legalEntity: entity.ref, month: input.month }, limit: 500 })
+    const me = await ctx.people.get(ctx.user.id)
+    const t = strings.for(me?.locale ?? null)
+    const kinds = [...new Set(rows.flatMap((m) => Object.keys(((m.totals as Totals | null)?.windows) ?? {})))].sort()
+    const header = ['personnelNumber', 'person', 'costCenter', 'month', 'monthState', 'target', 'worked', 'absent', 'overtime', 'balance', 'paidOut', 'payoutFactor', 'timeOff', 'warnings'].map((k) => t(`csv_${k}` as Key))
+    const lines = [[...header, ...kinds.map((k) => `${t('csv_window' as Key)} ${k}`)].map(csvCell).join(',')]
+    for (const m of rows) {
+      const job = m.employment ? await quietly(() => reader(ctx).get(m.employment!), null) : null
+      const person = await ctx.people.get(m.person)
+      const tot = (m.totals as Totals | null) ?? null
+      lines.push(
+        [
+          text(job?.personnelNumber),
+          person?.name ?? '',
+          text(job?.costCenter),
+          m.month,
+          m.state === 'closed' ? t('csv_closed' as Key) : t('csv_open' as Key),
+          tot?.target ?? '',
+          tot?.worked ?? '',
+          tot?.absent ?? '',
+          tot?.trustBased ? '' : (tot?.overtime ?? ''),
+          tot?.balance ?? '',
+          tot?.paidOut ?? '',
+          tot?.payoutFactor ?? '',
+          tot?.timeOff ?? '',
+          tot?.warnings ?? '',
+          ...kinds.map((k) => tot?.windows?.[k] ?? ''),
+        ]
+          .map(csvCell)
+          .join(','),
+      )
+    }
+    const csv = lines.join('\n') + '\n'
+    const name = `${entity.name || 'export'} ${input.month}.csv`
+    const file = await ctx.files.upload({ collection: 'exports', field: 'file', name, contentType: 'text/csv' }, csv)
+    const open = rows.filter((m) => m.state !== 'closed').length
+    const made = await ctx.db.collection('exports').insert({ legalEntity: entity.ref, name: entity.name, month: input.month, people: rows.length, open, file })
+    return { id: made.id, people: rows.length, open }
+  },
+)
+
+/**
+ * Every night: entries past the country's retention are deleted for good
+ * (T17: two years after their year in Germany; PQ8: ten years after the
+ * employment's last year in Poland), unless HR holds the person's records.
+ * Without country rules nothing is deleted. The account's bookings are a
+ * journal and stay.
+ */
+export const retention = defineTrigger(app, { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Deletes time entries and workdays past the country’s retention, unless HR holds them (T17, PQ8).' }, async (_event, ctx) => {
+  const now = today()
+  const old = await ctx.db.collection('entries').list({ where: { workday: { lt: addDays(now, -365 * 2) } }, orderBy: { field: 'workday', direction: 'asc' }, limit: 200 })
+  if (!old.length) return
+  const held = new Set((await ctx.db.collection('holds').list({ limit: 500 })).filter((h) => !h.until || h.until >= now).map((h) => h.person))
+  const contexts = new Map<string, Awaited<ReturnType<typeof contextOf>>>()
+  for (const e of old) {
+    if (held.has(e.person)) continue
+    const key = `${e.person}:${e.employment ?? '-'}`
+    if (!contexts.has(key)) contexts.set(key, await contextOf(ctx, reader(ctx), e.person, e.employment ?? null, e.legalEntity ?? null))
+    const c = contexts.get(key)!
+    const keep = c.pack.retention({ record: 'entry', facts: c.facts, date: e.workday })
+    if (!keep || keep >= now) continue
+    try {
+      await ctx.db.collection('entries').delete(e.id)
+      await ctx.db.collection('entries').purge(e.id)
+    } catch {
+      // The collection's own floor (two years from creation) may keep a late import longer: it is tried again tomorrow.
+    }
+    const days = await ctx.db.collection('days').list({ where: { person: e.person, date: e.workday }, limit: 5 })
+    for (const d of days) {
+      await ctx.db.collection('days').delete(d.id)
+      await ctx.db.collection('days').purge(d.id)
+    }
+  }
+})
+
+export const holdRecords = defineAction(
+  app,
+  {
+    title: 'Hold records',
+    description: 'HR keeps a person’s time records from deletion while a dispute lasts (T17), with why; `until` ends the hold, empty keeps it open. Time admins only.',
+    effect: 'write',
+    input: { person: f.person({ required: true, label: 'Person' }), note: f.text({ required: true, maxLength: 1000, label: 'Why' }), until: f.date({ label: 'Until' }) },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireTimeAdmin(ctx)
+    if (!input.note.trim()) throw invalid('Say why', ['note: required'])
+    const made = await ctx.db.collection('holds').insert({ person: input.person, note: input.note.trim(), until: input.until ?? null })
+    return { id: made.id }
+  },
+)

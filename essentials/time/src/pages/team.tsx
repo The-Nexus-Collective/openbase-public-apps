@@ -7,8 +7,15 @@ import { formatDate, formatHours, formatTime, useT, useTimeAdmin, weekStart } fr
 import { WeekWarnings } from './warnings'
 import { WeeksToDecide } from './weeks'
 import { Balances } from './account'
+import { MonthTable } from './months'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
+const lastMonthOf = () => {
+  const d = new Date()
+  d.setUTCDate(1)
+  d.setUTCMonth(d.getUTCMonth() - 1)
+  return d.toISOString().slice(0, 7)
+}
 /** Matches no record: a manager without reports sees nothing. */
 const NOBODY = '00000000-0000-4000-8000-000000000000'
 
@@ -42,6 +49,12 @@ export function TeamPage() {
         </Stack>
         <WeeksToDecide people={admin ? null : reports} />
         {reports.length > 0 && <Balances people={reports} />}
+        {reports.length > 0 && (
+          <Stack gap="sm">
+            <Heading level={3}>{t('lastMonth')}</Heading>
+            <MonthTable people={reports} month={lastMonthOf()} admin={false} />
+          </Stack>
+        )}
         <WeekWarnings people={admin ? null : reports} from={week} to={addDays(week, 6)} showPerson />
         {totals.size ? (
           <Table

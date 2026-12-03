@@ -74,9 +74,26 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   calls as itself `balance`, `draw` (once per absence `source`, refused
   below the floor) and `release` (a reversal).
 
+- **Months** (`/months`, T3, T14, T15): a month closes by itself on the
+  legal entity's close day of the next month (default the 10th), or by HR
+  before it. Closing books the overtime of a period that ends with the month
+  (every month for a running account, the settlement period's last month in
+  Poland) and keeps the totals. A closed month refuses every change until HR
+  reopens it with a reason, which reverses its period booking. HR exports a
+  legal entity's month as CSV for payroll (personnel number, cost centre,
+  target, worked, absent, overtime change and balance, paid out with factor,
+  time off in lieu, warnings, hours per premium window). Managers see last
+  month's totals of their reports on Team.
+- **Retention** (T17, PQ8): every night entries and workdays past the
+  pack's retention are deleted for good (Germany: two years after their
+  year; Poland: ten years after the employment's last year, 50 with the
+  flag); HR holds a person's records during a dispute. Without country
+  rules nothing is deleted. Account bookings are a journal and are not
+  deleted.
+
 ## What Time reads
 
-Approvals: `approval@1`. From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
+Approvals: `approval@1`. Leave: `absence@1` (`days`, absent hours; HR allows Time under Leave's connected apps, else Leave refuses). From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country
 picks the pack), `location@1` (time zone) and `working-time@1` (target hours
 through `plannedHours` and `personDays`). In a workspace, HR names Time under
 "apps that read people" in HR Core so Time's schedules read as the app.

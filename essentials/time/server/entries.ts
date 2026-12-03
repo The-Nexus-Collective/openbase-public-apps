@@ -6,6 +6,7 @@ import { settingsOn, type Settings, type SettingsRow } from '../shared/settings'
 import { COUNTING } from '../shared/states'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
 import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, type Ctx, type Rec } from './model'
+import { requireOpen } from './months'
 
 type Entry = Rec<'entries'>
 
@@ -178,6 +179,7 @@ export const clockOut = defineAction(
     if (issues.length) throw invalid('The time is not complete', issues)
     const rec = await recordingFor(ctx, person, localDay(clock.start, clock.timeZone), clock.employment, clock.timeZone)
     const workday = await place(ctx, person, { id: 'new', start: clock.start, end }, rec)
+    await requireOpen(ctx, person, clock.employment ?? null, [workday])
     const state = stateOf([workday], rec, who, null)
     const made = await ctx.db.collection('entries').insert({
       person,
@@ -230,6 +232,7 @@ export const saveEntry = defineAction(
     if (issues.length) throw invalid('The entry is not complete', issues)
     const rec = await recordingFor(ctx, person, localDay(input.start, existing?.timeZone ?? knownZone(input.timeZone)), input.employment ?? existing?.employment, input.timeZone)
     const workday = await place(ctx, person, { id: existing?.id ?? 'new', start: input.start, end: input.end }, rec)
+    await requireOpen(ctx, person, rec.employment?.ref ?? null, existing ? [existing.workday, workday] : [workday])
     const reason = clean(input.reason)
     const state = stateOf(existing ? [existing.workday, workday] : [workday], rec, who, reason)
     const data = {
@@ -271,6 +274,7 @@ export const withdrawEntry = defineAction(
     if (!entry) throw notFound('Entry')
     const who = await requireFor(ctx, entry.person)
     if (!COUNTING.includes(entry.state)) return { id: entry.id, state: entry.state }
+    await requireOpen(ctx, entry.person, entry.employment ?? null, [entry.workday])
     const zoneToday = localDay(Date.now(), entry.timeZone)
     const settings = settingsOn(await settingsRows(ctx, entry.legalEntity ?? null), entry.legalEntity ?? '', entry.workday)
     const inside = inEditWindow(entry.workday, zoneToday, settings.editDays)

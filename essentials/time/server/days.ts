@@ -6,6 +6,7 @@ import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
 import { contextOf, planOf, type Context } from './facts'
 import { reader, type Ctx, type Rec } from './model'
+import { ensureMonth } from './months'
 import { noteWeeks } from './weeks'
 
 export const dayKey = (person: string, employment: string | null, date: string) => `${person}:${employment ?? '-'}:${date}`
@@ -70,6 +71,7 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
       hrFindings: hr,
       windows,
     }
+    await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
     const found = mine.find((d) => d.key === key)
     if (found) await store.update(found.id, data, { expectedVersion: found.version })
     else await store.insert({ key, ...data })
