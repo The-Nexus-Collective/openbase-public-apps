@@ -1,5 +1,5 @@
 import type { Contents } from './item'
-import type { Key, T } from './i18n'
+import type { Key, T } from './strings'
 import { categoryOf, typeName } from './item-types'
 
 export const KEYWORDS = ['favorite', 'untagged', 'passkey', 'tag', 'category', 'vault'] as const
