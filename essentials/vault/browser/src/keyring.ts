@@ -7,7 +7,7 @@ import { EMPTY, readContents, type Contents, type Passkey } from '../../src/item
 import { encrypt, nameContext, readLabel } from '../../src/sealing'
 import { NeedsConnect, type Connections } from './connection'
 import { errorCode } from './errors'
-import { savedFillDestination, fits, service, sites, type Site } from './matching'
+import { savedFillDestination, fits, matches, service, sites, type Site } from './matching'
 import { profileSchema, type Store, type Trust, type Workspace } from './store'
 import type { Paired, Person } from './pairing'
 import { acceptProfile, confirmOwner, openVault, type VaultAccess } from './trust'
@@ -79,6 +79,10 @@ export type Detail = {
 type Held = { workspace: string; vault: VaultRecord; record: ItemRecord; name: string }
 type Opened = { workspace: string; vault: VaultRecord; name: string; editable: boolean }
 
+type ListedEntry = Omit<Entry, 'suggested'> & { matchingSites: Site[] }
+type Listing = { entries: ListedEntry[]; blocked: Blocked[]; problems: WorkspaceProblem[] }
+type ListingScan = Listing & { held: Map<string, Held>; vaults: Map<string, Opened> }
+
 function canEditVault(vault: VaultRecord, personId: string): boolean {
   return (vault.owner === personId || !!vault.editors?.includes(personId)) && !vault.rotationRequired && !vault.pendingKeyVersion
 }
@@ -122,18 +126,27 @@ export class Keyring {
   #held = new Map<string, Held>()
   #vaults = new Map<string, Opened>()
   #listedAt: number | null = null
+  #listingRevision = 0
+  #listingInFlight: Promise<Listing> | null = null
 
   constructor(private readonly store: Store, private readonly connections: Connections, private readonly now: () => number = Date.now) {}
 
   async #session(slug: string): Promise<VaultSession | null> {
     const held = this.#sessions.get(slug)
     if (held && !held.locked) return held
+    const revision = this.#listingRevision
     const unlocked = (await this.store.unlocked())[slug]
-    if (!unlocked) return null
+    if (!unlocked || revision !== this.#listingRevision) return null
     const identity = Identity.fromSecret(unlocked.personId, base64urlnopad.decode(unlocked.secret), unlocked.publicKey)
     const session = new VaultSession(identity, IDLE_CAP_MS, frozen)
     this.#sessions.set(slug, session)
     return session
+  }
+
+  #invalidateListing(): void {
+    this.#listingRevision++
+    this.#listedAt = null
+    this.#listingInFlight = null
   }
 
   lock(): void {
@@ -141,7 +154,7 @@ export class Keyring {
     this.#sessions.clear()
     this.#held.clear()
     this.#vaults.clear()
-    this.#listedAt = null
+    this.#invalidateListing()
   }
 
   forget(slug: string): void {
@@ -149,7 +162,7 @@ export class Keyring {
     this.#sessions.delete(slug)
     for (const [id, held] of this.#held) if (held.workspace === slug) this.#held.delete(id)
     for (const [id, opened] of this.#vaults) if (opened.workspace === slug) this.#vaults.delete(id)
-    this.#listedAt = null
+    this.#invalidateListing()
   }
 
   async unlockedWorkspaces(): Promise<string[]> {
@@ -254,28 +267,54 @@ export class Keyring {
 
   async list(pageUrl: string | null): Promise<{ entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[] }> {
     const page = pageUrl ? service('url', pageUrl) : null
-    const entries: Entry[] = []
-    const blocked: Blocked[] = []
-    const problems: WorkspaceProblem[] = []
+    const { entries, blocked, problems } = await this.#refreshListing()
+    return {
+      entries: entries.map(({ matchingSites, ...entry }) => ({ ...entry, suggested: !!page && matchingSites.some((site) => matches(site, page)) })),
+      blocked,
+      problems,
+    }
+  }
+
+  #refreshListing(): Promise<Listing> {
+    if (this.#listingInFlight) return this.#listingInFlight
+    const revision = this.#listingRevision
+    const pending = this.#scanListing(revision).finally(() => {
+      if (this.#listingInFlight === pending) this.#listingInFlight = null
+    })
+    this.#listingInFlight = pending
+    return pending
+  }
+
+  async #scanListing(revision: number): Promise<Listing> {
+    const scan: ListingScan = {
+      entries: [], blocked: [], problems: [], held: new Map(this.#held), vaults: new Map(this.#vaults),
+    }
     for (const slug of await this.unlockedWorkspaces()) {
+      if (revision !== this.#listingRevision) break
       try {
-        await this.#listWorkspace(slug, page, entries, blocked)
+        await this.#listWorkspace(slug, revision, scan)
       } catch (error) {
-        problems.push(problemOf(slug, error))
+        scan.problems.push(problemOf(slug, error))
       }
     }
+    if (revision !== this.#listingRevision) return { entries: [], blocked: [], problems: [] }
+    // Readers see the previous complete maps or the new complete maps, never a partial scan.
+    this.#held = scan.held
+    this.#vaults = scan.vaults
     this.#listedAt = this.now()
+    const { entries, blocked, problems } = scan
     return { entries, blocked, problems }
   }
 
-  async #listWorkspace(slug: string, site: Site | null, entries: Entry[], blocked: Blocked[]): Promise<void> {
+  async #listWorkspace(slug: string, revision: number, scan: ListingScan): Promise<void> {
+    const { entries, blocked, held, vaults: openedVaults } = scan
     const session = await this.#session(slug)
     const workspace = await this.store.workspace(slug)
     if (!session || !workspace) return
     const vaults = z.array(vaultRecord).parse(await this.connections.action(slug, 'listVaults', {}))
     const names = await this.#owners(slug, vaults.filter((v) => v.owner !== session.identity().personId).map((v) => v.owner))
-    for (const id of [...this.#held.keys()]) if (this.#held.get(id)?.workspace === slug) this.#held.delete(id)
-    for (const id of [...this.#vaults.keys()]) if (this.#vaults.get(id)?.workspace === slug) this.#vaults.delete(id)
+    for (const id of [...held.keys()]) if (held.get(id)?.workspace === slug) held.delete(id)
+    for (const id of [...openedVaults.keys()]) if (openedVaults.get(id)?.workspace === slug) openedVaults.delete(id)
     const me = session.identity().personId
     let trust = workspace.trust
     for (const listed of vaults) {
@@ -301,12 +340,12 @@ export class Keyring {
         const vault = pageData.vault
         const name = readLabel(session.vault(vault.keyId, vault.keyVersion).decrypt(JSON.parse(vault.encryptedName) as Ciphertext, nameContext(vault)), vault.keyId).name
         const editable = canEditVault(vault, me)
-        this.#vaults.set(`${slug}/${vault.id}`, { workspace: slug, vault, name, editable })
+        openedVaults.set(`${slug}/${vault.id}`, { workspace: slug, vault, name, editable })
         for (const record of items) {
           const contents = this.#open(session, vault, record)
           if (!contents) continue
           const id = `${slug}/${vault.id}/${record.id}`
-          this.#held.set(id, { workspace: slug, vault, record, name })
+          held.set(id, { workspace: slug, vault, record, name })
           entries.push({
             id,
             workspace: slug,
@@ -317,7 +356,7 @@ export class Keyring {
             kind: contents.kind,
             type: contents.type,
             favorite: contents.favorite,
-            suggested: !!site && fits(contents, [site]),
+            matchingSites: contents.kind === 'login' ? sites(contents) : [],
             copyable: copyFieldsOf(contents).length > 0,
             canOpenAndFill: !!savedFillDestination(contents),
           })
@@ -327,7 +366,7 @@ export class Keyring {
         blocked.push({ workspace: slug, vault: listed.id, owner: listed.owner, ownerName, kind: 'error', code: errorCode(error) })
       }
     }
-    if (trust !== workspace.trust) await this.store.updateWorkspace(slug, (w) => ({ ...w, trust }))
+    if (revision === this.#listingRevision && trust !== workspace.trust) await this.store.updateWorkspace(slug, (w) => ({ ...w, trust }))
   }
 
   #open(session: VaultSession, vault: VaultRecord, record: ItemRecord): Contents | null {
@@ -436,11 +475,11 @@ export class Keyring {
   }
 
   async #restoreListing(): Promise<void> {
-    if (this.#listedAt === null) await this.list(null)
+    if (this.#listedAt === null || this.#listingInFlight) await this.#refreshListing()
   }
 
   async #fresh(): Promise<void> {
-    if (this.#listedAt === null || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.list(null)
+    if (this.#listedAt === null || this.#listingInFlight || this.now() - this.#listedAt > LISTING_FRESH_MS) await this.#refreshListing()
   }
 
   async suggestions(pageUrl: string, withCode = false): Promise<Suggestion[]> {
@@ -511,7 +550,7 @@ export class Keyring {
       payload,
       ...(old ? { item: old.id, expectedItemVersion: old.version } : {}),
     })
-    this.#listedAt = null
+    this.#invalidateListing()
   }
 
   async #saveNewItem(destination: string, item: NewItem): Promise<void> {
@@ -540,7 +579,7 @@ export class Keyring {
       return null
     })
     if (!current || !canEditVault(current.vault, current.session.identity().personId)) {
-      this.#listedAt = null
+      this.#invalidateListing()
       throw new Error('offer_destination_changed')
     }
     await this.#save(found.held.workspace, current.vault, current.session, { ...found.contents, password }, found.held.record)
@@ -604,7 +643,7 @@ export class Keyring {
       ...w, trust: confirmOwner(w.trust, owner, page.senderPublicKey),
     }))
     if (!saved) throw new Error('not_found')
-    this.#listedAt = null
+    this.#invalidateListing()
   }
 }
 

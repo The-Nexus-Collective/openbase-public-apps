@@ -66,6 +66,24 @@ describe('listing items', () => {
     expect(JSON.stringify(list)).not.toContain('correct horse battery')
   })
 
+  it('shares one concurrent vault scan while keeping each page’s suggestions separate', async () => {
+    const { keyring, platform } = await unlocked()
+    const scans = () => platform.calls.filter(({ path }) => path.endsWith('/actions/listVaults')).length
+    const before = scans()
+    const first = 'https://www.example.com/account'
+    const second = 'https://bank.example.org/login'
+    const [example, bank, inline] = await Promise.all([
+      keyring.list(first),
+      keyring.list(second),
+      keyring.suggestions(first),
+    ])
+    expect(scans() - before).toBe(1)
+    expect(example.entries.filter(({ suggested }) => suggested).map(({ title }) => title)).toEqual(['Example login'])
+    expect(bank.entries.filter(({ suggested }) => suggested).map(({ title }) => title)).toEqual(['Bank'])
+    expect(inline.map(({ title }) => title)).toEqual(['Example login'])
+    expect(example.entries.map(({ title }) => title)).toEqual(bank.entries.map(({ title }) => title))
+  })
+
   it('uses the saved domain rule for Open and fill on a secure alternate hostname', async () => {
     const { keyring } = await unlocked()
     const { entries } = await keyring.list(null)
