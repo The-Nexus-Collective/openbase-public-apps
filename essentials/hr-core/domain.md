@@ -116,7 +116,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, saveLegalEntity, saveLocation
 - **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
   - Enforced by: saveTeam, listPeople
-- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, reads them only for employments HR lets it read.
+- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to), and only for employments HR lets it read.
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
   - Enforced by: personOverview, orgData, disabilityList

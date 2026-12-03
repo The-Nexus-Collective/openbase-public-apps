@@ -189,7 +189,7 @@ export const workingTimeContract: ContractDefinition = {
   actions: {
     plannedHours: {
       description:
-        'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time. Apps acting as themselves (schedules, triggers) call it for employments HR lets them read.',
+        'The target hours of one employment on one day: the working time valid that day, with the public holidays of the employment’s location and the company’s own days (such as 24 December as a half day) applied. `reason` says why: working, day-off, holiday, company-day, released (after the last working day, before the end), not-employed or no-working-time. Apps acting as themselves call personDays instead (one day: from = to).',
       input: {
         type: 'object',
         properties: { employment: { type: 'string', ref: 'employment@1' }, date },
@@ -208,8 +208,8 @@ export const workingTimeContract: ContractDefinition = {
         required: ['date', 'hours', 'scheduled', 'reason'],
       },
       target: 'employment',
-      apps: true,
     },
+    // Added to working-time@1 while apps used it in live: optional for holders, and the one action apps call as themselves (plannedHours cannot gain `apps` within @1).
     personDays: {
       description:
         'The target hours of one employment for every day from `from` to `to` (at most 366 days), each as plannedHours answers it, with the total: which days the person works (the weekday hours of the working time valid that day, multi-week models included), which are days off, public holidays of their location and company days (half days have `hours` below `scheduled`). For leave and time apps that count a range in one call, also from their schedules and triggers as themselves, for employments HR lets them read.',
@@ -245,6 +245,7 @@ export const workingTimeContract: ContractDefinition = {
         required: ['employment', 'from', 'to', 'total', 'days'],
       },
       target: 'employment',
+      optional: true,
       apps: true,
     },
   },

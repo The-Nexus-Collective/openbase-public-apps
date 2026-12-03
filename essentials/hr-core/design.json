@@ -4774,7 +4774,7 @@
     },
     {
       "id": "R56",
-      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, reads them only for employments HR lets it read.",
+      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to), and only for employments HR lets it read.",
       "enforcedBy": [
         "workingTimes.daysPerWeek",
         "personDays",

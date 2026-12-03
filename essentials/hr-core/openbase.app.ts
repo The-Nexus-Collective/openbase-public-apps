@@ -1128,7 +1128,7 @@ export default defineApp({
           leaveEntitlement: 'leaveEntitlement',
         },
         actions: { plannedHours: 'plannedHours', personDays: 'personDays' },
-        // An app acting as itself (Leave's and Time's schedules) reads planned hours once HR lets it read people.
+        // An app acting as itself (Leave's and Time's schedules) calls personDays once HR lets it read people.
         callers: 'readerGrants.apps',
       },
       'compensation@1': {
