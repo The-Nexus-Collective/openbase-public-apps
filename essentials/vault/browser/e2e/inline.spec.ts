@@ -31,6 +31,22 @@ test('the inline menu fills the login for this site into the form', async ({ con
   await expect.poll(() => site.frames().some((f) => f.url().includes('/menu.html#'))).toBe(false)
 })
 
+test('a code from the inline menu fills the labeled digit boxes separately', async ({ context, openPopup }) => {
+  const page = await context.newPage()
+  await unlocked(openPopup)
+  await page.goto(`${ORIGIN}/forms/split-otp.html`)
+  const field = page.getByRole('textbox', { name: 'Digit 4' })
+  await field.focus()
+  await expect(page.locator('vault-for-chrome')).toHaveCount(1)
+  await field.press('ArrowDown')
+  const menu = await frameOf(page, 'menu.html')
+  await menu.getByRole('button', { name: /Example login/ }).click()
+  const digits = await page.locator('fieldset input').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
+  expect(digits).toHaveLength(6)
+  expect(digits.every((digit) => /^[0-9]$/.test(digit))).toBe(true)
+  await expect(page.getByRole('textbox', { name: 'Reference' })).toHaveValue('')
+})
+
 test('a sign-up gets a generated password, and Vault offers to save the new login', async ({ context, openPopup, platform }) => {
   const site = await context.newPage()
   await unlocked(openPopup)

@@ -3,6 +3,7 @@ export type Captured = { username: string; password: string }
 export type RevealedPassword = (input: HTMLInputElement) => boolean
 
 const CODE_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|security[-_ ]?code|auth(entication)?[-_ ]?code|passcode)\b/i
+const CODE_GROUP_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|auth(entication)?[-_ ]?code|passcode)\b/i
 const NEW_HINT = /sign[-_ ]?up|register|registration|create[-_ ]?account|new[-_ ]?password|confirm|reset|change[-_ ]?password/i
 const TEXTUAL = new Set(['text', 'email', 'tel', ''])
 
@@ -39,11 +40,43 @@ function passwordsOf(root: ParentNode, revealed?: RevealedPassword): HTMLInputEl
 function isCode(input: HTMLInputElement): boolean {
   if (tokens(input).includes('one-time-code')) return true
   if (!TEXTUAL.has(input.type) && input.type !== 'number') return false
-  return CODE_HINT.test(hints(input)) || CODE_HINT.test(labelText(input))
+  return CODE_HINT.test(hints(input)) || CODE_HINT.test(labelText(input)) || splitCodeFields(input).length > 0
 }
 
 function labelText(input: HTMLInputElement): string {
   return [...(input.labels ?? [])].map((l) => l.textContent ?? '').join(' ')
+}
+
+function singleDigit(input: HTMLInputElement): boolean {
+  return ['text', 'tel'].includes(input.type) && input.maxLength === 1
+    && (input.inputMode === 'numeric' || input.type === 'tel' || ['[0-9]', '[0-9]*', '\\d', '\\d*'].includes(input.pattern))
+}
+
+function codeGroupLabel(group: Element): string {
+  const root = group.getRootNode() as Document | ShadowRoot
+  const referenced = (group.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+    .map((id) => id ? root.getElementById(id)?.textContent ?? '' : '').join(' ')
+  return [hints(group), referenced, group.querySelector(':scope > legend')?.textContent ?? ''].join(' ')
+}
+
+function splitCodeFields(input: HTMLInputElement): HTMLInputElement[] {
+  if (!singleDigit(input) || !usable(input)) return []
+  const form = input.form
+  for (let group = input.parentElement; group && group !== input.ownerDocument.body; group = group.parentElement) {
+    const fields = inputsOf(group).filter((field) => field.form === form)
+    const index = fields.indexOf(input)
+    if (index < 0) break
+    let start = index
+    let end = index + 1
+    while (start > 0 && singleDigit(fields[start - 1]!)) start--
+    while (end < fields.length && singleDigit(fields[end]!)) end++
+    const run = fields.slice(start, end)
+    const codeMarked = CODE_GROUP_HINT.test(codeGroupLabel(group)) || run.some((field) =>
+      tokens(field).includes('one-time-code') || CODE_GROUP_HINT.test(hints(field)) || CODE_GROUP_HINT.test(labelText(field)))
+    if (codeMarked && run.length >= 4 && run.length <= 8) return run
+    if (group === form) break
+  }
+  return []
 }
 
 function passwordKind(input: HTMLInputElement, revealed?: RevealedPassword): FieldKind {
@@ -101,6 +134,26 @@ export function fillInput(input: HTMLInputElement, value: string): void {
   Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, 'value')?.set?.call(input, value)
   input.dispatchEvent(new view.Event('input', { bubbles: true }))
   input.dispatchEvent(new view.Event('change', { bubbles: true }))
+}
+
+export function fillCode(input: HTMLInputElement, code: string): number {
+  if (!usable(input) || !isCode(input) || !/^\d+$/.test(code)) return 0
+  const fields = splitCodeFields(input)
+  if (fields.length === 0) {
+    if (input.maxLength > 0 && code.length > input.maxLength) return 0
+    fillInput(input, code)
+    return 1
+  }
+  if (fields.length !== code.length) return 0
+  const form = input.form
+  const root = input.getRootNode()
+  let filled = 0
+  for (const [index, field] of fields.entries()) {
+    if (!field.isConnected || field.form !== form || field.getRootNode() !== root || !usable(field)) break
+    fillInput(field, code[index]!)
+    filled++
+  }
+  return filled
 }
 
 export function fillLogin(root: ParentNode, username: string, password: string): number {

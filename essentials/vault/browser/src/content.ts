@@ -1,6 +1,6 @@
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
-import { capture, classify, fieldScope, fillInput, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
+import { capture, classify, fieldScope, fillCode, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
 import type { ToContent } from './inline'
 import type { PasskeyResult, PasskeyStart } from './passkeys'
 
@@ -199,7 +199,7 @@ function fill(message: Extract<ToContent, { type: 'fill' }>): void {
   if (message.generated) fillNew(root, message.generated)
   if (message.code) {
     const target = input && active?.kind === 'code' ? input : [...root.querySelectorAll('input')].find((i) => classify(i) === 'code')
-    if (target) fillInput(target, message.code)
+    if (target) fillCode(target, message.code)
   }
 }
 

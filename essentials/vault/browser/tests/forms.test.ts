@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
-import { capture, classify, fillLogin, fillNew } from '../src/forms'
+import { capture, classify, fillCode, fillLogin, fillNew } from '../src/forms'
 
 const dir = new URL('../fixtures/forms/', import.meta.url)
 const pages = readdirSync(dir).filter((f) => f.endsWith('.html'))
@@ -68,6 +68,16 @@ describe('capture', () => {
 })
 
 describe('filling', () => {
+  it('fills a complete one-time code across its labeled boxes in DOM order', () => {
+    const doc = load('split-otp.html')
+    const fields = [...doc.querySelectorAll<HTMLInputElement>('fieldset input')]
+    expect(fillCode(fields[3]!, '123456')).toBe(6)
+    expect(fields.map(({ value }) => value)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(input(doc, 'reference').value).toBe('')
+    expect(fillCode(fields[0]!, '12345')).toBe(0)
+    expect(fields.map(({ value }) => value)).toEqual(['1', '2', '3', '4', '5', '6'])
+  })
+
   it('fills the username and the current password of a sign-in form', () => {
     const doc = load('login-bare.html')
     const seen: string[] = []
