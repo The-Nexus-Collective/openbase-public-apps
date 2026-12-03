@@ -35,3 +35,32 @@ export function formatDate(iso: string | null | undefined, locale: string): stri
   const d = iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso)
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) }).format(d)
 }
+
+export function formatTime(iso: string | null | undefined, locale: string): string {
+  if (!iso) return ''
+  return new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(iso))
+}
+
+/** Minutes as hours with two decimals, in the person's number format. */
+export function formatHours(minutes: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minutes / 60)
+}
+
+export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** The Monday of the week a day lies in. */
+export function weekStart(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+
+/** A day and a time on the person's device as an instant. */
+export const instant = (day: string, time: string): string => new Date(`${day}T${time}`).toISOString()
+
+/** The day and time an instant shows on the device. */
+export function localParts(iso: string): { day: string; time: string } {
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return { day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+}

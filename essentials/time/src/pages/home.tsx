@@ -1,11 +1,115 @@
-import { EmptyState, Page } from '@openbase/app-sdk/ui'
-import { useT } from '../i18n'
+import { useState } from 'react'
+import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
+import { Banner, Button, Card, EmptyState, Heading, Page, Stack, Stat, Table, Text } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { addDays, workedMinutes } from '../../shared/time'
+import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
+import { EntryDialog, type Editable } from './entry-dialog'
+
+const todayIso = () => new Date().toISOString().slice(0, 10)
+
+export function ClockCard({ me }: { me: string }) {
+  const { t, locale } = useT()
+  const clockIn = useAction(app, 'clockIn')
+  const clockOut = useAction(app, 'clockOut')
+  const { items } = useCollection(app, 'clocks', { where: { person: me }, limit: 1 })
+  const running = items[0]
+  return (
+    <Card padding="lg">
+      <Stack direction="horizontal" align="center" justify="between" wrap>
+        <Stack gap="xs">
+          <Heading level={3}>{running ? t('clockedInSince', { time: formatTime(running.start, locale) }) : t('notClockedIn')}</Heading>
+          <Text tone="muted">{running ? t('clockRunningHint') : t('clockHint')}</Text>
+        </Stack>
+        {running ? (
+          <Button variant="primary" icon="stop" loading={clockOut.loading} onPress={() => void attempt(t, () => clockOut.run({}))}>
+            {t('clockOut')}
+          </Button>
+        ) : (
+          <Button variant="primary" icon="play" loading={clockIn.loading} onPress={() => void attempt(t, () => clockIn.run({ timeZone: deviceZone() }))}>
+            {t('clockIn')}
+          </Button>
+        )}
+      </Stack>
+    </Card>
+  )
+}
 
 export function HomePage() {
-  const { t } = useT()
+  const { t, locale } = useT()
+  const { user } = useMe(app)
+  const me = user?.id ?? null
+  const [week, setWeek] = useState(weekStart(todayIso()))
+  const [editing, setEditing] = useState<Editable | 'new' | null>(null)
+  const withdraw = useAction(app, 'withdrawEntry')
+  const { items } = useCollection(app, 'entries', {
+    ...(me ? { where: { person: me, workday: { gte: week, lte: addDays(week, 6) } } } : {}),
+    orderBy: { field: 'start', direction: 'asc' },
+    limit: 200,
+  })
+  if (!me) return <Page title={t('myTime')} icon="clock" />
+  const counting = items.filter((e) => e.state === 'confirmed' || e.state === 'pending')
+  const total = counting.reduce((sum, e) => sum + workedMinutes(e), 0)
+  const pending = items.filter((e) => e.state === 'pending').length
+  const rows = items.map((e) => ({
+    id: e.id,
+    workday: formatDate(e.workday, locale),
+    start: formatTime(e.start, locale),
+    end: formatTime(e.end, locale),
+    breakMinutes: String(e.breakMinutes ?? 0),
+    worked: formatHours(workedMinutes(e), locale),
+    state: t(`state_${e.state}`),
+    note: e.note ?? '',
+  }))
   return (
-    <Page title={t('myTime')} icon="clock">
-      <EmptyState icon="clock" title={t('comingTitle')} description={t('comingHint')} />
+    <Page
+      title={t('myTime')}
+      icon="clock"
+      actions={
+        <Button variant="secondary" icon="add" onPress={() => setEditing('new')}>
+          {t('addEntry')}
+        </Button>
+      }
+    >
+      <Stack gap="lg">
+        <ClockCard me={me} />
+        <Stack direction="horizontal" align="center" justify="between" wrap>
+          <Stack direction="horizontal" gap="sm" align="center">
+            <Button variant="secondary" icon="chevron-left" label={t('previousWeek')} onPress={() => setWeek(addDays(week, -7))} />
+            <Text weight="medium">{t('weekOf', { day: formatDate(week, locale) })}</Text>
+            <Button variant="secondary" icon="chevron-right" label={t('nextWeek')} onPress={() => setWeek(addDays(week, 7))} />
+          </Stack>
+          <Stat label={t('workedThisWeek')} value={formatHours(total, locale)} />
+        </Stack>
+        {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}
+        {rows.length ? (
+          <Table
+            columns={[
+              { key: 'workday', label: t('day'), width: 'sm' },
+              { key: 'start', label: t('start'), width: 'sm' },
+              { key: 'end', label: t('end'), width: 'sm' },
+              { key: 'breakMinutes', label: t('breakMinutes'), type: 'number', width: 'sm' },
+              { key: 'worked', label: t('worked'), type: 'number', width: 'sm' },
+              { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: { [t('state_pending')]: 'warning', [t('state_withdrawn')]: 'neutral', [t('state_rejected')]: 'danger' } },
+              { key: 'note', label: t('note') },
+            ]}
+            rows={rows}
+            rowActions={[
+              { id: 'edit', label: t('edit'), icon: 'edit' },
+              { id: 'withdraw', label: t('withdraw'), icon: 'x', tone: 'danger' },
+            ]}
+            onRowAction={(detail) => {
+              const e = items.find((x) => x.id === detail.rowId)
+              if (!e) return
+              if (detail.actionId === 'edit') setEditing({ id: e.id, start: e.start, end: e.end, breakMinutes: e.breakMinutes ?? 0, note: e.note ?? null })
+              if (detail.actionId === 'withdraw') void attempt(t, () => withdraw.run({ id: e.id }))
+            }}
+          />
+        ) : (
+          <EmptyState icon="clock" title={t('noEntries')} description={t('noEntriesHint')} />
+        )}
+      </Stack>
+      {editing && <EntryDialog entry={editing === 'new' ? null : editing} day={todayIso()} onClose={() => setEditing(null)} />}
     </Page>
   )
 }

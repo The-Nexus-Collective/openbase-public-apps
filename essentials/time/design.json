@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). This version holds the company settings per legal entity: the day a month closes by itself (T3, default the 10th), how many days back people change their own entries (T3, default 14), the break after which an entry starts a new workday (T4, default 4 hours) and whether managers see who is clocked in (T18, off unless a works agreement allows it). A setting applies from its day until the next one of the same legal entity; without one the defaults apply. Values the law sets come from the country pack and are never stored as settings. Legal entities, their countries and employments come from HR Core's contracts. Every member reads the settings; only Time admins (HR) and workspace admins change them.",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -76,10 +76,180 @@
           "legalEntity",
           "validFrom"
         ]
-      ],
+      ]
+    },
+    "entries": {
+      "label": "Time entries",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref the time counts for; empty while HR Core has none for the person."
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref of the employment."
+        },
+        "start": {
+          "type": "datetime",
+          "required": true,
+          "label": "Start"
+        },
+        "end": {
+          "type": "datetime",
+          "required": true,
+          "label": "End"
+        },
+        "breakMinutes": {
+          "type": "number",
+          "min": 0,
+          "max": 720,
+          "integer": true,
+          "label": "Break (minutes)",
+          "description": "Break taken inside the entry."
+        },
+        "workday": {
+          "type": "date",
+          "required": true,
+          "label": "Workday",
+          "description": "The day the entry counts for (T4)."
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Time zone",
+          "description": "The time zone the workday was counted in: the location’s, else the device’s."
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "clock",
+            "timesheet",
+            "import"
+          ],
+          "required": true,
+          "label": "Recorded by"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "confirmed",
+            "pending",
+            "rejected",
+            "withdrawn"
+          ],
+          "required": true,
+          "label": "State",
+          "description": "confirmed counts; pending waits for an approval; rejected and withdrawn do not count."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Note"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Reason for the change",
+          "description": "Asked when an entry is changed after the edit window or by HR."
+        },
+        "changedBy": {
+          "type": "person",
+          "label": "Last changed by",
+          "description": "Set when someone other than the person changed the entry."
+        }
+      },
       "guarantees": {
-        "revision": true
+        "revision": true,
+        "retention": {
+          "years": 2
+        }
       }
+    },
+    "clocks": {
+      "label": "Running clocks",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "field:visibleTo",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "start": {
+          "type": "datetime",
+          "required": true,
+          "label": "Clocked in at"
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Time zone"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Note"
+        },
+        "visibleTo": {
+          "type": "people",
+          "label": "Managers who see it",
+          "description": "Filled only while the legal entity allows live presence."
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     }
   },
   "roles": {
@@ -90,13 +260,33 @@
     }
   },
   "actions": {
+    "clockIn": {
+      "effect": "write",
+      "description": "Starts the clock for the calling person now (T2). One clock runs per person; a second is refused. The time counts for the person’s running employment in HR Core, or the one named when they have several. Managers see a running clock only when the legal entity allows live presence (T18)."
+    },
+    "clockOut": {
+      "effect": "write",
+      "description": "Stops the calling person’s clock and records the time as an entry with start and end, counted for its workday (T4). `end` is when they stopped, if not now (a forgotten clock); a clock that ran more than 24 hours needs it. `breakMinutes` is a break taken inside the time."
+    },
     "legalEntityList": {
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name and country, for Time’s settings."
     },
+    "myEmployments": {
+      "effect": "read",
+      "description": "The calling person’s employments running today, each with its legal entity’s name, so the clock asks which one only when there are several."
+    },
+    "saveEntry": {
+      "effect": "write",
+      "description": "Adds or changes an entry on the timesheet with start and end (T2) and a break inside it. The person changes their own days within the edit window at once; an older day needs a reason and waits for an approval (T3). HR records or changes anyone’s time with a reason. Overlapping another entry is refused. The entry counts for the workday it starts on, or the one before when it follows within the workday split (T4)."
+    },
     "saveSettings": {
       "effect": "write",
       "description": "Saves what a legal entity decided for Time from a day on: the day a month closes by itself (T3), how many days back people change their own entries, the break that starts a new workday (T4), and whether managers see who is clocked in (T18, only under a works agreement). Saving again for the same legal entity and day replaces that row. Time admins only."
+    },
+    "withdrawEntry": {
+      "effect": "write",
+      "description": "Withdraws a mistaken entry: it stays in the record with its history but no longer counts. The person withdraws their own within the edit window; outside it, and for someone else, only HR, with a reason (T3)."
     }
   },
   "contracts": {
@@ -149,6 +339,70 @@
       "text": "Time lists the legal entities HR Core shares with the caller, with name and country, so HR sees which country rules apply.",
       "enforcedBy": [
         "legalEntityList"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Every entry has a start and an end (T2): the end after the start, at most 24 hours later, neither in the future, and a break shorter than the entry; anything else is refused with what to fix.",
+      "enforcedBy": [
+        "saveEntry",
+        "clockOut",
+        "entries.end"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "One clock runs per person: clocking in while a clock runs is refused, also when two clock-ins arrive at once. Clocking out turns the clock into an entry of the person's running employment in HR Core, with the location's time zone.",
+      "enforcedBy": [
+        "clockIn",
+        "clockOut",
+        "clocks.unique"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "People add, change and withdraw their own time within the edit window at once (T3). An older day needs a reason and waits for an approval; withdrawing one is for HR. HR records and changes anyone's time with a reason, and the entry shows who changed it; history keeps every old and new value.",
+      "enforcedBy": [
+        "saveEntry",
+        "withdrawEntry"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "An entry counts for the day it starts on in its time zone, or for the workday of the entry before when it starts less than the workday split after that one ended (T4).",
+      "enforcedBy": [
+        "saveEntry",
+        "clockOut"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Time of one person never overlaps: an entry overlapping another counting entry is refused.",
+      "enforcedBy": [
+        "saveEntry",
+        "clockOut"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "An entry is read by the person, the workspace manager of the person and HR (Time admins); colleagues do not read it (T18). A withdrawn or rejected entry stays readable but counts for nothing; entries are kept at least two years.",
+      "enforcedBy": [
+        "entries.access"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A running clock is read by the person and HR; a manager reads it only while the legal entity allows live presence (T18), through the clock's visibleTo.",
+      "enforcedBy": [
+        "clocks.access",
+        "clockIn"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.",
+      "enforcedBy": [
+        "myEmployments"
       ]
     }
   ],
@@ -229,6 +483,160 @@
       "given": "a German and a Polish legal entity in HR Core",
       "when": "HR opens Time's settings",
       "then": "both are listed with their countries"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "covers": [
+        "clockIn",
+        "clockOut"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH in Berlin",
+      "when": "they clock in and clock out",
+      "then": "an entry with start and end counts for their employment, in Berlin's time zone, and no clock runs any more"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "refused",
+      "given": "an employee",
+      "when": "they add time ending before it starts, or without an end",
+      "then": "it is refused, naming the end"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": [
+        "clockIn"
+      ],
+      "expect": "refused",
+      "given": "a person whose clock runs",
+      "when": "they clock in again, or two clock-ins arrive at once",
+      "then": "the second is refused as a conflict"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee with a 14-day edit window",
+      "when": "they add yesterday's time with a break",
+      "then": "it counts at once for yesterday"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee with a 14-day edit window",
+      "when": "they add time 30 days back, first without a reason, then with one",
+      "then": "without a reason it is refused; with one it waits for approval"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee's entry of two days ago",
+      "when": "HR changes its end, first without a reason, then with one",
+      "then": "without a reason it is refused; with one it counts, names HR as the last to change it, and history keeps both versions"
+    },
+    {
+      "id": "S14",
+      "rule": "R7",
+      "covers": [
+        "withdrawEntry",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee's entry of three days ago and one of 40 days ago",
+      "when": "they withdraw both",
+      "then": "the recent one is withdrawn and still listed; the old one is refused, and HR withdraws it with a reason"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee with the default four-hour workday split",
+      "when": "they record a night shift until 4:00, an hour from 5:00 and two hours from 11:00",
+      "then": "the first two count for the day the shift started, the last for the next day"
+    },
+    {
+      "id": "S16",
+      "rule": "R9",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "refused",
+      "given": "an employee's entry from 8:00 to 12:00",
+      "when": "they add 11:00 to 13:00 the same day",
+      "then": "it is refused as a conflict"
+    },
+    {
+      "id": "S17",
+      "rule": "R10",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee's entry",
+      "when": "their manager and HR list the employee's entries of that day",
+      "then": "both read it"
+    },
+    {
+      "id": "S18",
+      "rule": "R10",
+      "expect": "refused",
+      "given": "an employee's entry",
+      "when": "a colleague lists the employee's entries of that day",
+      "then": "they see nothing"
+    },
+    {
+      "id": "S19",
+      "rule": "R11",
+      "covers": [
+        "clockIn"
+      ],
+      "expect": "refused",
+      "given": "a legal entity without live presence and a colleague clocked in",
+      "when": "their manager lists running clocks",
+      "then": "the manager sees none, HR sees the clock"
+    },
+    {
+      "id": "S20",
+      "rule": "R11",
+      "covers": [
+        "saveSettings",
+        "clockIn"
+      ],
+      "expect": "allowed",
+      "given": "HR allowed live presence for the German GmbH under a works agreement",
+      "when": "an employee of it clocks in",
+      "then": "their manager sees the running clock"
+    },
+    {
+      "id": "S21",
+      "rule": "R12",
+      "covers": [
+        "myEmployments"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH and a member without an employment in HR Core",
+      "when": "each asks for their employments",
+      "then": "the employee gets the GmbH employment, the member none"
     }
   ],
   "answers": {},

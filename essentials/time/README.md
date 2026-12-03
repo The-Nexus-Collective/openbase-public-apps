@@ -10,6 +10,19 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
 
 ## What is there
 
+- **My time** (`/`): clock in and out (one clock per person), the week's
+  entries with hours, and adding, changing or withdrawing time with start,
+  end and a break (T2). Within the edit window a change counts at once;
+  older days need a reason and wait for an approval (T3). An entry counts for
+  the day it starts on in the location's time zone, or for the workday of
+  the entry before when it follows within the workday split (T4). Entries
+  are never deleted: a mistake is withdrawn, history keeps every change, and
+  the collection keeps them at least two years.
+- **Team** (`/team`): the manager's reports (HR: everyone) with their hours
+  per week and their entries. A running clock shows only where the legal
+  entity allows live presence (T18): clocks are a collection of their own
+  that a manager reads only through `visibleTo`, which Time fills at clock
+  in while the setting is on.
 - **Settings** (`/settings`, Time admins): per legal entity from a day on,
   the day a month closes by itself (T3, default the 10th), how many days
   back people change their own entries (T3, default 14), the break after

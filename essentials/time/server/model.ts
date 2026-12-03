@@ -10,6 +10,7 @@ export type Rec<K extends keyof Collections> = RecordOf<Collections[K]>
 export const invalid = (message: string, issues?: string[]) => new OpenBaseError(400, 'invalid', message, issues)
 export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
+export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
 
 /** `ctx.formats` for the HR Core contracts, which the SDK does not type. */
 export const reader = (ctx: Ctx): ContractReader => ctx.formats as unknown as ContractReader

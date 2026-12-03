@@ -43,3 +43,54 @@ export async function legalEntities(reader: ContractReader): Promise<LegalEntity
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/** What Time keeps of an employment while recording: where it belongs and who manages it. */
+export type Employment = {
+  ref: string
+  legalEntity: string | null
+  location: string | null
+  manager: string | null
+  personnelNumber: string | null
+  startDate: string | null
+  exitDate: string | null
+}
+
+export function employmentOf(item: ContractItem): Employment {
+  return {
+    ref: item.ref,
+    legalEntity: text(item.legalEntity),
+    location: text(item.location),
+    manager: text(item.manager),
+    personnelNumber: text(item.personnelNumber),
+    startDate: text(item.startDate),
+    exitDate: text(item.exitDate),
+  }
+}
+
+/** Whether an employment runs on a day: started, and not yet past its exit. */
+export const runsOn = (e: Employment, day: string): boolean => (!e.startDate || e.startDate <= day) && (!e.exitDate || e.exitDate >= day)
+
+/** The employments of an Openbase account that run on a day, through the employee records naming the account. */
+export async function employmentsOfPerson(reader: ContractReader, person: string, day: string): Promise<Employment[]> {
+  const employees = (await quietly(() => reader.list('employee@1', { where: { account: person }, limit: 5 }), { items: [] })).items
+  const out: Employment[] = []
+  for (const employee of employees) {
+    const found = (await quietly(() => reader.list('employment@1', { where: { employee: employee.ref }, limit: 20 }), { items: [] })).items
+    out.push(...found.filter((i) => i.format === 'employment@1' && i.state !== 'left').map(employmentOf).filter((e) => runsOn(e, day)))
+  }
+  return out
+}
+
+/** The Openbase account of an employee ref, e.g. an employment's manager. */
+export async function accountOf(reader: ContractReader, employeeRef: string | null): Promise<string | null> {
+  if (!employeeRef) return null
+  const e = await quietly(() => reader.get(employeeRef), null)
+  return e?.format === 'employee@1' ? text(e.account) : null
+}
+
+/** The IANA time zone of a location, which a workday is counted in. */
+export async function timeZoneOf(reader: ContractReader, location: string | null): Promise<string | null> {
+  if (!location) return null
+  const l = await quietly(() => reader.get(location), null)
+  return l?.format === 'location@1' ? text(l.timeZone) : null
+}
