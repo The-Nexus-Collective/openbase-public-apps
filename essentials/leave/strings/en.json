@@ -228,5 +228,6 @@
   "rule_pl-PL23-expected-only": "Counted from the expected birth until the birth is entered",
   "rule_de-LD17-notify-authority": "Tell the supervisory authority of the pregnancy without delay (§ 27 MuSchG)",
   "hoursInstead": "Hours instead of whole days (one day)",
-  "warning_beyond-notice-share": "Beyond the share of the year up to the end and the overdue days (art. 167¹ KP)."
+  "warning_beyond-notice-share": "Beyond the share of the year up to the end and the overdue days (art. 167¹ KP).",
+  "type_company-leave": "Company leave"
 }

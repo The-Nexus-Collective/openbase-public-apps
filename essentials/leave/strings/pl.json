@@ -228,5 +228,6 @@
   "rule_pl-PL23-expected-only": "Liczone od przewidywanego terminu porodu, dopóki poród nie zostanie wpisany",
   "rule_de-LD17-notify-authority": "Niezwłocznie powiadom organ nadzoru o ciąży (§ 27 MuSchG)",
   "hoursInstead": "Godziny zamiast całych dni (jeden dzień)",
-  "warning_beyond-notice-share": "Ponad część roku do końca zatrudnienia i urlop zaległy (art. 167¹ KP)."
+  "warning_beyond-notice-share": "Ponad część roku do końca zatrudnienia i urlop zaległy (art. 167¹ KP).",
+  "type_company-leave": "Przestój urlopowy firmy"
 }

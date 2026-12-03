@@ -56,6 +56,8 @@ export const BUILTIN_TYPES: readonly TypeDef[] = [
   builtin('training', { category: 'other', counts: 'none', approval: 'request', away: false, shown: true }),
   // L26: an optional day type for hybrid teams that plan office days; off by default, never an absence.
   builtin('home-office', { category: 'other', counts: 'none', approval: 'request', away: false, shown: true, active: false }),
+  // L22: company leave (Betriebsferien) HR books for everyone a shutdown covers, after the works council agreed; takes annual leave.
+  builtin('company-leave', { category: 'paid-vacation', counts: 'annual', approval: 'none', shown: true }),
   // L27: time off in lieu of overtime, in hours, drawn on Time's overtime account; on once the workspace keeps hours in Time.
   builtin('time-off-in-lieu', { category: 'other', counts: 'none', approval: 'request', drawsOvertime: true, active: false }),
 ]

@@ -1548,6 +1548,10 @@
       "effect": "write",
       "description": "Records or updates a birth for maternity protection (DE) or maternity leave (PL): the expected and, once known, the actual date, how many children, premature, a child with a disability, weeks in hospital. The country rules compute the period and how long the person is protected against dismissal; Leave books the maternity absence, or moves it when the actual birth is entered, and gives back approved leave it covers. HR for leave; health data."
     },
+    "bookCompanyLeave": {
+      "effect": "write",
+      "description": "Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG). People whose days already hold an absence, or who have no account, are left out and listed. HR Core’s company days stay paid closures that take no leave. HR for leave."
+    },
     "importDescribe": {
       "effect": "read",
       "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
@@ -1825,6 +1829,13 @@
         "births.access",
         "markCertificate",
         "saveBirth"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "HR books company leave for everyone of a legal entity a shutdown covers, resting on a named works agreement; it takes annual leave like vacation, and people whose days already hold an absence are listed, not booked.",
+      "enforcedBy": [
+        "bookCompanyLeave"
       ]
     }
   ],
@@ -2377,6 +2388,17 @@
       "given": "the same member, once also given the role HR (leave, health)",
       "when": "they read the sick notes and the kind of sickness and mark the sick note",
       "then": "they read both and the sick note is marked received"
+    },
+    {
+      "id": "S47",
+      "rule": "R26",
+      "covers": [
+        "bookCompanyLeave"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity with three employments, one of whom has an absence in the shutdown",
+      "when": "an employee tries to book company leave, and HR books it with the works agreement named",
+      "then": "the employee is refused; the others get company leave that takes their annual leave; the one with an absence is listed as skipped"
     }
   ],
   "confirmed": true
