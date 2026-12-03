@@ -2,7 +2,8 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { ASKED_CONTRACTS } from './shared/hr'
 import { LIMITS } from './shared/settings'
 import { SETTING_BASES } from './rules/core'
-import { ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './shared/states'
+import { ACCOUNT_KINDS, ENTRY_SOURCES, ENTRY_STATES, WEEK_STATES } from './shared/states'
+import { CONTRACTS } from './contract'
 import { MAX_BREAK_MINUTES } from './shared/time'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
@@ -27,6 +28,10 @@ const settings = defineCollection({
     editDays: f.number({ min: LIMITS.editDays.min, max: LIMITS.editDays.max, integer: true, label: 'Days people change their entries', description: 'How many days back people add and change their own entries without approval (T3, default 14).' }),
     splitHours: f.number({ min: LIMITS.splitHours.min, max: LIMITS.splitHours.max, integer: true, label: 'Break that starts a new workday', description: 'Hours without work after which the next entry starts a new workday (T4, default 4).' }),
     livePresence: f.boolean({ label: 'Managers see who is clocked in', description: 'Only when a works agreement allows it (T18); off by default.' }),
+    countDeficits: f.boolean({ label: 'Count hours below target', description: 'Off: only hours above target go to the account (T11). On by default.' }),
+    coveredHours: f.number({ min: 0, max: 100, label: 'Hours a month covered by the salary', description: 'Overtime up to this many hours a month is not credited (T11).' }),
+    lowerCap: f.number({ min: -500, max: 0, label: 'Lowest balance', description: 'How far below zero the account may go; time off is refused below it (T11, T13). Default 0.' }),
+    upperCap: f.number({ min: 0, max: 2000, label: 'Highest balance', description: 'Above it HR and the manager are warned (T11).' }),
     values: f.json({ label: 'Values within the law', description: 'Company values the country pack lets a legal entity set, by key, e.g. { "pl.time.periodMonths": 3, "pl.time.nightWindow": { "from": "22:00", "to": "06:00" } }; each is checked against the pack’s room.' }),
     basis: f.enum(SETTING_BASES, { label: 'Basis', description: 'company, or the agreement a value beyond the company’s room rests on (CP2).' }),
     reference: f.string({ maxLength: 300, label: 'Agreement', description: 'Name and date of the collective agreement, works agreement or work regulations.' }),
@@ -186,6 +191,44 @@ const weeks = defineCollection({
   },
 })
 
+/**
+ * The overtime account of each employment (T11, T13): one booking per
+ * closed period, opening balance, correction, payout or time off in lieu.
+ * Bookings are never changed; a wrong one is reversed. The open period's
+ * overtime is computed live from the workdays, so the balance always
+ * follows the last change (T14). Holds `overtime-account@1` for Leave.
+ */
+const account = defineCollection({
+  label: 'Overtime account',
+  kind: 'journal',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'manager', ...HR, 'field:callerApp'], write: [...HR] },
+  amounts: ['hours'],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
+    hours: f.number({ required: true, label: 'Hours', description: 'Plus adds to the account, minus takes from it.' }),
+    kind: f.enum(ACCOUNT_KINDS, { required: true, label: 'Kind' }),
+    date: f.date({ required: true, label: 'Day' }),
+    until: f.date({ label: 'Period until', description: 'For a period booking: its last day.' }),
+    factor: f.number({ min: 0, max: 10, label: 'Factor', description: 'For a payout: the supplement factor payroll pays the hours with (T13).' }),
+    source: f.string({ maxLength: 300, label: 'Source', description: 'For time off: the absence of the app that drew it.' }),
+    callerApp: f.apps({ label: 'Drawn by', description: 'The app that drew time off; it reads its bookings.' }),
+    note: f.text({ maxLength: 1000, label: 'Note' }),
+  },
+  guarantees: { revision: true, retention: { years: 2 } },
+})
+
+/** The apps HR lets draw time off in lieu from the account (`callers` of overtime-account@1). */
+const connections = defineCollection({
+  label: 'Connected apps',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...HR] },
+  fields: { apps: f.apps({ label: 'Apps', description: 'Apps that may draw time off in lieu.' }) },
+})
+
 export default defineApp({
   name: 'Time',
   description: 'Working time for every employment: clock in and out or a timesheet with start and end, breaks and limits per country, approvals of exceptions, the overtime account against HR Core’s target hours and the month export for payroll.',
@@ -196,6 +239,17 @@ export default defineApp({
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks },
-  contracts: { asks: [...ASKED_CONTRACTS, 'approval@1'] },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections },
+  contracts: {
+    defines: CONTRACTS,
+    asks: [...ASKED_CONTRACTS, 'approval@1'],
+    holds: {
+      'overtime-account@1': {
+        collection: 'account',
+        fields: { person: 'person', employment: 'employment', hours: 'hours', kind: 'kind', date: 'date', note: 'note' },
+        actions: { balance: 'accountBalance', draw: 'drawTimeOff', release: 'releaseTimeOff' },
+        callers: 'connections.apps',
+      },
+    },
+  },
 })

@@ -60,6 +60,20 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   decides on Team. Trust-based time is never asked about (T6). In a
   workspace, an approval admin allows Time under Apps in Approvals.
 
+- **Overtime account** (`/account`, T11–T14): a journal per employment
+  (`account`): HR's opening balance at go-live, corrections and payouts with
+  their factor; closed periods (with the month close); time off in lieu.
+  Bookings are never changed, a wrong one is reversed. The balance adds the
+  open overtime since the last closed period, computed live by the pack
+  against `personDays` and Leave's absent hours, so every change counts at
+  once (T14); per legal entity, deficits count or not and the salary may
+  cover some hours a month. The person sees the balance on My time, the
+  manager on Team.
+- **`overtime-account@1`** (T13, L27): Time defines and holds it on
+  `account`. A leave app that HR allows on the account page (`callers`)
+  calls as itself `balance`, `draw` (once per absence `source`, refused
+  below the floor) and `release` (a reversal).
+
 ## What Time reads
 
 Approvals: `approval@1`. From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country

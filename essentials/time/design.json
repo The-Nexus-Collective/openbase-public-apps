@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours. Exceptions need an approval, everything else counts when saved (T10): changes after the edit window, days that break a rule and work on a day without target hours are collected per person and week and asked about once through Approvals (approval@1, kind time-week, the manager when no policy says otherwise); changes after the edit window at once, the rest when the week is over. Without Approvals the manager or HR decides in Time. An approved week's changes count, a rejected week's count for nothing; rule breaks stay recorded. Trust-based time is recorded but never approved (T6).",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5).",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -63,6 +63,32 @@
           "type": "boolean",
           "label": "Managers see who is clocked in",
           "description": "Only when a works agreement allows it (T18); off by default."
+        },
+        "countDeficits": {
+          "type": "boolean",
+          "label": "Count hours below target",
+          "description": "Off: only hours above target go to the account (T11). On by default."
+        },
+        "coveredHours": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "label": "Hours a month covered by the salary",
+          "description": "Overtime up to this many hours a month is not credited (T11)."
+        },
+        "lowerCap": {
+          "type": "number",
+          "min": -500,
+          "max": 0,
+          "label": "Lowest balance",
+          "description": "How far below zero the account may go; time off is refused below it (T11, T13). Default 0."
+        },
+        "upperCap": {
+          "type": "number",
+          "min": 0,
+          "max": 2000,
+          "label": "Highest balance",
+          "description": "Above it HR and the manager are warned (T11)."
         },
         "values": {
           "type": "json",
@@ -633,6 +659,122 @@
           "key"
         ]
       ]
+    },
+    "account": {
+      "label": "Overtime account",
+      "kind": "journal",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app",
+          "field:callerApp"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref."
+        },
+        "hours": {
+          "type": "number",
+          "required": true,
+          "label": "Hours",
+          "description": "Plus adds to the account, minus takes from it."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "period",
+            "opening",
+            "adjustment",
+            "payout",
+            "time-off"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Day"
+        },
+        "until": {
+          "type": "date",
+          "label": "Period until",
+          "description": "For a period booking: its last day."
+        },
+        "factor": {
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "label": "Factor",
+          "description": "For a payout: the supplement factor payroll pays the hours with (T13)."
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Source",
+          "description": "For time off: the absence of the app that drew it."
+        },
+        "callerApp": {
+          "type": "apps",
+          "label": "Drawn by",
+          "description": "The app that drew time off; it reads its bookings."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "amounts": [
+        "hours"
+      ],
+      "guarantees": {
+        "revision": true,
+        "retention": {
+          "years": 2
+        }
+      }
+    },
+    "connections": {
+      "label": "Connected apps",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "label": "Apps",
+          "description": "Apps that may draw time off in lieu."
+        }
+      }
     }
   },
   "roles": {
@@ -643,6 +785,18 @@
     }
   },
   "actions": {
+    "accountBalance": {
+      "effect": "read",
+      "description": "The hours on the overtime account of an employment on a day (today when empty), with the lowest it may go (overtime-account@1 balance). The person, their manager, HR, and apps HR lets draw time off read it."
+    },
+    "allowApp": {
+      "effect": "write",
+      "description": "HR lets an app of the workspace draw time off in lieu from overtime accounts (allowed: true), e.g. Leave, or stops it (false)."
+    },
+    "bookAccount": {
+      "effect": "write",
+      "description": "HR books on an employment’s overtime account (T11, T13): the opening balance at go-live, a correction, or hours paid out with their factor, each with a note. Bookings are never changed; a wrong one is reversed with reverseBooking."
+    },
     "clockIn": {
       "effect": "write",
       "description": "Starts the clock for the calling person now (T2). One clock runs per person; a second is refused. The time counts for the person’s running employment in HR Core, or the one named when they have several. Managers see a running clock only when the legal entity allows live presence (T18)."
@@ -655,6 +809,14 @@
       "effect": "write",
       "description": "Approves or rejects the exceptions of a person’s week in Time, while no Approvals app decides it (T10): the person’s manager or HR. Approved changes after the edit window count; rejected ones count for nothing. Rule breaks stay recorded either way."
     },
+    "drawTimeOff": {
+      "effect": "write",
+      "description": "Books time off in lieu from an employment’s overtime account for an absence of the calling app (overtime-account@1 draw): refused with conflict when it would go below the account’s floor; the same source answers the first booking. Only an app HR lets draw, calling as itself."
+    },
+    "drawingApps": {
+      "effect": "read",
+      "description": "The apps of the workspace, those asking for overtime-account@1 first, with whether HR lets them draw time off in lieu."
+    },
     "endFlag": {
       "effect": "write",
       "description": "Ends a flag on a day (its last day), e.g. when someone turns 18 or maternity protection ends. The days it covered are computed again. Time admins only."
@@ -663,9 +825,21 @@
       "effect": "read",
       "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
     },
+    "myBalances": {
+      "effect": "read",
+      "description": "Overtime balances of employments today: the caller’s own, or of the people named (their manager or HR only), each with booked and open hours and the caps. Trust-based time has no balance."
+    },
     "myEmployments": {
       "effect": "read",
       "description": "The calling person’s employments running today, each with its legal entity’s name, so the clock asks which one only when there are several."
+    },
+    "releaseTimeOff": {
+      "effect": "write",
+      "description": "Gives back time off in lieu drawn for an absence of the calling app, e.g. when it is cancelled (overtime-account@1 release): the booking is reversed, never deleted."
+    },
+    "reverseBooking": {
+      "effect": "write",
+      "description": "HR reverses a wrong booking on the overtime account with a reason; the booking stays in the history."
     },
     "saveEntry": {
       "effect": "write",
@@ -881,6 +1055,48 @@
       "text": "Trust-based working time is recorded like all time but never approved: a change after the edit window counts at once with its reason, and no week is asked about (T6).",
       "enforcedBy": [
         "saveEntry"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Each employment has one overtime account: a journal whose bookings are never changed; HR books one opening balance, corrections and payouts with their factor, always with a note, and reverses a wrong booking, which stays in the history (T11, T13).",
+      "enforcedBy": [
+        "bookAccount",
+        "reverseBooking",
+        "account.journal"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once; without target hours nothing is invented.",
+      "enforcedBy": [
+        "myBalances",
+        "accountBalance"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13).",
+      "enforcedBy": [
+        "drawTimeOff",
+        "releaseTimeOff",
+        "allowApp"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.",
+      "enforcedBy": [
+        "account.access",
+        "myBalances"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11).",
+      "enforcedBy": [
+        "saveSettings",
+        "myBalances"
       ]
     }
   ],
@@ -1376,6 +1592,107 @@
       "given": "an employee's week",
       "when": "HR runs Time's own steps by hand, a colleague rejects it and the employee approves it",
       "then": "every one is refused"
+    },
+    {
+      "id": "S46",
+      "rule": "R26",
+      "covers": [
+        "bookAccount",
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "an employee at go-live",
+      "when": "HR books an opening balance of 12 hours",
+      "then": "the employee and their manager read 12 hours"
+    },
+    {
+      "id": "S47",
+      "rule": "R26",
+      "covers": [
+        "myBalances"
+      ],
+      "expect": "refused",
+      "given": "an employee's account",
+      "when": "a colleague asks for the balance or lists the bookings",
+      "then": "they get nothing"
+    },
+    {
+      "id": "S48",
+      "rule": "R23",
+      "covers": [
+        "bookAccount"
+      ],
+      "expect": "allowed",
+      "given": "an account with an opening balance",
+      "when": "HR books a second opening, a payout without factor, a payout of 4 hours at 1.25, and the employee books for themselves",
+      "then": "the second opening, the factorless payout and the employee's booking are refused; the balance is 8"
+    },
+    {
+      "id": "S49",
+      "rule": "R25",
+      "covers": [
+        "drawTimeOff",
+        "allowApp",
+        "accountBalance"
+      ],
+      "expect": "allowed",
+      "given": "8 hours on the account and Leave not yet allowed",
+      "when": "Leave draws 5 hours, HR allows it, Leave draws 5 again for the same absence and 10 for another",
+      "then": "the first is refused, then 5 are booked once and the balance is 3; the 10 hours are refused as an overdraw"
+    },
+    {
+      "id": "S50",
+      "rule": "R25",
+      "covers": [
+        "releaseTimeOff"
+      ],
+      "expect": "allowed",
+      "given": "5 hours of time off drawn for an absence",
+      "when": "Leave releases them twice",
+      "then": "the first gives them back, the second has nothing to release"
+    },
+    {
+      "id": "S51",
+      "rule": "R23",
+      "covers": [
+        "reverseBooking"
+      ],
+      "expect": "allowed",
+      "given": "a correction of 100 hours booked by mistake",
+      "when": "HR reverses it",
+      "then": "the balance is back and both bookings stay in the history"
+    },
+    {
+      "id": "S52",
+      "rule": "R25",
+      "covers": [
+        "drawingApps",
+        "allowApp"
+      ],
+      "expect": "refused",
+      "given": "Leave allowed to draw",
+      "when": "HR stops it and Leave asks for a balance",
+      "then": "it is refused"
+    },
+    {
+      "id": "S53",
+      "rule": "R27",
+      "expect": "allowed",
+      "given": "a March with 2 hours above and 1.5 below target and an April with 6 above",
+      "when": "the account credits them with and without deficits, and with 4 hours covered by the salary",
+      "then": "6.5, 8 and 2 hours"
+    },
+    {
+      "id": "S54",
+      "rule": "R24",
+      "covers": [
+        "drawTimeOff",
+        "accountBalance"
+      ],
+      "expect": "allowed",
+      "given": "8 hours on the account",
+      "when": "Leave draws 5 hours for an absence three days from now and asks for today's balance",
+      "then": "the balance is 3 at once"
     }
   ],
   "answers": {},

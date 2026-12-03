@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours. Exceptions need an approval, everything else counts when saved (T10): changes after the edit window, days that break a rule and work on a day without target hours are collected per person and week and asked about once through Approvals (approval@1, kind time-week, the manager when no policy says otherwise); changes after the edit window at once, the rest when the week is over. Without Approvals the manager or HR decides in Time. An approved week's changes count, a rejected week's count for nothing; rule breaks stay recorded. Trust-based time is recorded but never approved (T6).
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country: Germany and Poland as country packs of dated values and rules, none elsewhere, which HR sees. People clock in and out or add time on a timesheet, always with start and end (T2); one clock per person; an entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or the one before when it follows within the workday split (T4). Own changes within the edit window count at once; older ones need a reason and an approval; HR changes anyone's time with a reason (T3). Entries are withdrawn, never deleted, and kept two years at least. Overlaps are refused. Each workday is computed by the app with the pack: worked and break minutes, warnings that never block (T9), a break deducted only where allowed (T8, PQ11), hours per premium window (T16). HR sets dated flags such as under 18, never the reason; their warnings reach the person and HR only (T7). Settings per legal entity hold company choices and the values the pack lets a company set, checked against the law; beyond the company's room only with a named agreement (CP2). Exceptions (late changes, rule breaks, work on a day off) are asked about once per person and week through Approvals (approval@1), else the manager or HR decides; approved late changes count, rejected ones do not (T10). Trust-based time is never approved and has no account (T6). The overtime account is a journal per employment (T11): opening balance, corrections, payouts with factor, closed periods, time off in lieu; the open period's overtime is computed live by the pack against HR Core's target hours (T12, T14), with deficits counted or not and hours covered by the salary. Time holds overtime-account@1: a leave app HR allows draws time off in lieu, refused below the floor, and releases it (T13). The person, their manager and HR read time, workdays, weeks and balances; a running clock only under live presence (T18). Reminders for a missing workday and a long clock (T5).
 
 ## Rules
 
@@ -50,6 +50,16 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: weeks.access, weeks.approve, weeks.reject
 - **R22** Trust-based working time is recorded like all time but never approved: a change after the edit window counts at once with its reason, and no week is asked about (T6).
   - Enforced by: saveEntry
+- **R23** Each employment has one overtime account: a journal whose bookings are never changed; HR books one opening balance, corrections and payouts with their factor, always with a note, and reverses a wrong booking, which stays in the history (T11, T13).
+  - Enforced by: bookAccount, reverseBooking, account.journal
+- **R24** The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once; without target hours nothing is invented.
+  - Enforced by: myBalances, accountBalance
+- **R25** A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13).
+  - Enforced by: drawTimeOff, releaseTimeOff, allowApp
+- **R26** An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.
+  - Enforced by: account.access, myBalances
+- **R27** A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11).
+  - Enforced by: saveSettings, myBalances
 
 ## Scenarios
 
@@ -363,6 +373,68 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR runs Time's own steps by hand, a colleague rejects it and the employee approves it
 - Then every one is refused
 - Covers: weeks.ask, weeks.clear, weeks.withdraw, weeks.reopen, weeks.reject, weeks.approve
+
+### S46 (R26)
+
+- Given an employee at go-live
+- When HR books an opening balance of 12 hours
+- Then the employee and their manager read 12 hours
+- Covers: bookAccount, myBalances
+
+### S47 (R26) - refused
+
+- Given an employee's account
+- When a colleague asks for the balance or lists the bookings
+- Then they get nothing
+- Covers: myBalances
+
+### S48 (R23)
+
+- Given an account with an opening balance
+- When HR books a second opening, a payout without factor, a payout of 4 hours at 1.25, and the employee books for themselves
+- Then the second opening, the factorless payout and the employee's booking are refused; the balance is 8
+- Covers: bookAccount
+
+### S49 (R25)
+
+- Given 8 hours on the account and Leave not yet allowed
+- When Leave draws 5 hours, HR allows it, Leave draws 5 again for the same absence and 10 for another
+- Then the first is refused, then 5 are booked once and the balance is 3; the 10 hours are refused as an overdraw
+- Covers: drawTimeOff, allowApp, accountBalance
+
+### S50 (R25)
+
+- Given 5 hours of time off drawn for an absence
+- When Leave releases them twice
+- Then the first gives them back, the second has nothing to release
+- Covers: releaseTimeOff
+
+### S51 (R23)
+
+- Given a correction of 100 hours booked by mistake
+- When HR reverses it
+- Then the balance is back and both bookings stay in the history
+- Covers: reverseBooking
+
+### S52 (R25) - refused
+
+- Given Leave allowed to draw
+- When HR stops it and Leave asks for a balance
+- Then it is refused
+- Covers: drawingApps, allowApp
+
+### S53 (R27)
+
+- Given a March with 2 hours above and 1.5 below target and an April with 6 above
+- When the account credits them with and without deficits, and with 4 hours covered by the salary
+- Then 6.5, 8 and 2 hours
+
+### S54 (R24)
+
+- Given 8 hours on the account
+- When Leave draws 5 hours for an absence three days from now and asks for today's balance
+- Then the balance is 3 at once
+- Covers: drawTimeOff, accountBalance
 
 ## Shared data
 

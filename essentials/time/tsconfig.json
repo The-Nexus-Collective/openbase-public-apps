@@ -21,6 +21,7 @@
   },
   "include": [
     "openbase.app.ts",
+    "contract.ts",
     "server",
     "shared",
     "rules",

@@ -6,6 +6,7 @@ import { addDays, workedMinutes } from '../../shared/time'
 import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
 import { EntryDialog, type Editable } from './entry-dialog'
 import { WeekWarnings } from './warnings'
+import { Balances } from './account'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -80,7 +81,10 @@ export function HomePage() {
             <Text weight="medium">{t('weekOf', { day: formatDate(week, locale) })}</Text>
             <Button variant="secondary" icon="chevron-right" label={t('nextWeek')} onPress={() => setWeek(addDays(week, 7))} />
           </Stack>
-          <Stat label={t('workedThisWeek')} value={formatHours(total, locale)} />
+          <Stack direction="horizontal" gap="md">
+            <Stat label={t('workedThisWeek')} value={formatHours(total, locale)} />
+            <Balances people={null} />
+          </Stack>
         </Stack>
         <WeekWarnings people={[me]} from={week} to={addDays(week, 6)} showPerson={false} />
         {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}

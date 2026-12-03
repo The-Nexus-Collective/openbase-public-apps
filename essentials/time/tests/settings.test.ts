@@ -45,9 +45,9 @@ describe('settings', () => {
       { legalEntity: 'le', validFrom: '2027-07-01', editDays: 3, livePresence: true },
       { legalEntity: 'other', validFrom: '2026-01-01', editDays: 1 },
     ]
-    expect(settingsOn(rows, 'le', '2027-03-15')).toEqual({ closeDay: 10, editDays: 10, splitHours: 4, livePresence: false })
+    expect(settingsOn(rows, 'le', '2027-03-15')).toMatchObject({ closeDay: 10, editDays: 10, splitHours: 4, livePresence: false })
     expect(settingsOn(rows, 'le', '2027-08-01')).toMatchObject({ editDays: 3, livePresence: true })
-    expect(settingsOn(rows, 'le', '2026-12-31')).toEqual({ closeDay: 10, editDays: 14, splitHours: 4, livePresence: false })
+    expect(settingsOn(rows, 'le', '2026-12-31')).toEqual({ closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null })
   })
 
   it('[S7] HR sees the legal entities with their countries and whether their rules are reviewed', async () => {
