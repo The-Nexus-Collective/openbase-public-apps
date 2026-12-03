@@ -368,6 +368,27 @@ mod tests {
     use crate::core::{Command, Input, Recover, Shared};
 
     #[test]
+    fn the_screen_shows_its_own_public_fingerprint_only_while_unlocked() {
+        use super::{PERSON, start_with_backend};
+        use crate::crypto::public_key_fingerprint;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _) = channel();
+        let shared = Arc::new(Shared::default());
+        let (mut core, fake) = start_with_backend(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let backend = fake.unwrap();
+        let expected = public_key_fingerprint(&backend.state().profiles[PERSON].public_key).unwrap();
+        core.publish();
+        assert_eq!(shared.views().screen.own_fingerprint.as_deref(), Some(expected.as_str()));
+
+        let generation = shared.request_lock();
+        assert!(shared.views().screen.own_fingerprint.is_none());
+        core.handle(Input::LockBarrier(generation));
+        core.publish();
+        assert!(shared.views().screen.own_fingerprint.is_none());
+    }
+
+    #[test]
     fn opens_seeded_vaults_with_every_watchtower_issue_and_a_deleted_item() {
         let dir = tempfile::tempdir().unwrap();
         let (tx, rx) = channel();

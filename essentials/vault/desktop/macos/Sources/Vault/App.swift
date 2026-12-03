@@ -130,6 +130,8 @@ struct VaultApp: App {
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready {
+                    Button(tr("verify.myFingerprint")) { model.showOwnFingerprint() }
+                        .disabled(model.ownFingerprint == nil)
                     Button(tr("account.signOut")) { model.requestSignOut() }
                         .disabled(!model.canRequestSignOut)
                 }
@@ -249,6 +251,12 @@ struct RootView: View {
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .sheet(isPresented: Bindable(model).shortcutsShown) { ShortcutsSheet() }
+        .sheet(isPresented: Binding(
+            get: { model.shownFingerprint != nil },
+            set: { if !$0 { model.fingerprintWorkspace = nil } }
+        )) {
+            if model.shownFingerprint != nil { OwnFingerprintSheet() }
+        }
         .onAppear {
             model.openMain = openWindow
             NSApp.setActivationPolicy(.regular)

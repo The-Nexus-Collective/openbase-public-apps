@@ -936,8 +936,12 @@
 "vaults.sortItems" = "Sort items";
 "vaults.title" = "Vaults";
 "verify.button" = "Verify …";
-"verify.compare" = "Compare this fingerprint with {owner} on a call or in person. It must match exactly.";
+"verify.compare" = "Compare this fingerprint with {owner} on a call or in person. It must match exactly. On Mac, they can find it under Vault → My Fingerprint.";
+"verify.copyFingerprint" = "Copy Fingerprint";
 "verify.matches" = "I compared it with {owner} and it matches";
+"verify.myFingerprint" = "My Fingerprint";
+"verify.ownDetail" = "Read this to a teammate on a call or in person when comparing fingerprints. This is a fingerprint of your public key, not your master password.";
+"verify.ownTitle" = "Your key fingerprint";
 "verify.sharedWithYou" = "{owner} shared this vault with you. Check their fingerprint once before Vault opens it on this Mac.";
 "verify.title" = "Verify {owner}'s key";
 "verify.trust" = "Trust";

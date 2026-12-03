@@ -992,8 +992,12 @@
 "vaults.sortItems" = "Sortuj elementy";
 "vaults.title" = "Sejfy";
 "verify.button" = "Sprawdź …";
-"verify.compare" = "Porównaj ten odcisk klucza z osobą {owner} podczas rozmowy lub osobiście. Musi się dokładnie zgadzać.";
+"verify.compare" = "Porównaj ten odcisk klucza z osobą {owner} podczas rozmowy lub osobiście. Musi się dokładnie zgadzać. Na Macu znajdzie go w menu Vault → Mój odcisk klucza.";
+"verify.copyFingerprint" = "Kopiuj odcisk klucza";
 "verify.matches" = "Odcisk został porównany z osobą {owner} i się zgadza";
+"verify.myFingerprint" = "Mój odcisk klucza";
+"verify.ownDetail" = "Podczas porównywania odcisków odczytaj go rozmówcy przez telefon lub osobiście. To odcisk twojego klucza publicznego, a nie twoje hasło główne.";
+"verify.ownTitle" = "Odcisk twojego klucza";
 "verify.sharedWithYou" = "{owner} udostępnia ci ten sejf. Sprawdź raz odcisk klucza tej osoby, zanim Vault otworzy sejf na tym Macu.";
 "verify.title" = "Sprawdź klucz: {owner}";
 "verify.trust" = "Zaufaj";

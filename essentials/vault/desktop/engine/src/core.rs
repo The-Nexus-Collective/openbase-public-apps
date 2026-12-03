@@ -20,7 +20,7 @@ use crate::bridge::{
 };
 use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
-use crate::crypto::{Error, Identity, LockedProfile};
+use crate::crypto::{Error, Identity, LockedProfile, public_key_fingerprint};
 use crate::device::{Access, Device, DeviceStore, Scope};
 use crate::export::{ExportItem, ExportVault, csv_exportable, export_csv, export_onepux};
 use crate::field_kinds;
@@ -261,6 +261,7 @@ impl Shared {
 fn screen(state: LockState) -> ScreenView {
     ScreenView {
         state,
+        own_fingerprint: None,
         touch_id: false,
         quick_unlock: false,
         mac_password: false,
@@ -1731,6 +1732,9 @@ impl Space {
             None => Showing::Vault(self.selected.as_deref()),
         };
         if let Some(session) = self.session.as_mut() {
+            if view.state == LockState::Unlocked {
+                view.own_fingerprint = session.identity().ok().and_then(|identity| public_key_fingerprint(identity.public_key()).ok());
+            }
             let entries = self.vaults.entries(session);
             let live = || entries.iter().filter_map(|(_, contents)| *contents).filter(|c| !c.archived);
             view.tags = crate::tags::tree(live());

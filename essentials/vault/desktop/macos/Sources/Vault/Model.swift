@@ -41,6 +41,7 @@ final class AppModel {
     var deletingPasskey: ItemView?
     var unsyncedShown = false
     var shortcutsShown = false
+    var fingerprintWorkspace: String?
     var deletingItem = false
     var deletingWindowItem: ItemWindowKey?
     var commitSigningShown = false
@@ -309,6 +310,22 @@ final class AppModel {
         engine.signOut()
     }
 
+    var ownFingerprint: String? {
+        guard account.phase == .ready, account.current != nil, screen.state == .unlocked else { return nil }
+        return screen.ownFingerprint
+    }
+
+    var shownFingerprint: String? {
+        guard let workspace = fingerprintWorkspace, workspace == account.current else { return nil }
+        return ownFingerprint
+    }
+
+    func showOwnFingerprint() {
+        guard ownFingerprint != nil, let workspace = account.current else { return }
+        showMain()
+        fingerprintWorkspace = workspace
+    }
+
     func showMain() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -369,6 +386,7 @@ final class AppModel {
         }
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
+        if fingerprintWorkspace != nil && shownFingerprint == nil { fingerprintWorkspace = nil }
         if screen.editor == nil {
             editorExit = EditorExit()
             discardEditorPrompt = false

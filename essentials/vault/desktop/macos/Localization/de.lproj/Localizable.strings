@@ -936,8 +936,12 @@
 "vaults.sortItems" = "Einträge sortieren";
 "vaults.title" = "Tresore";
 "verify.button" = "Prüfen …";
-"verify.compare" = "Vergleiche diesen Fingerabdruck mit {owner} am Telefon oder persönlich. Er muss genau übereinstimmen.";
+"verify.compare" = "Vergleiche diesen Fingerabdruck mit {owner} am Telefon oder persönlich. Er muss genau übereinstimmen. Auf dem Mac steht er unter Vault → Mein Fingerabdruck.";
+"verify.copyFingerprint" = "Fingerabdruck kopieren";
 "verify.matches" = "Ich habe ihn mit {owner} verglichen und er stimmt überein";
+"verify.myFingerprint" = "Mein Fingerabdruck";
+"verify.ownDetail" = "Lies diesen Fingerabdruck bei einem Vergleich am Telefon oder persönlich vor. Er gehört zu deinem öffentlichen Schlüssel und ist nicht dein Master-Passwort.";
+"verify.ownTitle" = "Dein Schlüssel-Fingerabdruck";
 "verify.sharedWithYou" = "{owner} hat diesen Tresor mit dir geteilt. Prüfe einmal den Fingerabdruck, bevor Vault ihn auf diesem Mac öffnet.";
 "verify.title" = "Schlüssel von {owner} prüfen";
 "verify.trust" = "Vertrauen";

@@ -381,6 +381,7 @@ pub struct QuickView {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ScreenView {
     pub state: LockState,
+    pub own_fingerprint: Option<String>,
     pub touch_id: bool,
     pub quick_unlock: bool,
     pub mac_password: bool,

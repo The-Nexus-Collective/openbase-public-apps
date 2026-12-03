@@ -936,8 +936,12 @@
 "vaults.sortItems" = "Sorter elementer";
 "vaults.title" = "Hvelv";
 "verify.button" = "Bekreft …";
-"verify.compare" = "Sammenlign dette fingeravtrykket med {owner} på en samtale eller ansikt til ansikt. Det må stemme nøyaktig.";
+"verify.compare" = "Sammenlign dette fingeravtrykket med {owner} på telefon eller ansikt til ansikt. Det må stemme nøyaktig. På Mac finnes det under Vault → Mitt fingeravtrykk.";
+"verify.copyFingerprint" = "Kopier fingeravtrykk";
 "verify.matches" = "Jeg har sammenlignet det med {owner}, og det stemmer";
+"verify.myFingerprint" = "Mitt fingeravtrykk";
+"verify.ownDetail" = "Les dette for en kollega på telefon eller ansikt til ansikt når dere sammenligner fingeravtrykk. Det er fingeravtrykket til den offentlige nøkkelen din, ikke hovedpassordet ditt.";
+"verify.ownTitle" = "Fingeravtrykket til nøkkelen din";
 "verify.sharedWithYou" = "{owner} har delt dette hvelvet med deg. Sjekk fingeravtrykket én gang før Vault åpner det på denne Macen.";
 "verify.title" = "Bekreft nøkkelen til {owner}";
 "verify.trust" = "Stol på";

@@ -671,6 +671,36 @@ struct VerifyPane: View {
     }
 }
 
+struct OwnFingerprintSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let fingerprint = model.shownFingerprint {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(tr("verify.ownTitle")).font(.title2.weight(.bold))
+                Text(tr("verify.ownDetail"))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(formatFingerprint(fingerprint))
+                    .font(.title3.monospaced().weight(.medium))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(tr("verify.copyFingerprint")) {
+                        if let current = model.shownFingerprint { model.copied(current) }
+                    }
+                    Spacer()
+                    Button(tr("done")) { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(width: 460)
+        }
+    }
+}
+
 struct FingerprintSheet: View {
     @Environment(\.dismiss) private var dismiss
     let owner: String
