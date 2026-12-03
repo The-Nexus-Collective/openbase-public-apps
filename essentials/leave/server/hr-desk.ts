@@ -55,6 +55,7 @@ export const markCertificate = defineAction(
       reference: f.string({ maxLength: 120, label: 'Reference' }),
       receivedOn: f.date({ label: 'Received' }),
       followsIllness: f.string({ maxLength: 60, label: 'Follows' }),
+      file: f.file({ label: 'File', accept: ['application/pdf', 'image/jpeg', 'image/png'], description: 'The certificate, uploaded first for certificates.file.' }),
     },
     output: { id: f.string({ required: true }), givenBack: f.json() },
   },
@@ -76,6 +77,7 @@ export const markCertificate = defineAction(
       reference: input.reference?.trim() || null,
       receivedOn: input.state === 'received' ? (input.receivedOn ?? today()) : null,
       followsIllness: input.followsIllness || null,
+      ...(input.file ? { file: input.file } : {}),
     }
     const saved = row ? await certificates.update(row.id, data) : await certificates.insert(data)
     const givenBack = input.state === 'received' && sick.state === 'approved' ? await giveBackFor(ctx, sick, employment) : []
@@ -172,13 +174,13 @@ export const exitFigures = defineAction(
   },
 )
 
-type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number }
+type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
 
 export const monthExport = defineAction(
   app,
   {
     description:
-      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. Approved absences only. HR for leave.',
+      'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave.',
     effect: 'read',
     api: true,
     input: { month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }), legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
@@ -191,6 +193,8 @@ export const monthExport = defineAction(
     const rows: Row[] = []
     const all = (await listAll(ctx, 'absences', { state: 'approved', startDate: { lte: span.to } })).filter((a) => a.endDate >= span.from)
     const cache = new Map<string, Employment | null>()
+    // The sick note's state is health data: only for HR (leave, health).
+    const notes = (await isHealth(ctx)) ? new Map((await listAll(ctx, 'certificates', {})).map((c) => [c.absence, c.state])) : new Map<string, string>()
     for (const a of all) {
       if (!cache.has(a.employment)) cache.set(a.employment, await getEmployment(ctx, a.employment))
       const employment = cache.get(a.employment)
@@ -211,9 +215,49 @@ export const monthExport = defineAction(
         amount: round(days.reduce((s, d) => s + d.amount, 0), 4),
         unit: a.unit ?? 'days',
         days: Math.round((Date.parse(cut.to) - Date.parse(cut.from)) / 86_400_000) + 1,
+        certificate: notes.get(a.id) ?? '',
       })
     }
     return { rows: rows.sort((x, y) => x.personnelNumber.localeCompare(y.personnelNumber) || x.from.localeCompare(y.from)) }
+  },
+)
+
+type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; left: number; expiresOn: string; unit: string }
+
+/** Reads at most this many pages of 100 employments for an export. */
+const MAX_EXPORT_PAGES = 20
+
+export const balanceExport = defineAction(
+  app,
+  {
+    description:
+      'The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken and left, when it expires, in the account’s unit. HR for leave.',
+    effect: 'read',
+    api: true,
+    input: { legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }), year: f.number({ integer: true, min: 2000, max: 2200, label: 'Leave year', description: 'Only this leave year; every open year when left out.' }) },
+    output: { rows: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const rows: BalanceRow[] = []
+    let cursor: string | undefined
+    for (let i = 0; i < MAX_EXPORT_PAGES; i++) {
+      const page = await formats(ctx).list('employment@1', { ...(input.legalEntity ? { where: { legalEntity: input.legalEntity } } : {}), limit: 100, ...(cursor ? { cursor } : {}) })
+      for (const item of page.items) {
+        const e = await getEmployment(ctx, item.ref)
+        if (!e || (e.exit && e.exit < today())) continue
+        const person = await accountOf(ctx, e)
+        if (!person) continue
+        const state = await stateOf(ctx, e)
+        for (const l of accountLines(state).lines) {
+          if (input.year && l.year !== input.year) continue
+          rows.push({ personnelNumber: typeof item.personnelNumber === 'string' ? item.personnelNumber : '', person, year: l.year, part: l.part, granted: l.granted, taken: l.taken, left: l.left, expiresOn: l.expiresOn ?? '', unit: state.unit.unit })
+        }
+      }
+      if (!page.next) break
+      cursor = page.next
+    }
+    return { rows: rows.sort((x, y) => x.personnelNumber.localeCompare(y.personnelNumber) || x.year - y.year || x.part.localeCompare(y.part)) }
   },
 )
 
@@ -266,6 +310,8 @@ export const findings = defineAction(
         add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }))
       }
       if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: today() }).findings)
+      const exit = e.exit
+      if (exit) add(e, person, state.absences.filter((a) => a.state === 'approved' && a.startDate <= exit && a.endDate > exit).map((a) => ({ rule: 'core.exit.runs-over', severity: 'warning' as const, to: 'hr' as const, on: exit, data: { from: a.startDate, to: a.endDate } })))
     }
     return { findings: out }
   },

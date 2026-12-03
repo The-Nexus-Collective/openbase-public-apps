@@ -14,13 +14,14 @@ import {
   syncTimer,
   withdrawAbsence,
 } from './absences'
-import { adjustAccount, allowApp, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType } from './admin'
-import { decideReduction, exitFigures, findings, keepRecord, markCertificate, monthExport, undoGiveBack } from './hr-desk'
+import { adjustAccount, allowApp, legalEntities, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType } from './admin'
+import { balanceExport, decideReduction, exitFigures, findings, keepRecord, markCertificate, monthExport, undoGiveBack } from './hr-desk'
+import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
 import { bookCompanyLeave } from './company-leave'
 import { leaveImport } from './import'
 import { countryRules } from './rules'
-import { absentDays, absentOn, account } from './reads'
+import { absentDays, absentOn, account, getAbsence, listAbsences } from './reads'
 import { daily } from './schedule'
 
 export default createWorker(app, {
@@ -41,12 +42,17 @@ export default createWorker(app, {
     recalculate,
     allowApp,
     listTypes,
+    legalEntities,
     markCertificate,
     undoGiveBack,
     decideReduction,
     keepRecord,
     exitFigures,
     monthExport,
+    balanceExport,
+    sendCertificate,
+    listAbsences,
+    getAbsence,
     findings,
     saveBirth,
     bookCompanyLeave,

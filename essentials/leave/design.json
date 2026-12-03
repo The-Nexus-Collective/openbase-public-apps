@@ -887,6 +887,7 @@
           "app"
         ],
         "write": [
+          "owner",
           "role:leaveHealth",
           "app"
         ],
@@ -908,13 +909,25 @@
           "type": "string",
           "required": true,
           "maxLength": 300,
-          "label": "Employment"
+          "label": "Employment",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "absence": {
           "type": "string",
           "required": true,
           "maxLength": 60,
-          "label": "Absence"
+          "label": "Absence",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "state": {
           "type": "enum",
@@ -924,24 +937,48 @@
             "none"
           ],
           "required": true,
-          "label": "Certificate"
+          "label": "Certificate",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "dueFrom": {
           "type": "date",
-          "label": "Due from"
+          "label": "Due from",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "kind": {
           "type": "string",
           "maxLength": 20,
           "label": "Kind",
-          "description": "eau, e-zla or paper, by the country pack."
+          "description": "eau, e-zla or paper, by the country pack.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "reference": {
           "type": "string",
           "maxLength": 120,
           "label": "Reference",
           "sensitive": "health",
-          "description": "The eAU or e-ZLA number HR entered."
+          "description": "The eAU or e-ZLA number HR entered.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "file": {
           "type": "file",
@@ -950,21 +987,56 @@
             "application/pdf",
             "image/jpeg",
             "image/png"
-          ]
+          ],
+          "maxSizeMb": 10
+        },
+        "sentOn": {
+          "type": "date",
+          "label": "Sent",
+          "description": "When the person sent the file."
         },
         "receivedOn": {
           "type": "date",
-          "label": "Received"
+          "label": "Received",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
+        },
+        "remindedOn": {
+          "type": "date",
+          "label": "Person reminded",
+          "description": "When the person was asked for the sick note.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "followsIllness": {
           "type": "string",
           "maxLength": 60,
           "label": "Follows",
-          "description": "The absence of the same illness it follows (LD13); HR links it, no diagnosis is kept."
+          "description": "The absence of the same illness it follows (LD13); HR links it, no diagnosis is kept.",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         },
         "kept": {
           "type": "boolean",
-          "label": "Kept by HR"
+          "label": "Kept by HR",
+          "access": {
+            "write": [
+              "role:leaveHealth",
+              "app"
+            ]
+          }
         }
       },
       "guarantees": {
@@ -1516,6 +1588,10 @@
       "effect": "read",
       "description": "Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off."
     },
+    "legalEntities": {
+      "effect": "read",
+      "description": "The legal entities HR Core lets the caller read, with their name and country, for HR’s forms (company leave, policies). HR for leave."
+    },
     "markCertificate": {
       "effect": "write",
       "description": "Marks the certificate of a sick period (L10, PQ15): received with the eAU or e-ZLA reference HR looked up, and optionally the file; or not needed. A received certificate gives back the days of approved leave the sickness overlaps (L8), and the person and manager are told. `followsIllness` links an earlier sick period of the same illness (LD13), no diagnosis is kept. HR for leave."
@@ -1538,7 +1614,23 @@
     },
     "monthExport": {
       "effect": "read",
-      "description": "The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. Approved absences only. HR for leave."
+      "description": "The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. For HR (leave, health) also the sick note’s state of a sick period (expected, received, none; empty for others). Approved absences only. HR for leave."
+    },
+    "balanceExport": {
+      "effect": "read",
+      "description": "The leave balances of every running employment HR Core lets the caller read, or of one legal entity (L19): one line per person, leave year and part (statutory, contractual, company) with what is granted, taken and left, when it expires, in the account’s unit. HR for leave."
+    },
+    "sendCertificate": {
+      "effect": "write",
+      "description": "The person sends the sick note of their own sick period (L10): a photo or PDF, uploaded first for certificates.file. HR (leave, health) is told and marks it received with `markCertificate`. Only the person; others never see the file, HR (leave, health) excepted."
+    },
+    "listAbsences": {
+      "effect": "read",
+      "description": "Absences that touch a period, as the caller may read them (L12): everyone sees that someone is away and the types HR shows; the person, their manager and HR see the type, sickness only as sick; the kind of sickness and comments only the person and HR (leave, health). Filter by person and state; at most 500, oldest first."
+    },
+    "getAbsence": {
+      "effect": "read",
+      "description": "One absence by its id, as the caller may read it (see listAbsences)."
     },
     "findings": {
       "effect": "read",
@@ -1836,6 +1928,47 @@
       "text": "HR books company leave for everyone of a legal entity a shutdown covers, resting on a named works agreement; it takes annual leave like vacation, and people whose days already hold an absence are listed, not booked.",
       "enforcedBy": [
         "bookCompanyLeave"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "The person sends the sick note of their own sick period as a file; only they and HR (leave, health) read it, HR (leave, health) is told and marks it received. A sick note that is due and not in is asked for once.",
+      "enforcedBy": [
+        "sendCertificate",
+        "markCertificate"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "HR is told once a leave year when a balance goes further below zero than the policy allows.",
+      "enforcedBy": [
+        "recalculate"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "An employment that ends takes no absence after its last day: open requests are withdrawn and approved absences cancelled by the app; one that runs over the last day is a finding for HR.",
+      "enforcedBy": [
+        "recalculate",
+        "findings"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "Approvers see what the account holds after a request and how many of the person's team are away then, as a count without names or types.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "HR exports balances per person, year and part; the sick note's state appears in exports only for HR (leave, health). The API lists and gets absences as the caller may read them.",
+      "enforcedBy": [
+        "balanceExport",
+        "monthExport",
+        "listAbsences",
+        "getAbsence",
+        "legalEntities"
       ]
     }
   ],
@@ -2399,6 +2532,78 @@
       "given": "a legal entity with three employments, one of whom has an absence in the shutdown",
       "when": "an employee tries to book company leave, and HR books it with the works agreement named",
       "then": "the employee is refused; the others get company leave that takes their annual leave; the one with an absence is listed as skipped"
+    },
+    {
+      "id": "S48",
+      "rule": "R27",
+      "covers": [
+        "sendCertificate",
+        "markCertificate"
+      ],
+      "expect": "allowed",
+      "given": "a sick period whose sick note is due and not in",
+      "when": "the daily duties run twice, the manager tries to send a file for it, and the person sends a PDF",
+      "then": "the person is asked once; the manager is refused; the file and the day it was sent are kept, the state stays expected for HR to mark, the person cannot mark it, the manager reads nothing and HR (leave, health) is told"
+    },
+    {
+      "id": "S49",
+      "rule": "R28",
+      "covers": [
+        "adjustAccount",
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "an account 100 days below zero in a year where the policy allows none",
+      "when": "the account is brought in line twice",
+      "then": "HR gets one notice for the leave year, kept as evidence"
+    },
+    {
+      "id": "S50",
+      "rule": "R31",
+      "covers": [
+        "balanceExport",
+        "monthExport",
+        "legalEntities"
+      ],
+      "expect": "allowed",
+      "given": "a sick period with its sick note expected, HR with and without the health role",
+      "when": "HR exports balances and the month and lists the legal entities; an employee tries the same",
+      "then": "the balance rows carry person, year, part and unit; the month row shows the sick note's state only for HR (leave, health); the employee is refused"
+    },
+    {
+      "id": "S51",
+      "rule": "R30",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "two people of one team, Approvals in the workspace, one of them away on the days",
+      "when": "the other asks for vacation",
+      "then": "the request to Approvals shows the days left after it and that 1 of 1 others of the team is away"
+    },
+    {
+      "id": "S52",
+      "rule": "R31",
+      "covers": [
+        "listAbsences",
+        "getAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a sick period of a person",
+      "when": "the manager lists the month's absences and the person gets it by id",
+      "then": "the manager sees it as sick without the kind of sickness; a reversed period and an unknown id are refused"
+    },
+    {
+      "id": "S53",
+      "rule": "R29",
+      "covers": [
+        "recalculate",
+        "findings"
+      ],
+      "expect": "allowed",
+      "given": "an approved absence and a request after a day, and one running over it",
+      "when": "HR Core records the exit on that day",
+      "then": "the one after is cancelled, the request withdrawn, the one running over stays and is a finding"
     }
   ],
   "confirmed": true

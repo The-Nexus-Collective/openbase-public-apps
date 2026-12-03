@@ -1,0 +1,50 @@
+{
+  "id": "ld13-follow-up",
+  "obligations": [
+    "LD13"
+  ],
+  "title": "A follow-up illness HR linked counts on: 30 days in January and 20 in March are 50 days of one illness; pay ends after 42, and the 50 days in 12 months also call for BEM",
+  "fn": "sickness",
+  "facts": {},
+  "input": {
+    "sick": [
+      {
+        "id": "a",
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-02-02"
+        },
+        "certificate": "received"
+      },
+      {
+        "id": "b",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-20"
+        },
+        "certificate": "received",
+        "followsIllness": "a"
+      }
+    ],
+    "on": "2027-03-20"
+  },
+  "expect": {
+    "counters": [
+      {
+        "rule": "de.LD13.continued-pay",
+        "used": 50,
+        "limit": 42
+      }
+    ],
+    "findings": [
+      {
+        "rule": "de.LD13.continued-pay-end",
+        "on": "2027-03-13"
+      },
+      {
+        "rule": "de.L9.bem",
+        "on": "2027-03-13"
+      }
+    ]
+  }
+}

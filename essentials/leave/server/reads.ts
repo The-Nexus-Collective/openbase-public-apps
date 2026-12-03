@@ -6,7 +6,7 @@ import type { CountedDay } from '../shared/counting'
 import { typesOf } from './absences'
 import { accountLines, stateOf } from './account'
 import { employmentOn, employmentsOf } from './hr'
-import { forbidden, invalid, isHr, listAll, manages, today, type Ctx } from './model'
+import { forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 /** An app calling absence@1 as itself must be allowed under Connected apps. */
 async function checkCaller(ctx: Ctx): Promise<void> {
@@ -109,5 +109,70 @@ export const absentDays = defineAction(
       }
     }
     return { days: [...out.values()].sort((a, b) => a.date.localeCompare(b.date)) }
+  },
+)
+
+const STATES = ['requested', 'approved', 'rejected', 'withdrawn', 'cancelled'] as const
+
+/** The fields of an absence the API answers; the platform masks what the reader may not see (the kind of sickness, comments). */
+const absenceOut = (a: Absence) => ({
+  id: a.id,
+  person: a.person,
+  employment: a.employment,
+  type: a.type ?? null,
+  healthType: a.healthType ?? null,
+  shownAs: a.shownAs ?? null,
+  startDate: a.startDate,
+  endDate: a.endDate,
+  half: a.half ?? 'none',
+  away: a.away === 'yes',
+  amount: a.amount ?? null,
+  unit: a.unit ?? null,
+  state: a.state,
+  comment: a.comment ?? null,
+  bookedBy: a.bookedBy ?? null,
+  decidedBy: a.decidedBy ?? null,
+  decidedAt: a.decidedAt ?? null,
+})
+
+export const listAbsences = defineAction(
+  app,
+  {
+    description:
+      'Absences that touch a period, as the caller may read them (L12): everyone sees that someone is away and the types HR shows; the person, their manager and HR see the type, sickness only as sick; the kind of sickness and comments only the person and HR (leave, health). Filter by person and state; at most 500, oldest first.',
+    effect: 'read',
+    api: true,
+    input: {
+      from: f.date({ required: true, label: 'From' }),
+      to: f.date({ required: true, label: 'To' }),
+      person: f.person({ label: 'Person' }),
+      state: f.enum(STATES, { label: 'State' }),
+    },
+    output: { absences: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    if (!isDay(input.from) || !isDay(input.to) || input.to < input.from) throw invalid('Not a period', ['from, to: days, to on or after from'])
+    if (addDays(input.from, 365) < input.to) throw invalid('At most 366 days at a time', ['to: within a year of from'])
+    const where: Record<string, unknown> = { startDate: { lte: input.to }, endDate: { gte: input.from } }
+    if (input.person) where.person = input.person
+    if (input.state) where.state = input.state
+    const rows = (await ctx.db.collection('absences').list({ where: where as never, orderBy: { field: 'startDate', direction: 'asc' }, limit: 500 })) as Absence[]
+    return { absences: rows.map(absenceOut) }
+  },
+)
+
+export const getAbsence = defineAction(
+  app,
+  {
+    description: 'One absence by its id, as the caller may read it (see listAbsences).',
+    effect: 'read',
+    api: true,
+    input: { id: f.string({ required: true, maxLength: 60, label: 'Absence' }) },
+    output: { absence: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const a = await ctx.db.collection('absences').get(input.id)
+    if (!a) throw notFound('Absence')
+    return { absence: absenceOut(a) }
   },
 )

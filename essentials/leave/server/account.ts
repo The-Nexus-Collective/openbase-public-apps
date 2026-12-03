@@ -86,7 +86,7 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
       .filter((a) => a.state === 'approved' && ownSickness(types, a))
       .map((a) => {
         const c = certificate.get(a.id)
-        return { span: { from: a.startDate, to: a.endDate }, certificate: c?.state ?? 'none', ...(c?.followsIllness ? { followsIllness: c.followsIllness } : {}) }
+        return { id: a.id, span: { from: a.startDate, to: a.endDate }, certificate: c?.state ?? 'none', ...(c?.followsIllness ? { followsIllness: c.followsIllness } : {}) }
       }),
     reductions,
     today: today(),

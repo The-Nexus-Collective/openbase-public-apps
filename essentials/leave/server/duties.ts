@@ -1,9 +1,13 @@
 import { round, yearOf, type Day } from '../rules/core'
+import { leaveYearOf } from '../shared/account'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
+import { periodOf, tell } from './absences'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import type { Employment } from './hr'
 import { listAll, type Ctx } from './model'
+
+const BELOW_ALLOWED = 'core.L20.below-allowed'
 
 /** HR with the health role: who hears of the duties around sickness (BEM). */
 export async function healthPeople(ctx: Ctx): Promise<string[]> {
@@ -19,7 +23,13 @@ export async function hrPeople(ctx: Ctx): Promise<string[]> {
 /** A notice in every language, kept as evidence. */
 async function send(ctx: Ctx, input: { state: AccountState; person: string; to: string[]; year: number; rule: string; recipient: 'person' | 'hr'; due: Day; vars: Record<string, string>; content: Record<string, unknown> }): Promise<void> {
   const key = ruleKey(input.rule) as Key
-  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, input.vars)
+  // The unit is a word too: each language gets its own, not the account's key.
+  const unit = input.vars.unit === 'hours' ? 'unit_hours' : input.vars.unit === 'days' ? 'unit_days' : null
+  const titles = Object.fromEntries(strings.languages.map((tag) => {
+    const t = strings.for(tag)
+    return [tag, t(key, unit ? { ...input.vars, unit: t(unit) } : input.vars)]
+  }))
+  const { [strings.source]: title = '', ...others } = titles
   const made = await ctx.db.collection('notices').insert({
     person: input.person,
     employment: input.state.employment.ref,
@@ -58,6 +68,34 @@ async function certificatesFor(ctx: Ctx, state: AccountState, person: string): P
       dueFrom: due && due <= a.endDate ? due : null,
       kind: s.certificate,
     })
+  }
+}
+
+/** The person is asked once for a sick note that is due and has not come in (L10). */
+async function remindCertificates(ctx: Ctx, state: AccountState, person: string): Promise<void> {
+  const certificates = ctx.db.collection('certificates')
+  for (const c of await listAll(ctx, 'certificates', { employment: state.employment.ref, state: 'expected' })) {
+    if (c.remindedOn || c.file || !c.dueFrom || c.dueFrom > state.today) continue
+    const a = state.absences.find((x) => x.id === c.absence)
+    if (!a || a.state !== 'approved') continue
+    await tell(ctx, [person], a, 'notifyCertificateDue', { period: periodOf(a) })
+    await certificates.update(c.id, { remindedOn: state.today })
+  }
+}
+
+/**
+ * An employment that ended takes no absence after its last day: requests are withdrawn and approved
+ * absences cancelled, by the app. One that runs over the exit stays for HR to see in the findings.
+ */
+async function endWithExit(ctx: Ctx, state: AccountState): Promise<void> {
+  const exit = state.employment.exit
+  if (!exit) return
+  const absences = ctx.db.collection('absences')
+  const note = `Employment ended on ${exit}`
+  for (const a of state.absences) {
+    if (a.startDate <= exit) continue
+    if (a.state === 'requested') await absences.transition(a.id, 'withdraw', { data: { note } })
+    else if (a.state === 'approved') await absences.transition(a.id, 'cancel', { data: { decidedAt: new Date().toISOString(), note } })
   }
 }
 
@@ -112,9 +150,12 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
  * reductions proposed, and records past their retention deleted.
  */
 export async function runDuties(ctx: Ctx, employment: Employment, person: string): Promise<{ notices: number; purged: number }> {
+  const before = await stateOf(ctx, employment)
+  await endWithExit(ctx, before)
   await syncAccount(ctx, employment, person)
   let state = await stateOf(ctx, employment)
   await certificatesFor(ctx, state, person)
+  await remindCertificates(ctx, state, person)
   await reductionsFor(ctx, state, person)
 
   state = await stateOf(ctx, employment)
@@ -140,6 +181,14 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     if (sent.some((n) => n.rule === f.rule && n.due === on)) continue
     const vars = { name: (await ctx.people.get(person))?.name ?? '', date: on, ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
     await send(ctx, { state, person, to: await healthPeople(ctx), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
+  }
+
+  // HR hears once a leave year when the balance goes further below zero than the policy allows (L20).
+  const { available, negativeAllowed } = accountLines(state)
+  const year = leaveYearOf(state.today, state.yearStart)
+  if (available < -negativeAllowed - 1e-6 && !sent.some((n) => n.rule === BELOW_ALLOWED && n.year === year)) {
+    const vars = { name: (await ctx.people.get(person))?.name ?? '', days: String(round(-available, 2)), unit, year: String(year) }
+    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year, rule: BELOW_ALLOWED, recipient: 'hr', due: state.today, vars, content: { available, negativeAllowed, unit } })
   }
 
   const purged = await retentionFor(ctx, state)

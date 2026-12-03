@@ -170,7 +170,28 @@ function afterYear({ facts, year, left, notices, sick }: { facts: Facts; year: n
   return { expiresOn, overdueFrom: null, notices: notices_, deadlines }
 }
 
-function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Span; certificate: string }[]; on: Day }) {
+/**
+ * The sick periods of the same illness up to `current` (LD13): the ones HR linked as following each other, as
+ * long as no gap reaches six months free of it and the illness began less than twelve months ago (§ 3 (1) EFZG).
+ */
+function sameIllness(sick: readonly { span: Span; id?: string; followsIllness?: string }[], current: { span: Span; followsIllness?: string }, on: Day): Span[] {
+  const chain: Span[] = [current.span]
+  const byId = new Map(sick.filter((s) => s.id).map((s) => [s.id!, s]))
+  const freeMonths = values.get<number>('de.sick.newIllnessFreeMonths', on)
+  const restartMonths = values.get<number>('de.sick.newIllnessMonths', on)
+  let link = current.followsIllness
+  for (let i = 0; link && i < 50; i++) {
+    const before = byId.get(link)
+    if (!before) break
+    if (addMonths(before.span.to, freeMonths) < chain[0]!.from) break
+    if (addMonths(before.span.from, restartMonths) <= current.span.from) break
+    chain.unshift(before.span)
+    link = before.followsIllness
+  }
+  return chain
+}
+
+function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Span; certificate: string; id?: string; followsIllness?: string }[]; on: Day }) {
   const fromDay = setting<number>(facts, 'de.sick.certificateFromDay', on)
   const sorted = [...sick].sort((a, b) => a.span.from.localeCompare(b.span.from))
   const current = sorted.find((s) => s.span.from <= on && on <= s.span.to) ?? sorted.filter((s) => s.span.from <= on).pop() ?? sorted[0]
@@ -178,9 +199,11 @@ function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Sp
   const findings: Finding[] = []
   const counters = []
   if (current) {
-    const used = eachDay({ from: current.span.from, to: current.span.to < on ? current.span.to : on }).length
+    // Continued pay counts every period of the same illness HR linked (§ 3 (1) EFZG).
+    const days = sameIllness(sick, current, on).flatMap((s) => (s.from <= on ? eachDay({ from: s.from, to: s.to < on ? s.to : on }) : []))
+    const used = days.length
     counters.push({ rule: 'de.LD13.continued-pay', used, limit: limitDays, unit: 'days' as const, per: 'illness' as const })
-    if (used > limitDays) findings.push({ rule: 'de.LD13.continued-pay-end', severity: 'info', to: 'hr', on: addDays(current.span.from, limitDays), data: { days: limitDays } })
+    if (used > limitDays) findings.push({ rule: 'de.LD13.continued-pay-end', severity: 'info', to: 'hr', on: days[limitDays]!, data: { days: limitDays } })
     const waitingEnd = addDays(facts.start, values.get<number>('de.sick.waitingWeeks', on) * 7 - 1)
     if (current.span.from <= waitingEnd) findings.push({ rule: 'de.LD13.waiting', severity: 'info', to: 'hr', on: current.span.from, data: { until: waitingEnd } })
   }

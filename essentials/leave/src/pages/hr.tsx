@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useAction, useClient, useCollection, useReadAction, usePeople } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Finding } from '../../rules/core'
 import app from '../../openbase.app'
 import { ruleKey } from '../../shared/duties'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, useAccess, useT, type T } from '../i18n'
+import { RequestDialog, type Account } from './mine'
 
-type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number }
+type Row = { personnelNumber: string; person: string; category: string; type: string; from: string; to: string; amount: number; unit: string; days: number; certificate: string }
+type BalanceRow = { personnelNumber: string; person: string; year: number; part: string; granted: number; taken: number; left: number; expiresOn: string; unit: string }
 
 /** Semicolons and a byte order mark, so spreadsheet programs in every language open the file with its columns. */
 function csv(rows: (string | number)[][]): string {
@@ -26,6 +28,7 @@ function Export() {
   const client = useClient(app)
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const run = useAction(app, 'monthExport')
+  const balances = useAction(app, 'balanceExport')
   async function exportCsv() {
     let rows: Row[] = []
     const ok = await attempt(t, async () => {
@@ -35,10 +38,25 @@ function Export() {
     const people = await client.people({ ids: [...new Set(rows.map((r) => r.person))] })
     const nameOf = new Map<string, string>(people.map((p: { id: string; name: string }) => [p.id, p.name]))
     const text = csv([
-      [t('personnelNumber'), t('person'), t('category'), t('type'), t('from'), t('until'), t('takes'), t('calendarDays')],
-      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', t(`category-${r.category}` as Key), r.type, formatDate(r.from, locale), formatDate(r.to, locale), `${formatNumber(r.amount, locale)} ${t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')}`, r.days]),
+      [t('personnelNumber'), t('person'), t('category'), t('type'), t('from'), t('until'), t('takes'), t('calendarDays'), t('sickNote')],
+      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', t(`category-${r.category}` as Key), r.type, formatDate(r.from, locale), formatDate(r.to, locale), `${formatNumber(r.amount, locale)} ${t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')}`, r.days, r.certificate ? t(`certificate_${r.certificate}` as Key) : '']),
     ])
     const target = await saveFileDialog({ name: `leave-${month}.csv` })
+    if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
+  }
+  async function exportBalances() {
+    let rows: BalanceRow[] = []
+    const ok = await attempt(t, async () => {
+      rows = ((await balances.run({})) as { rows: BalanceRow[] }).rows
+    })
+    if (!ok) return
+    const people = await client.people({ ids: [...new Set(rows.map((r) => r.person))] })
+    const nameOf = new Map<string, string>(people.map((p: { id: string; name: string }) => [p.id, p.name]))
+    const text = csv([
+      [t('personnelNumber'), t('person'), t('year'), t('part'), t('granted'), t('taken'), t('left'), t('expires'), t('unit_days')],
+      ...rows.map((r) => [r.personnelNumber, nameOf.get(r.person) ?? '', r.year, t(`part_${r.part}` as Key), formatNumber(r.granted, locale), formatNumber(r.taken, locale), formatNumber(r.left, locale), formatDate(r.expiresOn, locale), t(r.unit === 'hours' ? 'unit_hours' : 'unit_days')]),
+    ])
+    const target = await saveFileDialog({ name: `leave-balances-${new Date().toISOString().slice(0, 10)}.csv` })
     if (target) await client.files.save(new Blob([text], { type: 'text/csv;charset=utf-8' }), target)
   }
   return (
@@ -48,7 +66,173 @@ function Export() {
         <Button variant="secondary" icon="download" loading={run.loading} onPress={() => void exportCsv()}>
           {t('exportCsv')}
         </Button>
+        <Button variant="secondary" icon="download" loading={balances.loading} onPress={() => void exportBalances()}>
+          {t('exportBalances')}
+        </Button>
       </Stack>
+    </Section>
+  )
+}
+
+type Entry = { id: string; year: number; part: string; kind: string; amount: number; unit: string; label: string | null; rule: string | null; on: string | null; note: string | null; createdAt?: string }
+
+/** LD13: HR links a sick period to an earlier one of the same illness; no diagnosis is kept. */
+function FollowsDialog({ absence, person, onClose }: { absence: string | null; person: string; onClose: () => void }) {
+  const { t, locale } = useT()
+  const earlier = useCollection(app, 'absences', { where: { person, type: 'sick', state: 'approved' }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 50 })
+  const mark = useAction(app, 'markCertificate')
+  const [chosen, setChosen] = useState('')
+  const current = earlier.items.find((a) => a.id === absence)
+  const options = earlier.items.filter((a) => a.id !== absence && (!current || a.endDate < current.startDate))
+  async function submit() {
+    if (!absence || !chosen) return
+    const ok = await attempt(t, () => mark.run({ absence, state: 'expected', followsIllness: chosen }))
+    if (ok) onClose()
+  }
+  return (
+    <Dialog
+      open={absence !== null}
+      title={t('followsIllness')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" loading={mark.loading} disabled={!chosen} onPress={() => void submit()}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Select label={t('followsIllness')} value={chosen} options={options.map((a) => ({ value: a.id, label: `${formatDate(a.startDate, locale)} – ${formatDate(a.endDate, locale)}` }))} onChange={setChosen} />
+    </Dialog>
+  )
+}
+
+/** Every entry of a person's account, newest first: grants, bookings, adjustments, expiries, reductions. */
+function Entries({ person }: { person: string }) {
+  const { t, locale } = useT()
+  const entries = useCollection(app, 'ledger', { where: { person }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 200 })
+  if (!entries.items.length) return null
+  return (
+    <Table
+      columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'kind', label: t('entry') }, { key: 'amount', label: t('amount'), align: 'end' }, { key: 'what', label: t('note') }, { key: 'on', label: t('on'), width: 'sm' }]}
+      rows={(entries.items as unknown as Entry[]).map((e) => ({ id: e.id, year: String(e.year), kind: `${t(`kind_${e.kind}` as Key)} · ${t(`part_${e.part}` as Key)}`, amount: formatNumber(e.amount, locale), what: e.note ?? (e.rule ? t(ruleKey(e.rule) as Key) : ''), on: formatDate(e.on ?? e.createdAt?.slice(0, 10), locale) }))}
+    />
+  )
+}
+
+/** One person's account for HR (L20, L23): the balance per year and part, every entry, adjustments and bookings for them. */
+function PersonAccount() {
+  const { t, locale } = useT()
+  const [person, setPerson] = useState('')
+  const account = useReadAction<Account>(app, 'account', person ? { person } : null, { collections: ['absences', 'ledger'] })
+  const adjust = useAction(app, 'adjustAccount')
+  const [adjusting, setAdjusting] = useState(false)
+  const [booking, setBooking] = useState(false)
+  const [year, setYear] = useState(String(new Date().getFullYear()))
+  const [part, setPart] = useState('statutory')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const data = account.data
+  const unit = t(data?.unit === 'hours' ? 'unit_hours' : 'unit_days')
+  async function submit() {
+    if (!data?.employment) return
+    const ok = await attempt(t, () => adjust.run({ employment: data.employment!, year: Number(year), part: part as 'statutory', amount: Number(amount), note }))
+    if (ok) {
+      setAdjusting(false)
+      setAmount('')
+      setNote('')
+    }
+  }
+  return (
+    <Section title={t('leaveAccount')}>
+      <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />
+      {!person && <EmptyState icon="user" title={t('pickPerson')} />}
+      {data && !data.employment && <Banner tone="info" title={t('noEmploymentHint')} />}
+      {data?.employment && (
+        <>
+          <Table
+            columns={[{ key: 'year', label: t('year'), width: 'sm' }, { key: 'part', label: t('part') }, { key: 'granted', label: t('granted'), align: 'end' }, { key: 'taken', label: t('taken'), align: 'end' }, { key: 'left', label: t('left'), align: 'end' }, { key: 'expires', label: t('expires') }]}
+            rows={data.lines.map((l) => ({ id: `${l.year}:${l.part}`, year: String(l.year), part: t(`part_${l.part}` as Key), granted: formatNumber(l.granted, locale), taken: formatNumber(l.taken, locale), left: `${formatNumber(l.left, locale)} ${unit}`, expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never') }))}
+          />
+          <Stack direction="horizontal" gap="sm">
+            <Button variant="secondary" icon="edit" onPress={() => setAdjusting(true)}>
+              {t('adjust')}
+            </Button>
+            <Button variant="secondary" icon="add" onPress={() => setBooking(true)}>
+              {t('book')}
+            </Button>
+          </Stack>
+          <Entries person={person} />
+          <RequestDialog open={booking} account={data} person={person} onClose={() => setBooking(false)} />
+        </>
+      )}
+      <Dialog
+        open={adjusting}
+        title={t('adjust')}
+        onClose={() => setAdjusting(false)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setAdjusting(false)}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" type="submit" loading={adjust.loading} disabled={!Number(amount) || !note.trim()}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void submit()}>
+          <TextField label={t('year')} type="number" value={year} onChange={setYear} />
+          <Select label={t('part')} value={part} options={(['statutory', 'contractual', 'company'] as const).map((p) => ({ value: p, label: t(`part_${p}`) }))} onChange={setPart} />
+          <TextField label={`${t('amount')} (${unit})`} type="number" value={amount} onChange={setAmount} />
+          <TextField label={t('note')} value={note} multiline onChange={setNote} />
+        </Form>
+      </Dialog>
+    </Section>
+  )
+}
+
+/** Company leave (L22): HR books a shutdown the works council agreed for everyone of a legal entity it covers. */
+function CompanyLeave() {
+  const { t } = useT()
+  const entities = useReadAction<{ entities: { ref: string; name: string }[] }>(app, 'legalEntities', {}, { collections: [] })
+  const book = useAction(app, 'bookCompanyLeave')
+  const [entity, setEntity] = useState('')
+  const [from, setFrom] = useState('')
+  const [until, setUntil] = useState('')
+  const [agreement, setAgreement] = useState('')
+  const [result, setResult] = useState<{ booked: number; skipped: unknown[] } | null>(null)
+  const list = entities.data?.entities ?? []
+  const chosen = entity || list[0]?.ref || ''
+  async function submit() {
+    let out: { booked: number; skipped: unknown[] } | null = null
+    const ok = await attempt(t, async () => {
+      out = (await book.run({ legalEntity: chosen, startDate: from, endDate: until || from, reference: agreement })) as { booked: number; skipped: unknown[] }
+    })
+    if (ok) setResult(out)
+  }
+  return (
+    <Section title={t('type_company-leave')}>
+      <Form onSubmit={() => void submit()}>
+        <Select label={t('legalEntity')} value={chosen} options={list.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} />
+        <Stack direction="horizontal" gap="sm">
+          <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
+          <TextField label={t('until')} type="date" value={until} onChange={setUntil} />
+        </Stack>
+        <TextField label={t('agreement')} value={agreement} onChange={setAgreement} />
+        <Button variant="secondary" type="submit" loading={book.loading} disabled={!chosen || !from || !agreement.trim()}>
+          {t('book')}
+        </Button>
+      </Form>
+      {result && (
+        <Banner
+          tone={result.skipped.length ? 'warning' : 'success'}
+          title={[t('bookedCount', { count: String(result.booked) }), ...(result.skipped.length ? [t('skippedCount', { count: String(result.skipped.length) })] : [])].join(' · ')}
+        />
+      )}
     </Section>
   )
 }
@@ -149,6 +333,7 @@ export function HrPage() {
   const open = useCollection(app, 'reductions', { where: { state: 'open' }, limit: 200 })
   const mark = useAction(app, 'markCertificate')
   const decide = useAction(app, 'decideReduction')
+  const [follows, setFollows] = useState<{ absence: string; person: string } | null>(null)
   const list = found.data?.findings ?? []
   const { name } = usePeople(app, { ids: [...new Set([...list.map((f) => f.person), ...notes.items.map((n) => n.person), ...open.items.map((r) => r.person)].filter((x): x is string => !!x))] })
   if (!hr) return <Page title={t('hrDesk')} icon="briefcase"><EmptyState icon="lock" title={t('errorForbidden')} /></Page>
@@ -172,9 +357,15 @@ export function HrPage() {
             rowActions={[
               { id: 'received', label: t('markReceived'), icon: 'check' },
               { id: 'none', label: t('notNeeded'), icon: 'x' },
+              { id: 'follows', label: t('followsIllness'), icon: 'link' },
             ]}
-            onRowAction={(d) => void attempt(t, () => mark.run({ absence: d.rowId, state: d.actionId === 'received' ? 'received' : 'none' }))}
+            onRowAction={(d) => {
+              const n = notes.items.find((x) => x.absence === d.rowId)
+              if (d.actionId === 'follows') setFollows(n ? { absence: n.absence, person: n.person } : null)
+              else void attempt(t, () => mark.run({ absence: d.rowId, state: d.actionId === 'received' ? 'received' : 'none' }))
+            }}
           />
+          {follows && <FollowsDialog absence={follows.absence} person={follows.person} onClose={() => setFollows(null)} />}
         </Section>
       )}
       {open.items.length > 0 && (
@@ -190,6 +381,8 @@ export function HrPage() {
           />
         </Section>
       )}
+      <PersonAccount />
+      <CompanyLeave />
       <Maternity />
       <Export />
     </Page>

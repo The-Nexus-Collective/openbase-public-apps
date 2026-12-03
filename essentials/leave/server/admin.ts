@@ -6,7 +6,7 @@ import { CATEGORIES } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
-import { accountOf, countryOf, factsOf, getEmployment } from './hr'
+import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
 import { conflict, invalid, notFound, requireHr } from './model'
 
 /** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
@@ -262,4 +262,21 @@ export const listTypes = defineAction(
     output: { types: f.json({ required: true }) },
   },
   async (input, ctx) => ({ types: await typesOf(ctx, input.country ?? null) }),
+)
+
+export const legalEntities = defineAction(
+  app,
+  {
+    description: 'The legal entities HR Core lets the caller read, with their name and country, for HR’s forms (company leave, policies). HR for leave.',
+    effect: 'read',
+    api: true,
+    input: {},
+    output: { entities: f.json({ required: true }) },
+  },
+  async (_input, ctx) => {
+    await requireHr(ctx)
+    const page = await formats(ctx).list('legal-entity@1', { limit: 100 })
+    const entities = page.items.map((e) => ({ ref: e.ref, name: typeof e.name === 'string' ? e.name : e.ref, country: typeof e.country === 'string' ? e.country : null }))
+    return { entities: entities.sort((a, b) => a.name.localeCompare(b.name)) }
+  },
 )

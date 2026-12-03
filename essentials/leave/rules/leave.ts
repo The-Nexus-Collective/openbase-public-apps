@@ -33,7 +33,8 @@ export type AfterYear = {
   deadlines: readonly { on: Day; rule: string }[]
 }
 
-export type SickSpan = { span: Span; certificate: 'expected' | 'received' | 'none'; followsIllness?: string }
+/** `id` names the sick period; `followsIllness` the one of the same illness it follows (LD13, HR links them). */
+export type SickSpan = { span: Span; certificate: 'expected' | 'received' | 'none'; followsIllness?: string; id?: string }
 export type Sickness = {
   reportBy: Day | null
   certificateFrom: Day | null

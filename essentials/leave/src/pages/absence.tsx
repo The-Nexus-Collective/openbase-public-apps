@@ -1,11 +1,42 @@
 import { useState } from 'react'
 import { useAction, useCollection } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Page, Properties, Property, Stack, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, FileField, FileLink, Page, Properties, Property, Section, Stack, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
 type Step = 'approve' | 'reject' | 'withdraw' | 'cancel'
+
+/** The sick note of a sick period (L10): the person sends it here; only they and HR (leave, health) read it. */
+function SickNote({ absence, own }: { absence: string; own: boolean }) {
+  const { t, locale } = useT()
+  const { items } = useCollection(app, 'certificates', { where: { absence }, limit: 1 })
+  const send = useAction(app, 'sendCertificate')
+  const c = items[0]
+  if (!c || c.state === 'none') return null
+  return (
+    <Section title={t('sickNote')}>
+      <Properties>
+        <Property label={t('state')} value={t(`certificate_${c.state}` as Key)} />
+        {c.dueFrom ? <Property label={t('dueFrom')} value={formatDate(c.dueFrom, locale)} /> : null}
+        {c.sentOn ? <Property label={t('sickNote')} value={t('sickNoteSent', { date: formatDate(c.sentOn, locale) })} /> : null}
+      </Properties>
+      {c.file ? <FileLink file={c.file} /> : null}
+      {own && c.state === 'expected' && (
+        <FileField
+          label={t('sendSickNote')}
+          collection="certificates"
+          field="file"
+          accept={['application/pdf', 'image/jpeg', 'image/png']}
+          value={null}
+          onChange={(file) => {
+            if (file) void attempt(t, () => send.run({ absence, file }))
+          }}
+        />
+      )}
+    </Section>
+  )
+}
 
 export function AbsencePage({ params }: { params: Record<string, string> }) {
   const { t, locale } = useT()
@@ -48,6 +79,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
         {a.decidedBy ? <Property label={t('decidedBy')} type="person" value={a.decidedBy} /> : null}
         {a.note ? <Property label={t('note')} value={a.note} /> : null}
       </Properties>
+      {a.type === 'sick' && a.state === 'approved' ? <SickNote absence={a.id} own={own} /> : null}
       <Stack direction="horizontal" gap="sm">
         {a.state === 'requested' && lead && !own && (
           <>

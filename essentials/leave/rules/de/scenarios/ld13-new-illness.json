@@ -1,0 +1,40 @@
+{
+  "id": "ld13-new-illness",
+  "obligations": [
+    "LD13"
+  ],
+  "title": "Six months free of the illness: a new six weeks",
+  "fn": "sickness",
+  "facts": {},
+  "input": {
+    "sick": [
+      {
+        "id": "a",
+        "span": {
+          "from": "2026-01-05",
+          "to": "2026-02-03"
+        },
+        "certificate": "received"
+      },
+      {
+        "id": "b",
+        "span": {
+          "from": "2026-09-01",
+          "to": "2026-09-20"
+        },
+        "certificate": "received",
+        "followsIllness": "a"
+      }
+    ],
+    "on": "2026-09-20"
+  },
+  "expect": {
+    "counters": [
+      {
+        "rule": "de.LD13.continued-pay",
+        "used": 20,
+        "limit": 42
+      }
+    ]
+  }
+}

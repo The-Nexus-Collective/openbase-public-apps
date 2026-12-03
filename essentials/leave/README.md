@@ -18,7 +18,11 @@ Till releases it. What it does and why is in
   expires, what open requests hold, and the person's absences. "Request
   absence" counts the working days (or hours) before it is sent.
 - **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
-  or Cancel for those who may.
+  or Cancel for those who may. On a sick period the person sends the sick
+  note as a photo or PDF (`sendCertificate`); only they and HR (leave,
+  health) see it.
+- **Calendar** (`/calendar`): who is away over three months, sorted by name
+  in the reader's language, for everyone, the manager's team or one person.
 - **Leave plan** (`/plan`, HR): the year's requests people marked as planned
   (PL11, PQ5), with a CSV export.
 - **Team** (`/team`): the reports' requests waiting for a decision in Leave,
@@ -31,6 +35,11 @@ Till releases it. What it does and why is in
   email or personnel number at HR Core.
 - **Setup** (`/setup`, HR for leave): types on or off and shown to
   colleagues, company types, the leave policy.
+- **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
+  reductions; one person's account with every entry, adjustments with a
+  reason and booking for them; company leave per legal entity; births; the
+  month's export (with the sick note's state for HR (leave, health)) and a
+  balance export.
 
 ## How it works
 
@@ -46,7 +55,9 @@ Till releases it. What it does and why is in
   a type's own yearly limit checked; HR may book beyond with a warning
   (L20). Types that need approval go to **Approvals** as the app
   (`approval@1`, kind = the type, attributes days, type, team, location
-  and legal entity, the employment in `records`); without Approvals the
+  and legal entity, the employment in `records`; the summary shows the days
+  left after the request and how many of the team are away then, a count
+  without names); without Approvals the
   manager decides in Leave (`decideAbsence`) and is told. Sickness, types
   booked at once and bookings by HR or the manager are approved by the app.
 - **The account** (`ledger`, a journal) is posted only by the app and HR:
@@ -79,9 +90,11 @@ their own (`c-…`).
 ## API
 
 Other programs reach Leave with an API key, as the key's person with their
-access (`packages/reference/guide/api.md`): the account, asking for,
-withdrawing, deciding and cancelling absences, who is absent, the types, HR's
-adjustments, month export, findings, exit figures and marking sick notes.
+access (`packages/reference/guide/api.md`): the account, listing and getting
+absences as the caller may read them (`listAbsences`, `getAbsence`), asking
+for, withdrawing, deciding and cancelling absences, who is absent, the types,
+HR's adjustments, month and balance exports, findings, exit figures, the legal
+entities, marking sick notes and the person sending theirs.
 Setup actions stay in the app.
 
 ## Country rule packs
@@ -107,9 +120,15 @@ inside the pack's room.
 
 Every night, and when HR recalculates an account, Leave as the app brings each
 account in line, sends the notices a pack schedules (kept in `notices` as
-evidence), expects sick notes from the pack's day, proposes the statutory
-reductions HR declares or dismisses, and deletes absences and sick notes past
-the pack's retention date unless HR keeps them. HR's desk (`/hr`) shows what
+evidence), expects sick notes from the pack's day and asks the person once
+for one that is due, tells HR once a leave year when a balance is further below
+zero than the policy allows (L20), withdraws and cancels absences after the
+last day HR Core records (one running over it is a finding), proposes the
+statutory reductions HR declares or dismisses, and deletes absences and sick
+notes past the pack's retention date unless HR keeps them. In Germany the
+continued-pay counter (LD13) runs on across a follow-up illness HR links to an
+earlier sick period (`followsIllness`), and starts again after six months free
+of it or twelve months from the first. HR's desk (`/hr`) shows what
 to look at, the sick notes to mark, the reductions to decide and the month's
 export for payroll.
 

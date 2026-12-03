@@ -384,7 +384,7 @@ export const cancelAbsence = defineAction(
 )
 
 /** The absence's period in words for a notification. */
-const periodOf = (a: Absence) => (a.startDate === a.endDate ? a.startDate : `${a.startDate} – ${a.endDate}`)
+export const periodOf = (a: Pick<Absence, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? a.startDate : `${a.startDate} – ${a.endDate}`)
 
 /** Runs `run` for the absence's employment and account, when both are known. */
 async function withAccount(ctx: Ctx, a: Absence, run: (employment: Employment, person: string) => Promise<void>): Promise<void> {
@@ -411,6 +411,7 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
   }
   const name = await nameOf(ctx, a.person)
   const typeName = type.name ?? strings.for('en')(typeKey(type.key) as Key)
+  const context = employment ? await approverContext(ctx, a, employment, type) : []
   const asked = await formats(ctx).call(
     'approval@1',
     'request',
@@ -424,6 +425,7 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
         { label: 'From', value: a.startDate },
         { label: 'Until', value: a.endDate },
         { label: a.unit === 'hours' ? 'Hours' : 'Days', value: String(a.amount ?? 0) },
+        ...context,
         ...(a.comment ? [{ label: 'Comment', value: a.comment, confidential: true }] : []),
       ],
       attributes: { days: a.amount ?? 0, type: type.key, ...(employment?.legalEntity ? { legalEntity: employment.legalEntity.slice(0, 200) } : {}), ...(employment?.team ? { team: employment.team.slice(0, 200) } : {}), ...(employment?.location ? { location: employment.location.slice(0, 200) } : {}) },
@@ -440,6 +442,35 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
   if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyAsk', { name, period: periodOf(a) })
 })
 
+/** Reads at most this many pages of 100 employments of a team. */
+const MAX_TEAM_PAGES = 5
+
+/**
+ * What approvers weigh besides the dates (L13): what the account holds after this request, and how many others
+ * of the person's team are away on any of its days. A count, no names and no types.
+ */
+async function approverContext(ctx: Ctx, a: Absence, employment: Employment, type: TypeDef): Promise<{ label: string; value: string }[]> {
+  const out: { label: string; value: string }[] = []
+  if (type.counts === 'annual') {
+    const { available } = accountLines(await stateOf(ctx, employment))
+    out.push({ label: a.unit === 'hours' ? 'Hours left after' : 'Days left after', value: String(round(available, 2)) })
+  }
+  if (!employment.team) return out
+  const team = new Set<string>()
+  let cursor: string | undefined
+  for (let i = 0; i < MAX_TEAM_PAGES; i++) {
+    const page = await formats(ctx).list('employment@1', { where: { team: employment.team }, limit: 100, ...(cursor ? { cursor } : {}) })
+    for (const item of page.items) if (item.ref !== employment.ref) team.add(item.ref)
+    if (!page.next) break
+    cursor = page.next
+  }
+  if (!team.size) return out
+  const others = (await listAll(ctx, 'absences', { state: { in: ['requested', 'approved'] }, away: 'yes', startDate: { lte: a.endDate } }))
+    .filter((x) => x.endDate >= a.startDate && x.person !== a.person && team.has(x.employment))
+  out.push({ label: 'Team away then', value: `${new Set(others.map((x) => x.person)).size} / ${team.size}` })
+  return out
+}
+
 /** Any decision on an absence: the account follows, the person is told, an open request in Approvals is withdrawn. */
 export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences', event: 'transition' }, as: 'app', description: 'Books the account and tells the person' }, async (event, ctx) => {
   if (event.kind !== 'record') return
@@ -448,6 +479,8 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
   await withAccount(ctx, a, async (employment, person) => {
     await syncAccount(ctx, employment, person)
   })
+  // A sick period gets its sick note record at once, so the person can send the file (L10).
+  if (a.state === 'approved' && a.type === 'sick') await queueSync(ctx, a.employment)
   await overtimeFollows(ctx, a)
   if (a.state === 'withdrawn' && a.approval) {
     const approval = await formats(ctx).get(a.approval)

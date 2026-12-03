@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCollection, usePeople } from '@openbase/app-sdk/react'
-import { EmptyState, Page, Timeline } from '@openbase/app-sdk/ui'
+import { EmptyState, Page, Select, Stack, Timeline } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths, firstOfMonth, lastOfMonth } from '../../rules/core/dates'
 import { typeName, useAccess, useT } from '../i18n'
@@ -10,8 +10,9 @@ import { typeName, useAccess, useT } from '../i18n'
  * and HR see the type, every sickness only as sick. What a reader may not see comes masked from the platform.
  */
 export function CalendarPage() {
-  const { t } = useT()
-  const { me } = useAccess()
+  const { t, locale } = useT()
+  const { me, reports } = useAccess()
+  const [show, setShow] = useState('all')
   const [range] = useState(() => {
     const today = new Date().toISOString().slice(0, 10)
     return { from: addDays(firstOfMonth(today), -7), to: lastOfMonth(addMonths(today, 2)) }
@@ -23,7 +24,11 @@ export function CalendarPage() {
   })
   const { name } = usePeople(app, { ids: [...new Set(items.map((a) => a.person))] })
   if (!me) return <Page title={t('calendar')} icon="calendar" />
-  const rows = items.map((a) => {
+  const collator = new Intl.Collator(locale, { sensitivity: 'base' })
+  const people = [...new Set(items.map((a) => a.person))].sort((x, y) => collator.compare(name(x) || x, name(y) || y))
+  const shown = items.filter((a) => show === 'all' || (show === 'team' ? a.person === me || reports.includes(a.person) : a.person === show))
+  const order = new Map(people.map((p, i) => [p, i]))
+  const rows = [...shown].sort((x, y) => (order.get(x.person) ?? 0) - (order.get(y.person) ?? 0) || x.startDate.localeCompare(y.startDate)).map((a) => {
     const label = typeName(t, a.healthType || a.type || a.shownAs || null)
     const half = a.half && a.half !== 'none' ? ` · ${t('halfDay')}` : ''
     return {
@@ -39,6 +44,18 @@ export function CalendarPage() {
   })
   return (
     <Page title={t('calendar')} icon="calendar" width="wide">
+      <Stack direction="horizontal" gap="sm">
+        <Select
+          label={t('teamFilter')}
+          value={show}
+          options={[
+            { value: 'all', label: t('everyone') },
+            ...(reports.length ? [{ value: 'team', label: t('team') }] : []),
+            ...people.map((p) => ({ value: p, label: name(p) || p })),
+          ]}
+          onChange={setShow}
+        />
+      </Stack>
       {rows.length || loading ? (
         <Timeline rows={rows} from={range.from} to={range.to} label={t('calendar')} scale="month" />
       ) : (
