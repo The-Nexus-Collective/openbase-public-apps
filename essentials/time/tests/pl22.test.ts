@@ -1,12 +1,12 @@
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { describe, expect, it } from 'vitest'
-import { as, daysAgo, entities, hr, people, settle } from './helpers'
+import { as, berlinYesterday, entities, hr, people, settle } from './helpers'
 
 /** PL22, agreed with Leave: in Poland the reminder of a planned day without time names the duty to report an absence by its second day. */
 describe('reporting an absence by day 2 in Poland', () => {
   it('[S77] the morning reminder of a Polish employee names the duty, and the manager sees it on the missing day', async () => {
     const { pl } = await entities()
-    const yesterday = daysAgo(1)
+    const yesterday = berlinYesterday()
     const loc = (await fakeHolder('location@1', { records: [{ name: 'Warsaw', country: 'PL', legalEntity: pl, timeZone: 'Europe/Warsaw' }] })).refs[0]!
     const emp = (await fakeHolder('employee@1', { records: [{ firstName: 'Cora', lastName: 'Colleague', account: people.colleague.id }] })).refs[0]!
     const job = (await fakeHolder('employment@1', { records: [{ employee: emp, legalEntity: pl, location: loc, startDate: '2020-01-01', personnelNumber: '4001' }] })).refs[0]!

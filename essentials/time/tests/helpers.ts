@@ -25,6 +25,14 @@ export function daysAgo(n: number): string {
   return d.toISOString().slice(0, 10)
 }
 
+/** Yesterday as the morning jobs see it: in Berlin, which is a day ahead of UTC just after midnight. */
+export function berlinYesterday(): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  const d = new Date(`${today}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
 /** An instant on a day at a UTC time, e.g. at(daysAgo(3), '07:00'). */
 export const at = (day: string, time: string) => `${day}T${time}:00.000Z`
 
@@ -33,7 +41,7 @@ export const at = (day: string, time: string) => `${day}T${time}:00.000Z`
  * and the colleague for the Polish company in Warsaw, both managed by the
  * manager. The member has no employment in HR Core.
  */
-export async function hrCore() {
+export async function hrCore(answers: Record<string, { result: Record<string, unknown> }> = {}) {
   const { de, pl } = await entities()
   // No target hours unless a file sets them: a fake's answer stays for every file after it.
   await fakeHolder('working-time@1', { records: [] })
@@ -58,6 +66,7 @@ export async function hrCore() {
       { employee: colleague, legalEntity: pl, location: warsaw, manager, startDate: '2021-01-01', personnelNumber: '2001' },
       { employee: manager, legalEntity: de, location: berlin, startDate: '2019-01-01', personnelNumber: '1000' },
     ],
+    answers,
   })
   const [employeeJob, colleagueJob] = employments.refs as [string, string]
   return { de, pl, berlin, warsaw, employeeJob, colleagueJob }

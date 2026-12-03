@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { addDays } from '../rules/core'
 import { perWeek } from '../shared/account'
+import { ageFlags } from '../shared/age'
 import { WEEK_ATTRIBUTES, weekAttributes } from '../shared/conditions'
-import { as, berlin, daysAgo, hr, hrCore, people, settle, type EntryRow } from './helpers'
+import { as, berlin, daysAgo, hr, hrCore, people, settle, warsaw, type EntryRow } from './helpers'
 
 let job: Awaited<ReturnType<typeof hrCore>>
 beforeAll(async () => {
@@ -105,5 +106,29 @@ describe('the remaining rows', () => {
     expect((await hr.action<{ items: unknown[] }>('monthHistory', { person: people.employee.id })).items.length).toBe(mine.length)
     expect(managed.every((m) => mine.some((x) => x.month === m.month))).toBe(true)
     await expect(as('colleague').action('monthHistory', { person: people.employee.id })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('[S101] HR Core\'s age bands become the flags the country rules read', () => {
+    expect(ageFlags([])).toEqual([])
+    expect(ageFlags([{ from: '2026-01-01', to: '2026-12-31', under: null }])).toEqual([])
+    expect(ageFlags([{ from: '2026-01-01', to: '2026-05-09', under: 18 }, { from: '2026-05-10', to: '2026-12-31', under: null }])).toEqual([{ kind: 'under-18', from: '1900-01-01', to: '2026-05-09' }])
+    expect(ageFlags([{ from: '2026-01-01', to: '2026-03-01', under: 16 }, { from: '2026-03-02', to: '2026-12-31', under: 17 }])).toEqual([
+      { kind: 'under-18', from: '1900-01-01', to: null },
+      { kind: 'under-16', from: '1900-01-01', to: '2026-03-01' },
+    ])
+  })
+
+  it('[S102] a 15-year-old by HR Core\'s age bands gets the young workers\' limits without a flag in Time', async () => {
+    const day = daysAgo(8)
+    await hrCore({ ageBands: { result: { employment: job.colleagueJob, from: '2020-01-01', to: '2030-12-31', bands: [{ from: '2020-01-01', to: '2030-12-31', under: 16 }] } } })
+    try {
+      await as('colleague').action('saveEntry', { start: warsaw(day, '08:00'), end: warsaw(day, '15:00'), breakMinutes: 0 })
+      await settle()
+      const [d] = (await as('colleague').collection('days').list({ where: { person: people.colleague.id, date: day }, limit: 5 })) as unknown as { hrFindings?: { rule: string }[] }[]
+      expect(d?.hrFindings?.map((f) => f.rule)).toContain('pl.PL39.youth-daily')
+      expect(await as('colleague').collection('flags').list({ where: { person: people.colleague.id, kind: 'under-16' }, limit: 5 })).toEqual([])
+    } finally {
+      await hrCore()
+    }
   })
 })

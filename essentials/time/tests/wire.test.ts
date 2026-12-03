@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import app from '../openbase.app'
 import { oldestOpenCredit } from '../server/account'
 import { settle as settleOwed, type OwedDay } from '../shared/owed'
-import { berlin, daysAgo, entities, hr, people, settle, warsaw } from './helpers'
+import { berlin, berlinYesterday, daysAgo, entities, hr, people, settle, warsaw } from './helpers'
 
 /**
  * The pack results the core uses: days off owed, people whose hours are only
@@ -102,6 +102,7 @@ describe('days off owed', () => {
 
 describe('people whose hours are only offered', () => {
   it('[S72] the morning reminder skips them, and still reminds the others', async () => {
+    const yesterday = berlinYesterday()
     await hr.action('setFlag', { person: people.member.id, kind: 'exempt-from-hour-records', from: '2020-01-01' })
     await fakeHolder('working-time@1', {
       records: [{ employment: deJob, validFrom: '2020-01-01', kind: 'fixed', weeklyHours: 40, daysPerWeek: 5, fte: 1 }],

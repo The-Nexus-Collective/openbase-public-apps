@@ -1601,11 +1601,12 @@
     },
     {
       "id": "R15",
-      "text": "HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one.",
+      "text": "HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one. Young workers need no flag: HR Core's age bands (employment@1, never the birth date) count as under-18 and under-16 by themselves; HR's flag stays for people whose birth date HR Core does not know (G13).",
       "enforcedBy": [
         "setFlag",
         "endFlag",
-        "flags.access"
+        "flags.access",
+        "days.hrFindings"
       ]
     },
     {
@@ -2985,6 +2986,28 @@
       "given": "an employee's recorded months",
       "when": "the employee, HR and a colleague open the month-by-month view",
       "then": "the employee and HR see the same months newest first; the colleague is refused"
+    },
+    {
+      "id": "S101",
+      "rule": "R15",
+      "covers": [
+        "setFlag"
+      ],
+      "expect": "allowed",
+      "given": "HR Core's age bands: under 18 until 9 May, then adult; or under 16 until 1 March, then under 18",
+      "when": "Time reads them",
+      "then": "they become under-18 until 9 May; or under-16 until 1 March and under-18 from then on, with no flag set by HR"
+    },
+    {
+      "id": "S102",
+      "rule": "R15",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a colleague in Poland HR Core places under 16, with no flag in Time",
+      "when": "they record seven hours on a day",
+      "then": "the day carries the young workers' daily limit for HR and the person"
     }
   ],
   "answers": {},

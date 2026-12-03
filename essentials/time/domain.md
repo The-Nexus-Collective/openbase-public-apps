@@ -34,8 +34,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: days.access, saveEntry
 - **R14** In Germany a missing break warns and asks for a reason, unless the legal entity turned on automatic deduction: then the system adds it, marked, and the person may correct the entry (T8). In Poland the statutory breaks are paid and never deducted; only an unpaid break the work regulations set is (PQ11).
   - Enforced by: saveSettings, days.deductedMinutes
-- **R15** HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one.
-  - Enforced by: setFlag, endFlag, flags.access
+- **R15** HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one. Young workers need no flag: HR Core's age bands (employment@1, never the birth date) count as under-18 and under-16 by themselves; HR's flag stays for people whose birth date HR Core does not know (G13).
+  - Enforced by: setFlag, endFlag, flags.access, days.hrFindings
 - **R16** A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected.
   - Enforced by: days.access, days.hrFindings
 - **R17** A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).
@@ -788,6 +788,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the employee, HR and a colleague open the month-by-month view
 - Then the employee and HR see the same months newest first; the colleague is refused
 - Covers: monthHistory
+
+### S101 (R15)
+
+- Given HR Core's age bands: under 18 until 9 May, then adult; or under 16 until 1 March, then under 18
+- When Time reads them
+- Then they become under-18 until 9 May; or under-16 until 1 March and under-18 from then on, with no flag set by HR
+- Covers: setFlag
+
+### S102 (R15)
+
+- Given a colleague in Poland HR Core places under 16, with no flag in Time
+- When they record seven hours on a day
+- Then the day carries the young workers' daily limit for HR and the person
+- Covers: saveEntry
 
 ## Shared data
 
