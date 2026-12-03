@@ -53,6 +53,7 @@ const QUICK_ROWS: usize = 100;
 const RECENT_ROWS: usize = 10;
 const OPENED_ROWS: usize = 500;
 const SYNC_INTERVAL: Duration = Duration::from_secs(60);
+const WORKSPACE_RETRY_INTERVAL: Duration = Duration::from_secs(15);
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -61,6 +62,7 @@ pub enum Command {
     Wake,
     Refresh,
     Workspace(String),
+    RetryWorkspace(String),
     Unlock(Zeroizing<String>),
     QuickUnlock,
     UnlockRequest {
@@ -152,11 +154,17 @@ pub enum WorkspaceJob {
     Manage,
 }
 
+pub enum WorkspaceCheck {
+    Profile(bool),
+    Startup { scope: Scope, client: Arc<AppClient>, backend: Arc<dyn VaultBackend>, binding: Option<String>, has_profile: bool },
+}
+
 pub enum Input {
     Cmd(Command),
     LockBarrier(u64),
     ContinueJob(String, WorkspaceJob),
     InitialSync(String, u64, Result<SyncSnapshot, ApiError>),
+    WorkspaceChecked(String, u64, Result<WorkspaceCheck, String>),
     SignedIn(Result<(), String>),
     Locale(String, Option<String>),
     Range(String, Option<String>),
@@ -1753,6 +1761,9 @@ struct Core {
     phase: Phase,
     current: Option<String>,
     unavailable: Option<String>,
+    workspace_check: Option<(String, u64)>,
+    workspace_check_serial: u64,
+    workspace_retry_at: Duration,
     spaces: BTreeMap<String, Space>,
     quick: Option<String>,
     quick_selected: Option<(String, String, String)>,
@@ -1889,6 +1900,9 @@ impl Core {
             phase: Phase::Starting,
             current: None,
             unavailable: None,
+            workspace_check: None,
+            workspace_check_serial: 0,
+            workspace_retry_at: Duration::ZERO,
             spaces: BTreeMap::new(),
             quick: None,
             quick_selected: None,
@@ -1946,28 +1960,106 @@ impl Core {
     }
 
     fn show(&mut self, tenant: &str) {
-        let Some(workspace) = self.desktop.workspace(tenant) else { return };
-        self.desktop.set_last_workspace(tenant);
-        self.current = Some(tenant.into());
-        self.unavailable = None;
-        self.fetch_locale();
-        if self.spaces.contains_key(tenant) {
+        if self.desktop.workspace(tenant).is_none() {
             return;
         }
-        self.publish();
-        match self.start(tenant, &workspace.name) {
-            Ok(space) => {
-                self.spaces.insert(tenant.into(), space);
+        let changed = self.current.as_deref() != Some(tenant);
+        self.desktop.set_last_workspace(tenant);
+        self.current = Some(tenant.into());
+        if changed {
+            self.unavailable = None;
+            self.workspace_check = None;
+        }
+        self.fetch_locale();
+        self.retry_workspace(tenant);
+    }
+
+    fn retry_workspace(&mut self, tenant: &str) {
+        if self.phase != Phase::Ready || self.current.as_deref() != Some(tenant) || self.workspace_check.is_some() {
+            return;
+        }
+        let desktop = Arc::clone(&self.desktop);
+        if desktop.workspace(tenant).is_none() {
+            return;
+        }
+        let backend = match self.spaces.get(tenant) {
+            Some(space) if space.state == LockState::NoProfile => Some(Arc::clone(&space.backend)),
+            Some(_) => return,
+            None => None,
+        };
+        let workspace = tenant.to_string();
+        self.workspace_retry_at = self.clock.now() + WORKSPACE_RETRY_INTERVAL;
+        self.workspace_check_serial += 1;
+        let serial = self.workspace_check_serial;
+        self.workspace_check = Some((workspace.clone(), serial));
+        let inbox = self.inbox.clone();
+        let worker = std::thread::Builder::new().name("vault-workspace-check".into()).spawn(move || {
+            let result = if let Some(backend) = backend {
+                backend.get_profile().map(|value| WorkspaceCheck::Profile(value.is_some())).map_err(|e| unavailable(&e))
+            } else {
+                Self::check_startup(desktop, &workspace)
+            };
+            let _ = inbox.send(Input::WorkspaceChecked(workspace, serial, result));
+        });
+        if worker.is_err() {
+            self.workspace_check = None;
+            self.unavailable = Some(msg("workspace.unavailable"));
+        }
+    }
+
+    fn check_startup(desktop: Arc<Desktop>, tenant: &str) -> Result<WorkspaceCheck, String> {
+        let client = Arc::new(AppClient::new(Arc::clone(&desktop), tenant, SLUG));
+        let person = client.me().map_err(|e| unavailable(&e))?;
+        let scope = Scope { workspace: tenant.into(), person };
+        let backend: Arc<dyn VaultBackend> = Arc::new(Server::with(Client(Arc::clone(&client))));
+        let has_profile = backend.get_profile().map_err(|e| unavailable(&e))?.is_some();
+        let binding = desktop.token(tenant).ok().and_then(|_| desktop.sign_in_id(tenant));
+        Ok(WorkspaceCheck::Startup { scope, client, backend, binding, has_profile })
+    }
+
+    fn workspace_checked(&mut self, tenant: &str, serial: u64, result: Result<WorkspaceCheck, String>) {
+        if !self.workspace_check.as_ref().is_some_and(|(workspace, request)| workspace == tenant && *request == serial) {
+            return;
+        }
+        self.workspace_check = None;
+        if self.phase != Phase::Ready || self.current.as_deref() != Some(tenant) {
+            return;
+        }
+        let Some(workspace) = self.desktop.workspace(tenant) else { return };
+        match result {
+            Ok(WorkspaceCheck::Profile(has_profile)) => {
+                if let Some(space) = self.spaces.get_mut(tenant).filter(|space| space.state == LockState::NoProfile) {
+                    self.unavailable = None;
+                    if has_profile {
+                        space.state = LockState::Locked;
+                        space.refresh_unlock(self.clock.as_ref());
+                    }
+                }
+            }
+            Ok(WorkspaceCheck::Startup { scope, client, backend, binding, has_profile }) => {
+                if !self.spaces.contains_key(tenant) {
+                    match self.open_space(&workspace.name, scope, client, backend, binding, has_profile) {
+                        Ok(space) => {
+                            self.spaces.insert(tenant.into(), space);
+                            self.unavailable = None;
+                        }
+                        Err(reason) => self.unavailable = Some(reason),
+                    }
+                }
             }
             Err(reason) => self.unavailable = Some(reason),
         }
     }
 
-    fn start(&self, tenant: &str, name: &str) -> Result<Space, String> {
-        let client = Arc::new(AppClient::new(Arc::clone(&self.desktop), tenant, SLUG));
-        let person = client.me().map_err(|e| unavailable(&e))?;
-        let scope = Scope { workspace: tenant.into(), person };
-        let backend: Arc<dyn VaultBackend> = Arc::new(Server::with(Client(Arc::clone(&client))));
+    fn open_space(
+        &self,
+        name: &str,
+        scope: Scope,
+        client: Arc<AppClient>,
+        backend: Arc<dyn VaultBackend>,
+        binding: Option<String>,
+        has_profile: bool,
+    ) -> Result<Space, String> {
         let store = match &self.store {
             Some(path) => Store::open(path).map_err(|e| message(&e.into()))?,
             None => Store::memory(),
@@ -1978,12 +2070,8 @@ impl Core {
         );
         let mut vaults = Vaults::new(scope.clone(), Arc::clone(&backend), store, Device::new(local));
         vaults.device.require = self.require;
-        vaults.device.check_sign_in(&scope, self.binding(tenant).as_deref()).map_err(crypto_message)?;
-        let state = match backend.get_profile() {
-            Ok(Some(_)) => LockState::Locked,
-            Ok(None) => LockState::NoProfile,
-            Err(e) => return Err(unavailable(&e)),
-        };
+        vaults.device.check_sign_in(&scope, binding.as_deref()).map_err(crypto_message)?;
+        let state = if has_profile { LockState::Locked } else { LockState::NoProfile };
         let mut space = Space {
             scope,
             name: name.into(),
@@ -2126,6 +2214,7 @@ impl Core {
                 }
             }
             Input::InitialSync(tenant, request, result) => self.initial_sync_ready(&tenant, request, result),
+            Input::WorkspaceChecked(tenant, serial, result) => self.workspace_checked(&tenant, serial, result),
             Input::Range(prefix, body) => {
                 self.watch.received(prefix, body);
                 self.recheck(false);
@@ -2168,6 +2257,37 @@ impl Core {
         self.notify = true;
     }
 
+    fn lock_workspaces(&mut self) {
+        self.initial_sync.clear();
+        self.workspace_check = None;
+        for space in self.spaces.values_mut() {
+            space.lock();
+            space.refresh_unlock(self.clock.as_ref());
+        }
+    }
+
+    fn show_quick(&mut self, query: Option<String>) {
+        if query.is_some() {
+            for space in self.spaces.values_mut() {
+                space.touch();
+            }
+        } else {
+            self.quick_selected = None;
+        }
+        self.quick = query;
+    }
+
+    fn prefill(&mut self, draft: Draft) {
+        if let Some(space) = self.space()
+            && space.editor.is_none()
+        {
+            space.edit(None);
+            if let Some(editor) = space.editor.as_mut() {
+                editor.draft = draft;
+            }
+        }
+    }
+
     fn command(&mut self, command: Command) {
         match command {
             Command::Listen(listener) => {
@@ -2186,6 +2306,7 @@ impl Core {
                 }
             }
             Command::Workspace(tenant) => self.show(&tenant),
+            Command::RetryWorkspace(tenant) => self.retry_workspace(&tenant),
             Command::Unlock(password) => {
                 self.unlock(&password);
             }
@@ -2215,13 +2336,7 @@ impl Core {
                 }
             }
             Command::RequirePassword(seconds) => self.set_require(session::require(seconds)),
-            Command::Lock => {
-                self.initial_sync.clear();
-                for space in self.spaces.values_mut() {
-                    space.lock();
-                    space.refresh_unlock(self.clock.as_ref());
-                }
-            }
+            Command::Lock => self.lock_workspaces(),
             Command::SelectVault(vault) => {
                 if let Some(space) = self.space() {
                     space.touch();
@@ -2348,29 +2463,11 @@ impl Core {
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
             Command::Recover(act) => self.recover(act),
-            Command::Quick(query) => {
-                if query.is_some() {
-                    for space in self.spaces.values_mut() {
-                        space.touch();
-                    }
-                } else {
-                    self.quick_selected = None;
-                }
-                self.quick = query;
-            }
+            Command::Quick(query) => self.show_quick(query),
             Command::QuickSelect(workspace, vault, item) => self.quick_selected = Some((workspace, vault, item)),
             Command::BreachCheck(enabled) => self.watch.enabled = enabled,
             Command::Idle(idle) => self.set_idle(idle),
-            Command::Prefill(draft) => {
-                if let Some(space) = self.space()
-                    && space.editor.is_none()
-                {
-                    space.edit(None);
-                    if let Some(editor) = space.editor.as_mut() {
-                        editor.draft = *draft;
-                    }
-                }
-            }
+            Command::Prefill(draft) => self.prefill(*draft),
         }
     }
 
@@ -2789,6 +2886,7 @@ impl Core {
             }
         }
         self.spaces.clear();
+        self.workspace_check = None;
         self.pending_revocations.clear();
         self.recent.clear();
         self.opened.clear();
@@ -2875,8 +2973,9 @@ impl Core {
                     if let Some(workspace) = self.desktop.last_workspace() {
                         self.show(&workspace.tenant_id);
                     }
-                } else {
+                } else if let Some(tenant) = self.current.clone() {
                     self.fetch_locale();
+                    self.retry_workspace(&tenant);
                 }
             }
             _ => {}
@@ -2936,7 +3035,7 @@ impl Core {
             return false;
         }
         let Some(space) = self.spaces.get_mut(tenant) else { return false };
-        if !space.session.as_mut().is_some_and(|session| !session.locked()) || space.editor.is_some() {
+        if space.session.as_mut().is_none_or(|session| session.locked()) || space.editor.is_some() {
             return false;
         }
         if explicit {
@@ -3061,6 +3160,11 @@ impl Core {
         if locked {
             self.recheck(false);
         }
+        if self.clock.now() >= self.workspace_retry_at
+            && let Some(tenant) = self.current.clone()
+        {
+            self.retry_workspace(&tenant);
+        }
         if self.clock.now() >= self.next_sync && self.spaces.values().any(|space| space.session.is_some()) {
             self.refresh_unlocked();
         }
@@ -3094,16 +3198,21 @@ impl Core {
     fn screen(&mut self) -> ScreenView {
         let touch_id = self.config.access_group.is_some();
         if let Some(reason) = &self.unavailable {
-            return screen(LockState::Unavailable { reason: reason.clone() });
+            let mut view = screen(LockState::Unavailable { reason: reason.clone() });
+            view.syncing = self.workspace_check.is_some();
+            return view;
         }
         let sort = self.sort;
         let tenant = self.current.clone().unwrap_or_default();
         let opened: Vec<ItemRef> =
             self.opened.iter().filter(|(t, ..)| *t == tenant).map(|(_, vault, id)| ItemRef { vault: vault.clone(), id: id.clone() }).collect();
-        match self.space() {
+        let checking = self.workspace_check.is_some();
+        let mut view = match self.space() {
             Some(space) => space.view(touch_id, sort, &opened),
             None => screen(LockState::Loading),
-        }
+        };
+        view.syncing |= checking;
+        view
     }
 
     fn publish(&mut self) {

@@ -1088,6 +1088,7 @@
 "workspace.offerAutoFillDetail" = "Włącz Vault w Ustawieniach systemowych › Ogólne › Autouzupełnianie i hasła, aby wypełniać loginy i kody jednorazowe w Safari i aplikacjach. Później znajdziesz to także w ustawieniach Vault.";
 "workspace.offerTouchId" = "Odblokowywać za pomocą Touch ID?";
 "workspace.offerTouchIdDetail" = "Odblokowuj obszar roboczy {workspace} odciskiem palca zamiast hasłem głównym. Możesz to później zmienić w menu konta.";
+"workspace.retry" = "Spróbuj ponownie";
 "workspace.setUpDetail" = "Otwórz Vault w przeglądarce, aby wybrać hasło główne, a potem wróć tutaj.";
 "workspace.setUpFirst" = "Najpierw skonfiguruj Vault";
 "workspace.turnOn" = "Włącz…";

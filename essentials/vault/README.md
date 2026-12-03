@@ -64,6 +64,10 @@ integration replies. The engine finishes clearing its session as soon as its
 current operation returns. Browser and clipboard requests do not block the Mac
 window while waiting for the engine.
 
+Mac Vault checks the selected workspace again when setup is incomplete or a
+workspace failed to open. Use Retry to check now; completing setup does not
+automatically unlock the vault.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

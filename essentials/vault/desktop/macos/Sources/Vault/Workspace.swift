@@ -8,6 +8,16 @@ struct WorkspacePane: View {
     @State private var offerTouchId = false
     @State private var offerAutoFill = false
 
+    private var retry: some View {
+        HStack(spacing: 8) {
+            Button(tr("workspace.retry")) {
+                if let workspace = model.account.current { model.engine.retryWorkspace(id: workspace) }
+            }
+            .disabled(model.screen.syncing || model.account.current == nil)
+            if model.screen.syncing { ProgressView().controlSize(.small) }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             RailPane()
@@ -17,13 +27,21 @@ struct WorkspacePane: View {
                 case .loading:
                     ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .unavailable(let reason):
-                    ContentUnavailableView(tr("workspace.unavailable"), systemImage: "exclamationmark.triangle", description: Text(shown(reason)))
+                    ContentUnavailableView {
+                        Label(tr("workspace.unavailable"), systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(shown(reason))
+                    } actions: {
+                        retry
+                    }
                 case .noProfile:
-                    ContentUnavailableView(
-                        tr("workspace.setUpFirst"),
-                        systemImage: "lock.open",
-                        description: Text(tr("workspace.setUpDetail"))
-                    )
+                    ContentUnavailableView {
+                        Label(tr("workspace.setUpFirst"), systemImage: "lock.open")
+                    } description: {
+                        Text(tr("workspace.setUpDetail"))
+                    } actions: {
+                        retry
+                    }
                 case .locked, .unlocking:
                     LockPane()
                 case .unlocked:

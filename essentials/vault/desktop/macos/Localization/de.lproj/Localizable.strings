@@ -1024,6 +1024,7 @@
 "workspace.offerAutoFillDetail" = "Schalte Vault unter Systemeinstellungen › Allgemein › Automatisch ausfüllen & Passwörter ein, um deine Logins und Einmalcodes in Safari und Apps auszufüllen. Du findest das später auch in den Einstellungen von Vault.";
 "workspace.offerTouchId" = "Mit Touch ID entsperren?";
 "workspace.offerTouchIdDetail" = "Entsperre {workspace} mit deinem Fingerabdruck statt mit deinem Master-Passwort. Du kannst das später in deinem Kontomenü ändern.";
+"workspace.retry" = "Erneut versuchen";
 "workspace.setUpDetail" = "Öffne Vault im Browser, wähle dein Master-Passwort und komm dann zurück.";
 "workspace.setUpFirst" = "Richte zuerst Vault ein";
 "workspace.turnOn" = "Einschalten …";

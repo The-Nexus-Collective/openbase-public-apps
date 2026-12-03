@@ -1024,6 +1024,7 @@
 "workspace.offerAutoFillDetail" = "Turn on Vault in System Settings › General › AutoFill & Passwords to fill your logins and one-time codes in Safari and apps. You can find this later in Vault's Settings.";
 "workspace.offerTouchId" = "Unlock with Touch ID?";
 "workspace.offerTouchIdDetail" = "Unlock {workspace} with your fingerprint instead of your master password. You can change this later in your account menu.";
+"workspace.retry" = "Retry";
 "workspace.setUpDetail" = "Open Vault in the browser to choose your master password, then come back.";
 "workspace.setUpFirst" = "Set up Vault first";
 "workspace.turnOn" = "Turn On…";

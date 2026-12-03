@@ -188,8 +188,10 @@ fn envelope_digest(envelope: &Ciphertext) -> Result<String, Error> {
     Ok(digest(&serde_json::to_vec(envelope).map_err(|_| Error::Crypto)?))
 }
 
+type FetchedItems = Result<(VaultGrants, Vec<ItemRecord>), ApiError>;
+
 pub struct SyncSnapshot {
-    vaults: Vec<(VaultRecord, Result<(VaultGrants, Vec<ItemRecord>), ApiError>)>,
+    vaults: Vec<(VaultRecord, FetchedItems)>,
 }
 
 // This worker reads encrypted records only. Keys, trust decisions and local

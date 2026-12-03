@@ -105,7 +105,7 @@ fn start_with_backend(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared
         Ok((space, session, backend)) => {
             core.spaces.insert(TENANT.into(), space);
             core.open_cached(TENANT, session);
-            let synced = core.spaces.get_mut(TENANT).unwrap().sync();
+            let synced = core.spaces.get_mut(TENANT).map_or_else(|| Err(crate::text::msg("workspace.unavailable")), Space::sync);
             core.finish_open(TENANT, synced);
             Some(backend)
         }
@@ -1011,6 +1011,84 @@ mod tests {
         assert_eq!((offered[0].key.private_key.as_str(), offered[1].key.private_key.as_str()), (alpha.as_str(), zeta.as_str()));
         core.handle(Input::Cmd(Command::Lock));
         assert!(keys(&mut core).is_empty());
+    }
+
+    #[test]
+    fn workspace_setup_recovers_on_a_later_automatic_check_without_unlocking() {
+        use super::{PERSON, TENANT, start_with_backend};
+        use crate::session_tests::ManualClock;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let (mut core, fake) = start_with_backend(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let fake = fake.unwrap();
+        let profile = fake.state().profiles.remove(PERSON).unwrap();
+        let clock = Arc::new(ManualClock::default());
+        core.clock = clock.clone();
+        let space = core.spaces.get_mut(TENANT).unwrap();
+        space.lock();
+        space.state = LockState::NoProfile;
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::NoProfile);
+        let finish = |core: &mut super::Core| {
+            loop {
+                let input = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+                let finished = matches!(&input, Input::WorkspaceChecked(..));
+                core.handle(input);
+                if finished {
+                    break;
+                }
+            }
+            core.publish();
+        };
+
+        core.handle(Input::Cmd(Command::RetryWorkspace(TENANT.into())));
+        core.publish();
+        assert!(shared.views().screen.syncing);
+        finish(&mut core);
+        assert_eq!(shared.views().screen.state, LockState::NoProfile);
+
+        fake.state().profiles.insert(PERSON.into(), profile);
+        core.tick();
+        assert!(core.workspace_check.is_none());
+        clock.advance(super::super::WORKSPACE_RETRY_INTERVAL);
+        core.tick();
+        finish(&mut core);
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        assert!(shared.views().account.unlocked_workspaces.is_empty());
+    }
+
+    #[test]
+    fn recovery_ignores_outdated_replies_and_restores_the_locked_screen_after_startup_succeeds() {
+        use super::TENANT;
+        use crate::core::WorkspaceCheck;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let space = core.spaces.remove(TENANT).unwrap();
+        core.workspace_check = Some((TENANT.into(), 2));
+        core.handle(Input::WorkspaceChecked(TENANT.into(), 2, Err("offline fixture".into())));
+        core.publish();
+        assert!(matches!(shared.views().screen.state, LockState::Unavailable { .. }));
+
+        core.workspace_check = Some((TENANT.into(), 3));
+        core.handle(Input::WorkspaceChecked(TENANT.into(), 2, Err("outdated reply".into())));
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Unavailable { reason: "offline fixture".into() });
+        let result = WorkspaceCheck::Startup {
+            scope: space.scope.clone(),
+            client: Arc::clone(&space.client),
+            backend: Arc::clone(&space.backend),
+            binding: None,
+            has_profile: true,
+        };
+        core.handle(Input::WorkspaceChecked(TENANT.into(), 3, Ok(result)));
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        assert!(shared.views().account.unlocked_workspaces.is_empty());
     }
 
     #[test]

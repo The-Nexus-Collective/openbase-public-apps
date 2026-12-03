@@ -1024,6 +1024,7 @@
 "workspace.offerAutoFillDetail" = "Slå på Vault i Systeminnstillinger › Generelt › Autoutfyll og passord for å fylle ut påloggingene og engangskodene dine i Safari og apper. Du finner dette senere i innstillingene for Vault.";
 "workspace.offerTouchId" = "Låse opp med Touch ID?";
 "workspace.offerTouchIdDetail" = "Lås opp {workspace} med fingeravtrykket ditt i stedet for hovedpassordet. Du kan endre dette senere i kontomenyen.";
+"workspace.retry" = "Prøv igjen";
 "workspace.setUpDetail" = "Åpne Vault i nettleseren for å velge hovedpassordet ditt, og kom deretter tilbake.";
 "workspace.setUpFirst" = "Sett opp Vault først";
 "workspace.turnOn" = "Slå på…";

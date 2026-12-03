@@ -826,6 +826,10 @@ impl Engine {
         self.send(Command::Workspace(id));
     }
 
+    pub fn retry_workspace(&self, id: String) {
+        self.send(Command::RetryWorkspace(id));
+    }
+
     pub fn unlock(&self, password: String) {
         self.send(Command::Unlock(Zeroizing::new(password)));
     }
