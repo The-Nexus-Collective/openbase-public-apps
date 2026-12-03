@@ -118,18 +118,21 @@ final class AppModel {
         }
     }
 
-    /// The days of the loaded range that have events, and the day shown first.
+    /// The days of the loaded range that have events, the day shown first and today.
     var agenda: [(day: Date, rows: [EventRow])] {
         var days: [Date] = []
-        var current = Date(seconds: events.from)
+        // The engine's first range starts at midnight UTC, not at the person's midnight.
+        var current = Days.start(of: Date(seconds: events.from))
         let end = Date(seconds: events.to)
         while current < end {
             days.append(current)
             current = Days.add(1, to: current)
         }
+        let today = Days.key(.now)
         return days.compactMap { day in
             let rows = self.rows(on: day)
-            return rows.isEmpty && day != self.day ? nil : (day, rows)
+            let kept = Days.key(day) == Days.key(self.day) || Days.key(day) == today
+            return rows.isEmpty && !kept ? nil : (day, rows)
         }
     }
 
@@ -164,13 +167,14 @@ final class AppModel {
 
     var multipleWorkspaces: Bool { account.workspaces.filter { $0.state != .unavailable }.count > 1 }
 
-    func create() {
+    /// A new event at the time given, or else in the next hour of today or at 9 on another day.
+    func create(at time: Date? = nil) {
         guard let calendar = engine.writable().first else {
             say(L("There is no calendar to add the event to."))
             return
         }
         let hour = Calendar.current.component(.hour, from: .now)
-        let start = Calendar.current.date(byAdding: .hour, value: Days.key(day) == Days.key(.now) ? hour + 1 : 9, to: day) ?? day
+        let start = time ?? Calendar.current.date(byAdding: .hour, value: Days.key(day) == Days.key(.now) ? hour + 1 : 9, to: day) ?? day
         editing = EditorState(new: calendar, start: start, prefs: prefs)
     }
 
@@ -199,10 +203,10 @@ final class AppModel {
     // MARK: Video meetings
 
     /// The event's own video meeting goes to OpenMeet; any other meeting link opens as it is.
-    func joinMeeting(_ event: EventView) {
-        if event.ownVideo {
-            engine.joinMeeting(key: event.row.key)
-        } else if let link = event.row.meeting, let url = URL(string: link) {
+    func joinMeeting(_ row: EventRow) {
+        if row.ownVideo {
+            engine.joinMeeting(key: row.key)
+        } else if let link = row.meeting, let url = URL(string: link) {
             UIApplication.shared.open(url)
         }
     }

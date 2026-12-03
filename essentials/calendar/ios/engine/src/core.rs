@@ -1231,7 +1231,8 @@ impl Core {
 
     fn row(&self, space: &Space, e: &Occurrence) -> EventRow {
         let calendar_name = space.calendars.iter().find(|c| c.id == e.calendar).map(|c| c.name.clone()).unwrap_or_default();
-        let origin = if self.several() { format!("{calendar_name} · {}", space.name) } else { calendar_name.clone() };
+        // A calendar named like its workspace says both on its own.
+        let origin = if self.several() && calendar_name != space.name { format!("{calendar_name} · {}", space.name) } else { calendar_name.clone() };
         let (start, end) = (time::seconds(&e.start), time::seconds(&e.end));
         EventRow {
             key: row_key(&space.id, &e.key),
@@ -1252,6 +1253,7 @@ impl Core {
             editable: e.editable,
             response: e.response.clone(),
             meeting: e.conferences.first().map(|c| c.url.clone()),
+            own_video: e.call.is_some() || e.own_video().is_some(),
             origin,
         }
     }

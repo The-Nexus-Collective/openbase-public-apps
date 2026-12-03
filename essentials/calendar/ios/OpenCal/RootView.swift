@@ -61,6 +61,10 @@ struct MainView: View {
             model.open(key)
             column = key == nil ? .sidebar : .detail
         }
+        // Back on the iPhone: the Day view has no list selection that clears itself.
+        .onChange(of: column) { _, now in
+            if now == .sidebar && model.selected != nil { model.selected = nil }
+        }
     }
 }
 

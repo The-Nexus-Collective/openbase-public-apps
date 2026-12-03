@@ -18,6 +18,9 @@ struct EventScreen: View {
         let row = event.row
         let people = event.guests.filter { !$0.room }
         return List {
+            if let response = row.response {
+                AnswerSection(event: event, response: response)
+            }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -27,7 +30,7 @@ struct EventScreen: View {
                             .strikethrough(row.cancelled)
                     }
                     Text(dateText(row))
-                    Text(timeText(row)).foregroundStyle(.secondary)
+                    Text(row.allDay ? timeText(row) : timeText(row) + " · " + lengthText(row)).foregroundStyle(.secondary)
                     if let repeats = event.repeat {
                         Label(repeatText(RepeatRule(view: repeats), start: firstDay(row)), systemImage: "repeat")
                             .font(.callout)
@@ -42,7 +45,7 @@ struct EventScreen: View {
             if event.ownVideo || row.meeting != nil {
                 Section {
                     Button {
-                        model.joinMeeting(event)
+                        model.joinMeeting(row)
                     } label: {
                         Label(L("Join meeting"), systemImage: "video.fill").font(.headline)
                     }
@@ -50,19 +53,6 @@ struct EventScreen: View {
                     if event.ownVideo && row.editable {
                         Text(L("Members join in the app, guests through the link."))
                     }
-                }
-            }
-            if let response = row.response {
-                Section(L("Going?")) {
-                    Picker(L("Going?"), selection: Binding(
-                        get: { response },
-                        set: { model.engine.respond(key: row.key, answer: $0) }
-                    )) {
-                        Text(L("Yes")).tag("ACCEPTED")
-                        Text(L("Maybe")).tag("TENTATIVE")
-                        Text(L("No")).tag("DECLINED")
-                    }
-                    .pickerStyle(.segmented)
                 }
             }
             Section {
@@ -92,13 +82,13 @@ struct EventScreen: View {
             if !event.guests.isEmpty || event.organizer != nil {
                 Section {
                     if let organizer = event.organizer {
-                        PersonRow(name: event.organizerName, address: organizer, detail: L("Organizer"), symbol: "person.crop.circle.badge.checkmark")
+                        PersonRow(name: event.organizerName, address: organizer, detail: L("Organizer"), tint: .accentColor)
                     }
                     ForEach(event.guests, id: \.address) { guest in
                         if guest.room {
-                            PersonRow(name: guest.name, address: guest.address, detail: L("Room"), symbol: "building.2")
+                            PersonRow(name: guest.name, address: guest.address, detail: L("Room"), tint: .secondary, room: true)
                         } else {
-                            PersonRow(name: guest.name, address: guest.address, detail: answerText(guest.response, optional: guest.optional), symbol: answerSymbol(guest.response))
+                            PersonRow(name: guest.name, address: guest.address, detail: answerText(guest.response, optional: guest.optional), tint: answerColor(guest.response))
                         }
                     }
                 } header: {
@@ -128,15 +118,15 @@ struct EventScreen: View {
                 if row.editable {
                     Button(L("Edit")) { model.edit(event) }
                         .disabled(event.loading)
-                } else {
-                    Button {
-                        model.edit(event)
-                    } label: {
-                        Label(L("Reminders"), systemImage: "bell")
-                    }
-                    .disabled(event.loading)
                 }
                 Menu {
+                    if !row.editable {
+                        Button {
+                            model.edit(event)
+                        } label: {
+                            Label(L("Reminders"), systemImage: "bell")
+                        }
+                    }
                     Button {
                         model.duplicate(event)
                     } label: {
@@ -246,26 +236,157 @@ private struct LocationRow: View {
     }
 }
 
+/// The person's own answer to an invitation: the three answers while it waits for one, then
+/// what they said with a way to change it.
+private struct AnswerSection: View {
+    @Environment(AppModel.self) private var model
+    let event: EventView
+    let response: String
+
+    var body: some View {
+        Section {
+            if response == "NEEDS-ACTION" {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(invited)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button { answer("ACCEPTED") } label: { label(L("Accept")) }
+                            .buttonStyle(.borderedProminent)
+                        Button { answer("TENTATIVE") } label: { label(L("Maybe")) }
+                            .buttonStyle(.bordered)
+                        Button { answer("DECLINED") } label: { label(L("Decline")) }
+                            .buttonStyle(.bordered)
+                    }
+                    .buttonBorderShape(.roundedRectangle(radius: 12))
+                    .controlSize(.large)
+                }
+                .padding(.vertical, 4)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: answerSymbol(response))
+                        .foregroundStyle(answerColor(response))
+                    Text(own)
+                        .font(.headline)
+                        .foregroundStyle(answerColor(response))
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button(L("Going")) { answer("ACCEPTED") }
+                        Button(L("Maybe")) { answer("TENTATIVE") }
+                        Button(L("Not going")) { answer("DECLINED") }
+                    } label: {
+                        Text(L("Change")).font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
+            }
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+    }
+
+    private func answer(_ value: String) {
+        model.engine.respond(key: event.row.key, answer: value)
+    }
+
+    private var invited: String {
+        guard let organizer = event.organizer else { return L("You are invited. Are you going?") }
+        return L("%@ invited you. Are you going?", event.organizerName.isEmpty ? organizer : event.organizerName)
+    }
+
+    private var own: String {
+        switch response {
+        case "ACCEPTED": L("You're going")
+        case "TENTATIVE": L("You might go")
+        default: L("You're not going")
+        }
+    }
+}
+
+/// A person of the event: their initials, name and address, and their part or answer.
 struct PersonRow: View {
     let name: String
     let address: String
     let detail: String
-    let symbol: String
+    let tint: Color
+    var room = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24)
+        HStack(spacing: 12) {
+            Avatar(name: name, address: address, room: room)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name.isEmpty ? address : name)
-                if !name.isEmpty {
-                    Text(address).font(.caption).foregroundStyle(.secondary)
+                if name.isEmpty {
+                    Text(address).lineLimit(1).truncationMode(.middle)
+                } else {
+                    Text(name)
+                    Text(address).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
-            Spacer()
-            Text(detail).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(detail)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(tint.opacity(0.12), in: Capsule())
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+/// Up to two initials on a color that stays the same for the address; a room shows a building.
+private struct Avatar: View {
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 34
+    let name: String
+    let address: String
+    let room: Bool
+
+    private static let colors: [Color] = [
+        Color(red: 0.12, green: 0.44, blue: 0.70), Color(red: 0.18, green: 0.49, blue: 0.20),
+        Color(red: 0.48, green: 0.25, blue: 0.69), Color(red: 0.70, green: 0.15, blue: 0.12),
+        Color(red: 0.60, green: 0.35, blue: 0.0), Color(red: 0.0, green: 0.47, blue: 0.42),
+        Color(red: 0.36, green: 0.42, blue: 0.75),
+    ]
+
+    var body: some View {
+        ZStack {
+            if room {
+                Circle().fill(Color(uiColor: .tertiarySystemFill))
+                Image(systemName: "building.2").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Circle().fill(Self.colors[abs(address.lowercased().unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Self.colors.count])
+                Text(initials).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var initials: String {
+        let words = name.split(whereSeparator: { $0.isWhitespace }).filter { $0.first?.isLetter == true }
+        if !words.isEmpty { return words.prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined() }
+        return address.first.map { String($0).uppercased() } ?? "?"
+    }
+}
+
+/// An answer's color, dark enough to read as text in light mode and light enough in dark mode.
+func answerColor(_ response: String) -> Color {
+    let pair: (light: UIColor, dark: UIColor)
+    switch response {
+    case "ACCEPTED": pair = (UIColor(red: 0.11, green: 0.50, blue: 0.27, alpha: 1), UIColor(red: 0.30, green: 0.82, blue: 0.49, alpha: 1))
+    case "TENTATIVE": pair = (UIColor(red: 0.60, green: 0.36, blue: 0.0, alpha: 1), UIColor(red: 1.0, green: 0.70, blue: 0.25, alpha: 1))
+    case "DECLINED": pair = (UIColor(red: 0.71, green: 0.14, blue: 0.09, alpha: 1), UIColor(red: 1.0, green: 0.42, blue: 0.38, alpha: 1))
+    default: return .secondary
+    }
+    return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
+}
+
+/// How long a timed event is, in the person's language.
+func lengthText(_ row: EventRow) -> String {
+    Duration.seconds(max(0, row.end - row.start)).formatted(.units(allowed: [.hours, .minutes], width: .wide))
 }
 
 /// How a repetition reads: the browser's words for its choices, otherwise its parts.

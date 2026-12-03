@@ -42,6 +42,10 @@ fn the_events_of_every_calendar_of_every_workspace_in_one_view() {
     let offsite = events.items.iter().find(|e| e.title == "Offsite").unwrap();
     assert!(offsite.all_day && offsite.start_day.len() == 10);
     assert_eq!(offsite.origin, "Team · Acme");
+    let workshop = events.items.iter().find(|e| e.title == "Workshop").unwrap();
+    assert_eq!(workshop.origin, "Nordlicht", "a calendar named like its workspace is named once");
+    assert!(events.items.iter().any(|e| e.title == "Release planning" && e.own_video));
+    assert!(!offsite.own_video);
     assert_eq!(engine.calendars().sections.iter().map(|s| s.calendars.len()).sum::<usize>(), 3);
 }
 

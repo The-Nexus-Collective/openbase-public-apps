@@ -95,6 +95,8 @@ pub struct EventRow {
     pub response: Option<String>,
     /// The first link of an online meeting.
     pub meeting: Option<String>,
+    /// The event has its own video meeting, joined through `join_meeting`.
+    pub own_video: bool,
     /// The calendar and, with several workspaces, the workspace.
     pub origin: String,
 }
