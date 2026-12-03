@@ -1327,7 +1327,7 @@
   "actions": {
     "accountBalance": {
       "effect": "read",
-      "description": "The hours on the overtime account of an employment on a day (today when empty), with the lowest it may go (overtime-account@1 balance). The person, their manager, HR, and apps HR lets draw time off read it."
+      "description": "The hours on the overtime account of an employment on a day (today when empty), with the lowest it may go, and with hours given what drawing them would cost after the time-off factor (overtime-account@1 balance). The person, their manager, HR, and apps HR lets draw time off read it."
     },
     "allowApp": {
       "effect": "write",
@@ -1689,11 +1689,12 @@
     },
     {
       "id": "R25",
-      "text": "A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13).",
+      "text": "A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13). Before it asks, the app may ask what hours off would cost: the balance answers the same price draw would book.",
       "enforcedBy": [
+        "accountBalance",
+        "allowApp",
         "drawTimeOff",
-        "releaseTimeOff",
-        "allowApp"
+        "releaseTimeOff"
       ]
     },
     {
@@ -3019,6 +3020,17 @@
       "given": "a table of months with a person, a state and figures",
       "when": "it is drawn on a phone, where a row is one card",
       "then": "the person shows by name and every figure with its label"
+    },
+    {
+      "id": "S104",
+      "rule": "R25",
+      "covers": [
+        "accountBalance"
+      ],
+      "expect": "allowed",
+      "given": "Leave may draw; a German account at factor 1 and a Polish one where the employer's time off counts 1.5 per hour",
+      "when": "Leave asks the balance what 2 and 3 hours off would cost",
+      "then": "2 hours cost 2 in Germany; in Poland 3 hours cost 2 set by the employer and 3 at the person's request; without hours no cost comes back"
     }
   ],
   "answers": {},

@@ -36,7 +36,7 @@ describe('the overtime account', () => {
     await expect(as('employee').action('bookAccount', { person: people.employee.id, employment: job.employeeJob, kind: 'adjustment', hours: 40, date: daysAgo(40), note: 'More please' })).rejects.toMatchObject({ status: 403 })
   })
 
-  it('[S49][S54][S98] Leave draws time off in lieu only once HR allows it, once per absence, never below the floor', async () => {
+  it('[S49][S54][S98][S104] Leave draws time off in lieu only once HR allows it, once per absence, never below the floor', async () => {
     const input = { employment: job.employeeJob, hours: 5, date: daysAgo(-3), source: 'absence@1:leave:a1' }
     await hr.action('allowApp', { app: LEAVE.id, allowed: false })
     await expect(leave.action('drawTimeOff', input)).rejects.toMatchObject({ status: 403 })
@@ -48,6 +48,10 @@ describe('the overtime account', () => {
     expect((await leave.action<{ id: string }>('drawTimeOff', input)).id).toBe(first.id)
     await expect(leave.action('drawTimeOff', { ...input, hours: 10, source: 'absence@1:leave:a2' })).rejects.toMatchObject({ code: 'conflict' })
     expect(await leave.action('accountBalance', { employment: job.employeeJob })).toMatchObject({ hours: 3, floor: 0 })
+    expect(await leave.action('accountBalance', { employment: job.employeeJob, hours: 2 })).toMatchObject({ hours: 3, floor: 0, cost: 2 })
+    expect(await leave.action('accountBalance', { employment: job.colleagueJob, hours: 3, by: 'employer' })).toMatchObject({ cost: 2 })
+    expect(await leave.action('accountBalance', { employment: job.colleagueJob, hours: 3, by: 'person' })).toMatchObject({ cost: 3 })
+    expect(await leave.action('accountBalance', { employment: job.employeeJob })).not.toHaveProperty('cost')
     await expect(as('employee').action('drawTimeOff', input)).rejects.toMatchObject({ status: 403 })
   })
 

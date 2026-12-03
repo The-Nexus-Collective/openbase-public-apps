@@ -71,8 +71,9 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   manager on Team.
 - **`overtime-account@1`** (T13, L27): Time defines and holds it on
   `account`. A leave app that HR allows on the account page (`callers`)
-  calls as itself `balance`, `draw` (once per absence `source`, refused
-  below the floor) and `release` (a reversal).
+  calls as itself `balance` (with `hours` and `by` it also answers `cost`,
+  what `draw` would book after the time-off factor), `draw` (once per
+  absence `source`, refused below the floor) and `release` (a reversal).
 
 - **Months** (`/months`, T3, T14, T15): a month closes by itself on the
   legal entity's close day of the next month (default the 10th), or by HR

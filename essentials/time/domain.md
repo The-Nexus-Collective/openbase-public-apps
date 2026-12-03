@@ -54,8 +54,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: bookAccount, reverseBooking, account.journal
 - **R24** The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once and is shown apart as time off ahead; without target hours nothing is invented. The account page shows the person's last twelve months with target, worked and overtime (§11).
   - Enforced by: myBalances, accountBalance, monthHistory
-- **R25** A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13).
-  - Enforced by: drawTimeOff, releaseTimeOff, allowApp
+- **R25** A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13). Before it asks, the app may ask what hours off would cost: the balance answers the same price draw would book.
+  - Enforced by: accountBalance, allowApp, drawTimeOff, releaseTimeOff
 - **R26** An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.
   - Enforced by: account.access, myBalances, monthHistory
 - **R27** A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11). A legal entity may count it per week instead: a week's days offset each other and the week's result is booked on its last day (§11).
@@ -809,6 +809,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When it is drawn on a phone, where a row is one card
 - Then the person shows by name and every figure with its label
 - Covers: timesheetDays
+
+### S104 (R25)
+
+- Given Leave may draw; a German account at factor 1 and a Polish one where the employer's time off counts 1.5 per hour
+- When Leave asks the balance what 2 and 3 hours off would cost
+- Then 2 hours cost 2 in Germany; in Poland 3 hours cost 2 set by the employer and 3 at the person's request; without hours no cost comes back
+- Covers: accountBalance
 
 ## Shared data
 

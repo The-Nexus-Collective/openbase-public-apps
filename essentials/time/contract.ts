@@ -25,10 +25,10 @@ export const overtimeAccountContract: ContractDefinition = {
   actions: {
     balance: {
       description:
-        'The hours on the overtime account of one employment on a day (today when `on` is empty): closed periods, open overtime of the country rules, adjustments, payouts and time off already drawn; `floor` is the lowest the account may go (0 unless the legal entity allows a deficit). For a leave app that checks an hour-based request before it is approved.',
+        'The hours on the overtime account of one employment on a day (today when `on` is empty): closed periods, open overtime of the country rules, adjustments, payouts and time off already drawn; `floor` is the lowest the account may go (0 unless the legal entity allows a deficit). With `hours` (and `by`, as for draw) it also answers `cost`: what drawing those hours off on that day would take from the account, after the time-off factor. For a leave app that checks an hour-based request before it is approved: it fits while hours minus cost stays at or above floor.',
       apps: true,
-      input: { type: 'object', properties: { employment, on: date }, required: ['employment'] },
-      output: { type: 'object', properties: { hours: { type: 'number' }, floor: { type: 'number' } }, required: ['hours', 'floor'] },
+      input: { type: 'object', properties: { employment, on: date, hours: { type: 'number', minimum: 0.01, maximum: 2000 }, by: { type: 'string', enum: ['person', 'employer'] } }, required: ['employment'] },
+      output: { type: 'object', properties: { hours: { type: 'number' }, floor: { type: 'number' }, cost: { type: 'number' } }, required: ['hours', 'floor'] },
     },
     draw: {
       description:

@@ -174,18 +174,27 @@ export const accountBalance = defineAction(
   app,
   {
     description:
-      'The hours on the overtime account of an employment on a day (today when empty), with the lowest it may go (overtime-account@1 balance). The person, their manager, HR, and apps HR lets draw time off read it.',
+      'The hours on the overtime account of an employment on a day (today when empty), with the lowest it may go, and with hours given what drawing them would cost after the time-off factor (overtime-account@1 balance). The person, their manager, HR, and apps HR lets draw time off read it.',
     effect: 'read',
-    input: { employment: f.string({ required: true, maxLength: 200, label: 'Employment' }), on: f.date({ label: 'Day' }) },
-    output: { hours: f.number({ required: true }), floor: f.number({ required: true }) },
+    input: {
+      employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+      on: f.date({ label: 'Day' }),
+      hours: f.number({ min: 0.01, max: 2000, label: 'Hours off', description: 'Time off to price: the answer adds what drawing it would cost.' }),
+      by: f.enum(['person', 'employer'] as const, { label: 'Set by', description: 'As for draw: the person asked for it, or the employer set it.' }),
+    },
+    output: { hours: f.number({ required: true }), floor: f.number({ required: true }), cost: f.number() },
   },
   async (input, ctx) => {
     const person = await personOf(ctx, input.employment)
     if (!person) throw notFound('Employment')
     if (ctx.user.app) await requireCaller(ctx)
     else if (person !== ctx.user.id && !(await ctx.access.me()).reports.includes(person) && !(await isTimeAdmin(ctx)) && !(await isPayroll(ctx)) && !(await scopesOf(ctx)).size) throw forbidden('Only the person, their manager and HR read this account')
-    const b = await balanceOf(ctx, person, input.employment, input.on ?? today())
-    return { hours: b.hours, floor: b.floor }
+    const on = input.on ?? today()
+    const b = await balanceOf(ctx, person, input.employment, on)
+    if (input.hours === undefined || input.hours === null) return { hours: b.hours, floor: b.floor }
+    // The same price draw would charge (T13, PL36), so a leave app checks what will be booked.
+    const factor = await timeOffFactor(ctx, person, input.employment, on, input.by ?? 'person')
+    return { hours: b.hours, floor: b.floor, cost: round(input.hours / factor) }
   },
 )
 
