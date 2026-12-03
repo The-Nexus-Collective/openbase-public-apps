@@ -5,7 +5,7 @@ import { accountOf, employmentsOfPerson, legalEntities, quietly, text, timeZoneO
 import { assignmentOn, settingsOn, withPolicy, type PolicyRow, type Settings, type SettingsRow } from '../shared/settings'
 import { COUNTING } from '../shared/states'
 import { addDays, entryIssues, inEditWindow, localDay, MAX_ENTRY_HOURS, overlaps, placeAll, type Day } from '../shared/time'
-import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrTeamFor, invalid, isTimeAdmin, notFound, reader, scopesOf, type Ctx, type Rec } from './model'
 import { requireOpen } from './months'
 
 type Entry = Rec<'entries'>
@@ -70,16 +70,17 @@ export async function recordingFor(ctx: Ctx, person: string, day: Day, wanted: s
   return { employment, legalEntity, timeZone, settings, manager, trustBased }
 }
 
-type Who = { self: boolean; hr: boolean; manager: boolean }
+type Who = { self: boolean; hr: boolean; manager: boolean; scoped: Set<string> }
 
-/** Who acts: the person, HR, or the person's manager; anyone else is refused. */
+/** Who acts: the person, HR, HR for some legal entities, or the person's manager; anyone else is refused. */
 async function requireFor(ctx: Ctx, person: string): Promise<Who> {
   if (ctx.user.app) throw forbidden('People record their own time; HR records for others')
   const hr = await isTimeAdmin(ctx)
   const self = person === ctx.user.id
   const manager = !self && !hr && (await ctx.access.me()).reports.includes(person)
-  if (!self && !hr && !manager) throw forbidden('Only HR, or the manager where the policy lets them, records or changes the time of someone else')
-  return { self, hr, manager }
+  const scoped = self || hr ? new Set<string>() : await scopesOf(ctx)
+  if (!self && !hr && !manager && !scoped.size) throw forbidden('Only HR, or the manager where the policy lets them, records or changes the time of someone else')
+  return { self, hr, manager, scoped }
 }
 
 /**
@@ -88,7 +89,11 @@ async function requireFor(ctx: Ctx, person: string): Promise<Who> {
  * like HR, with a reason; a person whose timesheet is read-only changes
  * nothing of their own.
  */
-function actingAs(who: Who, rec: Recording): { self: boolean; hr: boolean } {
+function actingAs(who: Who, rec: Pick<Recording, 'settings' | 'legalEntity'>): { self: boolean; hr: boolean } {
+  // HR for some legal entities acts as HR for the people of those legal entities only (§17).
+  const scopedHr = !who.self && !who.hr && Boolean(rec.legalEntity && who.scoped.has(rec.legalEntity))
+  if (scopedHr) return { self: false, hr: true }
+  if (!who.self && !who.hr && !who.manager) throw forbidden('You are HR for other legal entities only')
   if (who.manager && !rec.settings.managersCorrect) throw forbidden('This person’s policy lets only HR correct their time')
   if (who.self && !who.hr && !rec.settings.timesheet) throw forbidden('Your timesheet is read-only: your manager or HR changes it')
   return { self: who.self, hr: who.hr || who.manager }
@@ -233,6 +238,7 @@ async function stopClock(ctx: Ctx, person: string, who: Who, input: { end?: stri
     note: clean(input.note) ?? clock.note,
     reason: null,
     changedBy: null,
+    hrTeam: await hrTeamFor(ctx, clock.legalEntity),
   })
   await clocks.delete(clock.id)
   return { id: made.id, workday, state }
@@ -288,6 +294,7 @@ export const saveEntry = defineAction(
       note: clean(input.note),
       reason,
       changedBy: as.self ? null : ctx.user.id,
+      hrTeam: await hrTeamFor(ctx, rec.legalEntity),
     }
     const saved = existing
       ? await rows.update(existing.id, data, { expectedVersion: existing.version })
@@ -319,7 +326,7 @@ export const withdrawEntry = defineAction(
     await requireOpen(ctx, entry.person, entry.employment ?? null, [entry.workday])
     const zoneToday = localDay(Date.now(), entry.timeZone)
     const settings = await settingsFor(ctx, entry.person, entry.legalEntity ?? null, entry.workday)
-    const as = actingAs(who, { settings } as Recording)
+    const as = actingAs(who, { settings, legalEntity: entry.legalEntity ?? null })
     const inside = inEditWindow(entry.workday, zoneToday, settings.editDays)
     const reason = clean(input.reason)
     if (!as.hr && !inside) throw forbidden('This day is outside the edit window: ask HR to withdraw the entry')

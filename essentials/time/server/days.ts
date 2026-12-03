@@ -6,7 +6,7 @@ import { settle, type OwedDay } from '../shared/owed'
 import { COUNTING } from '../shared/states'
 import { localTime } from '../shared/time'
 import { absentOf, contextOf, planOf, type Context } from './facts'
-import { reader, type Ctx, type Rec } from './model'
+import { hrTeamFor, reader, type Ctx, type Rec } from './model'
 import { ensureMonth } from './months'
 import { noteWeeks } from './weeks'
 
@@ -100,6 +100,7 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
   const store = ctx.db.collection('days')
   const existing = await store.list({ where: { person, date: { gte: from, lte: to } }, limit: 500 })
   const mine = existing.filter((d) => (d.employment ?? null) === employment)
+  const team = await hrTeamFor(ctx, c.facts.legalEntity || legalEntity)
   const seen = new Set<string>()
   for (const day of workdays.filter((d) => d.date >= from && d.date <= to)) {
     const brk = breakOf(c, day)
@@ -133,6 +134,7 @@ export async function computeDays(ctx: Ctx, person: string, employment: string |
       windows,
       owed,
       owedOpen: owed.filter((o) => o.state !== 'given').length,
+      hrTeam: team,
     }
     await ensureMonth(ctx, person, employment, c.facts.legalEntity || legalEntity, day.date)
     if (found) await store.update(found.id, data, { expectedVersion: found.version })

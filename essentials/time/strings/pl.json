@@ -253,5 +253,8 @@
   "policy_upperCap": "Najwyższe saldo",
   "policy_timeOffFactor": "Godziny wolne za godzinę nadliczbową",
   "wouldChange": "Zmieniłoby się",
-  "driftLine": "{what}: {closed} → {now}"
+  "driftLine": "{what}: {closed} → {now}",
+  "hrScopes": "HR dla wybranych podmiotów",
+  "hrScopesHint": "Widzą i poprawiają czas tylko osób z tych podmiotów, tak jak administratorzy Czasu pracy robią to dla wszystkich.",
+  "addHrScope": "Dodaj HR dla podmiotów"
 }

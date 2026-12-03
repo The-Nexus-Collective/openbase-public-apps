@@ -6,7 +6,7 @@ import { checkSetting, createValues, rulesState, SETTING_BASES, type RoomCheck, 
 import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { LIMITS } from '../shared/settings'
-import { invalid, reader, requireTimeAdmin } from './model'
+import { invalid, reader, requireSetup } from './model'
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -88,7 +88,7 @@ export const saveSettings = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requireSetup(ctx)
     const issues = [outside('closeDay', input.closeDay), outside('editDays', input.editDays), outside('splitHours', input.splitHours)].filter((i): i is string => i !== null)
     if (!DAY.test(input.validFrom)) issues.push('validFrom: a day as YYYY-MM-DD')
     const entity = (await legalEntities(reader(ctx))).find((e) => e.ref === input.legalEntity)

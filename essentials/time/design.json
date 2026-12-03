@@ -10,6 +10,7 @@
         ],
         "write": [
           "role:timeAdmin",
+          "role:timeSetup",
           "app"
         ]
       },
@@ -140,12 +141,14 @@
         "read": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
           "app"
         ],
         "write": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
           "app"
         ]
@@ -237,6 +240,11 @@
           "type": "person",
           "label": "Last changed by",
           "description": "Set when someone other than the person changed the entry."
+        },
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
         }
       },
       "guarantees": {
@@ -368,6 +376,7 @@
         "read": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
           "app"
         ],
@@ -378,6 +387,11 @@
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
+        },
         "key": {
           "type": "string",
           "required": true,
@@ -457,6 +471,7 @@
           "access": {
             "read": [
               "owner",
+              "field:hrTeam",
               "role:timeAdmin",
               "app"
             ],
@@ -496,6 +511,7 @@
         "read": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
           "app"
         ],
@@ -506,6 +522,11 @@
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
+        },
         "key": {
           "type": "string",
           "required": true,
@@ -688,18 +709,26 @@
         "read": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
+          "role:timePayroll",
           "app",
           "field:callerApp"
         ],
         "write": [
           "role:timeAdmin",
+          "role:timePayroll",
           "app"
         ]
       },
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
+        },
         "person": {
           "type": "person",
           "required": true,
@@ -803,7 +832,9 @@
         "read": [
           "owner",
           "manager",
+          "field:hrTeam",
           "role:timeAdmin",
+          "role:timePayroll",
           "app"
         ],
         "write": [
@@ -813,6 +844,11 @@
       "writes": "actions",
       "classification": "personal",
       "fields": {
+        "hrTeam": {
+          "type": "people",
+          "label": "HR for this legal entity",
+          "description": "People HR named as HR for the record’s legal entity only; Time keeps it (§17)."
+        },
         "key": {
           "type": "string",
           "required": true,
@@ -889,6 +925,7 @@
             "label": "Close",
             "by": [
               "role:timeAdmin",
+              "role:timePayroll",
               "app"
             ],
             "sets": [
@@ -906,6 +943,7 @@
             "label": "Reopen",
             "by": [
               "role:timeAdmin",
+              "role:timePayroll",
               "app"
             ],
             "sets": [
@@ -926,11 +964,13 @@
       "access": {
         "read": [
           "role:timeAdmin",
+          "role:timePayroll",
           "app",
           "field:person"
         ],
         "write": [
           "role:timeAdmin",
+          "role:timePayroll",
           "app",
           "field:person"
         ]
@@ -1043,6 +1083,7 @@
         ],
         "write": [
           "role:timeAdmin",
+          "role:timeSetup",
           "app"
         ]
       },
@@ -1142,10 +1183,12 @@
           "owner",
           "manager",
           "role:timeAdmin",
+          "role:timeSetup",
           "app"
         ],
         "write": [
           "role:timeAdmin",
+          "role:timeSetup",
           "app"
         ]
       },
@@ -1178,6 +1221,39 @@
       "guarantees": {
         "revision": true
       }
+    },
+    "hrScopes": {
+      "label": "HR scopes",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "legalEntities": {
+          "type": "json",
+          "required": true,
+          "label": "Legal entities",
+          "description": "The legal-entity@1 refs they are HR for."
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ]
     }
   },
   "roles": {
@@ -1185,6 +1261,14 @@
       "label": "Time admin",
       "description": "HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.",
       "default": "admin"
+    },
+    "timeSetup": {
+      "label": "Time setup",
+      "description": "Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time."
+    },
+    "timePayroll": {
+      "label": "Time payroll",
+      "description": "Closes and reopens months, books on overtime accounts and runs the exports for payroll."
     }
   },
   "actions": {
@@ -1279,6 +1363,10 @@
     "saveEntry": {
       "effect": "write",
       "description": "Adds or changes an entry with start and end (T2) and a break inside it. The person changes their own days within the edit window at once (not with a read-only timesheet; a running clock stops first); an older day needs a reason and waits for an approval (T3). HR, and managers where the policy lets them, record or change anyone’s time with a reason. Overlaps are refused. The entry counts for the day it starts on, or the one before within the workday split (T4)."
+    },
+    "saveHrScope": {
+      "effect": "write",
+      "description": "Time admins name someone HR for some legal entities only (§17): they read and correct the time, workdays, weeks, months and accounts of the people of those legal entities, as Time admins do for everyone. An empty list ends it."
     },
     "savePolicy": {
       "effect": "write",
@@ -1702,6 +1790,26 @@
       "enforcedBy": [
         "months.drift",
         "reopenMonth"
+      ]
+    },
+    {
+      "id": "R46",
+      "text": "Rights are separate (§17): Time admins do everything; the role Time setup keeps the settings and policies and reads no one's time; the role Time payroll closes and reopens months, books on accounts and runs the exports.",
+      "enforcedBy": [
+        "saveSettings",
+        "savePolicy",
+        "exportMonth",
+        "bookAccount",
+        "months.close"
+      ]
+    },
+    {
+      "id": "R47",
+      "text": "Time admins make someone HR for some legal entities only: they read and correct the time, workdays, weeks, months and accounts of those legal entities' people, as Time admins do for everyone, and nothing of other legal entities; ending it takes the access away (§17).",
+      "enforcedBy": [
+        "saveHrScope",
+        "entries.access",
+        "entries.hrTeam"
       ]
     }
   ],
@@ -2647,6 +2755,56 @@
       "given": "a closed month's totals",
       "when": "Time compares them with the same figures, and with 1 hour more worked",
       "then": "nothing; then worked and overtime"
+    },
+    {
+      "id": "S88",
+      "rule": "R46",
+      "covers": [
+        "saveSettings",
+        "savePolicy",
+        "exportMonth",
+        "bookAccount"
+      ],
+      "expect": "refused",
+      "given": "a colleague with the role Time setup",
+      "when": "they save settings and a policy, export a month and book on an account",
+      "then": "settings and policy are saved; the export and the booking are refused"
+    },
+    {
+      "id": "S89",
+      "rule": "R46",
+      "covers": [
+        "bookAccount",
+        "exportMonth",
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a colleague with the role Time payroll",
+      "when": "they book on an account, export a month and save settings",
+      "then": "the booking and the export work; the settings are refused"
+    },
+    {
+      "id": "S90",
+      "rule": "R47",
+      "covers": [
+        "saveHrScope",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a colleague made HR for the German GmbH",
+      "when": "they read and correct an employee's entry of the GmbH with a reason",
+      "then": "they read it, the correction counts and names them"
+    },
+    {
+      "id": "S91",
+      "rule": "R47",
+      "covers": [
+        "saveHrScope"
+      ],
+      "expect": "refused",
+      "given": "the colleague HR for the German GmbH, then no longer",
+      "when": "they read an entry outside the GmbH, and the GmbH's entry after the scope ended",
+      "then": "they see nothing"
     }
   ],
   "answers": {},

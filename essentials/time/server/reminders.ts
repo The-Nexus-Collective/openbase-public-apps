@@ -7,7 +7,7 @@ import { strings, type Key } from '../shared/strings'
 import { dayKey } from './days'
 import { localDay } from '../shared/time'
 import { contextOf, planOf } from './facts'
-import { reader, type Ctx } from './model'
+import { hrTeamFor, reader, type Ctx } from './model'
 
 const CLOCK_HOURS = 12
 
@@ -58,7 +58,7 @@ export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '
       // The missing day is a record of its own: the manager's list shows it, and the reminder points to it.
       const key = dayKey(person, job.ref, yesterday)
       const [had] = await ctx.db.collection('days').list({ where: { key }, limit: 1 })
-      const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: named ?? 'time.missing', severity: named ? 'warning' : 'info', data: { day: yesterday } }], hrFindings: [], windows: {} }))
+      const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: named ?? 'time.missing', severity: named ? 'warning' : 'info', data: { day: yesterday } }], hrFindings: [], windows: {}, hrTeam: await hrTeamFor(ctx, text(job.legalEntity)) }))
       await tell(ctx, person, named ? ruleKey(named) : 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
     }
     // MiLoG § 17 (G9): for the flagged, a planned workday six days ago still without time is due by the end of tomorrow.

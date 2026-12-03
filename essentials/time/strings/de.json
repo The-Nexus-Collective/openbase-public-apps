@@ -253,5 +253,8 @@
   "policy_upperCap": "Höchstsaldo",
   "policy_timeOffFactor": "Freizeit je Überstunde",
   "wouldChange": "Würde sich ändern",
-  "driftLine": "{what}: {closed} → {now}"
+  "driftLine": "{what}: {closed} → {now}",
+  "hrScopes": "HR für einzelne Gesellschaften",
+  "hrScopesHint": "Sie sehen und korrigieren nur die Zeiten der Personen dieser Gesellschaften, wie Time-Admins es für alle tun.",
+  "addHrScope": "HR für Gesellschaften hinzufügen"
 }

@@ -253,5 +253,8 @@
   "policy_upperCap": "Highest balance",
   "policy_timeOffFactor": "Hours off per overtime hour",
   "wouldChange": "Would change",
-  "driftLine": "{what}: {closed} → {now}"
+  "driftLine": "{what}: {closed} → {now}",
+  "hrScopes": "HR for some legal entities",
+  "hrScopesHint": "They read and correct the time of the people of these legal entities only, as Time admins do for everyone.",
+  "addHrScope": "Add HR for legal entities"
 }

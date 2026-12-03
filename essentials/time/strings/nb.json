@@ -253,5 +253,8 @@
   "policy_upperCap": "Høyeste saldo",
   "policy_timeOffFactor": "Timer fri per overtidstime",
   "wouldChange": "Ville endret seg",
-  "driftLine": "{what}: {closed} → {now}"
+  "driftLine": "{what}: {closed} → {now}",
+  "hrScopes": "HR for enkelte juridiske enheter",
+  "hrScopesHint": "De ser og retter tiden bare for personene i disse enhetene, slik Time-administratorer gjør for alle.",
+  "addHrScope": "Legg til HR for enheter"
 }

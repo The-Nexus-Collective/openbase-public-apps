@@ -8,6 +8,7 @@ import type { LegalEntity } from '../../shared/hr'
 import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
+import { HrScopes } from './scopes'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -162,6 +163,7 @@ export function SettingsPage() {
       ) : (
         <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
       )}
+      {admin && entities.length > 0 && <HrScopes entities={entities} />}
       {open && (
         <SettingsDialog
           entity={open}

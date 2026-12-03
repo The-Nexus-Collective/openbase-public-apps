@@ -8,6 +8,11 @@ import { MAX_BREAK_MINUTES } from './shared/time'
 
 /** HR runs Time: settings per legal entity, flags, corrections in closed months, the exports. */
 const HR = ['role:timeAdmin', 'app'] as const
+/** HR for some legal entities only: the people a scope names, stamped on each record of those legal entities (§17). */
+const SCOPED = 'field:hrTeam' as const
+const SETUP = ['role:timeAdmin', 'role:timeSetup', 'app'] as const
+const PAYROLL = ['role:timeAdmin', 'role:timePayroll', 'app'] as const
+const hrTeam = () => f.people({ label: 'HR for this legal entity', description: 'People HR named as HR for the record’s legal entity only; Time keeps it (§17).' })
 
 /**
  * What a legal entity decided for Time, from `validFrom` until the next
@@ -18,7 +23,7 @@ const settings = defineCollection({
   label: 'Settings',
   classification: 'internal',
   writes: 'actions',
-  access: { read: ['members', 'app'], write: [...HR] },
+  access: { read: ['members', 'app'], write: [...SETUP] },
   unique: [['legalEntity', 'validFrom']],
   fields: {
     legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity', description: 'The legal-entity@1 ref as HR Core gave it.' }),
@@ -54,9 +59,9 @@ const entries = defineCollection({
   access: {
     owner: 'person',
     // The manager is the workspace's: they read their reports' days, totals and warnings (T18).
-    read: ['owner', 'manager', ...HR],
+    read: ['owner', 'manager', SCOPED, ...HR],
     // Managers correct their reports' time where the policy lets them; the actions check it and ask for a reason.
-    write: ['owner', 'manager', ...HR],
+    write: ['owner', 'manager', SCOPED, ...HR],
   },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
@@ -72,6 +77,7 @@ const entries = defineCollection({
     note: f.text({ maxLength: 500, label: 'Note' }),
     reason: f.text({ maxLength: 500, label: 'Reason for the change', description: 'Asked when an entry is changed after the edit window or by HR.' }),
     changedBy: f.person({ label: 'Last changed by', description: 'Set when someone other than the person changed the entry.' }),
+    hrTeam: hrTeam(),
   },
   guarantees: { revision: true, retention: { years: 2 } },
 })
@@ -131,9 +137,10 @@ const days = defineCollection({
   label: 'Workdays',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...HR], write: ['app'] },
   unique: [['key']],
   fields: {
+    hrTeam: hrTeam(),
     key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and day.' }),
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ maxLength: 200, label: 'Employment' }),
@@ -146,7 +153,7 @@ const days = defineCollection({
     missing: f.boolean({ label: 'Nothing recorded', description: 'A planned workday without time and without an absence, found the next morning (T5).' }),
     warnings: f.number({ min: 0, integer: true, label: 'Warnings', description: 'How many warnings the day has, for the manager’s lists.' }),
     findings: f.json({ label: 'Warnings', description: 'What the country rules found: [{ rule, severity, data }]; never blocks.' }),
-    hrFindings: f.json({ label: 'Protected warnings', description: 'Warnings that follow from a flag, for the person and HR only.', access: { read: ['owner', ...HR], write: ['app'] } }),
+    hrFindings: f.json({ label: 'Protected warnings', description: 'Warnings that follow from a flag, for the person and HR only.', access: { read: ['owner', SCOPED, ...HR], write: ['app'] } }),
     windows: f.json({ label: 'Premium windows', description: 'Hours per window kind, e.g. { "night": 2.5, "sunday": 8 } (T16).' }),
     owed: f.json({ label: 'Days off owed', description: 'What the law owes for work on this day, with its span and whether it was given: [{ kind, rule, from, to, state, givenOn }] (G5, PL38).' }),
     owedOpen: f.number({ min: 0, integer: true, label: 'Days off still owed', description: 'How many of them are open or overdue.' }),
@@ -164,9 +171,10 @@ const weeks = defineCollection({
   label: 'Weeks to approve',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...HR], write: ['app'] },
   unique: [['key']],
   fields: {
+    hrTeam: hrTeam(),
     key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and week.' }),
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ maxLength: 200, label: 'Employment' }),
@@ -207,9 +215,10 @@ const account = defineCollection({
   kind: 'journal',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'manager', ...HR, 'field:callerApp'], write: [...HR] },
+  access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...PAYROLL, 'field:callerApp'], write: [...PAYROLL] },
   amounts: ['hours'],
   fields: {
+    hrTeam: hrTeam(),
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ required: true, maxLength: 200, label: 'Employment', description: 'The employment@1 ref.' }),
     hours: f.number({ required: true, label: 'Hours', description: 'Plus adds to the account, minus takes from it.' }),
@@ -242,9 +251,10 @@ const months = defineCollection({
   label: 'Months',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  access: { owner: 'person', read: ['owner', 'manager', SCOPED, ...PAYROLL], write: ['app'] },
   unique: [['key']],
   fields: {
+    hrTeam: hrTeam(),
     key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and month.' }),
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ maxLength: 200, label: 'Employment' }),
@@ -261,8 +271,8 @@ const months = defineCollection({
     field: 'state',
     initial: 'open',
     transitions: {
-      close: { from: ['open'], to: 'closed', label: 'Close', by: ['role:timeAdmin', 'app'], sets: ['totals', 'closedAt', 'closedBy', 'reason'] },
-      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: ['role:timeAdmin', 'app'], sets: ['reason', 'drift'] },
+      close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL], sets: ['totals', 'closedAt', 'closedBy', 'reason'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL], sets: ['reason', 'drift'] },
     },
   },
 })
@@ -276,7 +286,7 @@ const exports = defineCollection({
   label: 'Exports',
   classification: 'personal',
   writes: 'actions',
-  access: { read: [...HR, 'field:person'], write: [...HR, 'field:person'] },
+  access: { read: [...PAYROLL, 'field:person'], write: [...PAYROLL, 'field:person'] },
   fields: {
     kind: f.enum(['month', 'timesheet'] as const, { label: 'Kind' }),
     person: f.person({ label: 'Person', description: 'Whose timesheet; empty for a month export.' }),
@@ -316,7 +326,7 @@ const policies = defineCollection({
   label: 'Policies',
   classification: 'internal',
   writes: 'actions',
-  access: { read: ['members', 'app'], write: [...HR] },
+  access: { read: ['members', 'app'], write: [...SETUP] },
   unique: [['name']],
   fields: {
     name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
@@ -341,7 +351,7 @@ const assignments = defineCollection({
   label: 'Policy assignments',
   classification: 'personal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: [...HR] },
+  access: { owner: 'person', read: ['owner', 'manager', ...SETUP], write: [...SETUP] },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
     policy: f.ref('policies', { required: true, onDelete: 'restrict', label: 'Policy' }),
@@ -349,6 +359,23 @@ const assignments = defineCollection({
     to: f.date({ label: 'Until', description: 'Empty: until another assignment starts.' }),
   },
   guarantees: { revision: true },
+})
+
+/**
+ * Someone who is HR for some legal entities only (§17): they read and
+ * correct the time of the people of those legal entities, as Time admins do
+ * for everyone. Kept by Time admins; Time stamps the people on each record.
+ */
+const hrScopes = defineCollection({
+  label: 'HR scopes',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: [...HR] },
+  unique: [['person']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    legalEntities: f.json({ required: true, label: 'Legal entities', description: 'The legal-entity@1 refs they are HR for.' }),
+  },
 })
 
 export default defineApp({
@@ -360,8 +387,10 @@ export default defineApp({
   category: 'hr',
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
+    timeSetup: { label: 'Time setup', description: 'Keeps the settings per legal entity and the policies and who they apply to; reads no one’s time.' },
+    timePayroll: { label: 'Time payroll', description: 'Closes and reopens months, books on overtime accounts and runs the exports for payroll.' },
   },
-  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds, policies, assignments },
+  collections: { settings, entries, clocks, flags, days, weeks, account, connections, months, exports, holds, policies, assignments, hrScopes },
   contracts: {
     defines: CONTRACTS,
     asks: [...ASKED_CONTRACTS, 'approval@1', 'absence@1'],

@@ -3,7 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { LIMITS } from '../shared/settings'
 import { DAY } from '../shared/time'
-import { conflict, invalid, notFound, requireTimeAdmin } from './model'
+import { conflict, invalid, notFound, requireSetup } from './model'
 
 const MAX_PEOPLE = 200
 
@@ -33,7 +33,7 @@ export const savePolicy = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requireSetup(ctx)
     const name = input.name.trim()
     if (!name) throw invalid('Name the policy', ['name: required'])
     const { id, ...rest } = input
@@ -64,7 +64,7 @@ export const assignPolicy = defineAction(
     output: { assigned: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requireSetup(ctx)
     const issues: string[] = []
     if (!input.people.length || input.people.length > MAX_PEOPLE) issues.push(`people: 1 to ${MAX_PEOPLE}`)
     if (!DAY.test(input.from)) issues.push('from: a day')
@@ -91,7 +91,7 @@ export const endAssignment = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requireSetup(ctx)
     const row = await ctx.db.collection('assignments').get(input.id)
     if (!row) throw notFound('Assignment')
     if (!DAY.test(input.to) || input.to < row.from) throw invalid('The last day is before the assignment starts', ['to: not before from'])

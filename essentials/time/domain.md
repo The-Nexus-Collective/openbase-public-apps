@@ -96,6 +96,10 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveEntry
 - **R45** Open time follows every change (T12, T14): an absence approved, changed or cancelled in Leave computes its days again at once; every night the open days of the last weeks are computed again for changes of working time, holidays and company days; for months closed in the last three months HR sees what a change would alter, and reopening clears it.
   - Enforced by: months.drift, reopenMonth
+- **R46** Rights are separate (§17): Time admins do everything; the role Time setup keeps the settings and policies and reads no one's time; the role Time payroll closes and reopens months, books on accounts and runs the exports.
+  - Enforced by: saveSettings, savePolicy, exportMonth, bookAccount, months.close
+- **R47** Time admins make someone HR for some legal entities only: they read and correct the time, workdays, weeks, months and accounts of those legal entities' people, as Time admins do for everyone, and nothing of other legal entities; ending it takes the access away (§17).
+  - Enforced by: saveHrScope, entries.access, entries.hrTeam
 
 ## Scenarios
 
@@ -691,6 +695,34 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given a closed month's totals
 - When Time compares them with the same figures, and with 1 hour more worked
 - Then nothing; then worked and overtime
+
+### S88 (R46) - refused
+
+- Given a colleague with the role Time setup
+- When they save settings and a policy, export a month and book on an account
+- Then settings and policy are saved; the export and the booking are refused
+- Covers: saveSettings, savePolicy, exportMonth, bookAccount
+
+### S89 (R46)
+
+- Given a colleague with the role Time payroll
+- When they book on an account, export a month and save settings
+- Then the booking and the export work; the settings are refused
+- Covers: bookAccount, exportMonth, saveSettings
+
+### S90 (R47)
+
+- Given a colleague made HR for the German GmbH
+- When they read and correct an employee's entry of the GmbH with a reason
+- Then they read it, the correction counts and names them
+- Covers: saveHrScope, saveEntry
+
+### S91 (R47) - refused
+
+- Given the colleague HR for the German GmbH, then no longer
+- When they read an entry outside the GmbH, and the GmbH's entry after the scope ended
+- Then they see nothing
+- Covers: saveHrScope
 
 ## Shared data
 

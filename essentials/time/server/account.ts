@@ -8,7 +8,7 @@ import { creditedHours } from '../shared/account'
 import type { Settings } from '../shared/settings'
 import { DAY, localDay, localTime } from '../shared/time'
 import { absentOf, contextOf, planOf, type Context } from './facts'
-import { conflict, forbidden, invalid, isTimeAdmin, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrTeamFor, invalid, isPayroll, isTimeAdmin, notFound, reader, requirePayroll, requireTimeAdmin, scopesOf, type Ctx, type Rec } from './model'
 import { settingsFor } from './entries'
 import { trustBased } from './weeks'
 
@@ -178,7 +178,7 @@ export const accountBalance = defineAction(
     const person = await personOf(ctx, input.employment)
     if (!person) throw notFound('Employment')
     if (ctx.user.app) await requireCaller(ctx)
-    else if (person !== ctx.user.id && !(await ctx.access.me()).reports.includes(person) && !(await isTimeAdmin(ctx))) throw forbidden('Only the person, their manager and HR read this account')
+    else if (person !== ctx.user.id && !(await ctx.access.me()).reports.includes(person) && !(await isTimeAdmin(ctx)) && !(await isPayroll(ctx)) && !(await scopesOf(ctx)).size) throw forbidden('Only the person, their manager and HR read this account')
     const b = await balanceOf(ctx, person, input.employment, input.on ?? today())
     return { hours: b.hours, floor: b.floor }
   },
@@ -214,7 +214,7 @@ export const drawTimeOff = defineAction(
     const cost = round(input.hours / factor)
     if (before.hours - cost < before.floor) throw conflict(`The overtime account has ${before.hours} hours; ${cost} would take it below ${before.floor}`)
     const [made] = await ctx.db.collection('account').post([
-      { person, employment: input.employment, hours: -cost, kind: 'time-off', date: input.date, source: input.source, callerApp: [caller], factor, note: null },
+      { person, employment: input.employment, hours: -cost, kind: 'time-off', date: input.date, source: input.source, callerApp: [caller], factor, note: null, hrTeam: await hrTeamFor(ctx, text((await quietly(() => reader(ctx).get(input.employment), null))?.legalEntity)) },
     ])
     return { id: made!.id, balance: round(before.hours - cost) }
   },
@@ -258,7 +258,7 @@ export const bookAccount = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requirePayroll(ctx)
     const issues: string[] = []
     if (!DAY.test(input.date)) issues.push('date: a day')
     if (!input.hours) issues.push('hours: not zero')
@@ -270,8 +270,9 @@ export const bookAccount = defineAction(
       if (had) issues.push('kind: the account has an opening balance; reverse it first')
     }
     if (issues.length) throw invalid('The booking is not complete', issues)
+    const job = await quietly(() => reader(ctx).get(input.employment), null)
     const [made] = await ctx.db.collection('account').post([
-      { person: input.person, employment: input.employment, kind: input.kind, hours: round(input.hours), date: input.date, factor: input.factor ?? null, note: input.note!.trim() },
+      { person: input.person, employment: input.employment, kind: input.kind, hours: round(input.hours), date: input.date, factor: input.factor ?? null, note: input.note!.trim(), hrTeam: await hrTeamFor(ctx, text(job?.legalEntity)) },
     ])
     return { id: made!.id }
   },
@@ -287,7 +288,7 @@ export const reverseBooking = defineAction(
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requirePayroll(ctx)
     const row = await ctx.db.collection('account').get(input.id)
     if (!row) throw notFound('Booking')
     if (row.kind === 'time-off') throw conflict('Time off in lieu is given back by the app that drew it')
@@ -309,7 +310,7 @@ export const myBalances = defineAction(
     if (ctx.user.app) return { items: [] }
     const wanted = (input.people?.length ? input.people : [ctx.user.id]).slice(0, 50)
     const me = await ctx.access.me()
-    const hr = await isTimeAdmin(ctx)
+    const hr = (await isTimeAdmin(ctx)) || (await isPayroll(ctx)) || (await scopesOf(ctx)).size > 0
     const items: (Balance & { person: string; employment: string })[] = []
     for (const person of wanted) {
       if (person !== ctx.user.id && !me.reports.includes(person) && !hr) continue

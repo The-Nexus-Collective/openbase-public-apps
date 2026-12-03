@@ -5,14 +5,15 @@ import { addDays, createValues } from '../rules/core'
 import { strings, type Key } from '../shared/strings'
 import { DAY, localTime, workedMinutes } from '../shared/time'
 import { contextOf } from './facts'
-import { forbidden, invalid, isTimeAdmin, notFound, reader, type Ctx } from './model'
+import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx } from './model'
 
 /** Whether the caller may read a person's time: themselves, their manager, or HR. */
 async function mayRead(ctx: Ctx, person: string): Promise<boolean> {
   if (ctx.user.app) return false
   if (person === ctx.user.id) return true
   if ((await ctx.access.me()).reports.includes(person)) return true
-  return isTimeAdmin(ctx)
+  // HR for some legal entities reads through the records' own readers: only their legal entities' time comes back (§17).
+  return (await isTimeAdmin(ctx)) || (await isPayroll(ctx)) || (await scopesOf(ctx)).size > 0
 }
 
 const MAX_SPAN = 366

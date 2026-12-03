@@ -9,7 +9,7 @@ import { localDay } from '../shared/time'
 import { balanceOf, bySupplement, openOvertime, type ShownFinding } from './account'
 import { settingsFor, settingsRows } from './entries'
 import { absentOf, contextOf, planOf } from './facts'
-import { conflict, invalid, notFound, reader, requireTimeAdmin, type Ctx, type Rec } from './model'
+import { conflict, hrTeamFor, invalid, notFound, reader, requirePayroll, requireTimeAdmin, type Ctx, type Rec } from './model'
 import { trustBased } from './weeks'
 
 type Month = Rec<'months'>
@@ -44,7 +44,7 @@ export async function ensureMonth(ctx: Ctx, person: string, employment: string |
   const key = monthKey(person, employment, day.slice(0, 7))
   const [had] = await ctx.db.collection('months').list({ where: { key }, limit: 1 })
   if (had) return had
-  return ctx.db.collection('months').insert({ key, person, employment, legalEntity, month: day.slice(0, 7), state: 'open' })
+  return ctx.db.collection('months').insert({ key, person, employment, legalEntity, month: day.slice(0, 7), state: 'open', hrTeam: await hrTeamFor(ctx, legalEntity) })
 }
 
 /** Whether a workday lies in a closed month: then nobody changes it until HR reopens it (T3, T14). */
@@ -98,7 +98,7 @@ async function close(ctx: Ctx, m: Month, by: string | null, reason: string | nul
       const span = { from: period.from < from ? period.from : from, to }
       const booked = period.from < from ? (await openOvertime(ctx, c, m.person, employment, span.from, to)).hours : overtime
       for (const b of bookings.filter((x) => x.kind === 'period' && x.until === to)) await ctx.db.collection('account').reverse(b.id, { note: 'closed again' })
-      await ctx.db.collection('account').post([{ person: m.person, employment, kind: 'period', hours: booked, date: span.from, until: to, note: null }])
+      await ctx.db.collection('account').post([{ person: m.person, employment, kind: 'period', hours: booked, date: span.from, until: to, note: null, hrTeam: await hrTeamFor(ctx, m.legalEntity) }])
     }
   }
   const totals: Totals = {
@@ -154,7 +154,7 @@ export const closeMonth = defineAction(
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requirePayroll(ctx)
     const m = await ctx.db.collection('months').get(input.month)
     if (!m) throw notFound('Month')
     if (m.state !== 'open') throw conflict('This month is closed already')
@@ -174,7 +174,7 @@ export const reopenMonth = defineAction(
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requirePayroll(ctx)
     const m = await ctx.db.collection('months').get(input.month)
     if (!m) throw notFound('Month')
     if (m.state !== 'closed') throw conflict('This month is open')
@@ -213,7 +213,7 @@ export const exportMonth = defineAction(
     output: { id: f.string({ required: true }), people: f.number({ required: true }), open: f.number({ required: true }) },
   },
   async (input, ctx) => {
-    await requireTimeAdmin(ctx)
+    await requirePayroll(ctx)
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw invalid('Name a month', ['month: YYYY-MM'])
     const entity = (await legalEntities(reader(ctx))).find((e) => e.ref === input.legalEntity)
     if (!entity) throw invalid('Not a legal entity HR Core shares with you', ['legalEntity'])

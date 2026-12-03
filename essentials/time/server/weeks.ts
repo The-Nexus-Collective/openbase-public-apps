@@ -7,7 +7,7 @@ import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
 import { absentOf, type Context } from './facts'
-import { conflict, forbidden, invalid, notFound, type Ctx, type Rec } from './model'
+import { conflict, forbidden, hrTeamFor, invalid, notFound, type Ctx, type Rec } from './model'
 
 type Week = Rec<'weeks'>
 
@@ -54,7 +54,7 @@ export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment
     const key = weekKey(person, employment, monday)
     const [week] = await store.list({ where: { key }, limit: 1 })
     if (!week) {
-      if (current.length) await store.insert({ key, person, employment, legalEntity, week: monday, reasons: current, state: 'open' })
+      if (current.length) await store.insert({ key, person, employment, legalEntity, week: monday, reasons: current, state: 'open', hrTeam: await hrTeamFor(ctx, legalEntity) })
       continue
     }
     const asked = exceptionsOf(week.reasons)

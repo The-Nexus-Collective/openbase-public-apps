@@ -24,3 +24,37 @@ export async function isTimeAdmin(ctx: Ctx): Promise<boolean> {
 export async function requireTimeAdmin(ctx: Ctx): Promise<void> {
   if (!(await isTimeAdmin(ctx))) throw forbidden('Only Time admins change this: workspace admins and people with the role Time admin')
 }
+
+async function hasRole(ctx: Ctx, role: 'timeSetup' | 'timePayroll'): Promise<boolean> {
+  if (ctx.user.app) return false
+  const me = await ctx.access.me()
+  return me.isAdmin || me.roles.includes('timeAdmin') || me.roles.includes(role)
+}
+
+/** Settings per legal entity and policies: Time admins and the role Time setup (§17). */
+export async function requireSetup(ctx: Ctx): Promise<void> {
+  if (!(await hasRole(ctx, 'timeSetup'))) throw forbidden('Only Time admins and people with the role Time setup change this')
+}
+
+/** Months, exports and account bookings: Time admins and the role Time payroll (§17). */
+export async function requirePayroll(ctx: Ctx): Promise<void> {
+  if (!(await hasRole(ctx, 'timePayroll'))) throw forbidden('Only Time admins and people with the role Time payroll do this')
+}
+
+export async function isPayroll(ctx: Ctx): Promise<boolean> {
+  return hasRole(ctx, 'timePayroll')
+}
+
+/** The legal entities the caller is HR for only (§17); empty for everyone else. */
+export async function scopesOf(ctx: Ctx, person: string = ctx.user.id): Promise<Set<string>> {
+  if (ctx.user.app) return new Set()
+  const [row] = await ctx.db.collection('hrScopes').list({ where: { person }, limit: 1 })
+  return new Set(Array.isArray(row?.legalEntities) ? (row.legalEntities as string[]) : [])
+}
+
+/** The people who are HR for a legal entity only: stamped on its records so they read them (§17). */
+export async function hrTeamFor(ctx: Ctx, legalEntity: string | null | undefined): Promise<string[]> {
+  if (!legalEntity) return []
+  const rows = await ctx.db.collection('hrScopes').list({ limit: 500 })
+  return rows.filter((r) => Array.isArray(r.legalEntities) && (r.legalEntities as string[]).includes(legalEntity)).map((r) => r.person)
+}
