@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEventHandler, ty
 import { BrandIcon } from '../BrandIcon'
 import type { Answer, FrameRequest, FrameResponses } from '../messages'
 import { translator, type T } from '../strings'
-import { frameIdentity } from './location'
+import { frameIdentity, frameLabel, type FramePage } from './location'
 import '../popup/styles.css'
 import './frames.css'
 
@@ -16,11 +16,14 @@ export async function ask<R extends FrameRequest>(message: R): Promise<FrameResp
   return answer.value
 }
 
-export function useView<V extends { language: string }>(load: () => Promise<V>): { view: V | null; failed: boolean; t: T; reload: () => void } {
+export function useView<V extends { language: string }>(load: () => Promise<V>, page: FramePage) {
   const [view, setView] = useState<V | null>(null)
   const [failed, setFailed] = useState(false)
   const reload = useCallback(() => {
-    load().then(setView, () => setFailed(true))
+    load().then((next) => {
+      setFailed(false)
+      setView(next)
+    }, () => setFailed(true))
   }, [load])
   useEffect(() => {
     reload()
@@ -30,8 +33,15 @@ export function useView<V extends { language: string }>(load: () => Promise<V>):
     chrome.storage.session.onChanged.addListener(changed)
     return () => chrome.storage.session.onChanged.removeListener(changed)
   }, [reload])
-  const t = translator(view?.language ?? chrome.i18n.getUILanguage()).t
-  return { view, failed, t, reload }
+  const locale = view?.language ?? chrome.i18n.getUILanguage()
+  const label = frameLabel(page, locale)
+  useEffect(() => {
+    document.title = label.title
+    document.documentElement.lang = label.language
+    void ask({ type: 'frameLanguage', token, language: label.language }).catch(() => undefined)
+  }, [label.title, label.language])
+  const t: T = translator(locale).t
+  return { view, failed, t, reload, language: label.language, title: label.title }
 }
 
 type VisibilityInit = IntersectionObserverInit & { trackVisibility: boolean; delay: number }
@@ -39,11 +49,13 @@ type VisibilityEntry = IntersectionObserverEntry & { isVisible?: boolean }
 
 type GuardedProps = {
   children: ReactNode
+  title: string
+  role?: 'dialog' | 'region'
   focusFirstButton?: boolean
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>
 }
 
-export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps) {
+export function Guarded({ children, title, role = 'dialog', focusFirstButton, onKeyDown }: GuardedProps) {
   const ref = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
@@ -88,11 +100,21 @@ export function Guarded({ children, focusFirstButton, onKeyDown }: GuardedProps)
     return () => window.removeEventListener('focus', focus)
   }, [visible, focusFirstButton])
   return (
-    <div ref={ref} className="guard" inert={!visible || undefined} onKeyDown={onKeyDown}>
+    <div ref={ref} className="guard" role={role} aria-label={title} inert={!visible || undefined} onKeyDown={onKeyDown}>
       <div ref={bodyRef} className="guard-body">
         <BrandIcon />
         {children}
       </div>
     </div>
   )
+}
+
+// Focus an action error only when the user is already working in this
+// extension frame. Passive prompts must not pull them away from a website.
+export function ActionError({ children }: { children: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (document.hasFocus()) ref.current?.focus({ preventScroll: true })
+  }, [children])
+  return <p className="field-error" role="alert" tabIndex={-1} ref={ref}>{children}</p>
 }

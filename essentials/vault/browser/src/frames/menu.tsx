@@ -4,17 +4,22 @@ import { monogram } from '../../../src/monogram'
 import { languageOf } from '../../../src/strings'
 import { MAX_SEARCH_QUERY } from '../config'
 import type { FrameRequest } from '../messages'
-import { ask, Guarded, token, useView } from './shared'
+import { ActionError, ask, Guarded, token, useView } from './shared'
 
 function Menu() {
   const load = useCallback(() => ask({ type: 'menuView', token }), [])
-  const { view, failed, t, reload } = useView(load)
+  const { view, failed, t, reload, language, title: frameTitle } = useView(load, 'menu.html')
   const [query, setQuery] = useState('')
   const [toolbarHelp, setToolbarHelp] = useState(false)
   useEffect(() => {
     if (view?.state === 'locked') setQuery('')
   }, [view?.state])
-  const pick = (choice: Extract<FrameRequest, { type: 'menuPick' }>['choice']) => void ask({ type: 'menuPick', token, choice }).catch(() => undefined)
+  const [actionError, setActionError] = useState(false)
+  const pick = (choice: Extract<FrameRequest, { type: 'menuPick' }>['choice']) => {
+    setActionError(false)
+    void ask({ type: 'menuPick', token, choice }).then((result) => setActionError(!result.filled), () => setActionError(true))
+  }
+  const alert = actionError && <ActionError>{t('fillNothing')}</ActionError>
   function navigate(event: KeyboardEvent<HTMLDivElement>): void {
     if (!event.isTrusted || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (event.key === 'Escape') {
@@ -38,10 +43,11 @@ function Menu() {
       : (current <= 0 ? options.length - 1 : current - 1)
     options[next]?.focus()
   }
-  if (failed || !view) return null
+  if (failed) return <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}><ActionError>{t('somethingWrong')}</ActionError><button type="button" className="button" onClick={reload}>{t('retry')}</button></Guarded>
+  if (!view) return null
   if (view.state === 'offline') {
     return (
-      <Guarded focusFirstButton onKeyDown={navigate}>
+      <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
         <p className="muted" role="status">{t('offline')}</p>
         <button type="button" className="button button-primary" onClick={reload}>{t('retry')}</button>
       </Guarded>
@@ -49,9 +55,10 @@ function Menu() {
   }
   if (view.state === 'locked') {
     return (
-      <Guarded focusFirstButton onKeyDown={navigate}>
+      <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
         <p className="muted">{t('menuLocked')}</p>
-        <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' })}>
+        {actionError && <ActionError>{t('offerUnlockFailed')}</ActionError>}
+        <button type="button" className="button button-primary" onClick={() => void ask({ type: 'openPopup' }).then((result) => setActionError(!result.opened), () => setActionError(true))}>
           {t('unlockVault')}
         </button>
       </Guarded>
@@ -68,7 +75,7 @@ function Menu() {
   )
   if (view.field === 'new') {
     return (
-      <Guarded focusFirstButton onKeyDown={navigate}>
+      <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
         {view.generated && (
           <button type="button" className="row" data-choice onClick={() => pick({ kind: 'generated' })}>
             <span className="row-title">{t('useGenerated')}</span>
@@ -76,17 +83,21 @@ function Menu() {
           </button>
         )}
         <p className="small muted">{t('generatedHint', { site: view.site })}</p>
+        {alert}
         {footer}
       </Guarded>
     )
   }
   // Filter only the choices already authorized for this site and form.
-  const term = query.trim().toLowerCase()
-  const matches = (...terms: string[]) => !term || terms.some((text) => text.toLowerCase().includes(term))
+  const term = query.trim().toLocaleLowerCase(language)
+  const matches = (...terms: string[]) => !term || terms.some((text) => text.toLocaleLowerCase(language).includes(term))
+  const order = new Intl.Collator(language).compare
   const passkeys = view.passkeys.filter((item) => matches(item.title, item.userName, item.vaultName))
+    .sort((a, b) => order(a.userName, b.userName) || order(a.title, b.title))
   const entries = view.entries.filter((item) => matches(item.title, item.username))
+    .sort((a, b) => order(a.title, b.title) || order(a.username, b.username))
   return (
-    <Guarded focusFirstButton onKeyDown={navigate}>
+    <Guarded title={frameTitle} role="region" focusFirstButton onKeyDown={navigate}>
       <input type="search" className="search" aria-label={t('menuSearch')} placeholder={t('menuSearch')}
         value={query} maxLength={MAX_SEARCH_QUERY} onChange={(event) => setQuery(event.target.value)} />
       {passkeys.length > 0 && (
@@ -106,6 +117,7 @@ function Menu() {
         </>
       )}
       <p className="section-title">{t('forSite', { site: view.site })}</p>
+      {alert}
       {entries.length === 0 && (!term || !passkeys.length) && (
         <p className="muted menu-search-empty">{term ? t('noResults', { query: query.trim() }) : t('menuNothing', { site: view.site })}</p>
       )}

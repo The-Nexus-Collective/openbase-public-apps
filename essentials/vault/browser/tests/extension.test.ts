@@ -43,6 +43,13 @@ describe('languages', () => {
     expect(duration(5 * 60, 'en')).toBe('5 minutes')
     expect(duration(3600, 'de')).toBe('1 Stunde')
     expect(duration(90, 'en')).toBe('90 seconds')
+    expect(duration(60, 'pl')).toBe('1 minuta')
+    expect(duration(60, 'pl', 'in')).toBe('1 minutę')
+    expect(duration(60, 'pl', 'after')).toBe('1 minucie')
+    expect(duration(300, 'pl', 'after')).toBe('5 minutach')
+    expect(duration(3600, 'pl', 'after')).toBe('1 godzinie')
+    expect(duration(30, 'pl', 'in')).toBe('30 sekund')
+    expect(duration(300, 'nb', 'after')).toBe('5 minutter')
   })
 })
 

@@ -1,10 +1,10 @@
 import { StrictMode, useCallback, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ask, Guarded, token, useView } from './shared'
+import { ActionError, ask, Guarded, token, useView } from './shared'
 
 function Offer() {
   const load = useCallback(() => ask({ type: 'offerView', token }), [])
-  const { view, failed, t, reload } = useView(load)
+  const { view, failed, t, reload, title: frameTitle } = useView(load, 'offer.html')
   const [destination, setDestination] = useState<string | null>(null)
   const [login, setLogin] = useState('')
   const [editing, setEditing] = useState(false)
@@ -16,7 +16,8 @@ function Offer() {
   const [duplicate, setDuplicate] = useState(false)
   const [unlockFailed, setUnlockFailed] = useState(false)
   const dismiss = () => void ask({ type: 'offerDismiss', token }).catch(() => undefined)
-  if (failed || !view) return null
+  if (failed) return <Guarded title={frameTitle}><ActionError>{t('somethingWrong')}</ActionError><button type="button" className="button" onClick={reload}>{t('retry')}</button></Guarded>
+  if (!view) return null
   if (view.state === 'gone') {
     dismiss()
     return null
@@ -75,7 +76,7 @@ function Offer() {
   )
   if (view.state === 'offline' || saveOffline) {
     return (
-      <Guarded>
+      <Guarded title={frameTitle}>
         <p className="muted" role="status">{t('offline')}</p>
         <div className="actions">
           {notNow}
@@ -86,11 +87,11 @@ function Offer() {
   }
   if (view.state === 'locked') {
     return (
-      <Guarded>
+      <Guarded title={frameTitle}>
         <h1>{t('offerSaveTitle')}</h1>
         <p className="muted">{t('offerLocked', { site: view.site })}</p>
-        {unlockFailed && <p className="field-error" role="status">{t('offerUnlockFailed')}</p>}
-        {error && <p className="field-error">{t('offerFailed')}</p>}
+        {unlockFailed && <ActionError>{t('offerUnlockFailed')}</ActionError>}
+        {error && <ActionError>{t('offerFailed')}</ActionError>}
         <div className="actions">
           {neverButton}
           {notNow}
@@ -104,7 +105,7 @@ function Offer() {
   if (view.state === 'update') {
     const selected = view.candidates.length === 1 ? view.candidates[0] : view.candidates.find((candidate) => candidate.id === login)
     return (
-      <Guarded>
+      <Guarded title={frameTitle}>
         <h1>{t('offerUpdateTitle')}</h1>
         <p className="muted">{t('userOnSite', { username: selected?.username || shownUsername || t('noUsername'), site: view.site })}</p>
         {view.candidates.length > 1 && (
@@ -119,7 +120,7 @@ function Offer() {
           </label>
         )}
         {selected && <p className="small muted">{t('offerUpdateText', { title: selected.title })}</p>}
-        {error && <p className="field-error">{t('offerFailed')}</p>}
+        {error && <ActionError>{t('offerFailed')}</ActionError>}
         <div className="actions">
           {neverButton}
           {notNow}
@@ -132,7 +133,7 @@ function Offer() {
   }
   const chosen = destination ?? view.destinations[0]?.id ?? null
   return (
-    <Guarded>
+    <Guarded title={frameTitle}>
       <h1>{t('offerSaveTitle')}</h1>
       <p className="muted">{who}</p>
       {view.destinations.length > 0 && (
@@ -169,8 +170,8 @@ function Offer() {
           </label>
         )
       )}
-      {duplicate && <p className="field-error" role="status">{t('offerDuplicateUsername')}</p>}
-      {error && <p className="field-error">{t('offerFailed')}</p>}
+      {duplicate && <ActionError>{t('offerDuplicateUsername')}</ActionError>}
+      {error && <ActionError>{t('offerFailed')}</ActionError>}
       <div className="actions">
         {neverButton}
         {notNow}

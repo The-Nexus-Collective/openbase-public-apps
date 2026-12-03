@@ -10,3 +10,18 @@ export function frameIdentity(hash: string): { token: string; scheme: FrameSchem
 
 export const hasFrameUrl = (url: string | undefined, pageUrl: string, token: string) =>
   url === frameUrl(pageUrl, token) || url === frameUrl(pageUrl, token, 'light') || url === frameUrl(pageUrl, token, 'dark')
+
+export type FramePage = 'menu.html' | 'offer.html' | 'passkey.html'
+
+const labels = {
+  en: ['Vault fill options', 'Vault save prompt', 'Vault passkey prompt'],
+  de: ['Vault-Ausfülloptionen', 'Vault-Speicherabfrage', 'Vault-Passkey-Abfrage'],
+  pl: ['Opcje wypełniania w Vault', 'Zapisywanie w Vault', 'Klucze dostępu w Vault'],
+  nb: ['Vaults utfyllingsvalg', 'Lagring i Vault', 'Tilgangsnøkler i Vault'],
+} as const
+
+export function frameLabel(page: FramePage, locale: string): { language: keyof typeof labels; title: string } {
+  const preferred = locale.toLowerCase().split(/[-_]/)[0]
+  const language = preferred === 'de' || preferred === 'pl' ? preferred : preferred === 'nb' || preferred === 'no' || preferred === 'nn' ? 'nb' : 'en'
+  return { language, title: labels[language][page === 'menu.html' ? 0 : page === 'offer.html' ? 1 : 2] }
+}

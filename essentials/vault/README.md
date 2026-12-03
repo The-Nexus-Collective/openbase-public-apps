@@ -109,6 +109,10 @@ query. Leaving New item or closing the popup keeps its unfinished draft
 only while Vault remains unlocked in that browser session. Saving, locking
 or disconnecting a workspace clears the draft.
 
+Vault for Chrome labels its on-page prompts for assistive technology in
+your workspace language. Prompt errors are announced without moving focus
+away from the page unless you are already interacting with the prompt.
+
 Vault for Chrome offers to save a login when you submit a form with its
 submit button or by pressing Enter in a field. In the save prompt, an edited
 username must not already have a saved login for that site. If the prompt

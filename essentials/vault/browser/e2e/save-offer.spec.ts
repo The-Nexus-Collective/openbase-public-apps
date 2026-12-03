@@ -109,7 +109,9 @@ test('a locked save prompt points to the toolbar if Chrome cannot open the popup
   await expect.poll(() => !!offer(page)).toBe(true)
   const prompt = offer(page)!
   await prompt.getByRole('button', { name: 'Unlock Vault', exact: true }).click()
-  await expect(prompt.getByRole('status')).toHaveText('Open Vault from the Chrome toolbar to unlock it.')
+  const error = prompt.getByRole('alert')
+  await expect(error).toHaveText('Open Vault from the Chrome toolbar to unlock it.')
+  await expect(error).toBeFocused()
 })
 
 test('Never for this site can be undone from Vault settings', async ({ context, openPopup, worker }) => {
@@ -163,4 +165,26 @@ test('a password-only form lets the user choose an existing site login to update
   await update.click()
   await expect.poll(() => platform.items.find((item) => item.id === accountId)?.version).toBe(accountVersion + 1)
   expect(platform.items.length).toBe(count)
+})
+
+
+test.describe('Polish workspace', () => {
+  test.use({ workspaceLocale: 'pl' })
+
+  test('labels the save prompt and its containing frame in Polish', async ({ context, openPopup }) => {
+    const popup = await openPopup()
+    await popup.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(popup.getByRole('heading', { name: 'Odblokuj Vault' })).toBeVisible()
+    await popup.close()
+    const page = await context.newPage()
+    await capture(page, 'localized@example.com')
+    await expect.poll(() => !!offer(page)).toBe(true)
+    const prompt = offer(page)!
+    await expect(prompt.getByRole('dialog', { name: 'Zapisywanie w Vault' })).toBeVisible()
+    await expect(prompt.locator('html')).toHaveAttribute('lang', 'pl')
+    expect(await prompt.title()).toBe('Zapisywanie w Vault')
+    const element = await prompt.frameElement()
+    await expect.poll(() => element.getAttribute('title')).toBe('Zapisywanie w Vault')
+    expect(await element.getAttribute('lang')).toBe('pl')
+  })
 })

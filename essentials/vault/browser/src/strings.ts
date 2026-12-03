@@ -454,7 +454,17 @@ export function translator(locale: string): { t: T; language: Language } {
   return { t: (key, vars) => (isOwnKey(key) ? fill(dict[key], vars) : vault(key, vars)), language }
 }
 
-export function duration(seconds: number, language: Language): string {
-  const [value, unit] = seconds % 3600 === 0 ? [seconds / 3600, 'hour'] : seconds % 60 === 0 ? [seconds / 60, 'minute'] : [seconds, 'second']
+const polishUnits = {
+  hour: { oneAfter: 'godzinie', manyAfter: 'godzinach', oneIn: 'godzinę' },
+  minute: { oneAfter: 'minucie', manyAfter: 'minutach', oneIn: 'minutę' },
+  second: { oneAfter: 'sekundzie', manyAfter: 'sekundach', oneIn: 'sekundę' },
+} as const
+
+export function duration(seconds: number, language: Language, context: 'standalone' | 'after' | 'in' = 'standalone'): string {
+  const [value, unit] = (seconds % 3600 === 0 ? [seconds / 3600, 'hour'] : seconds % 60 === 0 ? [seconds / 60, 'minute'] : [seconds, 'second']) as [number, keyof typeof polishUnits]
+  if (language === 'pl' && (context === 'after' || (context === 'in' && value === 1))) {
+    const form = context === 'after' ? (value === 1 ? 'oneAfter' : 'manyAfter') : 'oneIn'
+    return `${new Intl.NumberFormat(language).format(value)} ${polishUnits[unit][form]}`
+  }
   return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
 }

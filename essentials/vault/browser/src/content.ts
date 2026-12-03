@@ -1,5 +1,5 @@
 import { SubmitIntent } from './submit-intent'
-import { frameUrl } from './frames/location'
+import { frameLabel, frameUrl, type FramePage } from './frames/location'
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
 import { capture, classify, fieldScope, fillCode, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
@@ -11,7 +11,7 @@ const OFFER = { width: 360, height: 340 }
 const SHEET = { width: 360, height: 320 }
 const ICON = 18
 
-type Mounted = { host: HTMLElement; frame: HTMLIFrameElement; token: string; height: number }
+type Mounted = { host: HTMLElement; frame: HTMLIFrameElement; page: FramePage; token: string; height: number }
 
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
 let icon: { host: HTMLElement; button: HTMLButtonElement } | null = null
@@ -86,9 +86,12 @@ function shadowHost(parent: HTMLElement): { host: HTMLElement; root: ShadowRoot 
   return { host, root }
 }
 
-function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: string, size: { width: number; height: number }, parent: HTMLElement): Mounted {
+function frameFor(page: FramePage, token: string, size: { width: number; height: number }, parent: HTMLElement): Mounted {
   const { host, root } = shadowHost(parent)
   const frame = document.createElement('iframe')
+  const label = frameLabel(page, chrome.i18n.getUILanguage())
+  frame.title = label.title
+  frame.lang = label.language
   frame.setAttribute('allow', '')
   frame.style.cssText = `all: initial; position: fixed; width: min(${size.width}px, calc(100vw - 24px)); height: ${size.height}px; border: 0; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.24); background: transparent;`
   // An embedded prompt uses the page's declared palette; an unthemed page
@@ -99,7 +102,7 @@ function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: stri
   frame.style.colorScheme = scheme
   frame.src = frameUrl(chrome.runtime.getURL(page), token, scheme)
   root.appendChild(frame)
-  return { host, frame, token, height: size.height }
+  return { host, frame, page, token, height: size.height }
 }
 
 function placeIcon(input: HTMLInputElement): void {
@@ -463,7 +466,14 @@ chrome.runtime.onMessage.addListener((message: ToContent, sender, respond) => {
     }
     return false
   }
-  if (message.type === 'frameSize') {
+  if (message.type === 'frameLanguage') {
+    const mounted = [menu, offer, sheet].find((candidate) => candidate?.token === message.token)
+    if (mounted) {
+      const label = frameLabel(mounted.page, message.language)
+      mounted.frame.title = label.title
+      mounted.frame.lang = label.language
+    }
+  } else if (message.type === 'frameSize') {
     const mounted = [menu, offer, sheet].find((candidate) => candidate?.token === message.token)
     if (mounted) {
       mounted.height = message.height

@@ -66,7 +66,7 @@ function useCopyToast({ t, language }: Ctx, failed: (error: unknown) => void) {
     setNotice(null)
     try {
       const { seconds } = await ask({ type: 'copy', id, field })
-      setNotice({ text: seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly') })
+      setNotice({ text: seconds ? t('copied', { time: duration(seconds, language, 'in') }) : t('copiedOnly') })
     } catch (error) {
       failed(error)
     }
@@ -155,7 +155,7 @@ function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
   const [wrong, setWrong] = useState(false)
   const [error, setError] = useState('')
   const [paired, setPaired] = useState<Responses['pairedUnlock']['paired'] | null>(null)
-  const time = duration(state.settings.idleMinutes * 60, language)
+  const time = duration(state.settings.idleMinutes * 60, language, 'after')
   const withMac = useCallback(async (explicit = false) => {
     try {
       const result = await ask({ type: 'pairedUnlock', explicit })

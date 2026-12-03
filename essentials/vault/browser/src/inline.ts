@@ -20,6 +20,7 @@ export type ToContent =
   | { type: 'navigationProbe' }
   | { type: 'navigationFill'; origin: string; document: string; username: string; password: string }
   | { type: 'frameSize'; token: string; height: number }
+  | { type: 'frameLanguage'; token: string; language: 'en' | 'de' | 'pl' | 'nb' }
   | { type: 'fill'; origin: string; login?: { username: string; password: string }; generated?: string; code?: string }
   | { type: 'close' }
   | { type: 'menuDismiss'; token: string }
