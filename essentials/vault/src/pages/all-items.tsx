@@ -11,6 +11,7 @@ import { NO_FILTER, facets, monogram, recentRows, shownRows, within, type Filter
 import { keepSort, savedPreferences, savedSort } from '../preferences'
 import { openedItems, subscribeOpened } from '../recent'
 import { ItemFilters } from '../item-filters'
+import { EmptyItemList } from '../item-list-empty'
 import { itemSubtitle } from '../screen'
 import { categoryOf, typeIcon } from '../item-types'
 import { useAllRows, type Row, type Vault } from '../all-rows'
@@ -64,7 +65,9 @@ function AllItemsScreen({ generation }: { generation: number }) {
   const filtered = shownRows(rows ?? [], shownFilter, sort, locale, t, (row) => name(row.vault), opened)
   const narrowed = shownFilter.query || shownFilter.category || shownFilter.tag || shownFilter.passkeys
   const recent = narrowed || shownFilter.favorites || shownFilter.archive ? [] : recentRows(rows ?? [], opened)
-  const listed = ({ vault, record, content, damaged }: Row) => damaged
+  const listed = ({ vault, record, content, damaged, unsupported }: Row) => unsupported
+    ? <ListItem key={record.id} icon="lock" title={t('unsupportedItem')} subtitle={t('unsupportedItemText')} meta={name(vault)} />
+    : damaged
     ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={t('undecryptable')} meta={name(vault)} onPress={() => { touch(); navigate(`/vaults/${vault.id}`) }} />
     : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })}
       marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined}
@@ -86,13 +89,8 @@ function AllItemsScreen({ generation }: { generation: number }) {
       {recent.length > 0 && <Section title={t('recentlyOpened')}><List>{recent.map(listed)}</List></Section>}
       <List>{filtered.slice(0, shown).map(listed)}</List>
       {filtered.length > shown && <Button onPress={() => { touch(); setShown(shown + PAGE) }}>{t('showMore', { n: filtered.length - shown })}</Button>}
-      {!filtered.length && (!rows.length
-        ? <EmptyState icon="document" title={t('noItems')} />
-        : shownFilter.archive && !narrowed && !shownFilter.favorites
-          ? <EmptyState icon="archive" title={t('archiveEmpty')} description={t('archiveEmptyText')} />
-          : narrowed
-            ? <EmptyState icon="search" title={t('noMatches')} description={shownFilter.favorites ? t('noMatchesFavorites') : t('noMatchesText')} />
-            : <EmptyState icon="star" title={t('noFavorites')} description={t('noFavoritesText')} />)}
+      {!filtered.length && !error && !vaults.error && !unchecked.length && <EmptyItemList rows={rows} filter={shownFilter} t={t}
+        openArchive={() => { touch(); setFilter({ ...NO_FILTER, archive: true }); setShown(PAGE) }} />}
     </Section>}
     <Dialog open={asking === 'rename'} title={t('renameTagTitle', { tag: shownFilter.tag })} onClose={() => setAsking(null)}
       actions={<Button variant="primary" disabled={!newName.split('/').some((s) => s.trim()) || newName.trim() === shownFilter.tag} onPress={() => void changeTag({ kind: 'rename', from: shownFilter.tag, to: newName })}>{t('renameTag')}</Button>}>

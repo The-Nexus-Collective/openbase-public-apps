@@ -14,7 +14,7 @@ export const NO_FILTER: Filter = { query: '', category: '', tag: '', favorites: 
 
 export type TagCount = TagNode
 type Stamped = { id: string; createdAt: string; updatedAt?: string | null; contentModifiedAt?: string | null }
-export type Listable = { record: Stamped; content: Contents; damaged?: true }
+export type Listable = { record: Stamped; content: Contents; damaged?: true; unsupported?: true }
 
 export const modifiedAt = (record: Stamped): string => record.contentModifiedAt || record.updatedAt || record.createdAt
 
@@ -55,6 +55,15 @@ export function sortRows<R extends Listable>(rows: R[], sort: ItemSort, locale: 
   })
 }
 
+export function emptyItemList(rows: Iterable<Listable>, filter: Filter): 'noItems' | 'archiveEmpty' | 'onlyArchived' | 'noMatches' | 'noFavorites' {
+  const available = [...rows]
+  const narrowed = !!(filter.query.trim() || filter.category || filter.tag || filter.passkeys)
+  if (!available.length) return 'noItems'
+  if (filter.archive && !narrowed && !filter.favorites) return 'archiveEmpty'
+  if (!filter.archive && available.every((row) => !row.damaged && row.content.archived)) return 'onlyArchived'
+  return narrowed || !filter.favorites ? 'noMatches' : 'noFavorites'
+}
+
 export function recentRows<R extends Listable>(rows: Iterable<R>, opened: readonly string[], limit = RECENT_ROWS): R[] {
   const byId = new Map([...rows].filter((row) => !row.damaged && !row.content.archived).map((row) => [row.record.id, row]))
   return opened.flatMap((id) => byId.get(id) ?? []).slice(0, limit)
@@ -62,7 +71,7 @@ export function recentRows<R extends Listable>(rows: Iterable<R>, opened: readon
 
 export function shownRows<R extends Listable>(rows: Iterable<R>, filter: Filter, sort: ItemSort, locale: string, t: T, vaultName: (row: R) => string = () => '', opened: readonly string[] = []): R[] {
   const query = parseQuery(filter.query, localKeywords(t))
-  const title = (row: R) => row.damaged ? t('damagedItem') : row.content.title
+  const title = (row: R) => row.unsupported ? t('unsupportedItem') : row.damaged ? t('damagedItem') : row.content.title
   const kept = [...rows].filter(({ content, damaged }) => !!content.archived === filter.archive
     && (!filter.favorites || content.favorite) && (!filter.passkeys || !!content.passkey)
     && (!filter.category || (!damaged && categoryOf(content) === filter.category))

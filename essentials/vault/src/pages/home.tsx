@@ -14,9 +14,11 @@ import { noteOpened, openedItems, subscribeOpened } from '../recent'
 import { duplicated, transfer, transferMenu, type TransferKind, type Transferred } from '../transfer'
 import { linkIdFor, localItemLink } from '../item-links'
 import { ItemFilters } from '../item-filters'
+import { EmptyItemList } from '../item-list-empty'
+import { readItem, type ItemReading } from '../item-reading'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
-import { EMPTY, MAX_ITEM_TEXT, readContents, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection, type FillRule } from '../item'
+import { EMPTY, MAX_ITEM_TEXT, withArchived, withIgnoredAlerts, withoutPasskey, type Contents, type Field, type ItemSection, type FillRule } from '../item'
 import { WatchBanners } from '../watch-banners'
 import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField, removeField, sortIds, tidySections, type FieldType } from '../fields'
 import { confirmOwnerPin } from '../owner-pins'
@@ -44,17 +46,15 @@ const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url
 type Item = RecordOf<typeof app.collections.items>
 type Grant = RecordOf<typeof app.collections.keyGrants>
 type Details = { vault: Vault; items: Item[]; grants: Grant[]; senderPublicKey: string }
-type Row = { record: Item; content: Contents; damaged?: true }
+type Row = { record: Item } & ItemReading
 type Loaded = { data: Details; rows: Map<string, Row> }
 const PAGE = 200
 const WARNINGS: Record<Warning, Key> = { cardDigits: 'warnCardDigits', cardCheck: 'warnCardCheck', cvv: 'warnCvv', pin: 'warnPin', expiry: 'warnExpiry', iban: 'warnIban', date: 'warnDate', email: 'warnEmail', phone: 'warnPhone' }
 const api = createClient(app)
 const vaultAction = vaultActions(api)
 const itemContext = (v: Vault, item: Item): ItemContext => ({ vaultId: v.keyId, itemId: item.keyId, keyVersion: item.keyVersion, revision: item.version })
-const DAMAGED: Contents = { ...EMPTY, kind: 'note', title: '' }
 function readRow(key: VaultKey, v: Vault, record: Item): Row {
-  const content = readContents(() => key.decrypt(JSON.parse(record.payload) as Ciphertext, itemContext(v, record)))
-  return content ? { record, content } : { record, content: DAMAGED, damaged: true }
+  return { record, ...readItem(record.payload, (envelope) => key.decrypt(envelope, itemContext(v, record))) }
 }
 
 const capital = (c: string) => c[0]!.toUpperCase() + c.slice(1)
@@ -523,6 +523,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !pendingVersion) return
     const key = session.vault(vault.keyId, pendingVersion)
     const todo = [...current.values()].filter(({ record }) => record.keyVersion !== pendingVersion)
+    if (todo.some((row) => row.unsupported)) throw new VaultNotice('rotationUnsupported')
     if (todo.some((row) => row.damaged)) throw new VaultNotice('deleteDamagedFirst')
     const tooLarge = todo.find(({ content }) => new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT)
     if (tooLarge) throw new VaultNotice('deleteTooLargeFirst', { title: tooLarge.content.title })
@@ -657,20 +658,17 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         </Stack>
       </Stack></Banner>}
       <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchVault')} t={t} />
-      <List>{filtered.slice(0, shown).map(({ record, content, damaged }) => damaged
+      <List>{filtered.slice(0, shown).map(({ record, content, damaged, unsupported }) => unsupported
+        ? <ListItem key={record.id} icon="lock" title={t('unsupportedItem')} subtitle={t('unsupportedItemText')} />
+        : damaged
         ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={canDelete ? t('undecryptableDelete') : t('undecryptable')} onPress={() => { touch(); if (canDelete) setDeleteTarget(record) }} />
         : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })} marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined} title={content.title} subtitle={itemSubtitle(content, t)} selected={editing !== null && editing !== 'new' && editing.id === record.id}
           meta={content.passkey ? t('passkey') : undefined}
           menu={[...(content.username ? [{ id: 'user', label: t('copyUsername'), icon: 'copy', copy: content.username }, { type: 'separator' as const }] : []), ...itemMenu]} quickActions={content.username ? ['user'] : undefined} onMenuSelect={(id) => { const row = rows.get(record.id); if (row) chooseItemAction(row, id); else touch() }}
           onPress={() => openItem(record, content)} />)}</List>
       {filtered.length > shown && <Button onPress={() => { touch(); setShown(shown + PAGE) }}>{t('showMore', { n: filtered.length - shown })}</Button>}
-      {!filtered.length && (!rows.size
-        ? <EmptyState icon="document" title={t('noItems')} description={t('noItemsText')} />
-        : shownFilter.archive && !shownFilter.query && !shownFilter.category && !shownFilter.tag && !shownFilter.passkeys && !shownFilter.favorites
-          ? <EmptyState icon="archive" title={t('archiveEmpty')} description={t('archiveEmptyText')} />
-          : shownFilter.query || shownFilter.category || shownFilter.tag || shownFilter.passkeys
-          ? <EmptyState icon="search" title={t('noMatches')} description={shownFilter.favorites ? t('noMatchesFavorites') : t('noMatchesText')} />
-          : <EmptyState icon="star" title={t('noFavorites')} description={t('noFavoritesText')} />)}
+      {!filtered.length && <EmptyItemList rows={rows.values()} filter={shownFilter} t={t}
+        openArchive={() => { touch(); setFilter({ ...NO_FILTER, archive: true }) }} />}
     </Section>}
     <Dialog open={newVault} title={t('newVault')} onClose={() => { closeDialog('create'); setNewVault(false) }} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault, 'create')}>{t('createVault')}</Button>}><Stack>{problemIn('create')}<TextField label={t('vaultName')} value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
     <Dialog open={!!labelEdit && labelEdit.vaultId === v?.id} title={t('editVaultLabel')} onClose={closeLabelEdit} actions={<Button variant="primary" loading={busy} disabled={!labelEdit?.label.name.trim()} onPress={() => void run(saveVaultLabel, 'vaultLabel')}>{t('save')}</Button>}>
@@ -841,7 +839,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     <ItemHistory vault={v} item={history} canEdit={canEdit} t={t} locale={locale} name={directory.name} touch={touch} onClose={() => setHistory(null)} onRestored={restoredVersion} />
     <Dialog open={deletingPasskey && !!draft.passkey} title={t('deletePasskeyTitle')} onClose={() => { closeDialog('passkey'); setDeletingPasskey(false) }} actions={<Button variant="danger" loading={busy} disabled={!canEdit} onPress={() => void run(deletePasskey, 'passkey')}>{t('deletePasskey')}</Button>}>{problemIn('passkey')}<Text>{t('deletePasskeyText')}</Text></Dialog>
     <Dialog open={moving !== null} title={moving ? t('moveTitle', { title: moving.row.content.title, vault: destinations.find((d) => d.id === moving.to)?.name ?? '' }) : ''} onClose={closeMove} dismissible={!busy} actions={moveResult ? <Button variant="primary" onPress={closeMove}>{t('done')}</Button> : <Button variant="primary" loading={busy} onPress={() => { if (moving) void run(() => transferItem(moving.row, 'move', moving.to), 'move') }}>{t('move')}</Button>}>{problemIn('move')}{moveResult && <Banner tone="warning">{moveResult.text}</Banner>}<Text>{moving ? t('moveText', { to: destinations.find((d) => d.id === moving.to)?.name ?? '', from: v && labels[v.id] ? shownName(v, labels[v.id]!.name, t) : '' }) : ''}</Text></Dialog>
-    <Dialog open={deleteTarget !== null} title={t('deleteItemTitle')} onClose={() => { closeDialog('delete'); setDeleteTarget(null) }} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; const { results: [vault] } = await vaultAction('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); closeDialog('delete'); closeDialog('editor'); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } }, 'delete')}>{t('deleteItem')}</Button>}>{problemIn('delete')}<Text>{t('deleteItemText')}</Text></Dialog>
+    <Dialog open={deleteTarget !== null} title={t('deleteItemTitle')} onClose={() => { closeDialog('delete'); setDeleteTarget(null) }} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; if (rows.get(target.id)?.unsupported) throw new VaultNotice('unsupportedItemText'); const { results: [vault] } = await vaultAction('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); closeDialog('delete'); closeDialog('editor'); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } }, 'delete')}>{t('deleteItem')}</Button>}>{problemIn('delete')}<Text>{t('deleteItemText')}</Text></Dialog>
     <Dialog open={sharing && !!v} title={t('shareTitle')} size="lg" onClose={() => { closeDialog('share'); setSharing(false) }}><Stack gap="lg">
       {problemIn('share')}
       {v?.rotationRequired && <Banner tone="warning">{t('membersFrozen')}</Banner>}

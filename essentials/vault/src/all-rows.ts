@@ -8,17 +8,16 @@ import type { Ciphertext, VaultKey } from './crypto/vault'
 import { currentSession, rememberVaultName, sessionGeneration, trustedKeys, vaultLabels } from './session-state'
 import { vaultKey } from './recover'
 import { nameContext, readLabel } from './sealing'
-import { EMPTY, readContents, type Contents } from './item'
+import { readItem, type ItemReading } from './item-reading'
 import type { T } from './i18n'
 import { vaultActions } from './vault-api'
 import { VaultSnapshots } from './vault-snapshots'
 
 export type Vault = RecordOf<typeof app.collections.vaults>
 export type Item = RecordOf<typeof app.collections.items>
-export type Row = { vault: Vault; record: Item; content: Contents; damaged?: true }
+export type Row = { vault: Vault; record: Item } & ItemReading
 const PAGE = 200
 const GROUP = 8
-const DAMAGED: Contents = { ...EMPTY, kind: 'note', title: '' }
 const api = createClient(app)
 const vaultAction = vaultActions(api)
 
@@ -62,8 +61,12 @@ export function useAllRows(generation: number, t: T) {
     }
     return items.map((record) => {
       const held = keyFor(record.keyVersion)
-      const content = held ? readContents(() => held.decrypt(JSON.parse(record.payload) as Ciphertext, { vaultId: first.vault.keyId, itemId: record.keyId, keyVersion: record.keyVersion, revision: record.version })) : null
-      return content ? { vault: first.vault, record, content } : { vault: first.vault, record, content: DAMAGED, damaged: true as const }
+      return {
+        vault: first.vault, record, ...readItem(record.payload, (envelope) => {
+          if (!held) throw new VaultNotice('keyInconsistent')
+          return held.decrypt(envelope, { vaultId: first.vault.keyId, itemId: record.keyId, keyVersion: record.keyVersion, revision: record.version })
+        }),
+      }
     })
   }
 

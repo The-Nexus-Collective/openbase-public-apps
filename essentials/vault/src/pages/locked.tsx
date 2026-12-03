@@ -2,13 +2,13 @@ import { VaultNotice, vaultMessage } from '../vault-message'
 import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Checkbox, deviceStore, Form, Heading, Page, Progress, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Checkbox, deviceStore, EmptyState, Form, Heading, Page, Progress, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { Identity, type LockedProfile } from '../crypto/vault'
 import { VaultSession } from '../crypto/session'
 import { installSession, lockReason, lockSession, sessionGeneration } from '../session-state'
 import { MIN_MASTER_PASSWORD, STRENGTH_TEXT, masterStrength } from '../strength'
-import { canCreate, unlockFailure } from '../screen'
+import { canCreate, profileView, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
 import { applyPreferences, idleMinutes, idleText, savedPreferences, type SavedPreferences } from '../preferences'
 import { readOpened, startOpened } from '../recent'
@@ -24,7 +24,7 @@ const FACTS: Array<[Key, Key]> = [
   ['factReset', 'factResetText'],
 ]
 
-type Profile = { data: LockedProfile | null | undefined; loading: boolean; error?: { message: string } | null }
+type Profile = { data: LockedProfile | null | undefined; loading: boolean; refreshing?: boolean; refresh: () => unknown; error?: { message: string } | null }
 
 export function Locked({ profile, generation }: { profile: Profile; generation: number }) {
   const shell = useShellContext()
@@ -36,14 +36,15 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState(''), [understood, setUnderstood] = useState(false)
   const [busy, setBusy] = useState(false), [wrong, setWrong] = useState(false), [error, setError] = useState('')
   const alive = () => generation === sessionGeneration()
-  const existing = !!profile.data
+  const view = profileView(profile)
+  const existing = view === 'unlock'
   const strength = masterStrength(password)
   const mismatch = !!confirmation && confirmation !== password
   const ready = existing ? !!password : canCreate(password, confirmation, understood)
   const reason = lockReason()
 
   async function unlock() {
-    if (busy || !ready) return
+    if (busy || !ready || (view !== 'unlock' && view !== 'setup')) return
     setBusy(true); setError(''); setWrong(false)
     const entered = new TextEncoder().encode(password)
     setPassword(''); setConfirmation('')
@@ -77,22 +78,29 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     } finally { entered.fill(0); identity?.lock(); if (alive()) setBusy(false) }
   }
 
-  const problem = error || (profile.error ? vaultMessage(profile.error, t) : '')
-  return <Page title={t('vault')} icon="lock" subtitle={existing ? t('locked') : profile.loading ? undefined : t('tagline')}>
+  if (view === 'loading') return <Page title={t('vault')} icon="lock"><Progress label={t('loading')} /></Page>
+  if (view === 'error') return <Page title={t('vault')} icon="lock">
+    <Stack>
+      <EmptyState icon="lock" title={t('profileLoadFailed')} description={profile.error ? vaultMessage(profile.error, t) : t('somethingWrong')} />
+      <Button icon="rotate" onPress={() => void profile.refresh()}>{t('retryProfile')}</Button>
+    </Stack>
+  </Page>
+  const problem = error
+  return <Page title={t('vault')} icon="lock" subtitle={existing ? t('locked') : t('tagline')}>
     {problem && <Banner tone="danger">{problem}</Banner>}
     <Card><Stack gap="lg">
       {existing && reason && <Banner tone="info">{t(LOCKED_ITSELF[reason], { time: idle })}</Banner>}
-      {!existing && !profile.loading && <><Text size="sm" tone="muted">{t('stepOf', { step })}</Text>
+      {!existing && <><Text size="sm" tone="muted">{t('stepOf', { step })}</Text>
         <Text size="sm" tone="muted">{t('setupBackgroundLock')}</Text></>}
-      {profile.loading ? <Progress label={t('loading')} /> : <><Heading>{existing ? t('unlockVault') : step === 1 ? t('setUpMaster') : t('chooseMaster')}</Heading>
+      <Heading>{existing ? t('unlockVault') : step === 1 ? t('setUpMaster') : t('chooseMaster')}</Heading>
       {!existing && step === 1
         ? <Stack gap="lg">
           {FACTS.map(([fact, detail]) => <Stack key={fact} gap="xs"><Text weight="semibold">{t(fact)}</Text><Text tone="muted">{t(detail)}</Text></Stack>)}
-          <Button variant="primary" disabled={profile.loading || !!profile.error} onPress={() => setStep(2)}>{t('continue')}</Button>
+          <Button variant="primary" onPress={() => setStep(2)}>{t('continue')}</Button>
         </Stack>
         : <Form onSubmit={() => void unlock()}><Stack gap="lg">
           <Stack>
-            <TextField label={t('masterPassword')} type="password" autoFocus value={password} onChange={(value) => { setWrong(false); setPassword(value) }} disabled={profile.loading} error={wrong ? t('wrongPassword') : undefined} description={existing ? undefined : t('masterHint', { n: MIN_MASTER_PASSWORD })} />
+            <TextField label={t('masterPassword')} type="password" autoFocus value={password} onChange={(value) => { setWrong(false); setPassword(value) }} disabled={busy} error={wrong ? t('wrongPassword') : undefined} description={existing ? undefined : t('masterHint', { n: MIN_MASTER_PASSWORD })} />
             {!existing && !!password && <Stack gap="xs">
               <Progress value={strength.score} max={3} tone={strength.tone} label={t('passwordStrength')} />
               <Stack direction="horizontal" justify="between"><Text size="sm" tone={strength.tone}>{t(STRENGTH_TEXT[strength.label])}</Text><Text size="sm" tone="muted">{t('characters', { n: [...password].length })}</Text></Stack>
@@ -100,9 +108,9 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
           </Stack>
           {!existing && <TextField label={t('typeAgain')} type="password" value={confirmation} onChange={setConfirmation} disabled={busy} error={mismatch ? t('passwordsDiffer') : undefined} />}
           {!existing && <Checkbox label={t('understood')} checked={understood} onChange={setUnderstood} />}
-          <Button type="submit" variant="primary" icon="unlock" loading={busy} disabled={profile.loading || !!profile.error || !ready}>{existing ? t('unlock') : t('createMaster')}</Button>
+          <Button type="submit" variant="primary" icon="unlock" loading={busy} disabled={!ready}>{existing ? t('unlock') : t('createMaster')}</Button>
           {existing && <Text size="sm" tone="muted">{t('relocks', { time: idle })}</Text>}
-        </Stack></Form>}</>}
+        </Stack></Form>}
     </Stack></Card>
   </Page>
 }

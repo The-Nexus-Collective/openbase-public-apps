@@ -28,6 +28,12 @@ export function vaultSummary(v: Shared, me: string, ownerName: (person: string) 
   return `${sharing(v, t)} · ${v.owner === me ? t('youAreOwner') : t('ownerIs', { owner: ownerName(v.owner) })}`
 }
 
+export function profileView(profile: { data: unknown; error?: unknown; loading: boolean; refreshing?: boolean }): 'loading' | 'error' | 'unlock' | 'setup' {
+  if (profile.loading || profile.refreshing) return 'loading'
+  if (profile.error || profile.data === undefined) return 'error'
+  return profile.data === null ? 'setup' : 'unlock'
+}
+
 const UNREADABLE = new VaultCryptoError().message
 export const unlockFailure = (existing: boolean, error: unknown): 'wrong' | 'error' =>
   existing && error instanceof VaultCryptoError && error.message === UNREADABLE ? 'wrong' : 'error'

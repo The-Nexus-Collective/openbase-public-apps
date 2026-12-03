@@ -45,6 +45,11 @@ each shared destination explicitly. Owners and editors can import into vaults
 they can edit. If items from the export are already in Trash, import leaves
 them there; use Restore to bring them back.
 
+Vault on the web points you to the Archive when all items are archived.
+If a profile fails to load, retry loading it; Vault only offers first-time
+setup after confirming there is no profile. When this version cannot read
+an encrypted item’s format, try a newer version instead of deleting it.
+
 In Web Vault, owners can open **More → Edit vault** to change a vault's
 name or picture. The new name and picture are encrypted together before
 saving, just like when the vault is created.
