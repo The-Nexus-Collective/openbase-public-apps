@@ -13,7 +13,15 @@ for (const mode of ['light', 'dark'] as const) {
     await popup.close()
 
     const page = await context.newPage()
-    await page.emulateMedia({ colorScheme: mode })
+    // The toolbar follows the system; the embedded prompt follows the
+    // website that displays it, which is the post-submit destination.
+    await page.emulateMedia({ colorScheme: mode === 'dark' ? 'light' : 'dark' })
+    await page.route((url) => url.origin === ORIGIN && url.pathname === '/register', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><style>:root{color-scheme:${mode}}</style><p>Fixture account created.</p>`,
+      }),
+    )
     await page.goto(`${ORIGIN}/forms/signup.html`)
     await page.locator('#user').fill('new@example.com')
     await page.locator('#pass').fill('fixture password')
