@@ -1,0 +1,10 @@
+{
+  "appName": "Leave",
+  "overview": "Overview",
+  "comingTitle": "Leave is being built",
+  "comingHint": "Leave accounts, requests, the team calendar and the law of Germany and Poland arrive here step by step. Until then, keep using your current tool.",
+  "rules_reviewed": "Country rules active",
+  "rules_not-reviewed": "{country} rules not yet reviewed by a lawyer",
+  "rules_no-rules": "No country rules for {country}. Leave applies only your company’s settings; nothing is checked against the law.",
+  "rules_no-country": "This legal entity has no country in HR Core."
+}

@@ -1,0 +1,114 @@
+{
+  "summary": "Leave keeps the leave, sickness and other absences of a company's people and holds absence@1 (ADR 0007). It is built in steps (OPEN-187) and is experimental and held back until Till releases it. The law comes from country rule packs (docs/designs/hr-bundle/country-rule-packs.md): a country-neutral core asks the pack of the employment's legal entity country, by dated legal values and a few pure rule functions; Germany and Poland come first. A legal entity in a country without a pack, or without a country, gets the neutral pack: only the company's own settings apply and HR sees that nothing is checked against the law. Company settings per legal entity apply from a day on and may only move a legal value inside the room the pack allows; one resting on an agreement names it.",
+  "collections": {
+    "settings": {
+      "label": "Company settings",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref of HR Core."
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "label": "Setting",
+          "description": "The setting’s key, e.g. de.leave.noticeDate."
+        },
+        "value": {
+          "type": "json",
+          "label": "Value"
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "basis": {
+          "type": "enum",
+          "values": [
+            "company",
+            "collective-agreement",
+            "works-agreement",
+            "work-regulations"
+          ],
+          "required": true,
+          "label": "Basis",
+          "description": "The company alone, or a collective agreement, works agreement or work regulations."
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Agreement",
+          "description": "Name and date of the agreement the setting rests on."
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "key",
+          "validFrom"
+        ]
+      ]
+    }
+  },
+  "roles": {
+    "leaveAdmin": {
+      "label": "HR (leave)",
+      "description": "Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "countryRules": {
+      "effect": "read",
+      "description": "Which leave law applies to a legal entity’s country: `reviewed` (a country pack a lawyer reviewed), `not-reviewed` (a pack that applies but is not reviewed yet), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core)."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "The law of an employment comes from the pack of its legal entity's country; any other country, or none, gets the neutral pack, which has no legal values. HR sees whether country rules apply, whether a lawyer reviewed them, or that none apply.",
+      "enforcedBy": [
+        "countryRules"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [],
+      "given": "a pack for one country and the neutral pack",
+      "when": "Leave picks the rules for legal entities in that country, in another country and without a country",
+      "then": "the first gets its country's pack (not reviewed until a lawyer did), the others the neutral pack, and HR is told which"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "countryRules"
+      ],
+      "given": "a member",
+      "when": "they ask which rules apply to a legal entity in France and to one without a country",
+      "then": "no country rules apply to either, and the answer says why"
+    }
+  ],
+  "confirmed": true
+}

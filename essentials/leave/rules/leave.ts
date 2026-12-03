@@ -1,0 +1,99 @@
+import type { Day, Facts, Finding, PackBase, PlannedDay, Span } from './core'
+
+/** The unit a leave account keeps, fixed per employment by its pack. */
+export type AccountUnit = { unit: 'days'; halfDays: boolean } | { unit: 'hours'; hoursPerDay: number; partDays: 'always' | 'below-one-day' }
+
+export type Booking = { type: string; span: Span; amount: number; days: readonly { date: Day; amount: number }[] }
+
+export type Grant = {
+  /** The leave year it belongs to, named by the year it starts in. */
+  year: number
+  /** The day it is booked for. */
+  on: Day
+  /** In the account unit; negative only to take back an earlier grant of the same year. */
+  amount: number
+  /** `annual`, `supplementary`, `disability`: shown in the person's history. */
+  kind: string
+  /** `de.LD2.pro-rata` */
+  rule: string
+  /** The value keys it used, kept on the ledger entry. */
+  keys: readonly string[]
+}
+
+export type LongAbsence = { type: string; span: Span; partTimeWork: boolean }
+export type Reduction = { year: number; amount: number; because: Span; rule: string; mode: 'proposed' | 'by-law' }
+
+export type NoticeSent = { year: number; on: Day; rule: string }
+export type AfterYear = {
+  /** null: does not expire (Poland), or not yet (Germany without a notice). */
+  expiresOn: Day | null
+  overdueFrom: Day | null
+  notices: readonly { on: Day; to: 'person' | 'hr'; rule: string }[]
+  deadlines: readonly { on: Day; rule: string }[]
+}
+
+export type SickSpan = { span: Span; certificate: 'expected' | 'received' | 'none'; followsIllness?: string }
+export type Sickness = {
+  reportBy: Day | null
+  certificateFrom: Day | null
+  /** `eau`, `e-zla`, `paper`: a string key. */
+  certificate: string
+  counters: readonly { rule: string; used: number; limit: number; unit: 'days' | 'weeks'; per: 'illness' | 'calendar-year' }[]
+  findings: readonly Finding[]
+}
+
+export type ExitFigures = { inLieu: number; figures: Readonly<Record<string, number>> }
+
+/** L19's payroll categories: what the monthly export tells the tax advisor. */
+export const CATEGORIES = ['paid-vacation', 'unpaid', 'sick', 'child-sick', 'maternity', 'parental', 'care', 'special', 'other'] as const
+export type Category = (typeof CATEGORIES)[number]
+
+export type StatutoryType = {
+  /** `pl.on-demand` */
+  key: string
+  category: Category
+  /** Takes annual leave, has its own limit, or takes nothing. */
+  counts: 'annual' | 'own' | 'none'
+  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year' }
+  approval: 'request' | 'grant' | 'none'
+  away: boolean
+  /** Health data: HR only. */
+  health: boolean
+  /** Gives approved leave back (L8, PL12). */
+  interruptsLeave: boolean
+  /** Feeds `reductions`. */
+  reducesAnnual: boolean
+  askAheadDays?: number
+  /** The figure from the previous employer that counts against the limit. */
+  acrossEmployers?: string
+}
+
+export type LeavePack = PackBase & {
+  types: readonly StatutoryType[]
+  /** Every rule code the pack can produce; each needs a string in every language. */
+  rules: readonly string[]
+
+  /** The account's unit for this employment on a day. */
+  unit(input: { facts: Facts; on: Day }): AccountUnit
+
+  /** The statutory grants of a leave year: what should exist, given everything known today. The core posts the difference. */
+  entitlement(input: { facts: Facts; year: number; bookings: readonly Booking[] }): readonly Grant[]
+
+  /** Statutory reductions for long absences in a year, proposed for HR or applying by law. */
+  reductions(input: { facts: Facts; year: number; absences: readonly LongAbsence[] }): readonly Reduction[]
+
+  /** What happens to a year's statutory days that are left after it: expiry, overdue, notices, deadlines. */
+  afterYear(input: { facts: Facts; year: number; left: number; notices: readonly NoticeSent[]; sick: readonly SickSpan[] }): AfterYear
+
+  /** Duties around sickness on a day: reporting, certificates, counters, notices to HR. */
+  sickness(input: { facts: Facts; sick: readonly SickSpan[]; on: Day }): Sickness
+
+  /** Hints about a whole year's leave: unbroken parts, the leave plan. */
+  yearChecks(input: { facts: Facts; year: number; bookings: readonly Booking[]; plan: readonly PlannedDay[] }): readonly Finding[]
+
+  /** At the end of an employment: days paid in lieu and the figures the certificate carries. */
+  exitFigures(input: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }): ExitFigures
+}
+
+/** The names of a Leave pack's rule functions, for the obligations and scenario checks. */
+export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention'] as const

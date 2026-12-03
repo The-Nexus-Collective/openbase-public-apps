@@ -1,0 +1,10 @@
+{
+  "appName": "Nieobecności",
+  "overview": "Przegląd",
+  "comingTitle": "Nieobecności są w budowie",
+  "comingHint": "Konta urlopowe, wnioski, kalendarz zespołu oraz prawo Niemiec i Polski pojawią się tu krok po kroku. Do tego czasu korzystajcie z dotychczasowego narzędzia.",
+  "rules_reviewed": "Zasady kraju aktywne",
+  "rules_not-reviewed": "Zasady dla {country} nie zostały jeszcze sprawdzone przez prawnika",
+  "rules_no-rules": "Brak zasad kraju dla {country}. Nieobecności stosują tylko ustawienia waszej firmy; nic nie jest sprawdzane pod kątem prawa.",
+  "rules_no-country": "Ten podmiot prawny nie ma kraju w HR Core."
+}

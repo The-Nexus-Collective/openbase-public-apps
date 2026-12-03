@@ -1,0 +1,10 @@
+{
+  "appName": "Abwesenheiten",
+  "overview": "Übersicht",
+  "comingTitle": "Abwesenheiten entsteht gerade",
+  "comingHint": "Urlaubskonten, Anträge, der Teamkalender und das Recht von Deutschland und Polen kommen hier Schritt für Schritt dazu. Bis dahin arbeitet ihr mit eurem bisherigen Werkzeug weiter.",
+  "rules_reviewed": "Länderregeln aktiv",
+  "rules_not-reviewed": "Regeln für {country} noch nicht anwaltlich geprüft",
+  "rules_no-rules": "Keine Länderregeln für {country}. Abwesenheiten wendet nur die Einstellungen eures Unternehmens an; nichts wird gegen das Gesetz geprüft.",
+  "rules_no-country": "Diese Gesellschaft hat in HR Core kein Land."
+}

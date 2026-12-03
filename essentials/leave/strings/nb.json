@@ -1,0 +1,10 @@
+{
+  "appName": "Fravær",
+  "overview": "Oversikt",
+  "comingTitle": "Fravær er under arbeid",
+  "comingHint": "Feriekontoer, søknader, teamkalenderen og lovene i Tyskland og Polen kommer hit steg for steg. Fram til da bruker dere verktøyet dere har i dag.",
+  "rules_reviewed": "Landsregler aktive",
+  "rules_not-reviewed": "Reglene for {country} er ennå ikke gjennomgått av en advokat",
+  "rules_no-rules": "Ingen landsregler for {country}. Fravær bruker bare selskapets egne innstillinger; ingenting kontrolleres mot loven.",
+  "rules_no-country": "Denne juridiske enheten har ikke noe land i HR Core."
+}
