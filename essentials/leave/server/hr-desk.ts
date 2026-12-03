@@ -8,7 +8,7 @@ import { giveBack, restore } from '../shared/duties'
 import { queueSync, tell } from './absences'
 import { accountLines, ownSickness, stateOf, yearsOf } from './account'
 import { accountOf, formats, getEmployment, type Employment } from './hr'
-import { conflict, invalid, listAll, notFound, requireHr, today, type Absence, type Ctx } from './model'
+import { conflict, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
 
 /** The Openbase account of the employment's manager at HR Core, or null. */
 async function managerAccount(ctx: Ctx, employment: Employment): Promise<string | null> {
@@ -58,7 +58,7 @@ export const markCertificate = defineAction(
     output: { id: f.string({ required: true }), givenBack: f.json() },
   },
   async (input, ctx) => {
-    await requireHr(ctx)
+    await requireHealth(ctx)
     const sick = await ctx.db.collection('absences').get(input.absence)
     if (!sick) throw notFound('Sick period')
     const employment = await getEmployment(ctx, sick.employment)
@@ -136,6 +136,7 @@ export const keepRecord = defineAction(
   },
   async (input, ctx) => {
     await requireHr(ctx)
+    if (input.collection === 'certificates') await requireHealth(ctx)
     const col = ctx.db.collection(input.collection)
     if (!(await col.get(input.id))) throw notFound('Record')
     await col.update(input.id, { kept: input.kept })
@@ -238,7 +239,9 @@ export const findings = defineAction(
     }
     const out: (Finding & { employment: string; person: string | null })[] = []
     const add = (e: Employment, person: string | null, list: readonly Finding[]) => out.push(...list.filter((x) => x.to === 'hr' || x.to === 'manager').map((x) => ({ ...x, employment: e.ref, person })))
-    const certificates = await listAll(ctx, 'certificates', { state: 'expected' })
+    // Sick notes and the duties around sickness are health data: only for HR (leave, health).
+    const health = await isHealth(ctx)
+    const certificates = health ? await listAll(ctx, 'certificates', { state: 'expected' }) : []
     const open = await listAll(ctx, 'reductions', { state: 'open' })
     for (const e of employments) {
       const person = await accountOf(ctx, e)
@@ -258,7 +261,7 @@ export const findings = defineAction(
         // The planned days of a whole year are many calls to HR Core; the checks that need them run on the leave plan page.
         add(e, person, state.pack.yearChecks({ facts: state.facts, year, bookings, plan: [] }))
       }
-      add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: today() }).findings)
+      if (health) add(e, person, state.pack.sickness({ facts: state.facts, sick: state.sick, on: today() }).findings)
     }
     return { findings: out }
   },

@@ -5,6 +5,11 @@ import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf,
 import type { Employment } from './hr'
 import { listAll, type Ctx } from './model'
 
+/** HR with the health role: who hears of the duties around sickness (BEM). */
+export async function healthPeople(ctx: Ctx): Promise<string[]> {
+  return [...new Set((await ctx.access.members('leaveHealth')).map((a) => a.userId))]
+}
+
 /** HR for leave: the people with the role and the workspace admins. */
 export async function hrPeople(ctx: Ctx): Promise<string[]> {
   const [assigned, people] = await Promise.all([ctx.access.members('leaveAdmin'), ctx.people.list({ limit: 500 })])
@@ -134,7 +139,7 @@ export async function runDuties(ctx: Ctx, employment: Employment, person: string
     const on = f.on ?? state.today
     if (sent.some((n) => n.rule === f.rule && n.due === on)) continue
     const vars = { name: (await ctx.people.get(person))?.name ?? '', date: on, ...Object.fromEntries(Object.entries(f.data).map(([k, v]) => [k, String(v)])) }
-    await send(ctx, { state, person, to: (hr ??= await hrPeople(ctx)), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
+    await send(ctx, { state, person, to: await healthPeople(ctx), year: yearOf(on), rule: f.rule, recipient: 'hr', due: on, vars, content: { finding: f } })
   }
 
   const purged = await retentionFor(ctx, state)

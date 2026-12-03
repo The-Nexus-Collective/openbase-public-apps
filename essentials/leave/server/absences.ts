@@ -11,7 +11,7 @@ import { strings, type Key } from '../shared/strings'
 import { accountLines, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
-import { conflict, forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
+import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 const OPEN = ['requested', 'approved'] as const
 
@@ -179,7 +179,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     if (!forOther && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
     if (forOther && !hr && type.bookedBy === 'hr') throw forbidden('HR for leave books this type')
     // The manager sees every sickness only as sick, so a kind of sickness beyond that is the person's or HR's to record.
-    if (forOther && !hr && healthTypeOf(type)) throw forbidden('HR for leave, or the person, records this kind of absence')
+    if (forOther && healthTypeOf(type) && !(await isHealth(ctx))) throw forbidden('HR (leave, health), or the person, records this kind of absence')
 
     const mine = await listAll(ctx, 'absences', { person })
     const all = await typesOf(ctx, country)

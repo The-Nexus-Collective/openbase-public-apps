@@ -7,7 +7,7 @@ import { prepareAbsence, queueSync, typesOf } from './absences'
 import { stateOf } from './account'
 import { employmentOn, employmentsOf, plannedDays } from './hr'
 import { giveBackFor } from './hr-desk'
-import { conflict, invalid, notFound, requireHr } from './model'
+import { conflict, invalid, notFound, requireHealth } from './model'
 
 export const saveBirth = defineAction(
   app,
@@ -31,7 +31,7 @@ export const saveBirth = defineAction(
     output: { id: f.string({ required: true }), absence: f.string(), from: f.date(), to: f.date(), protectedUntil: f.date(), notes: f.json() },
   },
   async (input, ctx) => {
-    await requireHr(ctx)
+    await requireHealth(ctx)
     const births = ctx.db.collection('births')
     const before = input.birth ? await births.get(input.birth) : null
     if (input.birth && !before) throw notFound('Birth')

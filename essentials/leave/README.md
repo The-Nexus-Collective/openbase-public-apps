@@ -56,8 +56,12 @@ Till releases it. What it does and why is in
   It runs after every decision, when HR Core changes an employment, on
   HR's `recalculate` and every night. HR adds adjustments with a reason.
 - **Who sees what** (L11): colleagues see that someone is away and the
-  types HR shows; the manager the type, every sickness as `sick`; the kind
-  of sickness (`healthType`), only the person and HR.
+  types HR shows; the manager the type, every sickness as `sick`; the role
+  "HR (leave)" every absence in the workspace, sickness as `sick` (HR scoped
+  to its HR teams is postponed after M2, Till 2026-12-03). Health data (sick
+  notes, the kind of sickness such as a sick child, births, the BEM notice)
+  only the person and the role "HR (leave, health)", which "HR (leave)" does
+  not include; workspace admins assign it.
 - **`absence@1`**: `absentOn` and `days` (`absentDays`) answer who is away
   and for how many hours, never why; other apps call them as themselves
   once HR allowed them (`allowApp`).

@@ -358,18 +358,16 @@
           "type": "string",
           "maxLength": 60,
           "label": "Kind of sickness",
-          "description": "A health type other than plain sickness (a sick child, maternity protection): only the person and HR.",
+          "description": "A health type other than plain sickness (a sick child, maternity protection): only the person and HR (leave, health).",
           "access": {
             "read": [
               "owner",
-              "role:leaveAdmin",
-              "admin",
+              "role:leaveHealth",
               "app"
             ],
             "write": [
               "owner",
-              "role:leaveAdmin",
-              "admin",
+              "role:leaveHealth",
               "app"
             ]
           }
@@ -885,19 +883,16 @@
         "owner": "person",
         "read": [
           "owner",
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ],
         "write": [
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ],
         "sensitive": [
           "owner",
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ]
       },
@@ -1120,19 +1115,16 @@
         "owner": "person",
         "read": [
           "owner",
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ],
         "write": [
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ],
         "sensitive": [
           "owner",
-          "role:leaveAdmin",
-          "admin",
+          "role:leaveHealth",
           "app"
         ]
       },
@@ -1451,8 +1443,12 @@
   "roles": {
     "leaveAdmin": {
       "label": "HR (leave)",
-      "description": "Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.",
+      "description": "Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.",
       "default": "admin"
+    },
+    "leaveHealth": {
+      "label": "HR (leave, health)",
+      "description": "Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data."
     }
   },
   "actions": {
@@ -1818,6 +1814,17 @@
       "text": "In a Polish legal entity, leave HR books for someone whose employment ends, up to that end, is checked against the year's share up to the end and the overdue days (art. 167¹ KP); beyond it HR is warned, never refused.",
       "enforcedBy": [
         "requestAbsence"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "Health data (sick notes, the kind of sickness, births) is read and handled only by the person and HR with the role HR (leave, health); HR (leave) alone sees an absence and that it is sickness, never the sick note or the kind (Till, 2026-12-03).",
+      "enforcedBy": [
+        "certificates.access",
+        "absences.healthType",
+        "births.access",
+        "markCertificate",
+        "saveBirth"
       ]
     }
   ],
@@ -2347,6 +2354,29 @@
       "given": "a Polish colleague whose employment ends on 30 June 2027",
       "when": "HR books a week of leave for them during notice, and then two months",
       "then": "the week fits; the two months are booked with the warning that they go beyond the share and the overdue days"
+    },
+    {
+      "id": "S45",
+      "rule": "R25",
+      "covers": [
+        "markCertificate",
+        "saveBirth"
+      ],
+      "expect": "refused",
+      "given": "a sick child's absence with a sick note, and a member with the role HR (leave) only",
+      "when": "they read the sick notes, the kind of sickness and the births, mark the sick note and record a birth",
+      "then": "they get no sick notes or births, the kind of sickness is masked, and marking and recording are refused"
+    },
+    {
+      "id": "S46",
+      "rule": "R25",
+      "covers": [
+        "markCertificate"
+      ],
+      "expect": "allowed",
+      "given": "the same member, once also given the role HR (leave, health)",
+      "when": "they read the sick notes and the kind of sickness and mark the sick note",
+      "then": "they read both and the sick note is marked received"
     }
   ],
   "confirmed": true

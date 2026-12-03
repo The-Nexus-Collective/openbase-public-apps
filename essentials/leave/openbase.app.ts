@@ -12,6 +12,12 @@ const HR = ['role:leaveAdmin', 'admin'] as const
 const TEAM = ['owner', 'manager', ...HR, 'app'] as const
 
 /**
+ * Health data (sick notes, the kind of sickness, births): only the person and HR with the narrower role, never
+ * HR (leave) by itself (Till, 2026-12-03), as HR Core keeps health data to HR with the personal-details right.
+ */
+const HEALTH = ['role:leaveHealth', 'app'] as const
+
+/**
  * The contracts Leave reads at HR Core (ADR 0007): who works where, from when, how many hours on which day and
  * with how many contractual days, and in which country the legal entity is, which picks the country pack.
  */
@@ -123,7 +129,7 @@ const absences = defineCollection({
     person: f.person({ required: true, label: 'Person' }),
     employment: f.string({ required: true, maxLength: 300, label: 'Employment', description: 'The employment@1 ref of HR Core.' }),
     type: f.string({ required: true, maxLength: 60, label: 'Type', description: 'The type; sick for every kind of sickness, whose kind is in healthType.', access: { read: [...TEAM] } }),
-    healthType: f.string({ maxLength: 60, label: 'Kind of sickness', description: 'A health type other than plain sickness (a sick child, maternity protection): only the person and HR.', access: { read: ['owner', ...HR, 'app'], write: ['owner', ...HR, 'app'] } }),
+    healthType: f.string({ maxLength: 60, label: 'Kind of sickness', description: 'A health type other than plain sickness (a sick child, maternity protection): only the person and HR (leave, health).', access: { read: ['owner', ...HEALTH], write: ['owner', ...HEALTH] } }),
     shownAs: f.string({ maxLength: 60, label: 'Shown to colleagues', description: 'The type when HR shows it to colleagues; empty: away.' }),
     startDate: f.date({ required: true, label: 'From' }),
     endDate: f.date({ required: true, label: 'Until' }),
@@ -223,7 +229,7 @@ const certificates = defineCollection({
   label: 'Sick notes',
   classification: 'sensitive',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'], sensitive: ['owner', ...HR, 'app'] },
+  access: { owner: 'person', read: ['owner', ...HEALTH], write: [...HEALTH], sensitive: ['owner', ...HEALTH] },
   guarantees: { reads: 'logged' },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
@@ -283,7 +289,7 @@ const births = defineCollection({
   label: 'Births',
   classification: 'sensitive',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'], sensitive: ['owner', ...HR, 'app'] },
+  access: { owner: 'person', read: ['owner', ...HEALTH], write: [...HEALTH], sensitive: ['owner', ...HEALTH] },
   guarantees: { reads: 'logged' },
   fields: {
     person: f.person({ required: true, label: 'Person' }),
@@ -322,7 +328,8 @@ export default defineApp({
   color: 'green',
   category: 'hr',
   roles: {
-    leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.', default: 'admin' },
+    leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others and sees every absence; sickness only as sick, never sick notes or the kind of sickness.', default: 'admin' },
+    leaveHealth: { label: 'HR (leave, health)', description: 'Sees and marks sick notes, the kind of sickness and births, and hears of the duties around sickness (BEM). HR (leave) does not include it; workspace admins assign it to the people who may see health data.' },
   },
   collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, births, connections, ...importCollections() },
   contracts: {

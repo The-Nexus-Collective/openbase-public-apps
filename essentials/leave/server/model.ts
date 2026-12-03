@@ -31,6 +31,16 @@ export async function requireHr(ctx: Ctx): Promise<void> {
   if (!(await isHr(ctx))) throw forbidden('Only HR for leave changes this: workspace admins and people with the role HR (leave)')
 }
 
+/** HR with the health role (sick notes, the kind of sickness, births); the app acting as itself counts. */
+export async function isHealth(ctx: Ctx): Promise<boolean> {
+  if (!isPerson(ctx)) return !ctx.user.app
+  return (await ctx.access.me()).roles.includes('leaveHealth')
+}
+
+export async function requireHealth(ctx: Ctx): Promise<void> {
+  if (!(await isHealth(ctx))) throw forbidden('Only HR (leave, health) handles health data: sick notes, the kind of sickness and births')
+}
+
 /** Whether the caller manages `person` (their reports), as the org chart says. */
 export async function manages(ctx: Ctx, person: string): Promise<boolean> {
   if (!isPerson(ctx)) return false

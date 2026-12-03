@@ -17,7 +17,17 @@ export async function settle(): Promise<void> {
  * test people with an employment since 2026, full time with 30 contractual days. Every day is a working day of
  * 8 hours (a fake holder answers the same for every day), so tests ask for Monday to Friday.
  */
+let healthGiven = false
+/** The test admin acts as HR with the health role, as most HR desks will be set up. */
+async function giveHealth(): Promise<void> {
+  if (healthGiven) return
+  const holders = await hr.roleMembers('leaveHealth')
+  if (!holders.some((r) => r.userId === people.admin.id)) await hr.assignRole('leaveHealth', people.admin.id)
+  healthGiven = true
+}
+
 export async function company(country = 'FR', employeeFields: Record<string, unknown> = {}, colleagueFields: Record<string, unknown> = {}) {
+  await giveHealth()
   const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme SAS', country }] })
   const [entity] = entities.refs as [string]
   const persons = await fakeHolder('employee@1', {
