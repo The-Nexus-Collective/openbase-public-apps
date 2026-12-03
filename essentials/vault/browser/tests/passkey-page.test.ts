@@ -24,6 +24,7 @@ const assertion: PublicKeyCredentialRequestOptions = { challenge }
 const origin = 'https://example.test'
 
 let onMessage: (event: MessageEvent) => void
+let onPageHide: (() => void) | null
 const windowStub = {
   get top() { return this },
   postMessage: vi.fn((data: ToBridge) => {
@@ -36,6 +37,7 @@ const windowStub = {
 }
 
 beforeEach(async () => {
+  onPageHide = null
   vi.clearAllMocks()
   vi.resetModules()
   Object.assign(credentials, native)
@@ -43,13 +45,20 @@ beforeEach(async () => {
   vi.stubGlobal('window', windowStub)
   vi.stubGlobal('location', { origin })
   vi.stubGlobal('PublicKeyCredential', class {})
-  vi.stubGlobal('addEventListener', (name: string, handler: typeof onMessage) => {
+  vi.stubGlobal('addEventListener', (name: string, handler: typeof onMessage | (() => void)) => {
     if (name === 'message') onMessage = handler
+    if (name === 'pagehide') onPageHide = handler as () => void
+  })
+  vi.stubGlobal('removeEventListener', (name: string, handler: () => void) => {
+    if (name === 'pagehide' && onPageHide === handler) onPageHide = null
   })
   await import('../src/page')
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('Chrome passkey request routing', () => {
   it.each(['conditional', 'silent'] as const)('leaves %s creation to Chrome', async (mediation) => {
@@ -79,6 +88,30 @@ describe('Chrome passkey request routing', () => {
     expect(native.create.mock.calls[0]?.[0]).toBe(createOptions)
     expect(native.get.mock.calls[0]?.[0]).toBe(getOptions)
     expect(windowStub.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('keeps conditional sign-in available until the site aborts', async () => {
+    vi.useFakeTimers()
+    windowStub.postMessage.mockImplementationOnce(() => undefined)
+    const controller = new AbortController()
+    const result = expect(credentials.get({ publicKey: assertion, mediation: 'conditional', signal: controller.signal }))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(windowStub.postMessage).toHaveBeenCalledTimes(1)
+    controller.abort()
+    await result
+    expect(windowStub.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'abort' }), origin)
+  })
+
+  it('cancels the waiting sign-in when the page leaves', async () => {
+    windowStub.postMessage.mockImplementationOnce(() => undefined)
+    const result = expect(credentials.get({ publicKey: assertion, mediation: 'conditional' }))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(onPageHide).not.toBeNull()
+    onPageHide?.()
+    await result
+    expect(onPageHide).toBeNull()
+    expect(windowStub.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'abort' }), origin)
   })
 
   it('still offers interactive saves and conditional sign-in to Vault', async () => {

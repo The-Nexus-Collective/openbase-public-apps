@@ -56,7 +56,7 @@ const pendingSchema = z.object({
   rpId: z.string(),
   request: passkeyRequest,
   created: z.number(),
-  expires: z.number(),
+  expires: z.number().nullable(),
   loadIndex: z.boolean().optional(),
 })
 type Pending = z.infer<typeof pendingSchema>
@@ -78,7 +78,7 @@ export class Passkeys {
   async #all(): Promise<Record<string, Pending>> {
     const parsed = z.record(pendingSchema).safeParse((await this.deps.session.get('passkeys')).passkeys)
     const now = this.deps.now()
-    return Object.fromEntries(Object.entries(parsed.success ? parsed.data : {}).filter(([, p]) => p.expires > now))
+    return Object.fromEntries(Object.entries(parsed.success ? parsed.data : {}).filter(([, p]) => p.expires === null ? p.request.kind === 'get' && p.request.conditional : p.expires > now))
   }
 
   async #write(all: Record<string, Pending>): Promise<void> {
@@ -115,8 +115,8 @@ export class Passkeys {
     if (!rpId) return { kind: 'fallback' }
     if (request.kind === 'create' && (!request.algorithms.includes(ES256) || request.attachment === 'cross-platform')) return { kind: 'fallback' }
     const now = this.deps.now()
-    const timeout = timeoutOf(request.timeout)
-    const pending: Pending = { tabId: frame.tabId, documentId: frame.documentId, origin, rpId, request, created: now, expires: now + timeout }
+    const timeout = timeoutOf(request)
+    const pending: Pending = { tabId: frame.tabId, documentId: frame.documentId, origin, rpId, request, created: now, expires: timeout === null ? null : now + timeout }
     if (request.kind === 'get') {
       const unlocked = await this.deps.unlocked()
       if (request.conditional && !unlocked) return { kind: 'fallback' }

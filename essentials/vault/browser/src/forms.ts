@@ -6,7 +6,7 @@ const CODE_HINT = /\b(otp|one[-_ ]?time|2fa|mfa|totp|verification[-_ ]?code|auth
 const AMBIGUOUS_CODE_HINT = /\b(security[-_ ]?code|passcode)\b/i
 const SIGN_IN_HINT = /\b(sign[-_ ]?in|log[-_ ]?in|auth(?:enticate|entication)?|identify|2fa|mfa)\b/i
 const NON_AUTH_FIELD = /\b(newsletter|subscribe|mailing[-_ ]?list|cvv2?|cvc2?|csc|card[-_ ]?(?:security[-_ ]?code|verification[-_ ]?code|pin)|(?:meeting|webinar|conference)[-_ ]?(?:access[-_ ]?)?(?:passcode|code|pin))\b/i
-const NEW_HINT = /sign[-_ ]?up|register|registration|create[-_ ]?account|new[-_ ]?password|confirm|reset|change[-_ ]?password/i
+const NEW_HINT = /\b(?:sign ?up|register|registration|create ?account|new ?password|confirm|reset|change ?password)\b/i
 const TEXTUAL = new Set(['text', 'email', 'tel', ''])
 
 function tokens(input: HTMLInputElement): string[] {
@@ -125,8 +125,8 @@ function passwordKind(input: HTMLInputElement, revealed?: RevealedPassword): Fie
   const passwords = passwordsOf(fieldScope(input), revealed)
   if (passwords.length >= 3) return passwords.indexOf(input) === 0 ? 'login' : 'new'
   if (passwords.length === 2) return 'new'
-  const form = input.form
-  return NEW_HINT.test(hints(input)) || NEW_HINT.test(hints(form)) ? 'new' : 'login'
+  const newOnly = (hint: string) => NEW_HINT.test(hint) && !SIGN_IN_HINT.test(hint)
+  return newOnly(semanticHints(input)) || newOnly(semanticHints(input.form)) ? 'new' : 'login'
 }
 
 export function usernameFor(root: ParentNode, password?: HTMLInputElement): HTMLInputElement | null {

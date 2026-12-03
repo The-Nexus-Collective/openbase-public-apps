@@ -112,7 +112,8 @@ cannot open Vault for unlocking, open Vault from the Chrome toolbar.
 
 Chrome handles automatic passkey upgrades and requests for PRF or large-blob
 extensions directly. Vault still offers to save ordinary passkeys and can
-offer them through conditional sign-in.
+offer them through conditional sign-in. If a site does not set a timeout, its
+conditional request can remain available while you stay on that page.
 
 The Chrome secure-note form warns as you type if the complete item exceeds
 7 KiB and keeps the draft intact. Shorten the title or note to save it.

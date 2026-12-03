@@ -145,19 +145,26 @@ describe('passkeys in Chrome', () => {
   })
 
   it('offers held autofill requests in the inline menu of the same page only', async () => {
-    const { passkeys, frame, done } = await setup()
+    const { passkeys, clock, frame, done } = await setup()
     const token = await started(passkeys, frame(), create())
     const view = await passkeys.view(token, { tabId: TAB })
     if (view.state !== 'create') throw new Error(view.state)
     await passkeys.create(token, { tabId: TAB }, { vault: view.vaults[0]!.id })
     const held = await passkeys.start(frame(), get({ conditional: true }))
     expect(held.kind).toBe('held')
+    clock.now += 6 * 60_000
     expect(await passkeys.view((held as { token: string }).token, { tabId: TAB })).toEqual({ state: 'gone' })
     expect(await passkeys.offered({ tabId: TAB, documentId: 'doc-2' })).toEqual([])
     const [row] = await passkeys.offered({ tabId: TAB, documentId: 'doc-1' })
     await passkeys.signHeld({ tabId: TAB, documentId: 'doc-1' }, row!.id)
     expect(done().kind).toBe('asserted')
     expect(await passkeys.offered({ tabId: TAB, documentId: 'doc-1' })).toEqual([])
+    await started(passkeys, frame(), get({ conditional: true, timeout: 60_000 }))
+    clock.now += 60_000
+    expect(await passkeys.offered({ tabId: TAB, documentId: 'doc-1' })).toEqual([])
+    const cancelled = await started(passkeys, frame(), get({ conditional: true }))
+    await passkeys.abort(cancelled, frame())
+    expect(await passkeys.offered(frame())).toEqual([])
   })
 
   it('answers a sheet only in its own tab, and forgets aborted and expired requests', async () => {

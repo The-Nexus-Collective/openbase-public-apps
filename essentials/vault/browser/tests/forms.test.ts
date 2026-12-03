@@ -24,6 +24,18 @@ describe('form fixtures', () => {
     for (const el of inputs) expect([el.name || el.id, classify(el) ?? 'none']).toEqual([el.name || el.id, el.dataset.expect])
   })
 
+  it.each([['preset', 'login'], ['login-register', 'login'], ['registerAccount', 'new']] as const)(
+    'reads %s as a whole form hint',
+    (hint, kind) => {
+      const doc = load('login.html')
+      const field = input(doc, 'pass')
+      field.removeAttribute('autocomplete')
+      field.form!.removeAttribute('action')
+      field.form!.className = hint
+      expect(classify(field)).toBe(kind)
+    },
+  )
+
   it('an input hidden from view is never a field', () => {
     const doc = load('login.html')
     input(doc, 'pass').style.display = 'none'

@@ -9,4 +9,9 @@ const DEFAULT_TIMEOUT_MS = 5 * 60_000
 const MIN_TIMEOUT_MS = 30_000
 const MAX_TIMEOUT_MS = 10 * 60_000
 
-export const timeoutOf = (requested: number | undefined) => Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, requested || DEFAULT_TIMEOUT_MS))
+export function timeoutOf(request: PasskeyRequest): number | null {
+  // A conditional sign-in without an explicit timeout waits for the user
+  // rather than showing a modal with a deadline.
+  if (request.kind === 'get' && request.conditional && !request.timeout) return null
+  return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, request.timeout || DEFAULT_TIMEOUT_MS))
+}

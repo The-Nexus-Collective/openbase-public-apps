@@ -14,12 +14,15 @@ const ICON = 18
 type Mounted = { host: HTMLElement; frame: HTMLIFrameElement; token: string; height: number }
 
 let active: { input: HTMLInputElement; kind: FieldKind } | null = null
-let icon: { host: HTMLElement; button: HTMLButtonElement; observer: MutationObserver } | null = null
+let icon: { host: HTMLElement; button: HTMLButtonElement } | null = null
+let watchedInput: HTMLInputElement | null = null
+let fieldObserver: MutationObserver | null = null
 let menu: Mounted | null = null
 let menuRevision = 0
 let offer: Mounted | null = null
 let sheet: Mounted | null = null
 const passkeyRequests = new Map<string, string>()
+const startingPasskeys = new Set<string>()
 let lastCapture = ''
 let signInTimer: ReturnType<typeof setInterval> | undefined
 const navigationDocument = crypto.getRandomValues(new Uint32Array(4)).join(':')
@@ -114,16 +117,11 @@ function placeIcon(input: HTMLInputElement): void {
     if (active) void openMenu()
   })
   root.appendChild(button)
-  const observer = new MutationObserver(() => {
-    if (!input.isConnected) removeIcon()
-  })
-  observer.observe(document, { childList: true, subtree: true })
-  icon = { host, button, observer }
+  icon = { host, button }
   position()
 }
 
 function removeIcon(): void {
-  icon?.observer.disconnect()
   icon?.host.remove()
   icon = null
 }
@@ -211,12 +209,52 @@ function fill(message: Extract<ToContent, { type: 'fill' }>): void {
   }
 }
 
+function stopWatchingField(): void {
+  fieldObserver?.disconnect()
+  fieldObserver = null
+  watchedInput = null
+  removeIcon()
+}
+
 function track(target: EventTarget | null): void {
-  if (!(target instanceof HTMLInputElement)) return
-  const kind = classify(target)
-  if (!kind || (icon && active?.input === target)) return
-  active = { input: target, kind }
-  placeIcon(target)
+  if (!(target instanceof HTMLInputElement) || watchedInput === target) return
+  stopWatchingField()
+  watchedInput = target
+  const scope = fieldScope(target)
+  const refresh = () => {
+    const root = target.getRootNode() as Document | ShadowRoot
+    if (!target.isConnected || root.activeElement !== target) {
+      stopWatchingField()
+      return
+    }
+    const kind = classify(target)
+    if (active?.input === target && active.kind !== kind) closeMenu()
+    if (!kind) {
+      if (active?.input === target) active = null
+      removeIcon()
+      return
+    }
+    if (icon && active?.input === target && active.kind === kind) return
+    active = { input: target, kind }
+    placeIcon(target)
+  }
+  fieldObserver = new MutationObserver((records) => {
+    if (!target.isConnected || records.some(({ target: changed }) => scope.contains(changed))) refresh()
+  })
+  const changes = {
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['type', 'autocomplete', 'name', 'id', 'class', 'style', 'hidden', 'disabled', 'readonly', 'form', 'placeholder', 'aria-label', 'action'],
+  }
+  fieldObserver.observe(scope, changes)
+  // Notice removal of a containing form or component, without reclassifying on
+  // unrelated document mutations.
+  for (let ancestor = scope as Node; ; ) {
+    const parent = ancestor.parentNode ?? (ancestor instanceof ShadowRoot ? ancestor.host : null)
+    if (!parent) break
+    fieldObserver.observe(parent, { childList: true })
+    ancestor = parent
+  }
+  refresh()
 }
 
 function documentHasCredentials(): boolean {
@@ -284,7 +322,7 @@ function onFocusIn(event: Event): void {
 }
 
 function onFocusOut(event: Event): void {
-  if (event.composedPath()[0] === active?.input) removeIcon()
+  if (event.composedPath()[0] === watchedInput) stopWatchingField()
 }
 
 const submitIntent = new SubmitIntent<HTMLFormElement>()
@@ -372,12 +410,17 @@ function closeSheet(token: string): void {
 }
 
 async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): Promise<void> {
+  startingPasskeys.add(message.id)
   let start: PasskeyStart = { kind: 'fallback' }
   try {
     const answer = (await chrome.runtime.sendMessage({ type: 'passkey', request: message.request })) as { ok: boolean; value?: PasskeyStart } | undefined
     if (answer?.ok && answer.value) start = answer.value
   } catch {
     start = { kind: 'fallback' }
+  }
+  if (!startingPasskeys.delete(message.id)) {
+    if (start.kind !== 'fallback') void chrome.runtime.sendMessage({ type: 'passkeyAbort', token: start.token }).catch(() => undefined)
+    return
   }
   if (start.kind === 'fallback') return toPage(message.id, start)
   passkeyRequests.set(start.token, message.id)
@@ -390,6 +433,7 @@ async function passkeyRequest(message: Extract<ToBridge, { kind: 'request' }>): 
 }
 
 function passkeyAbort(id: string): void {
+  startingPasskeys.delete(id)
   const token = [...passkeyRequests].find(([, waiting]) => waiting === id)?.[0]
   if (!token) return
   passkeyRequests.delete(token)
@@ -398,6 +442,10 @@ function passkeyAbort(id: string): void {
 }
 
 if (window.top === window) {
+  addEventListener('pagehide', () => {
+    startingPasskeys.clear()
+    for (const id of passkeyRequests.values()) passkeyAbort(id)
+  })
   addEventListener('message', (event: MessageEvent) => {
     const data = event.data as Partial<ToBridge> | null
     if (event.source !== window || data?.channel !== CHANNEL || data.to !== 'bridge' || typeof data.id !== 'string') return

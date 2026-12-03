@@ -44,17 +44,22 @@ function install(): void {
       const stop = (reason: unknown) => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
+        removeEventListener('pagehide', pageClosed)
         waiting.delete(id)
         window.postMessage({ channel: CHANNEL, to: 'bridge', id, kind: 'abort' } satisfies ToBridge, location.origin)
         reject(reason)
       }
       const abort = () => stop(signal?.reason instanceof Error ? signal.reason : new DOMException('The operation was aborted.', 'AbortError'))
+      const pageClosed = () => stop(new DOMException('The operation was aborted when the page closed.', 'AbortError'))
       if (signal?.aborted) return abort()
       signal?.addEventListener('abort', abort, { once: true })
-      timer = setTimeout(() => stop(new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')), timeoutOf(request.timeout))
+      addEventListener('pagehide', pageClosed, { once: true })
+      const timeout = timeoutOf(request)
+      if (timeout !== null) timer = setTimeout(() => stop(new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')), timeout)
       waiting.set(id, (result) => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
+        removeEventListener('pagehide', pageClosed)
         resolve(result)
       })
       window.postMessage({ channel: CHANNEL, to: 'bridge', id, kind: 'request', request } satisfies ToBridge, location.origin)
