@@ -29,11 +29,28 @@ export function fieldScope(input: HTMLInputElement): ParentNode {
 }
 
 function inputsOf(root: ParentNode): HTMLInputElement[] {
-  return [...root.querySelectorAll('input')].filter(usable)
+  return [...root.querySelectorAll('input')].filter((input) => usable(input) && !markedPaymentField(input))
+}
+
+const CARD_FIELD_HINT = /\b(?:cvv2?|cvc2?|csc|cardholder|card (?:holder|number|name|expiry|expiration|pin|verification code|security code)|name on card)\b/i
+const CARD_CONTEXT_HINT = /\b(?:checkout|payment|credit card|debit card|card details)\b/i
+const CARD_CODE_HINT = /\b(?:security code|verification code|pin|expiry|expiration)\b/i
+
+function semanticHints(el: Element | null): string {
+  return hints(el).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ')
+}
+
+function markedPaymentField(input: HTMLInputElement): boolean {
+  const description = `${semanticHints(input)} ${labelText(input)}`
+  if (tokens(input).some((token) => token.startsWith('cc-')) || CARD_FIELD_HINT.test(description)) return true
+  if (!input.form || !CARD_CODE_HINT.test(description)) return false
+  return CARD_CONTEXT_HINT.test(semanticHints(input.form)) || [...input.form.elements].some((field) =>
+    field.tagName === 'INPUT' && tokens(field as HTMLInputElement).some((token) => token.startsWith('cc-')))
 }
 
 function isPassword(input: HTMLInputElement, revealed?: RevealedPassword): boolean {
-  return input.type === 'password' || (input.type === 'text' && revealed?.(input) === true)
+  return (input.type === 'password' || (input.type === 'text' && revealed?.(input) === true))
+    && !markedPaymentField(input)
 }
 
 function passwordsOf(root: ParentNode, revealed?: RevealedPassword): HTMLInputElement[] {

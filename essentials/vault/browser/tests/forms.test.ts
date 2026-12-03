@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
-import { capture, classify, fillCode, fillLogin, fillNew } from '../src/forms'
+import { capture, classify, fillCode, fillLogin, fillNew, hasCredentialFields } from '../src/forms'
 
 const dir = new URL('../fixtures/forms/', import.meta.url)
 const pages = readdirSync(dir).filter((f) => f.endsWith('.html'))
@@ -58,6 +58,34 @@ describe('capture', () => {
     expect(capture(form, (input) => input === password)).toEqual({
       username: 'synthetic@example.com', password: 'synthetic visible password',
     })
+  })
+
+  it('excludes marked payment controls when identifying a real login in the same form', () => {
+    const doc = load('login.html')
+    const form = doc.getElementById('form')!
+    const name = doc.createElement('input')
+    name.setAttribute('autocomplete', 'cc-name')
+    name.value = 'Synthetic Cardholder'
+    const code = doc.createElement('input')
+    code.type = 'password'
+    code.setAttribute('autocomplete', 'cc-csc')
+    code.value = 'synthetic payment value'
+    form.prepend(name, code)
+    input(doc, 'user').value = 'synthetic@example.com'
+    input(doc, 'pass').value = 'synthetic login password'
+    expect(capture(form)).toEqual({ username: 'synthetic@example.com', password: 'synthetic login password' })
+  })
+
+  it('does not count a labeled card code as a credential', () => {
+    const doc = load('login.html')
+    const form = doc.getElementById('form')!
+    form.replaceChildren()
+    form.setAttribute('action', '/checkout')
+    const code = doc.createElement('input')
+    code.type = 'password'
+    code.setAttribute('aria-label', 'Security code')
+    form.append(code)
+    expect(hasCredentialFields(form)).toBe(false)
   })
 
   it('has nothing to offer when no password was typed', () => {
