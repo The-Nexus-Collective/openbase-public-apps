@@ -540,6 +540,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then HR reads the hold
 - Covers: holdRecords
 
+### S68 (R24)
+
+- Given an employee of the German GmbH with two planned days of 8 hours in HR Core
+- When HR records 10 and 7 hours on them
+- Then the balance is 1 hour, all of it open overtime
+- Covers: myBalances, saveEntry
+
+### S69 (R28)
+
+- Given that employee's month with 1 hour of overtime
+- When HR closes it, then reopens it
+- Then closing keeps 16 target, 17 worked and 1 overtime hours and books 1 hour once, the balance staying 1; reopening reverses the booking and the hour is open again
+- Covers: closeMonth, reopenMonth
+
 ## Shared data
 
 - Holds **overtime-account@1** in account, for Leave: its hour-based time off in lieu draws on Time's overtime account and is refused when it would overdraw (T13, L27)

@@ -2169,6 +2169,30 @@
       "given": "an employee in a dispute",
       "when": "HR holds their records with a reason",
       "then": "HR reads the hold"
+    },
+    {
+      "id": "S68",
+      "rule": "R24",
+      "covers": [
+        "myBalances",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH with two planned days of 8 hours in HR Core",
+      "when": "HR records 10 and 7 hours on them",
+      "then": "the balance is 1 hour, all of it open overtime"
+    },
+    {
+      "id": "S69",
+      "rule": "R28",
+      "covers": [
+        "closeMonth",
+        "reopenMonth"
+      ],
+      "expect": "allowed",
+      "given": "that employee's month with 1 hour of overtime",
+      "when": "HR closes it, then reopens it",
+      "then": "closing keeps 16 target, 17 worked and 1 overtime hours and books 1 hour once, the balance staying 1; reopening reverses the booking and the hour is open again"
     }
   ],
   "answers": {},
