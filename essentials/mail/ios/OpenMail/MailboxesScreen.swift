@@ -5,6 +5,7 @@ import SwiftUI
 struct MailboxesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var signingOut = false
+    @State private var settings = false
 
     var body: some View {
         @Bindable var model = model
@@ -40,6 +41,7 @@ struct MailboxesScreen: View {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
                     Text(model.account.email)
+                    Button { settings = true } label: { Label(L("Settings"), systemImage: "gearshape") }
                     Button(L("Sign out"), role: .destructive) { signingOut = true }
                 } label: {
                     Image(systemName: "person.crop.circle")
@@ -50,6 +52,7 @@ struct MailboxesScreen: View {
         .confirmationDialog(L("Sign out of OpenBase.one on this device?"), isPresented: $signingOut, titleVisibility: .visible) {
             Button(L("Sign out"), role: .destructive) { model.engine.signOut() }
         }
+        .sheet(isPresented: $settings) { SettingsScreen().environment(model) }
     }
 
     private func row(_ title: String, _ symbol: String, count: UInt32) -> some View {

@@ -18,9 +18,15 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
-                Text(notice)
-                    .font(.callout)
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 14) {
+                    Text(notice.text)
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                    if let key = notice.unsend {
+                        Button(L("Undo")) { model.unsend(key) }
+                            .font(.callout.weight(.semibold))
+                    }
+                }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
@@ -33,6 +39,9 @@ struct RootView: View {
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .quickLookPreview($model.preview)
         .sheet(item: $model.composing) { ComposerView(draft: $0).environment(model) }
+        .sheet(isPresented: Binding(get: { model.drive != nil }, set: { if !$0 { model.engine.closeDrive() } })) {
+            DriveFolderPicker().environment(model)
+        }
     }
 }
 
@@ -58,9 +67,26 @@ struct MainView: View {
         .onChange(of: model.place) { _, place in
             if let place { model.show(place) }
         }
+        .modifier(ReadingLayout(pane: model.settings.readingPane))
         .onChange(of: model.selected) { _, reference in
             model.open(reference)
-            if reference != nil { column = .detail }
+            if reference == nil {
+                column = .content
+            } else if model.selected == reference {
+                column = .detail
+            }
+        }
+    }
+}
+
+/// The list beside the mail, or the mail over the whole width with the list on demand.
+private struct ReadingLayout: ViewModifier {
+    let pane: ReadingPane
+
+    func body(content: Content) -> some View {
+        switch pane {
+        case .split: content.navigationSplitViewStyle(.balanced)
+        case .list: content.navigationSplitViewStyle(.prominentDetail)
         }
     }
 }

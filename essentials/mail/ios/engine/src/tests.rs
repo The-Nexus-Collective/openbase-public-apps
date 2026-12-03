@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::core::{prefixed, push_target};
-use crate::view::{ComposeMode, OutgoingMail, Phase, Place};
+use crate::view::{BookingKind, ComposeMode, Density, DriveItem, FolderRole, ListFilters, OutgoingMail, Phase, Place, ReadingPane};
 use crate::{Config, Engine, Listener, Topic};
 
 #[derive(Default)]
@@ -35,7 +35,7 @@ fn until(what: &str, mut ok: impl FnMut() -> bool) {
 #[test]
 fn all_inboxes_hold_the_mail_of_every_account_of_every_workspace_newest_first() {
     let engine = demo();
-    until("the inboxes", || engine.list().items.len() == 7 && !engine.list().loading);
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
     assert_eq!(engine.account().phase, Phase::Ready);
     let list = engine.list();
     assert_eq!(list.title, "All inboxes");
@@ -45,18 +45,18 @@ fn all_inboxes_hold_the_mail_of_every_account_of_every_workspace_newest_first() 
     assert!(list.items.iter().any(|r| r.origin == "Support · Acme"), "the shared mailbox is named with its workspace");
     let mailboxes = engine.mailboxes();
     assert_eq!(mailboxes.sections.len(), 2);
-    assert_eq!(mailboxes.inbox_unread, 3);
+    assert_eq!(mailboxes.inbox_unread, 4);
 }
 
 #[test]
 fn reading_marks_read_and_archiving_takes_the_mail_out_of_the_list() {
     let engine = demo();
-    until("the inboxes", || engine.list().items.len() == 7);
+    until("the inboxes", || engine.list().items.len() == 8);
     let first = engine.list().items.into_iter().find(|r| !r.seen).unwrap();
     engine.open(first.reference.clone());
     until("the mail", || engine.message().is_some_and(|m| !m.loading));
     until("read", || engine.list().items.iter().any(|r| r.id == first.id && r.seen));
-    until("the count", || engine.mailboxes().inbox_unread == 2);
+    until("the count", || engine.mailboxes().inbox_unread == 3);
 
     engine.archive(vec![first.reference.clone()]);
     until("archived", || !engine.list().items.iter().any(|r| r.id == first.id));
@@ -66,7 +66,7 @@ fn reading_marks_read_and_archiving_takes_the_mail_out_of_the_list() {
 #[test]
 fn flagged_mail_of_every_workspace_and_a_search_over_all() {
     let engine = demo();
-    until("the inboxes", || engine.list().items.len() == 7);
+    until("the inboxes", || engine.list().items.len() == 8);
     engine.show(Place::AllFlagged);
     until("flagged", || engine.list().title == "Flagged" && engine.list().items.len() == 1 && !engine.list().loading);
     engine.show(Place::Search { query: "photos".into() });
@@ -76,7 +76,7 @@ fn flagged_mail_of_every_workspace_and_a_search_over_all() {
 #[test]
 fn an_answer_goes_from_the_account_it_was_sent_to() {
     let engine = demo();
-    until("the inboxes", || engine.list().items.len() == 7);
+    until("the inboxes", || engine.list().items.len() == 8);
     let support = engine.list().items.into_iter().find(|r| r.origin.starts_with("Support")).unwrap();
     engine.open(support.reference.clone());
     until("the mail", || engine.message().is_some_and(|m| !m.loading && !m.from.is_empty()));
@@ -85,22 +85,170 @@ fn an_answer_goes_from_the_account_it_was_sent_to() {
     assert_eq!(draft.to, ["lea@kunde.example"]);
     assert!(draft.subject.starts_with("Re: "));
 
-    let sender = draft.sender.unwrap();
-    engine.send_mail(OutgoingMail {
+    engine.send_mail("c1".into(), outgoing(&draft, "We are on it."));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(engine.unsent(), 1, "it waits to be taken back");
+    engine.flush();
+    until("sent", || engine.unsent() == 0 && engine.take_notice().as_deref() == Some("Sent."));
+}
+
+fn outgoing(draft: &crate::view::ComposeDraft, body: &str) -> OutgoingMail {
+    let sender = draft.sender.clone().unwrap();
+    OutgoingMail {
         workspace: sender.workspace,
         account: sender.account,
         from: sender.address,
-        to: draft.to,
+        to: if draft.to.is_empty() { vec!["jonas@acme.example".into()] } else { draft.to.clone() },
         cc: Vec::new(),
         bcc: Vec::new(),
-        subject: draft.subject,
-        body: "We are on it.".into(),
-        mode: ComposeMode::Reply,
-        reply: draft.reply,
+        subject: if draft.subject.is_empty() { "Hello".into() } else { draft.subject.clone() },
+        body: body.into(),
+        mode: draft.mode,
+        reply: draft.reply.clone(),
         attachments: Vec::new(),
         forward_attachments: false,
+        draft: draft.draft.clone(),
+    }
+}
+
+fn show_drafts(engine: &Engine) {
+    engine.show(Place::Folder { workspace: "acme".into(), folder: "anna:drafts".into() });
+}
+
+#[test]
+fn mail_of_one_conversation_is_one_row_and_filters_keep_what_matches() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8 && !engine.list().loading);
+    let budget = engine.list().items.into_iter().find(|r| r.subject == "Budget 2027").unwrap();
+    assert_eq!(budget.members.len(), 2, "Jonas's mail and Mia's");
+    assert_eq!(budget.correspondent, "Mia, Jonas");
+    engine.set_filters(ListFilters { attachments: true, ..Default::default() });
+    until("filtered", || engine.list().items.len() == 2);
+    assert!(engine.list().items.iter().all(|r| r.attachments));
+    engine.show(Place::AllFlagged);
+    until("filters reset with the place", || engine.list().filters == ListFilters::default());
+}
+
+#[test]
+fn the_reader_shows_the_conversation_across_folders() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let budget = engine.list().items.into_iter().find(|r| r.subject == "Budget 2027").unwrap();
+    engine.open(budget.reference.clone());
+    until("the conversation", || engine.message().is_some_and(|m| m.thread.len() == 3));
+    let m = engine.message().unwrap();
+    assert!(m.thread.last().is_some_and(|t| t.current), "the newest is the one open");
+    assert!(m.thread.iter().any(|t| t.reference.mailbox == "anna:sent"), "the answer from the sent folder");
+    assert!(m.link.unwrap().ends_with("/apps/mail/m/anna%3Ainbox/100"));
+    assert!(m.html.unwrap().contains("gmail_quote"));
+}
+
+#[test]
+fn a_sent_mail_can_be_taken_back_into_the_composer() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    let key = engine.send_mail("c2".into(), outgoing(&draft, "Oops"));
+    engine.unsend(key.clone());
+    until("back in the composer", || engine.take_compose().is_some_and(|c| c.body == "Oops" && c.to == ["jonas@acme.example"]));
+    assert_eq!(engine.unsent(), 0);
+    engine.unsend(key);
+    until("too late", || engine.take_notice().as_deref() == Some("The mail has already been sent."));
+}
+
+#[test]
+fn a_draft_is_continued_saved_again_and_removed_once_sent() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    show_drafts(&engine);
+    until("the drafts", || engine.list().items.len() == 1 && !engine.list().loading);
+    let row = engine.list().items.remove(0);
+    assert!(row.draft);
+    engine.open_draft(row.reference.clone());
+    let mut opened = None;
+    until("the draft in the composer", || {
+        opened = engine.take_compose();
+        opened.is_some()
     });
-    until("sent", || engine.unsent() == 0 && engine.take_notice().as_deref() == Some("Sent."));
+    let opened = opened.unwrap();
+    assert_eq!(opened.draft.as_ref(), Some(&row.reference));
+    assert_eq!(opened.subject, "Offsite agenda");
+
+    engine.save_draft("c3".into(), outgoing(&opened, "Day one: strategy. Day two: hiking."), false);
+    until("saved again", || {
+        engine.list().items.len() == 1 && engine.list().items[0].preview.ends_with("hiking.") && engine.list().items[0].id != row.id
+    });
+    engine.send_mail("c3".into(), outgoing(&opened, "Day one: strategy. Day two: hiking."));
+    engine.flush();
+    until("sent and gone from the drafts", || engine.unsent() == 0 && engine.list().items.is_empty() && !engine.list().loading);
+}
+
+#[test]
+fn a_draft_closed_unsaved_is_saved_and_a_discarded_one_removed() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    engine.save_draft("c4".into(), outgoing(&draft, "Later"), true);
+    until("saved", || engine.take_notice().as_deref() == Some("Draft saved."));
+    show_drafts(&engine);
+    until("two drafts", || engine.list().items.len() == 2 && !engine.list().loading);
+    let saved = engine.list().items.into_iter().find(|r| r.preview == "Later").unwrap();
+    engine.discard_draft("c5".into(), Some(saved.reference));
+    until("discarded", || engine.list().items.len() == 1);
+}
+
+#[test]
+fn settings_change_on_the_phone_and_the_signature_goes_below_new_mail() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    until("the settings", || engine.settings().workspaces.len() == 2);
+    assert_eq!(engine.settings().undo_seconds, 5);
+    engine.set_workspace_settings("acme".into(), "Anna Berg\nAcme".into(), false);
+    engine.set_preferences(10, Density::Compact, ReadingPane::List);
+    until("changed", || engine.settings().undo_seconds == 10 && engine.settings().density == Density::Compact);
+    let acme = engine.settings().workspaces.into_iter().find(|w| w.workspace == "acme").unwrap();
+    assert!(!acme.detect_bookings);
+    let draft = engine.compose(ComposeMode::New).unwrap();
+    assert_eq!(draft.body, "\n\n-- \nAnna Berg\nAcme");
+}
+
+#[test]
+fn bookings_of_a_mail_go_into_the_calendar_and_can_be_hidden() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let trip = engine.list().items.into_iter().find(|r| r.subject.starts_with("Your trip")).unwrap();
+    engine.open(trip.reference);
+    until("the bookings", || engine.message().is_some_and(|m| m.bookings.is_some()));
+    let b = engine.message().unwrap().bookings.unwrap();
+    assert_eq!(b.groups.iter().map(|g| g.legs.len()).collect::<Vec<_>>(), [2, 1], "outbound with a change, then the return");
+    assert_eq!(b.groups[0].title, "Hamburg – Lisbon");
+    assert_eq!(b.groups[0].legs[0].kind, BookingKind::Flight);
+    assert!(b.ai && b.calendar);
+    engine.add_bookings(vec!["k1".into(), "k2".into()]);
+    until("in the calendar", || engine.message().and_then(|m| m.bookings).is_some_and(|b| b.groups[0].legs.iter().all(|l| l.in_calendar)));
+    engine.hide_bookings(true);
+    until("hidden", || engine.message().and_then(|m| m.bookings).is_some_and(|b| b.hidden));
+}
+
+#[test]
+fn spam_leaves_the_inbox_and_attachments_go_to_drive() {
+    let engine = demo();
+    until("the inboxes", || engine.list().items.len() == 8);
+    let paul = engine.list().items.into_iter().find(|r| r.subject.starts_with("Invoice")).unwrap();
+    engine.open(paul.reference.clone());
+    until("the mail", || engine.message().is_some_and(|m| !m.loading && !m.attachments.is_empty()));
+    engine.browse_drive(None);
+    until("drive", || engine.drive().is_some_and(|d| !d.loading && d.folders.len() == 2 && d.writable));
+    engine.save_to_drive(DriveItem::Attachment { index: 0 }, Some("f-finance".into()));
+    until("saved", || engine.take_notice().as_deref() == Some("Saved to Drive."));
+    assert!(engine.drive().is_none());
+
+    engine.report_spam(paul.members.clone());
+    until("out of the inbox", || !engine.list().items.iter().any(|r| r.id == paul.id));
+    engine.show(Place::Folder { workspace: "acme".into(), folder: "support:junk".into() });
+    until("in spam", || engine.list().role == Some(FolderRole::Junk) && engine.list().items.len() == 1);
+    engine.move_to_inbox(engine.list().items[0].members.clone());
+    until("back", || engine.list().items.is_empty());
 }
 
 #[test]
@@ -115,7 +263,7 @@ fn subjects_and_notification_paths() {
 #[test]
 fn the_original_of_a_mail_is_kept_as_an_eml_file_with_the_sender_checks() {
     let engine = demo();
-    until("the inboxes", || engine.list().items.len() == 7);
+    until("the inboxes", || engine.list().items.len() == 8);
     let first = engine.list().items.into_iter().next().unwrap();
     engine.open(first.reference.clone());
     until("the mail", || engine.message().is_some_and(|m| !m.loading));

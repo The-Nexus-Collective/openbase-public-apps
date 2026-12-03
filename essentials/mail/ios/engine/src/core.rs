@@ -10,18 +10,20 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use openbase_desktop::signin::{self, Handed};
-use openbase_desktop::{ApiError, Desktop, LiveEvent, Workspace};
+use openbase_desktop::{ApiError, Desktop, DriveListing, LiveEvent, Workspace};
 use serde_json::{Value, json};
 
 use crate::backend::{self, Backend, Server};
 use crate::demo::Demo;
+use crate::group;
 use crate::list::{self, Source};
-use crate::model::{Account, Items, Message, MessagePage, Opened, Original, Overview, Summary};
+use crate::model::{Account, Bookings, DraftData, Items, Message, MessagePage, Opened, Original, Overview, Prefs, Saved, Summary, Thread};
 use crate::store::Store;
 use crate::view::{
-    AccountView, AttachmentView, AuthCheckView, ComposeDraft, ComposeMode, FolderRole, FolderView, InvitationView, ListView, MailAccountView,
-    MailRow, MailboxesView, MessageRef, MessageView, NewFile, OriginalView, OutgoingMail, PersonView, Phase, Place, SectionView, SenderView,
-    SpaceState, SuggestionView, WorkspaceView,
+    AccountView, AttachmentView, AuthCheckView, BookingGroupView, BookingKind, BookingLegView, BookingPlaceView, BookingsView, ComposeDraft,
+    ComposeMode, Density, DriveFolderView, DriveItem, DriveView, FolderRole, FolderView, InvitationView, ListFilters, ListView, MailAccountView,
+    MailRow, MailboxesView, MessageRef, MessageView, NewFile, OriginalView, OutgoingMail, PersonView, Phase, Place, ReadingPane, SectionView,
+    SenderView, SettingsView, SpaceState, SuggestionView, ThreadItemView, WorkspaceSettingsView, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -31,12 +33,21 @@ const LIST: u32 = 4;
 const MESSAGE: u32 = 8;
 const NOTICE: u32 = 16;
 const SUGGESTIONS: u32 = 32;
+const COMPOSE: u32 = 64;
+const SETTINGS: u32 = 128;
+const DRIVE: u32 = 256;
 
 const PAGE: u32 = 40;
 /// Kept per folder for the next start.
 const KEEP: usize = 40;
 const REFRESH_EVERY: f64 = 300.0;
 const RETRY_EVERY: f64 = 30.0;
+/// Seconds to take a sent mail back when the person set nothing, as on the web.
+const UNDO_SECONDS: u32 = 5;
+/// The store's place for drafts that wait to be saved.
+const DRAFTS: &str = "drafts";
+/// The store's place for each workspace's settings.
+const PREFS: &str = "prefs";
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -56,7 +67,26 @@ pub enum Command {
     Archive(Vec<MessageRef>),
     Trash(Vec<MessageRef>),
     Move(Vec<MessageRef>, String),
-    Send(Box<OutgoingMail>),
+    /// Into the folder of a role of each mail's account: spam, or back to the inbox.
+    MoveRole(Vec<MessageRef>, FolderRole),
+    Filters(ListFilters),
+    /// The mail, its outbox key and the composer it came from.
+    Send(Box<OutgoingMail>, String, String),
+    Unsend(String),
+    /// Sends what waits to be taken back now: the app goes to the background.
+    Flush,
+    /// The composer's mail as a draft; `closing` when the composer closed.
+    SaveDraft(String, Box<OutgoingMail>, bool),
+    DiscardDraft(String, Option<MessageRef>),
+    OpenDraft(MessageRef),
+    AddBookings(Vec<String>),
+    RemoveBookings(Vec<String>),
+    HideBookings(bool),
+    Preferences(u32, Density, ReadingPane),
+    WorkspaceSettings(String, String, bool),
+    Browse(Option<String>),
+    CloseDrive,
+    SaveToDrive(DriveItem, Option<String>),
     Attachment(u32),
     Original,
     CloseOriginal,
@@ -78,6 +108,14 @@ pub enum Done {
     Original { reference: MessageRef, result: Result<(Option<String>, Original), ApiError> },
     Suggested(String, Vec<SuggestionView>),
     Arrived(String),
+    Thread { reference: MessageRef, result: Result<Thread, ApiError> },
+    Bookings { reference: MessageRef, result: Result<Bookings, ApiError>, said: Option<&'static str> },
+    DraftSaved { session: String, closing: bool, result: Result<Saved, ApiError> },
+    DraftOpened { reference: MessageRef, result: Result<DraftData, ApiError> },
+    Settings { tenant: String, result: Result<(String, Prefs), ApiError> },
+    SettingsSaved { tenant: String, result: Result<Value, ApiError> },
+    Browsed { folder: Option<String>, result: Result<DriveListing, ApiError> },
+    SavedToDrive(Result<(), ApiError>),
 }
 
 pub enum Input {
@@ -95,6 +133,10 @@ pub struct Views {
     pub notice: Option<String>,
     pub suggestions: Vec<SuggestionView>,
     pub senders: Vec<SenderView>,
+    /// A composer to open (a draft, or a mail taken back); taken by reading it.
+    pub composing: Option<ComposeDraft>,
+    pub settings: Option<SettingsView>,
+    pub drive: Option<DriveView>,
 }
 
 pub struct Shared {
@@ -124,6 +166,12 @@ struct Space {
     backend: Arc<dyn Backend>,
     state: SpaceState,
     accounts: Vec<Account>,
+    /// The person's settings in the workspace, once read.
+    prefs: Option<Prefs>,
+    person: Option<String>,
+    /// A change of the settings is on its way; what changes meanwhile follows it.
+    saving: bool,
+    pending: Option<Value>,
 }
 
 impl Space {
@@ -142,6 +190,26 @@ struct Opening {
     loading: bool,
     error: Option<String>,
     original: Option<OriginalView>,
+    thread: Vec<Summary>,
+    bookings: Option<Bookings>,
+    bookings_busy: bool,
+}
+
+/// A composer's draft: where it was saved last, and what waits to be saved after it.
+struct Drafting {
+    session: String,
+    tenant: String,
+    saved: Option<MessageRef>,
+    busy: bool,
+    next: Option<(Value, bool)>,
+    /// Sent or discarded: a draft that is saved after this is removed again.
+    ended: bool,
+}
+
+/// A mail that waits in the outbox until it can no longer be taken back.
+struct Held {
+    key: String,
+    due: f64,
 }
 
 pub struct Core {
@@ -164,6 +232,11 @@ pub struct Core {
     push: Option<Value>,
     live: Arc<AtomicU64>,
     sending: Vec<String>,
+    held: Vec<Held>,
+    drafts: Vec<Drafting>,
+    filters: ListFilters,
+    composing: Option<ComposeDraft>,
+    drive: Option<DriveView>,
     dirty: u32,
     refresh_due: f64,
     retry_due: f64,
@@ -209,7 +282,12 @@ impl Core {
             push: None,
             live: Arc::new(AtomicU64::new(0)),
             sending: Vec::new(),
-            dirty: ACCOUNT | MAILBOXES | LIST | MESSAGE,
+            held: Vec::new(),
+            drafts: Vec::new(),
+            filters: ListFilters::default(),
+            composing: None,
+            drive: None,
+            dirty: ACCOUNT | MAILBOXES | LIST | MESSAGE | SETTINGS,
             refresh_due: time::now() + REFRESH_EVERY,
             retry_due: 0.0,
         };
@@ -289,9 +367,13 @@ impl Core {
         self.spaces.clear();
         self.sources.clear();
         self.open = None;
+        self.drafts.clear();
+        self.held.clear();
+        self.composing = None;
+        self.drive = None;
         self.store.forget_all();
         self.shared.unsent.store(0, Ordering::Relaxed);
-        self.dirty |= ACCOUNT | MAILBOXES | LIST | MESSAGE;
+        self.dirty |= ACCOUNT | MAILBOXES | LIST | MESSAGE | SETTINGS | DRIVE;
     }
 
     /// The workspaces of the account now: new ones load, gone ones go, the order follows.
@@ -311,13 +393,25 @@ impl Core {
                     };
                     let accounts: Vec<Account> =
                         self.store.get(&w.tenant_id, "accounts").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                    let prefs = self.store.get(PREFS, &w.tenant_id).and_then(|t| serde_json::from_str(&t).ok());
                     fresh.push(w.tenant_id.clone());
-                    self.spaces.push(Space { id: w.tenant_id, name: w.name, backend, state: SpaceState::Loading, accounts });
+                    self.spaces.push(Space {
+                        id: w.tenant_id,
+                        name: w.name,
+                        backend,
+                        state: SpaceState::Loading,
+                        accounts,
+                        prefs,
+                        person: None,
+                        saving: false,
+                        pending: None,
+                    });
                 }
             }
         }
         for id in &fresh {
             self.overview(id);
+            self.load_settings(id);
             self.follow(id);
             if let Some(device) = self.push.clone() {
                 self.register(id, device);
@@ -326,7 +420,10 @@ impl Core {
         if !old.is_empty() {
             self.rebuild();
         }
-        self.dirty |= ACCOUNT | MAILBOXES;
+        if !fresh.is_empty() {
+            self.resume_drafts();
+        }
+        self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
     }
 
     fn overview(&self, tenant: &str) {
@@ -437,7 +534,37 @@ impl Core {
             Command::Archive(refs) => self.archive(refs),
             Command::Trash(refs) => self.trash(refs),
             Command::Move(refs, folder) => self.move_to(refs, &folder, None),
-            Command::Send(mail) => self.send(*mail),
+            Command::MoveRole(refs, role) => match role {
+                FolderRole::Junk => self.move_role(refs, "junk", lang::t().marked_spam, lang::t().no_junk),
+                FolderRole::Archive => self.archive(refs),
+                _ => self.move_role(refs, "inbox", lang::t().moved_to_inbox, lang::t().no_inbox),
+            },
+            Command::Filters(filters) => {
+                self.filters = filters;
+                self.dirty |= LIST;
+            }
+            Command::Send(mail, key, session) => self.send(*mail, key, &session),
+            Command::Unsend(key) => self.unsend(&key),
+            Command::Flush => {
+                self.held.clear();
+                self.send_queued();
+            }
+            Command::SaveDraft(session, mail, closing) => self.save_draft(session, *mail, closing),
+            Command::DiscardDraft(session, draft) => self.discard_draft(&session, draft),
+            Command::OpenDraft(reference) => self.open_draft(reference),
+            Command::AddBookings(keys) => self.change_bookings(keys, true),
+            Command::RemoveBookings(keys) => self.change_bookings(keys, false),
+            Command::HideBookings(hidden) => self.hide_bookings(hidden),
+            Command::Preferences(undo, density, pane) => self.set_preferences(undo, density, pane),
+            Command::WorkspaceSettings(workspace, signature, detect) => {
+                self.save_prefs(&workspace, json!({ "signature": signature, "detectBookings": detect }));
+            }
+            Command::Browse(folder) => self.browse(folder),
+            Command::CloseDrive => {
+                self.drive = None;
+                self.dirty |= DRIVE;
+            }
+            Command::SaveToDrive(item, folder) => self.save_to_drive(item, folder),
             Command::Attachment(index) => self.attachment(index),
             Command::Original => self.original(),
             Command::CloseOriginal => {
@@ -510,6 +637,18 @@ impl Core {
         if self.retry_due > 0.0 && now >= self.retry_due {
             self.retry_due = 0.0;
             self.send_queued();
+            self.resume_drafts();
+        }
+        let due: Vec<String> = self.held.iter().filter(|h| h.due <= now).map(|h| h.key.clone()).collect();
+        if !due.is_empty() {
+            self.held.retain(|h| h.due > now);
+            for key in due {
+                if let Some((tenant, body)) = self.store.queued_one(&key)
+                    && let Ok(body) = serde_json::from_str::<Value>(&body)
+                {
+                    self.deliver(key, tenant, body);
+                }
+            }
         }
     }
 
@@ -521,6 +660,7 @@ impl Core {
         }
         for id in self.spaces.iter().map(|s| s.id.clone()).collect::<Vec<_>>() {
             self.overview(&id);
+            self.load_settings(&id);
         }
         self.renew(None);
         if let Some(open) = &self.open {
@@ -532,6 +672,9 @@ impl Core {
     // MARK: The list
 
     fn show(&mut self, place: Place) {
+        if place != self.place {
+            self.filters = ListFilters::default();
+        }
         self.place = place;
         self.list_error = None;
         self.rebuild();
@@ -712,6 +855,17 @@ impl Core {
                 self.overview(&tenant);
                 self.renew(Some(&tenant));
             }
+            Done::Thread { reference, result } => self.thread_done(reference, result),
+            Done::Bookings { reference, result, said } => self.bookings_done(reference, result, said),
+            Done::DraftSaved { session, closing, result } => self.draft_saved(&session, closing, result),
+            Done::DraftOpened { reference, result } => self.draft_opened(reference, result),
+            Done::Settings { tenant, result } => self.settings_done(&tenant, result),
+            Done::SettingsSaved { tenant, result } => self.settings_saved(&tenant, result),
+            Done::Browsed { folder, result } => self.browsed(folder, result),
+            Done::SavedToDrive(result) => match result {
+                Ok(()) => self.say(lang::t().saved_to_drive),
+                Err(e) => self.say(lang::error(&e)),
+            },
         }
     }
 
@@ -744,7 +898,7 @@ impl Core {
             }
             Err(_) => space.state = SpaceState::Failed,
         }
-        self.dirty |= ACCOUNT | MAILBOXES;
+        self.dirty |= ACCOUNT | MAILBOXES | SETTINGS;
         let before = self.generation;
         self.rebuild();
         if self.generation != before {
@@ -795,15 +949,134 @@ impl Core {
     // MARK: Reading
 
     fn open(&mut self, reference: MessageRef) {
-        let known = self.summary(&reference).cloned();
-        self.open = Some(Opening { reference: reference.clone(), message: None, loading: true, error: None, original: None });
-        if let Some(summary) = known
-            && let Some(open) = &mut self.open
-        {
-            open.message = Some(Message { summary, ..Default::default() });
-        }
-        self.load_message(reference);
+        let thread: Vec<Summary> = self
+            .open
+            .take()
+            .filter(|o| o.reference.workspace == reference.workspace)
+            .map(|o| o.thread)
+            .filter(|t| t.iter().any(|s| s.mailbox == reference.mailbox && s.uid == reference.uid))
+            .unwrap_or_default();
+        let known =
+            self.summary(&reference).cloned().or_else(|| thread.iter().find(|s| s.mailbox == reference.mailbox && s.uid == reference.uid).cloned());
+        self.open = Some(Opening {
+            reference: reference.clone(),
+            message: known.map(|summary| Message { summary, ..Default::default() }),
+            loading: true,
+            error: None,
+            original: None,
+            thread,
+            bookings: None,
+            bookings_busy: false,
+        });
+        self.load_message(reference.clone());
+        self.load_thread(reference);
         self.dirty |= MESSAGE;
+    }
+
+    fn load_thread(&self, reference: MessageRef) {
+        let Some(space) = self.space(&reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        self.job("thread", move || {
+            let result = backend
+                .read("thread", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))
+                .and_then(|v| serde_json::from_value::<Thread>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::Thread { reference, result }
+        });
+    }
+
+    /// The conversation came: what of it is unread is read now, as on the web.
+    fn thread_done(&mut self, reference: MessageRef, result: Result<Thread, ApiError>) {
+        let Some(open) = &mut self.open else { return };
+        if open.reference != reference {
+            return;
+        }
+        let Ok(thread) = result else { return };
+        let unread: Vec<MessageRef> = thread
+            .items
+            .iter()
+            .filter(|s| !s.seen && !(s.mailbox == reference.mailbox && s.uid == reference.uid))
+            .map(|s| MessageRef { workspace: reference.workspace.clone(), mailbox: s.mailbox.clone(), uid: s.uid })
+            .collect();
+        open.thread = thread.items;
+        for s in &mut open.thread {
+            s.seen = true;
+        }
+        self.dirty |= MESSAGE;
+        if !unread.is_empty() {
+            self.flag(unread, "\\Seen", true);
+        }
+    }
+
+    fn load_bookings(&self, reference: MessageRef, said: Option<&'static str>, before: Vec<(&'static str, Value)>) {
+        let Some(space) = self.space(&reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        self.job("bookings", move || {
+            let result = (|| {
+                for (name, input) in &before {
+                    backend.action(name, input, None)?;
+                }
+                backend
+                    .read("bookings", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))
+                    .and_then(|v| serde_json::from_value::<Bookings>(v).map_err(|e| ApiError::Invalid(e.to_string())))
+            })();
+            Done::Bookings { reference, result, said }
+        });
+    }
+
+    fn bookings_done(&mut self, reference: MessageRef, result: Result<Bookings, ApiError>, said: Option<&'static str>) {
+        let Some(open) = &mut self.open else { return };
+        if open.reference != reference {
+            return;
+        }
+        open.bookings_busy = false;
+        match result {
+            Ok(b) => {
+                open.bookings = Some(b);
+                if let Some(text) = said {
+                    self.say(text);
+                }
+            }
+            Err(e) if said.is_some() => self.say(lang::error(&e)),
+            Err(_) => {}
+        }
+        self.dirty |= MESSAGE;
+    }
+
+    /// Puts bookings of the open mail into the person's calendar, or takes them out again.
+    fn change_bookings(&mut self, keys: Vec<String>, add: bool) {
+        let Some(open) = &mut self.open else { return };
+        let r = open.reference.clone();
+        open.bookings_busy = true;
+        self.dirty |= MESSAGE;
+        let locale = match lang::current() {
+            lang::Lang::En => "en",
+            lang::Lang::De => "de",
+            lang::Lang::Pl => "pl",
+            lang::Lang::Nb => "nb",
+        };
+        let before = keys
+            .into_iter()
+            .map(|key| {
+                if add {
+                    ("addBooking", json!({ "mailbox": r.mailbox, "uid": r.uid, "key": key, "locale": locale }))
+                } else {
+                    ("removeBooking", json!({ "key": key }))
+                }
+            })
+            .collect();
+        let said = if add { lang::t().added_to_calendar } else { lang::t().removed_from_calendar };
+        self.load_bookings(r, Some(said), before);
+    }
+
+    fn hide_bookings(&mut self, hidden: bool) {
+        let Some(open) = &mut self.open else { return };
+        let r = open.reference.clone();
+        if let Some(b) = &mut open.bookings {
+            b.hidden = hidden;
+        }
+        self.dirty |= MESSAGE;
+        let input = json!({ "mailbox": r.mailbox, "uid": r.uid, "hidden": hidden });
+        self.load_bookings(r, hidden.then_some(lang::t().booking_hidden), vec![("hideBookings", input)]);
     }
 
     fn load_message(&self, reference: MessageRef) {
@@ -826,8 +1099,12 @@ impl Core {
         match result {
             Ok(message) => {
                 let unseen = !message.summary.seen;
+                let bookings = message.invitation.is_none() && open.bookings.is_none();
                 open.message = Some(message);
                 open.error = None;
+                if bookings {
+                    self.load_bookings(reference.clone(), None, Vec::new());
+                }
                 if unseen {
                     self.flag(vec![reference], "\\Seen", true);
                 }
@@ -929,17 +1206,22 @@ impl Core {
     }
 
     fn archive(&mut self, refs: Vec<MessageRef>) {
+        self.move_role(refs, "archive", lang::t().archived, lang::t().no_archive);
+    }
+
+    /// Into the folder of `role` of each mail's own account.
+    fn move_role(&mut self, refs: Vec<MessageRef>, role: &str, said: &'static str, missing: &'static str) {
         let mut moved = Vec::new();
         for ((workspace, mailbox), uids) in Self::grouped(&refs) {
-            let Some(archive) = self.folder_of_role(&workspace, &mailbox, "archive") else {
-                self.say(lang::t().no_archive);
+            let Some(target) = self.folder_of_role(&workspace, &mailbox, role) else {
+                self.say(missing);
                 continue;
             };
-            if archive == mailbox {
+            if target == mailbox {
                 continue;
             }
             moved.extend(uids.iter().map(|uid| MessageRef { workspace: workspace.clone(), mailbox: mailbox.clone(), uid: *uid }));
-            self.act(&workspace, "move", json!({ "mailbox": mailbox, "uids": uids, "to": archive }), Some(lang::t().archived));
+            self.act(&workspace, "move", json!({ "mailbox": mailbox, "uids": uids, "to": target }), Some(said));
         }
         self.take_out(&moved);
     }
@@ -975,22 +1257,7 @@ impl Core {
         let Some(space) = self.space(&reference.workspace) else { return };
         let backend = Arc::clone(&space.backend);
         let dir = self.data_dir.join("files").join(format!("{}-{index}", reference.uid));
-        self.job("attachment", move || {
-            let result = (|| {
-                let opened: Opened = serde_json::from_value(backend.action(
-                    "openAttachment",
-                    &json!({ "mailbox": reference.mailbox, "uid": reference.uid, "index": index }),
-                    None,
-                )?)
-                .map_err(|e| ApiError::Invalid(e.to_string()))?;
-                let bytes = backend.file(&opened.file.id)?;
-                std::fs::create_dir_all(&dir).map_err(|e| ApiError::Invalid(e.to_string()))?;
-                let path = dir.join(safe_name(if name.is_empty() { &opened.file.name } else { &name }));
-                std::fs::write(&path, bytes).map_err(|e| ApiError::Invalid(e.to_string()))?;
-                Ok(path.to_string_lossy().into_owned())
-            })();
-            Done::File(result)
-        });
+        self.job("attachment", move || Done::File(fetch_attachment(backend.as_ref(), &reference, index, &name, &dir)));
     }
 
     fn original(&mut self) {
@@ -1003,17 +1270,7 @@ impl Core {
         let backend = Arc::clone(&space.backend);
         let dir = self.data_dir.join("files").join(format!("{}-original", reference.uid));
         self.job("original", move || {
-            let result = (|| {
-                let original: Original =
-                    serde_json::from_value(backend.read("original", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))?)
-                        .map_err(|e| ApiError::Invalid(e.to_string()))?;
-                let Some(source) = &original.source else { return Ok((None, original)) };
-                std::fs::create_dir_all(&dir).map_err(|e| ApiError::Invalid(e.to_string()))?;
-                let stem: String = subject.chars().take(100).collect();
-                let path = dir.join(format!("{}.eml", safe_name(if stem.trim().is_empty() { "mail" } else { &stem })));
-                std::fs::write(&path, source).map_err(|e| ApiError::Invalid(e.to_string()))?;
-                Ok((Some(path.to_string_lossy().into_owned()), original))
-            })();
+            let result = fetch_original(backend.as_ref(), &reference, &subject, &dir);
             Done::Original { reference, result }
         });
     }
@@ -1076,8 +1333,24 @@ impl Core {
 
     // MARK: Sending
 
-    fn send(&mut self, mail: OutgoingMail) {
-        let key = signin::random_hex(16);
+    /// The mail goes into the outbox at once, so nothing is lost; it leaves only once it can no
+    /// longer be taken back.
+    fn send(&mut self, mut mail: OutgoingMail, key: String, session: &str) {
+        if let Some(i) = self.drafts.iter().position(|d| d.session == session) {
+            let d = &mut self.drafts[i];
+            d.ended = true;
+            d.next = None;
+            let (saved, busy) = (d.saved.clone(), d.busy);
+            match saved {
+                Some(r) if r.workspace == mail.workspace => mail.draft = Some(r),
+                Some(r) => self.act(&r.workspace, "discardDraft", json!({ "mailbox": r.mailbox, "uid": r.uid }), None),
+                None => {}
+            }
+            self.store.forget(DRAFTS, session);
+            if !busy {
+                self.drafts.remove(i);
+            }
+        }
         let dir = self.data_dir.join("outbox").join(&key);
         let mut files = Vec::new();
         for f in &mail.attachments {
@@ -1086,28 +1359,13 @@ impl Core {
             if std::fs::rename(&f.path, &target).is_err() && std::fs::copy(&f.path, &target).is_err() {
                 continue;
             }
+            if let Some(parent) = std::path::Path::new(&f.path).parent() {
+                let _ = std::fs::remove_dir(parent);
+            }
             files.push(NewFile { path: target.to_string_lossy().into_owned(), name: f.name.clone() });
         }
-        let mut input = json!({
-            "account": mail.account,
-            "to": mail.to,
-            "cc": mail.cc,
-            "bcc": mail.bcc,
-            "subject": mail.subject,
-            "body": mail.body,
-            "mode": mail.mode.wire(),
-            "key": key,
-        });
-        if !mail.from.is_empty() {
-            input["from"] = json!(mail.from);
-        }
-        if let Some(r) = &mail.reply {
-            input["replyMailbox"] = json!(r.mailbox);
-            input["replyUid"] = json!(r.uid);
-            if mail.mode == ComposeMode::Forward && mail.forward_attachments {
-                input["forwardAttachments"] = json!(true);
-            }
-        }
+        let mut input = mail_input(&mail);
+        input["key"] = json!(key);
         let body = json!({ "input": input, "files": files });
         self.store.queue(&key, &mail.workspace, &body.to_string(), time::now());
         self.shared.unsent.fetch_add(1, Ordering::Relaxed);
@@ -1116,11 +1374,290 @@ impl Core {
         {
             self.each_summary(std::slice::from_ref(r), |s| s.answered = true);
         }
-        self.deliver(key, mail.workspace, body);
+        let undo = self.settings_view().undo_seconds;
+        if undo > 0 {
+            self.held.push(Held { key, due: time::now() + f64::from(undo) });
+        } else {
+            self.deliver(key, mail.workspace, body);
+        }
+    }
+
+    /// Takes a mail back that still waits: it leaves the outbox and opens in the composer again.
+    fn unsend(&mut self, key: &str) {
+        let Some(i) = self.held.iter().position(|h| h.key == key) else {
+            self.say(lang::t().too_late);
+            return;
+        };
+        self.held.remove(i);
+        let Some((tenant, body)) = self.store.queued_one(key) else { return };
+        self.store.dequeue(key);
+        self.shared.unsent.store(self.store.queued().len() as u32, Ordering::Relaxed);
+        let Ok(body) = serde_json::from_str::<Value>(&body) else { return };
+        let input = body.get("input").cloned().unwrap_or(Value::Null);
+        let files: Vec<NewFile> = body.get("files").cloned().and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
+        let text = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        let list = |k: &str| input.get(k).and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok()).unwrap_or_default();
+        let reference = |m: &str, u: &str| {
+            Some(MessageRef {
+                workspace: tenant.clone(),
+                mailbox: input.get(m)?.as_str()?.to_string(),
+                uid: u32::try_from(input.get(u)?.as_u64()?).ok()?,
+            })
+        };
+        let account = text("account");
+        let from = text("from");
+        let mode = match text("mode").as_str() {
+            "reply" => ComposeMode::Reply,
+            "replyAll" => ComposeMode::ReplyAll,
+            "forward" => ComposeMode::Forward,
+            _ => ComposeMode::New,
+        };
+        let reply = reference("replyMailbox", "replyUid");
+        let senders = self.senders();
+        self.composing = Some(ComposeDraft {
+            sender: senders
+                .iter()
+                .find(|s| s.workspace == tenant && s.account == account && s.address == from)
+                .or_else(|| senders.iter().find(|s| s.workspace == tenant && s.account == account))
+                .cloned(),
+            to: list("to"),
+            cc: list("cc"),
+            bcc: list("bcc"),
+            subject: text("subject"),
+            body: text("body"),
+            mode,
+            has_original_attachments: mode == ComposeMode::Forward && reply.is_some(),
+            reply,
+            attachments: files,
+            forward_attachments: input.get("forwardAttachments").and_then(Value::as_bool).unwrap_or(false),
+            draft: reference("draftMailbox", "draftUid"),
+        });
+        self.dirty |= COMPOSE;
+    }
+
+    // MARK: Drafts
+
+    /// Saves what the composer holds as a draft. One save of a composer runs at a time; what it
+    /// writes meanwhile is saved after it, on the draft the first save made. A save the server
+    /// could not take waits on the phone and goes again when it is reachable.
+    fn save_draft(&mut self, session: String, mail: OutgoingMail, closing: bool) {
+        let input = mail_input(&mail);
+        let i = match self.drafts.iter().position(|d| d.session == session) {
+            Some(i) => i,
+            None => {
+                self.drafts.push(Drafting {
+                    session: session.clone(),
+                    tenant: mail.workspace.clone(),
+                    saved: mail.draft.clone(),
+                    busy: false,
+                    next: None,
+                    ended: false,
+                });
+                self.drafts.len() - 1
+            }
+        };
+        if self.drafts[i].ended {
+            return;
+        }
+        if self.drafts[i].tenant != mail.workspace && !self.drafts[i].busy {
+            if let Some(r) = self.drafts[i].saved.take() {
+                self.act(&r.workspace, "discardDraft", json!({ "mailbox": r.mailbox, "uid": r.uid }), None);
+            }
+            self.drafts[i].tenant = mail.workspace.clone();
+        }
+        self.drafts[i].next = Some((input, closing));
+        self.keep_draft(i);
+        if !self.drafts[i].busy {
+            self.run_draft(i);
+        }
+    }
+
+    /// What waits to be saved stays on the phone until the server took it.
+    fn keep_draft(&self, i: usize) {
+        let d = &self.drafts[i];
+        match &d.next {
+            Some((input, _)) => {
+                let kept =
+                    json!({ "tenant": d.tenant, "input": input, "saved": d.saved.as_ref().map(|r| json!({ "mailbox": r.mailbox, "uid": r.uid })) });
+                self.store.put(DRAFTS, &d.session, &kept.to_string());
+            }
+            None => self.store.forget(DRAFTS, &d.session),
+        }
+    }
+
+    fn run_draft(&mut self, i: usize) {
+        let Some(d) = self.drafts.get_mut(i) else { return };
+        let Some((mut input, closing)) = d.next.take() else { return };
+        let Some(backend) = self.spaces.iter().find(|s| s.id == d.tenant).map(|s| Arc::clone(&s.backend)) else {
+            d.next = Some((input, closing));
+            return;
+        };
+        if let Some(r) = &d.saved {
+            input["draftMailbox"] = json!(r.mailbox);
+            input["draftUid"] = json!(r.uid);
+        }
+        d.busy = true;
+        let session = d.session.clone();
+        self.job("draft", move || {
+            let result = backend
+                .action("saveDraft", &input, None)
+                .and_then(|v| serde_json::from_value::<Saved>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::DraftSaved { session, closing, result }
+        });
+    }
+
+    fn draft_saved(&mut self, session: &str, closing: bool, result: Result<Saved, ApiError>) {
+        let Some(i) = self.drafts.iter().position(|d| d.session == session) else { return };
+        self.drafts[i].busy = false;
+        let tenant = self.drafts[i].tenant.clone();
+        match result {
+            Ok(saved) => {
+                let reference = MessageRef { workspace: tenant.clone(), mailbox: saved.mailbox, uid: saved.uid };
+                if self.drafts[i].ended {
+                    self.drafts.remove(i);
+                    self.act(&tenant, "discardDraft", json!({ "mailbox": reference.mailbox, "uid": reference.uid }), None);
+                    return;
+                }
+                self.drafts[i].saved = Some(reference);
+                if closing && self.drafts[i].next.is_none() {
+                    self.say(lang::t().draft_saved);
+                }
+                self.keep_draft(i);
+                if self.drafts[i].next.is_some() {
+                    self.run_draft(i);
+                } else if closing {
+                    self.drafts.remove(i);
+                }
+                self.overview(&tenant);
+                self.renew(Some(&tenant));
+            }
+            Err(e) => {
+                if self.drafts[i].next.is_none() && !self.drafts[i].ended {
+                    self.drafts[i].next = Some((self.draft_input_kept(session).unwrap_or(Value::Null), closing));
+                }
+                if matches!(e, ApiError::Network(_)) {
+                    if closing {
+                        self.say(lang::t().draft_waits);
+                    }
+                    self.retry_due = time::now() + RETRY_EVERY;
+                } else {
+                    self.drafts[i].next = None;
+                    self.keep_draft(i);
+                    self.say(lang::error(&e));
+                }
+            }
+        }
+    }
+
+    fn draft_input_kept(&self, session: &str) -> Option<Value> {
+        let kept: Value = serde_json::from_str(&self.store.get(DRAFTS, session)?).ok()?;
+        kept.get("input").cloned()
+    }
+
+    /// Drafts that waited on the phone go to the server again.
+    fn resume_drafts(&mut self) {
+        for (session, text) in self.store.entries(DRAFTS) {
+            let Ok(kept) = serde_json::from_str::<Value>(&text) else {
+                self.store.forget(DRAFTS, &session);
+                continue;
+            };
+            let tenant = kept.get("tenant").and_then(Value::as_str).unwrap_or_default().to_string();
+            if self.space(&tenant).is_none() {
+                continue;
+            }
+            let i = match self.drafts.iter().position(|d| d.session == session) {
+                Some(i) => i,
+                None => {
+                    let saved = kept.get("saved").and_then(|r| {
+                        Some(MessageRef {
+                            workspace: tenant.clone(),
+                            mailbox: r.get("mailbox")?.as_str()?.to_string(),
+                            uid: u32::try_from(r.get("uid")?.as_u64()?).ok()?,
+                        })
+                    });
+                    self.drafts.push(Drafting { session: session.clone(), tenant, saved, busy: false, next: None, ended: false });
+                    self.drafts.len() - 1
+                }
+            };
+            if self.drafts[i].busy || self.drafts[i].ended {
+                continue;
+            }
+            if self.drafts[i].next.is_none() {
+                self.drafts[i].next = kept.get("input").cloned().map(|input| (input, true));
+            }
+            self.run_draft(i);
+        }
+    }
+
+    fn discard_draft(&mut self, session: &str, draft: Option<MessageRef>) {
+        self.store.forget(DRAFTS, session);
+        let (saved, busy) = match self.drafts.iter().position(|d| d.session == session) {
+            Some(i) => {
+                let d = &mut self.drafts[i];
+                d.ended = true;
+                d.next = None;
+                let out = (d.saved.clone(), d.busy);
+                if !out.1 {
+                    self.drafts.remove(i);
+                }
+                out
+            }
+            None => (None, false),
+        };
+        if let Some(r) = saved.or(draft) {
+            self.act(&r.workspace, "discardDraft", json!({ "mailbox": r.mailbox, "uid": r.uid }), Some(lang::t().draft_discarded));
+            self.take_out(std::slice::from_ref(&r));
+        } else if busy {
+            self.say(lang::t().draft_discarded);
+        }
+    }
+
+    fn open_draft(&mut self, reference: MessageRef) {
+        let Some(space) = self.space(&reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        self.job("draft", move || {
+            let result = backend
+                .read("draft", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))
+                .and_then(|v| serde_json::from_value::<DraftData>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::DraftOpened { reference, result }
+        });
+    }
+
+    fn draft_opened(&mut self, reference: MessageRef, result: Result<DraftData, ApiError>) {
+        let d = match result {
+            Ok(d) => d,
+            Err(e) => return self.say(lang::error(&e)),
+        };
+        let senders = self.senders();
+        let from = d.from.unwrap_or_default();
+        let sender = senders
+            .iter()
+            .find(|s| s.workspace == reference.workspace && s.account == d.account && s.address.eq_ignore_ascii_case(&from))
+            .or_else(|| senders.iter().find(|s| s.workspace == reference.workspace && s.account == d.account))
+            .or_else(|| senders.iter().find(|s| s.workspace == reference.workspace))
+            .cloned();
+        self.composing = Some(ComposeDraft {
+            sender,
+            to: d.to.into_iter().map(|p| p.address).collect(),
+            cc: d.cc.into_iter().map(|p| p.address).collect(),
+            bcc: Vec::new(),
+            subject: d.subject,
+            body: d.body,
+            mode: ComposeMode::New,
+            reply: None,
+            has_original_attachments: false,
+            attachments: Vec::new(),
+            forward_attachments: false,
+            draft: Some(reference),
+        });
+        self.dirty |= COMPOSE;
     }
 
     fn send_queued(&mut self) {
         for (key, tenant, body) in self.store.queued() {
+            if self.held.iter().any(|h| h.key == key) {
+                continue;
+            }
             if let Ok(body) = serde_json::from_str::<Value>(&body) {
                 self.deliver(key, tenant, body);
             }
@@ -1174,6 +1711,214 @@ impl Core {
         self.renew(Some(tenant));
     }
 
+    // MARK: Settings
+
+    fn load_settings(&self, tenant: &str) {
+        let Some(space) = self.space(tenant) else { return };
+        let (backend, tenant) = (Arc::clone(&space.backend), tenant.to_string());
+        self.job("settings", move || {
+            let result = (|| {
+                let person = backend.me()?;
+                let record = backend.list("settings")?.into_iter().next();
+                let prefs = record.map(|r| serde_json::from_value::<Prefs>(r).unwrap_or_default()).unwrap_or_default();
+                Ok((person, prefs))
+            })();
+            Done::Settings { tenant, result }
+        });
+    }
+
+    fn settings_done(&mut self, tenant: &str, result: Result<(String, Prefs), ApiError>) {
+        let Ok((person, prefs)) = result else { return };
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) else { return };
+        space.person = Some(person);
+        if space.saving || space.pending.is_some() {
+            return;
+        }
+        if let Ok(text) = serde_json::to_string(&prefs) {
+            self.store.put(PREFS, tenant, &text);
+        }
+        space.prefs = Some(prefs);
+        self.dirty |= SETTINGS;
+    }
+
+    /// Undo, density and the reading layout are the same in every workspace on the phone.
+    fn set_preferences(&mut self, undo: u32, density: Density, pane: ReadingPane) {
+        let patch = json!({
+            "undoSeconds": undo.min(30),
+            "density": if density == Density::Compact { "compact" } else { "comfortable" },
+            "readingPane": if pane == ReadingPane::List { "list" } else { "split" },
+        });
+        for id in self.spaces.iter().filter(|s| !s.accounts.is_empty()).map(|s| s.id.clone()).collect::<Vec<_>>() {
+            self.save_prefs(&id, patch.clone());
+        }
+    }
+
+    /// Changes the person's settings in a workspace: at once on the phone, then on the server.
+    fn save_prefs(&mut self, tenant: &str, patch: Value) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) else { return };
+        let mut prefs = space.prefs.clone().unwrap_or_default();
+        apply_prefs(&mut prefs, &patch);
+        space.prefs = Some(prefs);
+        match &mut space.pending {
+            Some(Value::Object(held)) => {
+                if let Value::Object(more) = patch {
+                    held.extend(more);
+                }
+            }
+            _ => space.pending = Some(patch),
+        }
+        self.dirty |= SETTINGS;
+        self.run_prefs(tenant);
+    }
+
+    fn run_prefs(&mut self, tenant: &str) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) else { return };
+        if space.saving {
+            return;
+        }
+        let Some(patch) = space.pending.take() else { return };
+        space.saving = true;
+        let backend = Arc::clone(&space.backend);
+        let id = space.prefs.as_ref().and_then(|p| p.id.clone());
+        let full = space.prefs.clone().unwrap_or_default();
+        let person = space.person.clone();
+        let tenant = tenant.to_string();
+        self.job("settings", move || {
+            let result = match id {
+                Some(id) => backend.update("settings", &id, &patch),
+                None => (|| {
+                    let person = match person {
+                        Some(p) => p,
+                        None => backend.me()?,
+                    };
+                    let mut record = json!({
+                        "person": person,
+                        "signature": full.signature.unwrap_or_default(),
+                        "undoSeconds": full.undo_seconds.unwrap_or(UNDO_SECONDS),
+                        "density": full.density.unwrap_or_else(|| "comfortable".into()),
+                        "readingPane": full.reading_pane.unwrap_or_else(|| "split".into()),
+                        "detectBookings": full.detect_bookings.unwrap_or(true),
+                    });
+                    if let (Value::Object(r), Value::Object(p)) = (&mut record, patch) {
+                        r.extend(p);
+                    }
+                    backend.insert("settings", &record)
+                })(),
+            };
+            Done::SettingsSaved { tenant, result }
+        });
+    }
+
+    fn settings_saved(&mut self, tenant: &str, result: Result<Value, ApiError>) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) else { return };
+        space.saving = false;
+        match result {
+            Ok(record) => {
+                if let Some(prefs) = &mut space.prefs {
+                    if prefs.id.is_none() {
+                        prefs.id = record.get("id").and_then(Value::as_str).map(str::to_string);
+                    }
+                    if let Ok(text) = serde_json::to_string(prefs) {
+                        self.store.put(PREFS, tenant, &text);
+                    }
+                }
+                if space.pending.is_some() {
+                    self.run_prefs(tenant);
+                }
+            }
+            Err(e) => {
+                space.pending = None;
+                self.say(lang::error(&e));
+                self.load_settings(tenant);
+            }
+        }
+    }
+
+    fn settings_view(&self) -> SettingsView {
+        let with: Vec<&Space> = self.spaces.iter().filter(|s| !s.accounts.is_empty() || s.state == SpaceState::Ready).collect();
+        let first = |f: fn(&Prefs) -> Option<String>| with.iter().filter_map(|s| s.prefs.as_ref().and_then(f)).next();
+        SettingsView {
+            undo_seconds: with.iter().filter_map(|s| s.prefs.as_ref()?.undo_seconds).next().unwrap_or(UNDO_SECONDS).min(30),
+            density: if first(|p| p.density.clone()).as_deref() == Some("compact") { Density::Compact } else { Density::Comfortable },
+            reading_pane: if first(|p| p.reading_pane.clone()).as_deref() == Some("list") { ReadingPane::List } else { ReadingPane::Split },
+            workspaces: with
+                .iter()
+                .map(|s| WorkspaceSettingsView {
+                    workspace: s.id.clone(),
+                    name: s.name.clone(),
+                    signature: s.prefs.as_ref().and_then(|p| p.signature.clone()).unwrap_or_default(),
+                    detect_bookings: s.prefs.as_ref().and_then(|p| p.detect_bookings).unwrap_or(true),
+                })
+                .collect(),
+        }
+    }
+
+    // MARK: Drive
+
+    /// A folder of the person's Drive in the open mail's workspace, to save into.
+    fn browse(&mut self, folder: Option<String>) {
+        let Some(open) = &self.open else { return };
+        let Some(space) = self.space(&open.reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        let path = self.drive.as_ref().map(|d| d.path.clone()).unwrap_or_default();
+        self.drive = Some(DriveView { folder: folder.clone(), path, folders: Vec::new(), writable: false, loading: true, error: None });
+        self.dirty |= DRIVE;
+        self.job("drive", move || Done::Browsed { result: backend.browse(folder.as_deref()), folder });
+    }
+
+    fn browsed(&mut self, folder: Option<String>, result: Result<DriveListing, ApiError>) {
+        let Some(drive) = &mut self.drive else { return };
+        if drive.folder != folder {
+            return;
+        }
+        drive.loading = false;
+        match result {
+            Ok(listing) => {
+                drive.folders = listing
+                    .items
+                    .iter()
+                    .filter(|e| e.is_folder())
+                    .filter_map(|e| Some(DriveFolderView { id: e.open_id()?.to_string(), name: e.name.clone() }))
+                    .collect();
+                drive.path = listing.path.iter().map(|p| DriveFolderView { id: p.id.clone(), name: p.name.clone() }).collect();
+                drive.writable = folder.is_none() || listing.role.as_deref().is_none_or(|r| matches!(r, "editor" | "manager" | "owner"));
+                drive.error = None;
+            }
+            Err(e) => drive.error = Some(lang::error(&e)),
+        }
+        self.dirty |= DRIVE;
+    }
+
+    /// Saves an attachment of the open mail, or the mail as it came, into a folder of Drive.
+    fn save_to_drive(&mut self, item: DriveItem, folder: Option<String>) {
+        self.drive = None;
+        self.dirty |= DRIVE;
+        let Some(open) = &self.open else { return };
+        let reference = open.reference.clone();
+        let message = open.message.clone().unwrap_or_default();
+        let Some(space) = self.space(&reference.workspace) else { return };
+        let backend = Arc::clone(&space.backend);
+        let dir = self.data_dir.join("files");
+        self.job("drive", move || {
+            let result = (|| {
+                let path = match item {
+                    DriveItem::Attachment { index } => {
+                        let name = message.attachments.iter().find(|a| a.index == index).map(|a| a.name.clone()).unwrap_or_default();
+                        fetch_attachment(backend.as_ref(), &reference, index, &name, &dir.join(format!("{}-{index}", reference.uid)))?
+                    }
+                    DriveItem::Original => {
+                        fetch_original(backend.as_ref(), &reference, &message.summary.subject, &dir.join(format!("{}-original", reference.uid)))?
+                            .0
+                            .ok_or(ApiError::TooLarge)?
+                    }
+                };
+                let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                backend.save_to_drive(&name, std::path::Path::new(&path), folder.as_deref()).map(|_| ())
+            })();
+            Done::SavedToDrive(result)
+        });
+    }
+
     // MARK: Views
 
     fn publish(&mut self) {
@@ -1209,6 +1954,18 @@ impl Core {
             if dirty & SUGGESTIONS != 0 {
                 views.suggestions = self.suggestions.clone();
                 topics.push(Topic::Suggestions);
+            }
+            if dirty & COMPOSE != 0 && self.composing.is_some() {
+                views.composing = self.composing.take();
+                topics.push(Topic::Compose);
+            }
+            if dirty & SETTINGS != 0 {
+                views.settings = Some(self.settings_view());
+                topics.push(Topic::Settings);
+            }
+            if dirty & DRIVE != 0 {
+                views.drive = self.drive.clone();
+                topics.push(Topic::Drive);
             }
         }
         if let Some(l) = &self.listener {
@@ -1322,32 +2079,47 @@ impl Core {
             }
             Place::Search { query } => (query.clone(), None),
         };
-        let items = list::merged(&self.sources)
+        let merged: Vec<(&str, &Summary, i64)> =
+            list::merged(&self.sources).into_iter().map(|(i, m, d)| (self.sources[i].workspace.as_str(), m, d)).collect();
+        let own: Vec<String> = self.spaces.iter().flat_map(|s| s.accounts.iter().flat_map(|a| a.addresses.iter().cloned())).collect();
+        let items = group::conversations(&merged)
             .into_iter()
-            .map(|(i, m, date)| {
-                let workspace = &self.sources[i].workspace;
+            .filter(|c| c.keeps(&self.filters))
+            .map(|c| {
+                let workspace = c.workspace;
+                let (m, date) = c.lead();
                 let outgoing = matches!(self.role(workspace, &m.mailbox), FolderRole::Sent | FolderRole::Drafts);
                 let people = if outgoing { &m.to } else { &m.from };
+                let correspondent = if c.members.len() > 1 {
+                    group::writers(&c.members, &own, lang::t().me)
+                } else {
+                    people.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
+                };
                 MailRow {
                     id: format!("{workspace}\u{1f}{}\u{1f}{}", m.mailbox, m.uid),
-                    reference: MessageRef { workspace: workspace.clone(), mailbox: m.mailbox.clone(), uid: m.uid },
-                    correspondent: people.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "),
+                    reference: MessageRef { workspace: workspace.to_string(), mailbox: m.mailbox.clone(), uid: m.uid },
+                    correspondent,
                     subject: m.subject.clone(),
                     preview: m.preview.clone(),
                     date,
-                    seen: m.seen,
-                    flagged: m.flagged,
+                    seen: c.members.iter().all(|(s, _)| s.seen),
+                    flagged: c.members.iter().any(|(s, _)| s.flagged),
                     answered: m.answered,
-                    draft: m.draft,
-                    attachments: m.has_attachments,
+                    draft: m.draft || self.role(workspace, &m.mailbox) == FolderRole::Drafts,
+                    attachments: c.members.iter().any(|(s, _)| s.has_attachments),
                     origin: self.origin(workspace, &m.mailbox),
+                    members: c
+                        .members
+                        .iter()
+                        .map(|(s, _)| MessageRef { workspace: workspace.to_string(), mailbox: s.mailbox.clone(), uid: s.uid })
+                        .collect(),
                 }
             })
             .collect();
         let loading =
             self.sources.iter().any(|s| s.loading) || (self.sources.is_empty() && self.spaces.iter().any(|s| s.state == SpaceState::Loading));
         let error = if self.sources.iter().any(|s| s.loaded) { None } else { self.list_error.clone() };
-        ListView { place: self.place.clone(), title, role, items, loading, more: list::more(&self.sources), error }
+        ListView { place: self.place.clone(), title, role, items, loading, more: list::more(&self.sources), error, filters: self.filters }
     }
 
     fn message_view(&self) -> Option<MessageView> {
@@ -1384,6 +2156,22 @@ impl Core {
             }),
             message_id: m.message_id.clone(),
             original: open.original.clone(),
+            thread: open
+                .thread
+                .iter()
+                .map(|s| ThreadItemView {
+                    reference: MessageRef { workspace: r.workspace.clone(), mailbox: s.mailbox.clone(), uid: s.uid },
+                    from: people(&s.from),
+                    date: time::seconds(&s.date),
+                    preview: s.preview.clone(),
+                    seen: s.seen,
+                    flagged: s.flagged,
+                    attachments: s.has_attachments,
+                    current: s.mailbox == r.mailbox && s.uid == r.uid,
+                })
+                .collect(),
+            bookings: open.bookings.as_ref().filter(|b| !b.items.is_empty()).map(|b| bookings_view(b, open.bookings_busy)),
+            link: Some(format!("{}/apps/{}/m/{}/{}", self.web_origin(), backend::SLUG, backend::enc(&r.mailbox), r.uid)),
             flagged: m.summary.flagged,
             seen: m.summary.seen,
             role: self.role(&r.workspace, &r.mailbox),
@@ -1391,6 +2179,33 @@ impl Core {
             loading: open.loading,
             error: open.error.clone(),
         })
+    }
+
+    /// Where OpenMail's pages are on the web.
+    fn web_origin(&self) -> String {
+        match &self.account {
+            Acct::Server(desktop) => desktop.api().origin().trim_end_matches('/').to_string(),
+            Acct::Demo => "https://acme.openbase.one".into(),
+        }
+    }
+
+    /// How the composer starts for a new mail, from the first address the person can send from.
+    pub fn compose_new(views: &Views) -> ComposeDraft {
+        let sender = views.senders.first().cloned();
+        ComposeDraft {
+            body: signature_block(views, sender.as_ref()),
+            sender,
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            subject: String::new(),
+            mode: ComposeMode::New,
+            reply: None,
+            has_original_attachments: false,
+            attachments: Vec::new(),
+            forward_attachments: true,
+            draft: None,
+        }
     }
 
     /// How the composer starts for an answer to (or a forward of) the open mail.
@@ -1422,14 +2237,150 @@ impl Core {
         };
         let prefix = if mode == ComposeMode::Forward { "Fwd" } else { "Re" };
         Some(ComposeDraft {
+            body: signature_block(views, addressed.as_ref()),
             sender: addressed,
             to,
             cc,
+            bcc: Vec::new(),
             subject: prefixed(&m.subject, prefix),
             mode,
             reply: Some(m.reference.clone()),
             has_original_attachments: !m.attachments.is_empty(),
+            attachments: Vec::new(),
+            forward_attachments: true,
+            draft: None,
         })
+    }
+}
+
+/// The signature of the sender's workspace below an empty first line, as mail programs set it.
+fn signature_block(views: &Views, sender: Option<&SenderView>) -> String {
+    let signature = sender
+        .and_then(|s| views.settings.as_ref()?.workspaces.iter().find(|w| w.workspace == s.workspace))
+        .map(|w| w.signature.trim().to_string())
+        .unwrap_or_default();
+    if signature.is_empty() { String::new() } else { format!("\n\n-- \n{signature}") }
+}
+
+/// What the app's `send` and `saveDraft` take for a mail.
+fn mail_input(mail: &OutgoingMail) -> Value {
+    let mut input = json!({
+        "account": mail.account,
+        "to": mail.to,
+        "cc": mail.cc,
+        "bcc": mail.bcc,
+        "subject": mail.subject,
+        "body": mail.body,
+        "mode": mail.mode.wire(),
+    });
+    if !mail.from.is_empty() {
+        input["from"] = json!(mail.from);
+    }
+    if let Some(r) = &mail.reply {
+        input["replyMailbox"] = json!(r.mailbox);
+        input["replyUid"] = json!(r.uid);
+        if mail.mode == ComposeMode::Forward && mail.forward_attachments {
+            input["forwardAttachments"] = json!(true);
+        }
+    }
+    if let Some(d) = &mail.draft {
+        input["draftMailbox"] = json!(d.mailbox);
+        input["draftUid"] = json!(d.uid);
+    }
+    input
+}
+
+fn apply_prefs(prefs: &mut Prefs, patch: &Value) {
+    let text = |k: &str| patch.get(k).and_then(Value::as_str).map(str::to_string);
+    if let Some(v) = text("signature") {
+        prefs.signature = Some(v);
+    }
+    if let Some(v) = patch.get("undoSeconds").and_then(Value::as_u64) {
+        prefs.undo_seconds = u32::try_from(v).ok();
+    }
+    if let Some(v) = text("density") {
+        prefs.density = Some(v);
+    }
+    if let Some(v) = text("readingPane") {
+        prefs.reading_pane = Some(v);
+    }
+    if let Some(v) = patch.get("detectBookings").and_then(Value::as_bool) {
+        prefs.detect_bookings = Some(v);
+    }
+}
+
+/// Keeps an attachment as a file of the app and saves it on the phone; answers its path.
+fn fetch_attachment(backend: &dyn Backend, reference: &MessageRef, index: u32, name: &str, dir: &std::path::Path) -> Result<String, ApiError> {
+    let opened: Opened = serde_json::from_value(backend.action(
+        "openAttachment",
+        &json!({ "mailbox": reference.mailbox, "uid": reference.uid, "index": index }),
+        None,
+    )?)
+    .map_err(|e| ApiError::Invalid(e.to_string()))?;
+    let bytes = backend.file(&opened.file.id)?;
+    std::fs::create_dir_all(dir).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    let path = dir.join(safe_name(if name.is_empty() { &opened.file.name } else { name }));
+    std::fs::write(&path, bytes).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The mail as it came, saved as an `.eml` file; no path when it is too large to show.
+fn fetch_original(
+    backend: &dyn Backend,
+    reference: &MessageRef,
+    subject: &str,
+    dir: &std::path::Path,
+) -> Result<(Option<String>, Original), ApiError> {
+    let original: Original = serde_json::from_value(backend.read("original", &json!({ "mailbox": reference.mailbox, "uid": reference.uid }))?)
+        .map_err(|e| ApiError::Invalid(e.to_string()))?;
+    let Some(source) = &original.source else { return Ok((None, original)) };
+    std::fs::create_dir_all(dir).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    let stem: String = subject.chars().take(100).collect();
+    let path = dir.join(format!("{}.eml", safe_name(if stem.trim().is_empty() { "mail" } else { &stem })));
+    std::fs::write(&path, source).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    Ok((Some(path.to_string_lossy().into_owned()), original))
+}
+
+fn place_view(p: &crate::model::BookingPlace) -> BookingPlaceView {
+    BookingPlaceView { code: p.code.clone(), name: p.name.clone(), city: p.city.clone(), address: p.address.clone() }
+}
+
+fn bookings_view(b: &Bookings, busy: bool) -> BookingsView {
+    BookingsView {
+        groups: group::journeys(&b.items)
+            .into_iter()
+            .map(|legs| BookingGroupView {
+                title: group::journey_title(&legs),
+                legs: legs
+                    .iter()
+                    .map(|i| BookingLegView {
+                        key: i.key.clone(),
+                        kind: BookingKind::of(&i.kind),
+                        title: i.title.clone(),
+                        start: time::seconds(&i.start),
+                        end: i.end.as_deref().map(time::seconds),
+                        start_local: i.start_local.clone(),
+                        end_local: i.end_local.clone(),
+                        all_day: i.all_day,
+                        from: i.from.as_ref().map(place_view),
+                        to: i.to.as_ref().map(place_view),
+                        place: i.place.as_ref().map(place_view),
+                        provider: i.provider.clone(),
+                        number: i.number.clone(),
+                        confirmation: i.confirmation.clone(),
+                        seat: i.seat.clone(),
+                        travellers: i.travellers.clone(),
+                        cancelled: i.cancelled,
+                        in_calendar: i.in_calendar,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        hidden: b.hidden,
+        ai: b.source == "ai",
+        calendar: b.calendar.is_some(),
+        manage_url: b.items.iter().find_map(|i| i.manage_url.clone()),
+        busy,
     }
 }
 

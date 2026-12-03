@@ -3,7 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A new mail, an answer or a forward. It goes out from one address of one workspace; an
-/// answer starts from the address the mail was sent to.
+/// answer starts from the address the mail was sent to. What is written is saved as a draft
+/// while writing, and once more when the composer closes.
 struct ComposerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -20,7 +21,13 @@ struct ComposerView: View {
     @State private var showCopies = false
     @State private var importing = false
     @State private var photos: [PhotosPickerItem] = []
-    @State private var discarding = false
+    @State private var closing = false
+    @State private var session = UUID().uuidString
+    @State private var selection: TextSelection?
+    /// What the composer started with; a change from it is worth a draft.
+    @State private var initial: String?
+    @State private var touched = false
+    @State private var saving: Task<Void, Never>?
     @FocusState private var focus: Field?
 
     enum Field: Hashable { case to, cc, bcc, subject, body }
@@ -60,7 +67,7 @@ struct ComposerView: View {
                     }
                 }
                 Section {
-                    TextEditor(text: $text)
+                    TextEditor(text: $text, selection: $selection)
                         .focused($focus, equals: .body)
                         .frame(minHeight: 220)
                 }
@@ -83,7 +90,7 @@ struct ComposerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("Cancel")) {
-                        if text.isEmpty && files.isEmpty { dismiss() } else { discarding = true }
+                        if touched { closing = true } else { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -91,8 +98,9 @@ struct ComposerView: View {
                         .disabled(sender == nil || recipients(to).isEmpty && recipients(cc).isEmpty && recipients(bcc).isEmpty)
                 }
             }
-            .confirmationDialog(L("Discard this mail?"), isPresented: $discarding, titleVisibility: .visible) {
-                Button(L("Discard"), role: .destructive) { dismiss() }
+            .confirmationDialog(L("Keep this mail as a draft?"), isPresented: $closing, titleVisibility: .visible) {
+                Button(L("Save draft")) { close(keeping: true) }
+                Button(L("Delete draft"), role: .destructive) { close(keeping: false) }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result {
@@ -106,9 +114,20 @@ struct ComposerView: View {
             .onChange(of: to) { _, value in suggest(value) }
             .onChange(of: cc) { _, value in suggest(value) }
             .onChange(of: bcc) { _, value in suggest(value) }
+            .onChange(of: sender) { old, new in swapSignature(from: old, to: new) }
+            .onChange(of: fingerprint) { _, now in
+                guard let initial, now != initial else { return }
+                touched = true
+                saveSoon()
+            }
             .onAppear(perform: start)
         }
-        .interactiveDismissDisabled(!text.isEmpty || !files.isEmpty)
+        .interactiveDismissDisabled(touched)
+    }
+
+    /// Everything a draft keeps, to tell whether it changed.
+    private var fingerprint: String {
+        [sender?.address ?? "", to, cc, bcc, subject, text, files.map(\.path).joined(separator: "|")].joined(separator: "\u{1}")
     }
 
     private var title: String {
@@ -131,12 +150,52 @@ struct ComposerView: View {
     }
 
     private func start() {
+        guard initial == nil else { return }
         sender = draft.sender ?? model.senders.first
         to = draft.to.joined(separator: ", ")
         cc = draft.cc.joined(separator: ", ")
-        showCopies = !draft.cc.isEmpty
+        bcc = draft.bcc.joined(separator: ", ")
+        showCopies = !draft.cc.isEmpty || !draft.bcc.isEmpty
         subject = draft.subject
+        text = draft.body
+        files = draft.attachments
+        forwardAttachments = draft.forwardAttachments
+        selection = TextSelection(insertionPoint: text.startIndex)
         focus = draft.to.isEmpty ? .to : .body
+        initial = fingerprint
+        // A draft opened again or a mail taken back holds writing: closing asks what becomes of it.
+        touched = !text.isEmpty && text != model.signatureBlock(sender?.workspace)
+    }
+
+    /// The signature follows the sender to another workspace, unless the person changed it.
+    private func swapSignature(from old: SenderView?, to new: SenderView?) {
+        guard let old, old.workspace != new?.workspace else { return }
+        let before = model.signatureBlock(old.workspace)
+        let after = model.signatureBlock(new?.workspace)
+        if !before.isEmpty, text.hasSuffix(before) {
+            text = String(text.dropLast(before.count)) + after
+        } else if before.isEmpty, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            text = after
+        }
+    }
+
+    private func saveSoon() {
+        saving?.cancel()
+        saving = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let mail = outgoing() else { return }
+            model.engine.saveDraft(session: session, mail: mail, closing: false)
+        }
+    }
+
+    private func close(keeping: Bool) {
+        saving?.cancel()
+        if keeping, let mail = outgoing() {
+            model.engine.saveDraft(session: session, mail: mail, closing: true)
+        } else if !keeping {
+            model.engine.discardDraft(session: session, draft: draft.draft)
+        }
+        dismiss()
     }
 
     private func recipients(_ value: String) -> [String] {
@@ -174,8 +233,15 @@ struct ComposerView: View {
     }
 
     private func send() {
-        guard let sender else { return }
-        model.engine.sendMail(mail: OutgoingMail(
+        saving?.cancel()
+        guard let mail = outgoing() else { return }
+        model.send(session: session, mail: mail)
+        dismiss()
+    }
+
+    private func outgoing() -> OutgoingMail? {
+        guard let sender else { return nil }
+        return OutgoingMail(
             workspace: sender.workspace,
             account: sender.account,
             from: sender.address,
@@ -187,8 +253,8 @@ struct ComposerView: View {
             mode: draft.mode,
             reply: draft.reply,
             attachments: files,
-            forwardAttachments: draft.mode == .forward && draft.hasOriginalAttachments && forwardAttachments
-        ))
-        dismiss()
+            forwardAttachments: draft.mode == .forward && draft.hasOriginalAttachments && forwardAttachments,
+            draft: draft.draft
+        )
     }
 }

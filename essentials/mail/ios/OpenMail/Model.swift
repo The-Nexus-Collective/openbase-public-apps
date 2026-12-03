@@ -20,7 +20,12 @@ final class AppModel {
     var list: ListView
     var message: MessageView?
     var suggestions: [SuggestionView] = []
-    var notice: String?
+    var settings: SettingsView
+    /// The Drive folder picker, while something of the open mail is saved to Drive.
+    var drive: DriveView?
+    /// What the Drive folder picker saves.
+    var driveItem: DriveItem?
+    var notice: Notice?
     @ObservationIgnored private var noticeSerial = 0
 
     /// The list in the sidebar's selection; it follows what the engine shows.
@@ -38,6 +43,7 @@ final class AppModel {
         mailboxes = engine.mailboxes()
         list = engine.list()
         message = engine.message()
+        settings = engine.settings()
         bridge.model = self
         engine.listen(listener: bridge)
     }
@@ -67,6 +73,12 @@ final class AppModel {
                 if let text = engine.takeNotice() { say(text) }
             case .suggestions:
                 assign(\.suggestions, engine.suggestions())
+            case .compose:
+                if let draft = engine.takeCompose() { composing = draft }
+            case .settings:
+                assign(\.settings, engine.settings())
+            case .drive:
+                assign(\.drive, engine.drive())
             }
         }
     }
@@ -80,14 +92,28 @@ final class AppModel {
         UNUserNotificationCenter.current().setBadgeCount(Int(mailboxes.inboxUnread))
     }
 
-    func say(_ text: String) {
+    func say(_ text: String, unsend: String? = nil, seconds: Double = 4) {
         noticeSerial += 1
         let serial = noticeSerial
-        withAnimation(.snappy) { notice = text }
+        withAnimation(.snappy) { notice = Notice(text: text, unsend: unsend) }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(seconds))
             if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
         }
+    }
+
+    // MARK: Sending
+
+    /// Sends what the composer holds; while it waits to go out, the notice can take it back.
+    func send(session: String, mail: OutgoingMail) {
+        let key = engine.sendMail(session: session, mail: mail)
+        let wait = settings.undoSeconds
+        if wait > 0 { say(L("Sending …"), unsend: key, seconds: Double(wait)) }
+    }
+
+    func unsend(_ key: String) {
+        withAnimation(.snappy) { notice = nil }
+        engine.unsend(key: key)
     }
 
     // MARK: Lists and mail
@@ -98,9 +124,15 @@ final class AppModel {
         engine.show(place: place)
     }
 
+    /// Opens a mail in the reader; a draft opens in the composer instead.
     func open(_ reference: MessageRef?) {
         if let reference {
-            if reference != message?.reference { engine.open(reference: reference) }
+            if list.items.contains(where: { $0.draft && $0.reference == reference }) {
+                selected = message?.reference
+                engine.openDraft(reference: reference)
+            } else if reference != message?.reference {
+                engine.open(reference: reference)
+            }
         } else if message != nil {
             engine.close()
         }
@@ -108,6 +140,49 @@ final class AppModel {
 
     func compose(_ mode: ComposeMode) {
         composing = engine.compose(mode: mode)
+    }
+
+    func write(to address: String) {
+        composing = engine.composeTo(address: address)
+    }
+
+    /// Where the open mail's conversation stands in the list, and its neighbours.
+    var position: (index: Int, count: Int)? {
+        guard let reference = message?.reference,
+              let index = list.items.firstIndex(where: { $0.members.contains(reference) }) else { return nil }
+        return (index, list.items.count)
+    }
+
+    /// Opens the conversation above (-1) or below (+1) the open one in the list.
+    func step(_ by: Int) {
+        guard let position else { return }
+        let next = position.index + by
+        guard list.items.indices.contains(next) else { return }
+        let row = list.items[next]
+        if row.draft { return }
+        selected = row.reference
+    }
+
+    // MARK: The open mail
+
+    func saveToDrive(_ item: DriveItem) {
+        driveItem = item
+        engine.browseDrive(folder: nil)
+    }
+
+    func act(_ action: MailAction) {
+        guard let message else { return }
+        let references = [message.reference]
+        switch action {
+        case .reply: compose(.reply)
+        case .replyAll: compose(.replyAll)
+        case .forward: compose(.forward)
+        case .archive: engine.archive(references: references)
+        case .trash: engine.trash(references: references)
+        case .unread: engine.setSeen(references: references, seen: false)
+        case .flag: engine.setFlagged(references: references, flagged: !message.flagged)
+        case .spam: message.role == .junk ? engine.moveToInbox(references: references) : engine.reportSpam(references: references)
+        }
     }
 
     /// The sender the composer may choose from, with the one of the draft first.
@@ -119,7 +194,13 @@ final class AppModel {
         let accounts = mailboxes.sections.first { $0.workspace == reference.workspace }?.accounts ?? []
         let owner = accounts.first { a in a.folders.contains { $0.id == reference.mailbox } }
             ?? accounts.first { $0.id == account }
-        return (owner?.folders ?? []).filter { $0.id != reference.mailbox }
+        return (owner?.folders ?? []).filter { $0.id != reference.mailbox && $0.role != .drafts && $0.role != .trash }
+    }
+
+    /// The signature block below what is written from a workspace, as the engine starts it.
+    func signatureBlock(_ workspace: String?) -> String {
+        let signature = settings.workspaces.first { $0.workspace == workspace }?.signature.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return signature.isEmpty ? "" : "\n\n-- \n\(signature)"
     }
 
     // MARK: Lifecycle
@@ -132,6 +213,7 @@ final class AppModel {
 
     func wentToBack() {
         active = false
+        engine.flush()
     }
 
     // MARK: Sign-in
@@ -187,8 +269,21 @@ final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
     }
 }
 
+struct Notice: Equatable {
+    let text: String
+    /// The key of a sent mail the notice can still take back.
+    var unsend: String?
+}
+
+enum MailAction {
+    case reply, replyAll, forward, archive, trash, unread, flag, spam
+}
+
 extension ComposeDraft: Identifiable {
-    public var id: String { "\(mode)-\(reply.map { "\($0.workspace)/\($0.mailbox)/\($0.uid)" } ?? "new")" }
+    public var id: String {
+        let ref = draft ?? reply
+        return "\(mode)-\(ref.map { "\($0.workspace)/\($0.mailbox)/\($0.uid)" } ?? "new")"
+    }
 }
 
 extension MessageRef: Identifiable {

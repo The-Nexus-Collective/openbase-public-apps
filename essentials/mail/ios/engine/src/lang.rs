@@ -58,6 +58,19 @@ pub struct Texts {
     pub archived: &'static str,
     pub trashed: &'static str,
     pub answered: &'static str,
+    pub draft_saved: &'static str,
+    pub draft_discarded: &'static str,
+    pub draft_waits: &'static str,
+    pub too_late: &'static str,
+    pub marked_spam: &'static str,
+    pub moved_to_inbox: &'static str,
+    pub no_junk: &'static str,
+    pub no_inbox: &'static str,
+    pub added_to_calendar: &'static str,
+    pub removed_from_calendar: &'static str,
+    pub booking_hidden: &'static str,
+    pub saved_to_drive: &'static str,
+    pub me: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -79,6 +92,19 @@ const EN: Texts = Texts {
     archived: "Archived.",
     trashed: "Moved to the trash.",
     answered: "Your answer was sent.",
+    draft_saved: "Draft saved.",
+    draft_discarded: "Draft discarded.",
+    draft_waits: "The draft will be saved as soon as you are online.",
+    too_late: "The mail has already been sent.",
+    marked_spam: "Reported as spam.",
+    moved_to_inbox: "Moved to the inbox.",
+    no_junk: "This account has no spam folder.",
+    no_inbox: "This account has no inbox.",
+    added_to_calendar: "Added to your calendar.",
+    removed_from_calendar: "Removed from your calendar.",
+    booking_hidden: "The booking is hidden.",
+    saved_to_drive: "Saved to Drive.",
+    me: "me",
 };
 
 const DE: Texts = Texts {
@@ -100,6 +126,19 @@ const DE: Texts = Texts {
     archived: "Archiviert.",
     trashed: "In den Papierkorb verschoben.",
     answered: "Deine Antwort wurde gesendet.",
+    draft_saved: "Entwurf gespeichert.",
+    draft_discarded: "Entwurf verworfen.",
+    draft_waits: "Der Entwurf wird gespeichert, sobald du online bist.",
+    too_late: "Die Mail wurde bereits gesendet.",
+    marked_spam: "Als Spam gemeldet.",
+    moved_to_inbox: "In den Posteingang verschoben.",
+    no_junk: "Dieses Konto hat keinen Spamordner.",
+    no_inbox: "Dieses Konto hat keinen Posteingang.",
+    added_to_calendar: "Zu deinem Kalender hinzugefügt.",
+    removed_from_calendar: "Aus deinem Kalender entfernt.",
+    booking_hidden: "Die Buchung ist ausgeblendet.",
+    saved_to_drive: "In Drive gespeichert.",
+    me: "ich",
 };
 
 const PL: Texts = Texts {
@@ -121,6 +160,19 @@ const PL: Texts = Texts {
     archived: "Zarchiwizowano.",
     trashed: "Przeniesiono do kosza.",
     answered: "Twoja odpowiedź została wysłana.",
+    draft_saved: "Zapisano wersję roboczą.",
+    draft_discarded: "Odrzucono wersję roboczą.",
+    draft_waits: "Wersja robocza zostanie zapisana, gdy będziesz online.",
+    too_late: "Wiadomość została już wysłana.",
+    marked_spam: "Zgłoszono jako spam.",
+    moved_to_inbox: "Przeniesiono do skrzynki odbiorczej.",
+    no_junk: "To konto nie ma folderu spamu.",
+    no_inbox: "To konto nie ma skrzynki odbiorczej.",
+    added_to_calendar: "Dodano do kalendarza.",
+    removed_from_calendar: "Usunięto z kalendarza.",
+    booking_hidden: "Rezerwacja jest ukryta.",
+    saved_to_drive: "Zapisano na Dysku.",
+    me: "ja",
 };
 
 const NB: Texts = Texts {
@@ -142,6 +194,19 @@ const NB: Texts = Texts {
     archived: "Arkivert.",
     trashed: "Flyttet til papirkurven.",
     answered: "Svaret ditt ble sendt.",
+    draft_saved: "Utkast lagret.",
+    draft_discarded: "Utkast forkastet.",
+    draft_waits: "Utkastet lagres så snart du er på nett.",
+    too_late: "E-posten er allerede sendt.",
+    marked_spam: "Rapportert som søppelpost.",
+    moved_to_inbox: "Flyttet til innboksen.",
+    no_junk: "Denne kontoen har ingen søppelpostmappe.",
+    no_inbox: "Denne kontoen har ingen innboks.",
+    added_to_calendar: "Lagt til i kalenderen din.",
+    removed_from_calendar: "Fjernet fra kalenderen din.",
+    booking_hidden: "Bestillingen er skjult.",
+    saved_to_drive: "Lagret i Drive.",
+    me: "meg",
 };
 
 pub fn t() -> &'static Texts {

@@ -52,6 +52,20 @@ impl Store {
         }
     }
 
+    pub fn forget(&self, tenant: &str, key: &str) {
+        let _ = self.db.execute("DELETE FROM kv WHERE tenant = ?1 AND key = ?2", params![tenant, key]);
+    }
+
+    /// Every key and value kept under `tenant`.
+    pub fn entries(&self, tenant: &str) -> Vec<(String, String)> {
+        let Ok(mut q) = self.db.prepare("SELECT key, value FROM kv WHERE tenant = ?1 ORDER BY key") else {
+            return Vec::new();
+        };
+        q.query_map(params![tenant], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map(|rows| rows.filter_map(std::result::Result::ok).collect())
+            .unwrap_or_default()
+    }
+
     pub fn forget_all(&self) {
         let _ = self.db.execute_batch("DELETE FROM kv; DELETE FROM outbox;");
     }
@@ -66,6 +80,11 @@ impl Store {
 
     pub fn dequeue(&self, key: &str) {
         let _ = self.db.execute("DELETE FROM outbox WHERE key = ?1", params![key]);
+    }
+
+    /// One mail of the outbox: its workspace and body.
+    pub fn queued_one(&self, key: &str) -> Option<(String, String)> {
+        self.db.query_row("SELECT tenant, body FROM outbox WHERE key = ?1", params![key], |r| Ok((r.get(0)?, r.get(1)?))).optional().ok().flatten()
     }
 
     /// What waits to be sent, oldest first: key, workspace, body.
@@ -89,7 +108,12 @@ mod tests {
         assert_eq!(s.get("t", "overview").as_deref(), Some("2"));
         s.queue("k1", "t", "{}", 1.0);
         s.queue("k2", "t", "{}", 2.0);
+        assert_eq!(s.queued_one("k1").map(|q| q.0).as_deref(), Some("t"));
         s.dequeue("k1");
+        s.put("drafts", "a", "1");
+        s.put("drafts", "b", "2");
+        s.forget("drafts", "a");
+        assert_eq!(s.entries("drafts"), [("b".to_string(), "2".to_string())]);
         assert_eq!(s.queued().iter().map(|q| q.0.as_str()).collect::<Vec<_>>(), ["k2"]);
         s.forget_all();
         assert!(s.queued().is_empty() && s.get("t", "overview").is_none());

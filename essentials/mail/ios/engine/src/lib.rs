@@ -18,6 +18,7 @@
 mod backend;
 mod core;
 mod demo;
+mod group;
 mod lang;
 mod list;
 mod model;
@@ -34,8 +35,8 @@ use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Shared};
 use crate::view::{
-    AccountView, ComposeDraft, ComposeMode, ListView, MailboxesView, MessageRef, MessageView, OutgoingMail, Phase, Place, SenderView, SpaceState,
-    SuggestionView,
+    AccountView, ComposeDraft, ComposeMode, Density, DriveItem, DriveView, FolderRole, ListFilters, ListView, MailboxesView, MessageRef, MessageView,
+    OutgoingMail, Phase, Place, ReadingPane, SenderView, SettingsView, SpaceState, SuggestionView,
 };
 
 uniffi::setup_scaffolding!();
@@ -62,6 +63,10 @@ pub enum Topic {
     /// A notice waits in `take_notice`.
     Notice,
     Suggestions,
+    /// A composer waits in `take_compose`: a draft opened, or a mail taken back.
+    Compose,
+    Settings,
+    Drive,
 }
 
 /// What the app hears from the engine, on the engine's thread: it hops to its main thread.
@@ -205,6 +210,7 @@ impl Engine {
             loading: true,
             more: false,
             error: None,
+            filters: ListFilters::default(),
         })
     }
 
@@ -264,6 +270,21 @@ impl Engine {
         self.send(Command::Move(references, folder));
     }
 
+    /// Into the spam folder of each mail's account.
+    pub fn report_spam(&self, references: Vec<MessageRef>) {
+        self.send(Command::MoveRole(references, FolderRole::Junk));
+    }
+
+    /// Back into the inbox of each mail's account (from spam, the archive or the trash).
+    pub fn move_to_inbox(&self, references: Vec<MessageRef>) {
+        self.send(Command::MoveRole(references, FolderRole::Inbox));
+    }
+
+    /// Keeps only unread, flagged or mail with attachments in the list; reset when it changes.
+    pub fn set_filters(&self, filters: ListFilters) {
+        self.send(Command::Filters(filters));
+    }
+
     /// Saves an attachment of the open mail on the phone and hands it to the app to show.
     pub fn open_attachment(&self, index: u32) {
         self.send(Command::Attachment(index));
@@ -284,26 +305,98 @@ impl Engine {
         self.send(Command::Respond(answer));
     }
 
+    /// Puts bookings of the open mail into the person's calendar, by their keys.
+    pub fn add_bookings(&self, keys: Vec<String>) {
+        self.send(Command::AddBookings(keys));
+    }
+
+    /// Takes bookings of the open mail out of the person's calendar again.
+    pub fn remove_bookings(&self, keys: Vec<String>) {
+        self.send(Command::RemoveBookings(keys));
+    }
+
+    /// Hides the bookings recognised in the open mail when they are wrong, or shows them again.
+    pub fn hide_bookings(&self, hidden: bool) {
+        self.send(Command::HideBookings(hidden));
+    }
+
+    pub fn settings(&self) -> SettingsView {
+        self.shared.views().settings.clone().unwrap_or(SettingsView {
+            undo_seconds: 5,
+            density: Density::Comfortable,
+            reading_pane: ReadingPane::Split,
+            workspaces: Vec::new(),
+        })
+    }
+
+    /// Undo (0 to 30 seconds), density and the reading layout, in every workspace.
+    pub fn set_preferences(&self, undo_seconds: u32, density: Density, reading_pane: ReadingPane) {
+        self.send(Command::Preferences(undo_seconds, density, reading_pane));
+    }
+
+    /// The signature and whether bookings are recognised with AI, in one workspace.
+    pub fn set_workspace_settings(&self, workspace: String, signature: String, detect_bookings: bool) {
+        self.send(Command::WorkspaceSettings(workspace, signature, detect_bookings));
+    }
+
+    /// Opens a folder of Drive in the open mail's workspace, the person's own files without one.
+    pub fn browse_drive(&self, folder: Option<String>) {
+        self.send(Command::Browse(folder));
+    }
+
+    pub fn close_drive(&self) {
+        self.send(Command::CloseDrive);
+    }
+
+    pub fn drive(&self) -> Option<DriveView> {
+        self.shared.views().drive.clone()
+    }
+
+    /// Saves an attachment of the open mail, or the mail as it came, into a folder of Drive.
+    pub fn save_to_drive(&self, item: DriveItem, folder: Option<String>) {
+        self.send(Command::SaveToDrive(item, folder));
+    }
+
     /// The addresses the person can send from, in every workspace.
     pub fn senders(&self) -> Vec<SenderView> {
         self.shared.views().senders.clone()
     }
 
-    /// How the composer starts for an answer to the open mail, or for forwarding it.
+    /// How the composer starts for a new mail, or for an answer to or a forward of the open mail.
     pub fn compose(&self, mode: ComposeMode) -> Option<ComposeDraft> {
         let views = self.shared.views();
         if mode == ComposeMode::New {
-            return Some(ComposeDraft {
-                sender: views.senders.first().cloned(),
-                to: Vec::new(),
-                cc: Vec::new(),
-                subject: String::new(),
-                mode,
-                reply: None,
-                has_original_attachments: false,
-            });
+            return Some(core::Core::compose_new(&views));
         }
         core::Core::compose_for(&views, mode)
+    }
+
+    /// A new mail to an address (a `mailto:` link in a mail).
+    pub fn compose_to(&self, address: String) -> ComposeDraft {
+        let mut draft = core::Core::compose_new(&self.shared.views());
+        draft.to = vec![address];
+        draft
+    }
+
+    /// The composer to open: a draft the person opened, or a mail they took back.
+    pub fn take_compose(&self) -> Option<ComposeDraft> {
+        self.shared.views().composing.take()
+    }
+
+    /// Continues a draft of the drafts folder in the composer (it comes through `take_compose`).
+    pub fn open_draft(&self, reference: MessageRef) {
+        self.send(Command::OpenDraft(reference));
+    }
+
+    /// Saves what a composer holds as a draft; `session` names the composer, `closing` that it
+    /// closed. Saving again replaces the draft.
+    pub fn save_draft(&self, session: String, mail: OutgoingMail, closing: bool) {
+        self.send(Command::SaveDraft(session, Box::new(mail), closing));
+    }
+
+    /// Deletes the composer's draft for good: the one it saved, or the one it started from.
+    pub fn discard_draft(&self, session: String, draft: Option<MessageRef>) {
+        self.send(Command::DiscardDraft(session, draft));
     }
 
     /// Recipients the workspace of `workspace` knows for what is being typed.
@@ -315,9 +408,23 @@ impl Engine {
         self.shared.views().suggestions.clone()
     }
 
-    /// Sends a mail; it waits in the outbox while the phone is offline.
-    pub fn send_mail(&self, mail: OutgoingMail) {
-        self.send(Command::Send(Box::new(mail)));
+    /// Sends a mail from the composer `session`; it waits in the outbox while the phone is
+    /// offline, and for the seconds of `SettingsView.undo_seconds` before it leaves. Answers the
+    /// key that takes it back with `unsend`.
+    pub fn send_mail(&self, session: String, mail: OutgoingMail) -> String {
+        let key = signin::random_hex(16);
+        self.send(Command::Send(Box::new(mail), key.clone(), session));
+        key
+    }
+
+    /// Takes back a mail that has not left yet; it opens in the composer again (`take_compose`).
+    pub fn unsend(&self, key: String) {
+        self.send(Command::Unsend(key));
+    }
+
+    /// Sends what waits to be taken back now, before the app goes to the background.
+    pub fn flush(&self) {
+        self.send(Command::Flush);
     }
 
     /// Mail not sent yet.

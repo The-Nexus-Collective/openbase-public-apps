@@ -1,9 +1,11 @@
 //! Sample mailboxes of two workspaces, answered like OpenMail's actions, for previews,
 //! screenshots and tests without a server.
 
+use std::path::Path;
 use std::sync::Mutex;
 
-use openbase_desktop::{ApiError, LiveEvent};
+use openbase_desktop::api::PathPart;
+use openbase_desktop::{ApiError, DriveEntry, DriveListing, LiveEvent};
 use serde_json::{Value, json};
 
 use crate::backend::{Backend, Result};
@@ -12,6 +14,7 @@ use crate::model::{Account, Folder, Person, Summary};
 struct Mail {
     summary: Summary,
     text: String,
+    html: Option<String>,
     attachments: Vec<(String, String, u64)>,
 }
 
@@ -19,7 +22,27 @@ struct State {
     accounts: Vec<Account>,
     mail: Vec<Mail>,
     next_uid: u32,
+    prefs: Option<Value>,
+    in_calendar: Vec<String>,
+    bookings_hidden: bool,
 }
+
+/// The conversation of a subject, as the app derives it.
+fn thread_of(subject: &str) -> String {
+    let mut s = subject.trim().to_string();
+    loop {
+        let lower = s.to_lowercase();
+        let Some(rest) = ["re:", "aw:", "fwd:", "fw:", "wg:"].iter().find_map(|p| lower.starts_with(p).then(|| s[p.len()..].trim().to_string()))
+        else {
+            return s.to_lowercase();
+        };
+        s = rest;
+    }
+}
+
+const BUDGET_HTML: &str = "<p>Hi Anna,</p><p>here is the draft for next year. Can you look at the <b>travel costs</b>? They grew by 12&nbsp;%.</p>\
+<p><img src=\"https://images.example/chart.png\" alt=\"Chart\" width=\"320\"></p><p>Thanks, Jonas</p>\
+<div class=\"gmail_quote\"><div>On Mon, Mia Schulz wrote:</div><blockquote>Jonas, can you send Anna the budget before Friday?</blockquote></div>";
 
 pub struct Demo {
     state: Mutex<State>,
@@ -84,6 +107,16 @@ impl Demo {
                         1.2,
                         false,
                     ),
+                    ("anna", "Mia Schulz", "mia@acme.example", "Budget 2027", "Jonas, can you send Anna the budget before Friday?", 20.0, true),
+                    (
+                        "anna",
+                        "TAP Air Portugal",
+                        "booking@flytap.example",
+                        "Your trip to Lisbon",
+                        "Booking ABC123: Hamburg – Frankfurt – Lisbon on 10 December, back on 17 December.",
+                        3.0,
+                        false,
+                    ),
                     (
                         "anna",
                         "Mia Schulz",
@@ -130,9 +163,11 @@ impl Demo {
                 Vec::new()
             };
             mail.push(Mail {
+                html: (subject.starts_with("Budget") && hours < 1.0).then(|| BUDGET_HTML.to_string()),
                 summary: Summary {
                     mailbox: format!("{acc}:inbox"),
                     uid: 100 + uid as u32,
+                    thread_id: thread_of(subject),
                     subject: subject.into(),
                     from: vec![Person { name: name.into(), address: address.into() }],
                     to: vec![Person {
@@ -141,7 +176,7 @@ impl Demo {
                     }],
                     date: ago(hours),
                     seen,
-                    flagged: subject.starts_with("Budget"),
+                    flagged: subject.starts_with("Budget") && hours < 1.0,
                     has_attachments: !attachments.is_empty(),
                     preview: text.into(),
                     ..Default::default()
@@ -150,7 +185,31 @@ impl Demo {
                 attachments,
             });
         }
-        let state = State { accounts, mail, next_uid: 1000 };
+        if workspace == "acme" {
+            let anna = Person { name: "Anna Berg".into(), address: "anna@acme.example".into() };
+            let jonas = Person { name: "Jonas Weber".into(), address: "jonas@acme.example".into() };
+            let note = |mailbox: &str, uid: u32, subject: &str, text: &str, hours: f64, draft: bool| Mail {
+                summary: Summary {
+                    mailbox: mailbox.into(),
+                    uid,
+                    thread_id: thread_of(subject),
+                    subject: subject.into(),
+                    from: vec![anna.clone()],
+                    to: vec![jonas.clone()],
+                    date: ago(hours),
+                    seen: true,
+                    draft,
+                    preview: text.into(),
+                    ..Default::default()
+                },
+                text: text.into(),
+                html: None,
+                attachments: Vec::new(),
+            };
+            mail.push(note("anna:sent", 90, "Re: Budget 2027", "Thanks Mia, I will look at it on Thursday.", 8.0, false));
+            mail.push(note("anna:drafts", 91, "Offsite agenda", "Day one: strategy. Day two: ", 2.0, true));
+        }
+        let state = State { accounts, mail, next_uid: 1000, prefs: None, in_calendar: Vec::new(), bookings_hidden: false };
         Demo { state: Mutex::new(state) }
     }
 
@@ -213,7 +272,7 @@ impl State {
         let m = self.mail.iter().find(|m| m.summary.mailbox == mailbox && m.summary.uid == uid).ok_or(ApiError::NotFound)?;
         let mut out = serde_json::to_value(&m.summary).map_err(|e| ApiError::Invalid(e.to_string()))?;
         out["text"] = json!(m.text);
-        out["html"] = Value::Null;
+        out["html"] = json!(m.html);
         out["cc"] = json!([]);
         out["replyTo"] = json!([]);
         out["account"] = json!(mailbox.split(':').next().unwrap_or_default());
@@ -250,6 +309,96 @@ impl State {
         );
         let checks = ["spf", "dkim", "dmarc"].map(|method| json!({ "method": method, "result": "pass", "domain": domain }));
         Ok(json!({ "source": source, "size": source.len(), "checks": checks }))
+    }
+
+    fn find(&self, input: &Value) -> Result<&Mail> {
+        let mailbox = text(input, "mailbox");
+        let uid = input.get("uid").and_then(Value::as_u64).unwrap_or_default() as u32;
+        self.mail.iter().find(|m| m.summary.mailbox == mailbox && m.summary.uid == uid).ok_or(ApiError::NotFound)
+    }
+
+    fn thread(&self, input: &Value) -> Result<Value> {
+        let m = self.find(input)?;
+        let account = m.summary.mailbox.split(':').next().unwrap_or_default().to_string();
+        let mut items: Vec<&Summary> = self
+            .mail
+            .iter()
+            .map(|x| &x.summary)
+            .filter(|s| s.thread_id == m.summary.thread_id && !s.draft && s.mailbox.starts_with(&format!("{account}:")))
+            .collect();
+        items.sort_by(|a, b| a.date.cmp(&b.date));
+        Ok(json!({ "subject": m.summary.subject, "items": items }))
+    }
+
+    fn draft(&self, input: &Value) -> Result<Value> {
+        let m = self.find(input)?;
+        Ok(json!({
+            "account": m.summary.mailbox.split(':').next().unwrap_or_default(),
+            "from": m.summary.from.first().map(|p| p.address.clone()),
+            "to": m.summary.to,
+            "cc": [],
+            "subject": m.summary.subject,
+            "body": m.text,
+        }))
+    }
+
+    fn save_draft(&mut self, input: &Value) -> Value {
+        let account = text(input, "account");
+        let old = (text(input, "draftMailbox"), input.get("draftUid").and_then(Value::as_u64).unwrap_or_default() as u32);
+        self.mail.retain(|m| !(m.summary.mailbox == old.0 && m.summary.uid == old.1));
+        self.next_uid += 1;
+        let body = text(input, "body");
+        let subject = text(input, "subject");
+        self.mail.push(Mail {
+            summary: Summary {
+                mailbox: format!("{account}:drafts"),
+                uid: self.next_uid,
+                thread_id: thread_of(&subject),
+                subject,
+                from: vec![Person { name: "Anna Berg".into(), address: text(input, "from") }],
+                to: strings(input, "to").into_iter().map(|a| Person { name: String::new(), address: a }).collect(),
+                date: ago(0.0),
+                seen: true,
+                draft: true,
+                preview: body.chars().take(120).collect(),
+                ..Default::default()
+            },
+            text: body,
+            html: None,
+            attachments: Vec::new(),
+        });
+        json!({ "mailbox": format!("{account}:drafts"), "uid": self.next_uid })
+    }
+
+    fn bookings(&self, input: &Value) -> Result<Value> {
+        let m = self.find(input)?;
+        if !m.summary.subject.starts_with("Your trip") {
+            return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false }));
+        }
+        let place = |code: &str, name: &str, city: &str| json!({ "code": code, "name": name, "city": city, "address": null });
+        let leg = |key: &str, number: &str, from: Value, to: Value, start: &str, end: &str, local: (&str, &str), seat: &str| {
+            json!({
+                "key": key, "kind": "flight", "title": number, "start": start, "end": end,
+                "startLocal": local.0, "endLocal": local.1, "allDay": false,
+                "from": from, "to": to, "place": null, "provider": "TAP Air Portugal", "number": number,
+                "confirmation": "ABC123", "seat": seat, "travellers": ["Anna Berg"],
+                "manageUrl": "https://www.flytap.example/manage", "cancelled": false,
+                "inCalendar": self.in_calendar.iter().any(|k| k == key),
+            })
+        };
+        let ham = || place("HAM", "Hamburg Airport", "Hamburg");
+        let fra = || place("FRA", "Frankfurt Airport", "Frankfurt");
+        let lis = || place("LIS", "Humberto Delgado Airport", "Lisbon");
+        Ok(json!({
+            "items": [
+                leg("k1", "LH 2", ham(), fra(), "2026-12-10T06:00:00Z", "2026-12-10T07:10:00Z", ("2026-12-10T07:00", "2026-12-10T08:10"), "12A"),
+                leg("k2", "TP 579", fra(), lis(), "2026-12-10T09:05:00Z", "2026-12-10T12:00:00Z", ("2026-12-10T10:05", "2026-12-10T12:00"), "8C"),
+                leg("k3", "TP 560", lis(), ham(), "2026-12-17T13:00:00Z", "2026-12-17T17:40:00Z", ("2026-12-17T13:00", "2026-12-17T18:40"), "9A"),
+            ],
+            "source": "ai",
+            "calendar": "cal-anna",
+            "hidden": self.bookings_hidden,
+        }))
     }
 
     fn flag(&mut self, input: &Value) -> Value {
@@ -299,10 +448,14 @@ impl State {
         self.next_uid += 1;
         let to: Vec<Person> = strings(input, "to").into_iter().map(|a| Person { name: String::new(), address: a }).collect();
         let body = text(input, "body");
+        let old = (text(input, "draftMailbox"), input.get("draftUid").and_then(Value::as_u64).unwrap_or_default() as u32);
+        self.mail.retain(|m| !(m.summary.mailbox == old.0 && m.summary.uid == old.1));
         self.mail.push(Mail {
+            html: None,
             summary: Summary {
                 mailbox: format!("{account}:sent"),
                 uid: self.next_uid,
+                thread_id: thread_of(&text(input, "subject")),
                 subject: text(input, "subject"),
                 from: vec![Person { name: "Anna Berg".into(), address: text(input, "from") }],
                 to: to.clone(),
@@ -354,6 +507,9 @@ impl Backend for Demo {
             "original" => state.original(input),
             "search" => Ok(state.search(input)),
             "starred" => Ok(state.starred(input)),
+            "thread" => state.thread(input),
+            "draft" => state.draft(input),
+            "bookings" => state.bookings(input),
             "suggest" => Ok(json!({ "items": [{ "name": "Jonas Weber", "address": "jonas@acme.example", "org": "" }] })),
             _ => Err(ApiError::NotFound),
         }
@@ -370,6 +526,25 @@ impl Backend for Demo {
                 Ok(json!({ "file": { "id": "demo-file", "name": "document.pdf", "size": 3, "contentType": "application/pdf" }, "record": "r" }))
             }
             "respond" => Ok(json!({ "partstat": text(input, "answer"), "calendar": "c" })),
+            "saveDraft" => Ok(state.save_draft(input)),
+            "discardDraft" => {
+                let (mailbox, uid) = (text(input, "mailbox"), input.get("uid").and_then(Value::as_u64).unwrap_or_default() as u32);
+                state.mail.retain(|m| !(m.summary.mailbox == mailbox && m.summary.uid == uid));
+                Ok(json!({ "removed": true }))
+            }
+            "addBooking" => {
+                state.in_calendar.push(text(input, "key"));
+                Ok(json!({ "calendar": "cal-anna", "uid": text(input, "key") }))
+            }
+            "removeBooking" => {
+                let key = text(input, "key");
+                state.in_calendar.retain(|k| *k != key);
+                Ok(json!({ "removed": true }))
+            }
+            "hideBookings" => {
+                state.bookings_hidden = input.get("hidden").and_then(Value::as_bool).unwrap_or(false);
+                Ok(json!({ "hidden": state.bookings_hidden }))
+            }
             _ => Err(ApiError::NotFound),
         }
     }
@@ -388,5 +563,60 @@ impl Backend for Demo {
 
     fn register_device(&self, _device: &Value) -> Result<()> {
         Ok(())
+    }
+
+    fn me(&self) -> Result<String> {
+        Ok("anna".into())
+    }
+
+    fn list(&self, collection: &str) -> Result<Vec<Value>> {
+        Ok(if collection == "settings" { self.lock().prefs.clone().into_iter().collect() } else { Vec::new() })
+    }
+
+    fn insert(&self, _collection: &str, data: &Value) -> Result<Value> {
+        let mut record = data.clone();
+        record["id"] = json!("prefs-1");
+        self.lock().prefs = Some(record.clone());
+        Ok(record)
+    }
+
+    fn update(&self, _collection: &str, _id: &str, patch: &Value) -> Result<Value> {
+        let mut state = self.lock();
+        let record = state.prefs.get_or_insert_with(|| json!({ "id": "prefs-1" }));
+        if let (Value::Object(r), Value::Object(p)) = (record, patch) {
+            r.extend(p.clone());
+        }
+        Ok(state.prefs.clone().unwrap_or(Value::Null))
+    }
+
+    fn browse(&self, folder: Option<&str>) -> Result<DriveListing> {
+        let entry = |id: &str, name: &str| DriveEntry {
+            id: id.into(),
+            kind: "folder".into(),
+            name: name.into(),
+            role: "owner".into(),
+            size: None,
+            media_type: None,
+            version: None,
+            updated_at: None,
+            target: None,
+        };
+        let items = match folder {
+            None => vec![entry("f-finance", "Finance"), entry("f-travel", "Travel")],
+            Some("f-finance") => vec![entry("f-2027", "2027")],
+            Some(_) => Vec::new(),
+        };
+        let part = |id: &str, name: &str| PathPart { id: id.into(), name: name.into() };
+        let path = match folder {
+            Some("f-finance") => vec![part("f-finance", "Finance")],
+            Some("f-2027") => vec![part("f-finance", "Finance"), part("f-2027", "2027")],
+            Some("f-travel") => vec![part("f-travel", "Travel")],
+            _ => Vec::new(),
+        };
+        Ok(DriveListing { items, path, role: folder.map(|_| "owner".into()) })
+    }
+
+    fn save_to_drive(&self, _name: &str, _path: &Path, _folder: Option<&str>) -> Result<String> {
+        Ok("drive-file".into())
     }
 }

@@ -1,28 +1,27 @@
 import SwiftUI
 import WebKit
 
-/// The open mail: who wrote it to whom, the text, an invitation to answer, the attachments,
-/// and what can be done with it.
+/// The open mail: who wrote it to whom, the rest of its conversation, the bookings it
+/// confirms, the text, an invitation to answer, the attachments, and what can be done with it.
 struct ReaderScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var height: CGFloat = 200
     @State private var details = false
 
     var body: some View {
         if let message = model.message {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    ThreadItems(items: earlier(message), folds: true)
                     header(message)
                     if let invitation = message.invitation { InvitationCard(invitation: invitation) }
+                    if let bookings = message.bookings { BookingCard(bookings: bookings) }
                     Divider()
                     if message.loading && message.text.isEmpty && message.html == nil {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if let error = message.error {
                         Text(error).foregroundStyle(.secondary)
-                    } else if let html = message.html {
-                        MailBody(html: html, height: $height).frame(height: height)
                     } else {
-                        Text(message.text).textSelection(.enabled)
+                        MailBody(html: message.html, text: message.text, reference: message.reference)
                     }
                     if !message.attachments.isEmpty {
                         Divider()
@@ -39,8 +38,14 @@ struct ReaderScreen: View {
                                 }
                             }
                             .buttonStyle(.bordered)
+                            .contextMenu {
+                                Button { model.saveToDrive(.attachment(index: attachment.index)) } label: {
+                                    Label(L("Save to Drive"), systemImage: "externaldrive")
+                                }
+                            }
                         }
                     }
+                    ThreadItems(items: later(message), folds: false)
                 }
                 .padding()
             }
@@ -52,6 +57,15 @@ struct ReaderScreen: View {
         } else {
             ProgressView()
         }
+    }
+
+    private func earlier(_ message: MessageView) -> [ThreadItemView] {
+        Array(message.thread.prefix { !$0.current })
+    }
+
+    private func later(_ message: MessageView) -> [ThreadItemView] {
+        guard let i = message.thread.firstIndex(where: \.current) else { return [] }
+        return Array(message.thread.suffix(from: i + 1))
     }
 
     private func header(_ message: MessageView) -> some View {
@@ -87,8 +101,25 @@ struct ReaderScreen: View {
 
     @ToolbarContentBuilder
     private func tools(_ message: MessageView) -> some ToolbarContent {
+        if let position = model.position, position.count > 1 {
+            ToolbarItem(placement: .principal) {
+                Text(L("%1$@ of %2$@", "\(position.index + 1)", "\(position.count)"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { model.step(-1) } label: { Image(systemName: "chevron.up") }
+                    .accessibilityLabel(L("Newer"))
+                    .disabled(position.index == 0)
+                Button { model.step(1) } label: { Image(systemName: "chevron.down") }
+                    .accessibilityLabel(L("Older"))
+                    .disabled(position.index + 1 >= position.count)
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) { MoreMenu(message: message) }
         ToolbarItemGroup(placement: .bottomBar) {
-            Button { model.engine.setFlagged(references: [message.reference], flagged: !message.flagged) } label: {
+            Button { model.act(.flag) } label: {
                 Image(systemName: message.flagged ? "flag.fill" : "flag")
             }
             .accessibilityLabel(message.flagged ? L("Unflag") : L("Flag"))
@@ -103,30 +134,125 @@ struct ReaderScreen: View {
             }
             .accessibilityLabel(L("Move"))
             if message.role != .archive {
-                Button { model.engine.archive(references: [message.reference]) } label: { Image(systemName: "archivebox") }
+                Button { model.act(.archive) } label: { Image(systemName: "archivebox") }
                     .accessibilityLabel(L("Archive"))
             }
-            Button(role: .destructive) { model.engine.trash(references: [message.reference]) } label: { Image(systemName: "trash") }
+            Button(role: .destructive) { model.act(.trash) } label: { Image(systemName: "trash") }
                 .accessibilityLabel(L("Trash"))
             Spacer()
             Menu {
-                Button { model.compose(.reply) } label: { Label(L("Reply"), systemImage: "arrowshape.turn.up.left") }
-                Button { model.compose(.replyAll) } label: { Label(L("Reply all"), systemImage: "arrowshape.turn.up.left.2") }
-                Button { model.compose(.forward) } label: { Label(L("Forward"), systemImage: "arrowshape.turn.up.right") }
+                Button { model.act(.reply) } label: { Label(L("Reply"), systemImage: "arrowshape.turn.up.left") }
+                Button { model.act(.replyAll) } label: { Label(L("Reply all"), systemImage: "arrowshape.turn.up.left.2") }
+                Button { model.act(.forward) } label: { Label(L("Forward"), systemImage: "arrowshape.turn.up.right") }
                 Divider()
-                Button { model.engine.setSeen(references: [message.reference], seen: false) } label: {
+                Button { model.act(.unread) } label: {
                     Label(L("Mark as unread"), systemImage: "envelope.badge")
-                }
-                Button { model.engine.showOriginal() } label: {
-                    Label(L("Show original"), systemImage: "chevron.left.forwardslash.chevron.right")
                 }
             } label: {
                 Image(systemName: "arrowshape.turn.up.left")
             } primaryAction: {
-                model.compose(.reply)
+                model.act(.reply)
             }
             .accessibilityLabel(L("Reply"))
         }
+    }
+}
+
+/// Sharing, copying, Drive, spam and the original: what the reader keeps behind one button.
+private struct MoreMenu: View {
+    @Environment(AppModel.self) private var model
+    let message: MessageView
+
+    var body: some View {
+        Menu {
+            if let link = message.link.flatMap(URL.init(string:)) {
+                ShareLink(item: link) { Label(L("Share link to mail"), systemImage: "link") }
+            }
+            if let sender = message.from.first {
+                Button {
+                    UIPasteboard.general.string = sender.address
+                    model.say(L("Address copied"))
+                } label: {
+                    Label(L("Copy address"), systemImage: "doc.on.doc")
+                }
+            }
+            Menu {
+                Button { model.saveToDrive(.original) } label: { Label(L("Original message"), systemImage: "envelope") }
+                ForEach(message.attachments, id: \.index) { attachment in
+                    Button { model.saveToDrive(.attachment(index: attachment.index)) } label: { Label(attachment.name, systemImage: "doc") }
+                }
+            } label: {
+                Label(L("Save to Drive"), systemImage: "externaldrive")
+            }
+            Divider()
+            if message.role == .junk {
+                Button { model.act(.spam) } label: { Label(L("Not spam"), systemImage: "tray.and.arrow.down") }
+            } else if message.role != .drafts && message.role != .sent {
+                Button { model.act(.spam) } label: { Label(L("Report spam"), systemImage: "xmark.bin") }
+            }
+            Button { model.engine.showOriginal() } label: {
+                Label(L("Show original"), systemImage: "chevron.left.forwardslash.chevron.right")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel(L("More"))
+    }
+}
+
+/// The other mail of the conversation, each a line that opens it. Above the open mail, the
+/// older ones fold into one line when there are many, as the web reader folds them.
+private struct ThreadItems: View {
+    @Environment(AppModel.self) private var model
+    let items: [ThreadItemView]
+    let folds: Bool
+    @State private var unfolded = false
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(spacing: 6) {
+                if folds && items.count > 2 && !unfolded {
+                    line(items[0])
+                    Button { unfolded = true } label: {
+                        Text(items.count == 3 ? L("1 older message") : L("%@ older messages", "\(items.count - 2)"))
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderless)
+                    line(items[items.count - 1])
+                } else {
+                    ForEach(items, id: \.reference) { line($0) }
+                }
+            }
+        }
+    }
+
+    private func line(_ item: ThreadItemView) -> some View {
+        Button { model.selected = item.reference } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Circle()
+                    .fill(item.seen ? Color.clear : Color.accentColor)
+                    .frame(width: 8, height: 8)
+                    .padding(.top, 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(item.from.first?.label ?? L("(no sender)"))
+                            .font(.subheadline.weight(item.seen ? .regular : .semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        if item.attachments { Image(systemName: "paperclip").font(.caption2).foregroundStyle(.secondary) }
+                        if item.flagged { Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange) }
+                        Text(shortDate(item.date)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(item.preview).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -273,59 +399,5 @@ private struct InvitationCard: View {
         if invitation.allDay { return from.formatted(date: .complete, time: .omitted) }
         guard let end else { return from.formatted(date: .complete, time: .shortened) }
         return (from..<max(from, Date(seconds: end))).formatted(.interval.weekday().day().month().hour().minute())
-    }
-}
-
-/// The mail's HTML without scripts and without loading anything from the network, sized to
-/// its content.
-private struct MailBody: UIViewRepresentable {
-    let html: String
-    @Binding var height: CGFloat
-
-    func makeCoordinator() -> Coordinator { Coordinator(height: $height) }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.dataDetectorTypes = [.link, .phoneNumber, .address, .calendarEvent]
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
-        view.scrollView.isScrollEnabled = false
-        view.isOpaque = false
-        view.backgroundColor = .clear
-        return view
-    }
-
-    func updateUIView(_ view: WKWebView, context: Context) {
-        guard context.coordinator.shown != html else { return }
-        context.coordinator.shown = html
-        let page = """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'">
-        <style>:root{color-scheme:light dark}body{font:-apple-system-body;margin:0;word-wrap:break-word}img{max-width:100%;height:auto}</style>
-        </head><body>\(html)</body></html>
-        """
-        view.loadHTMLString(page, baseURL: nil)
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var shown: String?
-        let height: Binding<CGFloat>
-
-        init(height: Binding<CGFloat>) { self.height = height }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            webView.evaluateJavaScript("document.documentElement.scrollHeight") { [height] value, _ in
-                if let value = value as? CGFloat { height.wrappedValue = max(60, value) }
-            }
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            if action.navigationType == .linkActivated, let url = action.request.url {
-                await UIApplication.shared.open(url)
-                return .cancel
-            }
-            return .allow
-        }
     }
 }

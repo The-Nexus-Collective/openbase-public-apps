@@ -12,6 +12,7 @@ struct OpenMailApp: App {
             RootView()
                 .environment(delegate.model)
         }
+        .commands { MailCommands(model: delegate.model) }
         .onChange(of: phase) { _, new in
             switch new {
             case .active: delegate.model.cameToFront()
@@ -69,6 +70,40 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         guard let target = Push.target(info) else { return }
         await MainActor.run {
             model.engine.openPush(workspace: target.workspace, path: target.path)
+        }
+    }
+}
+
+/// The keyboard on the iPad, as Mail has it; holding ⌘ lists them.
+struct MailCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button(L("New mail")) { model.compose(.new) }
+                .keyboardShortcut("n")
+                .disabled(model.account.phase != .ready || model.senders.isEmpty)
+        }
+        CommandMenu(L("Message")) {
+            Group {
+                Button(L("Reply")) { model.act(.reply) }.keyboardShortcut("r")
+                Button(L("Reply all")) { model.act(.replyAll) }.keyboardShortcut("r", modifiers: [.command, .shift])
+                Button(L("Forward")) { model.act(.forward) }.keyboardShortcut("f", modifiers: [.command, .shift])
+                Divider()
+                Button(L("Archive")) { model.act(.archive) }.keyboardShortcut("a", modifiers: [.command, .control])
+                Button(L("Trash")) { model.act(.trash) }.keyboardShortcut(.delete)
+                Button(L("Mark as unread")) { model.act(.unread) }.keyboardShortcut("u", modifiers: [.command, .shift])
+                Button(model.message?.flagged == true ? L("Unflag") : L("Flag")) { model.act(.flag) }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button(model.message?.role == .junk ? L("Not spam") : L("Report spam")) { model.act(.spam) }.keyboardShortcut("j", modifiers: [.command, .shift])
+            }
+            .disabled(model.message == nil)
+            Divider()
+            Button(L("Newer")) { model.step(-1) }
+                .keyboardShortcut(.upArrow)
+                .disabled((model.position?.index ?? 0) == 0)
+            Button(L("Older")) { model.step(1) }
+                .keyboardShortcut(.downArrow)
+                .disabled(model.position.map { $0.index + 1 >= $0.count } ?? true)
         }
     }
 }
