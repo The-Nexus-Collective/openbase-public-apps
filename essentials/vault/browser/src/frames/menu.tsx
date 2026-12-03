@@ -8,22 +8,10 @@ function Menu() {
   const load = useCallback(() => ask({ type: 'menuView', token }), [])
   const { view, failed, t } = useView(load)
   const [query, setQuery] = useState('')
-  const [openFailed, setOpenFailed] = useState(false)
-  const [opening, setOpening] = useState(false)
+  const [toolbarHelp, setToolbarHelp] = useState(false)
   useEffect(() => {
     if (view?.state === 'locked') setQuery('')
   }, [view?.state])
-  async function openVault() {
-    setOpenFailed(false)
-    setOpening(true)
-    try {
-      if (!(await ask({ type: 'menuOpenVault', token })).opened) setOpenFailed(true)
-    } catch {
-      setOpenFailed(true)
-    } finally {
-      setOpening(false)
-    }
-  }
   const pick = (choice: Extract<FrameRequest, { type: 'menuPick' }>['choice']) => void ask({ type: 'menuPick', token, choice }).catch(() => undefined)
   function navigate(event: KeyboardEvent<HTMLDivElement>): void {
     if (!event.isTrusted || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -61,10 +49,11 @@ function Menu() {
   }
   const footer = (
     <>
-      {openFailed && <p className="field-error" role="alert">{t('somethingWrong')}</p>}
       <div className="actions">
-        <button type="button" className="button button-ghost" disabled={opening} onClick={() => void openVault()}>{t('menuOpenVault')}</button>
+        <button type="button" className="button button-ghost" aria-expanded={toolbarHelp} aria-controls="toolbar-help"
+          onClick={() => setToolbarHelp(!toolbarHelp)}>{t('menuOpenVault')}</button>
       </div>
+      <p id="toolbar-help" className="small muted" role="status" hidden={!toolbarHelp}>{t('menuToolbarHelp')}</p>
     </>
   )
   if (view.field === 'new') {

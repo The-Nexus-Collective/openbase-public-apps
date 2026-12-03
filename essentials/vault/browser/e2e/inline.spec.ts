@@ -71,7 +71,7 @@ test('a sign-up gets a generated password, and Vault offers to save the new logi
   await expect.poll(() => site.frames().some((f) => f.url().includes('/offer.html#'))).toBe(false)
 })
 
-test('search inline suggestions and open Vault when the item is not suggested', async ({ context, openPopup, worker }) => {
+test('search inline suggestions and find toolbar guidance if the item is not suggested', async ({ context, openPopup }) => {
   const page = await context.newPage()
   await unlocked(openPopup)
   await page.goto(`${ORIGIN}/forms/login.html`)
@@ -84,12 +84,12 @@ test('search inline suggestions and open Vault when the item is not suggested', 
   await search.fill('ANA@EXAMPLE.COM')
   await expect(menu.getByRole('button', { name: /Example login/ })).toBeVisible()
   await search.fill('Bank')
-  await menu.getByRole('button', { name: 'Open Vault', exact: true }).click()
-  // Chrome’s native toolbar popup need not be a Playwright Page in headless mode.
-  await expect.poll(() => worker.evaluate(async () => {
-    return (await chrome.runtime.getContexts({ documentUrls: [chrome.runtime.getURL('popup.html')] })).length
-  })).toBeGreaterThan(0)
-  await expect.poll(() => page.frames().some((f) => f.url().includes('/menu.html#'))).toBe(false)
+  const help = menu.getByRole('button', { name: 'How to open Vault' })
+  await help.click()
+  await expect(help).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu.getByRole('status')).toContainText('click Vault in Chrome’s toolbar')
+  await expect(menu.getByRole('status')).toContainText('choose a login and click Fill')
+  await expect(search).toHaveValue('Bank')
   await expect(page.locator('#pass')).toHaveValue('')
 })
 

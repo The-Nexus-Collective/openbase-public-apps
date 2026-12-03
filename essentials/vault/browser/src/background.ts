@@ -281,14 +281,6 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
     await sendTo(frame, { type: 'menuDismiss', token })
     return null
   },
-  menuOpenVault: async ({ token }, viewer) => {
-    const frame = await inline.menuFrame(token, viewer)
-    const tab = await chrome.tabs.get(frame.tabId)
-    const opened = await chrome.action.openPopup({ windowId: tab.windowId }).then(() => true, () => false)
-      || await chrome.windows.create({ url: chrome.runtime.getURL('popup.html'), type: 'popup', width: 380, height: 600 }).then(Boolean, () => false)
-    if (opened) await sendTo(frame, { type: 'menuDismiss', token }).catch(() => undefined)
-    return { opened }
-  },
   menuPick: async ({ token, choice }, viewer) => {
     if (choice.kind !== 'passkey') {
       const result = await inline.pick(token, viewer, choice)
