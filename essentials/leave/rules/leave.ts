@@ -75,6 +75,8 @@ export type StatutoryType = {
 
 export type LeavePack = PackBase & {
   types: readonly StatutoryType[]
+  /** Absence types whose days do not count for leave seniority, and the largest threshold it is read against (PL: unpaid leave, 10 years). */
+  seniorityPausedBy?: { types: readonly string[]; thresholdYears: number }
   /** Every rule code the pack can produce; each needs a string in every language. */
   rules: readonly string[]
 

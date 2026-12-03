@@ -22,7 +22,7 @@ export async function syncAll(ctx: Ctx): Promise<number> {
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = await formats(ctx).list('employment@1', { limit: 100, ...(cursor ? { cursor } : {}) })
     for (const item of page.items) {
-      const employment = { ref: item.ref, employee: String(item.employee ?? ''), legalEntity: String(item.legalEntity ?? ''), start: String(item.startDate ?? '1900-01-01'), exit: typeof item.exitDate === 'string' ? item.exitDate : null, lastWorkingDay: typeof item.lastWorkingDay === 'string' ? item.lastWorkingDay : null, relationship: String(item.relationship ?? 'employee'), collectiveAgreement: typeof item.collectiveAgreement === 'string' ? item.collectiveAgreement : null, location: typeof item.location === 'string' ? item.location : null, team: typeof item.team === 'string' ? item.team : null }
+      const employment = { ref: item.ref, employee: String(item.employee ?? ''), legalEntity: String(item.legalEntity ?? ''), start: String(item.startDate ?? '1900-01-01'), exit: typeof item.exitDate === 'string' ? item.exitDate : null, lastWorkingDay: typeof item.lastWorkingDay === 'string' ? item.lastWorkingDay : null, relationship: String(item.relationship ?? 'employee'), collectiveAgreement: typeof item.collectiveAgreement === 'string' ? item.collectiveAgreement : null, location: typeof item.location === 'string' ? item.location : null, team: typeof item.team === 'string' ? item.team : null, leaveSeniorityFrom: typeof item.leaveSeniorityFrom === 'string' ? item.leaveSeniorityFrom : null, seniorityMasked: Boolean((item as { masked?: string[] }).masked?.includes('leaveSeniorityFrom')) }
       const person = await accountOf(ctx, employment)
       if (!person) continue
       await runDuties(ctx, employment, person)

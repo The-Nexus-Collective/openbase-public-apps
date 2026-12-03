@@ -11,13 +11,13 @@
     "id": "PL2",
     "title": "Leave seniority counts earlier employment and school",
     "carriedBy": "hr-core",
-    "reason": "PQ3: one dated fact per employment in HR Core; until it is on a contract, HR enters it in Leave as the previous figure leaveSeniorityYears with its date"
+    "reason": "PQ3: HR Core keeps the day leave seniority counts from (employment@1.leaveSeniorityFrom, #1522) from the proofs; Leave reads it as 0 years on that day, moves it later by recorded unpaid leave (art. 174 § 2 KP, the pack's seniorityPausedBy) and falls back to HR's interim figure leaveSeniorityYears only when HR Core has no day"
   },
   {
     "id": "PL3",
     "title": "Since 2026 more periods count as employment (art. 302¹)",
     "carriedBy": "hr-core",
-    "reason": "PQ3: HR moves the date of the seniority fact when a ZUS certificate arrives; Leave recalculates"
+    "reason": "PQ3: HR moves leaveSeniorityFrom in HR Core when a ZUS certificate arrives; Leave recalculates the year on the next change or night"
   },
   {
     "id": "PL4",

@@ -273,6 +273,8 @@ export const plPack: LeavePack = {
   values: VALUES,
   rooms: ROOMS,
   flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years'],
+  // Art. 174 § 2 KP: unpaid leave does not count for leave seniority, so it moves the 10 years later (PL2).
+  seniorityPausedBy: { types: ['unpaid'], thresholdYears: 10 },
   reviewed: null,
   types: TYPES,
   rules: [

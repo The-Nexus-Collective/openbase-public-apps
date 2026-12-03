@@ -84,12 +84,16 @@ describe('grants', () => {
 
   it('posts only the difference to what is there, so a change is a new entry, never an edit', () => {
     const posted: Entry[] = [
-      { year: 2027, part: 'statutory', kind: 'grant', amount: 20, label: 'annual' },
+      { year: 2027, part: 'statutory', kind: 'grant', amount: 20, label: 'annual', on: '2027-01-01' },
       { year: 2027, part: 'contractual', kind: 'grant', amount: 10, label: 'annual' },
     ]
     const grants = [{ year: 2027, on: '2027-01-01', amount: 16, kind: 'annual', rule: 'xx.pro-rata', keys: ['xx.leave.base'] }]
     expect(grantEntries({ year: 2027, grants, contractual: 10, company: 0, posted })).toEqual([
       { year: 2027, part: 'statutory', kind: 'grant', amount: -4, label: 'annual', rule: 'xx.pro-rata', keys: ['xx.leave.base'], on: '2027-01-01' },
+    ])
+    expect(grantEntries({ year: 2027, grants: [{ ...grants[0]!, amount: 20, on: '2027-03-01' }], contractual: 10, company: 0, posted }).map((e) => [e.amount, e.on])).toEqual([
+      [20, '2027-03-01'],
+      [-20, '2027-01-01'],
     ])
     expect(bucketsOf(posted, () => null)).toEqual([
       { year: 2027, part: 'statutory', left: 20, expiresOn: null },

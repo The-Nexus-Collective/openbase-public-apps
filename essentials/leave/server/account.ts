@@ -15,6 +15,7 @@ import {
   type Entry,
   type Policy,
 } from '../shared/account'
+import { pauseSeniority } from '../shared/seniority'
 import { ANNUAL, typeOfAbsence, typesFor, type Part, type TypeDef } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
 import { factsOf, type Employment } from './hr'
@@ -41,7 +42,7 @@ export type AccountState = {
 const daysOf = (a: Pick<Absence, 'days'>): CountedDay[] => (Array.isArray(a.days) ? (a.days as CountedDay[]) : [])
 
 export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): Promise<AccountState> {
-  const f = facts ?? (await factsOf(ctx, employment))
+  let f = facts ?? (await factsOf(ctx, employment))
   const pack = leavePackFor(f.country)
   const [rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
     listAll(ctx, 'ledger', { employment: employment.ref, account: ANNUAL }),
@@ -53,6 +54,10 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
     listAll(ctx, 'reductions', { employment: employment.ref, state: 'declared' }),
   ])
   const types = typesFor(pack.types, typeRows)
+  if (pack.seniorityPausedBy) {
+    const paused = absences.filter((a) => a.state === 'approved' && pack.seniorityPausedBy!.types.includes(typeOfAbsence(a))).map((a) => ({ from: a.startDate, to: a.endDate }))
+    f = { ...f, leaveSeniority: pauseSeniority(f.leaveSeniority, paused, pack.seniorityPausedBy.thresholdYears) }
+  }
   const certificate = new Map(certificates.map((c) => [c.absence, c]))
   const on = today() < f.start ? f.start : today()
   return {

@@ -2109,6 +2109,18 @@
       "given": "10 hours on the employee's overtime account and HR switching time off in lieu on",
       "when": "the employee asks for two days, then for one, the manager approves it and later cancels it",
       "then": "two days are refused; the day is drawn from the overtime account with its 8 hours and released again when cancelled"
+    },
+    {
+      "id": "S39",
+      "rule": "R18",
+      "covers": [
+        "recalculate",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee whose leave seniority counts from 1 March 2017 at HR Core",
+      "when": "HR recalculates, then books a month of unpaid leave in 2026 and recalculates again",
+      "then": "6 days of supplementary leave are granted on 1 March 2027, and after the unpaid month on 31 March 2027 instead"
     }
   ],
   "confirmed": true

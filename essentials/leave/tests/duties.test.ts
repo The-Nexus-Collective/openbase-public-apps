@@ -35,7 +35,7 @@ const fake: LeavePack = {
 }
 
 const state = (over: Partial<AccountState> = {}): AccountState => ({
-  employment: { ref: 'e', employee: 'p', legalEntity: 'le', start: '2025-01-01', exit: null, lastWorkingDay: null, relationship: 'employee', collectiveAgreement: null, location: null, team: null },
+  employment: { ref: 'e', employee: 'p', legalEntity: 'le', start: '2025-01-01', exit: null, lastWorkingDay: null, relationship: 'employee', collectiveAgreement: null, location: null, team: null, leaveSeniorityFrom: null, seniorityMasked: false },
   facts,
   pack: fake,
   unit: { unit: 'days', halfDays: true },

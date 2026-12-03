@@ -1,5 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { addDays, countryCode, createSettings, eachDay, minDay, PLANNED_REASONS, type Day, type Facts, type Flag, type PlannedDay, type WorkingTime } from '../rules/core'
+import { seniorityOf } from '../shared/seniority'
 import { invalid, listAll, type Ctx } from './model'
 
 /**
@@ -28,6 +29,10 @@ export type Employment = {
   collectiveAgreement: string | null
   location: string | null
   team: string | null
+  /** HR Core's day leave seniority counts from (PQ3); null when nothing was credited or the reader may not see it. */
+  leaveSeniorityFrom: Day | null
+  /** Whether HR Core withholds that day from the reader. */
+  seniorityMasked: boolean
 }
 
 function employmentOf(e: Item): Employment {
@@ -42,6 +47,8 @@ function employmentOf(e: Item): Employment {
     collectiveAgreement: str(e.collectiveAgreement),
     location: str(e.location),
     team: str(e.team),
+    leaveSeniorityFrom: str(e.leaveSeniorityFrom),
+    seniorityMasked: Boolean(e.masked?.includes('leaveSeniorityFrom')),
   }
 }
 
@@ -132,16 +139,15 @@ export async function factsOf(ctx: Ctx, employment: Employment): Promise<Facts> 
     relationship: employment.relationship,
     collectiveAgreement: employment.collectiveAgreement,
     workingTime,
-    // TODO: read HR Core's leave-seniority fact (OPEN-186, PQ3) once a contract carries it; until then HR keeps it here.
-    leaveSeniority: seniorityOf(own),
+    leaveSeniority: seniorityOf({ from: employment.leaveSeniorityFrom, masked: employment.seniorityMasked, start: employment.start, interim: interimSeniority(own) }),
     flags,
     previous,
     settings: createSettings(settings.map((s) => ({ key: s.key, value: s.value as never, validFrom: s.validFrom }))),
   }
 }
 
-/** HR's interim fact "counts as N years of leave seniority on D" (previous figure `leaveSeniorityYears`, dated). */
-function seniorityOf(rows: readonly { kind: string; key: string; value?: number | null; from?: string | null }[]): Facts['leaveSeniority'] {
+/** HR's interim fact "counts as N years of leave seniority on D" (previous figure `leaveSeniorityYears`, dated), from before HR Core kept the date. */
+function interimSeniority(rows: readonly { kind: string; key: string; value?: number | null; from?: string | null }[]): Facts['leaveSeniority'] {
   const r = rows.filter((x) => x.kind === 'previous' && x.key === 'leaveSeniorityYears' && typeof x.value === 'number' && x.from).sort((a, b) => (b.from ?? '').localeCompare(a.from ?? ''))[0]
   return r ? { years: r.value!, on: r.from! } : null
 }

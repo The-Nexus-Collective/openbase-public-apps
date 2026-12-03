@@ -104,22 +104,24 @@ function net(entries: readonly Entry[], keyOf: (e: Entry) => string | null): Map
  * kind, the contractual and the company part. Only the difference is posted; nothing is edited.
  */
 export function grantEntries(input: { year: number; grants: readonly Grant[]; contractual: number; company: number; posted: readonly Entry[] }): Entry[] {
-  const posted = net(input.posted.filter((e) => e.kind === 'grant' && e.year === input.year), (e) => `${e.part}:${e.label ?? ''}`)
+  // A grant is known by its part, kind and day: a grant whose day moved (10 years reached later, PL4) is taken back on the old day and given on the new one.
+  const keyOf = (part: string, label: string, on: Day | null | undefined) => `${part}|${label}|${on ?? ''}`
+  const posted = net(input.posted.filter((e) => e.kind === 'grant' && e.year === input.year), (e) => keyOf(e.part, e.label ?? '', e.on))
   const want = new Map<string, { part: Part; label: string; amount: number; rule: string | null; keys: readonly string[]; on: Day | null }>()
   for (const g of input.grants) {
-    const k = `statutory:${g.kind}`
+    const k = keyOf('statutory', g.kind, g.on)
     const prev = want.get(k)
-    want.set(k, { part: 'statutory', label: g.kind, amount: round((prev?.amount ?? 0) + g.amount, 6), rule: g.rule, keys: [...new Set([...(prev?.keys ?? []), ...g.keys])], on: prev?.on ?? g.on })
+    want.set(k, { part: 'statutory', label: g.kind, amount: round((prev?.amount ?? 0) + g.amount, 6), rule: g.rule, keys: [...new Set([...(prev?.keys ?? []), ...g.keys])], on: g.on })
   }
-  want.set('contractual:annual', { part: 'contractual', label: 'annual', amount: input.contractual, rule: 'core.L1.contractual', keys: [], on: null })
-  want.set('company:annual', { part: 'company', label: 'annual', amount: input.company, rule: 'core.L1.company', keys: [], on: null })
+  want.set(keyOf('contractual', 'annual', null), { part: 'contractual', label: 'annual', amount: input.contractual, rule: 'core.L1.contractual', keys: [], on: null })
+  want.set(keyOf('company', 'annual', null), { part: 'company', label: 'annual', amount: input.company, rule: 'core.L1.company', keys: [], on: null })
   const out: Entry[] = []
   for (const k of new Set([...want.keys(), ...posted.keys()])) {
     const w = want.get(k)
-    const [part, label] = k.split(':') as [Part, string]
+    const [part, label, on] = k.split('|') as [Part, string, string]
     const diff = round((w?.amount ?? 0) - (posted.get(k) ?? 0), 4)
     if (Math.abs(diff) < 1e-6) continue
-    out.push({ year: input.year, part, kind: 'grant', amount: diff, label, rule: w?.rule ?? null, keys: w?.keys ?? [], on: w?.on ?? null })
+    out.push({ year: input.year, part, kind: 'grant', amount: diff, label, rule: w?.rule ?? null, keys: w?.keys ?? [], on: on || null })
   }
   return out
 }
