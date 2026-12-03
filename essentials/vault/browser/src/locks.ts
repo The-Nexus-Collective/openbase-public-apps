@@ -74,6 +74,14 @@ export class Locks {
     return this.#ordered(() => this.store.removeWorkspace(slug))
   }
 
+  replaceWorkspace(slug: string, persist: () => Promise<void>): Promise<void> {
+    this.#revision++
+    return this.#ordered(async () => {
+      await this.store.clearWorkspaceSession(slug)
+      await persist()
+    })
+  }
+
   commitPairing<T>(revision: number, explicit: boolean, apply: () => Promise<T>): Promise<T | null> {
     return this.commitUnlock(revision, apply, () => this.#pairingPermitted(explicit))
   }

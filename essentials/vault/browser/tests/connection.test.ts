@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Cancelled, Connections, NeedsConnect, apiBase } from '../src/connection'
+import { Cancelled, Connections, NeedsConnect, RequestFailed, apiBase } from '../src/connection'
 import { authorization, callback, challengeOf } from '../src/pkce'
-import { WORKSPACE } from '../fixtures/platform'
-import { harness, REDIRECT } from './harness'
+import { errorCode } from '../src/errors'
+import { Locks } from '../src/locks'
+import { OWNER, WORKSPACE } from '../fixtures/platform'
+import { harness, inProcess, REDIRECT } from './harness'
 
 describe('PKCE', () => {
   it('derives the S256 challenge of RFC 7636', async () => {
@@ -40,6 +42,32 @@ describe('connecting a workspace', () => {
     expect(workspace.tokens?.access).toMatch(/^oba_/)
     const token = h.platform.calls.find((c) => c.path === '/api/mcp/oauth/token')
     expect(token?.body).toMatchObject({ grant_type: 'authorization_code', client_id: 'app_vault_chrome', redirect_uri: REDIRECT })
+  })
+
+  it('clears only a reconnected workspace identity and cached session', async () => {
+    const h = await harness()
+    const first = await h.connections.connect()
+    await h.keyring.unlock(OWNER.password, inProcess)
+    const identity = (await h.store.unlocked())[first.slug]!
+    await h.store.saveWorkspace({ ...first, slug: 'other', name: 'Other' })
+    await h.store.saveUnlocked('other', identity)
+    await h.keyring.list(null)
+    expect(await h.keyring.unlockedWorkspaces()).toEqual([first.slug, 'other'])
+    expect((await h.store.appSessions())[first.slug]).toBeDefined()
+    const locks = new Locks(h.store, { create: () => undefined, clear: () => undefined }, () => undefined)
+    const next = await h.connections.connect((slug, save) => locks.replaceWorkspace(slug, async () => {
+      h.keyring.forget(slug)
+      await save()
+    }))
+    expect(next.tokens?.access).not.toBe(first.tokens?.access)
+    expect(await h.store.unlocked()).toEqual({ other: identity })
+    expect((await h.store.appSessions())[first.slug]).toBeUndefined()
+    expect(locks.revision).toBe(1)
+  })
+
+  it('does not turn a missing item or endpoint into missing Vault installation', () => {
+    expect(errorCode(new RequestFailed(404, 'not_found', 'not_found'))).toBe('not_found')
+    expect(errorCode(new RequestFailed(404, 'app_missing', 'app_missing'))).toBe('app_missing')
   })
 
   it('reports a closed or refused sign-in window as cancelled', async () => {

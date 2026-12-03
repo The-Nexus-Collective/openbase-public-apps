@@ -22,7 +22,7 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state') }),
   z.object({ type: z.literal('activity') }),
   z.object({ type: z.literal('connect') }),
-  z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
+  z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024), workspace: slug.optional() }),
   z.object({ type: z.literal('list') }),
   z.object({ type: z.literal('itemDestinations') }),
   z.object({ type: z.literal('createItem'), destination: id, item: itemDraft, draftId: draftId.optional() }),

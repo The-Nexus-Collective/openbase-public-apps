@@ -51,7 +51,11 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     const parsed = offscreenRequest.safeParse(message)
     if (!parsed.success) return false
     if (parsed.data.type === 'clipboard') {
-      reply({ ok: writeClipboard(parsed.data.text) })
+      try {
+        reply(writeClipboard(parsed.data.text) ? { ok: true, value: null } : { ok: false, error: 'clipboard_failed' })
+      } catch {
+        reply({ ok: false, error: 'clipboard_failed' })
+      }
       return false
     }
     if (parsed.data.type === 'clear') {

@@ -46,6 +46,7 @@ export type Entry = {
   favorite: boolean
   suggested: boolean
   copyable: boolean
+  canFill: boolean
   canOpenAndFill: boolean
 }
 
@@ -128,6 +129,8 @@ function copyFieldsOf(contents: Contents): CopyField[] {
 
 const LISTING_FRESH_MS = 30_000
 
+const hasLoginFields = (contents: Contents) => contents.kind === 'login' && !!(contents.username || contents.password)
+
 export type Derive = (profile: LockedProfile, personId: string, password: string) => Promise<string | null>
 
 const frozen = {
@@ -205,13 +208,14 @@ export class Keyring {
     password: string,
     derive: Derive,
     commit: (write: () => Promise<string[]>) => Promise<string[]> = (write) => write(),
+    target?: string,
   ): Promise<{ unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }> {
     const already = await this.store.unlocked()
     const candidates: Array<{ slug: string; trust: Trust & { profile: LockedProfile }; secret: string }> = []
     const wrong: string[] = []
     const problems: WorkspaceProblem[] = []
     for (const workspace of Object.values(await this.store.workspaces())) {
-      if (already[workspace.slug]) continue
+      if (already[workspace.slug] || (target && workspace.slug !== target)) continue
       try {
         const trust = await this.#profileTrust(workspace)
         const profile = trust.profile
@@ -393,6 +397,7 @@ export class Keyring {
             favorite: contents.favorite,
             matchingSites: contents.kind === 'login' ? sites(contents) : [],
             copyable: copyFieldsOf(contents).length > 0,
+            canFill: hasLoginFields(contents),
             canOpenAndFill: !!savedFillDestination(contents),
           })
         }
@@ -449,7 +454,7 @@ export class Keyring {
     const now = this.now()
     const sample = totp ? totpCode(totp, now) : null
     const page = pageUrl ? service('url', pageUrl) : null
-    const fillAction = page && fits(contents, [page]) ? 'fill' : savedFillDestination(contents) ? 'openAndFill' : null
+    const fillAction = page && hasLoginFields(contents) && fits(contents, [page]) ? 'fill' : savedFillDestination(contents) ? 'openAndFill' : null
     return {
       id,
       title: contents.title,
@@ -503,7 +508,7 @@ export class Keyring {
 
   async fillable(id: string): Promise<{ sites: Site[]; username: string; password: string } | null> {
     const found = await this.contents(id)
-    if (!found || found.contents.kind !== 'login') return null
+    if (!found || !hasLoginFields(found.contents)) return null
     return { sites: sites(found.contents), username: found.contents.username, password: found.contents.password }
   }
 

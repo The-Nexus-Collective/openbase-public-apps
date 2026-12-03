@@ -64,6 +64,7 @@ async function refused(res: Response): Promise<RequestFailed> {
 export class Connections {
   #refreshing = new Map<string, Promise<Tokens>>()
   #renewing = new Map<string, Promise<AppSession>>()
+  #replacing = new Set<string>()
 
   constructor(private readonly deps: ConnectionDeps) {}
 
@@ -81,7 +82,10 @@ export class Connections {
     return { access: answer.access_token, refresh: answer.refresh_token, expiresAt: this.deps.now() + answer.expires_in * 1000 }
   }
 
-  async connect(): Promise<Workspace> {
+  async connect(replace = async (slug: string, save: () => Promise<void>) => {
+    await this.deps.store.clearWorkspaceSession(slug)
+    await save()
+  }): Promise<Workspace> {
     const redirectUri = this.deps.redirectUri()
     const auth = await authorization(redirectUri)
     const redirected = await this.deps.launch(auth.url).catch(() => undefined)
@@ -99,9 +103,18 @@ export class Connections {
       tokens: this.#tokens(tokens),
       trust: known?.trust ?? EMPTY_TRUST,
     }
-    await this.deps.store.saveWorkspace(workspace)
-    await this.deps.store.saveAppSession(workspace.slug, null)
-    return workspace
+    const slug = workspace.slug
+    if (this.#replacing.has(slug)) throw new Cancelled()
+    this.#replacing.add(slug)
+    try {
+      await Promise.allSettled([this.#refreshing.get(slug), this.#renewing.get(slug)])
+      const save = () => this.deps.store.saveWorkspace(workspace)
+      if (known) await replace(slug, save)
+      else await save()
+      return workspace
+    } finally {
+      this.#replacing.delete(slug)
+    }
   }
 
   async #refresh(slug: string): Promise<Tokens> {
@@ -150,6 +163,7 @@ export class Connections {
 
   async accessToken(slug: string, force = false): Promise<string> {
     const workspace = await this.deps.store.workspace(slug)
+    if (this.#replacing.has(slug)) throw new NeedsConnect(slug)
     if (!workspace?.tokens) throw new NeedsConnect(slug)
     if (!force && workspace.tokens.expiresAt - REFRESH_BEFORE_MS > this.deps.now()) return workspace.tokens.access
     let pending = this.#refreshing.get(slug)
@@ -182,6 +196,7 @@ export class Connections {
 
   async appSession(slug: string, renew = false): Promise<AppSession> {
     const held = (await this.deps.store.appSessions())[slug]
+    if (this.#replacing.has(slug)) throw new NeedsConnect(slug)
     if (held && !renew && held.expiresAt - RENEW_SESSION_BEFORE_MS > this.deps.now()) return held
     let pending = this.#renewing.get(slug)
     if (!pending) {

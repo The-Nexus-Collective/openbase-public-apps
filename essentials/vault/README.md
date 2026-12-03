@@ -92,6 +92,10 @@ In the web app, live sharing and appearance updates refresh the open vault
 without discarding an active draft. If access to the vault is removed, the
 editor closes and the draft is cleared.
 
+In Vault for Chrome, you can unlock another connected workspace with its
+own master password while keeping your other workspaces open. A workspace
+that fails to unlock remains available to retry or reconnect.
+
 In Vault for Chrome, the one-time-code timer counts down each second
 and uses the app language for seconds. Eight-digit codes are displayed in
 two groups of four.

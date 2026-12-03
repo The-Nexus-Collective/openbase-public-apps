@@ -120,7 +120,8 @@ const derive: Derive = async (profile, personId, password) => {
 const clipboard = new Clipboard(area(chrome.storage.session), chrome.alarms, {
   write: async (text) => {
     await offscreen()
-    await chrome.runtime.sendMessage({ target: 'offscreen', type: 'clipboard', text })
+    const answer = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'clipboard', text }).catch(() => undefined) as Answer<null> | undefined
+    if (answer?.ok !== true) throw new Error('clipboard_failed')
   },
   clearIf: async (digest) => {
     await offscreen()
@@ -169,8 +170,13 @@ const handlers: Handlers = {
     await locks.touch()
     return null
   },
-  connect: async () => ({ workspace: (await connections.connect()).slug }),
-  unlock: ({ password }) => {
+  connect: async () => ({
+    workspace: (await connections.connect((workspace, save) => locks.replaceWorkspace(workspace, async () => {
+      keyring.forget(workspace)
+      await save()
+    }))).slug,
+  }),
+  unlock: ({ password, workspace }) => {
     const revision = locks.revision
     return keyring.unlock(password, derive, async (write) => {
       const result = await locks.commitUnlock(revision, async () => {
@@ -180,7 +186,7 @@ const handlers: Handlers = {
       })
       if (result === null) throw new Cancelled()
       return result
-    })
+    }, workspace)
   },
   list: async () => {
     await requireUnlocked()

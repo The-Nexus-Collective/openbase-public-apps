@@ -14,7 +14,7 @@ import { groupedCode, remainingText, secondsRemaining, watchCode } from './code-
 
 type Language = ReturnType<typeof translator>['language']
 type Verifiable = Extract<Blocked, { kind: 'verify' }>
-type View = { name: 'home' } | { name: 'new' } | { name: 'item'; id: string } | { name: 'verify'; blocked: Verifiable } | { name: 'settings' }
+type View = { name: 'home' } | { name: 'new' } | { name: 'item'; id: string } | { name: 'verify'; blocked: Verifiable } | { name: 'settings' } | { name: 'unlock'; workspace: string }
 type Ctx = { t: T; language: Language; state: State; names: Record<string, string> }
 
 const codeOf = (error: unknown) => (error instanceof Refused ? error.message : 'failed')
@@ -29,6 +29,8 @@ function problem(code: string, ctx: Pick<Ctx, 't' | 'names'>): string {
     cancelled: 'cancelled',
     offline: 'offline',
     app_missing: 'appMissing',
+    not_found: 'requestNotFound',
+    clipboard_failed: 'clipboardFailed',
     no_profile: 'noProfile',
     inconsistent: 'keyInconsistent',
   }
@@ -61,6 +63,7 @@ function useCopyToast({ t, language }: Ctx, failed: (error: unknown) => void) {
     return () => clearTimeout(timer)
   }, [notice])
   async function copy(id: string, field: string) {
+    setNotice(null)
     try {
       const { seconds } = await ask({ type: 'copy', id, field })
       setNotice({ text: seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly') })
@@ -142,7 +145,10 @@ function Reconnect({ ctx, workspaces, onConnected }: { ctx: Ctx; workspaces: Wor
 
 let pairingTried = false
 
-function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings: () => void }) {
+function Unlock({ ctx, onUnlocked, reload, onSettings, workspace, onBack }: {
+  ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings: () => void
+  workspace?: WorkspaceState; onBack?: () => void
+}) {
   const { t, state, language, names } = ctx
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -160,10 +166,10 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
     }
   }, [onUnlocked])
   useEffect(() => {
-    if (pairingTried || state.lockReason === 'manual') return
+    if (workspace || pairingTried || state.lockReason === 'manual') return
     pairingTried = true
     void withMac()
-  }, [state.lockReason, withMac])
+  }, [workspace, state.lockReason, withMac])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!password || busy) return
@@ -173,14 +179,16 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
     const entered = password
     setPassword('')
     try {
-      const result = await ask({ type: 'unlock', password: entered })
+      const result = await ask({ type: 'unlock', password: entered, ...(workspace ? { workspace: workspace.slug } : {}) })
+      const failures = result.problems.map(({ workspace: slug, code }) => `${names[slug] ?? slug}: ${problem(code, ctx)}`)
+      const partial = result.wrong.length && result.unlocked.length
+        ? t('notOpened', { workspaces: result.wrong.map((slug) => names[slug] ?? slug).join(', ') }) : ''
       if (result.unlocked.length) {
-        onUnlocked(result.wrong.length ? t('notOpened', { workspaces: result.wrong.map((s) => names[s] ?? s).join(', ') }) : '')
+        onUnlocked([partial, ...failures].filter(Boolean).join(' '))
         return
       }
-      const first = result.problems[0]
-      if (first) setError(problem(first.code, ctx))
-      else setWrong(true)
+      setError(failures.join(' '))
+      setWrong(result.wrong.length > 0)
     } catch (e) {
       setError(problem(codeOf(e), ctx))
     } finally {
@@ -189,10 +197,10 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
   }
   return (
     <>
-      <Header title={t('vault')} subtitle={t('locked')} t={t}>
+      <Header title={t('vault')} subtitle={t('locked')} onBack={onBack} t={t}>
         <IconButton icon="settings" label={t('settings')} onClick={onSettings} />
       </Header>
-      <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />
+      {!workspace && <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />}
       <section className="card">
         {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
         {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
@@ -211,7 +219,7 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
         {paired === 'denied' && <Banner tone="info">{t('pairedDenied')}</Banner>}
         {paired === 'unrecognized' && <Banner tone="info">{t('pairedUnrecognized')}</Banner>}
         {error && <Banner tone="danger">{error}</Banner>}
-        <h2>{t('unlockVault')}</h2>
+        <h2>{workspace ? t('unlockWorkspace', { workspace: workspace.name }) : t('unlockVault')}</h2>
         <form onSubmit={(e) => void submit(e)} className="stack">
           <label className="field">
             <span>{t('masterPassword')}</span>
@@ -245,7 +253,7 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   const { t } = ctx
   const title = entry.title || t('untitled')
   const type = typeName(categoryOf(entry), t)
-  const fillAction = entry.suggested ? 'fill' : entry.canOpenAndFill ? 'openAndFill' : null
+  const fillAction = entry.suggested && entry.canFill ? 'fill' : entry.canOpenAndFill ? 'openAndFill' : null
   const titleId = useId()
   const pickerId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -320,9 +328,10 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
 
 const ROWS_PER_PAGE = 50
 
-function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings, onLock }: {
+function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings, onLock, onUnlock, reload }: {
   ctx: Ctx; notice: string; query: string; onQuery: (query: string) => void; onOpen: (id: string) => void
   onNew: () => void; onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void
+  onUnlock: (workspace: string) => void; reload: () => void
 }) {
   const { t, language } = ctx
   const [siteLimit, setSiteLimit] = useState(ROWS_PER_PAGE)
@@ -348,7 +357,7 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
   }
   const row = (entry: Entry) => (
     <Row key={entry.id} entry={entry} ctx={ctx} onOpen={() => onOpen(entry.id)}
-      onFill={() => void fill(entry.id, entry.suggested ? 'fill' : 'openAndFill')} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
+      onFill={() => void fill(entry.id, entry.suggested && entry.canFill ? 'fill' : 'openAndFill')} onCopy={(field) => void copy.copy(entry.id, field)} onError={actionFailed} />
   )
   const searchInput = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
@@ -411,12 +420,20 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
         <IconButton icon="lock" label={t('lock')} onClick={onLock} />
       </Header>
       {notice && <Banner tone="info">{notice}</Banner>}
+      {ctx.state.workspaces.filter((w) => w.status === 'locked').map((w) => (
+        <Banner key={w.slug} tone="info">
+          <button type="button" className="button button-small" onClick={() => onUnlock(w.slug)}>
+            {t('unlockWorkspace', { workspace: w.name })}
+          </button>
+        </Banner>
+      ))}
+      <Reconnect ctx={ctx} workspaces={ctx.state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />
       {fillNotice && <Banner tone="info">{fillNotice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
       {searchError && <Banner tone="danger">{searchError}</Banner>}
       {data?.problems.map((p) => (
         <Banner key={p.workspace} tone="danger">
-          {problem(p.code, ctx)}
+          {p.code.startsWith('needs_connect:') ? problem(p.code, ctx) : `${ctx.names[p.workspace] ?? p.workspace}: ${problem(p.code, ctx)}`}
         </Banner>
       ))}
       {offlineListing && !data?.problems.some(({ code }) => code === 'offline') && <Banner tone="danger">{t('offline')}</Banner>}
@@ -754,8 +771,15 @@ export function App() {
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
       if ('unlocked' in changes) reload()
     }
+    const connected = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if ('workspaces' in changes) reload()
+    }
     chrome.storage.session.onChanged.addListener(changed)
-    return () => chrome.storage.session.onChanged.removeListener(changed)
+    chrome.storage.local.onChanged.addListener(connected)
+    return () => {
+      chrome.storage.session.onChanged.removeListener(changed)
+      chrome.storage.local.onChanged.removeListener(connected)
+    }
   }, [reload])
   useEffect(() => {
     if (state && !state.workspaces.some((workspace) => workspace.status === 'unlocked')) setQuery('')
@@ -776,6 +800,7 @@ export function App() {
   const ctx: Ctx = { t, language, state, names: Object.fromEntries(state.workspaces.map((w) => [w.slug, w.name])) }
   const unlocked = state.workspaces.some((w) => w.status === 'unlocked')
   const lockable = state.workspaces.some((w) => w.status === 'locked')
+  const target = view.name === 'unlock' ? state.workspaces.find((w) => w.slug === view.workspace && w.status === 'locked') : undefined
   let body: ReactNode
   if (view.name === 'settings' && (state.workspaces.length || state.suppressedSaveOrigins.length)) {
     body = (
@@ -805,10 +830,13 @@ export function App() {
         <Reconnect ctx={ctx} workspaces={state.workspaces} onConnected={reload} />
       </>
     )
-  } else if (!unlocked) {
+  } else if (!unlocked || target) {
     body = (
       <Unlock
+        key={target?.slug ?? 'all'}
         ctx={ctx}
+        workspace={target}
+        onBack={target ? () => setView({ name: 'home' }) : undefined}
         reload={reload}
         onSettings={() => setView({ name: 'settings' })}
         onUnlocked={(message) => {
@@ -836,6 +864,7 @@ export function App() {
   } else {
     body = (
       <Home
+        key={JSON.stringify(state.workspaces.map(({ slug, status }) => [slug, status]))}
         ctx={ctx}
         notice={notice}
         query={query}
@@ -843,6 +872,8 @@ export function App() {
         onNew={() => setView({ name: 'new' })}
         onOpen={(id) => setView({ name: 'item', id })}
         onVerify={(blocked) => setView({ name: 'verify', blocked })}
+        onUnlock={(workspace) => { setNotice(''); setView({ name: 'unlock', workspace }) }}
+        reload={reload}
         onSettings={() => setView({ name: 'settings' })}
         onLock={lock}
       />

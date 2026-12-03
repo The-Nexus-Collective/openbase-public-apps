@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { publicKeyFingerprint, type LockedProfile } from '../../src/crypto/vault'
 import { Keyring } from '../src/keyring'
 import { derive } from '../src/offscreen'
@@ -42,6 +42,34 @@ describe('unlocking connected workspaces', () => {
     await h.connections.connect()
     expect(await h.keyring.unlock('wrong master password', inProcess)).toEqual({ unlocked: [], wrong: [WORKSPACE.slug], problems: [] })
     expect(h.session.data.get('unlocked')).toBeUndefined()
+  })
+
+  it('can unlock another workspace with its own password while keeping the first open', async () => {
+    const h = await harness()
+    const first = await h.connections.connect()
+    await h.store.saveWorkspace({ ...first, slug: 'other', name: 'Other' })
+    const call = h.connections.action.bind(h.connections)
+    const actions = vi.spyOn(h.connections, 'action').mockImplementation((slug, name, input) =>
+      slug === 'other' && name === 'getProfile' ? Promise.resolve(MEMBER.profile) : call(slug, name, input))
+    expect(await h.keyring.unlock(OWNER.password, inProcess)).toEqual({ unlocked: [first.slug], wrong: ['other'], problems: [] })
+    actions.mockClear()
+    expect(await h.keyring.unlock(MEMBER.password, inProcess, undefined, 'other')).toEqual({ unlocked: ['other'], wrong: [], problems: [] })
+    expect(actions).toHaveBeenCalledExactlyOnceWith('other', 'getProfile', {})
+    expect(await h.store.unlocked()).toMatchObject({
+      [first.slug]: { personId: OWNER.personId }, other: { personId: MEMBER.personId },
+    })
+  })
+
+  it('reports the named workspace when opening another workspace succeeds', async () => {
+    const h = await harness()
+    const first = await h.connections.connect()
+    await h.store.saveWorkspace({ ...first, slug: 'other', name: 'Other' })
+    const call = h.connections.action.bind(h.connections)
+    vi.spyOn(h.connections, 'action').mockImplementation((slug, name, input) =>
+      slug === 'other' ? Promise.reject(new TypeError('network unavailable')) : call(slug, name, input))
+    expect(await h.keyring.unlock(OWNER.password, inProcess)).toEqual({
+      unlocked: [first.slug], wrong: [], problems: [{ workspace: 'other', code: 'offline' }],
+    })
   })
 
   it('refuses a served profile that differs from the one this browser trusts', async () => {
@@ -92,6 +120,17 @@ describe('listing items', () => {
     expect(target?.href).toBe('https://login.example.com/sign-in')
     const destination = new URL('https://www.example.com')
     expect(await keyring.fillForDestination(login.id, target!, destination)).toMatchObject({ username: 'ana@example.com' })
+  })
+
+  it('lists a website-only login without exposing a Fill action', async () => {
+    const { keyring } = await unlocked()
+    const website = 'https://login.example.com/sign-in'
+    await keyring.saveLogin((await keyring.destinations())[0]!.id, { title: 'Link only', url: website, username: '', password: '' })
+    const { entries } = await keyring.list(website)
+    const entry = entries.find(({ title }) => title === 'Link only')!
+    expect(entry).toMatchObject({ suggested: true, canFill: false, canOpenAndFill: false })
+    expect(await keyring.detail(entry.id, [], website)).toMatchObject({ fillAction: null })
+    expect(await keyring.fillable(entry.id)).toBeNull()
   })
 
   it('reports copyable field keys and labels without any contents', async () => {

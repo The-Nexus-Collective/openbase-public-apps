@@ -81,6 +81,9 @@ export class Store {
   }
   async removeWorkspace(slug: string): Promise<void> {
     await this.local.set({ workspaces: without(await this.workspaces(), slug) })
+    await this.clearWorkspaceSession(slug)
+  }
+  async clearWorkspaceSession(slug: string): Promise<void> {
     await this.session.set({ unlocked: without(await this.unlocked(), slug), appSessions: without(await this.appSessions(), slug), popupDraft: null })
   }
 
