@@ -36,7 +36,11 @@ Till releases it. What it does and why is in
 - **Setup** (`/setup`, HR for leave): types on or off, shown to
   colleagues and their colour in calendars; company types, archived instead
   of deleted (their bookings stay) and with category and what they take
-  locked once used; the leave policy.
+  locked once used; named policies with a note for HR, for a legal entity,
+  every legal entity or one person (over the legal entity's), for vacation
+  (extra days, below zero, rounding, expiry and a cap on carried-over
+  contractual days) or a company type's yearly days; copied, archived once
+  applied, deleted only before.
 - **HR desk** (`/hr`, HR for leave): findings, sick notes to mark,
   reductions; one person's account with every entry, adjustments with a
   reason and booking for them; company leave per legal entity; births; the

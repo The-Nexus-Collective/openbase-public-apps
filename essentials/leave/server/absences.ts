@@ -8,7 +8,7 @@ import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
 import { strings, type Key } from '../shared/strings'
-import { accountLines, shortfall, stateOf, syncAccount } from './account'
+import { accountLines, policyIn, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
 import { conflict, forbidden, invalid, isHealth, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
@@ -224,7 +224,9 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
         warning = 'over-limit'
       }
     }
-    const limit = type.limit?.per === 'child' || type.limit?.choose ? null : type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
+    // A company type's yearly days may differ by policy: the legal entity's, or one person's (L1).
+    const byPolicy = type.source === 'company' ? policyIn(state, Number(input.startDate.slice(0, 4)), type.key).limitDays : null
+    const limit = type.limit?.per === 'child' || type.limit?.choose ? null : type.counts === 'own' || type.limit ? (byPolicy ?? limitOf(type, country, input.startDate)) : null
     if (type.limit?.per === 'child') {
       const checked = await childLimit(ctx, { type, country, employment: employment.ref, facts: state.facts, mine, child: input.child ?? null, these: limitDays(days), on: input.startDate })
       if (checked.over) {

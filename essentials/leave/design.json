@@ -205,7 +205,8 @@
           "type": "string",
           "required": true,
           "maxLength": 60,
-          "label": "Type"
+          "label": "Type",
+          "description": "vacation, or a company type with its own yearly limit."
         },
         "legalEntity": {
           "type": "string",
@@ -221,6 +222,55 @@
           "min": 2000,
           "max": 2200,
           "label": "From year"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "One person’s employment@1 ref: the policy overrides the legal entity’s for them. Empty: the legal entity’s policy."
+        },
+        "person": {
+          "type": "person",
+          "label": "Person",
+          "description": "The person of a policy for one employment."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "search": true,
+          "label": "Name"
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Description",
+          "description": "A note for HR; people do not see it.",
+          "access": {
+            "read": [
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived",
+          "description": "No longer applies; kept with the years it applied to."
+        },
+        "carryCap": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Contractual days carried over at most",
+          "description": "Contractual days left at the end of a leave year beyond this expire on the first day of the next. Empty: no cap."
+        },
+        "limitDays": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Days a year",
+          "description": "For a company type with its own limit: its yearly days under this policy."
         },
         "extraDays": {
           "type": "number",
@@ -262,7 +312,8 @@
         [
           "type",
           "legalEntity",
-          "fromYear"
+          "fromYear",
+          "employment"
         ]
       ]
     },
@@ -1583,7 +1634,19 @@
     },
     "savePolicy": {
       "effect": "write",
-      "description": "Sets the leave policy of a legal entity (or * for all) from a leave year on: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, and when carried-over contractual days expire (MM-DD of the next year). A change applies from the next leave year. HR for leave."
+      "description": "Creates or changes a leave policy from a leave year on, named and with a note for HR, for a legal entity (or * for all) or for one person’s employment, where it overrides what it names of the legal entity’s. A vacation policy: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, when carried-over contractual days expire (MM-DD of the next year) and how many may be carried over at most. A policy of a "
+    },
+    "copyPolicy": {
+      "effect": "write",
+      "description": "Copies a policy to another legal entity, employment or first year, with a new name: everything else as in the original. HR for leave."
+    },
+    "archivePolicy": {
+      "effect": "write",
+      "description": "Archives a policy, or brings it back: archived, it no longer applies and the next older one of its scope does; the years it applied to stay as they were booked. HR for leave."
+    },
+    "deletePolicy": {
+      "effect": "write",
+      "description": "Deletes a policy that has not applied yet (its first year is still ahead). One that applied is archived instead, so the years it counted keep their reason. HR for leave."
     },
     "saveSetting": {
       "effect": "write",
@@ -1997,6 +2060,16 @@
       "text": "HR gives a type a colour for calendars. A company type is archived, never deleted: it is off and out of the list, and its bookings stay. Once an absence of a company type exists, its payroll category and what it takes are locked.",
       "enforcedBy": [
         "saveType"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "HR keeps named policies with a note only HR reads: for a legal entity, for every legal entity, or for one person's employment, which overrides what it names of the legal entity's; for vacation, and for a company type with its own yearly limit. A policy applies from the next leave year once its scope has one; one that applied is archived, never deleted, and copies keep everything but scope, year and name. Contractual days carried over beyond the policy's cap expire on the first day of the next leave year.",
+      "enforcedBy": [
+        "savePolicy",
+        "copyPolicy",
+        "archivePolicy",
+        "deletePolicy"
       ]
     }
   ],
@@ -2644,6 +2717,21 @@
       "given": "a company type nobody has used yet",
       "when": "HR colours it, changes its category, someone books it, HR tries to change the category again, archives it and restores it",
       "then": "the colour and the first change hold; after the booking the category and what it takes are refused while name and colour change; archived, it is off and cannot be asked for, the booking stays; a built-in type cannot be archived; restored, it is on again"
+    },
+    {
+      "id": "S55",
+      "rule": "R33",
+      "covers": [
+        "savePolicy",
+        "copyPolicy",
+        "archivePolicy",
+        "deletePolicy",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity with two people and a company type with 2 days a year",
+      "when": "HR saves the legal entity's policy with 3 extra days and one person's with 5, archives and restores the person's, copies the entity's to the next year, deletes the copy, tries to delete one that applied, and gives the company type 4 days by policy; an employee tries to save a policy",
+      "then": "the person gets 5 extra days and the colleague 3, then 3 while archived; the note is hidden from the employee; the copy keeps the values, a second copy to the same year and a deletion of an applied policy are refused; the employee may take 3 study days but not 5; the employee is refused"
     }
   ],
   "confirmed": true

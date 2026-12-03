@@ -272,5 +272,15 @@
   "colour_red": "Rot",
   "archive": "Archivieren",
   "restore": "Wiederherstellen",
-  "archivedTypes": "Archivierte Arten"
+  "archivedTypes": "Archivierte Arten",
+  "newPolicy": "Neue Richtlinie",
+  "edit": "Bearbeiten",
+  "copy": "Kopieren",
+  "delete": "Löschen",
+  "description": "Notiz für HR",
+  "appliesTo": "Gilt für",
+  "showArchived": "Archivierte zeigen",
+  "archived": "archiviert",
+  "carryCap": "Höchstens übertragene Vertragstage",
+  "rule_core-L7-carry-cap": "Über die Höchstgrenze der Richtlinie hinaus übertragen"
 }

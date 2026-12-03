@@ -7,7 +7,7 @@ import { leavePackFor } from '../rules/registry'
 import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COLOURS, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
 import { queueSync, typesOf } from './absences'
 import { accountOf, countryOf, factsOf, formats, getEmployment } from './hr'
-import { conflict, invalid, notFound, requireHr } from './model'
+import { conflict, invalid, listAll, notFound, requireHr, type Ctx } from './model'
 
 /** Figures about a person Leave reads: how many children (§ 45 SGB V; children themselves stay in Payroll data). */
 const FIGURES = ['children']
@@ -78,45 +78,184 @@ export const saveType = defineAction(
   },
 )
 
+const POLICY_FIELDS = {
+  type: f.string({ maxLength: 60, label: 'Type', description: 'vacation (default), or a company type with its own yearly limit.' }),
+  legalEntity: f.string({ maxLength: 300, label: 'Legal entity', description: 'The legal-entity@1 ref, or * for all. Left out for a policy of one employment.' }),
+  employment: f.string({ maxLength: 300, label: 'Employment', description: 'One person’s employment@1 ref: the policy overrides the legal entity’s for them.' }),
+  fromYear: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'From year' }),
+  name: f.string({ maxLength: 100, label: 'Name' }),
+  description: f.text({ maxLength: 1000, label: 'Description', description: 'A note for HR.' }),
+  extraDays: f.number({ min: 0, max: 100, label: 'Extra days' }),
+  defaultDays: f.number({ min: 0, max: 366, label: 'Days when the contract names none' }),
+  negativeDays: f.number({ min: 0, max: 100, label: 'Below zero' }),
+  rounding: f.enum(ROUNDINGS, { label: 'Rounding' }),
+  contractualExpires: f.string({ maxLength: 5, label: 'Contractual days expire' }),
+  carryCap: f.number({ min: 0, max: 366, label: 'Contractual days carried over at most' }),
+  limitDays: f.number({ min: 0, max: 366, label: 'Days a year', description: 'For a company type with its own limit.' }),
+}
+
+type Opt<T> = T | null | undefined
+type PolicyInput = { type?: Opt<string>; legalEntity?: Opt<string>; employment?: Opt<string>; fromYear: number; name?: Opt<string>; description?: Opt<string>; extraDays?: Opt<number>; defaultDays?: Opt<number>; negativeDays?: Opt<number>; rounding?: Opt<(typeof ROUNDINGS)[number]>; contractualExpires?: Opt<string>; carryCap?: Opt<number>; limitDays?: Opt<number> }
+
+/** Where a policy applies: one employment (over its legal entity's), a legal entity, or every one (*). */
+async function scopeOf(ctx: Ctx, input: Pick<PolicyInput, 'legalEntity' | 'employment'>): Promise<{ legalEntity: string; employment: string | null; person: string | null }> {
+  if (input.employment) {
+    const e = await getEmployment(ctx, input.employment)
+    if (!e) throw notFound('Employment')
+    return { legalEntity: e.legalEntity, employment: e.ref, person: await accountOf(ctx, e) }
+  }
+  if (!input.legalEntity) throw invalid('Name a legal entity, * for all, or one employment', ['legalEntity or employment'])
+  return { legalEntity: input.legalEntity, employment: null, person: null }
+}
+
+/** Checks a policy and gives its record: a vacation policy, or the yearly days of a company type with its own limit. */
+async function policyData(ctx: Ctx, input: PolicyInput) {
+  const type = input.type?.trim() || 'vacation'
+  if (type !== 'vacation') {
+    const own = (await listAll(ctx, 'types', { key: type }))[0]
+    if (!isCompanyKey(type) || !own || own.counts !== 'own') throw invalid('A policy is for vacation or a company type with its own yearly limit', ['type'])
+    if (input.limitDays === undefined || input.limitDays === null) throw invalid('Name the days a year', ['limitDays'])
+  }
+  if (input.contractualExpires && !MONTH_DAY.test(input.contractualExpires)) throw invalid('Not a day of the year', ['contractualExpires: MM-DD, e.g. 03-31'])
+  const scope = await scopeOf(ctx, input)
+  const vacation = type === 'vacation'
+  return {
+    type,
+    ...scope,
+    fromYear: input.fromYear,
+    name: input.name?.trim() || null,
+    description: input.description?.trim() || null,
+    // A policy for one employment sets only what it names; the rest comes from its legal entity's.
+    extraDays: vacation ? (input.extraDays ?? (scope.employment ? null : 0)) : null,
+    defaultDays: vacation ? (input.defaultDays ?? null) : null,
+    negativeDays: vacation ? (input.negativeDays ?? (scope.employment ? null : 0)) : null,
+    rounding: vacation ? (input.rounding ?? (scope.employment ? null : 'up-half')) : null,
+    contractualExpires: vacation ? input.contractualExpires || null : null,
+    carryCap: vacation ? (input.carryCap ?? null) : null,
+    limitDays: vacation ? null : (input.limitDays ?? null),
+    archived: false,
+  }
+}
+
+/** A policy applies from the next leave year on once its scope has one: a year already counted stays as it was. */
+async function checkFromYear(ctx: Ctx, data: { type: string; legalEntity: string; employment: string | null; fromYear: number }, id: string | null): Promise<void> {
+  const next = new Date().getUTCFullYear() + 1
+  if (data.fromYear >= next) return
+  const same = (await listAll(ctx, 'policies', { type: data.type, legalEntity: data.legalEntity })).filter((p) => (p.employment ?? null) === data.employment && p.id !== id)
+  if (same.length) throw conflict('A policy changes from the next leave year on', [`fromYear: ${next} or later`])
+}
+
+async function recalculateScope(ctx: Ctx, data: { legalEntity: string; employment: string | null }): Promise<void> {
+  if (data.employment) await queueSync(ctx, data.employment)
+}
+
 export const savePolicy = defineAction(
   app,
   {
     title: 'Save leave policy',
     description:
-      'Sets the leave policy of a legal entity (or * for all) from a leave year on: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, and when carried-over contractual days expire (MM-DD of the next year). A change applies from the next leave year. HR for leave.',
+      'Creates or changes a leave policy from a leave year on, named and with a note for HR, for a legal entity (or * for all) or for one person’s employment, where it overrides what it names of the legal entity’s. A vacation policy: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, when carried-over contractual days expire (MM-DD of the next year) and how many may be carried over at most. A policy of a company type with its own limit: its days a year. A change applies from the next leave year once the scope has a policy. HR for leave.',
+    effect: 'write',
+    input: { ...POLICY_FIELDS, policy: f.string({ maxLength: 60, label: 'Policy', description: 'The policy to change; left out: a new one, or the one of the same type, scope and year.' }) },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const policies = ctx.db.collection('policies')
+    const data = await policyData(ctx, input)
+    const existing = input.policy
+      ? await policies.get(input.policy)
+      : (await listAll(ctx, 'policies', { type: data.type, legalEntity: data.legalEntity, fromYear: data.fromYear })).find((p) => (p.employment ?? null) === data.employment)
+    if (input.policy && !existing) throw notFound('Policy')
+    await checkFromYear(ctx, data, existing?.id ?? null)
+    const saved = existing ? await policies.update(existing.id, { ...data, archived: existing.archived ?? false }) : await policies.insert(data)
+    await recalculateScope(ctx, data)
+    return { id: saved.id }
+  },
+)
+
+export const copyPolicy = defineAction(
+  app,
+  {
+    title: 'Copy leave policy',
+    description: 'Copies a policy to another legal entity, employment or first year, with a new name: everything else as in the original. HR for leave.',
     effect: 'write',
     input: {
-      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
-      fromYear: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'From year' }),
-      extraDays: f.number({ min: 0, max: 100, label: 'Extra days' }),
-      defaultDays: f.number({ min: 0, max: 366, label: 'Days when the contract names none' }),
-      negativeDays: f.number({ min: 0, max: 100, label: 'Below zero' }),
-      rounding: f.enum(ROUNDINGS, { label: 'Rounding' }),
-      contractualExpires: f.string({ maxLength: 5, label: 'Contractual days expire' }),
+      policy: f.string({ required: true, maxLength: 60, label: 'Policy' }),
+      legalEntity: POLICY_FIELDS.legalEntity,
+      employment: POLICY_FIELDS.employment,
+      fromYear: f.number({ integer: true, min: 2000, max: 2200, label: 'From year' }),
+      name: POLICY_FIELDS.name,
     },
     output: { id: f.string({ required: true }) },
   },
   async (input, ctx) => {
     await requireHr(ctx)
-    if (input.contractualExpires && !MONTH_DAY.test(input.contractualExpires)) throw invalid('Not a day of the year', ['contractualExpires: MM-DD, e.g. 03-31'])
-    if (input.fromYear < new Date().getUTCFullYear() + 1) {
-      const existing = await ctx.db.collection('policies').count({ legalEntity: input.legalEntity, type: 'vacation' })
-      if (existing) throw conflict('A policy changes from the next leave year on', [`fromYear: ${new Date().getUTCFullYear() + 1} or later`])
-    }
-    const data = {
-      type: 'vacation',
-      legalEntity: input.legalEntity,
-      fromYear: input.fromYear,
-      extraDays: input.extraDays ?? 0,
-      defaultDays: input.defaultDays ?? null,
-      negativeDays: input.negativeDays ?? 0,
-      rounding: input.rounding ?? 'up-half',
-      contractualExpires: input.contractualExpires || null,
-    }
     const policies = ctx.db.collection('policies')
-    const [row] = await policies.list({ where: { type: 'vacation', legalEntity: input.legalEntity, fromYear: input.fromYear }, limit: 1 })
-    const saved = row ? await policies.update(row.id, data) : await policies.insert(data)
+    const from = await policies.get(input.policy)
+    if (!from) throw notFound('Policy')
+    const scope = input.employment || input.legalEntity ? await scopeOf(ctx, input) : { legalEntity: from.legalEntity, employment: from.employment ?? null, person: from.person ?? null }
+    const data = {
+      type: from.type,
+      ...scope,
+      fromYear: input.fromYear ?? from.fromYear,
+      name: input.name?.trim() || from.name || null,
+      description: from.description ?? null,
+      extraDays: from.extraDays ?? null,
+      defaultDays: from.defaultDays ?? null,
+      negativeDays: from.negativeDays ?? null,
+      rounding: from.rounding ?? null,
+      contractualExpires: from.contractualExpires ?? null,
+      carryCap: from.carryCap ?? null,
+      limitDays: from.limitDays ?? null,
+      archived: false,
+    }
+    const clash = (await listAll(ctx, 'policies', { type: data.type, legalEntity: data.legalEntity, fromYear: data.fromYear })).some((p) => (p.employment ?? null) === data.employment)
+    if (clash) throw conflict('This scope already has a policy from that year', ['fromYear, legalEntity or employment: another one'])
+    await checkFromYear(ctx, data, null)
+    const saved = await policies.insert(data)
+    await recalculateScope(ctx, data)
     return { id: saved.id }
+  },
+)
+
+export const archivePolicy = defineAction(
+  app,
+  {
+    title: 'Archive leave policy',
+    description: 'Archives a policy, or brings it back: archived, it no longer applies and the next older one of its scope does; the years it applied to stay as they were booked. HR for leave.',
+    effect: 'write',
+    input: { policy: f.string({ required: true, maxLength: 60, label: 'Policy' }), archived: f.boolean({ required: true, label: 'Archived' }) },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const policies = ctx.db.collection('policies')
+    const p = await policies.get(input.policy)
+    if (!p) throw notFound('Policy')
+    const saved = await policies.update(p.id, { archived: input.archived })
+    await recalculateScope(ctx, { legalEntity: p.legalEntity, employment: p.employment ?? null })
+    return { id: saved.id }
+  },
+)
+
+export const deletePolicy = defineAction(
+  app,
+  {
+    title: 'Delete leave policy',
+    description: 'Deletes a policy that has not applied yet (its first year is still ahead). One that applied is archived instead, so the years it counted keep their reason. HR for leave.',
+    effect: 'write',
+    input: { policy: f.string({ required: true, maxLength: 60, label: 'Policy' }) },
+    output: { deleted: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const policies = ctx.db.collection('policies')
+    const p = await policies.get(input.policy)
+    if (!p) throw notFound('Policy')
+    if (p.fromYear <= new Date().getUTCFullYear()) throw conflict('This policy has applied: archive it instead', ['archivePolicy'])
+    await policies.delete(p.id)
+    return { deleted: true }
   },
 )
 

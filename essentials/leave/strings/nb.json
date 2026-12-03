@@ -272,5 +272,15 @@
   "colour_red": "Rød",
   "archive": "Arkiver",
   "restore": "Gjenopprett",
-  "archivedTypes": "Arkiverte typer"
+  "archivedTypes": "Arkiverte typer",
+  "newPolicy": "Ny retningslinje",
+  "edit": "Rediger",
+  "copy": "Kopier",
+  "delete": "Slett",
+  "description": "Notat for HR",
+  "appliesTo": "Gjelder for",
+  "showArchived": "Vis arkiverte",
+  "archived": "arkivert",
+  "carryCap": "Avtalte dager overført høyst",
+  "rule_core-L7-carry-cap": "Overført utover grensen i retningslinjen"
 }

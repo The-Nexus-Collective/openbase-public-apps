@@ -272,5 +272,15 @@
   "colour_red": "Czerwony",
   "archive": "Archiwizuj",
   "restore": "Przywróć",
-  "archivedTypes": "Zarchiwizowane rodzaje"
+  "archivedTypes": "Zarchiwizowane rodzaje",
+  "newPolicy": "Nowa polityka",
+  "edit": "Edytuj",
+  "copy": "Kopiuj",
+  "delete": "Usuń",
+  "description": "Notatka dla HR",
+  "appliesTo": "Dotyczy",
+  "showArchived": "Pokaż zarchiwizowane",
+  "archived": "zarchiwizowana",
+  "carryCap": "Maksymalnie przeniesionych dni umownych",
+  "rule_core-L7-carry-cap": "Przeniesione ponad limit polityki"
 }

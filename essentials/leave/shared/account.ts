@@ -21,8 +21,8 @@ export type Entry = {
 }
 
 /** A policy as it applies in one year (L1, L7, L20). */
-export type Policy = { extraDays: number; defaultDays: number | null; negativeDays: number; rounding: Rounding; contractualExpires: string | null }
-export const DEFAULT_POLICY: Policy = { extraDays: 0, defaultDays: null, negativeDays: 0, rounding: 'up-half', contractualExpires: null }
+export type Policy = { extraDays: number; defaultDays: number | null; negativeDays: number; rounding: Rounding; contractualExpires: string | null; carryCap: number | null; limitDays: number | null }
+export const DEFAULT_POLICY: Policy = { extraDays: 0, defaultDays: null, negativeDays: 0, rounding: 'up-half', contractualExpires: null, carryCap: null, limitDays: null }
 
 export const unitName = (u: AccountUnit): Unit => u.unit
 /** Days of the account unit in one day: 1, or the hours of a day. */

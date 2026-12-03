@@ -272,5 +272,15 @@
   "colour_red": "Red",
   "archive": "Archive",
   "restore": "Restore",
-  "archivedTypes": "Archived types"
+  "archivedTypes": "Archived types",
+  "newPolicy": "New policy",
+  "edit": "Edit",
+  "copy": "Copy",
+  "delete": "Delete",
+  "description": "Note for HR",
+  "appliesTo": "Applies to",
+  "showArchived": "Show archived",
+  "archived": "archived",
+  "carryCap": "Contractual days carried over at most",
+  "rule_core-L7-carry-cap": "Carried over beyond the policy’s cap"
 }

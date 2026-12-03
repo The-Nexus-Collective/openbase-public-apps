@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, Page, Section, Select, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES } from '../../rules/leave'
 import { COLOURS, type TypeDef } from '../../shared/catalog'
 import type { Key } from '../../shared/strings'
-import { attempt, typeName, useAccess, useT } from '../i18n'
+import { attempt, formatNumber, typeName, useAccess, useT } from '../i18n'
 
 function NewType({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useT()
@@ -50,32 +50,182 @@ function NewType({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
-function Policy() {
+type PolicyRow = {
+  id: string
+  type: string
+  legalEntity: string
+  employment?: string | null
+  person?: string | null
+  fromYear: number
+  name?: string | null
+  description?: string | null
+  extraDays?: number | null
+  negativeDays?: number | null
+  contractualExpires?: string | null
+  carryCap?: number | null
+  limitDays?: number | null
+  archived?: boolean | null
+}
+
+const num = (v: string) => (v.trim() === '' ? undefined : Number(v))
+
+/** One policy: new, changed, or copied to another scope or year (L1, L7, L20). */
+function PolicyDialog({ open, policy, copy, types, onClose }: { open: boolean; policy: PolicyRow | null; copy: boolean; types: TypeDef[]; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'savePolicy')
-  const policies = useCollection(app, 'policies', { where: { type: 'vacation', legalEntity: '*' }, orderBy: { field: 'fromYear', direction: 'desc' }, limit: 1 })
-  const current = policies.items[0]
-  const [fromYear, setFromYear] = useState(String(new Date().getFullYear() + 1))
-  const [extra, setExtra] = useState('')
-  const [negative, setNegative] = useState('')
-  const [expires, setExpires] = useState('')
+  const duplicate = useAction(app, 'copyPolicy')
+  const entities = useReadAction<{ entities: { ref: string; name: string }[] }>(app, 'legalEntities', open ? {} : null, { collections: [] })
+  const [name, setName] = useState(policy?.name ?? '')
+  const [description, setDescription] = useState(policy?.description ?? '')
+  const [type, setType] = useState(policy?.type ?? 'vacation')
+  const [scope, setScope] = useState(policy?.employment ? 'person' : policy && policy.legalEntity !== '*' ? 'entity' : 'all')
+  const [entity, setEntity] = useState(policy && policy.legalEntity !== '*' ? policy.legalEntity : '')
+  const [person, setPerson] = useState(policy?.person ?? '')
+  const [fromYear, setFromYear] = useState(String(copy && policy ? policy.fromYear + 1 : (policy?.fromYear ?? new Date().getFullYear() + 1)))
+  const [extra, setExtra] = useState(policy?.extraDays != null ? String(policy.extraDays) : '')
+  const [negative, setNegative] = useState(policy?.negativeDays != null ? String(policy.negativeDays) : '')
+  const [expires, setExpires] = useState(policy?.contractualExpires ?? '')
+  const [cap, setCap] = useState(policy?.carryCap != null ? String(policy.carryCap) : '')
+  const [limit, setLimit] = useState(policy?.limitDays != null ? String(policy.limitDays) : '')
+  const account = useReadAction<{ employment: string | null }>(app, 'account', open && scope === 'person' && person ? { person } : null, { collections: [] })
+  const list = entities.data?.entities ?? []
+  const where =
+    scope === 'person' ? { employment: account.data?.employment ?? undefined } : scope === 'entity' ? { legalEntity: entity || list[0]?.ref } : { legalEntity: '*' }
+  const own = types.filter((x) => x.source === 'company' && x.counts === 'own' && !x.archived)
   async function submit() {
-    await attempt(t, () =>
-      save.run({ legalEntity: '*', fromYear: Number(fromYear), extraDays: Number(extra || current?.extraDays || 0), negativeDays: Number(negative || current?.negativeDays || 0), contractualExpires: expires || current?.contractualExpires || '' }),
+    const ok = await attempt(t, () =>
+      copy && policy
+        ? duplicate.run({ policy: policy.id, ...where, fromYear: Number(fromYear), name })
+        : save.run({
+            ...(policy ? { policy: policy.id } : {}),
+            type,
+            ...where,
+            fromYear: Number(fromYear),
+            name,
+            description,
+            ...(type === 'vacation'
+              ? { extraDays: num(extra), negativeDays: num(negative), contractualExpires: expires || undefined, carryCap: num(cap) }
+              : { limitDays: num(limit) }),
+          }),
     )
+    if (ok) onClose()
   }
+  const blocked = (scope === 'person' && !account.data?.employment) || (scope === 'entity' && !(entity || list[0]))
+  return (
+    <Dialog
+      open={open}
+      title={copy ? t('copy') : policy ? t('edit') : t('newPolicy')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" type="submit" loading={save.loading || duplicate.loading} disabled={blocked}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <TextField label={t('name')} value={name} onChange={setName} />
+        {!copy && (
+          <Select
+            label={t('type')}
+            value={type}
+            options={[{ value: 'vacation', label: typeName(t, 'vacation') }, ...own.map((x) => ({ value: x.key, label: typeName(t, x.key, x.name) }))]}
+            onChange={setType}
+          />
+        )}
+        <Select
+          label={t('appliesTo')}
+          value={scope}
+          options={[
+            { value: 'all', label: t('allEntities') },
+            { value: 'entity', label: t('legalEntity') },
+            { value: 'person', label: t('person') },
+          ]}
+          onChange={setScope}
+        />
+        {scope === 'entity' && <Select label={t('legalEntity')} value={entity || list[0]?.ref || ''} options={list.map((e) => ({ value: e.ref, label: e.name }))} onChange={setEntity} />}
+        {scope === 'person' && <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />}
+        <TextField label={t('fromYear')} type="number" value={fromYear} onChange={setFromYear} />
+        {!copy && type === 'vacation' && (
+          <>
+            <TextField label={t('extraDays')} type="number" value={extra} onChange={setExtra} />
+            <TextField label={t('negativeDays')} type="number" value={negative} onChange={setNegative} />
+            <TextField label={t('contractualExpires')} value={expires} placeholder="03-31" onChange={setExpires} />
+            <TextField label={t('carryCap')} type="number" value={cap} onChange={setCap} />
+          </>
+        )}
+        {!copy && type !== 'vacation' && <TextField label={t('limitDays')} type="number" value={limit} onChange={setLimit} />}
+        {!copy && <TextField label={t('description')} value={description} multiline onChange={setDescription} />}
+      </Form>
+    </Dialog>
+  )
+}
+
+/** HR's policies: per legal entity, for every one, or for one person over theirs; archived instead of deleted once used. */
+function Policies({ types }: { types: TypeDef[] }) {
+  const { t, locale } = useT()
+  const policies = useCollection(app, 'policies', { orderBy: { field: 'fromYear', direction: 'desc' }, limit: 300 })
+  const entities = useReadAction<{ entities: { ref: string; name: string }[] }>(app, 'legalEntities', {}, { collections: [] })
+  const archive = useAction(app, 'archivePolicy')
+  const remove = useAction(app, 'deletePolicy')
+  const [showArchived, setShowArchived] = useState(false)
+  const [dialog, setDialog] = useState<{ policy: PolicyRow | null; copy: boolean } | null>(null)
+  const rows = (policies.items as unknown as PolicyRow[]).filter((p) => showArchived || !p.archived)
+  const { name: personName } = usePeople(app, { ids: [...new Set(rows.map((p) => p.person).filter((x): x is string => !!x))] })
+  const entityName = new Map((entities.data?.entities ?? []).map((e) => [e.ref, e.name]))
+  const scopeOf = (p: PolicyRow) => (p.employment ? personName(p.person ?? '') || t('person') : p.legalEntity === '*' ? t('allEntities') : (entityName.get(p.legalEntity) ?? t('legalEntity')))
+  const what = (p: PolicyRow) =>
+    p.type === 'vacation'
+      ? [
+          p.extraDays ? `${t('extraDays')}: ${formatNumber(p.extraDays, locale)}` : '',
+          p.negativeDays ? `${t('negativeDays')}: ${formatNumber(p.negativeDays, locale)}` : '',
+          p.carryCap != null ? `${t('carryCap')}: ${formatNumber(p.carryCap, locale)}` : '',
+          p.contractualExpires ? `${t('contractualExpires')}: ${p.contractualExpires}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : `${t('limitDays')}: ${formatNumber(p.limitDays ?? 0, locale)}`
+  const typeLabel = (key: string) => typeName(t, key, types.find((x) => x.key === key)?.name)
   return (
     <Section title={t('policies')}>
       <Text tone="muted">{t('policyHint')}</Text>
-      <Form onSubmit={() => void submit()}>
-        <TextField label={t('fromYear')} type="number" value={fromYear} onChange={setFromYear} />
-        <TextField label={t('extraDays')} type="number" value={extra} placeholder={String(current?.extraDays ?? 0)} onChange={setExtra} />
-        <TextField label={t('negativeDays')} type="number" value={negative} placeholder={String(current?.negativeDays ?? 0)} onChange={setNegative} />
-        <TextField label={t('contractualExpires')} value={expires} placeholder={current?.contractualExpires ?? '03-31'} onChange={setExpires} />
-        <Button variant="primary" type="submit" loading={save.loading}>
-          {t('save')}
+      <Stack direction="horizontal" gap="sm">
+        <Button variant="secondary" icon="add" onPress={() => setDialog({ policy: null, copy: false })}>
+          {t('newPolicy')}
         </Button>
-      </Form>
+        <Checkbox label={t('showArchived')} checked={showArchived} onChange={setShowArchived} />
+      </Stack>
+      {rows.length > 0 && (
+        <Table
+          columns={[
+            { key: 'name', label: t('name') },
+            { key: 'type', label: t('type') },
+            { key: 'scope', label: t('appliesTo') },
+            { key: 'from', label: t('fromYear'), width: 'sm' },
+            { key: 'what', label: t('policies') },
+          ]}
+          rows={rows.map((p) => ({ id: p.id, name: `${p.name ?? ''}${p.archived ? ` (${t('archived')})` : ''}`, type: typeLabel(p.type), scope: scopeOf(p), from: String(p.fromYear), what: what(p) }))}
+          rowActions={[
+            { id: 'edit', label: t('edit'), icon: 'edit' },
+            { id: 'copy', label: t('copy'), icon: 'copy' },
+            { id: 'archive', label: t('archive'), icon: 'archive' },
+            { id: 'restore', label: t('restore'), icon: 'undo' },
+            { id: 'delete', label: t('delete'), icon: 'trash' },
+          ]}
+          onRowAction={(d) => {
+            const p = rows.find((x) => x.id === d.rowId)
+            if (!p) return
+            if (d.actionId === 'edit' || d.actionId === 'copy') setDialog({ policy: p, copy: d.actionId === 'copy' })
+            else if (d.actionId === 'delete') void attempt(t, () => remove.run({ policy: p.id }))
+            else void attempt(t, () => archive.run({ policy: p.id, archived: d.actionId === 'archive' }))
+          }}
+        />
+      )}
+      {dialog && <PolicyDialog open policy={dialog.policy} copy={dialog.copy} types={types} onClose={() => setDialog(null)} />}
     </Section>
   )
 }
@@ -147,7 +297,7 @@ export function SetupPage() {
           />
         </Section>
       )}
-      <Policy />
+      <Policies types={all} />
       <NewType open={open} onClose={() => setOpen(false)} />
     </Page>
   )

@@ -47,7 +47,7 @@ export async function stateOf(ctx: Ctx, employment: Employment, facts?: Facts): 
   const [rows, absences, policies, typeRows, sent, certificates, reductions] = await Promise.all([
     listAll(ctx, 'ledger', { employment: employment.ref, account: ANNUAL }),
     listAll(ctx, 'absences', { employment: employment.ref }),
-    listAll(ctx, 'policies', { type: 'vacation' }),
+    listAll(ctx, 'policies', {}),
     listAll(ctx, 'types', {}),
     listAll(ctx, 'notices', { employment: employment.ref, to: 'person' }),
     listAll(ctx, 'certificates', { employment: employment.ref }),
@@ -105,20 +105,51 @@ export function longAbsences(state: AccountState): LongAbsence[] {
     .map((a) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, partTimeWork: Boolean(a.partTimeWork) }))
 }
 
-/** The vacation policy of the employment's legal entity in a year: its own, else the one for every legal entity. */
-export function policyIn(state: Pick<AccountState, 'policies' | 'facts'>, year: number): Policy {
-  const pick = (entity: string) =>
-    state.policies.filter((p) => p.legalEntity === entity && p.fromYear <= year).sort((a, b) => b.fromYear - a.fromYear)[0]
-  const p = pick(state.facts.legalEntity) ?? pick('*')
-  if (!p) return DEFAULT_POLICY
+/**
+ * The policy of a type for the employment in a year: the legal entity's own (else the one for every legal entity),
+ * with what a policy for this one employment sets over it. Archived policies no longer apply.
+ */
+export function policyIn(state: Pick<AccountState, 'policies' | 'facts' | 'employment'>, year: number, type = 'vacation'): Policy {
+  const live = state.policies.filter((p) => !p.archived && (p.type ?? 'vacation') === type && p.fromYear <= year)
+  const latest = (rows: typeof live) => [...rows].sort((a, b) => b.fromYear - a.fromYear)[0]
+  const base = latest(live.filter((p) => !p.employment && p.legalEntity === state.facts.legalEntity)) ?? latest(live.filter((p) => !p.employment && p.legalEntity === '*'))
+  const own = latest(live.filter((p) => p.employment === state.employment.ref))
+  const pick = <K extends keyof Rec<'policies'>>(k: K) => own?.[k] ?? base?.[k] ?? null
   return {
-    extraDays: p.extraDays ?? 0,
-    defaultDays: p.defaultDays ?? null,
-    negativeDays: p.negativeDays ?? 0,
-    rounding: p.rounding ?? 'up-half',
-    contractualExpires: p.contractualExpires || null,
+    extraDays: pick('extraDays') ?? 0,
+    defaultDays: pick('defaultDays'),
+    negativeDays: pick('negativeDays') ?? 0,
+    rounding: pick('rounding') ?? 'up-half',
+    contractualExpires: pick('contractualExpires') || null,
+    carryCap: pick('carryCap'),
+    limitDays: pick('limitDays'),
   }
 }
+
+/**
+ * L7: contractual days left at the end of a leave year beyond the policy's cap expire on the first day of the
+ * next. Days of the old year already booked in the new one count as carried over, and the cap never takes more
+ * than is left, so the part never goes below zero.
+ */
+function carryCaps(state: AccountState, grants: readonly Entry[]): Entry[] {
+  const out: Entry[] = []
+  const live = [...standing(state.posted), ...grants]
+  for (const year of yearsOf(state)) {
+    const cap = policyIn(state, year).carryCap
+    const next = onMonthDay(state.yearStart, year + 1)
+    if (cap === null || next > state.today) continue
+    const entries = live.filter((e) => e.year === year && e.part === 'contractual')
+    const capped = entries.filter((e) => e.rule === CARRY_CAP).reduce((s, e) => s + e.amount, 0)
+    const atYearEnd = entries.filter((e) => e.rule !== CARRY_CAP && (e.kind !== 'booking' || (e.on ?? '') < next)).reduce((s, e) => s + e.amount, 0)
+    const left = entries.filter((e) => e.rule !== CARRY_CAP).reduce((s, e) => s + e.amount, 0)
+    const target = -Math.max(0, Math.min(atYearEnd - cap * perDay(state.unit), left))
+    const diff = round(target - capped, 4)
+    if (Math.abs(diff) > 1e-6) out.push({ year, part: 'contractual', kind: 'expiry', amount: diff, label: 'carry-cap', rule: CARRY_CAP, on: next })
+  }
+  return out
+}
+
+const CARRY_CAP = 'core.L7.carry-cap'
 
 /** The years an account is kept for: from the employment's first (not before the pack's first day) to the next. */
 export function yearsOf(state: AccountState): number[] {
@@ -175,6 +206,7 @@ export function planAccount(state: AccountState, opts: { reserve?: boolean } = {
     const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, statutory, policy: policyIn(state, year) })
     grants.push(...grantEntries({ year, grants: g, contractual, company, posted: state.posted }))
   }
+  grants.push(...carryCaps(state, grants))
   // A declared reduction (L17, PQ7) is posted once, as the app; HR declared it, the date is on its record.
   const reduced = new Set(state.posted.filter((e) => e.kind === 'reduction').map((e) => e.rule))
   for (const r of state.reductions) {
