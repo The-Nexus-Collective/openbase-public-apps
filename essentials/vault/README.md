@@ -44,6 +44,10 @@ saved versions or when the underlying history scan can miss newer changes.
 All Items and Watchtower on the web refresh changed vaults without reloading
 unchanged vaults. Their decrypted rows are kept only in the open, unlocked view.
 
+Web Vault shows save, delete, move, sharing, and rotation errors in the dialog
+where you started the action. If only the copy step of a move succeeds, the
+dialog tells you that the original remains and does not offer a duplicate retry.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.

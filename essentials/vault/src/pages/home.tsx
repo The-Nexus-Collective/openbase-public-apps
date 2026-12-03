@@ -33,6 +33,7 @@ import type { GrantRow } from '../dtos'
 import { vaultActions } from '../vault-api'
 import { VaultLoad } from '../vault-load'
 import { keepCurrentMetadata, saveRevision } from '../edit-conflict'
+import { DialogAttempts, type DialogErrors, type VaultDialog } from '../dialog-errors'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 const FIELD_TYPE_KEYS: Record<FieldType, Key> = { password: 'typedPassword', url: 'typedUrl', email: 'typedEmail', phone: 'typedPhone', date: 'typedDate', otp: 'typedOneTimePassword', securityAnswer: 'typedSecurityQuestion', address: 'typedAddress', signIn: 'typedSignIn' }
@@ -84,6 +85,11 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const vaults = useCollection(app, 'vaults', { limit: 500 })
   const directory = usePeople(app)
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [dialogErrors, setDialogErrors] = useState<DialogErrors>({})
+  const dialogAttempts = useRef(new DialogAttempts())
+  const reportDialog = (dialog: VaultDialog, problem: string) => setDialogErrors((old) => ({ ...old, [dialog]: problem }))
+  const closeDialog = (dialog: VaultDialog) => { dialogAttempts.current.close(dialog); reportDialog(dialog, '') }
+  const problemIn = (dialog: VaultDialog) => dialogErrors[dialog] && <Banner tone="danger">{dialogErrors[dialog]}</Banner>
   const [myFingerprint, setMyFingerprint] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null), [details, setDetails] = useState<Details | null>(null)
   const [pending, setPending] = useState<Details | null>(null), [ownerFingerprint, setOwnerFingerprint] = useState('')
@@ -93,6 +99,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const trusted = useRef(trustedKeys()), vaultLoad = useRef(new VaultLoad()), recipientRequest = useRef(0)
   const [filter, setFilter] = useState<Filter>(NO_FILTER), [sort, setSort] = useState(savedSort), [deletingPasskey, setDeletingPasskey] = useState(false), [choosing, setChoosing] = useState(false)
   const [idle, setIdle] = useState(idleMinutes), [notice, setNotice] = useState<Transferred | null>(null), [moving, setMoving] = useState<{ row: Row; to: string } | null>(null)
+  const [moveResult, setMoveResult] = useState<Transferred | null>(null)
+  const closeMove = () => { closeDialog('move'); setMoveResult(null); setMoving(null) }
   const [newVault, setNewVault] = useState(false), [vaultName, setVaultName] = useState(''), [picture, setPicture] = useState<VaultAvatar>(() => defaultAvatar(crypto.randomUUID()))
   const [repicturing, setRepicturing] = useState(false), personalRequested = useRef(false)
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
@@ -118,11 +126,19 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const alive = () => generation === sessionGeneration()
   const touch = () => { if (session && !session.locked) session.touch() }
   const seen = (id: string) => { if (session && !session.locked) noteOpened(session.identity(), id) }
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, dialog?: VaultDialog) {
     if (busy) return
-    setBusy(true); setError(''); setNotice(null); touch()
-    try { await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('somethingWrong')) }
-    finally { if (alive()) setBusy(false) }
+    const current = dialog ? dialogAttempts.current.begin(dialog) : alive
+    if (dialog) reportDialog(dialog, '')
+    else setError('')
+    setBusy(true); setNotice(null); touch()
+    try { await task() } catch (e) {
+      if (alive() && current()) {
+        const problem = e instanceof Error ? e.message : t('somethingWrong')
+        if (dialog) reportDialog(dialog, problem)
+        else setError(problem)
+      }
+    } finally { if (alive()) setBusy(false) }
   }
   function accept(data: Details): Loaded | null {
     if (!session || !alive()) return null
@@ -150,6 +166,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   }
   function selectVault(id: string | null) {
     vaultLoad.current.select(id, () => {
+      dialogAttempts.current.reset(); setDialogErrors({})
       setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE)
       setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set()); clearConflict()
     })
@@ -265,7 +282,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   async function createVault() {
     if (!vaultName.trim()) return
     await addVault('shared', { name: vaultName.trim(), avatar: picture })
-    if (alive()) { setNewVault(false); setVaultName(''); setPicture(defaultAvatar(crypto.randomUUID())) }
+    if (alive()) { closeDialog('create'); setNewVault(false); setVaultName(''); setPicture(defaultAvatar(crypto.randomUUID())) }
   }
   useEffect(() => {
     if (!session || vaults.loading || personalRequested.current) return
@@ -282,7 +299,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!alive()) return
     rememberVaultName(v.id, label)
     setDetails((d) => d && { ...d, vault: { ...d.vault, version: vault.version } })
-    setRepicturing(false)
+    closeDialog('picture'); setRepicturing(false)
   }
   const v = details?.vault
   const editable = (vault: Vault | undefined) => !!(session && vault && !vault.rotationRequired && !vault.pendingKeyVersion &&
@@ -345,7 +362,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const content = withoutPasskey(row.content)
     const record = await persist(row.record, content)
     if (!record) return
-    setDeletingPasskey(false)
+    closeDialog('passkey'); setDeletingPasskey(false)
     if (shownItem.current === editing) { setEditing(record); setDraft(content) }
   }
   async function archiveItem(archived: boolean) {
@@ -391,14 +408,19 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     }, v, row.content, kind, to)
     if (!alive()) return
     setNotice(done)
-    if (kind === 'move' && !done.kept && shownItem.current !== 'new' && shownItem.current?.id === row.record.id) { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+    if (kind === 'move') {
+      if (done.kept) { if (moving) setMoveResult(done); return }
+      closeMove()
+      if (shownItem.current !== 'new' && shownItem.current?.id === row.record.id) { closeDialog('editor'); setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+    }
   }
   function chooseItemAction(row: Row, id: string) {
     touch()
     const [kind, to] = id.split(':')
-    if (id === 'duplicate') void run(() => duplicateItem(row))
-    else if (kind === 'move' && to) setMoving({ row, to })
-    else if (kind === 'copy' && to) void run(() => transferItem(row, 'copy', to))
+    const dialog = editing !== null ? 'editor' : undefined
+    if (id === 'duplicate') void run(() => duplicateItem(row), dialog)
+    else if (kind === 'move' && to) { closeDialog('move'); setMoveResult(null); setMoving({ row, to }) }
+    else if (kind === 'copy' && to) void run(() => transferItem(row, 'copy', to), dialog)
   }
   async function lookupRecipient() {
     const request = ++recipientRequest.current
@@ -422,21 +444,28 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       if (known && known !== key.publicKey) throw new Error(t('memberKeyChanged'))
       return { person, publicKey: key.publicKey, fingerprint: await publicKeyFingerprint(key.publicKey) }
     }))
-    if (alive()) { setRotationKeys(keys); setRotationVerified(false) }
+    if (alive()) { closeDialog('rotate'); setRotationKeys(keys); setRotationVerified(false) }
   }
   async function rotate() {
     if (!session || !v || !rotationKeys || !rotationVerified) return
-    const nextVersion = v.keyVersion + 1
-    const next = await VaultKey.create(v.keyId, nextVersion)
-    try {
-      const grants: GrantRow[] = rotationKeys.map((p) => ({ recipient: p.person, wrappedKey: JSON.stringify(session.identity().grant(next, p.publicKey, { vaultId: v.keyId, keyVersion: nextVersion, recipientId: p.person })) }))
-      await vaultAction('startRotation', { vault: v.id, expectedVersion: v.version, keyVersion: nextVersion, grants })
-    } catch (e) { next.lock(); throw e }
-    session.attach(next)
+    let loaded = await refreshVault(v)
     if (!alive()) return
-    setRotationKeys(null)
-    const loaded = await refreshVault(v)
-    if (loaded) await continueRotation(loaded)
+    if (!loaded) throw new Error(t('vaultChanged'))
+    const vault = loaded.data.vault
+    if (!vault.pendingKeyVersion) {
+      const nextVersion = vault.keyVersion + 1
+      const next = await VaultKey.create(vault.keyId, nextVersion)
+      try {
+        const grants: GrantRow[] = rotationKeys.map((p) => ({ recipient: p.person, wrappedKey: JSON.stringify(session.identity().grant(next, p.publicKey, { vaultId: vault.keyId, keyVersion: nextVersion, recipientId: p.person })) }))
+        await vaultAction('startRotation', { vault: vault.id, expectedVersion: vault.version, keyVersion: nextVersion, grants })
+      } catch (e) { next.lock(); throw e }
+      session.attach(next)
+      loaded = await refreshVault(vault)
+      if (!alive()) return
+      if (!loaded?.data.vault.pendingKeyVersion) throw new Error(t('vaultChanged'))
+    }
+    await continueRotation(loaded)
+    if (alive()) { closeDialog('rotate'); setRotationKeys(null) }
   }
   async function continueRotation({ data, rows: current }: Loaded) {
     const vault = data.vault, pendingVersion = vault.pendingKeyVersion
@@ -495,9 +524,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
-  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); clearConflict(); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
-  const newItem = (type: string) => { touch(); clearConflict(); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
-  const closeItem = () => { clearConflict(); setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+  const openItem = (record: Item, content: Contents) => { touch(); seen(record.id); clearConflict(); closeDialog('editor'); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
+  const newItem = (type: string) => { touch(); clearConflict(); closeDialog('editor'); setChoosing(false); setDraft(template(type, t)); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
+  const closeItem = () => { clearConflict(); closeDialog('editor'); setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
   const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) openItem(row.record, row.content); else closeItem() }
   const useCurrent = () => { if (openRow && !openRow.damaged) openItem(openRow.record, openRow.content) }
   const secret = (key: string, label: string, value: string, shown: ReactNode = value, slot?: Slot) => <Line key={key} label={label} value={revealed.has(key) ? shown : '••••••••'}>
@@ -572,16 +601,17 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           ? <EmptyState icon="search" title={t('noMatches')} description={shownFilter.favorites ? t('noMatchesFavorites') : t('noMatchesText')} />
           : <EmptyState icon="star" title={t('noFavorites')} description={t('noFavoritesText')} />)}
     </Section>}
-    <Dialog open={newVault} title={t('newVault')} onClose={() => setNewVault(false)} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault)}>{t('createVault')}</Button>}><Stack><TextField label={t('vaultName')} value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
-    <Dialog open={repicturing && !!v} title={t('changePicture')} onClose={() => setRepicturing(false)} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture)}>{t('savePicture')}</Button>}><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
+    <Dialog open={newVault} title={t('newVault')} onClose={() => { closeDialog('create'); setNewVault(false) }} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault, 'create')}>{t('createVault')}</Button>}><Stack>{problemIn('create')}<TextField label={t('vaultName')} value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
+    <Dialog open={repicturing && !!v} title={t('changePicture')} onClose={() => { closeDialog('picture'); setRepicturing(false) }} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture, 'picture')}>{t('savePicture')}</Button>}>{problemIn('picture')}<PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
     <Dialog open={editing !== null} title={editing === 'new' ? t('newItem') : draft.title} side="right" size="lg" modal={editMode} dismissible={!editMode} onClose={closeItem} actions={editMode
       ? conflict
-        ? <><Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button disabled={busy || !openRow || !!openRow.damaged} onPress={useCurrent}>{t('editUseCurrent')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(conflict))}>{t('editSaveMine')}</Button></>
-        : <>{editing !== 'new' && editing && canDelete && <Button variant="danger" disabled={busy} onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button>}<Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save())}>{t('save')}</Button></>
-      : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived)) }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>{t('delete')}</Button> : undefined}</>}>
+        ? <><Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button disabled={busy || !openRow || !!openRow.damaged} onPress={useCurrent}>{t('editUseCurrent')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(conflict), 'editor')}>{t('editSaveMine')}</Button></>
+        : <>{editing !== 'new' && editing && canDelete && <Button variant="danger" disabled={busy} onPress={() => { closeDialog('delete'); setDeleteTarget(editing) }}>{t('delete')}</Button>}<Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(), 'editor')}>{t('save')}</Button></>
+      : <>{openRow && !openRow.damaged && <Menu label={t('more')} items={itemMenu} onSelect={(id) => chooseItemAction(openRow, id)} />}{editing && editing !== 'new' && <Button icon="history" onPress={() => { touch(); setHistory(rows.get(editing.id)?.record ?? editing) }}>{t('history')}</Button>}{canEdit && editing && editing !== 'new' && <Button icon={draft.archived ? 'restore' : 'archive'} loading={busy} onPress={() => { touch(); void run(() => archiveItem(!draft.archived), 'editor') }}>{draft.archived ? t('restoreItem') : t('archiveItem')}</Button>}{canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>{t('edit')}</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => { closeDialog('delete'); setDeleteTarget(editing) }}>{t('delete')}</Button> : undefined}</>}>
+      {problemIn('editor')}
       {!editMode ? <Stack gap="lg">
         {draft.archived && <Banner tone="info">{t('archivedBanner')}</Banner>}
-        {!draft.archived && editing && editing !== 'new' && <WatchBanners content={draft} canEdit={canEdit} busy={busy} locale={locale} t={t} onIgnore={(alerts, ignoring) => { touch(); void run(() => ignoreAlerts(alerts, ignoring)) }} onOpen={touch} />}
+        {!draft.archived && editing && editing !== 'new' && <WatchBanners content={draft} canEdit={canEdit} busy={busy} locale={locale} t={t} onIgnore={(alerts, ignoring) => { touch(); void run(() => ignoreAlerts(alerts, ignoring), 'editor') }} onOpen={touch} />}
         <Stack direction="horizontal" align="center" gap="xs"><Icon name={typeIcon(categoryOf(draft))} tone="muted" size="sm" /><Text tone="muted">{typeName(categoryOf(draft), t)}</Text></Stack>
         {draft.username && <Line label={t('username')} value={draft.username}><Button icon="copy" copy={draft.username} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.password && secret('password', t('password'), draft.password, draft.password, { kind: 'password' })}
@@ -726,22 +756,24 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     </Dialog>
     <PasswordHistory vault={v} item={oldPasswords && editing && editing !== 'new' ? rows.get(editing.id)?.record ?? editing : null} slot={oldPasswords?.slot ?? null} label={oldPasswords?.label ?? ''} t={t} locale={locale} touch={touch} onClose={() => setOldPasswords(null)} />
     <ItemHistory vault={v} item={history} canEdit={canEdit} t={t} locale={locale} name={directory.name} touch={touch} onClose={() => setHistory(null)} onRestored={restoredVersion} />
-    <Dialog open={deletingPasskey && !!draft.passkey} title={t('deletePasskeyTitle')} onClose={() => setDeletingPasskey(false)} actions={<Button variant="danger" loading={busy} disabled={!canEdit} onPress={() => void run(deletePasskey)}>{t('deletePasskey')}</Button>}><Text>{t('deletePasskeyText')}</Text></Dialog>
-    <Dialog open={moving !== null} title={moving ? t('moveTitle', { title: moving.row.content.title, vault: destinations.find((d) => d.id === moving.to)?.name ?? '' }) : ''} onClose={() => setMoving(null)} actions={<Button variant="primary" loading={busy} onPress={() => { if (!moving) return; const { row, to } = moving; setMoving(null); void run(() => transferItem(row, 'move', to)) }}>{t('move')}</Button>}><Text>{moving ? t('moveText', { to: destinations.find((d) => d.id === moving.to)?.name ?? '', from: v && labels[v.id] ? shownName(v, labels[v.id]!.name, t) : '' }) : ''}</Text></Dialog>
-    <Dialog open={deleteTarget !== null} title={t('deleteItemTitle')} onClose={() => setDeleteTarget(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; const { results: [vault] } = await vaultAction('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } })}>{t('deleteItem')}</Button>}><Text>{t('deleteItemText')}</Text></Dialog>
-    <Dialog open={sharing && !!v} title={t('shareTitle')} size="lg" onClose={() => setSharing(false)}><Stack gap="lg">
+    <Dialog open={deletingPasskey && !!draft.passkey} title={t('deletePasskeyTitle')} onClose={() => { closeDialog('passkey'); setDeletingPasskey(false) }} actions={<Button variant="danger" loading={busy} disabled={!canEdit} onPress={() => void run(deletePasskey, 'passkey')}>{t('deletePasskey')}</Button>}>{problemIn('passkey')}<Text>{t('deletePasskeyText')}</Text></Dialog>
+    <Dialog open={moving !== null} title={moving ? t('moveTitle', { title: moving.row.content.title, vault: destinations.find((d) => d.id === moving.to)?.name ?? '' }) : ''} onClose={closeMove} dismissible={!busy} actions={moveResult ? <Button variant="primary" onPress={closeMove}>{t('done')}</Button> : <Button variant="primary" loading={busy} onPress={() => { if (moving) void run(() => transferItem(moving.row, 'move', moving.to), 'move') }}>{t('move')}</Button>}>{problemIn('move')}{moveResult && <Banner tone="warning">{moveResult.text}</Banner>}<Text>{moving ? t('moveText', { to: destinations.find((d) => d.id === moving.to)?.name ?? '', from: v && labels[v.id] ? shownName(v, labels[v.id]!.name, t) : '' }) : ''}</Text></Dialog>
+    <Dialog open={deleteTarget !== null} title={t('deleteItemTitle')} onClose={() => { closeDialog('delete'); setDeleteTarget(null) }} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; const { results: [vault] } = await vaultAction('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); closeDialog('delete'); closeDialog('editor'); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } }, 'delete')}>{t('deleteItem')}</Button>}>{problemIn('delete')}<Text>{t('deleteItemText')}</Text></Dialog>
+    <Dialog open={sharing && !!v} title={t('shareTitle')} size="lg" onClose={() => { closeDialog('share'); setSharing(false) }}><Stack gap="lg">
+      {problemIn('share')}
       {v?.rotationRequired && <Banner tone="warning">{t('membersFrozen')}</Banner>}
       {v && <List>{[v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])].map((person) => <ListItem key={person} person={person} title={directory.name(person)} subtitle={person === v.owner ? t('owner') : v.editors?.includes(person) ? t('canEdit') : t('canView')} actions={person !== v.owner && <Stack direction="horizontal" align="center">
-        <Select label={t('access')} value={v.editors?.includes(person) ? 'editor' : 'viewer'} disabled={busy || v.rotationRequired} onChange={(role) => void run(async () => { await vaultAction('changeRole', { vault: v.id, expectedVersion: v.version, recipient: person, role: role === 'editor' ? 'editor' : 'viewer' }); if (alive()) await refreshVault(v) })} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
+        <Select label={t('access')} value={v.editors?.includes(person) ? 'editor' : 'viewer'} disabled={busy || v.rotationRequired} onChange={(role) => void run(async () => { await vaultAction('changeRole', { vault: v.id, expectedVersion: v.version, recipient: person, role: role === 'editor' ? 'editor' : 'viewer' }); if (alive()) await refreshVault(v) }, 'share')} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
         <Button variant="danger" size="sm" disabled={busy || v.rotationRequired} onPress={() => setRemove(person)}>{t('remove')}</Button>
       </Stack>} />)}</List>}
       <Section title={t('addSomeone')}><Stack>
-        {shareOpened && <PersonSelect app={app} label={t('person')} value={recipient} onChange={(person) => { touch(); recipientRequest.current++; setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} />}<Select label={t('access')} value={role} onChange={setRole} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
-        {!recipientKey && <Button disabled={!recipient || busy || v?.rotationRequired} onPress={() => void run(lookupRecipient)}>{t('continue')}</Button>}
-        {recipientKey && <><FingerprintCheck who={directory.name(recipient)} fingerprint={recipientFingerprint} checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite)}>{t('grantAccess')}</Button></>}
+        {shareOpened && <PersonSelect app={app} label={t('person')} value={recipient} onChange={(person) => { touch(); recipientRequest.current++; closeDialog('share'); setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} />}<Select label={t('access')} value={role} onChange={setRole} options={[{ value: 'viewer', label: t('canView') }, { value: 'editor', label: t('canEdit') }]} />
+        {!recipientKey && <Button disabled={!recipient || busy || v?.rotationRequired} onPress={() => void run(lookupRecipient, 'share')}>{t('continue')}</Button>}
+        {recipientKey && <><FingerprintCheck who={directory.name(recipient)} fingerprint={recipientFingerprint} checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite, 'share')}>{t('grantAccess')}</Button></>}
       </Stack></Section>
     </Stack></Dialog>
-    <Dialog open={remove !== null} title={t('removeTitle', { name: remove ? directory.name(remove) : t('thisPerson') })} onClose={() => setRemove(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await vaultAction('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { setRemove(null); await refreshVault(v) } })}>{t('removeAccess')}</Button>}><Text>{t('removeText')}</Text></Dialog>
-    <Dialog open={rotationKeys !== null} title={t('rotateTitle')} size="lg" onClose={() => setRotationKeys(null)} actions={<Button variant="primary" loading={busy} disabled={!rotationVerified} onPress={() => void run(rotate)}>{t('rotateKey')}</Button>}><Stack gap="lg"><Text tone="muted">{t('rotateText')}</Text>{rotationKeys?.map((p) => <Stack key={p.person} gap="xs"><Text weight="semibold">{directory.name(p.person)}</Text><Fingerprint value={p.fingerprint} /></Stack>)}<Checkbox label={t('comparedAll')} checked={rotationVerified} onChange={setRotationVerified} /></Stack></Dialog>
+    <Dialog open={remove !== null} title={t('removeTitle', { name: remove ? directory.name(remove) : t('thisPerson') })} onClose={() => { closeDialog('remove'); setRemove(null) }} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await vaultAction('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { await refreshVault(v); closeDialog('remove'); setRemove(null) } }, 'remove')}>{t('removeAccess')}</Button>}>{problemIn('remove')}<Text>{t('removeText')}</Text></Dialog>
+    <Dialog open={rotationKeys !== null} title={t('rotateTitle')} size="lg" dismissible={!busy} onClose={() => { closeDialog('rotate'); setRotationKeys(null) }} actions={<Button variant="primary" loading={busy} disabled={!rotationVerified} onPress={() => void run(rotate, 'rotate')}>{v?.pendingKeyVersion ? t('continueRotation') : t('rotateKey')}</Button>}><Stack gap="lg">{problemIn('rotate')}
+      {progress && <Progress value={progress.done} max={Math.max(1, progress.total)} label={t('reEncrypting', { done: progress.done, total: progress.total })} />}<Text tone="muted">{t('rotateText')}</Text>{rotationKeys?.map((p) => <Stack key={p.person} gap="xs"><Text weight="semibold">{directory.name(p.person)}</Text><Fingerprint value={p.fingerprint} /></Stack>)}<Checkbox label={t('comparedAll')} checked={rotationVerified} onChange={setRotationVerified} /></Stack></Dialog>
   </Page>
 }
