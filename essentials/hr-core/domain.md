@@ -2,7 +2,7 @@
 
 Status: confirmed.
 
-HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends signing templates filled by HR Core and files the signed PDF. No import yet.
+HR Core keeps the people of a company and shares them with the HR apps built on it. A person (employee@1) and each of their working relationships with a legal entity (employment@1) are separate records, so rehires, moves within the group and changes of relationship keep their history. Team, manager, location, job title and cost centre, and working time are dated entries; the employment shows the values valid today and a daily schedule moves dates and states on time. It also holds legal entities, teams, locations with holiday calendars and answers planned hours. Private details stay inside HR Core, visible only to the person and HR. HR teams are HR for some legal entities, locations or the whole company, with rights given one by one. Exits record how and why someone leaves, can be taken back, end fixed terms by themselves and remind ahead of contract and probation ends. Legal entities set the full-time week (FTE) and can number personnel automatically; cost centres and job titles form lists; personal details include gender, nationality, work permit and disability, and names and addresses change from a date. Managers see only running employments; HR sees the history of every change; an org chart shows everyone the reporting lines of the whole company; colleagues see birthdays only with consent. Working time carries the statutory leave part; HR exports the people list and reduces or deletes former people after the retention period; the main actions are callable with an API key. Org changes may be temporary, entities dissolved; HR lists severely disabled people. The people list has saved views; company days repeat by rules. Workspace admins add fields of their own to people, employments and personal details; HR Core shows them on the person page, filters and exports them, and clears them with the small record. HR sets up reminders, changes several people at once and splits costs; the org chart shows people or teams, open positions and planned restructurings; working-time models repeat over several weeks; holidays come from the OS; HR teams cover teams, relationships or each member’s own place. The person page carries the tabs other apps add; the history speaks the reader’s language; a team has up to three leads; HR lets other apps such as Approvals read people. Chosen by an admin, HR Core keeps the workspace’s departments; other HR apps add their navigation to it. A personnel file keeps documents in categories that decide who sees them, with read confirmations, expiry reminders, HR review of own uploads and retention. Base pay, pay components and one-time payments are dated and shared as compensation@1; the person, HR with the pay right and, if the company allows, managers see them. People change their contact, personal details and working time at once or through Approvals, as their legal entity says, which can also have HR’s org changes approved. HR sends signing templates filled by HR Core and files the signed PDF. Imports files.
 
 ## Rules
 
@@ -146,8 +146,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveLocation, publicHolidays, holidayRegions
 - **R70** An HR team may cover teams with the teams inside them, and may be only for some relationships, e.g. apprentices; a team made inside one it covers comes under it at once.
   - Enforced by: saveHrTeam, saveTeam, hrTeams.teamsCovered
-- **R71** Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list.
-  - Enforced by: addNote, disabilityList, notes.teamHr
+- **R71** Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list. Imports are one too (ADR 0014): HR imports people with their employments, teams and locations from CSV or Excel through HR Core’s own rules, after a dry run that writes nothing, in steps as the person, with a report per row. A person is found by work email, else by personnel number within the legal entity, and updated or left as HR chose; someone new needs one of the two and is not invited. Teams, locations, job titles and cost centres nobody has are created only when HR of the whole company ticks them, legal entities never. HR teams with the import right import only the people they cover; teams and locations stay HR’s of the whole company. Within 7 days HR with the deletion right undoes a run, newest first, except what someone changed since.
+  - Enforced by: addNote, disabilityList, notes.teamHr, importStart, importCheck, importRun, importUndo, importRuns.access, saveHrTeam, importChunks.access
 - **R72** An HR team may cover each member’s own legal entity, location or team, as their own running employment has it; a member who moves covers their new place and leaves the old one.
   - Enforced by: saveHrTeam, hrTeams.own, employees.teamHr
 - **R73** A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.
@@ -1405,6 +1405,48 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR signs their phones out, and a member tries
 - Then No phone is signed in for either; the member is refused
 - Covers: signOutPhones
+
+### S216 (R71)
+
+- Given A spreadsheet with German column names: Ada and Bo in a team nobody has yet, Bo reporting to Ada, Cy without a work email or personnel number, Dee with a start on 31 February
+- When HR checks it, ticks the team and runs it
+- Then The dry run writes nothing, lists the team and fails Cy and Dee with the reason; the run creates the team, Ada and Bo with Ada as his manager, and keeps a report
+- Covers: importStart, importCheck, importRun, importStatus
+
+### S217 (R71)
+
+- Given Eve imported with her work email, Finn with only a personnel number and legal entity
+- When HR imports a second file naming both, once leaving existing people and once updating them, with Eve twice
+- Then Leaving skips both; updating changes Eve’s name and corrects her job title in today’s org entry, leaves Finn as he is, and fails the second Eve row as the same as the first
+- Covers: importCheck, importRun
+
+### S218 (R71)
+
+- Given Gil and Hal imported with starts long past, Hal renamed by HR since
+- When HR undoes the import
+- Then Gil is gone, Hal stays as changed, the run is undone and cannot be undone twice; removing Hal as a hire entered by mistake stays refused
+- Covers: importUndo, importStatus
+
+### S219 (R71) - refused
+
+- Given An HR team covering one legal entity, first without the import right
+- When A member of it imports, then gets the right and imports people of its own entity, of another one, of an unknown one and with a new team
+- Then Without the right the import is refused; with it only the person of its own entity is created, the others fail with the reason, teams stay HR’s of the whole company, and a colleague cannot read the run
+- Covers: importDescribe, importStart, importCheck, importRun, importStatus, saveHrTeam
+
+### S220 (R71)
+
+- Given A file of a team and the department it belongs to, listed after it, and a file of a location of a legal entity
+- When HR imports both, then a second file with the location’s new city
+- Then The department is created first and the team inside it; the location carries address, legal entity and holiday calendar; the second file updates the city
+- Covers: importCheck, importRun
+
+### S221 (R71)
+
+- Given An Excel workbook of 60 people with their starts as dates
+- When HR starts the run, stops it right away and continues it
+- Then It halts at the end of a step with only that step’s people written, then runs on in steps of at most 50 rows, every person gets the start the workbook shows, and the time per hire row leaves a step of 50 rows well inside its minute
+- Covers: importStart, importRun, importStop, importContinue
 
 ## Shared data
 

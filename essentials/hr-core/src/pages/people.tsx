@@ -215,6 +215,11 @@ export function PeoplePage() {
           {t('exportPeople')}
         </Button>
       ) : null}
+      {data?.canImport ? (
+        <Button icon="upload" onPress={() => navigate('/import')}>
+          {t('importPeople')}
+        </Button>
+      ) : null}
       <Button variant="primary" icon="add" onPress={() => setHiring(true)}>
         {t('addPerson')}
       </Button>

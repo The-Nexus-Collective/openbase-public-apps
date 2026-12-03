@@ -1,3 +1,4 @@
+import { importCollections } from '@openbase/app-sdk/import'
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { CONTRACTS } from './contract'
 import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
@@ -990,6 +991,7 @@ export const hrTeams = defineCollection({
     notes: f.boolean({ label: 'Notes', description: 'Read and write HR’s notes about the people covered.' }),
     pay: f.boolean({ label: 'Pay', description: 'Read and change base pay, pay components and one-time payments of the people covered.' }),
     export: f.boolean({ label: 'Export', description: 'Export the people list and reports as files.' }),
+    imports: f.boolean({ label: 'Import', description: 'Import people, their employments and dated entries from files for the people covered (ADR 0014); pay rows also need pay, health documents personal details.' }),
   },
 })
 
@@ -1027,7 +1029,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

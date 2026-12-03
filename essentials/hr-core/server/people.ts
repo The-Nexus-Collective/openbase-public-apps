@@ -1,5 +1,5 @@
 import { defineAction } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, type InputOfFields } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
@@ -83,6 +83,203 @@ async function requireRunning(ctx: Ctx, id: string): Promise<Rec<'employments'>>
   return e
 }
 
+const hireInputs = {
+  employee: f.ref('employees', { label: 'Person', description: 'A person HR Core already knows (from listPeople).' }),
+  firstName: f.string({ maxLength: 100, label: 'First name' }),
+  lastName: f.string({ maxLength: 100, label: 'Last name' }),
+  displayName: f.string({ maxLength: 200, label: 'Called' }),
+  workEmail: f.string({ maxLength: 320, label: 'Work email', description: 'Unique; stored in lower case.' }),
+  workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'International format, e.g. +49 30 1234567.' }),
+  account: f.person({ label: 'Openbase account', description: 'The person’s account in the workspace, when they have one.' }),
+  legalEntity: ref('Legal entity', 'The legal entity employing the person; default: the one running the location, else the workspace’s default legal entity'),
+  personnelNumber: f.string({ maxLength: 40, label: 'Personnel number', description: 'Unique within the legal entity.' }),
+  relationship: f.enum(RELATIONSHIPS, { label: 'Relationship', description: 'Default: employee.' }),
+  startDate: f.date({ required: true, label: 'Start', description: 'First working day, YYYY-MM-DD.' }),
+  seniorityDate: date('Counts from', 'Seniority date, when it differs from the start.'),
+  probationEndDate: date('Probation ends'),
+  probationMonths: f.number({ min: 1, max: 6, integer: true, label: 'Probation (months)', description: 'Instead of probationEndDate: the probation ends the day before the same date that many months after the start.' }),
+  contractEndDate: date('Contract ends', 'For fixed-term contracts.'),
+  fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG).' }),
+  exitDate: date('Ends', 'When the end is already known.'),
+  previous: ref('Follows', 'The employment of the same person this one follows; default: their latest one'),
+  team: ref('Team', 'The team'),
+  manager: ref('Manager', 'The person the new employee reports to'),
+  location: ref('Location', 'The location'),
+  workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
+  jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
+  costCenter: f.string({ maxLength: 40, label: 'Cost centre' }),
+  dottedLineManager: ref('Dotted-line manager', 'A second manager who sees the person like the line manager'),
+  jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
+  collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
+  template: f.ref('workingTimeTemplates', { label: 'Working time', description: 'A working-time template for the first working time.' }),
+  inviteLanguage: f.enum(INVITE_LANGUAGES, { label: 'Invite to Openbase in', description: 'Invites the person’s Openbase account by their work email, in this language, once hired (as inviteAccounts); the answer says what became of it in `invite`.' }),
+}
+
+export type HireInput = InputOfFields<typeof hireInputs>
+
+/** What a hire writes, worked out with every rule checked and nothing written: the import's dry run runs this part alone. */
+export async function planHire(ctx: Ctx, input: HireInput) {
+  const scope = await requireAnyHr(ctx)
+  if (Boolean(input.employee) === Boolean(trimmed(input.lastName))) {
+    throw invalid('Name the person: either employee (someone HR Core knows) or firstName and lastName (someone new)', ['give exactly one of employee, lastName'])
+  }
+  if (input.probationMonths && input.probationEndDate) throw invalid('Give the probation as an end date or in months, not both', ['probationMonths: leave out with probationEndDate'])
+  const probationEndDate = input.probationEndDate ?? (input.probationMonths ? addDays(addMonths(input.startDate, input.probationMonths), -1) : null)
+  const issues = datesIssues({ ...input, probationEndDate })
+  if (issues.length) throw invalid('The dates do not fit together', issues)
+  let person: Rec<'employees'> | null = null
+  if (input.employee) {
+    person = await ctx.db.collection('employees').get(input.employee)
+    if (!person) throw notFound('Person')
+  } else {
+    if (!trimmed(input.firstName)) throw invalid('A new person needs a first name', ['firstName: required with lastName'])
+    await workEmailOf(ctx, input.workEmail)
+    checkPhone('workPhone', input.workPhone)
+    await checkAccountFree(ctx, input.account)
+  }
+  const team = await optional(ctx, 'teams', input.team, 'team')
+  const manager = await optional(ctx, 'employees', input.manager, 'manager')
+  if (manager && person && manager.id === person.id) throw invalid('Nobody is their own manager')
+  const dotted = await optional(ctx, 'employees', input.dottedLineManager, 'dotted-line manager')
+  if (dotted && person && dotted.id === person.id) throw invalid('Nobody is their own manager')
+  const location = await optional(ctx, 'locations', input.location, 'location')
+  const legalEntity = input.legalEntity
+    ? await existing(ctx, 'legalEntities', input.legalEntity, 'legal entity')
+    : ((location?.legalEntity ? await ctx.db.collection('legalEntities').get(location.legalEntity) : null) ?? (await defaultLegalEntity(ctx)))
+  const place = { legalEntity: legalEntity.id, location: location?.id ?? null, team: team?.id ?? null, relationship: input.relationship ?? 'employee' }
+  requireHrOf(scope, place)
+  if (legalEntity.dissolvedOn && input.startDate >= legalEntity.dissolvedOn) throw conflict(`${legalEntity.name} is dissolved from ${legalEntity.dissolvedOn}: nobody is hired into it`)
+  const covering = await teamMembers(ctx, [place])
+  const template = input.template
+    ? await ctx.db.collection('workingTimeTemplates').get(input.template)
+    : input.template === undefined
+      ? ((await ctx.db.collection('workingTimeTemplates').list({ where: { isDefault: true }, limit: 1 }))[0] ?? null)
+      : null
+  if (input.template && !template) throw notFound('Working-time template')
+  let previous: Rec<'employments'> | null = null
+  if (person) {
+    if (input.previous) {
+      previous = await existing(ctx, 'employments', input.previous, 'previous employment')
+      if (previous.employee !== person.id) throw invalid('The previous employment belongs to someone else')
+    } else {
+      const earlier = await listAll(ctx, 'employments', { employee: person.id })
+      previous = [...earlier].sort((a, b) => b.startDate.localeCompare(a.startDate))[0] ?? null
+    }
+  } else if (input.previous) throw invalid('A new person has no previous employment', ['previous: only with employee'])
+
+  if (person) await checkNoOverlap(ctx, { employee: person.id, legalEntity: legalEntity.id, startDate: input.startDate, exitDate: input.exitDate ?? null, contractEndDate: input.contractEndDate ?? null })
+  const costCenter = trimmed(input.costCenter) ?? team?.costCenter ?? null
+  await checkCostCenter(ctx, costCenter, legalEntity.id)
+  // HR of one legal entity may not change it; HR Core numbers their hires right after, as the app.
+  const numbering = trimmed(input.personnelNumber) || !scope.all ? null : await nextPersonnelNumber(ctx, legalEntity)
+  const fullTime = (location?.fullTimeHours ?? legalEntity.fullTimeHours) || null
+
+  const employment = {
+    legalEntity: legalEntity.id,
+    personnelNumber: trimmed(input.personnelNumber) ?? numbering?.number ?? null,
+    relationship: input.relationship ?? 'employee',
+    startDate: input.startDate,
+    // A move without a gap (to another legal entity, a new relationship) keeps the seniority unless HR gives another date.
+    seniorityDate: input.seniorityDate !== undefined ? input.seniorityDate : previous && previous.exitDate === addDays(input.startDate, -1) ? (previous.seniorityDate ?? previous.startDate) : null,
+    probationEndDate,
+    contractEndDate: input.contractEndDate ?? null,
+    fixedTermWithReason: input.contractEndDate ? (input.fixedTermWithReason ?? false) : null,
+    contractExtensions: input.contractEndDate ? 0 : null,
+    exitDate: input.exitDate ?? null,
+    previous: previous?.id ?? null,
+    team: team?.id ?? null,
+    manager: manager?.id ?? null,
+    location: location?.id ?? null,
+    workMode: input.workMode ?? null,
+    jobTitle: trimmed(input.jobTitle),
+    costCenter,
+    dottedLineManager: dotted?.id ?? null,
+    jobDescription: trimmed(input.jobDescription),
+    collectiveAgreement: trimmed(input.collectiveAgreement),
+    // Set here, not only by the trigger: an HR team may write the new records only once its people are named on them.
+    teamHr: covering.team,
+    exitHr: covering.exits,
+    account: person ? (person.account ?? null) : (input.account ?? null),
+  }
+  return { scope, person, team, manager, dotted, location, legalEntity, template, previous, numbering, fullTime, covering, employment }
+}
+
+export type HirePlan = Awaited<ReturnType<typeof planHire>>
+
+/** Writes a planned hire in one atomic call: the person when new, the employment, its first org entry and working time. */
+export async function writeHire(ctx: Ctx, input: HireInput, plan: HirePlan): Promise<{ id: string; employee: string; warnings: FixedTermWarning[] }> {
+  const { person, legalEntity, template, numbering, fullTime, employment, covering } = plan
+  const templateWeeks = template ? await storedWeeks(ctx, { template: template.id }) : []
+  const who = person ? person.id : { result: 'person' }
+  const { results } = await ctx.db.atomic({
+    operations: [
+      ...(person
+        ? []
+        : [
+            {
+              op: 'insert' as const,
+              collection: 'employees' as const,
+              as: 'person',
+              data: { firstName: trimmed(input.firstName)!, lastName: trimmed(input.lastName)!, displayName: trimmed(input.displayName), workEmail: trimmed(input.workEmail)?.toLowerCase() ?? null, workPhone: trimmed(input.workPhone), account: input.account ?? null, teamHr: covering.team },
+            },
+          ]),
+      { op: 'insert', collection: 'employments', as: 'employment', data: { ...employment, employee: who } },
+      {
+        op: 'insert',
+        collection: 'orgAssignments',
+        data: {
+          employment: { result: 'employment' },
+          validFrom: input.startDate,
+          team: employment.team,
+          manager: employment.manager,
+          location: employment.location,
+          workMode: employment.workMode,
+          jobTitle: employment.jobTitle,
+          costCenter: employment.costCenter,
+          dottedLineManager: employment.dottedLineManager,
+        },
+      },
+      ...(numbering ? [{ op: 'update' as const, collection: 'legalEntities' as const, id: legalEntity.id, patch: { nextPersonnelNumber: numbering.next }, expectedVersion: legalEntity.version }] : []),
+      ...(template
+        ? [
+            {
+              op: 'insert' as const,
+              collection: 'workingTimes' as const,
+              as: 'time',
+              data: {
+                employment: { result: 'employment' },
+                validFrom: input.startDate,
+                template: template.id,
+                model: template.name,
+                kind: template.kind,
+                hoursMon: template.hoursMon ?? 0,
+                hoursTue: template.hoursTue ?? 0,
+                hoursWed: template.hoursWed ?? 0,
+                hoursThu: template.hoursThu ?? 0,
+                hoursFri: template.hoursFri ?? 0,
+                hoursSat: template.hoursSat ?? 0,
+                hoursSun: template.hoursSun ?? 0,
+                weeks: templateWeeks.length + 1,
+                rotationFrom: templateWeeks.length ? input.startDate : null,
+                ...weekFigures(weeksOf(template, templateWeeks)),
+                fullTimeHours: fullTime,
+                fte: fteOf(weekFigures(weeksOf(template, templateWeeks)).weeklyHours, fullTime),
+                leaveEntitlement: template.leaveEntitlement ?? null,
+              },
+            },
+            ...templateWeeks.map((w, i) => ({ op: 'insert' as const, collection: 'workingTimeWeeks' as const, data: { workingTime: { result: 'time' }, week: i + 2, ...w } })),
+          ]
+        : []),
+    ],
+  })
+  const made = results[person ? 0 : 1] as { id: string }
+  const personId = person ? person.id : (results[0] as { id: string }).id
+  const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
+  // A rehire keeps the person's access; a fixed-term contract ends it after its last day.
+  await syncAccessEnd(ctx, personId)
+  return { id: made.id, employee: personId, warnings }
+}
+
 export const hire = defineAction(
   app,
   {
@@ -91,194 +288,15 @@ export const hire = defineAction(
       'Hires someone: an employment from startDate and, for someone new, the person. Give either `employee` (someone HR Core knows: a rehire, a move to another legal entity, a new relationship) or `firstName` and `lastName`, never both. Without `legalEntity` the location’s, else the default one. Refused when the person already has an employment with that legal entity on one of these days. A move without a gap keeps the seniority date. Team, manager, location, job title and cost centre become the first org entry, a `template` (default: the default template; null for none) the first working time. Returns the employment `id`, the person `employee` and `warnings` about a fixed term without an objective reason (over-two-years, over-three-extensions, earlier-employment).',
     effect: 'write',
     api: true,
-    input: {
-      employee: f.ref('employees', { label: 'Person', description: 'A person HR Core already knows (from listPeople).' }),
-      firstName: f.string({ maxLength: 100, label: 'First name' }),
-      lastName: f.string({ maxLength: 100, label: 'Last name' }),
-      displayName: f.string({ maxLength: 200, label: 'Called' }),
-      workEmail: f.string({ maxLength: 320, label: 'Work email', description: 'Unique; stored in lower case.' }),
-      workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'International format, e.g. +49 30 1234567.' }),
-      account: f.person({ label: 'Openbase account', description: 'The person’s account in the workspace, when they have one.' }),
-      legalEntity: ref('Legal entity', 'The legal entity employing the person; default: the one running the location, else the workspace’s default legal entity'),
-      personnelNumber: f.string({ maxLength: 40, label: 'Personnel number', description: 'Unique within the legal entity.' }),
-      relationship: f.enum(RELATIONSHIPS, { label: 'Relationship', description: 'Default: employee.' }),
-      startDate: f.date({ required: true, label: 'Start', description: 'First working day, YYYY-MM-DD.' }),
-      seniorityDate: date('Counts from', 'Seniority date, when it differs from the start.'),
-      probationEndDate: date('Probation ends'),
-      probationMonths: f.number({ min: 1, max: 6, integer: true, label: 'Probation (months)', description: 'Instead of probationEndDate: the probation ends the day before the same date that many months after the start.' }),
-      contractEndDate: date('Contract ends', 'For fixed-term contracts.'),
-      fixedTermWithReason: f.boolean({ label: 'Objective reason', description: 'The fixed term has an objective reason (§ 14 (1) TzBfG).' }),
-      exitDate: date('Ends', 'When the end is already known.'),
-      previous: ref('Follows', 'The employment of the same person this one follows; default: their latest one'),
-      team: ref('Team', 'The team'),
-      manager: ref('Manager', 'The person the new employee reports to'),
-      location: ref('Location', 'The location'),
-      workMode: f.enum(WORK_MODES, { label: 'Works', description: 'office, hybrid or remote.' }),
-      jobTitle: f.string({ maxLength: 200, label: 'Job title' }),
-      costCenter: f.string({ maxLength: 40, label: 'Cost centre' }),
-      dottedLineManager: ref('Dotted-line manager', 'A second manager who sees the person like the line manager'),
-      jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
-      collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
-      template: f.ref('workingTimeTemplates', { label: 'Working time', description: 'A working-time template for the first working time.' }),
-      inviteLanguage: f.enum(INVITE_LANGUAGES, { label: 'Invite to Openbase in', description: 'Invites the person’s Openbase account by their work email, in this language, once hired (as inviteAccounts); the answer says what became of it in `invite`.' }),
-    },
+    input: hireInputs,
   },
   async (input, ctx) => {
-    const scope = await requireAnyHr(ctx)
-    if (Boolean(input.employee) === Boolean(trimmed(input.lastName))) {
-      throw invalid('Name the person: either employee (someone HR Core knows) or firstName and lastName (someone new)', ['give exactly one of employee, lastName'])
-    }
-    if (input.probationMonths && input.probationEndDate) throw invalid('Give the probation as an end date or in months, not both', ['probationMonths: leave out with probationEndDate'])
-    const probationEndDate = input.probationEndDate ?? (input.probationMonths ? addDays(addMonths(input.startDate, input.probationMonths), -1) : null)
-    const issues = datesIssues({ ...input, probationEndDate })
-    if (issues.length) throw invalid('The dates do not fit together', issues)
-    let person: Rec<'employees'> | null = null
-    if (input.employee) {
-      person = await ctx.db.collection('employees').get(input.employee)
-      if (!person) throw notFound('Person')
-    } else {
-      if (!trimmed(input.firstName)) throw invalid('A new person needs a first name', ['firstName: required with lastName'])
-      await workEmailOf(ctx, input.workEmail)
-      checkPhone('workPhone', input.workPhone)
-      await checkAccountFree(ctx, input.account)
-    }
-    const team = await optional(ctx, 'teams', input.team, 'team')
-    const manager = await optional(ctx, 'employees', input.manager, 'manager')
-    if (manager && person && manager.id === person.id) throw invalid('Nobody is their own manager')
-    const dotted = await optional(ctx, 'employees', input.dottedLineManager, 'dotted-line manager')
-    if (dotted && person && dotted.id === person.id) throw invalid('Nobody is their own manager')
-    const location = await optional(ctx, 'locations', input.location, 'location')
-    const legalEntity = input.legalEntity
-      ? await existing(ctx, 'legalEntities', input.legalEntity, 'legal entity')
-      : ((location?.legalEntity ? await ctx.db.collection('legalEntities').get(location.legalEntity) : null) ?? (await defaultLegalEntity(ctx)))
-    const place = { legalEntity: legalEntity.id, location: location?.id ?? null, team: team?.id ?? null, relationship: input.relationship ?? 'employee' }
-    requireHrOf(scope, place)
-    if (legalEntity.dissolvedOn && input.startDate >= legalEntity.dissolvedOn) throw conflict(`${legalEntity.name} is dissolved from ${legalEntity.dissolvedOn}: nobody is hired into it`)
-    const covering = await teamMembers(ctx, [place])
-    const template = input.template
-      ? await ctx.db.collection('workingTimeTemplates').get(input.template)
-      : input.template === undefined
-        ? ((await ctx.db.collection('workingTimeTemplates').list({ where: { isDefault: true }, limit: 1 }))[0] ?? null)
-        : null
-    if (input.template && !template) throw notFound('Working-time template')
-    let previous: Rec<'employments'> | null = null
-    if (person) {
-      if (input.previous) {
-        previous = await existing(ctx, 'employments', input.previous, 'previous employment')
-        if (previous.employee !== person.id) throw invalid('The previous employment belongs to someone else')
-      } else {
-        const earlier = await listAll(ctx, 'employments', { employee: person.id })
-        previous = [...earlier].sort((a, b) => b.startDate.localeCompare(a.startDate))[0] ?? null
-      }
-    } else if (input.previous) throw invalid('A new person has no previous employment', ['previous: only with employee'])
-
-    if (person) await checkNoOverlap(ctx, { employee: person.id, legalEntity: legalEntity.id, startDate: input.startDate, exitDate: input.exitDate ?? null, contractEndDate: input.contractEndDate ?? null })
-    const costCenter = trimmed(input.costCenter) ?? team?.costCenter ?? null
-    await checkCostCenter(ctx, costCenter, legalEntity.id)
-    // HR of one legal entity may not change it; HR Core numbers their hires right after, as the app.
-    const numbering = trimmed(input.personnelNumber) || !scope.all ? null : await nextPersonnelNumber(ctx, legalEntity)
-    const fullTime = (location?.fullTimeHours ?? legalEntity.fullTimeHours) || null
-
-    const employment = {
-      legalEntity: legalEntity.id,
-      personnelNumber: trimmed(input.personnelNumber) ?? numbering?.number ?? null,
-      relationship: input.relationship ?? 'employee',
-      startDate: input.startDate,
-      // A move without a gap (to another legal entity, a new relationship) keeps the seniority unless HR gives another date.
-      seniorityDate: input.seniorityDate !== undefined ? input.seniorityDate : previous && previous.exitDate === addDays(input.startDate, -1) ? (previous.seniorityDate ?? previous.startDate) : null,
-      probationEndDate,
-      contractEndDate: input.contractEndDate ?? null,
-      fixedTermWithReason: input.contractEndDate ? (input.fixedTermWithReason ?? false) : null,
-      contractExtensions: input.contractEndDate ? 0 : null,
-      exitDate: input.exitDate ?? null,
-      previous: previous?.id ?? null,
-      team: team?.id ?? null,
-      manager: manager?.id ?? null,
-      location: location?.id ?? null,
-      workMode: input.workMode ?? null,
-      jobTitle: trimmed(input.jobTitle),
-      costCenter,
-      dottedLineManager: dotted?.id ?? null,
-      jobDescription: trimmed(input.jobDescription),
-      collectiveAgreement: trimmed(input.collectiveAgreement),
-      // Set here, not only by the trigger: an HR team may write the new records only once its people are named on them.
-      teamHr: covering.team,
-      exitHr: covering.exits,
-      account: person ? (person.account ?? null) : (input.account ?? null),
-    }
-    const templateWeeks = template ? await storedWeeks(ctx, { template: template.id }) : []
-    const who = person ? person.id : { result: 'person' }
-    const { results } = await ctx.db.atomic({
-      operations: [
-        ...(person
-          ? []
-          : [
-              {
-                op: 'insert' as const,
-                collection: 'employees' as const,
-                as: 'person',
-                data: { firstName: trimmed(input.firstName)!, lastName: trimmed(input.lastName)!, displayName: trimmed(input.displayName), workEmail: trimmed(input.workEmail)?.toLowerCase() ?? null, workPhone: trimmed(input.workPhone), account: input.account ?? null, teamHr: covering.team },
-              },
-            ]),
-        { op: 'insert', collection: 'employments', as: 'employment', data: { ...employment, employee: who } },
-        {
-          op: 'insert',
-          collection: 'orgAssignments',
-          data: {
-            employment: { result: 'employment' },
-            validFrom: input.startDate,
-            team: employment.team,
-            manager: employment.manager,
-            location: employment.location,
-            workMode: employment.workMode,
-            jobTitle: employment.jobTitle,
-            costCenter: employment.costCenter,
-            dottedLineManager: employment.dottedLineManager,
-          },
-        },
-        ...(numbering ? [{ op: 'update' as const, collection: 'legalEntities' as const, id: legalEntity.id, patch: { nextPersonnelNumber: numbering.next }, expectedVersion: legalEntity.version }] : []),
-        ...(template
-          ? [
-              {
-                op: 'insert' as const,
-                collection: 'workingTimes' as const,
-                as: 'time',
-                data: {
-                  employment: { result: 'employment' },
-                  validFrom: input.startDate,
-                  template: template.id,
-                  model: template.name,
-                  kind: template.kind,
-                  hoursMon: template.hoursMon ?? 0,
-                  hoursTue: template.hoursTue ?? 0,
-                  hoursWed: template.hoursWed ?? 0,
-                  hoursThu: template.hoursThu ?? 0,
-                  hoursFri: template.hoursFri ?? 0,
-                  hoursSat: template.hoursSat ?? 0,
-                  hoursSun: template.hoursSun ?? 0,
-                  weeks: templateWeeks.length + 1,
-                  rotationFrom: templateWeeks.length ? input.startDate : null,
-                  ...weekFigures(weeksOf(template, templateWeeks)),
-                  fullTimeHours: fullTime,
-                  fte: fteOf(weekFigures(weeksOf(template, templateWeeks)).weeklyHours, fullTime),
-                  leaveEntitlement: template.leaveEntitlement ?? null,
-                },
-              },
-              ...templateWeeks.map((w, i) => ({ op: 'insert' as const, collection: 'workingTimeWeeks' as const, data: { workingTime: { result: 'time' }, week: i + 2, ...w } })),
-            ]
-          : []),
-      ],
-    })
-    const made = results[person ? 0 : 1] as { id: string }
-    const personId = person ? person.id : (results[0] as { id: string }).id
-    const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
-    // A rehire keeps the person's access; a fixed-term contract ends it after its last day.
-    await syncAccessEnd(ctx, personId)
-    if (!input.inviteLanguage) return { id: made.id, employee: personId, warnings }
+    const made = await writeHire(ctx, input, await planHire(ctx, input))
+    if (!input.inviteLanguage) return made
     // The hire stands whatever becomes of the invite; the answer says what did.
-    const hired = await ctx.db.collection('employees').get(personId)
+    const hired = await ctx.db.collection('employees').get(made.employee)
     const sent = hired ? await invitePeople(ctx, [hired], input.inviteLanguage) : null
-    return { id: made.id, employee: personId, warnings, invite: sent?.notChosen ? 'not_chosen' : (sent?.results[0]?.status ?? 'failed') }
+    return { ...made, invite: sent?.notChosen ? 'not_chosen' : (sent?.results[0]?.status ?? 'failed') }
   },
 )
 
@@ -1047,7 +1065,7 @@ export const listPeople = defineAction(
           locations: [...new Set(scope.teams.flatMap((t) => [...(t.locations ?? []), ...(ownOf(t, 'location') ? [scope.mine!.location!] : [])]))],
           teams: [...new Set(scope.teams.flatMap((t) => [...(t.teamsCovered ?? []), ...(ownOf(t, 'team') ? [scope.mine!.team!] : [])]))],
         }
-    return { people: rows, total: rows.length, mine, hr: isAnyHr(scope), hrLimits, canDelete: hasRight(scope, 'deletion'), canPrivate: hasRight(scope, 'personalDetails'), canExport: hasRight(scope, 'export') }
+    return { people: rows, total: rows.length, mine, hr: isAnyHr(scope), hrLimits, canDelete: hasRight(scope, 'deletion'), canPrivate: hasRight(scope, 'personalDetails'), canExport: hasRight(scope, 'export'), canImport: hasRight(scope, 'imports') }
   },
 )
 

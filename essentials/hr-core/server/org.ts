@@ -299,7 +299,7 @@ export const saveHrTeam = defineAction(
   {
     title: 'Save HR team',
     description:
-      'Creates an HR team, or changes one when `team` is given: its name, its people, what it covers (`everywhere`, or `legalEntities`, `locations` and/or `teams` with the teams inside them, or with `own` each member’s own legal entity, location or team; `relationships` narrows it, e.g. to apprentices) and its rights beyond people, employments, organisation and working time: `exits`, `personalDetails`, `pay` (base pay, pay components and one-time payments), `deletion` (needs personalDetails), `notes` and `export`. Its people read and change only the people it covers. Fields left out keep their value. HR of the workspace only. Returns the team.',
+      'Creates an HR team, or changes one when `team` is given: its name, its people, what it covers (`everywhere`, or `legalEntities`, `locations` and/or `teams` with the teams inside them, or with `own` each member’s own legal entity, location or team; `relationships` narrows it, e.g. to apprentices) and its rights beyond people, employments, organisation and working time: `exits`, `personalDetails`, `pay` (base pay, pay components and one-time payments), `deletion` (needs personalDetails), `notes`, `export` and `imports` (import people and dated entries from files). Its people read and change only the people it covers. Fields left out keep their value. HR of the workspace only. Returns the team.',
     effect: 'write',
     input: {
       team: f.ref('hrTeams', { label: 'HR team', description: 'Leave out to create one.' }),
@@ -317,6 +317,7 @@ export const saveHrTeam = defineAction(
       notes: f.boolean({ label: 'Notes' }),
       export: f.boolean({ label: 'Export' }),
       pay: f.boolean({ label: 'Pay' }),
+      imports: f.boolean({ label: 'Import', description: 'Import people, employments and dated entries from files for the people the team covers.' }),
     },
   },
   async (input, ctx) => {
@@ -331,7 +332,7 @@ export const saveHrTeam = defineAction(
       ...(input.teams !== undefined ? { teams: [...new Set(input.teams ?? [])], teamsCovered: [...coveredTeams(await listAll(ctx, 'teams'), input.teams ?? [])].slice(0, 500) } : {}),
       ...(input.relationships !== undefined ? { relationships: [...new Set(input.relationships ?? [])] } : {}),
       ...(input.own !== undefined ? { own: [...new Set(input.own ?? [])] } : {}),
-      ...patchOf(input, ['everywhere', 'exits', 'personalDetails', 'deletion', 'notes', 'export', 'pay']),
+      ...patchOf(input, ['everywhere', 'exits', 'personalDetails', 'deletion', 'notes', 'export', 'pay', 'imports']),
     }
     const next = { ...(before ?? {}), ...patch } as Partial<Rec<'hrTeams'>>
     if (!next.name) throw invalid('An HR team needs a name', ['name: required'])

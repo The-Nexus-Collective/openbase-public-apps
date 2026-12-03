@@ -3,6 +3,7 @@ import { cancelSigning, dropPersonPreviews, personSignings, previewSigning, refr
 import app from '../openbase.app'
 import { fingerprintOf, followedFingerprint } from '../shared/synced'
 import { defaultLegalEntity, today, type Ctx } from './model'
+import { hrImport } from './import'
 import { readerApps, saveReaderApps, deleteCostCenter, deleteHrTeam, deleteJobTitle, deleteLegalEntity, deleteLocation, deleteTeam, deleteView, orgData, saveCostCenter, saveHrTeam, saveJobTitle, saveLegalEntity, saveLocation, saveTeam, saveView } from './org'
 import { assign, bulkAssign, endEmployment, hire, listPeople, personOverview, removeAssignment, removePersonalChange, savePersonalDetails, syncShareLists, takeBackExit, updateEmployment, updatePerson } from './people'
 import { afterEmploymentChange, applyPersonalChanges, refreshBirthdays, refreshDirectory, refreshTeamHr, runDaily, sendPermitReminders, sendReminders, syncBirthday } from './sync'
@@ -306,6 +307,7 @@ export default createWorker(app, {
     cancelSigning,
     personSignings,
     saveFigureSettings,
+    ...hrImport.actions,
   },
-  triggers: { accountJoined, accountEnded, accountRestored, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted },
+  triggers: { accountJoined, accountEnded, accountRestored, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted, ...hrImport.triggers },
 })

@@ -35,7 +35,7 @@ export type PersonRow = {
 }
 /** Where HR teams may hire: the legal entities, locations and teams they cover; null for HR of the whole company. */
 export type HrLimits = { legalEntities: string[]; locations: string[]; teams: string[] } | null
-export type PeopleResult = { people: PersonRow[]; total: number; mine: string | null; hr: boolean; hrLimits: HrLimits; canDelete: boolean; canPrivate: boolean; canExport: boolean }
+export type PeopleResult = { people: PersonRow[]; total: number; mine: string | null; hr: boolean; hrLimits: HrLimits; canDelete: boolean; canPrivate: boolean; canExport: boolean; canImport: boolean }
 
 type Named = { teamName: string | null; locationName: string | null; managerName: string | null; dottedLineManagerName: string | null }
 export type EmploymentView = Rec<'employments'> &

@@ -91,7 +91,7 @@ export function SettingsPage() {
                       : [...(team.legalEntities ?? []).map((id) => entityName.get(id)), ...(team.locations ?? []).map((id) => locationName.get(id))].filter(Boolean).join(', ')
                   }
                   meta={t('peopleCount', { n: (team.people ?? []).length })}
-                  properties={(['exits', 'personalDetails', 'pay', 'deletion'] as const).filter((r) => team[r]).map((r) => ({ type: 'tag' as const, label: t(`right_${r}`) }))}
+                  properties={(['exits', 'personalDetails', 'pay', 'deletion', 'imports'] as const).filter((r) => team[r]).map((r) => ({ type: 'tag' as const, label: t(`right_${r}`) }))}
                   onPress={hr ? () => setHrTeam(team) : undefined}
                   menu={hr ? del : undefined}
                   onMenuSelect={() => void attempt(() => removeHrTeam.run({ team: team.id }))}
@@ -282,14 +282,14 @@ function EntityDialog({ entity, onClose }: { entity: Rec<'legalEntities'> | 'new
   )
 }
 
-const RIGHTS = ['exits', 'personalDetails', 'pay', 'deletion', 'notes', 'export'] as const
+const RIGHTS = ['exits', 'personalDetails', 'pay', 'deletion', 'notes', 'export', 'imports'] as const
 
 function HrTeamDialog({ team, entities, locations, teams, onClose }: { team: Rec<'hrTeams'> | 'new' | null; entities: readonly Rec<'legalEntities'>[]; locations: readonly Rec<'locations'>[]; teams: readonly Rec<'teams'>[]; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveHrTeam')
   const existing = team && team !== 'new' ? team : null
   // New teams may keep notes and export, as HR does; exits, personal details, pay and deletion are given on purpose.
-  const empty = { name: '', people: [] as string[], everywhere: false, legalEntities: [] as string[], locations: [] as string[], teams: [] as string[], relationships: [] as string[], own: [] as string[], exits: false, personalDetails: false, pay: false, deletion: false, notes: true, export: true }
+  const empty = { name: '', people: [] as string[], everywhere: false, legalEntities: [] as string[], locations: [] as string[], teams: [] as string[], relationships: [] as string[], own: [] as string[], exits: false, personalDetails: false, pay: false, deletion: false, notes: true, export: true, imports: false }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     setForm(
@@ -309,6 +309,7 @@ function HrTeamDialog({ team, entities, locations, teams, onClose }: { team: Rec
             deletion: Boolean(existing.deletion),
             notes: Boolean(existing.notes),
             export: Boolean(existing.export),
+            imports: Boolean(existing.imports),
           }
         : empty,
     )

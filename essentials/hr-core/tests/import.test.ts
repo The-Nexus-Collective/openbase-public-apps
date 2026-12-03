@@ -1,0 +1,238 @@
+import { strToU8, zipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
+import type { FileRef } from '@openbase/app-sdk'
+import { as, day, hr, people, settle, unique } from './helpers'
+
+type Run = {
+  id: string
+  state: string
+  mapping: Record<string, number>
+  counts: Record<string, number>
+  missing: { lookup: string; field: string; value: string; rows: number }[]
+  rows: { line: number; status: string; reason: string | null; issues: string[] }[]
+  report: FileRef | null
+  canUndo: boolean
+}
+
+type Client = typeof hr
+
+async function upload(client: Client, name: string, body: string | Uint8Array, type = 'text/csv'): Promise<FileRef> {
+  return client.files.upload(new Blob([typeof body === 'string' ? body : new Uint8Array(body)], { type }), { collection: 'importRuns', field: 'source', name })
+}
+
+/** Uploads a file, starts an import and runs its dry run to the end. */
+async function dryRun(client: Client, target: string, name: string, body: string | Uint8Array, input: Record<string, unknown> = {}): Promise<Run> {
+  const run = await client.action<Run>('importStart', { target, file: await upload(client, name, body, typeof body === 'string' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') })
+  await client.action('importCheck', { run: run.id, ...input })
+  await settle()
+  return client.action<Run>('importStatus', { run: run.id })
+}
+
+async function runIt(client: Client, run: string, create: string[] = []): Promise<Run> {
+  await client.action('importRun', { run, create })
+  await settle()
+  return client.action<Run>('importStatus', { run })
+}
+
+const csv = (rows: string[][]) => rows.map((r) => r.join(';')).join('\n')
+
+describe('import', () => {
+  it('[S216] HR imports people from a spreadsheet: a dry run that writes nothing, missing teams created when ticked, managers from the same file', async () => {
+    const tag = unique('imp').replace(/\W/g, '').toLowerCase()
+    const team = unique('Plattform')
+    const file = csv([
+      ['Vorname', 'Nachname', 'E-Mail (Arbeit)', 'Eintritt', 'Team', 'Führungskraft', 'Beschäftigungsart'],
+      ['Ada', 'Lovelace', `ada-${tag}@x.de`, '01.02.2024', team, '', 'Angestellt'],
+      ['Bo', 'Brand', `bo-${tag}@x.de`, '2024-03-01', team, `ada-${tag}@x.de`, 'Praktikum'],
+      ['Cy', 'Nobody', '', '2024-03-01', '', '', ''],
+      ['Dee', 'Date', `dee-${tag}@x.de`, '31.02.2024', '', '', ''],
+    ])
+    const checked = await dryRun(hr, 'people', 'Mitarbeitende.csv', file)
+    expect(checked.mapping).toMatchObject({ firstName: 0, lastName: 1, workEmail: 2, startDate: 3, team: 4, manager: 5, relationship: 6 })
+    expect(checked.state).toBe('checked')
+    expect(checked.counts).toMatchObject({ create: 2, failed: 2 })
+    expect(checked.missing).toEqual([{ lookup: 'team', field: 'team', value: team, rows: 2 }])
+    expect(await hr.collection('employees').list({ where: { workEmail: `ada-${tag}@x.de` } })).toEqual([])
+    const failed = Object.fromEntries(checked.rows.filter((r) => r.status === 'failed').map((r) => [r.line, r.reason]))
+    expect(failed[4]).toMatch(/work email or a personnel number/)
+    expect(failed[5]).toMatch(/Eintritt/)
+
+    const done = await runIt(hr, checked.id, [`team:${team}`])
+    expect(done.state).toBe('done')
+    expect(done.counts).toMatchObject({ created: 2, failed: 2 })
+    const [ada] = await hr.collection('employees').list({ where: { workEmail: `ada-${tag}@x.de` } })
+    const [bo] = await hr.collection('employees').list({ where: { workEmail: `bo-${tag}@x.de` } })
+    const [boJob] = await hr.collection('employments').list({ where: { employee: bo!.id } })
+    const [made] = await hr.collection('teams').list({ where: { name: team } })
+    expect(boJob).toMatchObject({ manager: ada!.id, team: made!.id, relationship: 'intern', startDate: '2024-03-01', state: 'active' })
+    expect(done.report?.name).toMatch(/\.csv$/)
+    expect(done.canUndo).toBe(true)
+  })
+
+  it('[S217] a second import finds people by work email, else by personnel number and legal entity, and updates or leaves them as the person chose', async () => {
+    const tag = unique('re').replace(/\W/g, '').toLowerCase()
+    const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Reimport GmbH') })
+    const first = await dryRun(hr, 'people', 'first.csv', csv([
+      ['First name', 'Last name', 'Work email', 'Personnel number', 'Legal entity', 'Start', 'Job title'],
+      ['Eve', 'Early', `eve-${tag}@x.de`, `E-${tag}`, entity.name, day(-200), 'Engineer'],
+      ['Finn', 'Fold', '', `F-${tag}`, entity.name, day(-100), 'Engineer'],
+    ]))
+    expect(first.counts).toMatchObject({ create: 2 })
+    await runIt(hr, first.id)
+    const again = csv([
+      ['Work email', 'Personnel number', 'Legal entity', 'First name', 'Last name', 'Job title'],
+      [`eve-${tag}@x.de`, '', entity.name, 'Eve', 'Earlier', 'Lead engineer'],
+      ['', `F-${tag}`, entity.name, 'Finn', 'Fold', 'Engineer'],
+      [`eve-${tag}@x.de`, '', '', 'Eve', 'Twice', ''],
+    ])
+    const leave = await dryRun(hr, 'people', 'again.csv', again, { existing: 'skip' })
+    expect(leave.counts).toMatchObject({ skip: 2, failed: 1 })
+    expect(leave.rows.find((r) => r.line === 4)?.reason).toBe('Same as row 2')
+    expect((await runIt(hr, leave.id)).counts).toMatchObject({ skipped: 2 })
+
+    const change = await dryRun(hr, 'people', 'again.csv', again)
+    expect(change.counts).toMatchObject({ update: 2, failed: 1 })
+    const changed = await runIt(hr, change.id)
+    expect(changed.counts).toMatchObject({ updated: 1, skipped: 1, failed: 1 })
+    const [eve] = await hr.collection('employees').list({ where: { workEmail: `eve-${tag}@x.de` } })
+    expect(eve!.lastName).toBe('Earlier')
+    const [job] = await hr.collection('employments').list({ where: { employee: eve!.id } })
+    expect(job!.jobTitle).toBe('Lead engineer')
+    expect(await hr.collection('orgAssignments').list({ where: { employment: job!.id } })).toHaveLength(1)
+    expect(await hr.collection('employees').list({ where: { lastName: 'Fold' } })).toHaveLength(1)
+  })
+
+  it('[S218] HR undoes an import within 7 days: imported people go, newest first, except someone HR changed since', async () => {
+    const tag = unique('undo').replace(/\W/g, '').toLowerCase()
+    const checked = await dryRun(hr, 'people', 'undo.csv', csv([
+      ['First name', 'Last name', 'Work email', 'Start'],
+      ['Gil', 'Gone', `gil-${tag}@x.de`, day(-300)],
+      ['Hal', 'Here', `hal-${tag}@x.de`, day(-300)],
+    ]))
+    const done = await runIt(hr, checked.id)
+    expect(done.canUndo).toBe(true)
+    const [hal] = await hr.collection('employees').list({ where: { workEmail: `hal-${tag}@x.de` } })
+    await hr.action('updatePerson', { employee: hal!.id, displayName: 'Hally' })
+    await expect(hr.action('removeHire', { employee: hal!.id })).rejects.toMatchObject({ status: 409 })
+    await hr.action('importUndo', { run: checked.id })
+    await settle()
+    const undone = await hr.action<Run>('importStatus', { run: checked.id })
+    expect(undone.state).toBe('undone')
+    expect(undone.counts).toMatchObject({ undone: 1, kept: 1 })
+    expect(await hr.collection('employees').list({ where: { workEmail: `gil-${tag}@x.de` } })).toEqual([])
+    expect(await hr.collection('employees').list({ where: { workEmail: `hal-${tag}@x.de` } })).toHaveLength(1)
+    await expect(hr.action('importUndo', { run: checked.id })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('[S219] an HR team imports only with the import right and only into the legal entities it covers; others are refused', async () => {
+    const tag = unique('team').replace(/\W/g, '').toLowerCase()
+    const mine = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Nord GmbH') })
+    const other = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Süd GmbH') })
+    const member = as('member')
+    const team = await hr.action<{ id: string }>('saveHrTeam', { name: unique('HR Nord'), people: [people.member.id], legalEntities: [mine.id] })
+    try {
+      await expect(member.action('importDescribe', { target: 'people' })).rejects.toMatchObject({ status: 403 })
+      await expect(member.action('importStart', { target: 'people', file: await upload(member, 'x.csv', 'Work email\na@x.de') })).rejects.toMatchObject({ status: 403 })
+      await hr.action('saveHrTeam', { team: team.id, imports: true })
+      await settle()
+      const described = await member.action<{ fields: { key: string; label: string }[] }>('importDescribe', { target: 'people' })
+      expect(described.fields.find((f) => f.key === 'workEmail')?.label).toBe('Work email')
+      const file = csv([
+        ['First name', 'Last name', 'Work email', 'Legal entity', 'Start', 'Team'],
+        ['Ida', 'Inside', `ida-${tag}@x.de`, mine.name, day(-30), ''],
+        ['Jon', 'Outside', `jon-${tag}@x.de`, other.name, day(-30), ''],
+        ['Kai', 'Nowhere', `kai-${tag}@x.de`, unique('Gibt es nicht GmbH'), day(-30), ''],
+        ['Lu', 'Newteam', `lu-${tag}@x.de`, mine.name, day(-30), unique('Neu')],
+      ])
+      const checked = await dryRun(member, 'people', 'nord.csv', file)
+      const status = Object.fromEntries(checked.rows.map((r) => [r.line, r]))
+      expect(checked.counts).toMatchObject({ create: 1, failed: 3 })
+      expect(status[3]).toMatchObject({ status: 'failed', reason: expect.stringMatching(/HR teams that cover them|import right/) })
+      expect(status[4]).toMatchObject({ status: 'failed', reason: expect.stringMatching(/not found/) })
+      expect(status[5]).toMatchObject({ status: 'failed', reason: expect.stringMatching(/whole company creates teams/) })
+      await expect(dryRun(member, 'teams', 'teams.csv', 'Name\nX')).resolves.toMatchObject({ counts: { failed: 1 } })
+      const done = await runIt(member, checked.id)
+      expect(done.counts).toMatchObject({ created: 1 })
+      await expect(as('colleague').action('importStatus', { run: checked.id })).rejects.toMatchObject({ status: 404 })
+    } finally {
+      await hr.action('deleteHrTeam', { team: team.id })
+    }
+  })
+
+  it('[S220] HR imports teams inside each other and locations of a legal entity, and a second file updates them', async () => {
+    const dept = unique('Technik')
+    const sub = unique('Backend')
+    const entity = await hr.action<{ id: string; name: string }>('saveLegalEntity', { name: unique('Ort GmbH') })
+    const teams = await dryRun(hr, 'teams', 'teams.csv', csv([
+      ['Name', 'Teil von', 'Art', 'Nummer'],
+      [sub, dept, 'Team', ''],
+      [dept, '', 'Abteilung', 'TEC'],
+    ]))
+    expect(teams.counts).toMatchObject({ create: 2 })
+    expect((await runIt(hr, teams.id)).counts).toMatchObject({ created: 2 })
+    const [d] = await hr.collection('teams').list({ where: { name: dept } })
+    const [s] = await hr.collection('teams').list({ where: { name: sub } })
+    expect(d).toMatchObject({ kind: 'department', code: 'TEC' })
+    expect(s!.parent).toBe(d!.id)
+
+    const place = unique('Hamburg')
+    const locations = await dryRun(hr, 'locations', 'orte.csv', csv([
+      ['Name', 'Ort', 'Land', 'Gesellschaft', 'Feiertage'],
+      [place, 'Hamburg', 'de', entity.name, 'DE-HH'],
+    ]))
+    expect((await runIt(hr, locations.id)).counts).toMatchObject({ created: 1 })
+    const [loc] = await hr.collection('locations').list({ where: { name: place } })
+    expect(loc).toMatchObject({ city: 'Hamburg', country: 'DE', legalEntity: entity.id, holidayCalendar: 'DE-HH' })
+
+    const renamed = await dryRun(hr, 'locations', 'orte.csv', csv([['Name', 'Ort'], [place, 'Altona']]))
+    expect((await runIt(hr, renamed.id)).counts).toMatchObject({ updated: 1 })
+    expect((await hr.collection('locations').get(loc!.id))!.city).toBe('Altona')
+  })
+
+  it('[S221] an Excel workbook of 60 people stops at the end of a step, then runs in steps of at most 50 rows, and the time per hire row leaves room in a step', async () => {
+    const tag = unique('xl').replace(/\W/g, '').toLowerCase()
+    const rows = Array.from({ length: 60 }, (_, i) => [`P${i}`, `Person ${tag}`, `p${i}-${tag}@x.de`, String(45658 + i)])
+    const book = workbook([['First name', 'Last name', 'Work email', 'Start'], ...rows])
+    const checked = await dryRun(hr, 'people', 'people.xlsx', book)
+    expect(checked.counts).toMatchObject({ create: 60 })
+    await hr.action('importRun', { run: checked.id, create: [] })
+    await hr.action('importStop', { run: checked.id })
+    await settle()
+    // The stop lands before the first step or while it runs (timers start at once on the platform): either way the run halts at a step's end.
+    const stopped = await hr.action<Run & { done: number }>('importStatus', { run: checked.id })
+    expect(stopped.state).toBe('stopped')
+    expect([0, 50]).toContain(stopped.done)
+    expect(await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).toHaveLength(stopped.done)
+    await hr.action('importContinue', { run: checked.id })
+    const started = Date.now()
+    await settle()
+    const ms = Date.now() - started
+    const done = await hr.action<Run & { done: number }>('importStatus', { run: checked.id })
+    expect(done).toMatchObject({ state: 'done', done: 60, counts: { created: 60 } })
+    const chunks = await hr.collection('importChunks').list({ where: { run: checked.id, phase: 'run' } })
+    expect(chunks.map((c) => (c.rows as unknown[]).length).sort((a, b) => b - a)).toEqual([50, 10])
+    const perRow = ms / 60
+    console.log(`[S221] import: ${Math.round(perRow)} ms per hire row, ${Math.round(perRow * 50)} ms for a step of 50 rows`)
+    // A step stops taking rows after 60 seconds and the platform cuts it at 120: 50 rows must fit with room to spare.
+    expect(perRow * 50).toBeLessThan(60_000)
+    const [first] = await hr.collection('employees').list({ where: { workEmail: `p0-${tag}@x.de` } })
+    const [job] = await hr.collection('employments').list({ where: { employee: first!.id } })
+    expect(job!.startDate).toBe('2025-01-01')
+  })
+})
+
+/** A minimal XLSX workbook with one sheet of inline strings; numbers stay numbers. */
+function workbook(rows: string[][]): Uint8Array {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  const col = (i: number) => String.fromCharCode(65 + i)
+  const sheet = rows
+    .map((r, y) => `<row r="${y + 1}">${r.map((v, x) => (/^\d+$/.test(v) && y > 0 ? `<c r="${col(x)}${y + 1}" s="1"><v>${v}</v></c>` : `<c r="${col(x)}${y + 1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`)).join('')}</row>`)
+    .join('')
+  return zipSync({
+    'xl/workbook.xml': strToU8('<workbook xmlns:r="r"><sheets><sheet name="People" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+    'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${sheet}</sheetData></worksheet>`),
+    'xl/styles.xml': strToU8('<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>'),
+  })
+}
+

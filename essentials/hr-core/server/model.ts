@@ -139,8 +139,8 @@ export async function requireHr(ctx: Ctx): Promise<void> {
 }
 
 /** What an HR team may do beyond people, employments, organisation and working time. */
-export type HrRight = 'exits' | 'personalDetails' | 'deletion' | 'notes' | 'export' | 'pay'
-export const HR_RIGHTS: readonly HrRight[] = ['exits', 'personalDetails', 'deletion', 'notes', 'export', 'pay']
+export type HrRight = 'exits' | 'personalDetails' | 'deletion' | 'notes' | 'export' | 'pay' | 'imports'
+export const HR_RIGHTS: readonly HrRight[] = ['exits', 'personalDetails', 'deletion', 'notes', 'export', 'pay', 'imports']
 
 /** Where an employment is and what it is: what an HR team's coverage is checked against. */
 export type Place = { legalEntity: string; location?: string | null; team?: string | null; relationship?: string | null }
@@ -213,6 +213,7 @@ const RIGHT: Record<HrRight, string> = {
   notes: 'Only HR with the notes right reads and writes HR’s notes here',
   export: 'Only HR with the export right exports people and reports',
   pay: 'Only the person and HR with the pay right see pay here, and only HR with the pay right changes it',
+  imports: 'Only HR with the import right imports people here',
 }
 
 export async function requireAnyHr(ctx: Ctx): Promise<HrScope> {
