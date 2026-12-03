@@ -5,7 +5,7 @@ use std::sync::Arc;
 use openbase_desktop::ApiError;
 use zeroize::Zeroizing;
 
-use crate::backend::{ItemRecord, ItemsPage, SaveItem, VaultBackend, VaultGrants, VaultRecord};
+use crate::backend::{ItemRecord, SaveItem, VaultBackend, VaultGrants, VaultRecord};
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey, digest, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Grant, Scope, VaultAccess};
 use crate::exposure::Base;
@@ -188,6 +188,35 @@ fn envelope_digest(envelope: &Ciphertext) -> Result<String, Error> {
     Ok(digest(&serde_json::to_vec(envelope).map_err(|_| Error::Crypto)?))
 }
 
+pub struct SyncSnapshot {
+    vaults: Vec<(VaultRecord, Result<(VaultGrants, Vec<ItemRecord>), ApiError>)>,
+}
+
+// This worker reads encrypted records only. Keys, trust decisions and local
+// writes stay with the live session on the engine thread.
+pub(crate) fn fetch_snapshot(backend: &dyn VaultBackend) -> Result<SyncSnapshot, ApiError> {
+    let list = backend.list_vaults()?;
+    Ok(SyncSnapshot {
+        vaults: list
+            .into_iter()
+            .map(|vault| {
+                let items = fetch_items(backend, &vault.id);
+                (vault, items)
+            })
+            .collect(),
+    })
+}
+
+fn fetch_items(backend: &dyn VaultBackend, vault: &str) -> Result<(VaultGrants, Vec<ItemRecord>), ApiError> {
+    let mut page = backend.list_items(vault, None, None)?;
+    let mut items = std::mem::take(&mut page.items);
+    while let Some(after) = page.next.take() {
+        page = backend.list_items(vault, Some(&after), None)?;
+        items.append(&mut page.items);
+    }
+    Ok((page.held, items))
+}
+
 impl<S: DeviceStore> Vaults<S> {
     pub fn new(scope: Scope, backend: Arc<dyn VaultBackend>, store: Store, device: Device<S>) -> Vaults<S> {
         Vaults { scope, backend, store, device, open: BTreeMap::new(), bases: BTreeMap::new() }
@@ -214,18 +243,42 @@ impl<S: DeviceStore> Vaults<S> {
         Ok(report)
     }
 
-    pub fn load(&mut self, session: &mut Session, vault: &str) -> Result<Access, VaultError> {
-        let mut page = self.page(session, vault, None)?;
-        let mut items = std::mem::take(&mut page.items);
-        while let Some(after) = page.next.take() {
-            page = self.page(session, vault, Some(&after))?;
-            items.append(&mut page.items);
+    pub(crate) fn apply_snapshot(&mut self, session: &mut Session, snapshot: SyncSnapshot) -> Result<Report, VaultError> {
+        session.revoke_unlisted(&snapshot.vaults.iter().map(|(vault, _)| vault.key_id.clone()).collect::<Vec<_>>());
+        let mut report = Report::new();
+        for held in self.store.vaults(&self.scope)? {
+            if !snapshot.vaults.iter().any(|(vault, _)| vault.id == held.vault.id) {
+                report.push((held.vault.id.clone(), Err(self.lose(session, &held.vault.id))));
+            }
         }
-        if page.held.vault.id != vault || items.iter().any(|item| item.vault != vault) {
+        for (vault, items) in snapshot.vaults {
+            let outcome = self.apply_items(session, &vault.id, items);
+            report.push((vault.id, outcome));
+        }
+        Ok(report)
+    }
+
+    pub fn load(&mut self, session: &mut Session, vault: &str) -> Result<Access, VaultError> {
+        let items = fetch_items(self.backend.as_ref(), vault);
+        self.apply_items(session, vault, items)
+    }
+
+    fn apply_items(
+        &mut self,
+        session: &mut Session,
+        vault: &str,
+        items: Result<(VaultGrants, Vec<ItemRecord>), ApiError>,
+    ) -> Result<Access, VaultError> {
+        let (held, items) = match items {
+            Ok(items) => items,
+            Err(ApiError::Forbidden | ApiError::NotFound) => return Err(self.lose(session, vault)),
+            Err(e) => return Err(VaultError::Api(e)),
+        };
+        if held.vault.id != vault || items.iter().any(|item| item.vault != vault) {
             return Err(Error::Inconsistent.into());
         }
-        let access = self.accept(session, page.held.clone(), &items)?;
-        self.store.keep(&self.scope, &page.held, &items)?;
+        let access = self.accept(session, held.clone(), &items)?;
+        self.store.keep(&self.scope, &held, &items)?;
         Ok(access)
     }
 
@@ -233,14 +286,6 @@ impl<S: DeviceStore> Vaults<S> {
         let held = self.store.vault(&self.scope, vault)?.ok_or(VaultError::NotFound)?;
         self.device.confirm_owner(&self.scope, &held.vault.owner, &held.sender_public_key)?;
         self.reopen(session, held)
-    }
-
-    fn page(&mut self, session: &mut Session, vault: &str, after: Option<&str>) -> Result<ItemsPage, VaultError> {
-        match self.backend.list_items(vault, after, None) {
-            Ok(page) => Ok(page),
-            Err(ApiError::Forbidden | ApiError::NotFound) => Err(self.lose(session, vault)),
-            Err(e) => Err(VaultError::Api(e)),
-        }
     }
 
     fn reopen(&mut self, session: &mut Session, held: VaultGrants) -> Result<Access, VaultError> {

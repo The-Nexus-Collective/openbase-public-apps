@@ -89,6 +89,10 @@ pub(crate) fn spawn(data_dir: String, inbox: Sender<Input>, rx: Receiver<Input>,
 }
 
 fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
+    start_with_backend(data_dir, inbox, shared).0
+}
+
+fn start_with_backend(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> (Core, Option<Arc<Fake>>) {
     let person = Person { name: Some(NAME.into()), email: "walker@example.com".into() };
     let workspace = Workspace { tenant_id: TENANT.into(), slug: TENANT.into(), name: WORKSPACE.into() };
     let desktop = Desktop::offline(ORIGIN, person, vec![workspace]);
@@ -97,17 +101,23 @@ fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
     core.clock = Arc::new(Walk::default());
     core.phase = Phase::Ready;
     core.current = Some(TENANT.into());
-    match space(&core, TENANT, WORKSPACE) {
-        Ok((space, session)) => {
+    let backend = match space(&core, TENANT, WORKSPACE) {
+        Ok((space, session, backend)) => {
             core.spaces.insert(TENANT.into(), space);
-            core.opened(TENANT, session);
+            core.open_cached(TENANT, session);
+            let synced = core.spaces.get_mut(TENANT).unwrap().sync();
+            core.finish_open(TENANT, synced);
+            Some(backend)
         }
-        Err(reason) => core.unavailable = Some(reason),
-    }
-    core
+        Err(reason) => {
+            core.unavailable = Some(reason);
+            None
+        }
+    };
+    (core, backend)
 }
 
-fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session), String> {
+fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session, Arc<Fake>), String> {
     let scope = Scope { workspace: tenant.into(), person: PERSON.into() };
     let (profile, identity) = Identity::create(PERSON, PASSWORD.as_bytes()).map_err(crypto_message)?;
     let (former, _) = Identity::create(FORMER, PASSWORD.as_bytes()).map_err(crypto_message)?;
@@ -118,7 +128,7 @@ fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session), Stri
         state.profiles.insert(PERSON.into(), profile);
         state.profiles.insert(FORMER.into(), former);
     }
-    let backend: Arc<dyn VaultBackend> = fake;
+    let backend: Arc<dyn VaultBackend> = fake.clone();
     let store = match &core.store {
         Some(path) => Store::open(path).map_err(|e| message(&e.into()))?,
         None => Store::memory(),
@@ -156,7 +166,7 @@ fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session), Stri
         outbox: core.store.as_deref().map(Outbox::beside),
         unsynced: Vec::new(),
     };
-    Ok((space, session))
+    Ok((space, session, fake))
 }
 
 fn login(title: &str, username: &str, password: &str, url: &str) -> Contents {
@@ -1004,6 +1014,69 @@ mod tests {
     }
 
     #[test]
+    fn first_sync_serves_browser_and_cached_ssh_while_the_server_read_is_waiting() {
+        use super::{PERSON, TENANT, start_with_backend};
+        use crate::browser::BrowserPerson;
+        use crate::item::{Contents, Field, Section};
+        use crate::ssh::{SshKey, SshKeyKind};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let (mut core, fake) = start_with_backend(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let fake = fake.unwrap();
+        core.handle(Input::Cmd(Command::WalkthroughPersonal));
+        let space = core.spaces.get_mut(TENANT).unwrap();
+        let mut session = space.session.take().unwrap();
+        let personal = space.vaults.vaults(&mut session).into_iter().find(|row| row.name == "Private").unwrap().id;
+        let key = SshKey::generate(SshKeyKind::Ed25519).unwrap().view().unwrap();
+        let item = Contents {
+            title: "Cached SSH fixture".into(),
+            item_type: "SSH Key".into(),
+            sections: vec![Section {
+                title: String::new(),
+                fields: vec![Field { label: "Private key".into(), value: key.private_key, concealed: true, extra: serde_json::Map::new() }],
+                extra: serde_json::Map::new(),
+            }],
+            ..super::note("", "")
+        };
+        space.vaults.create(&mut session, &personal, item).unwrap();
+        let public_key = session.identity().unwrap().public_key().to_string();
+        let (ready, waiting) = channel();
+        let (release, held) = channel();
+        let server = std::thread::spawn(move || {
+            let _guard = fake.state();
+            ready.send(()).unwrap();
+            held.recv_timeout(Duration::from_secs(8)).is_ok()
+        });
+        waiting.recv_timeout(Duration::from_secs(3)).unwrap();
+        core.opened(TENANT, session);
+        assert!(shared.views().screen.syncing);
+        let (browser_reply, browser) = channel();
+        core.handle(Input::Browser(vec![BrowserPerson { person_id: PERSON.into(), public_key }], browser_reply));
+        assert_eq!(browser.try_recv().unwrap().len(), 1);
+        let (ssh_reply, ssh) = channel();
+        core.handle(Input::SshKeys(None, ssh_reply));
+        assert_eq!(ssh.try_recv().unwrap().items.first().unwrap().title, "Cached SSH fixture");
+
+        core.handle(Input::Cmd(Command::Lock));
+        release.send(()).unwrap();
+        assert!(server.join().unwrap());
+        loop {
+            let input = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+            let finished = matches!(input, Input::InitialSync(..));
+            core.handle(input);
+            if finished {
+                break;
+            }
+        }
+        core.publish();
+        assert_eq!(shared.views().screen.state, LockState::Locked);
+        assert!(!shared.views().screen.syncing);
+        assert!(shared.views().account.unlocked_workspaces.is_empty());
+    }
+
+    #[test]
     fn navigation_keeps_integration_availability_independent_of_the_selected_screen() {
         use super::{Desktop, NAME, ORIGIN, Person, TENANT, WORKSPACE, Workspace, space};
 
@@ -1015,7 +1088,7 @@ mod tests {
         let person = Person { name: Some(NAME.into()), email: "walker@example.com".into() };
         let row = |id: &str, name: &str| Workspace { tenant_id: id.into(), slug: id.into(), name: name.into() };
         core.desktop = Desktop::offline(ORIGIN, person, vec![row(TENANT, WORKSPACE), row(other, "Another workspace")]);
-        let (locked, _) = space(&core, other, "Another workspace").unwrap();
+        let (locked, _, _) = space(&core, other, "Another workspace").unwrap();
         core.spaces.insert(other.into(), locked);
         core.publish();
         assert_eq!(shared.views().account.unlocked_workspaces, [TENANT]);

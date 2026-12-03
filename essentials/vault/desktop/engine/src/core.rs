@@ -41,7 +41,7 @@ use crate::ssh_config;
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
-use crate::vaults::{Entry, Listed, Report, Secret, VaultError, VaultView, Vaults};
+use crate::vaults::{Entry, Listed, Report, Secret, SyncSnapshot, VaultError, VaultView, Vaults, fetch_snapshot};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
 
 #[cfg(feature = "walkthrough")]
@@ -155,6 +155,7 @@ pub enum WorkspaceJob {
 pub enum Input {
     Cmd(Command),
     ContinueJob(String, WorkspaceJob),
+    InitialSync(String, u64, Result<SyncSnapshot, ApiError>),
     SignedIn(Result<(), String>),
     Locale(String, Option<String>),
     Range(String, Option<String>),
@@ -1725,6 +1726,8 @@ struct Core {
     quick_selected: Option<(String, String, String)>,
     pending_revocations: BTreeSet<String>,
     next_sync: Duration,
+    initial_sync: BTreeMap<String, (u64, bool)>,
+    next_initial_sync: u64,
     windows: Vec<ItemWindow>,
     recent: Vec<(String, String, String)>,
     opened: Vec<(String, String, String)>,
@@ -1859,6 +1862,8 @@ impl Core {
             quick_selected: None,
             pending_revocations: BTreeSet::new(),
             next_sync: Duration::ZERO,
+            initial_sync: BTreeMap::new(),
+            next_initial_sync: 0,
             windows: Vec::new(),
             recent,
             opened,
@@ -1992,6 +1997,40 @@ impl Core {
     fn handle(&mut self, input: Input) {
         match input {
             Input::Cmd(command) => {
+                // A snapshot taken before a write or an access change may not
+                // overwrite the newer workspace state. Read-only navigation,
+                // integration traffic and activity can proceed without a restart.
+                if !matches!(
+                    command,
+                    Command::Listen(_)
+                        | Command::Workspace(_)
+                        | Command::Refresh
+                        | Command::Unlock(_)
+                        | Command::QuickUnlock
+                        | Command::UnlockRequest { .. }
+                        | Command::SelectVault(_)
+                        | Command::SelectScope(_)
+                        | Command::Sort(_)
+                        | Command::Search(_)
+                        | Command::OpenItem(..)
+                        | Command::OpenLink(..)
+                        | Command::Window(_)
+                        | Command::Reveal(..)
+                        | Command::Copy(..)
+                        | Command::Touch
+                        | Command::Edit(_)
+                        | Command::NewItem(_)
+                        | Command::ChooseItemVault(_)
+                        | Command::CancelEdit
+                        | Command::Quick(_)
+                        | Command::QuickSelect(..)
+                        | Command::Prefill(_)
+                        | Command::BreachCheck(_)
+                ) {
+                    for (_, stale) in self.initial_sync.values_mut() {
+                        *stale = true;
+                    }
+                }
                 let recheck = matches!(
                     command,
                     Command::Lock
@@ -2014,11 +2053,17 @@ impl Core {
                     self.recheck(true);
                 }
             }
-            Input::ContinueJob(tenant, job) => match job {
-                WorkspaceJob::Bulk => self.bulk_in(&tenant, BulkAct::Step),
-                WorkspaceJob::Import => self.import_in(&tenant, ImportAct::Step),
-                WorkspaceJob::Manage => self.manage_in(&tenant, Act::Step),
-            },
+            Input::ContinueJob(tenant, job) => {
+                if let Some((_, stale)) = self.initial_sync.get_mut(&tenant) {
+                    *stale = true;
+                }
+                match job {
+                    WorkspaceJob::Bulk => self.bulk_in(&tenant, BulkAct::Step),
+                    WorkspaceJob::Import => self.import_in(&tenant, ImportAct::Step),
+                    WorkspaceJob::Manage => self.manage_in(&tenant, Act::Step),
+                }
+            }
+            Input::InitialSync(tenant, request, result) => self.initial_sync_ready(&tenant, request, result),
             Input::Range(prefix, body) => {
                 self.watch.received(prefix, body);
                 self.recheck(false);
@@ -2821,6 +2866,9 @@ impl Core {
     }
 
     fn refresh_space(&mut self, tenant: &str, explicit: bool) -> bool {
+        if self.initial_sync.contains_key(tenant) {
+            return false;
+        }
         let Some(space) = self.spaces.get_mut(tenant) else { return false };
         if !space.session.as_mut().is_some_and(|session| !session.locked()) || space.editor.is_some() {
             return false;
@@ -2861,7 +2909,7 @@ impl Core {
         }
     }
 
-    fn opened(&mut self, tenant: &str, session: Session) {
+    fn open_cached(&mut self, tenant: &str, session: Session) {
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         self.next_sync = self.clock.now() + SYNC_INTERVAL;
         space.session = Some(session);
@@ -2870,8 +2918,61 @@ impl Core {
         space.syncing = true;
         self.recheck(true);
         self.publish();
+    }
+
+    fn opened(&mut self, tenant: &str, session: Session) {
+        self.open_cached(tenant, session);
+        self.begin_initial_sync(tenant);
+    }
+
+    fn begin_initial_sync(&mut self, tenant: &str) {
+        let Some(space) = self.spaces.get(tenant) else { return };
+        let backend = Arc::clone(&space.backend);
+        let inbox = self.inbox.clone();
+        let name = tenant.to_string();
+        self.next_initial_sync += 1;
+        let request = self.next_initial_sync;
+        self.initial_sync.insert(name.clone(), (request, false));
+        if std::thread::Builder::new()
+            .name("vault-first-sync".into())
+            .spawn(move || {
+                let result = fetch_snapshot(backend.as_ref());
+                let _ = inbox.send(Input::InitialSync(name, request, result));
+            })
+            .is_err()
+        {
+            self.initial_sync.remove(tenant);
+            if let Some(space) = self.spaces.get_mut(tenant) {
+                space.syncing = false;
+            }
+        }
+    }
+
+    fn initial_sync_ready(&mut self, tenant: &str, request: u64, result: Result<SyncSnapshot, ApiError>) {
+        let Some(&(current, stale)) = self.initial_sync.get(tenant) else { return };
+        if current != request {
+            return;
+        }
+        self.initial_sync.remove(tenant);
         let Some(space) = self.spaces.get_mut(tenant) else { return };
-        let synced = space.sync();
+        let Some(session) = space.session.as_mut().filter(|_| space.syncing) else { return };
+        if session.locked() {
+            return;
+        }
+        if stale {
+            self.begin_initial_sync(tenant);
+            return;
+        }
+        let synced = result.map_err(VaultError::Api).and_then(|snapshot| space.vaults.apply_snapshot(session, snapshot)).map_err(|e| message(&e));
+        let synced = synced.map(|report| {
+            space.record(report);
+            space.reopen();
+        });
+        self.finish_open(tenant, synced);
+    }
+
+    fn finish_open(&mut self, tenant: &str, synced: Result<(), String>) {
+        let Some(space) = self.spaces.get_mut(tenant) else { return };
         space.syncing = false;
         space.upload_outbox();
         space.vaults.learn_bases();

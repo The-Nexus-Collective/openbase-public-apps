@@ -55,6 +55,10 @@ target the selected workspace and cannot read it while locked.
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 
+After unlocking on Mac, Vault can respond to Chrome and serve already cached
+SSH keys while the first sync is still fetching data. Items not cached locally
+become available after the sync.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:
