@@ -18,7 +18,9 @@ language of the person they are for.
 
 A click on someone's picture, name or mention in a conversation opens their profile in a panel
 at the right: their picture, their role in the workspace, how they are reachable, the status
-they wrote, and *Message*, which opens the direct conversation with them.
+they wrote, and *Message*, which opens the direct conversation with them. On one's own profile
+*Message* opens the conversation with oneself, for notes, drafts and files to keep, as in Slack; it
+is also found by picking only oneself in a new direct message.
 
 ## Huddles
 

@@ -100,6 +100,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then both land in the same conversation and the third is refused
 - Covers: openDirect, post, sidebar
 
+### S3a (R3)
+
+- Given one person
+- When they open a direct message with only themselves and write in it
+- Then it is a conversation of their own, the same every time, shown with their face, and nobody else reads it
+- Covers: openDirect, post, sidebar
+
 ### S4 (R4)
 
 - Given a channel with two members

@@ -261,8 +261,7 @@ fun NewDirectSheet(model: AppModel, close: () -> Unit) {
 fun PeoplePicker(model: AppModel, chosen: List<PersonView>, excluded: Set<String>, change: (List<PersonView>) -> Unit) {
     var query by remember { mutableStateOf("") }
     LaunchedEffect(query) { model.engine.findPeople(query) }
-    val me = model.account.person?.id
-    val offered = model.found.filter { it.id != me && it.id !in excluded }
+    val offered = model.found.filter { it.id !in excluded }
     Column {
         if (chosen.isNotEmpty()) {
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -434,13 +433,13 @@ fun ProfileSheet(model: AppModel, profile: ProfileView) {
                 Text(profile.availability, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (profile.status.isNotEmpty()) Text(profile.status, textAlign = TextAlign.Center)
-            if (!profile.me) {
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { model.message(profile.person.id) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(50.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.message))
-                    }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { model.message(profile.person.id) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(50.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.message))
+                }
+                if (!profile.me) {
                     OutlinedButton(onClick = { model.profile = null; model.call.huddle { model.engine.huddleWith(profile.person.id, null, null) } }, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(50.dp)) {
                         Icon(Icons.Filled.Headphones, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

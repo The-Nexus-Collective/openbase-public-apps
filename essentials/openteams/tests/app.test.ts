@@ -69,6 +69,15 @@ describe('teams', () => {
     expect(row).toMatchObject({ kind: 'direct', people: [ADMIN], last: { author: ADMIN, text: 'Kurze Frage', files: false } })
   })
 
+  it('[S3a] a person writes to themselves in a direct message of their own, shown with their own face', async () => {
+    const a = await admin().action<{ id: string; created: boolean }>('openDirect', { people: [ADMIN] })
+    expect(a.created).toBe(true)
+    expect((await admin().action<{ id: string; created: boolean }>('openDirect', { people: [] })).id).toBe(a.id)
+    await admin().action('post', { channel: a.id, text: 'Nicht vergessen' })
+    expect(rowOf(await admin().action<Sidebar>('sidebar', {}), a.id)).toMatchObject({ kind: 'direct', people: [ADMIN], ring: null, last: { author: ADMIN, text: 'Nicht vergessen' } })
+    expect((await failure(colleague().action('channel', { id: a.id }))).status).toBe(404)
+  })
+
   it('[S3b] a direct message’s row shows what was said last there, not in a thread, never a deleted text', async () => {
     const d = await admin().action<{ id: string }>('openDirect', { people: [EMPLOYEE] })
     const first = await admin().action<Posted>('post', { channel: d.id, text: 'Hast du **kurz** Zeit?' })

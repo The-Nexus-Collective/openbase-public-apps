@@ -61,7 +61,6 @@ internal static class Profile
         {
             panel.Children.Clear();
             Fill(panel, p, whole: true);
-            if (p.Me) return;
             var message = new Button
             {
                 Content = L("Message"),

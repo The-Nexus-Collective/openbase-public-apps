@@ -418,14 +418,14 @@ struct ProfileCard: View {
             if !profile.status.isEmpty {
                 Text(profile.status).fixedSize(horizontal: false, vertical: true)
             }
-            if !profile.me {
-                HStack(spacing: 8) {
-                    Button {
-                        close()
-                        model.engine.openDirect(people: [profile.person.id])
-                    } label: {
-                        Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
-                    }
+            HStack(spacing: 8) {
+                Button {
+                    close()
+                    model.engine.openDirect(people: [profile.person.id])
+                } label: {
+                    Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                }
+                if !profile.me {
                     Button {
                         close()
                         model.meeting.huddle(with: profile.person.id)
@@ -434,8 +434,8 @@ struct ProfileCard: View {
                     }
                     .help(L("Start a huddle with %@", profile.person.name))
                 }
-                .controlSize(.large)
             }
+            .controlSize(.large)
         }
         .padding(16)
         .frame(width: 240, alignment: .leading)
@@ -476,18 +476,18 @@ struct ProfilePane: View {
                     if !profile.status.isEmpty {
                         Text(profile.status).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
-                    if !profile.me {
-                        HStack(spacing: 8) {
-                            Button { model.engine.openDirect(people: [profile.person.id]) } label: {
-                                Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
-                            }
+                    HStack(spacing: 8) {
+                        Button { model.engine.openDirect(people: [profile.person.id]) } label: {
+                            Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                        }
+                        if !profile.me {
                             Button { model.meeting.huddle(with: profile.person.id) } label: {
                                 Label(L("Huddle"), systemImage: "headphones").frame(maxWidth: .infinity)
                             }
                             .help(L("Start a huddle with %@", profile.person.name))
                         }
-                        .controlSize(.large)
                     }
+                    .controlSize(.large)
                 }
                 .frame(width: 288, alignment: .leading)
                 .padding(16)

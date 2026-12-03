@@ -93,15 +93,15 @@ struct ProfileSheet: View {
             if !profile.status.isEmpty {
                 Text(profile.status).multilineTextAlignment(.center)
             }
-            if !profile.me {
-                HStack(spacing: 10) {
-                    Button { model.message(profile.person.id) } label: {
-                        Label(L("Message"), systemImage: "bubble.left")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                    }
-                    .primaryButton()
+            HStack(spacing: 10) {
+                Button { model.message(profile.person.id) } label: {
+                    Label(L("Message"), systemImage: "bubble.left")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                }
+                .primaryButton()
+                if !profile.me {
                     Button {
                         model.profile = nil
                         model.engine.huddleWith(person: profile.person.id, microphoneDevice: nil, speakerDevice: nil)
@@ -113,9 +113,9 @@ struct ProfileSheet: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                .buttonBorderShape(.roundedRectangle(radius: 14))
-                .padding(.top, 6)
             }
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .padding(.top, 6)
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)

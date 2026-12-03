@@ -280,7 +280,7 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     topic: c.topic ?? '',
     public: Boolean(c.public),
     archived: Boolean(c.archived),
-    people: people.filter((p) => p !== me),
+    people: people.length === 1 && people[0] === me ? people : people.filter((p) => p !== me),
     lastMessageAt: c.lastMessageAt ?? null,
     unread: counts?.unread ?? 0,
     mentions: counts?.mentions ?? 0,

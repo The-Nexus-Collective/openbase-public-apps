@@ -56,7 +56,7 @@ function ProfileDialog({ person, name, me, onClose }: { person: string | undefin
       title={t('profile')}
       onClose={onClose}
       actions={
-        person && person !== me ? (
+        person ? (
           <Button
             variant="primary"
             onPress={() => {
