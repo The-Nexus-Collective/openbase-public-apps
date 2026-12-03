@@ -1,0 +1,45 @@
+/**
+ * What Time reads from HR Core (ADR 0007). The reader is `ctx.formats` on
+ * the server; without a holder it finds nothing, and Time shows that HR
+ * Core is missing instead of guessing.
+ */
+
+export type ContractItem = { ref: string; format: string; state: string | null } & Record<string, unknown>
+
+export type ContractReader = {
+  get(ref: string): Promise<ContractItem | null>
+  list(format: string, query: { where?: Record<string, string>; limit?: number; cursor?: string }): Promise<{ items: ContractItem[]; next?: string | null }>
+}
+
+export const ASKED_CONTRACTS = ['employee@1', 'employment@1', 'legal-entity@1', 'location@1', 'working-time@1'] as const
+
+export type LegalEntity = { ref: string; name: string; country: string | null }
+
+export const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+
+/** A holder that refuses a read gives nothing; Time never fails a person's call because HR Core said no. */
+export async function quietly<T>(work: () => Promise<T>, empty: T): Promise<T> {
+  try {
+    return await work()
+  } catch {
+    return empty
+  }
+}
+
+export function legalEntityOf(item: ContractItem): LegalEntity {
+  const country = text(item.country)
+  return { ref: item.ref, name: text(item.name) ?? '', country: country ? country.toUpperCase() : null }
+}
+
+/** Every legal entity HR Core lets the caller read, by name. */
+export async function legalEntities(reader: ContractReader): Promise<LegalEntity[]> {
+  const out: LegalEntity[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < 5; page++) {
+    const res = await quietly(() => reader.list('legal-entity@1', { limit: 100, ...(cursor ? { cursor } : {}) }), { items: [], next: null })
+    out.push(...res.items.filter((i) => i.format === 'legal-entity@1' && !text(i.dissolvedOn)).map(legalEntityOf))
+    if (!res.next) break
+    cursor = res.next
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
+}

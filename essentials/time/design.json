@@ -1,0 +1,236 @@
+{
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). This version holds the company settings per legal entity: the day a month closes by itself (T3, default the 10th), how many days back people change their own entries (T3, default 14), the break after which an entry starts a new workday (T4, default 4 hours) and whether managers see who is clocked in (T18, off unless a works agreement allows it). A setting applies from its day until the next one of the same legal entity; without one the defaults apply. Values the law sets come from the country pack and are never stored as settings. Legal entities, their countries and employments come from HR Core's contracts. Every member reads the settings; only Time admins (HR) and workspace admins change them.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref as HR Core gave it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name",
+          "description": "The legal entity’s name when the setting was saved."
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        },
+        "closeDay": {
+          "type": "number",
+          "min": 1,
+          "max": 28,
+          "integer": true,
+          "label": "Month closes on day",
+          "description": "The day of the next month on which a month closes by itself (T3, default 10)."
+        },
+        "editDays": {
+          "type": "number",
+          "min": 0,
+          "max": 62,
+          "integer": true,
+          "label": "Days people change their entries",
+          "description": "How many days back people add and change their own entries without approval (T3, default 14)."
+        },
+        "splitHours": {
+          "type": "number",
+          "min": 2,
+          "max": 14,
+          "integer": true,
+          "label": "Break that starts a new workday",
+          "description": "Hours without work after which the next entry starts a new workday (T4, default 4)."
+        },
+        "livePresence": {
+          "type": "boolean",
+          "label": "Managers see who is clocked in",
+          "description": "Only when a works agreement allows it (T18); off by default."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note",
+          "description": "Why it changed, or the agreement it follows."
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "validFrom"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
+    }
+  },
+  "roles": {
+    "timeAdmin": {
+      "label": "Time admin",
+      "description": "HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "legalEntityList": {
+      "effect": "read",
+      "description": "The legal entities HR Core shares with the caller, each with its name and country, for Time’s settings."
+    },
+    "saveSettings": {
+      "effect": "write",
+      "description": "Saves what a legal entity decided for Time from a day on: the day a month closes by itself (T3), how many days back people change their own entries, the break that starts a new workday (T4), and whether managers see who is clocked in (T18, only under a works agreement). Saving again for the same legal entity and day replaces that row. Time admins only."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "employee@1": {
+        "for": "finding a person's employee record by their Openbase account"
+      },
+      "employment@1": {
+        "for": "the employments a person records time for, with legal entity, location, manager and personnel number"
+      },
+      "legal-entity@1": {
+        "for": "the legal entities settings belong to, and the country that picks the country rule pack"
+      },
+      "location@1": {
+        "for": "the time zone a workday is counted in"
+      },
+      "working-time@1": {
+        "for": "target hours per day (plannedHours, personDays) and the working-time kind, e.g. trust-based"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only Time admins and workspace admins change Time's settings; every member reads them.",
+      "enforcedBy": [
+        "saveSettings",
+        "settings.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A setting stays within its limits (close day 1 to 28, edit window 0 to 62 days, workday split 2 to 14 hours) and names a legal entity HR Core shares; anything else is refused with what to fix.",
+      "enforcedBy": [
+        "saveSettings",
+        "settings.closeDay",
+        "settings.editDays",
+        "settings.splitHours"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A legal entity has one settings row per day it takes effect; saving again for that day replaces the row, and each row applies from its day until the next one, with the defaults before the first.",
+      "enforcedBy": [
+        "saveSettings"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Time lists the legal entities HR Core shares with the caller, with name and country, so HR sees which country rules apply.",
+      "enforcedBy": [
+        "legalEntityList"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity in HR Core",
+      "when": "HR saves a close day of 5 from 1 January",
+      "then": "the row is kept and every member reads it"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "a German legal entity in HR Core",
+      "when": "an employee saves settings for it",
+      "then": "it is refused: only Time admins change settings"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "a German legal entity",
+      "when": "HR saves a close day of 31",
+      "then": "it is refused, naming the close day's limits"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "no legal entity of that ref in HR Core",
+      "when": "HR saves settings for it",
+      "then": "it is refused: not a legal entity HR Core shares"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "settings of a legal entity from 1 January",
+      "when": "HR saves again for 1 January with another edit window",
+      "then": "the one row now holds the new edit window"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "settings from 1 January and from 1 July",
+      "when": "Time asks which apply on a day in March, in August and in the year before",
+      "then": "March gets January's, August July's, the year before the defaults"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "legalEntityList"
+      ],
+      "expect": "allowed",
+      "given": "a German and a Polish legal entity in HR Core",
+      "when": "HR opens Time's settings",
+      "then": "both are listed with their countries"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

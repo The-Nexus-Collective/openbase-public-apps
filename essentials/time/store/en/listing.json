@@ -1,0 +1,6 @@
+{
+  "name": "Time",
+  "subtitle": "Working time, recorded lawfully",
+  "description": "Working time for every employment, in Germany and Poland by their own rules: clock in and out on the web and the phone, or a timesheet with start and end. Breaks and limits warn, they never block. Exceptions go to Approvals, target hours come from HR Core and absences from Leave, the overtime account runs per settlement period, and each month closes for payroll with hours per premium window.",
+  "releaseNotes": "Time as an experimental app: settings per legal entity for the month close, the edit window, the workday split and live presence. Recording follows in the next versions."
+}

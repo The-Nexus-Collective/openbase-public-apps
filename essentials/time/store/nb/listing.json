@@ -1,0 +1,6 @@
+{
+  "name": "Arbeidstid",
+  "subtitle": "Arbeidstid, registrert etter loven",
+  "description": "Arbeidstid for hvert arbeidsforhold, i Tyskland og Polen etter deres egne regler: stemple inn og ut på nettet og telefonen, eller en timeliste med start og slutt. Pauser og grenser varsler, de sperrer aldri. Unntak går til Godkjenninger, måltimer kommer fra HR Core og fravær fra Fravær, overtidskontoen føres per oppgjørsperiode, og hver måned lukkes for lønn med timer per tilleggsvindu.",
+  "releaseNotes": "Arbeidstid som eksperimentell app: innstillinger per juridisk enhet for månedsavslutning, endringsfrist, deling av arbeidsdagen og sanntids tilstedeværelse. Registreringen kommer i de neste versjonene."
+}
