@@ -18,7 +18,9 @@ import {
   Switch,
   Text,
   TextField,
+  reviewOutgoingRequests,
   useNavigate,
+  useShellContext,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NETWORKS, SPECS, validSlots, type Channel, type ChannelOptions, type Network } from '../../shared/openpost'
@@ -29,19 +31,26 @@ function AddChannel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useT()
   const navigate = useNavigate()
   const publisher = usePublisher()
+  const shell = useShellContext()
   const find = useAction<ChannelOptions>(app, 'findChannels')
   const add = useAction<Channel>(app, 'addChannel')
   const [network, setNetwork] = useState<Network | ''>('')
   const [options, setOptions] = useState<ChannelOptions | null>(null)
   const [approval, setApproval] = useState(false)
 
-  useEffect(() => {
+  const load = (n: Network | '') => {
     setOptions(null)
-    if (!network) return
-    void attempt(find.run({ network }), t).then((found) => found && setOptions(found))
-  }, [network])
+    if (!n) return
+    void attempt(find.run({ network: n }), t).then((found) => found && setOptions(found))
+  }
+  useEffect(() => load(network), [network])
 
   const waiting = options?.origins.filter((o) => o.status !== 'approved') ?? []
+  const canApprove = shell.user?.role === 'admin' && shell.outgoingRequests === true
+  const approveNow = () =>
+    void reviewOutgoingRequests({ origins: waiting.map((o) => o.origin) }).then((result) => {
+      if (result === 'approved') load(network)
+    })
   const pick = (account: string, identity: string) =>
     void attempt(add.run({ network, account, identity, approval, timezone: localZone() }), t).then((made) => {
       if (!made) return
@@ -58,6 +67,11 @@ function AddChannel({ open, onClose }: { open: boolean; onClose: () => void }) {
           <Banner tone={waiting.some((o) => o.status === 'rejected') ? 'danger' : 'warning'} title={t('waitingForAdmin')}>
             {t('waitingForAdminText', { origins: waiting.map((o) => o.origin).join(', ') })}
           </Banner>
+        ) : null}
+        {waiting.length && canApprove ? (
+          <Button variant="primary" icon="check" onPress={approveNow}>
+            {t('approveNow')}
+          </Button>
         ) : null}
         {options && !options.accounts.length ? <Banner tone="info" title={t('noAccounts')}>{t('noAccountsText', { network: SPECS[options.network].name })}</Banner> : null}
         {options?.accounts.some((a) => a.scope === 'workspace') && publisher ? <Switch label={t('needsApproval')} description={t('needsApprovalHelp')} checked={approval} onChange={setApproval} /> : null}
