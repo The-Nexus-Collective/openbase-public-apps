@@ -1037,6 +1037,7 @@
 "wifi.scan" = "Skann koden med kameraet på en telefon eller et nettbrett for å koble til nettverket.";
 "wifi.showCode" = "Vis QR-kode for Wi-Fi";
 "wifi.title" = "QR-kode for Wi-Fi";
+"workspace.accountMenu" = "Kontomeny for {person}";
 "workspace.notNow" = "Ikke nå";
 "workspace.offerAutoFill" = "Fylle ut passord med Vault?";
 "workspace.offerAutoFillDetail" = "Slå på Vault i Systeminnstillinger › Generelt › Autoutfyll og passord for å fylle ut påloggingene og engangskodene dine i Safari og apper. Du finner dette senere i innstillingene for Vault.";

@@ -19,7 +19,6 @@ struct DetailRow<Value: View, Actions: View>: View {
     let value: Value
     let actions: Actions
     @Environment(\.secretReference) private var secretReference
-    @State private var hovering = false
     @State private var copied = false
     @State private var serial = 0
 
@@ -41,19 +40,15 @@ struct DetailRow<Value: View, Actions: View>: View {
                     .onTapGesture(perform: copyValue)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint(tr("item.copiesLabel", ["label": label]))
-                ZStack(alignment: .trailing) {
-                    HStack(spacing: 4) {
-                        actions
-                        IconButton(symbol: "doc.on.doc", label: tr("item.copyLabel", ["label": label]), action: copyValue)
-                    }
-                    .opacity(hovering && !copied ? 1 : 0)
-                    if copied {
-                        Text(tr("item.copied")).font(.caption.weight(.semibold)).foregroundStyle(.green).transition(.opacity)
-                    }
+                    .accessibilityAction { copyValue() }
+                HStack(spacing: 4) {
+                    actions
+                    IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: tr("item.copyLabel", ["label": label]), action: copyValue)
+                        .accessibilityValue(copied ? tr("item.copied") : "")
+                        .help(tr("item.copyLabel", ["label": label]))
                 }
             }
         }
-        .onHover { hovering = $0 }
         .contextMenu {
             Button(tr("copy"), action: copyValue)
             if let largeType {

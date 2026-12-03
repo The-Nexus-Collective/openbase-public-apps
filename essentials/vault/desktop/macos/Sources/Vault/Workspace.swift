@@ -101,9 +101,16 @@ struct RailPane: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(Array(model.account.workspaces.enumerated()), id: \.element.id) { index, workspace in
-                WorkspaceTile(name: workspace.name, color: tileColors[index % tileColors.count], selected: workspace.id == model.account.current)
-                    .onTapGesture { model.changeWorkspace(to: workspace.id) }
-                    .toolTip(workspace.name)
+                let selected = workspace.id == model.account.current
+                Button {
+                    model.changeWorkspace(to: workspace.id)
+                } label: {
+                    WorkspaceTile(name: workspace.name, color: tileColors[index % tileColors.count], selected: selected)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(workspace.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .toolTip(workspace.name)
             }
             Spacer()
             if let person = model.account.person {
@@ -113,6 +120,7 @@ struct RailPane: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tr("workspace.accountMenu", ["person": person]))
                 .toolTip(person)
                 .popover(isPresented: $accountShown, arrowEdge: .trailing) {
                     AccountPopover(person: person) { accountShown = false }

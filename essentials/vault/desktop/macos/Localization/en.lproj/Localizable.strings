@@ -1037,6 +1037,7 @@
 "wifi.scan" = "Scan the code with a phone or tablet camera to join the network.";
 "wifi.showCode" = "Show Wi-Fi QR Code";
 "wifi.title" = "Wi-Fi QR Code";
+"workspace.accountMenu" = "Account menu for {person}";
 "workspace.notNow" = "Not Now";
 "workspace.offerAutoFill" = "Fill passwords with Vault?";
 "workspace.offerAutoFillDetail" = "Turn on Vault in System Settings › General › AutoFill & Passwords to fill your logins and one-time codes in Safari and apps. You can find this later in Vault's Settings.";

@@ -1105,6 +1105,7 @@
 "wifi.scan" = "Zeskanuj kod aparatem telefonu lub tabletu, aby połączyć się z siecią.";
 "wifi.showCode" = "Pokaż kod QR Wi-Fi";
 "wifi.title" = "Kod QR Wi-Fi";
+"workspace.accountMenu" = "Menu konta użytkownika {person}";
 "workspace.notNow" = "Nie teraz";
 "workspace.offerAutoFill" = "Wypełniać hasła za pomocą Vault?";
 "workspace.offerAutoFillDetail" = "Włącz Vault w Ustawieniach systemowych › Ogólne › Autouzupełnianie i hasła, aby wypełniać loginy i kody jednorazowe w Safari i aplikacjach. Później znajdziesz to także w ustawieniach Vault.";

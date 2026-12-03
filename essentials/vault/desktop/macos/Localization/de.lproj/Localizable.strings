@@ -1037,6 +1037,7 @@
 "wifi.scan" = "Scanne den Code mit der Kamera eines Telefons oder Tablets, um dich mit dem Netzwerk zu verbinden.";
 "wifi.showCode" = "WLAN-QR-Code anzeigen";
 "wifi.title" = "WLAN-QR-Code";
+"workspace.accountMenu" = "Kontomenü für {person}";
 "workspace.notNow" = "Nicht jetzt";
 "workspace.offerAutoFill" = "Passwörter mit Vault ausfüllen?";
 "workspace.offerAutoFillDetail" = "Schalte Vault unter Systemeinstellungen › Allgemein › Automatisch ausfüllen & Passwörter ein, um deine Logins und Einmalcodes in Safari und Apps auszufüllen. Du findest das später auch in den Einstellungen von Vault.";

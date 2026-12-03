@@ -34,6 +34,10 @@ To compare your key fingerprint with someone who shares a vault, unlock the
 workspace and choose **Vault → My Fingerprint** on Mac. It shows the same
 public key fingerprint as the web app, not your password.
 
+In Mac Vault, the workspace rail provides named buttons and announces the
+selected workspace. Item-detail actions such as Copy, Reveal, and Open
+are available without hovering.
+
 On Mac, unlocking Vault from an SSH or command-line approval prompt only
 approves that requesting prompt. Unlocking the main window is not a request
 approval.
