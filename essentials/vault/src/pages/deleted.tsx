@@ -12,6 +12,7 @@ import { vaultTitle } from '../navigation'
 import type { Contents } from '../item'
 import { useT } from '../i18n'
 import { vaultActions } from '../vault-api'
+import { DELETED_LIST_LIMIT } from '../recovery-limits'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Row = { vault: string; record: Deleted; content: Contents }
@@ -33,6 +34,7 @@ function DeletedScreen({ generation }: { generation: number }) {
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const [rows, setRows] = useState<Row[] | null>(null), [unchecked, setUnchecked] = useState<Vault[]>([])
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
+  const [limited, setLimited] = useState<string[]>([])
   const serial = useRef(0)
   const alive = () => generation === sessionGeneration()
   const me = session?.identity().personId ?? ''
@@ -41,7 +43,7 @@ function DeletedScreen({ generation }: { generation: number }) {
   async function load() {
     if (!session) return
     const request = ++serial.current
-    const found: Row[] = [], skipped: Vault[] = []
+    const found: Row[] = [], skipped: Vault[] = [], capped: string[] = []
     let problem = ''
     for (const v of mine) {
       try {
@@ -50,7 +52,8 @@ function DeletedScreen({ generation }: { generation: number }) {
         const key = vaultKey(session, page, ownerKey)
         if (!key) { skipped.push(v); continue }
         if (!vaultLabels()[v.id]) rememberVaultName(v.id, readLabel(key.decrypt(JSON.parse(page.vault.encryptedName) as Ciphertext, nameContext(page.vault)), page.vault.keyId))
-        const { items } = await vaultAction('listDeletedItems', { vault: v.id })
+        const { items, hasMore } = await vaultAction('listDeletedItems', { vault: v.id })
+        if (hasMore ?? items.length >= DELETED_LIST_LIMIT) capped.push(v.id)
         for (const record of items) {
           const content = readDeleted(key, page.vault, v.id, record)
           if (content) found.push({ vault: v.id, record, content })
@@ -59,7 +62,7 @@ function DeletedScreen({ generation }: { generation: number }) {
     }
     if (!alive() || request !== serial.current) return
     found.sort((a, b) => b.record.deletedAt.localeCompare(a.record.deletedAt))
-    setRows(found); setUnchecked(skipped); setError(problem)
+    setRows(found); setUnchecked(skipped); setLimited(capped); setError(problem)
   }
   const listed = mine.map((v) => `${v.id}:${v.version}`).join()
   useEffect(() => { if (session && !vaults.loading) void load() }, [session, vaults.loading, listed])
@@ -86,6 +89,7 @@ function DeletedScreen({ generation }: { generation: number }) {
   return <Page title={title} icon="trash">
     {error && <Banner tone="danger">{error}</Banner>}
     {notice && <Banner tone="success">{notice}</Banner>}
+    {limited.map((id) => <Banner key={id} tone="warning">{t('deletedListLimited', { vault: name(id), n: DELETED_LIST_LIMIT })}</Banner>)}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerFirst', { vault: vaultTitle(v, labels, directory.name, t) })}</Banner>)}
     {!rows ? <Progress label={t('loadingDeleted')} />
       : !rows.length ? <EmptyState icon="trash" title={t('noDeleted')} description={t('noDeletedText')} />

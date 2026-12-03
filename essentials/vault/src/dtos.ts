@@ -1,3 +1,4 @@
+import type { HistoryTruncation } from './recovery-limits'
 import { f, type InputOfFields, type RecordOf } from '@openbase/app-sdk'
 import type app from '../openbase.app'
 
@@ -72,9 +73,9 @@ export type Responses = {
   importItems: Batch
   updateItems: Batch
   deleteItem: { results: [VaultRecord, Removed] }
-  listDeletedItems: { items: DeletedItem[] }
+  listDeletedItems: { items: DeletedItem[]; hasMore?: boolean }
   restoreItem: { results: [VaultRecord, ItemRecord] }
-  itemHistory: { versions: HistoryVersion[] }
+  itemHistory: { versions: HistoryVersion[]; truncation?: HistoryTruncation }
   grantAccess: { results: [VaultRecord, GrantRecord] }
   revokeAccess: { results: Array<Removed | VaultRecord> }
   changeRole: { results: [Changed] }

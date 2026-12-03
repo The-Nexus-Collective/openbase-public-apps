@@ -8,12 +8,20 @@ import { oldPasswords, readVersions, restoredVersion, type SavedVersion, type Sl
 import type { Contents } from './item'
 import type { T } from './i18n'
 import { vaultActions } from './vault-api'
+import { historyTruncation, HISTORY_VERSION_LIMIT, type HistoryTruncation } from './recovery-limits'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Item = RecordOf<typeof app.collections.items>
 const api = createClient(app)
 const vaultAction = vaultActions(api)
 const HIDDEN = '••••••••'
+
+function HistoryLimit({ truncation, t }: { truncation: HistoryTruncation; t: T }) {
+  if (!truncation) return null
+  return <Banner tone="warning">{truncation === 'scan'
+    ? t('historyScanLimited')
+    : t('historyDisplayLimited', { n: HISTORY_VERSION_LIMIT })}</Banner>
+}
 
 function Value({ label, value, concealed, t, touch }: { label: string; value: string; concealed?: boolean; t: T; touch: () => void }) {
   return <Stack direction="horizontal" justify="between" align="center">
@@ -45,18 +53,19 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
   name: (person: string) => string
 }) {
   const [saved, setSaved] = useState<SavedVersion[]>([])
-  const [read, setRead] = useState<{ rows: VersionRow[]; unreadable: number } | null>(null)
+  const [read, setRead] = useState<{ rows: VersionRow[]; unreadable: number; truncation: HistoryTruncation } | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState(false)
   useEffect(() => {
-    setRead(null); setOpen(null); setError('')
+    setSaved([]); setRead(null); setOpen(null); setError('')
     if (!vault || !item) { setDone(false); return }
     let current = true
-    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions, truncation }) => {
       const session = currentSession()
       if (!current || !session) return
       setSaved(versions)
-      setRead(readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions))
+      setRead({ ...readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions),
+        truncation: historyTruncation(truncation, versions, item.version) })
     }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
     return () => { current = false }
   }, [vault?.id, item?.id, item?.version])
@@ -77,6 +86,7 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
     <Stack gap="lg">
       {error && <Banner tone="danger">{error}</Banner>}
       {done && <Banner tone="success">{t('restoredVersion')}</Banner>}
+      <HistoryLimit truncation={read?.truncation ?? null} t={t} />
       {!read && !error && <Progress label={t('loading')} />}
       {read && !read.rows.length && <EmptyState icon="history" title={t('noVersions')} />}
       {read?.rows.map((row) => <Card key={row.version}><Stack gap="sm">
@@ -110,17 +120,19 @@ export function PasswordHistory({ vault, item, slot, label, onClose, touch, t, l
   locale: string
 }) {
   const [entries, setEntries] = useState<Array<{ replaced: string; value: string }> | null>(null)
+  const [limited, setLimited] = useState<HistoryTruncation>(null)
   const [shown, setShown] = useState<Set<number>>(new Set()), [error, setError] = useState('')
   const slotKey = JSON.stringify(slot)
   useEffect(() => {
-    setEntries(null); setShown(new Set()); setError('')
+    setEntries(null); setLimited(null); setShown(new Set()); setError('')
     if (!vault || !item || !slot) return
     let current = true
-    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+    void vaultAction('itemHistory', { vault: vault.id, item: item.id }).then(({ versions, truncation }) => {
       const session = currentSession()
       if (!current || !session) return
       const { rows } = readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions)
       setEntries(oldPasswords(rows, slot))
+      setLimited(historyTruncation(truncation, versions, item.version))
     }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
     return () => { current = false }
   }, [vault?.id, item?.id, item?.version, slotKey])
@@ -129,6 +141,7 @@ export function PasswordHistory({ vault, item, slot, label, onClose, touch, t, l
   return <Dialog open={!!item && !!slot} title={t('passwordHistory')} description={label} onClose={onClose}>
     <Stack gap="lg">
       {error && <Banner tone="danger">{error}</Banner>}
+      <HistoryLimit truncation={limited} t={t} />
       {!entries && !error && <Progress label={t('loading')} />}
       {entries && !entries.length && <EmptyState icon="history" title={t('noOldPasswords')} description={t('noOldPasswordsText')} />}
       {entries?.map((entry, i) => <Stack key={i} direction="horizontal" justify="between" align="center">

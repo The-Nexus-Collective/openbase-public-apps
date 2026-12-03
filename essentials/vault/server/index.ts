@@ -1,3 +1,4 @@
+import { boundedDeleted, boundedHistory, HISTORY_SCAN_LIMIT } from '../src/recovery-limits'
 import { createWorker, defineAction, OpenBaseError, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
@@ -188,8 +189,8 @@ const listDeletedItems = defineAction(app, {
 }, async (input, ctx): Promise<Responses['listDeletedItems']> => {
   const vault = await vaultFor(ctx, input.vault)
   if (vault.owner !== ctx.user.id && !vault.editors?.includes(ctx.user.id)) forbidden()
-  const items = await ctx.db.collection('items').list({ where: { vault: vault.id, keyVersion: vault.keyVersion }, deleted: true, limit: 500 })
-  return { items: items as DeletedItem[] }
+  return boundedDeleted(async (limit, offset) => await ctx.db.collection('items')
+    .list({ where: { vault: vault.id, keyVersion: vault.keyVersion }, deleted: true, limit, offset }) as DeletedItem[])
 })
 const restoreItem = defineAction(app, {
   description: 'Owners and editors: bring back a deleted item, with its contents encrypted again locally for its next revision. Refuses stale versions, pending key rotation and items deleted before the vault key was rotated. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -214,7 +215,7 @@ const itemHistory = defineAction(app, {
   input: requests.itemHistory,
 }, async (input, ctx): Promise<Responses['itemHistory']> => {
   const vault = await vaultFor(ctx, input.vault)
-  const entries = await ctx.db.collection('items').history(input.item, { limit: 500 })
+  const entries = await ctx.db.collection('items').history(input.item, { limit: HISTORY_SCAN_LIMIT })
   let state: Row = {}
   const versions: HistoryVersion[] = []
   for (const entry of entries) {
@@ -224,7 +225,7 @@ const itemHistory = defineAction(app, {
     if ('payload' in after) versions.push({ version: entry.version, at: entry.at, actor: entry.actor, keyId: state.keyId as string, keyVersion: state.keyVersion as number, payload: state.payload as string })
   }
   if (state.vault !== vault.id) throw new OpenBaseError(404, 'not_found', 'Item not found')
-  return { versions: versions.reverse().slice(0, 100) }
+  return boundedHistory(entries.length, versions)
 })
 const grantAccess = defineAction(app, {
   description: 'Owner only: share a team vault with an enrolled member as editor or viewer using a locally encrypted key grant. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',

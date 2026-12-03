@@ -52,7 +52,7 @@ export function readVersions(keyFor: (keyVersion: number) => VaultKey | null, v:
   const readable = read.filter((r): r is { s: SavedVersion; contents: Contents } => r.contents !== null)
   const rows = readable.map(({ s, contents }, n) => {
     const older = readable[n + 1]
-    return { version: s.version, at: s.at, actor: s.actor, current: s.version === mine[0]?.version, contents, passwordChanged: !!older && older.contents.password !== contents.password }
+    return { version: s.version, at: s.at, actor: s.actor, current: s.version === item.version, contents, passwordChanged: !!older && older.contents.password !== contents.password }
   })
   return { rows, unreadable: mine.length - rows.length }
 }

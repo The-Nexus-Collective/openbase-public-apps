@@ -37,6 +37,10 @@ importing. A batch that was already sent can still finish, but no new batch
 is sent after locking. After you unlock, select the same import file and
 destination vault to skip items already imported there.
 
+On the web, Recently Deleted names vaults with more than 500 restorable
+items. Item and password history warn when the view is limited to 100
+saved versions or when the underlying history scan can miss newer changes.
+
 Select several items in Vault for Mac and choose **Archive Items** from
 the selection menu. In the Archive, choose **Restore Items** to bring
 selected items back. Items you can only view are left unchanged.

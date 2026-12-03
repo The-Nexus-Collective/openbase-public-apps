@@ -9,7 +9,7 @@ const WITH_SLOTS: Key[] = [
   'sharedVault', 'fromOwner', 'sharedWithMany', 'ownerIs', 'deleteTooLargeFirst', 'checkOwner', 'reEncrypting', 'showMore',
   'removeTitle', 'fingerprintAsk', 'fingerprintMatches', 'lockedIdle', 'stepOf', 'masterHint', 'characters',
   'relocks', 'toImport', 'leftOut', 'newVaultNamed', 'imported', 'alreadyThere', 'preparing', 'importProgress',
-  'deletedBy', 'restoredItem', 'checkOwnerFirst', 'savedBy', 'unreadableMany', 'duplicateBlocked', 'vaultBlocked', 'moveTitle',
+  'deletedBy', 'deletedListLimited', 'historyDisplayLimited', 'restoredItem', 'checkOwnerFirst', 'savedBy', 'unreadableMany', 'duplicateBlocked', 'vaultBlocked', 'moveTitle',
   'moveText', 'copyTitle', 'copiedTo', 'movedTo', 'copiedNotRemoved', 'checkOwnerForAll', 'replacedOn',
 ]
 const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort()

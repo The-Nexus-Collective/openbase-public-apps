@@ -63,6 +63,7 @@ it('reads every saved version with its own revision, newest first, marks the cur
   ])
   expect(unreadable).toBe(1)
   expect(readVersions(() => k2, vault, { ...current, version: 4 }, versions).rows[0]).toMatchObject({ version: 4, current: true })
+  expect(readVersions(() => k2, vault, { ...current, version: 6 }, versions).rows[0]).toMatchObject({ version: 5, current: false })
 })
 
 it('restores a version as the next revision under the current key', async () => {
