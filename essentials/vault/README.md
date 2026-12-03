@@ -74,6 +74,9 @@ switch workspaces. Lock still closes protected content immediately.
 The Mac Vault settings sheet stays open while a key rotation runs. If Lock or
 an error interrupts it, the owner can continue it after reopening Vault.
 
+Confirming **Sign out** on Mac removes offline copies from that Mac and deletes
+passkeys that have not synced. Synced items remain in their workspace.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

@@ -146,9 +146,10 @@ struct AccountPopover: View {
             Divider()
             Button(tr("account.signOut")) {
                 done()
-                model.engine.signOut()
+                model.requestSignOut()
             }
             .buttonStyle(.link)
+            .disabled(!model.canRequestSignOut)
         }
         .padding(16)
         .frame(minWidth: 240, alignment: .leading)

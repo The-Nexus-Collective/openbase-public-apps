@@ -50,6 +50,7 @@ final class AppModel {
     static weak var shared: AppModel?
     @ObservationIgnored private var editorExit = EditorExit()
     var discardEditorPrompt = false
+    var signOutPrompt = false
     @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
     @ObservationIgnored private(set) var quickAccess: QuickAccess?
     @ObservationIgnored private var keys: HotKeys?
@@ -144,6 +145,7 @@ final class AppModel {
         AppLanguage.apply(account)
         switch account.phase {
         case .signedOut:
+            signOutPrompt = false
             if workspaceIds != nil { icons.clear() }
             workspaceIds = nil
             identities.clear()
@@ -292,6 +294,19 @@ final class AppModel {
         guard let action = editorExit.discard(), screen.editor?.saving == false else { return }
         engine.cancelEdit()
         action()
+    }
+
+    var canRequestSignOut: Bool { account.phase == .ready && screen.editor == nil }
+
+    func requestSignOut() {
+        guard canRequestSignOut else { return }
+        showMain()
+        signOutPrompt = true
+    }
+
+    func confirmSignOut() {
+        guard canRequestSignOut else { return }
+        engine.signOut()
     }
 
     func showMain() {

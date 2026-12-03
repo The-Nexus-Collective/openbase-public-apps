@@ -1,4 +1,6 @@
 "account.signOut" = "Wyloguj się";
+"account.signOutTitle" = "Wylogować się z Vault?";
+"account.signOutDetail" = "Wylogowanie usunie z tego Maca kopie offline i wszystkie niezsynchronizowane klucze dostępu. Zsynchronizowane elementy pozostaną w Twoim obszarze roboczym.";
 "activity.allowed" = "Zezwolono";
 "activity.application" = "Aplikacja";
 "activity.clear" = "Wyczyść";

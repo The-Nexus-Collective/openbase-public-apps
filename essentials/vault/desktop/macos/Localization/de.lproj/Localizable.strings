@@ -1,4 +1,6 @@
 "account.signOut" = "Abmelden";
+"account.signOutTitle" = "Von Vault abmelden?";
+"account.signOutDetail" = "Beim Abmelden werden Offline-Kopien von diesem Mac und alle noch nicht synchronisierten Passkeys gelöscht. Bereits synchronisierte Einträge bleiben in deinem Arbeitsbereich.";
 "activity.allowed" = "Erlaubt";
 "activity.application" = "Anwendung";
 "activity.clear" = "Leeren";

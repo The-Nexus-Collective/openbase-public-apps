@@ -1,4 +1,6 @@
 "account.signOut" = "Logg ut";
+"account.signOutTitle" = "Logge ut av Vault?";
+"account.signOutDetail" = "Når du logger ut, fjernes frakoblede kopier fra denne Macen, og passnøkler som ikke er synkronisert, slettes. Synkroniserte elementer blir værende i arbeidsområdet.";
 "activity.allowed" = "Tillatt";
 "activity.application" = "Program";
 "activity.clear" = "Tøm";

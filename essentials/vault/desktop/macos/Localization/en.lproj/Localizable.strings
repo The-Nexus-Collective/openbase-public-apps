@@ -1,4 +1,6 @@
 "account.signOut" = "Sign out";
+"account.signOutTitle" = "Sign out of Vault?";
+"account.signOutDetail" = "Signing out removes offline copies from this Mac and deletes any passkeys that have not synced. Items already synced stay in your workspace.";
 "activity.allowed" = "Allowed";
 "activity.application" = "Application";
 "activity.clear" = "Clear";

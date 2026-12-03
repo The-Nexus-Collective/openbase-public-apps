@@ -130,7 +130,8 @@ struct VaultApp: App {
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready {
-                    Button(tr("account.signOut")) { model.engine.signOut() }
+                    Button(tr("account.signOut")) { model.requestSignOut() }
+                        .disabled(!model.canRequestSignOut)
                 }
             }
         }
@@ -239,6 +240,12 @@ struct RootView: View {
                     .padding(.bottom, 24)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .alert(tr("account.signOutTitle"), isPresented: Bindable(model).signOutPrompt) {
+            Button(tr("cancel"), role: .cancel) {}
+            Button(tr("account.signOut"), role: .destructive) { model.confirmSignOut() }
+        } message: {
+            Text(tr("account.signOutDetail"))
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .sheet(isPresented: Bindable(model).shortcutsShown) { ShortcutsSheet() }
