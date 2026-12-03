@@ -2927,6 +2927,17 @@
       "given": "an overtime account with 10 hours, Time refusing a draw that would cost more",
       "when": "HR sets two days (16 hours) of time off in lieu for the employee",
       "then": "the booking carries a warning instead of a refusal, since what it costs is Time's; Time refuses the draw and the absence is cancelled with Time's message as its note"
+    },
+    {
+      "id": "S63",
+      "rule": "R20",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "an overtime account with 10 hours whose time-off factor Time keeps",
+      "when": "HR sets two days (16 hours) that Time says cost 8, and the person asks for one day (8 hours) that Time says costs 12",
+      "then": "Leave asks Time for the cost on the first day, with who sets it; HR's booking fits and is approved without a warning; the person's request is refused although its hours alone would fit"
     }
   ],
   "confirmed": true

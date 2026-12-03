@@ -47,4 +47,23 @@ describe('time off in lieu (L27)', () => {
     expect(a.state).toBe('cancelled')
     expect(a.note).toContain('10 hours')
   })
+
+  it('[S63] Leave asks Time what time off would cost and decides by that: what HR sets fits by its factor, a person’s request may cost more than its hours', async () => {
+    const account = await fakeHolder('overtime-account@1', { records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-17' }] })
+    const cheap = await fakeHolder('overtime-account@1', {
+      records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-17' }],
+      answers: { balance: { result: { hours: 10, floor: 0, cost: 8 } }, draw: { result: { id: account.refs[0]!, balance: 2 } }, release: { result: { released: true } } },
+    })
+    const set = await hr.action<Made>('requestAbsence', { type: 'time-off-in-lieu', startDate: '2031-03-17', endDate: '2031-03-18', person: people.employee.id })
+    expect(set.warning ?? null).toBeNull()
+    const asked = ((await cheap.calls()) as { action: string; input: Record<string, unknown> }[]).find((x) => x.action === 'balance')
+    expect(asked?.input).toMatchObject({ employment: c.eEmployee, on: '2031-03-17', hours: 16, by: 'employer' })
+    await settle()
+    expect((await hr.collection('absences').get(set.id))?.state).toBe('approved')
+    await fakeHolder('overtime-account@1', {
+      records: [{ person: people.employee.id, employment: c.eEmployee, hours: -8, kind: 'time-off', date: '2031-03-24' }],
+      answers: { balance: { result: { hours: 10, floor: 0, cost: 12 } }, draw: { result: { id: account.refs[0]!, balance: 2 } }, release: { result: { released: true } } },
+    })
+    await expect(as('employee').action('requestAbsence', { type: 'time-off-in-lieu', startDate: '2031-03-24', endDate: '2031-03-24' })).rejects.toMatchObject({ status: 409 })
+  })
 })

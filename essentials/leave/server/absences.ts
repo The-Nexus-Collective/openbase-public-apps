@@ -30,10 +30,12 @@ function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
 }
 
 /** Time's overtime account of an employment (L27). Without Time in the workspace there is none to draw on. */
-async function overtimeBalance(ctx: Ctx, employment: string, on: Day): Promise<{ hours: number; floor: number }> {
-  const res = await formats(ctx).call('overtime-account@1', 'balance', { employment, on })
+/** Time's overtime account on a day, and what taking `hours` off would cost it (null from a holder that does not say). */
+async function overtimeBalance(ctx: Ctx, employment: string, on: Day, hours: number, by: 'person' | 'employer'): Promise<{ hours: number; floor: number; cost: number | null }> {
+  const res = await formats(ctx).call('overtime-account@1', 'balance', { employment, on, hours, by })
   if (res.status === 'none') throw conflict('Time keeps the overtime account, and no app of the workspace holds it')
-  return { hours: Number(res.result.hours ?? 0), floor: Number(res.result.floor ?? 0) }
+  const cost = res.result.cost
+  return { hours: Number(res.result.hours ?? 0), floor: Number(res.result.floor ?? 0), cost: typeof cost === 'number' && Number.isFinite(cost) ? cost : null }
 }
 
 /** A dated value of the employment's country pack, or null. */
@@ -255,16 +257,18 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
         warning = 'over-limit'
       }
     }
-    // L27: time off in lieu takes its hours from Time's overtime account. What a draw costs is Time's (its factor,
-    // by country or legal entity), so this is a first check on the hours themselves; Time's answer to the draw
-    // decides. A person is stopped here; what HR or the manager sets for the employer only carries a warning.
+    // L27: time off in lieu takes its hours from Time's overtime account. What a draw costs is Time's (the hours
+    // divided by its factor, by country and who sets it, or by the legal entity), so Leave asks Time what these
+    // hours and the open requests would cost on the first day and refuses what would cross the floor. A holder
+    // that does not say the cost leaves a check on the hours, which binds only the person; Time's draw decides.
     if (type.drawsOvertime) {
       const hours = round(days.reduce((s, d) => s + d.hours, 0), 2)
       if (hours <= 0) throw invalid('These days are no working days', ['period: holidays and days off take nothing'])
-      const held = await overtimeBalance(ctx, employment.ref, input.startDate)
-      const open = mine.filter((a) => typeOfAbsence(a) === type.key && a.state === 'requested').reduce((s, a) => s + ((a.days ?? []) as CountedDay[]).reduce((x, d) => x + d.hours, 0), 0)
-      if (held.hours - open - hours < held.floor - 1e-6) {
-        if (!forOther) throw conflict('Not enough hours on the overtime account', [`left ${round(held.hours - open, 2)} hours, floor ${held.floor}`])
+      const open = round(mine.filter((a) => typeOfAbsence(a) === type.key && a.state === 'requested').reduce((s, a) => s + ((a.days ?? []) as CountedDay[]).reduce((x, d) => x + d.hours, 0), 0), 2)
+      const held = await overtimeBalance(ctx, employment.ref, input.startDate, round(hours + open, 2), forOther ? 'employer' : 'person')
+      const cost = held.cost ?? hours + open
+      if (held.hours - cost < held.floor - 1e-6) {
+        if (held.cost !== null || !forOther) throw conflict('Not enough hours on the overtime account', [`${round(held.hours, 2)} hours, these and the open requests cost ${round(cost, 2)}, floor ${held.floor}`])
         warning = 'over-limit'
       }
     }
