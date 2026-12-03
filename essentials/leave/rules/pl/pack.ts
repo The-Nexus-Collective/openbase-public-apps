@@ -242,6 +242,30 @@ function exitFigures({ facts, year, left, bookings }: { facts: Facts; year: numb
   return { inLieu: Math.max(0, round(left, 4)), figures }
 }
 
+/**
+ * Art. 180, 180² KP (PL23): 20 weeks for one child (31–37 for more), counted from the day it starts, at most six
+ * weeks before the expected birth; supplementary leave of a week per week the newborn spent in hospital, up to
+ * 15 or 8 weeks; protected against dismissal until it ends (art. 177). Annual leave right after it on request
+ * (art. 163 § 3).
+ */
+function maternity({ birth }: { facts: Facts; birth: { expected: Day; actual: Day | null; children: number; premature: boolean; hospitalWeeks: number; veryPremature: boolean; from: Day | null } }) {
+  const born = birth.actual ?? birth.expected
+  const earliest = addDays(birth.expected, -7 * values.get<number>('pl.leave.maternity.weeksBeforeMax', birth.expected))
+  const from = birth.from && birth.from >= earliest ? (birth.from < born ? birth.from : born) : born
+  const table = values.get<number[]>('pl.leave.maternity.weeks', born)
+  const weeks = table[Math.min(Math.max(birth.children, 1), table.length) - 1]!
+  const max = birth.premature ? values.get<number>(birth.veryPremature ? 'pl.leave.maternity.supplementaryMax' : 'pl.leave.maternity.supplementaryMaxLate', born) : 0
+  const extra = Math.min(Math.max(0, Math.floor(birth.hospitalWeeks)), max)
+  const to = addDays(from, 7 * (weeks + extra) - 1)
+  return {
+    span: { from, to },
+    protectedUntil: to,
+    rule: 'pl.PL23.maternity',
+    keys: ['pl.leave.maternity.weeks', ...(extra ? ['pl.leave.maternity.supplementaryMax'] : [])],
+    notes: ['pl.PL23.leave-after', ...(birth.actual ? [] : ['pl.PL23.expected-only'])],
+  }
+}
+
 /** PL32, PQ8: every leave record ten years after the end of the year the employment ended; 50 for older hires. */
 function retention({ facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
   if (!facts.exit) return null
@@ -294,6 +318,9 @@ export const plPack: LeavePack = {
     'pl.PL16.reduction',
     'pl.PL27.employer-days',
     'pl.PL27.zus-pays',
+    'pl.PL23.maternity',
+    'pl.PL23.leave-after',
+    'pl.PL23.expected-only',
   ],
   unit,
   entitlement,
@@ -303,5 +330,6 @@ export const plPack: LeavePack = {
   yearChecks,
   exitFigures,
   retention,
+  maternity,
 }
 

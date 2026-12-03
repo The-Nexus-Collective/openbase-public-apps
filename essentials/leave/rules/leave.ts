@@ -102,9 +102,32 @@ export type LeavePack = PackBase & {
   /** Hints about a whole year's leave: unbroken parts, the leave plan. */
   yearChecks(input: { facts: Facts; year: number; bookings: readonly Booking[]; plan: readonly PlannedDay[] }): readonly Finding[]
 
+  /** The maternity period of a birth (L16, LD17, PL23); recomputed when the actual birth is entered. */
+  maternity?(input: { facts: Facts; birth: Birth }): Maternity
+
   /** At the end of an employment: days paid in lieu and the figures the certificate carries. */
   exitFigures(input: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }): ExitFigures
 }
 
+/** What HR enters about a birth (L16): health data, HR only. */
+export type Birth = {
+  expected: Day
+  actual: Day | null
+  /** How many children at once; 1 for one. */
+  children: number
+  premature: boolean
+  /** A child with a disability, where the law gives more on request. */
+  disabled: boolean
+  /** Weeks the newborn spent in hospital (PL: supplementary maternity leave). */
+  hospitalWeeks: number
+  /** Born before week 28 or at most 1000 g (PL: up to 15 weeks of supplementary leave instead of 8). */
+  veryPremature: boolean
+  /** The day the leave starts, where the law lets the person choose it before the birth (PL). */
+  from: Day | null
+}
+
+/** The maternity period the law gives for a birth, and how long the person is protected against dismissal. */
+export type Maternity = { span: Span; protectedUntil: Day | null; rule: string; keys: readonly string[]; notes: readonly string[] }
+
 /** The names of a Leave pack's rule functions, for the obligations and scenario checks. */
-export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention'] as const
+export const LEAVE_FUNCTIONS = ['unit', 'entitlement', 'reductions', 'afterYear', 'sickness', 'yearChecks', 'exitFigures', 'retention', 'maternity'] as const

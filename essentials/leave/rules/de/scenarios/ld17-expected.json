@@ -1,0 +1,32 @@
+{
+  "id": "ld17-expected",
+  "obligations": [
+    "LD17"
+  ],
+  "title": "Expected birth 15 June 2027: six weeks before, eight after, from the expected date until the birth is entered",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-06-15",
+      "actual": null,
+      "children": 1,
+      "premature": false,
+      "disabled": false,
+      "hospitalWeeks": 0,
+      "veryPremature": false,
+      "from": null
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-05-04",
+      "to": "2027-08-10"
+    },
+    "protectedUntil": null,
+    "notes": [
+      "de.LD17.expected-only",
+      "de.LD17.notify-authority"
+    ]
+  }
+}

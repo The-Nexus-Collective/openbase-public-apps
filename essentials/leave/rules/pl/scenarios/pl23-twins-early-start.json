@@ -1,0 +1,27 @@
+{
+  "id": "pl23-twins-early-start",
+  "obligations": [
+    "PL23"
+  ],
+  "title": "Twins, leave started four weeks before the expected birth: 31 weeks from that day",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-06-29",
+      "actual": "2027-06-20",
+      "children": 2,
+      "premature": false,
+      "disabled": false,
+      "hospitalWeeks": 0,
+      "veryPremature": false,
+      "from": "2027-06-01"
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-06-01",
+      "to": "2028-01-03"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useClient, useCollection, useReadAction, usePeople } from '@openbase/app-sdk/react'
-import { Button, EmptyState, Page, Section, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Section, Stack, Table, TextField, saveFileDialog } from '@openbase/app-sdk/ui'
 import type { Finding } from '../../rules/core'
 import app from '../../openbase.app'
 import { ruleKey } from '../../shared/duties'
@@ -49,6 +49,93 @@ function Export() {
           {t('exportCsv')}
         </Button>
       </Stack>
+    </Section>
+  )
+}
+
+/** Maternity (L16, LD17, PL23): births HR records, the period the country rules compute and protection against dismissal. */
+function Maternity() {
+  const { t, locale } = useT()
+  const births = useCollection(app, 'births', { orderBy: { field: 'periodFrom', direction: 'desc' }, limit: 100 })
+  const save = useAction(app, 'saveBirth')
+  const [open, setOpen] = useState<string | null>(null)
+  const [person, setPerson] = useState('')
+  const [expected, setExpected] = useState('')
+  const [actual, setActual] = useState('')
+  const [children, setChildren] = useState('1')
+  const [premature, setPremature] = useState(false)
+  const [disabled, setDisabled] = useState(false)
+  const [hospital, setHospital] = useState('0')
+  const [veryPremature, setVeryPremature] = useState(false)
+  const [startOn, setStartOn] = useState('')
+  const edit = (id: string | null) => {
+    const b = births.items.find((x) => x.id === id)
+    setPerson(b?.person ?? '')
+    setExpected(b?.expectedBirth ?? '')
+    setActual(b?.actualBirth ?? '')
+    setChildren(String(b?.children ?? 1))
+    setPremature(Boolean(b?.premature))
+    setDisabled(Boolean(b?.disabled))
+    setHospital(String(b?.hospitalWeeks ?? 0))
+    setVeryPremature(Boolean(b?.veryPremature))
+    setStartOn(b?.startOn ?? '')
+    setOpen(id ?? 'new')
+  }
+  async function submit() {
+    const ok = await attempt(t, () =>
+      save.run({
+        ...(open && open !== 'new' ? { birth: open } : { person }),
+        expectedBirth: expected,
+        ...(actual ? { actualBirth: actual } : {}),
+        children: Number(children) || 1,
+        premature,
+        disabled,
+        hospitalWeeks: Number(hospital) || 0,
+        veryPremature,
+        ...(startOn ? { startOn } : {}),
+      }),
+    )
+    if (ok) setOpen(null)
+  }
+  return (
+    <Section title={t('maternity')}>
+      <Button variant="secondary" icon="add" onPress={() => edit(null)}>
+        {t('newBirth')}
+      </Button>
+      {births.items.length > 0 && (
+        <Table
+          columns={[{ key: 'person', label: t('person'), type: 'person' }, { key: 'period', label: t('period') }, { key: 'until', label: t('protectedUntil') }, { key: 'notes', label: t('findings') }]}
+          rows={births.items.map((b) => ({ id: b.id, person: b.person, period: b.periodFrom && b.periodTo ? `${formatDate(b.periodFrom, locale)} – ${formatDate(b.periodTo, locale)}` : '', until: formatDate(b.protectedUntil, locale), notes: (Array.isArray(b.notes) ? (b.notes as string[]) : []).map((n) => t(ruleKey(n) as Key)).join(' · ') }))}
+          onRowPress={(id) => edit(id)}
+        />
+      )}
+      <Dialog
+        open={open !== null}
+        title={t('maternity')}
+        onClose={() => setOpen(null)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setOpen(null)}>
+              {t('cancel')}
+            </Button>
+            <Button variant="primary" type="submit" loading={save.loading} disabled={!expected || (open === 'new' && !person)}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void submit()}>
+          {open === 'new' && <PersonSelect app={app} label={t('person')} value={person || null} onChange={setPerson} />}
+          <TextField label={t('expectedBirth')} type="date" value={expected} onChange={setExpected} />
+          <TextField label={t('actualBirth')} type="date" value={actual} onChange={setActual} />
+          <TextField label={t('childrenAtOnce')} type="number" value={children} onChange={setChildren} />
+          <Checkbox label={t('premature')} checked={premature} onChange={setPremature} />
+          <Checkbox label={t('disabledChild')} checked={disabled} onChange={setDisabled} />
+          <TextField label={t('hospitalWeeks')} type="number" value={hospital} onChange={setHospital} />
+          <Checkbox label={t('veryPremature')} checked={veryPremature} onChange={setVeryPremature} />
+          <TextField label={t('startOn')} type="date" value={startOn} onChange={setStartOn} />
+        </Form>
+      </Dialog>
     </Section>
   )
 }
@@ -103,6 +190,7 @@ export function HrPage() {
           />
         </Section>
       )}
+      <Maternity />
       <Export />
     </Page>
   )

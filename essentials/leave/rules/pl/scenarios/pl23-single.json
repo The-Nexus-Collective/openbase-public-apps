@@ -1,0 +1,31 @@
+{
+  "id": "pl23-single",
+  "obligations": [
+    "PL23"
+  ],
+  "title": "One child born 1 June 2027: 20 weeks from the birth; annual leave on request right after",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-06-05",
+      "actual": "2027-06-01",
+      "children": 1,
+      "premature": false,
+      "disabled": false,
+      "hospitalWeeks": 0,
+      "veryPremature": false,
+      "from": null
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-06-01",
+      "to": "2027-10-18"
+    },
+    "protectedUntil": "2027-10-18",
+    "notes": [
+      "pl.PL23.leave-after"
+    ]
+  }
+}

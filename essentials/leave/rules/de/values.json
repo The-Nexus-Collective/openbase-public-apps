@@ -436,6 +436,18 @@
       "note": "in force earlier, start not checked"
     },
     {
+      "key": "de.maternity.protectionMonths",
+      "value": 4,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 17 (1) MuSchG: no dismissal until the end of the fourth month after the birth",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
       "key": "de.records.leaveYears",
       "value": 3,
       "unit": "years",

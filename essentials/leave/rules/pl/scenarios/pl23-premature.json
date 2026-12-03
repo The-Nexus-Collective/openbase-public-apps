@@ -1,0 +1,27 @@
+{
+  "id": "pl23-premature",
+  "obligations": [
+    "PL23"
+  ],
+  "title": "Very premature, ten weeks in hospital: 20 weeks and 10 weeks of supplementary leave",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-08-01",
+      "actual": "2027-06-01",
+      "children": 1,
+      "premature": true,
+      "disabled": false,
+      "hospitalWeeks": 10,
+      "veryPremature": true,
+      "from": null
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-06-01",
+      "to": "2027-12-27"
+    }
+  }
+}

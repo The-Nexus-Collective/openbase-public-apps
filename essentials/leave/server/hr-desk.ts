@@ -22,7 +22,7 @@ async function managerAccount(ctx: Ctx, employment: Employment): Promise<string 
  * Certified sickness gives back the days of approved leave it overlaps (L8, LD9, PL12), once HR marked the
  * certificate received; the person and the manager are told. Answers the absences that gave days back.
  */
-async function giveBackFor(ctx: Ctx, sick: Absence, employment: Employment): Promise<string[]> {
+export async function giveBackFor(ctx: Ctx, sick: Absence, employment: Employment): Promise<string[]> {
   const state = await stateOf(ctx, employment)
   const type = state.types.find((t) => t.key === typeOfAbsence(sick))
   if (!type?.interruptsLeave) return []

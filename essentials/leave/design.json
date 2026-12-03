@@ -279,10 +279,12 @@
           "type": "enum",
           "values": [
             "flag",
-            "previous"
+            "previous",
+            "figure"
           ],
           "required": true,
-          "label": "Kind"
+          "label": "Kind",
+          "description": "flag: a dated flag the pack reads; previous: a figure of the previous employer; figure: a figure about the person, such as how many children (§ 45 SGB V)."
         },
         "key": {
           "type": "string",
@@ -524,6 +526,28 @@
             "read": [
               "owner",
               "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "child": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 20,
+          "label": "Child",
+          "description": "Which of the person’s children a sick-child absence is for; no data about the child.",
+          "access": {
+            "read": [
+              "owner",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "write": [
+              "owner",
               "role:leaveAdmin",
               "admin",
               "app"
@@ -1085,6 +1109,111 @@
         ]
       ]
     },
+    "births": {
+      "label": "Births",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "sensitive",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "expectedBirth": {
+          "type": "date",
+          "required": true,
+          "label": "Expected birth",
+          "sensitive": "health"
+        },
+        "actualBirth": {
+          "type": "date",
+          "label": "Birth",
+          "sensitive": "health"
+        },
+        "children": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 9,
+          "label": "Children at once"
+        },
+        "premature": {
+          "type": "boolean",
+          "label": "Premature"
+        },
+        "disabled": {
+          "type": "boolean",
+          "label": "Child with a disability"
+        },
+        "hospitalWeeks": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 52,
+          "label": "Weeks in hospital"
+        },
+        "veryPremature": {
+          "type": "boolean",
+          "label": "Before week 28 or at most 1000 g"
+        },
+        "startOn": {
+          "type": "date",
+          "label": "Leave starts",
+          "description": "Where the law lets the person start before the birth (PL)."
+        },
+        "absence": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Absence"
+        },
+        "periodFrom": {
+          "type": "date",
+          "label": "Period from"
+        },
+        "periodTo": {
+          "type": "date",
+          "label": "Period until"
+        },
+        "protectedUntil": {
+          "type": "date",
+          "label": "Protected against dismissal until"
+        },
+        "notes": {
+          "type": "json",
+          "label": "Notes",
+          "description": "Rule codes for HR, e.g. the period still counts from the expected date."
+        }
+      },
+      "guarantees": {
+        "reads": "logged"
+      }
+    },
     "connections": {
       "label": "Connected apps",
       "access": {
@@ -1414,6 +1543,10 @@
       "effect": "read",
       "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
     },
+    "saveBirth": {
+      "effect": "write",
+      "description": "Records or updates a birth for maternity protection (DE) or maternity leave (PL): the expected and, once known, the actual date, how many children, premature, a child with a disability, weeks in hospital. The country rules compute the period and how long the person is protected against dismissal; Leave books the maternity absence, or moves it when the actual birth is entered, and gives back approved leave it covers. HR for leave; health data."
+    },
     "importDescribe": {
       "effect": "read",
       "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
@@ -1657,6 +1790,14 @@
       "enforcedBy": [
         "requestAbsence",
         "saveFact"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "HR records a birth as health data; the country rules compute the maternity period and how long the person is protected against dismissal; Leave books the maternity absence, moves it when the actual birth is entered and gives back the approved leave it covers. Only HR records births; the person and HR read them.",
+      "enforcedBy": [
+        "saveBirth",
+        "births.access"
       ]
     }
   ],
@@ -2141,6 +2282,28 @@
       "given": "a German employee with three children, as HR recorded, in 2026",
       "when": "they take 15 days for the first child, one more for it, 15 for the second and 6 for the third, then HR records them as a single parent",
       "then": "the 16th day for the first child and the 6 days beyond the cap of 35 are refused, a fourth child is unknown; as a single parent the 6 days fit"
+    },
+    {
+      "id": "S41",
+      "rule": "R22",
+      "covers": [
+        "saveBirth"
+      ],
+      "expect": "allowed",
+      "given": "a German employee expecting a child on 15 June 2027 with approved vacation in May",
+      "when": "HR records the expected birth and later the actual birth on 1 June",
+      "then": "the maternity absence runs from 4 May to 10 August, the vacation days it covers go back, and once born the absence stays there with protection until 1 October"
+    },
+    {
+      "id": "S42",
+      "rule": "R22",
+      "covers": [
+        "saveBirth"
+      ],
+      "expect": "refused",
+      "given": "a recorded birth",
+      "when": "the employee tries to record one, and a colleague and the manager read the births",
+      "then": "the employee is refused; the colleague and the manager read nothing"
     }
   ],
   "confirmed": true

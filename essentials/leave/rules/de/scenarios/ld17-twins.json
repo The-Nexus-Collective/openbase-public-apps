@@ -1,0 +1,28 @@
+{
+  "id": "ld17-twins",
+  "obligations": [
+    "LD17"
+  ],
+  "title": "Twins born on the expected day: twelve weeks after",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-06-15",
+      "actual": "2027-06-15",
+      "children": 2,
+      "premature": false,
+      "disabled": false,
+      "hospitalWeeks": 0,
+      "veryPremature": false,
+      "from": null
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-05-04",
+      "to": "2027-09-07"
+    },
+    "protectedUntil": "2027-10-15"
+  }
+}

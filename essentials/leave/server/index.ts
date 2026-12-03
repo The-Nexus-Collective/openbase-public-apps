@@ -16,6 +16,7 @@ import {
 } from './absences'
 import { adjustAccount, allowApp, listTypes, recalculate, saveFact, savePolicy, saveSetting, saveType } from './admin'
 import { decideReduction, exitFigures, findings, keepRecord, markCertificate, monthExport, undoGiveBack } from './hr-desk'
+import { saveBirth } from './births'
 import { leaveImport } from './import'
 import { countryRules } from './rules'
 import { absentDays, absentOn, account } from './reads'
@@ -46,6 +47,7 @@ export default createWorker(app, {
     exitFigures,
     monthExport,
     findings,
+    saveBirth,
     ...leaveImport.actions,
   },
   triggers: { onAbsenceCreated, onAbsenceMoved, onApproved, onRejected, onApprovalWithdrawn, syncTimer, onEmploymentChanged, onEmploymentStarted, daily, ...leaveImport.triggers },

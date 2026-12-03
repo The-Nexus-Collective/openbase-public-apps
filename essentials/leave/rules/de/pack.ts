@@ -1,6 +1,7 @@
 import {
   addDays,
   addMonths,
+  daysBetween,
   clampSetting,
   createValues,
   eachDay,
@@ -211,6 +212,32 @@ function exitFigures({ facts, year, left, bookings }: { facts: Facts; year: numb
   return { inLieu: Math.max(0, round(left, 4)), figures: { 'de.LD3.granted': round(granted, 4), 'de.LD3.taken': taken(bookings) } }
 }
 
+/**
+ * MuSchG (L16, LD17): six weeks before the expected birth, eight after the birth (twelve after a premature or
+ * multiple birth, or a child with a disability); days the period before lost by an early birth are added after
+ * it (§ 3). Protected against dismissal for at least four months after the birth (§ 17).
+ */
+function maternity({ birth }: { facts: Facts; birth: { expected: Day; actual: Day | null; children: number; premature: boolean; disabled: boolean } }) {
+  const born = birth.actual ?? birth.expected
+  const from = addDays(birth.expected, -7 * values.get<number>('de.maternity.weeksBefore', birth.expected))
+  const longer = birth.children > 1 || birth.premature || birth.disabled
+  const weeksAfter = values.get<number>(longer ? 'de.maternity.weeksAfterEarly' : 'de.maternity.weeksAfter', born)
+  const lost = birth.actual && birth.actual < birth.expected ? daysBetween(birth.actual, birth.expected) : 0
+  const to = addDays(born, 7 * weeksAfter + lost)
+  const months = values.get<number>('de.maternity.protectionMonths', born)
+  // § 17 (1) MuSchG: at least four months after the birth, and to the end of the period after it.
+  const four = birth.actual ? addMonths(birth.actual, months) : null
+  const protectedUntil = four ? (four > to ? four : to) : null
+  return {
+    span: { from, to },
+    protectedUntil,
+    rule: 'de.LD17.maternity',
+    keys: ['de.maternity.weeksBefore', longer ? 'de.maternity.weeksAfterEarly' : 'de.maternity.weeksAfter', 'de.maternity.protectionMonths'],
+    // § 27 MuSchG: once told of the pregnancy, the employer tells the supervisory authority without delay.
+    notes: birth.actual ? [] : ['de.LD17.expected-only', 'de.LD17.notify-authority'],
+  }
+}
+
 /** L24: leave records three years after the end of the year the days could last be claimed; sick records one year after the year's end. */
 function retention({ record, date }: { record: string; facts: Facts; date: Day }): Day | null {
   const y = yearOf(date)
@@ -258,6 +285,9 @@ export const dePack: LeavePack = {
     'de.LD18.reduction',
     'de.LD19.reduction',
     'de.unpaid.reduction',
+    'de.LD17.maternity',
+    'de.LD17.expected-only',
+    'de.LD17.notify-authority',
   ],
   unit: () => ({ unit: 'days', halfDays: true }),
   entitlement,
@@ -267,6 +297,7 @@ export const dePack: LeavePack = {
   yearChecks,
   exitFigures,
   retention,
+  maternity,
 }
 
 /** For tests and the review list: the full statutory part of a year, as HR Core's `statutoryLeave` hints it. */

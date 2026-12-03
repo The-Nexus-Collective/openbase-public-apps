@@ -91,6 +91,13 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
     await certificates.delete(c.id)
     purged += await certificates.purge(c.id)
   }
+  const births = ctx.db.collection('births')
+  for (const b of await listAll(ctx, 'births', { employment: state.employment.ref })) {
+    const until = state.pack.retention({ record: 'absence', facts: state.facts, date: b.periodTo ?? today })
+    if (!until || until >= today) continue
+    await births.delete(b.id)
+    purged += await births.purge(b.id)
+  }
   return purged
 }
 

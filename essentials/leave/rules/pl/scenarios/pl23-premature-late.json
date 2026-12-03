@@ -1,0 +1,27 @@
+{
+  "id": "pl23-premature-late",
+  "obligations": [
+    "PL23"
+  ],
+  "title": "Premature in week 30, ten weeks in hospital: supplementary leave capped at 8 weeks",
+  "fn": "maternity",
+  "facts": {},
+  "input": {
+    "birth": {
+      "expected": "2027-07-01",
+      "actual": "2027-06-01",
+      "children": 1,
+      "premature": true,
+      "disabled": false,
+      "hospitalWeeks": 10,
+      "veryPremature": false,
+      "from": null
+    }
+  },
+  "expect": {
+    "span": {
+      "from": "2027-06-01",
+      "to": "2027-12-13"
+    }
+  }
+}

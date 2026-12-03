@@ -170,6 +170,7 @@
     "title": "Maternity leave, HR only",
     "carriedBy": "pack",
     "functions": [
+      "maternity",
       "type"
     ]
   },

@@ -125,6 +125,7 @@
     "title": "Maternity protection (MuSchG)",
     "carriedBy": "pack",
     "functions": [
+      "maternity",
       "type"
     ]
   },

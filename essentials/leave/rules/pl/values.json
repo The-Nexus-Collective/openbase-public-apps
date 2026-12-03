@@ -376,6 +376,84 @@
       "basis": "law",
       "checked": "secondary",
       "url": "https://eli.gov.pl/eli/DU/2018/357/ogl"
+    },
+    {
+      "key": "pl.leave.maternity.weeks",
+      "value": [
+        20,
+        31,
+        33,
+        35,
+        37
+      ],
+      "unit": "list",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 180 § 1 KP: 20 weeks for one child, 31, 33, 35, 37 for two to five or more",
+      "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.leave.maternity.weeksBeforeMax",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 180 § 2 KP",
+      "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.leave.maternity.supplementaryMax",
+      "value": 0,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": "2025-03-18",
+      "source": "Not in the law before 19 March 2025",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary"
+    },
+    {
+      "key": "pl.leave.maternity.supplementaryMax",
+      "value": 15,
+      "unit": "weeks",
+      "validFrom": "2025-03-19",
+      "validUntil": null,
+      "source": "Art. 180² KP; Dz.U. 2024 poz. 1871: born before week 28 or at most 1000 g",
+      "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary"
+    },
+    {
+      "key": "pl.leave.maternity.supplementaryMaxLate",
+      "value": 0,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": "2025-03-18",
+      "source": "Not in the law before 19 March 2025",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary"
+    },
+    {
+      "key": "pl.leave.maternity.supplementaryMaxLate",
+      "value": 8,
+      "unit": "weeks",
+      "validFrom": "2025-03-19",
+      "validUntil": null,
+      "source": "Art. 180² KP; Dz.U. 2024 poz. 1871: born in weeks 28–37 or over 1000 g",
+      "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary"
     }
   ],
   "rooms": [

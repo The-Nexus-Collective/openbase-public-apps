@@ -273,6 +273,36 @@ const reductions = defineCollection({
   },
 })
 
+/**
+ * A birth HR records for maternity protection or leave (L16, LD17, PL23): the expected and actual date and what
+ * lengthens the period. Health data: the person and HR only, every read logged. Children's data stays in
+ * Payroll data (Q10); Leave keeps only what the period needs.
+ */
+const births = defineCollection({
+  label: 'Births',
+  classification: 'sensitive',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...HR, 'app'], write: [...HR, 'app'], sensitive: ['owner', ...HR, 'app'] },
+  guarantees: { reads: 'logged' },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+    expectedBirth: f.date({ required: true, label: 'Expected birth', sensitive: 'health' }),
+    actualBirth: f.date({ label: 'Birth', sensitive: 'health' }),
+    children: f.number({ integer: true, min: 1, max: 9, label: 'Children at once' }),
+    premature: f.boolean({ label: 'Premature' }),
+    disabled: f.boolean({ label: 'Child with a disability' }),
+    hospitalWeeks: f.number({ integer: true, min: 0, max: 52, label: 'Weeks in hospital' }),
+    veryPremature: f.boolean({ label: 'Before week 28 or at most 1000 g' }),
+    startOn: f.date({ label: 'Leave starts', description: 'Where the law lets the person start before the birth (PL).' }),
+    absence: f.string({ maxLength: 60, label: 'Absence' }),
+    periodFrom: f.date({ label: 'Period from' }),
+    periodTo: f.date({ label: 'Period until' }),
+    protectedUntil: f.date({ label: 'Protected against dismissal until' }),
+    notes: f.json({ label: 'Notes', description: 'Rule codes for HR, e.g. the period still counts from the expected date.' }),
+  },
+})
+
 /** The apps admins allowed to call absence@1 as themselves (`absentOn`, `days`): Time, Approvals, shift planning. */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -293,7 +323,7 @@ export default defineApp({
   roles: {
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.', default: 'admin' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, connections, ...importCollections() },
+  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, births, connections, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],
