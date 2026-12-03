@@ -26,8 +26,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: employees.access, personalDetails.access, savePersonalDetails
 - **R10** A manager reads the person records of everyone who reports to them, directly or further down, and the employments of theirs that run, with their org entries and working time, through the managers HR Core keeps; never earlier employments, never their personal details.
   - Enforced by: employees.managers, employees.access, employments.viewers, employments.access, personalDetails.access, orgAssignments.access, workingTimes.access, workingTimeWeeks.access, costShares.access
-- **R11** Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.
-  - Enforced by: personalDetails.access, personalChanges.access
+- **R11** Personal details (date of birth, private address, email and phone, emergency contact, national identifier) are kept apart from every shared contract and visible only to the person and HR. The national identifier is a type and a value: the type follows the country of the person's legal entities (PESEL for Poland), a country without one shows none, and each type checks its value (PESEL: eleven digits, a real date of birth, the check digit). It never reaches a contract, a count or an approval request, which only says it changed. Tax, social security, bank and pension numbers are Payroll data.
+  - Enforced by: personalDetails.access, personalChanges.access, savePersonalDetails, personalDetails.nationalId
 - **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.
   - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones, addMailAddress
 - **R13** A personnel number is unique within its legal entity.
@@ -1518,6 +1518,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the manager sees it hidden, the member is refused, and both dates are refused
 - Covers: updateEmployment
 
+### S231 (R11)
+
+- Given Zofia works for a Polish legal entity
+- When HR enters her PESEL with spaces and a dash, opens her details, then clears it
+- Then it is kept as eleven digits of type PESEL, HR reads it, and clearing removes value and type
+- Covers: savePersonalDetails, personOverview
+
+### S232 (R11) - refused
+
+- Given Greta works for a German legal entity, Piotr for a Polish one
+- When HR enters a PESEL for Greta, a PESEL with a wrong check digit for Piotr, and a member reads or changes Piotr's details
+- Then each is refused; Greta's page has no identifier field; the member sees nothing and Piotr's PESEL stays
+- Covers: savePersonalDetails
+
 ## Shared data
 
 - Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving
@@ -1528,6 +1542,6 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Holds **working-time@1** in workingTimes, for Leave, Time tracking, Shift planning and Analytics (FTE, past months included)
 - Holds **org-assignment@1** in orgAssignments, for HR Analytics: who was in which team, location and job on a past day, and what changed in a timeframe
 - Holds **compensation@1** in payEntries, for HR Analytics (pay figures and pay changes), later Payroll preparation and Compensation planning
-- Keeps **personalDetails** to itself: Date of birth, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).
+- Keeps **personalDetails** to itself: Date of birth, national identifier, private address and emergency contact stay inside HR Core until a reader needs them (ADR 0007, data minimisation).
 - Keeps **companyDays** to itself: Company days only shape plannedHours, which HR Core answers itself.
 - Keeps **workingTimeTemplates** to itself: Templates only prefill working time inside HR Core.

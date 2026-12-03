@@ -11,6 +11,7 @@ import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTE
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
 import { SIGNING_STATES } from './shared/signing'
 import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from './shared/gender-figures'
+import { NATIONAL_ID_TYPES } from './shared/national-ids'
 import { DAY_RULES, EMPLOYEE_STATES, EMPLOYMENT_STATES, GENDERS, PERSONAL_CHANGE_KINDS, RELATIONSHIPS, TEAM_KINDS, WORK_MODES, WORKING_TIME_KINDS } from './shared/hr'
 
 /** HR (workspace admins and the `hr` role) and the app's own schedule change master data; nobody else does. */
@@ -496,6 +497,8 @@ export const personalDetails = defineCollection({
     birthCountry: f.string({ maxLength: 2, sensitive: 'personal', label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
     gender: f.enum(GENDERS, { sensitive: 'personal', label: 'Gender', description: 'female, male, diverse or not stated.' }),
     nationality: f.string({ maxLength: 2, sensitive: 'personal', label: 'Nationality', description: 'ISO country code, e.g. DE.' }),
+    nationalIdType: f.enum(NATIONAL_ID_TYPES, { sensitive: 'personal', label: 'National identifier type', description: 'Which identifier nationalId holds; follows the country of the person’s legal entities, e.g. pesel for Poland.' }),
+    nationalId: f.string({ maxLength: 40, sensitive: 'personal', label: 'National identifier', description: 'The person’s national identification number of the type in nationalIdType, checked as that type requires. Never in a contract, a log or a count.' }),
     privateAddress: f.text({ maxLength: 500, sensitive: 'personal', label: 'Street', description: 'Street and number of the private address.' }),
     privatePostalCode: f.string({ maxLength: 20, sensitive: 'personal', label: 'Postal code' }),
     privateCity: f.string({ maxLength: 100, sensitive: 'personal', label: 'City' }),

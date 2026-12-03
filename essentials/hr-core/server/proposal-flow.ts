@@ -2,7 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { sameDayRefusal } from '../shared/hr'
-import { APPROVAL_KINDS, HEALTH_FIELDS, type ProposalReason } from '../shared/proposals'
+import { APPROVAL_KINDS, HEALTH_FIELDS, IDENTIFIER_FIELDS, type ProposalReason } from '../shared/proposals'
 import { LABELS, PAY_PER, PAY_REASON_TEXT, TITLES, VALUES, fill, proposalLanguage, type ProposalLanguage } from '../shared/proposal-text'
 import { changePercent } from '../shared/pay'
 import { forbidden, hrOfPerson, hrScope, listAll, notFound, today, type Ctx, type Rec } from './model'
@@ -84,8 +84,9 @@ async function linesOf(ctx: Ctx, p: Rec<'proposals'>, lang: ProposalLanguage): P
   if (p.validFrom) lines.push({ label: LABELS.validFrom![lang], value: await valueText(ctx, 'validFrom', p.validFrom, lang) })
   if (p.until) lines.push({ label: LABELS.until![lang], value: await valueText(ctx, 'until', p.until, lang) })
   if (HEALTH_FIELDS.some((k) => k in changes)) lines.push({ label: LABELS.disability![lang], value: word('changed', lang), confidential })
+  if (IDENTIFIER_FIELDS.some((k) => k in changes)) lines.push({ label: LABELS.nationalId![lang], value: word('changed', lang), confidential })
   for (const [key, value] of Object.entries(changes)) {
-    if (HIDDEN_KEYS.has(key) || (HEALTH_FIELDS as readonly string[]).includes(key)) continue
+    if (HIDDEN_KEYS.has(key) || (HEALTH_FIELDS as readonly string[]).includes(key) || (IDENTIFIER_FIELDS as readonly string[]).includes(key)) continue
     const after = await valueText(ctx, key, value, lang)
     const was = key in before ? await valueText(ctx, key, before[key], lang) : null
     lines.push({ label: LABELS[key]?.[lang] ?? key, value: was !== null && was !== after ? `${was} → ${after}` : after, ...(confidential ? { confidential } : {}) })

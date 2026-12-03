@@ -23,6 +23,9 @@ export const CONTACT_FIELDS = ['displayName', 'workPhone'] as const
 /** Personal details whose values never leave HR Core in a request: approvers see that they change, not to what. */
 export const HEALTH_FIELDS = ['disabilityDegree', 'disabilityEqualStatus', 'disabilityValidUntil'] as const
 
+/** The national identifier never leaves HR Core in a request either: approvers see that it changes. */
+export const IDENTIFIER_FIELDS = ['nationalIdType', 'nationalId'] as const
+
 /** Without a setting: contact and personal details at once, working time with approval (Till, 2026-12-01). */
 export const DEFAULT_MODES: Record<SelfArea, SelfMode> = { contact: 'direct', personalDetails: 'direct', workingTime: 'approval' }
 

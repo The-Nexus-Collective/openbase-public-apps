@@ -33,6 +33,7 @@ export const LABELS: Record<string, Texts> = {
   birthCountry: { en: 'Country of birth', de: 'Geburtsland', pl: 'Kraj urodzenia', nb: 'Fødeland' },
   gender: { en: 'Gender', de: 'Geschlecht', pl: 'Płeć', nb: 'Kjønn' },
   nationality: { en: 'Nationality', de: 'Staatsangehörigkeit', pl: 'Obywatelstwo', nb: 'Statsborgerskap' },
+  nationalId: { en: 'National identifier', de: 'Nationale Identifikationsnummer', pl: 'Krajowy numer identyfikacyjny', nb: 'Nasjonalt identifikasjonsnummer' },
   privateAddress: { en: 'Street', de: 'Straße', pl: 'Ulica', nb: 'Gate' },
   privatePostalCode: { en: 'Postal code', de: 'Postleitzahl', pl: 'Kod pocztowy', nb: 'Postnummer' },
   privateCity: { en: 'City', de: 'Ort', pl: 'Miejscowość', nb: 'Sted' },

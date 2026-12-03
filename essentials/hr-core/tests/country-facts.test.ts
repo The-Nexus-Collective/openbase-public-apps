@@ -4,10 +4,12 @@ import app from '../openbase.app'
 import { CONTRACTS } from '../contract'
 import { addDays } from '../shared/dates'
 import { asksLeaveSeniority, showsStatutoryLeave } from '../shared/countries'
+import { nationalIdIssue, nationalIdTypeOf, nationalIdTypesFor } from '../shared/national-ids'
 import { as, day, hire, hr, personOf, settle, unique, week } from './helpers'
 
 type Day = { date: string; hours: number; scheduled: number; reason: string }
 type Employment = { id: string; startDate: string; leaveSeniorityFrom?: string | null; masked?: string[] }
+type Details = { id: string; nationalIdType?: string | null; nationalId?: string | null; masked?: string[] }
 type Overview = { employments: { id: string; legalEntityCountry: string | null; workingTimes: { statutoryLeave: number | null }[] }[] }
 
 describe('facts for Leave and Time across countries', () => {
@@ -89,5 +91,42 @@ describe('facts for Leave and Time across countries', () => {
     await expect(hr.action('updateEmployment', { employment: made.id, leaveSeniorityFrom: day(-29) })).rejects.toMatchObject({ status: 400 })
     await expect(hr.action('updateEmployment', { employment: made.id, startDate: day(-3100) })).rejects.toMatchObject({ status: 400 })
     expect(((await hr.collection('employments').get(made.id)) as Employment).leaveSeniorityFrom).toBe(day(-3000))
+  })
+
+  /** A PESEL with the right check digit for its first ten digits. */
+  const pesel = (ten: string) => ten + ((10 - ([...ten].reduce((sum, c, i) => sum + Number(c) * [1, 3, 7, 9, 1, 3, 7, 9, 1, 3][i]!, 0) % 10)) % 10)
+
+  it('[S231] HR keeps the PESEL of someone working for a Polish legal entity, checked, as a personal detail', async () => {
+    expect(nationalIdTypeOf('PL')).toBe('pesel')
+    expect(nationalIdTypesFor(['DE', 'AT', null])).toEqual([])
+    expect(nationalIdIssue('pesel', '44051401359')).toBeNull()
+    expect(nationalIdIssue('pesel', pesel('0227080362'))).toBeNull()
+    expect(nationalIdIssue('pesel', '44051401358')).toMatch(/check digit/)
+    expect(nationalIdIssue('pesel', pesel('9902300123'))).toMatch(/date of birth/)
+    expect(nationalIdIssue('pesel', '4405140135')).toMatch(/eleven digits/)
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('PESEL Sp. z o.o.'), country: 'PL' })
+    const made = await hire({ firstName: 'Zofia', lastName: unique('Numer'), legalEntity: polish.id, startDate: day(-30) })
+    const saved = await hr.action<Details>('savePersonalDetails', { employee: made.employee, nationalId: '440514 013-59' })
+    expect(saved).toMatchObject({ nationalIdType: 'pesel', nationalId: '44051401359' })
+    const seen = await hr.action<{ details: Details | null }>('personOverview', { employee: made.employee })
+    expect(seen.details).toMatchObject({ nationalIdType: 'pesel', nationalId: '44051401359' })
+    const cleared = await hr.action<Details>('savePersonalDetails', { employee: made.employee, nationalId: null })
+    expect(cleared.nationalId ?? null).toBeNull()
+    expect(cleared.nationalIdType ?? null).toBeNull()
+  })
+
+  it('[S232] no identifier for a German legal entity, no PESEL that fails its check, and nobody but the person and HR reads it', async () => {
+    const german = await hire({ firstName: 'Greta', lastName: unique('Ohne'), startDate: day(-30) })
+    await expect(hr.action('savePersonalDetails', { employee: german.employee, nationalId: '44051401359' })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePersonalDetails', { employee: german.employee, nationalIdType: 'pesel', nationalId: '44051401359' })).rejects.toMatchObject({ status: 400 })
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Kontrola Sp. z o.o.'), country: 'PL' })
+    const made = await hire({ firstName: 'Piotr', lastName: unique('Błąd'), legalEntity: polish.id, startDate: day(-30) })
+    await expect(hr.action('savePersonalDetails', { employee: made.employee, nationalId: '44051401358' })).rejects.toMatchObject({ status: 400 })
+    await hr.action('savePersonalDetails', { employee: made.employee, nationalId: '44051401359' })
+    const [details] = await hr.collection('personalDetails').list({ where: { employee: made.employee }, limit: 1 })
+    expect(await as('member').collection('personalDetails').get(details!.id)).toBeNull()
+    const refused = await as('member').action('savePersonalDetails', { employee: made.employee, nationalId: null }).then(() => null, (err: { status?: number }) => err.status)
+    expect([403, 404]).toContain(refused)
+    expect((await hr.collection('personalDetails').get(details!.id))?.nationalId).toBe('44051401359')
   })
 })

@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import { addDays, addMonths, inEffect } from '../shared/dates'
 import { EXIT_TYPES, PROBATION_OUTCOMES, fixedTermWarnings, overlap, probationOutcome, type FixedTermWarning } from '../shared/exits'
 import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MODES, daysPerWeekOf, sameDayRefusal, mainCostCenter, shareList, sharesOf, splitIssues, type CostShare, fteOf, issuesOf, placeEntry, statutoryLeaveOf, weekFigures, weeksOf } from '../shared/hr'
+import { NATIONAL_ID_TYPES, nationalIdIssue, nationalIdTypesFor, normalNationalId, type NationalIdType } from '../shared/national-ids'
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
@@ -841,7 +842,7 @@ export const savePersonalDetails = defineAction(
   {
     title: 'Save personal details',
     description:
-      'Saves a person’s private details: date of birth, gender, nationality, private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details. When the person changes their own and their legal entity asks for approval, it returns `{ proposal }` instead: the change waits for the Approvals app (sharing the birthday never waits).',
+      'Saves a person’s private details: date of birth, gender, nationality, the national identifier where the country of the person’s legal entity has one (PESEL in Poland, checked; none elsewhere), private address (street, postal code, city, country), private email and phone, emergency contact, work permit and until when it is valid, and a disability (degree, equal status, valid until), and whether colleagues may see day and month of the birthday (only the person agrees). Only HR and the person themself; never shared with other apps. With `validFrom` a new address is a move from that date: kept in the history, applied on its day when it lies ahead. Fields left out keep their value; null clears one. Returns the details. When the person changes their own and their legal entity asks for approval, it returns `{ proposal }` instead: the change waits for the Approvals app (sharing the birthday never waits).',
     effect: 'write',
     input: {
       employee: f.ref('employees', { required: true, label: 'Person' }),
@@ -851,6 +852,8 @@ export const savePersonalDetails = defineAction(
       birthCountry: f.string({ maxLength: 2, label: 'Country of birth', description: 'ISO country code, e.g. DE.' }),
       gender: f.enum(GENDERS, { label: 'Gender' }),
       nationality: f.string({ maxLength: 2, label: 'Nationality', description: 'ISO country code, e.g. DE.' }),
+      nationalIdType: f.enum(NATIONAL_ID_TYPES, { label: 'National identifier type', description: 'pesel; only a type the country of one of the person’s legal entities has (Poland: pesel). Left out, the one type those countries have.' }),
+      nationalId: f.string({ maxLength: 40, label: 'National identifier', description: 'The national identification number, e.g. a PESEL (11 digits with a check digit); spaces and dashes are dropped. null clears it with its type.' }),
       privateAddress: f.text({ maxLength: 500, label: 'Street', description: 'Street and number.' }),
       privatePostalCode: f.string({ maxLength: 20, label: 'Postal code' }),
       privateCity: f.string({ maxLength: 100, label: 'City' }),
@@ -875,7 +878,7 @@ export const savePersonalDetails = defineAction(
     const hr = await hrOfPerson(ctx, await hrScope(ctx), person.id, 'personalDetails')
     if (!self && !hr) throw forbidden('Only the person themself and HR with the personal-details right change personal details')
     if (input.shareBirthday && !self) throw forbidden('Only the person themself agrees to share their birthday')
-    const patch = detailsPatch(input)
+    const patch = { ...detailsPatch(input), ...(await identifierPatch(ctx, person, input)) }
     if (self && !hr) {
       const mode = await selfModeOf(ctx, person.id, 'personalDetails')
       if (mode === 'hr') throw forbidden('HR changes your personal details; ask HR')
@@ -907,6 +910,29 @@ function detailsPatch(input: Record<string, unknown> & { dateOfBirth?: string | 
   for (const k of TEXTS) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
   for (const k of ['nationality', 'privateCountry', 'birthCountry'] as const) if (typeof patch[k] === 'string') patch[k] = (patch[k] as string).toUpperCase()
   return patch
+}
+
+/**
+ * The national identifier of a change: a type the country of one of the person's legal entities has, or the one
+ * already kept, and a value that type accepts. Refusals name the field, never the value.
+ */
+async function identifierPatch(ctx: Ctx, person: Rec<'employees'>, input: { nationalIdType?: NationalIdType | null; nationalId?: string | null }): Promise<Record<string, unknown>> {
+  if (input.nationalId === undefined && input.nationalIdType === undefined) return {}
+  const value = input.nationalId === undefined ? undefined : input.nationalId === null ? null : normalNationalId(input.nationalId) || null
+  if (value === null) return { nationalId: null, nationalIdType: null }
+  const employments = await listAll(ctx, 'employments', { employee: person.id })
+  const entities = await Promise.all([...new Set(employments.map((e) => e.legalEntity))].map((id) => ctx.db.collection('legalEntities').get(id)))
+  const offered = nationalIdTypesFor(entities.map((l) => l?.country))
+  const current = await detailsOf(ctx, person.id)
+  const kept = current?.nationalIdType ?? null
+  const type = input.nationalIdType ?? (offered.length === 1 ? offered[0]! : kept)
+  if (!type) throw invalid('This person works for no legal entity in a country with a national identifier', ['nationalId: only where the legal entity’s country has one, e.g. PESEL in Poland'])
+  if (!offered.includes(type) && type !== kept) throw invalid('No legal entity of this person is in a country with this identifier', [`nationalIdType: one of ${offered.join(', ') || 'none for this person'}`])
+  const checked = value ?? current?.nationalId ?? null
+  if (!checked) return { nationalIdType: type }
+  const issue = nationalIdIssue(type, checked)
+  if (issue) throw invalid('That national identifier cannot be right', [`nationalId: ${issue}`])
+  return value === undefined ? { nationalIdType: type } : { nationalIdType: type, nationalId: value }
 }
 
 export async function detailsOf(ctx: Ctx, employee: string): Promise<Rec<'personalDetails'> | null> {

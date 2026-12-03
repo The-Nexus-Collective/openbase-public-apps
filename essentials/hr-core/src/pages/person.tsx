@@ -31,6 +31,7 @@ import {
 import app from '../../openbase.app'
 import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
 import { EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType } from '../../shared/exits'
+import { nationalIdTypesFor, type NationalIdType } from '../../shared/national-ids'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
@@ -941,6 +942,10 @@ function DetailsView({ data }: { data: Overview }) {
     />
   )
   const today = todayLocal()
+  // The identifier follows the countries of the person's legal entities; one that has none shows nothing (a German entity never sees PESEL).
+  const offered = nationalIdTypesFor(data.employments.map((e) => e.legalEntityCountry))
+  const kept = (d?.nationalIdType ?? null) as NationalIdType | null
+  const idType = kept && (offered.includes(kept) || d?.nationalId) ? kept : (offered[0] ?? null)
   return (
     <Stack gap="lg">
       <Text tone="muted">{data.self ? t('detailsSelfHint') : t('detailsHint')}</Text>
@@ -960,6 +965,15 @@ function DetailsView({ data }: { data: Overview }) {
             onChange={editable ? (v) => run({ gender: typeof v === 'string' && v ? v : null }) : undefined}
           />
           {field(t('nationality'), 'nationality')}
+          {idType ? (
+            <Property
+              label={t(`nationalId_${idType}`)}
+              value={masked.has('nationalId') ? '' : (d?.nationalId ?? '')}
+              placeholder={masked.has('nationalId') ? t('hidden') : undefined}
+              readOnly={!editable || masked.has('nationalId')}
+              onChange={editable ? (v) => run({ nationalIdType: idType, nationalId: typeof v === 'string' ? v.trim() || null : null }) : undefined}
+            />
+          ) : null}
           {field(t('privateEmail'), 'privateEmail')}
           {field(t('privatePhone'), 'privatePhone')}
           {field(t('emergencyContact'), 'emergencyContact')}

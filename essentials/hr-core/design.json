@@ -1805,6 +1805,22 @@
           "label": "Nationality",
           "description": "ISO country code, e.g. DE."
         },
+        "nationalIdType": {
+          "type": "enum",
+          "values": [
+            "pesel"
+          ],
+          "sensitive": "personal",
+          "label": "National identifier type",
+          "description": "Which identifier nationalId holds; follows the country of the person’s legal entities, e.g. pesel for Poland."
+        },
+        "nationalId": {
+          "type": "string",
+          "maxLength": 40,
+          "sensitive": "personal",
+          "label": "National identifier",
+          "description": "The person’s national identification number of the type in nationalIdType, checked as that type requires. Never in a contract, a log or a count."
+        },
         "privateAddress": {
           "type": "text",
           "maxLength": 500,
@@ -4236,7 +4252,7 @@
       }
     },
     "keeps": {
-      "personalDetails": "Date of birth, gender, private address and emergency contact stay inside HR Core (ADR 0007, data minimisation); only consented birthdays (day and month) and counts by gender above a minimum group size leave it.",
+      "personalDetails": "Date of birth, gender, national identifier, private address and emergency contact stay inside HR Core (ADR 0007, data minimisation); only consented birthdays (day and month) and counts by gender above a minimum group size leave it.",
       "companyDays": "Company days only shape plannedHours, which HR Core answers itself.",
       "workingTimeTemplates": "Templates only prefill working time inside HR Core."
     }
@@ -4338,10 +4354,12 @@
     },
     {
       "id": "R11",
-      "text": "Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.",
+      "text": "Personal details (date of birth, private address, email and phone, emergency contact, national identifier) are kept apart from every shared contract and visible only to the person and HR. The national identifier is a type and a value: the type follows the country of the person's legal entities (PESEL for Poland), a country without one shows none, and each type checks its value (PESEL: eleven digits, a real date of birth, the check digit). It never reaches a contract, a count or an approval request, which only says it changed. Tax, social security, bank and pension numbers are Payroll data.",
       "enforcedBy": [
         "personalDetails.access",
-        "personalChanges.access"
+        "personalChanges.access",
+        "savePersonalDetails",
+        "personalDetails.nationalId"
       ]
     },
     {
@@ -7530,6 +7548,28 @@
       "then": "the manager sees it hidden, the member is refused, and both dates are refused",
       "covers": [
         "updateEmployment"
+      ]
+    },
+    {
+      "id": "S231",
+      "rule": "R11",
+      "given": "Zofia works for a Polish legal entity",
+      "when": "HR enters her PESEL with spaces and a dash, opens her details, then clears it",
+      "then": "it is kept as eleven digits of type PESEL, HR reads it, and clearing removes value and type",
+      "covers": [
+        "savePersonalDetails",
+        "personOverview"
+      ]
+    },
+    {
+      "id": "S232",
+      "rule": "R11",
+      "expect": "refused",
+      "given": "Greta works for a German legal entity, Piotr for a Polish one",
+      "when": "HR enters a PESEL for Greta, a PESEL with a wrong check digit for Piotr, and a member reads or changes Piotr's details",
+      "then": "each is refused; Greta's page has no identifier field; the member sees nothing and Piotr's PESEL stays",
+      "covers": [
+        "savePersonalDetails"
       ]
     }
   ],
