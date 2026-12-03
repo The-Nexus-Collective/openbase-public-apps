@@ -2,7 +2,7 @@ import { base64urlnopad } from '@scure/base'
 import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
 import { languageOf } from '../../src/strings'
 import { CLIPBOARD_ALARM, Clipboard } from './clipboard'
-import { Connections } from './connection'
+import { Cancelled, Connections } from './connection'
 import { errorCode } from './errors'
 import { fillTab } from './fill'
 import { Inline, OFFER_ALARM, type Target, type ToContent } from './inline'
@@ -48,7 +48,7 @@ const keyring = new Keyring(store, connections)
 const locks = new Locks(store, chrome.alarms, async () => {
   keyring.lock()
   await inline.clearOffers()
-})
+}, Date.now, async () => await chrome.idle.queryState(60) === 'locked')
 const pairing = new Pairing(
   () => {
     try {
@@ -69,7 +69,7 @@ async function pairedUnlock(explicit = false): Promise<Responses['pairedUnlock']
   return keyring.unlockPaired((people) => pairing.unlock(people), async (write) =>
     await locks.commitPairing(revision, explicit, async () => {
       const unlocked = await write()
-      if (unlocked.length) await locks.unlocked()
+      if (unlocked.length && revision === locks.revision) await locks.unlocked()
       return unlocked
     }) ?? [],
   )
@@ -168,10 +168,17 @@ const handlers: Handlers = {
     return null
   },
   connect: async () => ({ workspace: (await connections.connect()).slug }),
-  unlock: async ({ password }) => {
-    const result = await keyring.unlock(password, derive)
-    if (result.unlocked.length) await locks.unlocked()
-    return result
+  unlock: ({ password }) => {
+    const revision = locks.revision
+    return keyring.unlock(password, derive, async (write) => {
+      const result = await locks.commitUnlock(revision, async () => {
+        const unlocked = await write()
+        if (unlocked.length && revision === locks.revision) await locks.unlocked()
+        return unlocked
+      })
+      if (result === null) throw new Cancelled()
+      return result
+    })
   },
   list: async () => {
     await requireUnlocked()

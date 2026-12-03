@@ -156,9 +156,13 @@ export class Keyring {
     return Object.keys(await this.store.unlocked())
   }
 
-  async unlock(password: string, derive: Derive): Promise<{ unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }> {
+  async unlock(
+    password: string,
+    derive: Derive,
+    commit: (write: () => Promise<string[]>) => Promise<string[]> = (write) => write(),
+  ): Promise<{ unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }> {
     const already = await this.store.unlocked()
-    const unlocked: string[] = []
+    const candidates: Array<{ slug: string; trust: Trust & { profile: LockedProfile }; secret: string }> = []
     const wrong: string[] = []
     const problems: WorkspaceProblem[] = []
     for (const workspace of Object.values(await this.store.workspaces())) {
@@ -171,13 +175,25 @@ export class Keyring {
           wrong.push(workspace.slug)
           continue
         }
-        await this.store.updateWorkspace(workspace.slug, (w) => ({ ...w, trust }))
-        await this.store.saveUnlocked(workspace.slug, { personId: profile.personId, publicKey: profile.publicKey, secret })
-        unlocked.push(workspace.slug)
+        candidates.push({ slug: workspace.slug, trust, secret })
       } catch (error) {
         problems.push(problemOf(workspace.slug, error))
       }
     }
+    const unlocked = await commit(async () => {
+      const completed: string[] = []
+      for (const { slug, trust, secret } of candidates) {
+        try {
+          const { personId, publicKey } = trust.profile
+          await this.store.updateWorkspace(slug, (w) => ({ ...w, trust }))
+          await this.store.saveUnlocked(slug, { personId, publicKey, secret })
+          completed.push(slug)
+        } catch (error) {
+          problems.push(problemOf(slug, error))
+        }
+      }
+      return completed
+    })
     return { unlocked, wrong, problems }
   }
 

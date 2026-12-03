@@ -3,13 +3,13 @@ import { IDLE_ALARM, Locks } from '../src/locks'
 import { Store } from '../src/store'
 import { fakeAlarms, memoryArea } from './harness'
 
-async function setup(idleMinutes: 1 | 5 | 60 = 5) {
+async function setup(idleMinutes: 1 | 5 | 60 = 5, screenLocked?: () => Promise<boolean>) {
   const store = new Store(memoryArea(), memoryArea())
   await store.saveSettings({ idleMinutes })
   let locked = 0
   let locks: Locks | undefined
   const alarms = fakeAlarms((name) => locks!.alarm(name))
-  locks = new Locks(store, alarms, () => { locked++ })
+  locks = new Locks(store, alarms, () => { locked++ }, Date.now, screenLocked)
   await store.saveUnlocked('acme', { personId: 'p', publicKey: 'k', secret: 's' })
   await locks.unlocked()
   return { store, locks, alarms, locked: () => locked }
@@ -81,6 +81,25 @@ describe('locks', () => {
     expect(await store.unlocked()).toEqual({})
     expect(await store.lockReason()).toBe('screen')
     expect(alarms.pending()).toEqual([])
+  })
+
+  it('commits only results from the current lock revision', async () => {
+    const { locks } = await setup()
+    const previous = locks.revision
+    await locks.lock('manual')
+    const write = vi.fn(async () => 'verified')
+    expect(await locks.commitUnlock(previous, write)).toBeNull()
+    expect(write).not.toHaveBeenCalled()
+    expect(await locks.commitUnlock(locks.revision, write)).toBe('verified')
+    expect(write).toHaveBeenCalledOnce()
+  })
+
+  it('does not authorize an unlock commit while the screen is locked', async () => {
+    const { locks } = await setup(5, async () => true)
+    const write = vi.fn(async () => 'verified')
+    expect(await locks.commitUnlock(locks.revision, write)).toBeNull()
+    expect(await locks.allowsPairing(true)).toBe(false)
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('records a manual lock after clearing the unlocked session', async () => {

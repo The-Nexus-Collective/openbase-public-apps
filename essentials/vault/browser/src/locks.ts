@@ -10,12 +10,14 @@ export type Alarms = {
 export class Locks {
   #changes: Promise<unknown> = Promise.resolve()
   #revision = 0
+  #pendingLocks = 0
 
   constructor(
     private readonly store: Store,
     private readonly alarms: Alarms,
     private readonly onLock: () => void | Promise<void>,
     private readonly now: () => number = Date.now,
+    private readonly screenLocked: () => Promise<boolean> = async () => false,
   ) {}
 
   #ordered<T>(change: () => Promise<T>): Promise<T> {
@@ -28,12 +30,35 @@ export class Locks {
     return this.#revision
   }
 
-  async allowsPairing(explicit: boolean): Promise<boolean> {
+  async #pairingPermitted(explicit: boolean): Promise<boolean> {
     return explicit || await this.store.lockReason() !== 'manual'
   }
 
+  async #screenBlocked(): Promise<boolean> {
+    return this.screenLocked().catch(() => true)
+  }
+
+  async allowsPairing(explicit: boolean): Promise<boolean> {
+    return !(await this.#screenBlocked()) && await this.#pairingPermitted(explicit)
+  }
+
+  commitUnlock<T>(revision: number, apply: () => Promise<T>, permitted: () => Promise<boolean> = async () => true): Promise<T | null> {
+    return this.#ordered(async () => {
+      if (revision !== this.#revision || this.#pendingLocks > 0) return null
+      if (!(await permitted()) || await this.#screenBlocked() || revision !== this.#revision) return null
+      const result = await apply()
+      if (revision !== this.#revision) return null // A newer lock is already queued.
+      if (await this.#screenBlocked()) {
+        // Queue the lock without waiting on the current commit.
+        void this.lock('screen').catch(() => undefined)
+        return null
+      }
+      return revision === this.#revision ? result : null
+    })
+  }
+
   commitPairing<T>(revision: number, explicit: boolean, apply: () => Promise<T>): Promise<T | null> {
-    return this.#ordered(async () => revision === this.#revision && await this.allowsPairing(explicit) ? apply() : null)
+    return this.commitUnlock(revision, apply, () => this.#pairingPermitted(explicit))
   }
 
   async #arm(): Promise<void> {
@@ -50,8 +75,9 @@ export class Locks {
 
   // A read enforces the deadline without moving it.
   async isUnlocked(): Promise<boolean> {
-    if (await this.expired()) return false
-    return Object.keys(await this.store.unlocked()).length > 0
+    if (this.#pendingLocks || await this.expired()) return false
+    const unlocked = await this.store.unlocked()
+    return !this.#pendingLocks && Object.keys(unlocked).length > 0
   }
 
   async touch(): Promise<boolean> {
@@ -80,12 +106,15 @@ export class Locks {
 
   lock(reason: LockReason): Promise<void> {
     this.#revision++
+    this.#pendingLocks++
     return this.#ordered(async () => {
       const wasUnlocked = Object.keys(await this.store.unlocked()).length > 0
-      if (reason === 'manual' || wasUnlocked) await this.store.saveLockReason(reason)
+      if (reason === 'manual' || wasUnlocked || (reason === 'screen' && await this.store.lockReason() !== 'manual')) {
+        await this.store.saveLockReason(reason)
+      }
       await this.store.clearUnlocked()
       await this.alarms.clear(IDLE_ALARM)
       await this.onLock()
-    })
+    }).finally(() => { this.#pendingLocks-- })
   }
 }
