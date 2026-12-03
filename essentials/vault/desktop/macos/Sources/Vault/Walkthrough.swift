@@ -99,6 +99,9 @@ enum Walkthrough {
     }
 
     private static func editorCompleteness(_ model: AppModel, tracker: ItemRow) async {
+        guard EditorFieldIdentity.verifiesIndependentReveal() else {
+            fail(model, "editor reveal did not stay with its field")
+        }
         await step(model, "edit Issue Tracker again", until: { model.screen.editor?.item == tracker.id }) {
             model.engine.editItem(vault: tracker.vault, item: tracker.id)
         }
