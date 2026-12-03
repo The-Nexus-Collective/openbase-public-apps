@@ -282,5 +282,15 @@
   "showArchived": "Pokaż zarchiwizowane",
   "archived": "zarchiwizowana",
   "carryCap": "Maksymalnie przeniesionych dni umownych",
-  "rule_core-L7-carry-cap": "Przeniesione ponad limit polityki"
+  "rule_core-L7-carry-cap": "Przeniesione ponad limit polityki",
+  "notifyCancelAsk": "{name}: prośba o anulowanie nieobecności {period}",
+  "notifyCancelKept": "Twoja nieobecność {period} pozostaje: anulowanie nie zostało zatwierdzone",
+  "openEnd": "Bez daty końca",
+  "openEndHint": "Do odwołania: ustaw ostatni dzień, gdy będzie znany",
+  "setLastDay": "Ustaw ostatni dzień",
+  "lastDay": "Ostatni dzień",
+  "askCancel": "Poproś o anulowanie",
+  "cancelAsked": "Poproszono o anulowanie",
+  "approveCancel": "Anuluj",
+  "keepAbsence": "Zachowaj"
 }

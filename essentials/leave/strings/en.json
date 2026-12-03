@@ -282,5 +282,15 @@
   "showArchived": "Show archived",
   "archived": "archived",
   "carryCap": "Contractual days carried over at most",
-  "rule_core-L7-carry-cap": "Carried over beyond the policy’s cap"
+  "rule_core-L7-carry-cap": "Carried over beyond the policy’s cap",
+  "notifyCancelAsk": "{name} asks to cancel the absence {period}",
+  "notifyCancelKept": "Your absence {period} stays: the cancellation was not approved",
+  "openEnd": "Open end",
+  "openEndHint": "Until further notice: set the last day when it is known",
+  "setLastDay": "Set last day",
+  "lastDay": "Last day",
+  "askCancel": "Ask to cancel",
+  "cancelAsked": "Cancellation asked",
+  "approveCancel": "Cancel it",
+  "keepAbsence": "Keep it"
 }

@@ -634,6 +634,22 @@
           "label": "In the leave plan",
           "description": "Part of the year’s leave plan of the legal entity (PL11, PQ5)."
         },
+        "openEnd": {
+          "type": "boolean",
+          "label": "Open end",
+          "description": "Asked for without a last day (sickness): the end runs a week ahead until someone sets the last day."
+        },
+        "cancelAsked": {
+          "type": "boolean",
+          "label": "Cancellation asked",
+          "description": "The person asked to cancel this approved absence; Approvals or the manager decides."
+        },
+        "cancelApproval": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Cancellation approval",
+          "description": "The approval@1 ref of the cancellation request in Approvals."
+        },
         "kept": {
           "type": "boolean",
           "label": "Kept by HR",
@@ -1620,6 +1636,22 @@
       "effect": "write",
       "description": "Cancels an approved absence: the person’s manager or HR for leave. Its days go back to the account; the person is told."
     },
+    "editAbsence": {
+      "effect": "write",
+      "description": "Changes a request that is not decided yet: type, days, half days, comment. The person who asked, or HR for leave and the manager who booked it. Checked by the same rules as a new request; a request waiting in Approvals is withdrawn there and asked again, so approvers decide on what it says now. An approved absence is not edited: it is cancelled and asked for again."
+    },
+    "endAbsence": {
+      "effect": "write",
+      "description": "Sets the last day of an absence asked for with an open end, which then counts its days up to that day: the person, their manager or HR for leave."
+    },
+    "askCancellation": {
+      "effect": "write",
+      "description": "The person asks to cancel their own approved absence: Approvals decides as a cancellation (its own kind, `<type>-cancellation`), or without Approvals the manager in Leave (decideCancellation). Once approved, the app cancels it and its days go back to the account. The manager and HR cancel directly with cancelAbsence."
+    },
+    "decideCancellation": {
+      "effect": "write",
+      "description": "Decides in Leave on a person’s request to cancel an approved absence, for workspaces without Approvals: the manager or HR for leave. Approved, the absence is cancelled and its days go back; rejected, it stays. The person is told."
+    },
     "absentOn": {
       "effect": "read",
       "description": "Whether a person is absent on a day (absence@1 absentOn): an approved absence that takes them away; a half day counts with share 0.5. Work elsewhere is not absent. No type, no reason. Apps allowed under Connected apps call it as themselves."
@@ -2070,6 +2102,29 @@
         "copyPolicy",
         "archivePolicy",
         "deletePolicy"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "A type that takes nothing, such as sickness, is asked for with an open end: it runs a week ahead, counted again each night, until the person, the manager or HR sets the last day. Every other type needs a last day.",
+      "enforcedBy": [
+        "requestAbsence",
+        "endAbsence"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "A request not decided yet is edited by the person who asked (or HR and the manager who booked it) under the same rules as a new one; a request waiting in Approvals is withdrawn there and asked again. An approved absence is not edited: it is cancelled and asked for again.",
+      "enforcedBy": [
+        "editAbsence"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "The person asks to cancel their own approved absence; Approvals decides it as its own kind (<type>-cancellation), or the manager or HR in Leave without Approvals. Approved, the app cancels it and its days go back; rejected, it stays and the person is told.",
+      "enforcedBy": [
+        "askCancellation",
+        "decideCancellation"
       ]
     }
   ],
@@ -2732,6 +2787,42 @@
       "given": "a legal entity with two people and a company type with 2 days a year",
       "when": "HR saves the legal entity's policy with 3 extra days and one person's with 5, archives and restores the person's, copies the entity's to the next year, deletes the copy, tries to delete one that applied, and gives the company type 4 days by policy; an employee tries to save a policy",
       "then": "the person gets 5 extra days and the colleague 3, then 3 while archived; the note is hidden from the employee; the copy keeps the values, a second copy to the same year and a deletion of an applied policy are refused; the employee may take 3 study days but not 5; the employee is refused"
+    },
+    {
+      "id": "S56",
+      "rule": "R34",
+      "covers": [
+        "requestAbsence",
+        "endAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a person who falls ill",
+      "when": "they report sickness from a Monday without a last day, a colleague and they set the last day, and they ask for vacation without one",
+      "then": "the sickness runs to the Sunday after and is approved; the colleague and a last day before the first are refused; with the last day on Wednesday it counts three days and has an end; vacation without a last day is refused"
+    },
+    {
+      "id": "S57",
+      "rule": "R36",
+      "covers": [
+        "askCancellation",
+        "decideCancellation"
+      ],
+      "expect": "allowed",
+      "given": "an approved vacation, Approvals in the workspace",
+      "when": "a colleague and the person ask to cancel it, the person tries to decide, and the manager keeps it in Leave and later cancels it",
+      "then": "the colleague and the person deciding are refused; the cancellation waiting in Approvals is withdrawn; kept, it stays approved without the request; approved, it is cancelled"
+    },
+    {
+      "id": "S58",
+      "rule": "R35",
+      "covers": [
+        "editAbsence",
+        "askCancellation"
+      ],
+      "expect": "allowed",
+      "given": "a vacation request waiting in Approvals",
+      "when": "a colleague and the person edit it from two days to four, Approvals approves it, the person tries to edit it again and asks to cancel it, and Approvals approves the cancellation",
+      "then": "the colleague is refused; the old request is withdrawn and a new one with 4 days asked; the approved absence cannot be edited; the cancellation goes to Approvals as vacation-cancellation and, approved, cancels the absence"
     }
   ],
   "confirmed": true

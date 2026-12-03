@@ -1,8 +1,9 @@
-import { round, yearOf, type Day } from '../rules/core'
+import { OpenBaseError } from '@openbase/app-sdk/server'
+import { addDays, minDay, round, yearOf, type Day } from '../rules/core'
 import { leaveYearOf } from '../shared/account'
 import { noticesDue, ruleKey } from '../shared/duties'
 import { strings, type Key } from '../shared/strings'
-import { periodOf, tell } from './absences'
+import { OPEN_AHEAD_DAYS, periodOf, recounted, tell } from './absences'
 import { accountLines, longAbsences, ownSickness, stateOf, syncAccount, yearsOf, type AccountState } from './account'
 import type { Employment } from './hr'
 import { listAll, type Ctx } from './model'
@@ -99,6 +100,20 @@ async function endWithExit(ctx: Ctx, state: AccountState): Promise<void> {
   }
 }
 
+/** An absence with an open end runs a week ahead, counted again each night, until someone sets its last day. */
+async function runOpenEnds(ctx: Ctx, state: AccountState): Promise<void> {
+  const ahead = state.employment.exit ? minDay(addDays(state.today, OPEN_AHEAD_DAYS), state.employment.exit) : addDays(state.today, OPEN_AHEAD_DAYS)
+  for (const a of state.absences) {
+    if (!a.openEnd || (a.state !== 'approved' && a.state !== 'requested') || a.endDate >= ahead) continue
+    try {
+      await ctx.db.collection('absences').update(a.id, await recounted(ctx, a, ahead))
+    } catch (err) {
+      // HR Core may not answer Leave as the app; the absence keeps its end until the next night.
+      if (!(err instanceof OpenBaseError)) throw err
+    }
+  }
+}
+
 /** Statutory reductions the pack finds (L17, PQ7), kept open for HR to declare or dismiss. */
 async function reductionsFor(ctx: Ctx, state: AccountState, person: string): Promise<void> {
   const absences = longAbsences(state)
@@ -152,6 +167,7 @@ async function retentionFor(ctx: Ctx, state: AccountState): Promise<number> {
 export async function runDuties(ctx: Ctx, employment: Employment, person: string): Promise<{ notices: number; purged: number }> {
   const before = await stateOf(ctx, employment)
   await endWithExit(ctx, before)
+  await runOpenEnds(ctx, before)
   await syncAccount(ctx, employment, person)
   let state = await stateOf(ctx, employment)
   await certificatesFor(ctx, state, person)

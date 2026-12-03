@@ -282,5 +282,15 @@
   "showArchived": "Archivierte zeigen",
   "archived": "archiviert",
   "carryCap": "Höchstens übertragene Vertragstage",
-  "rule_core-L7-carry-cap": "Über die Höchstgrenze der Richtlinie hinaus übertragen"
+  "rule_core-L7-carry-cap": "Über die Höchstgrenze der Richtlinie hinaus übertragen",
+  "notifyCancelAsk": "{name} möchte die Abwesenheit {period} stornieren",
+  "notifyCancelKept": "Deine Abwesenheit {period} bleibt: die Stornierung wurde nicht genehmigt",
+  "openEnd": "Offenes Ende",
+  "openEndHint": "Bis auf Weiteres: setze den letzten Tag, sobald er feststeht",
+  "setLastDay": "Letzten Tag setzen",
+  "lastDay": "Letzter Tag",
+  "askCancel": "Stornierung beantragen",
+  "cancelAsked": "Stornierung beantragt",
+  "approveCancel": "Stornieren",
+  "keepAbsence": "Beibehalten"
 }

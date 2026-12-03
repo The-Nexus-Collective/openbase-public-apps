@@ -282,5 +282,15 @@
   "showArchived": "Vis arkiverte",
   "archived": "arkivert",
   "carryCap": "Avtalte dager overført høyst",
-  "rule_core-L7-carry-cap": "Overført utover grensen i retningslinjen"
+  "rule_core-L7-carry-cap": "Overført utover grensen i retningslinjen",
+  "notifyCancelAsk": "{name} ber om å avlyse fraværet {period}",
+  "notifyCancelKept": "Fraværet ditt {period} står: avlysningen ble ikke godkjent",
+  "openEnd": "Åpen slutt",
+  "openEndHint": "Inntil videre: sett siste dag når den er kjent",
+  "setLastDay": "Sett siste dag",
+  "lastDay": "Siste dag",
+  "askCancel": "Be om avlysning",
+  "cancelAsked": "Avlysning bedt om",
+  "approveCancel": "Avlys",
+  "keepAbsence": "Behold"
 }

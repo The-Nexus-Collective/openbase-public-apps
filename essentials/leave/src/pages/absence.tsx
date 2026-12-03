@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useAction, useCollection } from '@openbase/app-sdk/react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, FileField, FileLink, Page, Properties, Property, Section, Stack, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
+import { RequestDialog, type Account } from './mine'
 
-type Step = 'approve' | 'reject' | 'withdraw' | 'cancel'
+type Step = 'approve' | 'reject' | 'withdraw' | 'cancel' | 'askCancel' | 'approveCancel' | 'keepAbsence'
 
 /** The sick note of a sick period (L10): the person sends it here; only they and HR (leave, health) read it. */
 function SickNote({ absence, own }: { absence: string; own: boolean }) {
@@ -47,9 +48,16 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
   const decide = useAction(app, 'decideAbsence')
   const withdraw = useAction(app, 'withdrawAbsence')
   const cancel = useAction(app, 'cancelAbsence')
+  const askCancel = useAction(app, 'askCancellation')
+  const decideCancel = useAction(app, 'decideCancellation')
+  const setEnd = useAction(app, 'endAbsence')
   const [step, setStep] = useState<Step | null>(null)
   const [note, setNote] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [ending, setEnding] = useState(false)
+  const [lastDay, setLastDay] = useState('')
   const a = items[0]
+  const account = useReadAction<Account>(app, 'account', editing && a ? { person: a.person, employment: a.employment } : null, { collections: [] })
   if (!a) return <Page title={t('absence')} icon="calendar">{loading ? null : <EmptyState icon="lock" title={t('absence')} />}</Page>
   const own = a.person === me
   const lead = hr || reports.includes(a.person)
@@ -59,7 +67,15 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
     if (!step) return
     const input = { absence: a!.id, note }
     const ok = await attempt(t, () =>
-      step === 'withdraw' ? withdraw.run(input) : step === 'cancel' ? cancel.run(input) : decide.run({ ...input, decision: step }),
+      step === 'withdraw'
+        ? withdraw.run(input)
+        : step === 'cancel'
+          ? cancel.run(input)
+          : step === 'askCancel'
+            ? askCancel.run(input)
+            : step === 'approveCancel' || step === 'keepAbsence'
+              ? decideCancel.run({ ...input, decision: step === 'approveCancel' ? 'approve' : 'reject' })
+              : decide.run({ ...input, decision: step }),
     )
     if (ok) {
       setStep(null)
@@ -78,6 +94,8 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
         {a.comment ? <Property label={t('comment')} value={a.comment} /> : null}
         {a.decidedBy ? <Property label={t('decidedBy')} type="person" value={a.decidedBy} /> : null}
         {a.note ? <Property label={t('note')} value={a.note} /> : null}
+        {a.openEnd ? <Property label={t('openEnd')} value={t('openEndHint')} /> : null}
+        {a.cancelAsked ? <Property label={t('state')} value={t('cancelAsked')} /> : null}
       </Properties>
       {a.type === 'sick' && a.state === 'approved' ? <SickNote absence={a.id} own={own} /> : null}
       <Stack direction="horizontal" gap="sm">
@@ -96,12 +114,68 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
             {t('withdraw')}
           </Button>
         )}
+        {a.state === 'requested' && (own || hr || a.bookedBy === me) && (
+          <Button variant="secondary" icon="edit" onPress={() => setEditing(true)}>
+            {t('edit')}
+          </Button>
+        )}
+        {a.openEnd && (a.state === 'approved' || a.state === 'requested') && (own || lead) && (
+          <Button variant="secondary" onPress={() => setEnding(true)}>
+            {t('setLastDay')}
+          </Button>
+        )}
+        {a.state === 'approved' && own && !hr && !a.cancelAsked && (
+          <Button variant="secondary" onPress={() => setStep('askCancel')}>
+            {t('askCancel')}
+          </Button>
+        )}
+        {a.state === 'approved' && a.cancelAsked && lead && !own && (
+          <>
+            <Button variant="danger" onPress={() => setStep('approveCancel')}>
+              {t('approveCancel')}
+            </Button>
+            <Button variant="secondary" onPress={() => setStep('keepAbsence')}>
+              {t('keepAbsence')}
+            </Button>
+          </>
+        )}
         {a.state === 'approved' && lead && (!own || hr) && (
           <Button variant="danger" onPress={() => setStep('cancel')}>
             {t('cancelApproved')}
           </Button>
         )}
       </Stack>
+      {editing && account.data && (
+        <RequestDialog
+          open
+          account={account.data}
+          {...(own ? {} : { person: a.person })}
+          editing={{ id: a.id, type: a.healthType || a.type, startDate: a.startDate, endDate: a.endDate, half: a.half, comment: a.comment, planned: a.planned, child: a.child, openEnd: a.openEnd }}
+          onClose={() => setEditing(false)}
+        />
+      )}
+      <Dialog
+        open={ending}
+        title={t('setLastDay')}
+        onClose={() => setEnding(false)}
+        actions={
+          <>
+            <Button variant="secondary" onPress={() => setEnding(false)}>
+              {t('close')}
+            </Button>
+            <Button
+              variant="primary"
+              loading={setEnd.loading}
+              disabled={!lastDay}
+              onPress={() => void attempt(t, () => setEnd.run({ absence: a.id, endDate: lastDay })).then((ok) => ok && setEnding(false))}
+            >
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <TextField label={t('lastDay')} type="date" value={lastDay} min={a.startDate} onChange={setLastDay} />
+      </Dialog>
       <Dialog
         open={step !== null}
         title={step ? t(step === 'cancel' ? 'cancelApproved' : step) : ''}
@@ -111,7 +185,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
             <Button variant="secondary" onPress={() => setStep(null)}>
               {t('close')}
             </Button>
-            <Button variant={step === 'approve' ? 'primary' : 'danger'} loading={decide.loading || withdraw.loading || cancel.loading} onPress={() => void run()}>
+            <Button variant={step === 'approve' || step === 'keepAbsence' ? 'primary' : 'danger'} loading={decide.loading || withdraw.loading || cancel.loading || askCancel.loading || decideCancel.loading} onPress={() => void run()}>
               {step ? t(step === 'cancel' ? 'cancelApproved' : step) : ''}
             </Button>
           </>

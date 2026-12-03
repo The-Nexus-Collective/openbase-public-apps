@@ -160,6 +160,9 @@ const absences = defineCollection({
     child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'Which of the person’s children a sick-child absence is for; no data about the child.', access: { read: ['owner', ...HR, 'app'], write: ['owner', ...HR, 'app'] } }),
     inHours: f.boolean({ label: 'In hours', description: 'A release taken in hours (PL18, PL19); the first of the year decides for the year.' }),
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
+    openEnd: f.boolean({ label: 'Open end', description: 'Asked for without a last day (sickness): the end runs a week ahead until someone sets the last day.' }),
+    cancelAsked: f.boolean({ label: 'Cancellation asked', description: 'The person asked to cancel this approved absence; Approvals or the manager decides.' }),
+    cancelApproval: f.string({ maxLength: 300, label: 'Cancellation approval', description: 'The approval@1 ref of the cancellation request in Approvals.' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },
   lifecycle: {

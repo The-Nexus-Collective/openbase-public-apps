@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
@@ -11,40 +11,61 @@ export type Account = { employment: string | null; unit: 'days' | 'hours' | null
 
 const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
 
-export function RequestDialog({ open, account, person, onClose }: { open: boolean; account: Account; person?: string; onClose: () => void }) {
+/** An absence being edited: the request's values to start from. */
+export type Editing = { id: string; type: string; startDate: string; endDate: string; half?: string | null; comment?: string | null; planned?: boolean | null; child?: number | null; openEnd?: boolean | null }
+
+export function RequestDialog({ open, account, person, editing, onClose }: { open: boolean; account: Account; person?: string; editing?: Editing; onClose: () => void }) {
   const { t } = useT()
   const request = useAction(app, 'requestAbsence')
+  const edit = useAction(app, 'editAbsence')
   const types = account.types.filter((x) => !x.bookedBy || person)
-  const [type, setType] = useState(types[0]?.key ?? 'vacation')
-  const [from, setFrom] = useState('')
-  const [until, setUntil] = useState('')
-  const [half, setHalf] = useState('none')
-  const [comment, setComment] = useState('')
-  const [planned, setPlanned] = useState(false)
-  const [child, setChild] = useState('1')
+  const [type, setType] = useState(editing?.type ?? types[0]?.key ?? 'vacation')
+  const [from, setFrom] = useState(editing?.startDate ?? '')
+  const [until, setUntil] = useState(editing && !editing.openEnd ? editing.endDate : '')
+  const [half, setHalf] = useState(editing?.half ?? 'none')
+  const [comment, setComment] = useState(editing?.comment ?? '')
+  const [planned, setPlanned] = useState(Boolean(editing?.planned))
+  const [child, setChild] = useState(String(editing?.child ?? 1))
   const [hours, setHours] = useState('')
+  const [openEnd, setOpenEnd] = useState(Boolean(editing?.openEnd))
   const chosen = types.find((x) => x.key === type)
+  // Only a type that takes nothing (sickness) is asked for without a last day.
+  const mayOpen = chosen?.counts === 'none'
+  const open_ = mayOpen && openEnd
   async function submit() {
-    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, planned, ...(chosen?.perChild ? { child: Number(child) } : {}), ...(chosen?.inHours && hours ? { hours: Number(hours) } : {}), ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
+    const values = {
+      type,
+      startDate: from,
+      ...(open_ ? { openEnd: true } : { endDate: until || from }),
+      half,
+      comment,
+      planned,
+      ...(chosen?.perChild ? { child: Number(child) } : {}),
+      ...(chosen?.inHours && hours ? { hours: Number(hours) } : {}),
+    }
+    const ok = await attempt(t, () =>
+      editing ? edit.run({ absence: editing.id, ...values }) : request.run({ ...values, ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }),
+    )
     if (ok) {
       setFrom('')
       setUntil('')
       setHalf('none')
       setComment('')
+      setOpenEnd(false)
       onClose()
     }
   }
   return (
     <Dialog
       open={open}
-      title={person ? t('book') : t('request')}
+      title={editing ? t('edit') : person ? t('book') : t('request')}
       onClose={onClose}
       actions={
         <>
           <Button variant="secondary" onPress={onClose}>
             {t('cancel')}
           </Button>
-          <Button variant="primary" type="submit" loading={request.loading} disabled={!from}>
+          <Button variant="primary" type="submit" loading={request.loading || edit.loading} disabled={!from}>
             {t('save')}
           </Button>
         </>
@@ -53,7 +74,9 @@ export function RequestDialog({ open, account, person, onClose }: { open: boolea
       <Form onSubmit={() => void submit()}>
         <Select label={t('type')} value={type} options={types.map((x) => ({ value: x.key, label: typeName(t, x.key, x.name) }))} onChange={setType} />
         <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
-        <TextField label={t('until')} type="date" value={until} min={from} onChange={setUntil} />
+        {mayOpen && <Checkbox label={t('openEnd')} checked={openEnd} onChange={setOpenEnd} />}
+        {!open_ && <TextField label={t('until')} type="date" value={until} min={from} onChange={setUntil} />}
+        {open_ && <Text tone="muted">{t('openEndHint')}</Text>}
         {chosen?.halfDays !== false && (
           <Select label={t('half')} value={half} options={(['none', 'start', 'end', 'both'] as const).map((h) => ({ value: h, label: t(`half_${h}`) }))} onChange={setHalf} />
         )}

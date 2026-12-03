@@ -18,7 +18,11 @@ Till releases it. What it does and why is in
   expires, what open requests hold, and the person's absences. "Request
   absence" counts the working days (or hours) before it is sent.
 - **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
-  or Cancel for those who may. On a sick period the person sends the sick
+  or Cancel for those who may. A request not decided yet is edited and asked
+  again (`editAbsence`); the person asks to cancel an approved absence, which
+  Approvals decides as its own kind (`<type>-cancellation`) or the manager in
+  Leave (`askCancellation`, `decideCancellation`). Sickness may start with an
+  open end that runs a week ahead until the last day is set (`endAbsence`). On a sick period the person sends the sick
   note as a photo or PDF (`sendCertificate`); only they and HR (leave,
   health) see it.
 - **Calendar** (`/calendar`): who is away over three months, sorted by name

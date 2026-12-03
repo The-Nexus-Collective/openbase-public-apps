@@ -1,8 +1,12 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import {
+  askCancellation,
   cancelAbsence,
   decideAbsence,
+  decideCancellation,
+  editAbsence,
+  endAbsence,
   onAbsenceCreated,
   onAbsenceMoved,
   onApprovalWithdrawn,
@@ -32,6 +36,10 @@ export default createWorker(app, {
     withdrawAbsence,
     decideAbsence,
     cancelAbsence,
+    editAbsence,
+    endAbsence,
+    askCancellation,
+    decideCancellation,
     absentOn,
     absentDays,
     saveType,
