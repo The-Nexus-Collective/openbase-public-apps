@@ -53,6 +53,7 @@ const RULES = [
 ] as const
 type Rule = (typeof RULES)[number]
 
+/** Findings that follow from a flag go to the person and HR only: the manager never learns why someone is protected (T7). */
 const finding = (rule: Rule, on: Day, data: Record<string, string | number> = {}, to: Finding['to'] = 'manager'): Finding => ({ rule, severity: 'warning', to, on, data })
 
 const split = (s: string) => s.split('-') as [string, string]
@@ -197,16 +198,16 @@ function limits({ facts, days, plan, span }: Parameters<TimePack['limits']>[0]):
     const youth = under16 || flagged(facts.flags, 'under-18', on)
     if (youth) {
       const limit = under16 ? v<number>('pl.time.youth.under16DailyMax', on) : v<number>('pl.time.youth.dailyMax', on)
-      if (worked > limit) out.push(finding('pl.PL39.youth-daily', on, { hours: hours(d.workedMinutes), limit }))
+      if (worked > limit) out.push(finding('pl.PL39.youth-daily', on, { hours: hours(d.workedMinutes), limit }, 'hr'))
       const [from, to] = split(v<string>('pl.time.youth.night', on))
-      if (workIn(d.parts, dailyWindow(addDays(on, -1), from, to)) + workIn(d.parts, dailyWindow(on, from, to)) > 0) out.push(finding('pl.PL39.youth-night', on))
+      if (workIn(d.parts, dailyWindow(addDays(on, -1), from, to)) + workIn(d.parts, dailyWindow(on, from, to)) > 0) out.push(finding('pl.PL39.youth-night', on, {}, 'hr'))
     }
-    if (flagged(facts.flags, 'reduced-daily-norm', on) && worked > dailyNorm(facts, on)) out.push(finding('pl.PL39.reduced-norm', on, { hours: hours(d.workedMinutes), limit: dailyNorm(facts, on) }))
+    if (flagged(facts.flags, 'reduced-daily-norm', on) && worked > dailyNorm(facts, on)) out.push(finding('pl.PL39.reduced-norm', on, { hours: hours(d.workedMinutes), limit: dailyNorm(facts, on) }, 'hr'))
     // Pregnant workers, and parents of a child under 8 who did not consent, do no overtime and no night work (art. 178, 178¹).
     const protectedPerson = youth || flagged(facts.flags, 'pregnant', on) || flagged(facts.flags, 'parent-no-consent', on)
     if (protectedPerson) {
-      if (worked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && worked > 0 && !isSunday(on))) out.push(finding('pl.PL39.no-overtime', on))
-      if (nightMinutes(facts, d.parts, on) > 0) out.push(finding('pl.PL39.no-night', on))
+      if (worked > dailyNorm(facts, on) || (planOf.get(on)?.hours === 0 && worked > 0 && !isSunday(on))) out.push(finding('pl.PL39.no-overtime', on, {}, 'hr'))
+      if (nightMinutes(facts, d.parts, on) > 0) out.push(finding('pl.PL39.no-night', on, {}, 'hr'))
     }
   }
   return out
@@ -332,6 +333,15 @@ export const plPack: TimePack = {
   flags: ['exempt-from-hour-records', 'under-16', 'under-18', 'pregnant', 'parent-no-consent', 'reduced-daily-norm', 'disability-break', 'records-50-years'],
   reviewed: null,
   rules: RULES,
+  settable: [
+    { key: 'pl.time.periodMonths', kind: 'number' },
+    { key: 'pl.time.periodStart', kind: 'number' },
+    { key: 'pl.time.dobaStart', kind: 'time' },
+    { key: 'pl.time.nightWindow', kind: 'window' },
+    { key: 'pl.time.sundayStart', kind: 'time' },
+    { key: 'pl.time.overtimeYearLimit', kind: 'number' },
+    { key: 'pl.time.unpaidBreak', kind: 'number' },
+  ],
   // Ten years after the end of the year the employment ended; 50 for older hires without the ZUS statements (PQ8).
   retention: ({ facts }) => {
     if (!facts.exit) return null

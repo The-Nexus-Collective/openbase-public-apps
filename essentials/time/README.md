@@ -30,6 +30,25 @@ Germany, §23 Poland), `docs/designs/hr-bundle/country-rule-packs.md`
   managers see who is clocked in (T18, off). A value the law sets is never
   a setting: it comes from the country pack.
 
+- **Country rules** (`rules/`): a pack per country picked by the legal
+  entity's country (`legal-entity@1.country`): Germany and Poland, the
+  neutral pack for any other or none. Dated legal values with sources
+  (`values.json`), the room a company may move each one in, the obligations
+  each pack carries and a scenario per obligation (`scenarios/*.json`,
+  readable without code). `rules/core` is shared with Leave and kept
+  identical by CI. See `docs/designs/hr-bundle/country-rule-packs.md`.
+- **Workdays**: after every change of an entry or a flag, Time computes the
+  workdays around it as the app: worked and break minutes, warnings of
+  limits and breaks (never a block), a break deducted where the legal
+  entity turned it on (Germany only; Poland's breaks are paid), and hours
+  per premium window. The person and the manager see the week's warnings;
+  warnings that follow from a flag only the person and HR.
+- **Flags** (`/flags`, HR): dated facts the packs read (under 18, maternity
+  protection, exempt from hour records, …), never the reason.
+- **Reminders** (T5): at 7:30 for a planned workday without time and
+  without an absence (`absence@1` once Leave holds it), hourly for a clock
+  running over 12 hours.
+
 ## What Time reads
 
 From HR Core: `employee@1`, `employment@1`, `legal-entity@1` (the country

@@ -1,0 +1,92 @@
+import { createSettings, type Facts, type Flag, type PlannedDay, type SettingRow, type Value, type WorkingTime } from '../rules/core'
+import { timePackFor } from '../rules/registry'
+import type { TimePack } from '../rules/time'
+import { quietly, text, type ContractReader } from '../shared/hr'
+import type { Ctx, Rec } from './model'
+
+const KINDS = ['fixed', 'flexible', 'trust-based', 'shift'] as const
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+
+/** The settings rows of a legal entity as the packs read them: the core's own keys and the values within the law. */
+export function settingRows(rows: readonly Rec<'settings'>[]): SettingRow[] {
+  const out: SettingRow[] = []
+  for (const r of rows) {
+    if (r.splitHours !== null && r.splitHours !== undefined) out.push({ key: 'time.splitHours', value: r.splitHours, validFrom: r.validFrom })
+    const values = r.values && typeof r.values === 'object' && !Array.isArray(r.values) ? (r.values as Record<string, Value>) : {}
+    for (const [key, value] of Object.entries(values)) out.push({ key, value, validFrom: r.validFrom })
+  }
+  return out
+}
+
+/** The working time entries HR Core holds for an employment, as the packs read them. */
+async function workingTimes(reader: ContractReader, employment: string): Promise<WorkingTime[]> {
+  const items = (await quietly(() => reader.list('working-time@1', { where: { employment }, limit: 50 }), { items: [] })).items
+  return items.map((w) => {
+    const kind = text(w.kind)
+    return {
+      from: text(w.validFrom) ?? '1900-01-01',
+      to: text(w.validTo),
+      kind: (KINDS as readonly string[]).includes(kind ?? '') ? (kind as WorkingTime['kind']) : 'fixed',
+      weeklyHours: num(w.weeklyHours),
+      daysPerWeek: num(w.daysPerWeek, 5),
+      fte: num(w.fte, 1),
+      contractualLeave: typeof w.leaveEntitlement === 'number' ? w.leaveEntitlement : null,
+    }
+  })
+}
+
+export type Context = { facts: Facts; pack: TimePack; country: string | null }
+
+/**
+ * What the pack needs about an employment: HR Core's facts, the flags HR set
+ * and the legal entity's settings. Without HR Core the neutral pack applies.
+ */
+export async function contextOf(ctx: Ctx, reader: ContractReader, person: string, employment: string | null, legalEntity: string | null): Promise<Context> {
+  const item = employment ? await quietly(() => reader.get(employment), null) : null
+  const entityRef = text(item?.legalEntity) ?? legalEntity
+  const entity = entityRef ? await quietly(() => reader.get(entityRef), null) : null
+  const country = text(entity?.country)?.toUpperCase() ?? null
+  const [rows, flagRows, times] = await Promise.all([
+    entityRef ? ctx.db.collection('settings').list({ where: { legalEntity: entityRef }, limit: 500 }) : Promise.resolve([]),
+    ctx.db.collection('flags').list({ where: { person }, limit: 200 }),
+    employment ? workingTimes(reader, employment) : Promise.resolve([]),
+  ])
+  const flags: Flag[] = flagRows.filter((f) => !f.employment || f.employment === employment).map((f) => ({ kind: f.kind, from: f.from, to: f.to ?? null }))
+  const facts: Facts = {
+    employment: employment ?? '',
+    legalEntity: entityRef ?? '',
+    country,
+    start: text(item?.startDate) ?? '1900-01-01',
+    exit: text(item?.exitDate),
+    lastWorkingDay: text(item?.lastWorkingDay),
+    relationship: text(item?.relationship) ?? 'employee',
+    collectiveAgreement: text(item?.collectiveAgreement),
+    workingTime: times,
+    leaveSeniority: null,
+    flags,
+    previous: {},
+    settings: createSettings(settingRows(rows)),
+  }
+  return { facts, pack: timePackFor(country), country }
+}
+
+const REASONS = ['working', 'day-off', 'holiday', 'company-day', 'released', 'not-employed', 'no-working-time'] as const
+
+/** Target hours per day from HR Core (`personDays`); none when HR Core is missing or refuses. */
+export async function planOf(ctx: Ctx, employment: string | null, from: string, to: string): Promise<PlannedDay[] | null> {
+  if (!employment) return null
+  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
+  const res = await quietly(() => formats.call('working-time@1', 'personDays', { employment, from, to }), { status: 'none' })
+  if (res.status !== 'ok') return null
+  const days = (res.result as { days?: unknown })?.days
+  if (!Array.isArray(days)) return null
+  return days
+    .filter((d): d is Record<string, unknown> => typeof d === 'object' && d !== null)
+    .map((d) => ({
+      date: String(d.date),
+      hours: num(d.hours),
+      scheduled: num(d.scheduled),
+      reason: (REASONS as readonly string[]).includes(String(d.reason)) ? (d.reason as PlannedDay['reason']) : 'working',
+      ...(typeof d.holiday === 'string' ? { holiday: d.holiday } : {}),
+    }))
+}

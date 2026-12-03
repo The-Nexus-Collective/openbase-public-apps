@@ -11,3 +11,6 @@ export const PACKS: Readonly<Record<Country, TimePack>> = { DE: dePack, PL: plPa
 export function timePackFor(country: string | null | undefined): TimePack {
   return packFor(PACKS, neutralPack, country)
 }
+
+/** Every flag kind a country pack reads; HR sets only these (T7). */
+export const FLAG_KINDS: readonly string[] = [...new Set(Object.values(PACKS).flatMap((p) => p.flags))].sort()

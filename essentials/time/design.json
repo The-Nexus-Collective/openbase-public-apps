@@ -1,5 +1,5 @@
 {
-  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts.",
+  "summary": "Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -63,6 +63,28 @@
           "type": "boolean",
           "label": "Managers see who is clocked in",
           "description": "Only when a works agreement allows it (T18); off by default."
+        },
+        "values": {
+          "type": "json",
+          "label": "Values within the law",
+          "description": "Company values the country pack lets a legal entity set, by key, e.g. { \"pl.time.periodMonths\": 3, \"pl.time.nightWindow\": { \"from\": \"22:00\", \"to\": \"06:00\" } }; each is checked against the pack’s room."
+        },
+        "basis": {
+          "type": "enum",
+          "values": [
+            "company",
+            "collective-agreement",
+            "works-agreement",
+            "work-regulations"
+          ],
+          "label": "Basis",
+          "description": "company, or the agreement a value beyond the company’s room rests on (CP2)."
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Agreement",
+          "description": "Name and date of the collective agreement, works agreement or work regulations."
         },
         "note": {
           "type": "text",
@@ -243,11 +265,181 @@
           "type": "people",
           "label": "Managers who see it",
           "description": "Filled only while the legal entity allows live presence."
+        },
+        "remindedAt": {
+          "type": "datetime",
+          "label": "Reminded at",
+          "description": "When the person was reminded of a clock running over 12 hours (T5)."
         }
       },
       "unique": [
         [
           "person"
+        ]
+      ]
+    },
+    "flags": {
+      "label": "Flags",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "role:timeAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment",
+          "description": "The employment@1 ref it applies to; every employment of the person when empty."
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Kind",
+          "description": "A flag the country pack declares, e.g. under-18 or exempt-from-hour-records."
+        },
+        "from": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "to": {
+          "type": "date",
+          "label": "Until"
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    },
+    "days": {
+      "label": "Workdays",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:timeAdmin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Key",
+          "description": "Person, employment and day."
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Employment"
+        },
+        "legalEntity": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Legal entity"
+        },
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Day"
+        },
+        "workedMinutes": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Worked (minutes)",
+          "description": "After any break the system deducted."
+        },
+        "breakMinutes": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Breaks (minutes)",
+          "description": "Recorded breaks and pauses between entries."
+        },
+        "deductedMinutes": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Deducted break (minutes)",
+          "description": "Added by the system where the legal entity turned it on (T8)."
+        },
+        "plannedHours": {
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "label": "Target hours",
+          "description": "From HR Core; empty when HR Core gave none."
+        },
+        "missing": {
+          "type": "boolean",
+          "label": "Nothing recorded",
+          "description": "A planned workday without time and without an absence, found the next morning (T5)."
+        },
+        "warnings": {
+          "type": "number",
+          "min": 0,
+          "integer": true,
+          "label": "Warnings",
+          "description": "How many warnings the day has, for the manager’s lists."
+        },
+        "findings": {
+          "type": "json",
+          "label": "Warnings",
+          "description": "What the country rules found: [{ rule, severity, data }]; never blocks."
+        },
+        "hrFindings": {
+          "type": "json",
+          "label": "Protected warnings",
+          "description": "Warnings that follow from a flag, for the person and HR only.",
+          "access": {
+            "read": [
+              "owner",
+              "role:timeAdmin",
+              "app"
+            ],
+            "write": [
+              "app"
+            ]
+          }
+        },
+        "windows": {
+          "type": "json",
+          "label": "Premium windows",
+          "description": "Hours per window kind, e.g. { \"night\": 2.5, \"sunday\": 8 } (T16)."
+        }
+      },
+      "unique": [
+        [
+          "key"
         ]
       ]
     }
@@ -268,9 +460,13 @@
       "effect": "write",
       "description": "Stops the calling person’s clock and records the time as an entry with start and end, counted for its workday (T4). `end` is when they stopped, if not now (a forgotten clock); a clock that ran more than 24 hours needs it. `breakMinutes` is a break taken inside the time."
     },
+    "endFlag": {
+      "effect": "write",
+      "description": "Ends a flag on a day (its last day), e.g. when someone turns 18 or maternity protection ends. The days it covered are computed again. Time admins only."
+    },
     "legalEntityList": {
       "effect": "read",
-      "description": "The legal entities HR Core shares with the caller, each with its name and country, for Time’s settings."
+      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country) and the values those rules let a company set."
     },
     "myEmployments": {
       "effect": "read",
@@ -282,7 +478,11 @@
     },
     "saveSettings": {
       "effect": "write",
-      "description": "Saves what a legal entity decided for Time from a day on: the day a month closes by itself (T3), how many days back people change their own entries, the break that starts a new workday (T4), and whether managers see who is clocked in (T18, only under a works agreement). Saving again for the same legal entity and day replaces that row. Time admins only."
+      "description": "Saves a legal entity’s Time settings from a day on: month close day (T3), edit window, workday split (T4), live presence (T18, works agreement only), and `values` its country rules let a company set (e.g. automatic breaks in Germany, settlement period or night window in Poland), each checked against the law that day. A value beyond the company’s room needs its agreement (`basis`, `reference`). The same day again replaces that row. Time admins only."
+    },
+    "setFlag": {
+      "effect": "write",
+      "description": "Sets a dated flag on a person for the country rules (T7): one of the kinds a pack reads, such as under-18, maternity-protection, senior-executive or exempt-from-hour-records, from a day and optionally until one, for one employment or all of the person’s. Never a reason: Time keeps no birth date, pregnancy or diagnosis. Time admins only; the person and HR read it, managers never."
     },
     "withdrawEntry": {
       "effect": "write",
@@ -403,6 +603,47 @@
       "text": "A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.",
       "enforcedBy": [
         "myEmployments"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it.",
+      "enforcedBy": [
+        "days.access",
+        "saveEntry"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "In Germany a missing break warns and asks for a reason, unless the legal entity turned on automatic deduction: then the system adds it, marked, and the person may correct the entry (T8). In Poland the statutory breaks are paid and never deducted; only an unpaid break the work regulations set is (PQ11).",
+      "enforcedBy": [
+        "saveSettings",
+        "days.deductedMinutes"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one.",
+      "enforcedBy": [
+        "setFlag",
+        "endFlag",
+        "flags.access"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected.",
+      "enforcedBy": [
+        "days.access",
+        "days.hrFindings"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).",
+      "enforcedBy": [
+        "saveSettings",
+        "settings.values"
       ]
     }
   ],
@@ -637,6 +878,132 @@
       "given": "an employee of the German GmbH and a member without an employment in HR Core",
       "when": "each asks for their employments",
       "then": "the employee gets the GmbH employment, the member none"
+    },
+    {
+      "id": "S22",
+      "rule": "R13",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH",
+      "when": "they record eleven hours without a break",
+      "then": "the entry counts, and their workday warns of the daily maximum and the missing break"
+    },
+    {
+      "id": "S23",
+      "rule": "R14",
+      "covers": [
+        "saveSettings",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "HR turned on automatic breaks for the German GmbH",
+      "when": "an employee records seven and a half hours without a break",
+      "then": "30 minutes are deducted and marked, and there is no break warning"
+    },
+    {
+      "id": "S24",
+      "rule": "R14",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "a colleague of the Polish company",
+      "when": "they record ten hours without a break",
+      "then": "nothing is deducted and nothing warns: the breaks are paid"
+    },
+    {
+      "id": "S25",
+      "rule": "R15",
+      "covers": [
+        "setFlag",
+        "endFlag"
+      ],
+      "expect": "allowed",
+      "given": "a member",
+      "when": "HR flags them as under 18 from January and ends it in June",
+      "then": "the member reads the flag, which ends on 30 June"
+    },
+    {
+      "id": "S26",
+      "rule": "R15",
+      "covers": [
+        "setFlag"
+      ],
+      "expect": "refused",
+      "given": "a colleague flagged as pregnant",
+      "when": "their manager reads the flag, an employee sets one, and HR sets an unknown kind",
+      "then": "the manager sees nothing and both settings are refused"
+    },
+    {
+      "id": "S27",
+      "rule": "R13",
+      "covers": [
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee of the German GmbH",
+      "when": "they record a night shift from 22:00 to 6:00",
+      "then": "their workday shows 8 hours in the night window and 4 in the window from midnight to 4:00"
+    },
+    {
+      "id": "S28",
+      "rule": "R16",
+      "expect": "refused",
+      "given": "an employee flagged as under 18 who worked nine hours",
+      "when": "their manager reads the workday",
+      "then": "the protected warnings are masked"
+    },
+    {
+      "id": "S29",
+      "rule": "R16",
+      "covers": [
+        "setFlag",
+        "saveEntry"
+      ],
+      "expect": "allowed",
+      "given": "an employee flagged as under 18 who worked nine hours",
+      "when": "they read their workday",
+      "then": "it warns that someone under 18 works at most 8 hours"
+    },
+    {
+      "id": "S30",
+      "rule": "R16",
+      "expect": "allowed",
+      "given": "an employee's workday",
+      "when": "their manager reads it",
+      "then": "they get it with its warnings"
+    },
+    {
+      "id": "S31",
+      "rule": "R16",
+      "expect": "refused",
+      "given": "an employee's workday",
+      "when": "a colleague reads it",
+      "then": "they see nothing"
+    },
+    {
+      "id": "S32",
+      "rule": "R17",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "the Polish company",
+      "when": "HR sets a six-month settlement period, first alone, then on a collective agreement without its name, then with it",
+      "then": "the first two are refused, the third is saved"
+    },
+    {
+      "id": "S33",
+      "rule": "R17",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "the German and the Polish company",
+      "when": "HR sets automatic breaks in Poland, a 12-hour daily limit in Germany and a night window outside 21–7 in Poland",
+      "then": "each is refused, naming the value and the law"
     }
   ],
   "answers": {},

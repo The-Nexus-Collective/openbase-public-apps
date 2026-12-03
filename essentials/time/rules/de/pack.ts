@@ -56,6 +56,7 @@ const RULES = [
   'de.G14.sunday',
 ] as const
 
+/** Findings that follow from a flag go to the person and HR only: the manager never learns why someone is protected (G14, T7). */
 const finding = (rule: (typeof RULES)[number], on: Day, data: Record<string, string | number> = {}, to: Finding['to'] = 'manager'): Finding => ({ rule, severity: 'warning', to, on, data })
 
 const isHoliday = (planOf: Map<Day, PlannedDay>, day: Day) => planOf.get(day)?.reason === 'holiday'
@@ -80,15 +81,15 @@ function limits({ facts, days, plan, span: within }: Parameters<TimePack['limits
     const freeDay = isSunday(on) || isHoliday(planOf, on)
     if (minor) {
       const limit = v<number>('de.time.minor.dailyMax', on)
-      if (worked > limit) out.push(finding('de.G13.minor-daily', on, { hours: hours(d.workedMinutes), limit }))
-      if (nightMinutes(d, v<string>('de.time.minor.night', on)) > 0) out.push(finding('de.G13.minor-night', on))
-      if (freeDay) out.push(finding('de.G13.minor-sunday', on))
+      if (worked > limit) out.push(finding('de.G13.minor-daily', on, { hours: hours(d.workedMinutes), limit }, 'hr'))
+      if (nightMinutes(d, v<string>('de.time.minor.night', on)) > 0) out.push(finding('de.G13.minor-night', on, {}, 'hr'))
+      if (freeDay) out.push(finding('de.G13.minor-sunday', on, {}, 'hr'))
     }
     if (mother) {
       const limit = v<number>('de.time.maternity.dailyMax', on)
-      if (worked > limit) out.push(finding('de.G14.daily', on, { hours: hours(d.workedMinutes), limit }))
-      if (nightMinutes(d, v<string>('de.time.maternity.night', on)) > 0) out.push(finding('de.G14.night', on))
-      if (freeDay) out.push(finding('de.G14.sunday', on))
+      if (worked > limit) out.push(finding('de.G14.daily', on, { hours: hours(d.workedMinutes), limit }, 'hr'))
+      if (nightMinutes(d, v<string>('de.time.maternity.night', on)) > 0) out.push(finding('de.G14.night', on, {}, 'hr'))
+      if (freeDay) out.push(finding('de.G14.sunday', on, {}, 'hr'))
     }
   }
   for (const r of restBetween(days)) {
@@ -96,7 +97,7 @@ function limits({ facts, days, plan, span: within }: Parameters<TimePack['limits
     if (on < within.from || on > within.to) continue
     const minor = flagged(facts.flags, 'under-18', on)
     const rest = minor ? v<number>('de.time.minor.rest', on) : stricter(facts, 'de.time.dailyRest', on, false)
-    if (r.minutes < rest * 60) out.push(finding(minor ? 'de.G13.minor-rest' : 'de.G3.rest', on, { hours: hours(r.minutes), limit: rest }))
+    if (r.minutes < rest * 60) out.push(finding(minor ? 'de.G13.minor-rest' : 'de.G3.rest', on, { hours: hours(r.minutes), limit: rest }, minor ? 'hr' : 'manager'))
   }
   // Under 18: at most 40 hours in a calendar week (Monday to Sunday).
   const weeks = new Map<Day, number>()
@@ -106,7 +107,7 @@ function limits({ facts, days, plan, span: within }: Parameters<TimePack['limits
   }
   for (const [monday, minutes] of weeks) {
     const limit = v<number>('de.time.minor.weeklyMax', monday < within.from ? within.from : monday)
-    if (minutes > limit * 60) out.push(finding('de.G13.minor-weekly', addDays(monday, 6) > within.to ? within.to : addDays(monday, 6), { hours: hours(minutes), limit }))
+    if (minutes > limit * 60) out.push(finding('de.G13.minor-weekly', addDays(monday, 6) > within.to ? within.to : addDays(monday, 6), { hours: hours(minutes), limit }, 'hr'))
   }
   // § 3 ArbZG: the average of 8 hours a workday (Monday to Saturday) over 24 weeks before the end of the span.
   const end = within.to
@@ -147,7 +148,7 @@ function breaks({ facts, day }: { facts: Facts; day: Workday }): Breaks {
     inclusive: false,
     minutes: r.min,
   }))
-  const deduct = facts.settings.get<boolean>('time.autoBreaks', on) === true
+  const deduct = facts.settings.get<boolean>('de.time.autoBreaks', on) === true
   return { rule: 'de.G2.break', rules: list, minPart: v<number>('de.time.breakMinPart', on), paid: false, deductMax: deduct ? Math.max(0, ...list.map((r) => r.minutes)) : 0 }
 }
 
@@ -201,6 +202,11 @@ export const dePack: TimePack = {
   flags: ['senior-executive', 'under-18', 'maternity-protection', 'minimum-wage-account'],
   reviewed: null,
   rules: RULES,
+  settable: [
+    { key: 'de.time.autoBreaks', kind: 'boolean' },
+    { key: 'de.time.dailyMax', kind: 'number' },
+    { key: 'de.time.dailyRest', kind: 'number' },
+  ],
   // Entries are kept two years after the end of the calendar year they belong to (T17).
   retention: ({ date }) => `${yearOf(date) + v<number>('de.records.timeYears', date)}-12-31`,
   recording: ({ facts, on }) => (flagged(facts.flags, 'senior-executive', on) ? 'offered' : 'start-end'),

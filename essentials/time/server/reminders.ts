@@ -1,0 +1,64 @@
+import { defineTrigger } from '@openbase/app-sdk/server'
+import app from '../openbase.app'
+import { addDays } from '../rules/core'
+import { quietly, text } from '../shared/hr'
+import { strings, type Key } from '../shared/strings'
+import { dayKey } from './days'
+import { localDay } from '../shared/time'
+import { planOf } from './facts'
+import { reader, type Ctx } from './model'
+
+const CLOCK_HOURS = 12
+
+async function tell(ctx: Ctx, person: string, key: Key, vars: Record<string, string>, notifyKey: string, record: { collection: 'clocks' | 'days'; id: string }): Promise<void> {
+  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, vars)
+  const translations = Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }]))
+  await ctx.notify({ to: [person], title, translations, path: '/', key: notifyKey, record })
+}
+
+/** Whether an absence covers a day, from Leave's absence@1 when it is there. */
+async function absent(ctx: Ctx, employment: string, date: string): Promise<boolean> {
+  const formats = ctx.formats as unknown as { call(format: string, action: string, input: unknown): Promise<{ status: string; result?: unknown }> }
+  const res = await quietly(() => formats.call('absence@1', 'days', { employment, from: date, to: date }), { status: 'none' })
+  const days = res.status === 'ok' ? (res.result as { days?: { date: string; share: number }[] })?.days ?? [] : []
+  return days.some((d) => d.date === date && d.share > 0)
+}
+
+/**
+ * T5, every morning: a person whose planned workday yesterday has no entry,
+ * no running clock and no absence is reminded once, in their language. The
+ * manager sees the same days in Team; nobody is told per case.
+ */
+export const remindMissing = defineTrigger(app, { on: { schedule: 'daily', at: '07:30' }, as: 'app', description: 'Reminds people whose planned workday yesterday has no time recorded and no absence (T5).' }, async (_event, ctx) => {
+  const r = reader(ctx)
+  const yesterday = addDays(localDay(Date.now(), 'Europe/Berlin'), -1)
+  const employees = (await quietly(() => r.list('employee@1', { limit: 100 }), { items: [] })).items
+  for (const employee of employees) {
+    const person = text(employee.account)
+    if (!person || employee.state === 'former') continue
+    const jobs = (await quietly(() => r.list('employment@1', { where: { employee: employee.ref }, limit: 10 }), { items: [] })).items.filter((e) => e.state !== 'left')
+    for (const job of jobs) {
+      const plan = (await planOf(ctx, job.ref, yesterday, yesterday)) ?? []
+      if (!plan.some((p) => p.date === yesterday && p.hours > 0)) continue
+      const recorded = await ctx.db.collection('entries').count({ person, workday: yesterday })
+      if (recorded > 0) continue
+      if (await ctx.db.collection('clocks').count({ person })) continue
+      if (await absent(ctx, job.ref, yesterday)) continue
+      // The missing day is a record of its own: the manager's list shows it, and the reminder points to it.
+      const key = dayKey(person, job.ref, yesterday)
+      const [had] = await ctx.db.collection('days').list({ where: { key }, limit: 1 })
+      const day = had ?? (await ctx.db.collection('days').insert({ key, person, employment: job.ref, legalEntity: text(job.legalEntity), date: yesterday, workedMinutes: 0, breakMinutes: 0, deductedMinutes: 0, plannedHours: plan.find((p) => p.date === yesterday)?.hours ?? null, missing: true, warnings: 1, findings: [{ rule: 'time.missing', severity: 'info', data: {} }], hrFindings: [], windows: {} }))
+      await tell(ctx, person, 'remindMissing', { day: yesterday }, `missing:${person}:${yesterday}`, { collection: 'days', id: day.id })
+    }
+  }
+})
+
+/** T5, every hour: a clock that runs over 12 hours reminds its person once. */
+export const remindClock = defineTrigger(app, { on: { schedule: 'hourly', minute: 5 }, as: 'app', description: 'Reminds a person whose clock has run for more than 12 hours (T5).' }, async (_event, ctx) => {
+  const before = new Date(Date.now() - CLOCK_HOURS * 3_600_000).toISOString()
+  const clocks = await ctx.db.collection('clocks').list({ where: { start: { lt: before }, remindedAt: null }, limit: 200 })
+  for (const c of clocks) {
+    await tell(ctx, c.person, 'remindClock', { hours: String(CLOCK_HOURS) }, `clock:${c.id}`, { collection: 'clocks', id: c.id })
+    await ctx.db.collection('clocks').update(c.id, { remindedAt: new Date().toISOString() }, { expectedVersion: c.version })
+  }
+})

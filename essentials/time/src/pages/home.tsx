@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
 import { attempt, deviceZone, formatDate, formatHours, formatTime, useT, weekStart } from '../i18n'
 import { EntryDialog, type Editable } from './entry-dialog'
+import { WeekWarnings } from './warnings'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
@@ -81,6 +82,7 @@ export function HomePage() {
           </Stack>
           <Stat label={t('workedThisWeek')} value={formatHours(total, locale)} />
         </Stack>
+        <WeekWarnings people={[me]} from={week} to={addDays(week, 6)} showPerson={false} />
         {pending > 0 && <Banner tone="info" title={t('pendingTitle', { n: pending })}>{t('pendingHint')}</Banner>}
         {rows.length ? (
           <Table

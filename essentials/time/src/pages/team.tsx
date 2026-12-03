@@ -4,6 +4,7 @@ import { Button, EmptyState, Heading, Page, Stack, Table, Text } from '@openbase
 import app from '../../openbase.app'
 import { addDays, workedMinutes } from '../../shared/time'
 import { formatDate, formatHours, formatTime, useT, useTimeAdmin, weekStart } from '../i18n'
+import { WeekWarnings } from './warnings'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 /** Matches no record: a manager without reports sees nothing. */
@@ -37,6 +38,7 @@ export function TeamPage() {
           <Text weight="medium">{t('weekOf', { day: formatDate(week, locale) })}</Text>
           <Button variant="secondary" icon="chevron-right" label={t('nextWeek')} onPress={() => setWeek(addDays(week, 7))} />
         </Stack>
+        <WeekWarnings people={admin ? null : reports} from={week} to={addDays(week, 6)} showPerson />
         {totals.size ? (
           <Table
             columns={[

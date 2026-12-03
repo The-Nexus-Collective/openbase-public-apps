@@ -104,3 +104,15 @@ export function entryIssues(e: { start: string; end: string | null; breakMinutes
   if (!Number.isInteger(b) || b < 0 || b > MAX_BREAK_MINUTES) issues.push(`breakMinutes: whole minutes from 0 to ${MAX_BREAK_MINUTES}`)
   return issues
 }
+
+/** An instant as the local wall-clock time of a zone, `YYYY-MM-DDTHH:MM`, which the country packs reason in. */
+export function localTime(instant: string, timeZone: string | null | undefined): string {
+  const at = new Date(instant)
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { timeZone: timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', numberingSystem: 'latn' }).formatToParts(at)
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '00'
+    return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
+  } catch {
+    return at.toISOString().slice(0, 16)
+  }
+}

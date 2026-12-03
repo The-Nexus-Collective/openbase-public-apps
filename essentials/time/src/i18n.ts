@@ -2,6 +2,7 @@ import { useMe } from '@openbase/app-sdk/react'
 import { notify, useStrings } from '@openbase/app-sdk/ui'
 import { OpenBaseError } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { ruleKey } from '../shared/findings'
 import { strings, type Key } from '../shared/strings'
 
 export function useT() {
@@ -64,3 +65,13 @@ export function localParts(iso: string): { day: string; time: string } {
   const pad = (n: number) => String(n).padStart(2, '0')
   return { day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 }
+
+export type ShownFinding = { rule: string; data?: Record<string, string | number> | null }
+
+/** A warning of the country rules in the person's language, its numbers in their number format. */
+export function findingText(t: T, f: ShownFinding, locale: string): string {
+  const data = Object.fromEntries(Object.entries(f.data ?? {}).map(([k, v]) => [k, typeof v === 'number' ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(v) : String(v)]))
+  return t(ruleKey(f.rule), data)
+}
+
+export const findingsOf = (v: unknown): ShownFinding[] => (Array.isArray(v) ? (v as ShownFinding[]).filter((f) => f && typeof f.rule === 'string') : [])

@@ -2,7 +2,7 @@
 
 Design version 0, status: confirmed.
 
-Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts.
+Time records the working time of every employment HR Core holds and checks it against the law of the legal entity's country (country rule packs, Germany and Poland first). People clock in and out, or add time on their timesheet, always with start and end (T2); one clock runs per person and becomes an entry when they clock out. An entry counts for the employment HR Core names and for the workday it starts on in the location's time zone, or for the one before when it follows within the workday split, so a night shift stays one workday (T4). People change their own days within the edit window at once; older days need a reason and wait for an approval, and HR changes anyone's time with a reason (T3). A mistaken entry is withdrawn, never deleted: entries are kept at least two years and history keeps every change. Overlapping time is refused. The person, their manager and HR read entries; a running clock only the person and HR, and the manager only where the legal entity allows live presence under a works agreement (T18). Company settings per legal entity from a day on: the month close day, the edit window, the workday split and live presence. Values the law sets come from the country pack and are never settings. Legal entities, employments, locations and working time come from HR Core's contracts. Each workday is then computed by the app with the country rules of the legal entity (Germany and Poland; none elsewhere, which HR sees): worked and break minutes, the limits and breaks as warnings that never block, and the hours per premium window. HR sets dated flags such as under 18 or exempt from hour records, never the reason; warnings that follow from a flag reach the person and HR only. Settings also hold the values the country rules let a company set, each checked against the law on its day; a value beyond the company's room needs its agreement. People are reminded the next morning of a planned workday without time and of a clock running over 12 hours.
 
 ## Rules
 
@@ -30,6 +30,16 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: clocks.access, clockIn
 - **R12** A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.
   - Enforced by: myEmployments
+- **R13** Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it.
+  - Enforced by: days.access, saveEntry
+- **R14** In Germany a missing break warns and asks for a reason, unless the legal entity turned on automatic deduction: then the system adds it, marked, and the person may correct the entry (T8). In Poland the statutory breaks are paid and never deducted; only an unpaid break the work regulations set is (PQ11).
+  - Enforced by: saveSettings, days.deductedMinutes
+- **R15** HR sets dated flags of the kinds the country rules read (T7), never the reason; the person and HR read them, managers never; others cannot set one.
+  - Enforced by: setFlag, endFlag, flags.access
+- **R16** A workday is read by the person, their manager and HR; warnings that follow from a flag only by the person and HR, so a manager never learns why someone is protected.
+  - Enforced by: days.access, days.hrFindings
+- **R17** A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).
+  - Enforced by: saveSettings, settings.values
 
 ## Scenarios
 
@@ -180,6 +190,87 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When each asks for their employments
 - Then the employee gets the GmbH employment, the member none
 - Covers: myEmployments
+
+### S22 (R13)
+
+- Given an employee of the German GmbH
+- When they record eleven hours without a break
+- Then the entry counts, and their workday warns of the daily maximum and the missing break
+- Covers: saveEntry
+
+### S23 (R14)
+
+- Given HR turned on automatic breaks for the German GmbH
+- When an employee records seven and a half hours without a break
+- Then 30 minutes are deducted and marked, and there is no break warning
+- Covers: saveSettings, saveEntry
+
+### S24 (R14)
+
+- Given a colleague of the Polish company
+- When they record ten hours without a break
+- Then nothing is deducted and nothing warns: the breaks are paid
+- Covers: saveEntry
+
+### S25 (R15)
+
+- Given a member
+- When HR flags them as under 18 from January and ends it in June
+- Then the member reads the flag, which ends on 30 June
+- Covers: setFlag, endFlag
+
+### S26 (R15) - refused
+
+- Given a colleague flagged as pregnant
+- When their manager reads the flag, an employee sets one, and HR sets an unknown kind
+- Then the manager sees nothing and both settings are refused
+- Covers: setFlag
+
+### S27 (R13)
+
+- Given an employee of the German GmbH
+- When they record a night shift from 22:00 to 6:00
+- Then their workday shows 8 hours in the night window and 4 in the window from midnight to 4:00
+- Covers: saveEntry
+
+### S28 (R16) - refused
+
+- Given an employee flagged as under 18 who worked nine hours
+- When their manager reads the workday
+- Then the protected warnings are masked
+
+### S29 (R16)
+
+- Given an employee flagged as under 18 who worked nine hours
+- When they read their workday
+- Then it warns that someone under 18 works at most 8 hours
+- Covers: setFlag, saveEntry
+
+### S30 (R16)
+
+- Given an employee's workday
+- When their manager reads it
+- Then they get it with its warnings
+
+### S31 (R16) - refused
+
+- Given an employee's workday
+- When a colleague reads it
+- Then they see nothing
+
+### S32 (R17)
+
+- Given the Polish company
+- When HR sets a six-month settlement period, first alone, then on a collective agreement without its name, then with it
+- Then the first two are refused, the third is saved
+- Covers: saveSettings
+
+### S33 (R17) - refused
+
+- Given the German and the Polish company
+- When HR sets automatic breaks in Poland, a 12-hour daily limit in Germany and a night window outside 21–7 in Poland
+- Then each is refused, naming the value and the law
+- Covers: saveSettings
 
 ## Shared data
 

@@ -50,13 +50,13 @@ describe('settings', () => {
     expect(settingsOn(rows, 'le', '2026-12-31')).toEqual({ closeDay: 10, editDays: 14, splitHours: 4, livePresence: false })
   })
 
-  it('[S7] HR sees the legal entities with their countries', async () => {
+  it('[S7] HR sees the legal entities with their countries and whether their rules are reviewed', async () => {
     const { de, pl } = await entities()
     const { items } = await hr.action<{ items: { ref: string; name: string; country: string }[] }>('legalEntityList', {})
     expect(items).toEqual(
       expect.arrayContaining([
-        { ref: de, name: 'Acme GmbH', country: 'DE' },
-        { ref: pl, name: 'Acme sp. z o.o.', country: 'PL' },
+        expect.objectContaining({ ref: de, name: 'Acme GmbH', country: 'DE', rules: 'not-reviewed' }),
+        expect.objectContaining({ ref: pl, name: 'Acme sp. z o.o.', country: 'PL', rules: 'not-reviewed' }),
       ]),
     )
   })

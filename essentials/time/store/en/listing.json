@@ -2,5 +2,5 @@
   "name": "Time",
   "subtitle": "Working time, recorded lawfully",
   "description": "Working time for every employment, in Germany and Poland by their own rules: clock in and out on the web and the phone, or a timesheet with start and end. Breaks and limits warn, they never block. Exceptions go to Approvals, target hours come from HR Core and absences from Leave, the overtime account runs per settlement period, and each month closes for payroll with hours per premium window.",
-  "releaseNotes": "Time as an experimental app: clock in and out, a timesheet with start, end and breaks, the edit window with approvals for older days, night shifts kept on one workday, the team's week for managers without live presence, and settings per legal entity."
+  "releaseNotes": "Time as an experimental app: clock and timesheet with start and end, the edit window, night shifts on one workday, country rules for Germany and Poland with warnings that never block, breaks deducted only where allowed, hours per premium window, flags for protected groups, reminders, and settings per legal entity within the law."
 }

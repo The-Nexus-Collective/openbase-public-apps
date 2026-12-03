@@ -1,14 +1,49 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Checkbox, Dialog, EmptyState, Form, Page, Stack, Table, TextField } from '@openbase/app-sdk/ui'
+import { Button, Checkbox, Dialog, EmptyState, Form, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { SETTING_BASES, type SettingBasis } from '../../rules/core'
+import type { Settable } from '../../rules/time'
 import type { LegalEntity } from '../../shared/hr'
+import type { Key } from '../../shared/strings'
 import { DEFAULTS, settingsOn, type Settings } from '../../shared/settings'
 import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
-function SettingsDialog({ entity, current, onClose }: { entity: LegalEntity; current: Settings; onClose: () => void }) {
+type Entity = LegalEntity & { rules: 'reviewed' | 'not-reviewed' | 'no-rules' | 'no-country'; settable: Settable[] }
+type Window = { from: string; to: string }
+type LawValue = number | boolean | string | Window
+
+const RULES_TEXT: Record<Entity['rules'], Key> = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' }
+const settingKey = (key: string) => `set_${key.replace(/\./g, '_')}` as Key
+const basisKey = (b: SettingBasis) => `basis_${b.replace(/-/g, '_')}` as Key
+
+/** One value the country rules let the company set, drawn by its kind. */
+function LawField({ item, value, onChange }: { item: Settable; value: LawValue | undefined; onChange: (v: LawValue | undefined) => void }) {
+  const { t } = useT()
+  const label = t(settingKey(item.key))
+  if (item.kind === 'boolean') return <Checkbox label={label} checked={value === true} onChange={(on) => onChange(on)} />
+  if (item.kind === 'window') {
+    const w = (typeof value === 'object' ? value : { from: '', to: '' }) as Window
+    return (
+      <Stack direction="horizontal" gap="md">
+        <TextField label={label} type="time" value={w.from} onChange={(from) => onChange(from ? { ...w, from } : undefined)} />
+        <TextField label={t('until')} type="time" value={w.to} onChange={(to) => onChange({ ...w, to })} />
+      </Stack>
+    )
+  }
+  return (
+    <TextField
+      label={label}
+      type={item.kind === 'time' ? 'time' : 'number'}
+      value={value === undefined ? '' : String(value)}
+      onChange={(v) => onChange(v === '' ? undefined : item.kind === 'number' ? Number(v) : v)}
+    />
+  )
+}
+
+function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; current: Settings; row: { values?: unknown; basis?: string | null; reference?: string | null } | undefined; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveSettings')
   const [validFrom, setValidFrom] = useState(todayIso())
@@ -17,9 +52,12 @@ function SettingsDialog({ entity, current, onClose }: { entity: LegalEntity; cur
   const [splitHours, setSplitHours] = useState(String(current.splitHours))
   const [livePresence, setLivePresence] = useState(current.livePresence)
   const [note, setNote] = useState('')
+  const [values, setValues] = useState<Record<string, LawValue>>(row?.values && typeof row.values === 'object' ? (row.values as Record<string, LawValue>) : {})
+  const [basis, setBasis] = useState<SettingBasis>((row?.basis as SettingBasis) ?? 'company')
+  const [reference, setReference] = useState(row?.reference ?? '')
   async function submit() {
     const ok = await attempt(t, () =>
-      save.run({ legalEntity: entity.ref, validFrom, closeDay: Number(closeDay), editDays: Number(editDays), splitHours: Number(splitHours), livePresence, note }),
+      save.run({ legalEntity: entity.ref, validFrom, closeDay: Number(closeDay), editDays: Number(editDays), splitHours: Number(splitHours), livePresence, values, basis, reference, note }),
     )
     if (ok) onClose()
   }
@@ -48,6 +86,29 @@ function SettingsDialog({ entity, current, onClose }: { entity: LegalEntity; cur
         </Stack>
         <TextField label={t('splitHours')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
         <Checkbox label={`${t('livePresence')} (${t('livePresenceHint')})`} checked={livePresence} onChange={setLivePresence} />
+        {entity.settable.length > 0 && (
+          <Stack gap="sm">
+            <Text weight="medium">{t('lawValues')}</Text>
+            <Text tone="muted">{t('lawValuesHint')}</Text>
+            {entity.settable.map((item) => (
+              <LawField
+                key={item.key}
+                item={item}
+                value={values[item.key]}
+                onChange={(v) =>
+                  setValues((all) => {
+                    const next = { ...all }
+                    if (v === undefined) delete next[item.key]
+                    else next[item.key] = v
+                    return next
+                  })
+                }
+              />
+            ))}
+            <Select label={t('basis')} value={basis} options={SETTING_BASES.map((b) => ({ value: b, label: t(basisKey(b)) }))} onChange={(b) => setBasis(b as SettingBasis)} />
+            {basis !== 'company' && <TextField label={t('agreementReference')} value={reference} onChange={setReference} />}
+          </Stack>
+        )}
         <TextField label={t('note')} multiline value={note} onChange={setNote} />
       </Form>
     </Dialog>
@@ -58,7 +119,7 @@ export function SettingsPage() {
   const { t, locale } = useT()
   const { admin } = useTimeAdmin()
   const [editing, setEditing] = useState<string | null>(null)
-  const listed = useReadAction<{ items: LegalEntity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
+  const listed = useReadAction<{ items: Entity[] }>(app, 'legalEntityList', {}, { collections: ['settings'] })
   const { items: rows } = useCollection(app, 'settings', { orderBy: { field: 'validFrom', direction: 'desc' }, limit: 500 })
   const entities = listed.data?.items ?? []
   const day = todayIso()
@@ -69,6 +130,7 @@ export function SettingsPage() {
       id: e.ref,
       name: e.name,
       country: e.country ?? t('noCountry'),
+      rules: t(RULES_TEXT[e.rules]),
       closeDay: String(s.closeDay),
       editDays: String(s.editDays),
       splitHours: String(s.splitHours),
@@ -84,6 +146,7 @@ export function SettingsPage() {
           columns={[
             { key: 'name', label: t('legalEntity') },
             { key: 'country', label: t('country'), width: 'sm' },
+            { key: 'rules', label: t('rules') },
             { key: 'closeDay', label: t('closeDay'), width: 'sm' },
             { key: 'editDays', label: t('editDays'), width: 'sm' },
             { key: 'splitHours', label: t('splitHours'), width: 'sm' },
@@ -99,7 +162,14 @@ export function SettingsPage() {
       ) : (
         <EmptyState icon="settings" title={t('noEntities')} description={t('noEntitiesHint')} />
       )}
-      {open && <SettingsDialog entity={open} current={settingsOn(rows, open.ref, day) ?? DEFAULTS} onClose={() => setEditing(null)} />}
+      {open && (
+        <SettingsDialog
+          entity={open}
+          current={settingsOn(rows, open.ref, day) ?? DEFAULTS}
+          row={rows.filter((r) => r.legalEntity === open.ref && r.validFrom <= day).sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1))[0]}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </Page>
   )
 }

@@ -8,7 +8,7 @@
   "facts": {
     "settings": [
       {
-        "key": "time.autoBreaks",
+        "key": "de.time.autoBreaks",
         "value": true,
         "validFrom": "2026-01-01"
       }

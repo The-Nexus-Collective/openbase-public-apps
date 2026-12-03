@@ -14,6 +14,7 @@ export const splitHoursOf = (facts: Facts, on: string): number => facts.settings
 export const neutralPack: TimePack = {
   ...NEUTRAL_BASE,
   rules: [],
+  settable: [],
   recording: () => 'start-end',
   workdays: ({ facts, entries }) => groupBySplit(entries, splitHoursOf(facts, entries[0]?.start.slice(0, 10) ?? '2023-01-01')),
   breaks: () => ({ rule: '', rules: [], minPart: 0, paid: false, deductMax: 0 }),

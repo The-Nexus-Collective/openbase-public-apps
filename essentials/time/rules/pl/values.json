@@ -426,6 +426,17 @@
       "validFrom": "2023-01-01",
       "validUntil": null,
       "source": "Art. 141 KP: only when the work regulations or the contract set it (PQ11)"
+    },
+    {
+      "key": "pl.time.periodStart",
+      "company": {
+        "kind": "between",
+        "min": 1,
+        "max": 12
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 129 § 1 KP: the employer sets when a settlement period starts"
     }
   ]
 }

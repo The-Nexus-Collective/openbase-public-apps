@@ -52,9 +52,14 @@ export type Window = { kind: string; start: LocalTime; end: LocalTime; onlyIfSta
 /** Days or hours off the law owes for work on a day, and the span they are due in. */
 export type Owed = { kind: string; because: Day; between: Span; rule: string; days?: number; hours?: number; otherwise?: { supplement: number } }
 
+/** A value a legal entity may set for the pack, checked against the pack's room where it has one. */
+export type Settable = { key: string; kind: 'number' | 'boolean' | 'time' | 'window' }
+
 export type TimePack = PackBase & {
   /** Every rule code the pack can produce, each with a string in every language. */
   rules: readonly string[]
+  /** The values a legal entity may set; nothing else is accepted. */
+  settable: readonly Settable[]
   /** Whether hours must be recorded with start and end, or are only offered. */
   recording(input: { facts: Facts; on: Day }): 'start-end' | 'offered'
   /** Groups entries into the days the law counts in. */
@@ -191,4 +196,19 @@ export function accountOvertime(days: readonly Workday[], plan: readonly Planned
     if (h !== 0) lines.push({ date, hours: h, kind: 'account', supplement: 0 })
   }
   return { norm: Math.round(plan.reduce((s, p) => s + target(p), 0) * 100) / 100, worked: hours([...worked.values()].reduce((s, m) => s + m, 0)), lines }
+}
+
+/** Hours of a workday in each premium window kind, from the windows of the days it touches (T16). */
+export function dailyWindowsHours(day: Workday, windowsOf: (on: Day) => readonly Window[]): Record<string, number> {
+  const first = dayOf(day.start)
+  const last = dayOf(day.end)
+  const out: Record<string, number> = {}
+  for (let on = first; on <= last; on = addDays(on, 1)) {
+    for (const w of windowsOf(on)) {
+      const parts = w.onlyIfStartedBefore ? day.parts.filter((p) => minutesOf(p.start) < minutesOf(w.onlyIfStartedBefore!)) : day.parts
+      const minutes = workIn(parts, w)
+      if (minutes > 0) out[w.kind] = Math.round(((out[w.kind] ?? 0) + minutes / 60) * 100) / 100
+    }
+  }
+  return out
 }

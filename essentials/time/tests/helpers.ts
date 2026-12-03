@@ -62,3 +62,22 @@ export async function hrCore() {
 }
 
 export type EntryRow = { id: string; person: string; employment: string | null; legalEntity: string | null; start: string; end: string; breakMinutes: number; workday: string; state: string; source: string; reason: string | null; changedBy: string | null; timeZone: string | null }
+
+/** An instant for a wall-clock time on a day in a time zone, e.g. inZone(daysAgo(9), '22:00', 'Europe/Berlin'). */
+export function inZone(day: string, time: string, zone: string): string {
+  const asUtc = Date.parse(`${day}T${time}:00Z`)
+  const parts = new Intl.DateTimeFormat(undefined, { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', numberingSystem: 'latn' }).formatToParts(new Date(asUtc))
+  const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '00'
+  const shown = Date.parse(`${p('year')}-${p('month')}-${p('day')}T${p('hour')}:${p('minute')}:00Z`)
+  return new Date(asUtc - (shown - asUtc)).toISOString()
+}
+
+export const berlin = (day: string, time: string) => inZone(day, time, 'Europe/Berlin')
+export const warsaw = (day: string, time: string) => inZone(day, time, 'Europe/Warsaw')
+
+export type DayRow = { id: string; key: string; person: string; date: string; workedMinutes: number; breakMinutes: number; deductedMinutes: number; warnings: number; findings: { rule: string; data: Record<string, number> }[]; hrFindings?: { rule: string }[]; windows: Record<string, number>; masked?: string[] }
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}

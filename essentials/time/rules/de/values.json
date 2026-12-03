@@ -342,6 +342,19 @@
       "validFrom": "2023-01-01",
       "validUntil": null,
       "source": "§ 5 (1) ArbZG: a company may warn earlier, never later"
+    },
+    {
+      "key": "de.time.autoBreaks",
+      "company": {
+        "kind": "oneOf",
+        "values": [
+          true,
+          false
+        ]
+      },
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 4 ArbZG leaves open how breaks are recorded; T8 (Till, 2026-12-03): only as an explicit setting of the legal entity"
     }
   ]
 }

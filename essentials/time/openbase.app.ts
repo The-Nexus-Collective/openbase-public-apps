@@ -1,6 +1,7 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 import { ASKED_CONTRACTS } from './shared/hr'
 import { LIMITS } from './shared/settings'
+import { SETTING_BASES } from './rules/core'
 import { ENTRY_SOURCES, ENTRY_STATES } from './shared/states'
 import { MAX_BREAK_MINUTES } from './shared/time'
 
@@ -26,6 +27,9 @@ const settings = defineCollection({
     editDays: f.number({ min: LIMITS.editDays.min, max: LIMITS.editDays.max, integer: true, label: 'Days people change their entries', description: 'How many days back people add and change their own entries without approval (T3, default 14).' }),
     splitHours: f.number({ min: LIMITS.splitHours.min, max: LIMITS.splitHours.max, integer: true, label: 'Break that starts a new workday', description: 'Hours without work after which the next entry starts a new workday (T4, default 4).' }),
     livePresence: f.boolean({ label: 'Managers see who is clocked in', description: 'Only when a works agreement allows it (T18); off by default.' }),
+    values: f.json({ label: 'Values within the law', description: 'Company values the country pack lets a legal entity set, by key, e.g. { "pl.time.periodMonths": 3, "pl.time.nightWindow": { "from": "22:00", "to": "06:00" } }; each is checked against the pack’s room.' }),
+    basis: f.enum(SETTING_BASES, { label: 'Basis', description: 'company, or the agreement a value beyond the company’s room rests on (CP2).' }),
+    reference: f.string({ maxLength: 300, label: 'Agreement', description: 'Name and date of the collective agreement, works agreement or work regulations.' }),
     note: f.text({ maxLength: 1000, label: 'Note', description: 'Why it changed, or the agreement it follows.' }),
   },
 })
@@ -84,6 +88,59 @@ const clocks = defineCollection({
     timeZone: f.string({ maxLength: 60, label: 'Time zone' }),
     note: f.text({ maxLength: 500, label: 'Note' }),
     visibleTo: f.people({ label: 'Managers who see it', description: 'Filled only while the legal entity allows live presence.' }),
+    remindedAt: f.datetime({ label: 'Reminded at', description: 'When the person was reminded of a clock running over 12 hours (T5).' }),
+  },
+})
+
+/**
+ * A dated fact about a person the country pack reads (T7): under 18, under
+ * maternity protection, exempt from hour records and the like. Never the
+ * reason: no birth date, no pregnancy, no diagnosis. HR sets it; the person
+ * and HR read it, a manager never does.
+ */
+const flags = defineCollection({
+  label: 'Flags',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...HR], write: [...HR] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ maxLength: 200, label: 'Employment', description: 'The employment@1 ref it applies to; every employment of the person when empty.' }),
+    kind: f.string({ required: true, maxLength: 60, label: 'Kind', description: 'A flag the country pack declares, e.g. under-18 or exempt-from-hour-records.' }),
+    from: f.date({ required: true, label: 'From' }),
+    to: f.date({ label: 'Until' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * One workday as Time computed it with the country pack (T8, T9, T16):
+ * worked and break minutes, a break the system deducted, the warnings and
+ * the hours per premium window. Written only by Time; the person, their
+ * manager and HR read it. Warnings that follow from a flag are in
+ * `hrFindings`, which the manager never reads.
+ */
+const days = defineCollection({
+  label: 'Workdays',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'manager', ...HR], write: ['app'] },
+  unique: [['key']],
+  fields: {
+    key: f.string({ required: true, maxLength: 300, label: 'Key', description: 'Person, employment and day.' }),
+    person: f.person({ required: true, label: 'Person' }),
+    employment: f.string({ maxLength: 200, label: 'Employment' }),
+    legalEntity: f.string({ maxLength: 200, label: 'Legal entity' }),
+    date: f.date({ required: true, label: 'Day' }),
+    workedMinutes: f.number({ min: 0, integer: true, label: 'Worked (minutes)', description: 'After any break the system deducted.' }),
+    breakMinutes: f.number({ min: 0, integer: true, label: 'Breaks (minutes)', description: 'Recorded breaks and pauses between entries.' }),
+    deductedMinutes: f.number({ min: 0, integer: true, label: 'Deducted break (minutes)', description: 'Added by the system where the legal entity turned it on (T8).' }),
+    plannedHours: f.number({ min: 0, max: 24, label: 'Target hours', description: 'From HR Core; empty when HR Core gave none.' }),
+    missing: f.boolean({ label: 'Nothing recorded', description: 'A planned workday without time and without an absence, found the next morning (T5).' }),
+    warnings: f.number({ min: 0, integer: true, label: 'Warnings', description: 'How many warnings the day has, for the manager’s lists.' }),
+    findings: f.json({ label: 'Warnings', description: 'What the country rules found: [{ rule, severity, data }]; never blocks.' }),
+    hrFindings: f.json({ label: 'Protected warnings', description: 'Warnings that follow from a flag, for the person and HR only.', access: { read: ['owner', ...HR], write: ['app'] } }),
+    windows: f.json({ label: 'Premium windows', description: 'Hours per window kind, e.g. { "night": 2.5, "sunday": 8 } (T16).' }),
   },
 })
 
@@ -97,6 +154,6 @@ export default defineApp({
   roles: {
     timeAdmin: { label: 'Time admin', description: 'HR: sets up Time per legal entity, reads everyone’s time, corrects closed months and runs the exports.', default: 'admin' },
   },
-  collections: { settings, entries, clocks },
+  collections: { settings, entries, clocks, flags, days },
   contracts: { asks: [...ASKED_CONTRACTS] },
 })
