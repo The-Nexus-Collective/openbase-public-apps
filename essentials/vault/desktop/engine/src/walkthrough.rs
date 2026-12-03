@@ -158,6 +158,7 @@ fn space(core: &Core, tenant: &str, name: &str) -> Result<(Space, Session, Arc<F
         shown: Vec::new(),
         totp: Vec::new(),
         editor: None,
+        creation_attempts: BTreeMap::new(),
         admin: Admin::default(),
         importer: Importer::default(),
         bulk: Bulk::default(),
@@ -608,6 +609,49 @@ mod tests {
         send(Command::SelectVault(other.clone()));
         let from_named_vault = send(Command::Edit(None)).editor.unwrap();
         assert_eq!(from_named_vault.vault, other);
+    }
+
+    #[test]
+    fn walkthrough_recovers_a_timed_out_create_and_reviews_any_draft_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let (mut core, backend) = super::start_with_backend(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let backend = backend.unwrap();
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+
+        let all = send(Command::SelectScope(ItemScope::All));
+        let vault = all.vaults.iter().find(|row| row.name == "Personal").unwrap().id.clone();
+        let initial_count = backend.state().items.len();
+        send(Command::SelectVault(vault.clone()));
+
+        let mut draft = send(Command::Edit(None)).editor.unwrap().draft;
+        draft.title = "Synthetic retry".into();
+        backend.state().lose_next_save_reply = true;
+        assert!(send(Command::Save(draft.clone())).editor.unwrap().problem.is_some());
+        let recovered = send(Command::Save(draft));
+        assert!(recovered.editor.is_none());
+        assert_eq!(recovered.item.unwrap().title, "Synthetic retry");
+        assert_eq!(backend.state().items.len(), initial_count + 1);
+
+        let mut draft = send(Command::Edit(None)).editor.unwrap().draft;
+        draft.title = "Synthetic original".into();
+        backend.state().lose_next_save_reply = true;
+        assert!(send(Command::Save(draft.clone())).editor.unwrap().problem.is_some());
+        draft.title = "Synthetic revision".into();
+        let review = send(Command::Save(draft)).editor.unwrap();
+        let conflict = review.conflict.unwrap();
+        assert_eq!(conflict.current.title, "Synthetic original");
+        let item = review.item.unwrap();
+        let saved = send(Command::ReplaceConflict { vault, item: item.clone(), revision: conflict.revision });
+        assert!(saved.editor.is_none());
+        let opened = saved.item.unwrap();
+        assert_eq!((opened.id.as_str(), opened.title.as_str()), (item.as_str(), "Synthetic revision"));
+        assert_eq!(backend.state().items.len(), initial_count + 2);
     }
 
     #[test]

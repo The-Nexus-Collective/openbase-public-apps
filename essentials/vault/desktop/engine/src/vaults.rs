@@ -90,6 +90,11 @@ pub enum Secret {
     Field { section: usize, field: usize },
 }
 
+pub(crate) enum Creation {
+    Saved(String),
+    Changed(String),
+}
+
 pub(crate) enum Entry {
     Item(ItemRecord, Box<Contents>),
     Unsupported(ItemRecord, String),
@@ -540,7 +545,44 @@ impl<S: DeviceStore> Vaults<S> {
     }
 
     pub fn create(&mut self, session: &mut Session, vault: &str, contents: Contents) -> Result<String, VaultError> {
-        self.save(session, vault, None, contents)
+        self.save(session, vault, None, random_uuid()?, contents)
+    }
+
+    pub(crate) fn create_from_editor(
+        &mut self,
+        session: &mut Session,
+        vault: &str,
+        attempts: &mut BTreeMap<String, String>,
+        contents: Contents,
+    ) -> Result<Creation, VaultError> {
+        session.touch()?;
+        let key_id = if let Some(key_id) = attempts.get(vault) {
+            // A timeout can hide a committed write. Refresh before resubmitting and
+            // keep the same key even if a concurrent write races the refresh.
+            self.load(session, vault)?;
+            let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
+            for entry in opened.entries.values() {
+                match entry {
+                    Entry::Item(record, saved) if &record.key_id == key_id => {
+                        return Ok(if saved.as_ref() == &contents {
+                            Creation::Saved(record.id.clone())
+                        } else {
+                            Creation::Changed(record.id.clone())
+                        });
+                    }
+                    Entry::Unsupported(record, _) | Entry::Damaged(record) if &record.key_id == key_id => {
+                        return Err(VaultError::Conflict);
+                    }
+                    _ => {}
+                }
+            }
+            key_id.clone()
+        } else {
+            let key_id = random_uuid()?;
+            attempts.insert(vault.into(), key_id.clone());
+            key_id
+        };
+        self.save(session, vault, None, key_id, contents).map(Creation::Saved)
     }
 
     pub(crate) fn writable(&self, vault: &str) -> Result<(), VaultError> {
@@ -592,7 +634,8 @@ impl<S: DeviceStore> Vaults<S> {
             None => return Err(VaultError::NotFound),
         };
         change(&mut contents);
-        self.save(session, vault, Some(record), contents)
+        let key_id = record.key_id.clone();
+        self.save(session, vault, Some(record), key_id, contents)
     }
 
     pub fn delete(&mut self, session: &mut Session, vault: &str, item: &str) -> Result<(), VaultError> {
@@ -618,17 +661,20 @@ impl<S: DeviceStore> Vaults<S> {
         }
     }
 
-    fn save(&mut self, session: &mut Session, vault: &str, old: Option<ItemRecord>, contents: Contents) -> Result<String, VaultError> {
+    fn save(
+        &mut self,
+        session: &mut Session,
+        vault: &str,
+        old: Option<ItemRecord>,
+        key_id: String,
+        contents: Contents,
+    ) -> Result<String, VaultError> {
         session.touch()?;
         let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
         let record = &opened.held.vault;
         if !editable(record, &self.scope.person) {
             return Err(VaultError::ReadOnly);
         }
-        let key_id = match &old {
-            Some(old) => old.key_id.clone(),
-            None => random_uuid()?,
-        };
         let revision = old.as_ref().map_or(1, |old| old.version + 1);
         let context = ItemContext { vault_id: record.key_id.clone(), item_id: key_id.clone(), key_version: record.key_version, revision };
         let envelope = seal(session.vault(&record.key_id, record.key_version)?, &contents, &context)?;

@@ -22,6 +22,7 @@ pub(crate) struct State {
     pub deleted: BTreeMap<String, DeletedRecord>,
     pub versions: BTreeMap<String, Vec<VersionRecord>>,
     pub calls: Vec<String>,
+    pub lose_next_save_reply: bool,
     serial: u64,
 }
 
@@ -214,6 +215,9 @@ impl VaultBackend for Fake {
                 ItemRecord { version: item.version + 1, key_version: vault.key_version, payload: save.payload.clone(), updated_at, ..item }
             }
             None => {
+                if state.items.values().any(|item| item.vault == vault.id && item.key_id == save.key_id) {
+                    return Err(conflict());
+                }
                 let at = Some(state.stamp());
                 ItemRecord {
                     id: state.id("item"),
@@ -230,6 +234,9 @@ impl VaultBackend for Fake {
         let vault = state.touch(&vault);
         state.items.insert(item.id.clone(), item.clone());
         state.saved(&item);
+        if std::mem::take(&mut state.lose_next_save_reply) {
+            return Err(ApiError::Network("synthetic lost save reply".into()));
+        }
         Ok((vault, item))
     }
 

@@ -41,7 +41,7 @@ use crate::ssh_config;
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
-use crate::vaults::{Entry, Listed, Report, Secret, SyncSnapshot, VaultError, VaultView, Vaults, fetch_snapshot};
+use crate::vaults::{Creation, Entry, Listed, Report, Secret, SyncSnapshot, VaultError, VaultView, Vaults, fetch_snapshot};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
 
 #[cfg(feature = "walkthrough")]
@@ -741,6 +741,7 @@ struct Space {
     shown: Vec<Field>,
     totp: Vec<(Option<(u32, u32)>, Totp)>,
     editor: Option<EditorView>,
+    creation_attempts: BTreeMap<String, String>,
     admin: Admin,
     importer: Importer,
     bulk: Bulk,
@@ -1282,6 +1283,7 @@ impl Space {
         };
         let sign_in = self.session.as_mut().map(|session| sign_in_choices(&self.vaults.items(session, &vault), item.as_deref())).unwrap_or_default();
         let base_revision = item.as_ref().and_then(|id| self.vaults.edit_revision(&vault, id));
+        self.creation_attempts.clear();
         self.editor = Some(EditorView { vault, item, draft: draft(&contents), sign_in, base_revision, conflict: None, saving: false, problem: None });
     }
 
@@ -1304,7 +1306,7 @@ impl Space {
     }
 
     fn save(&mut self, draft: Draft, confirmed_revision: Option<u64>) {
-        let Some(editor) = self.editor.clone() else { return };
+        let Some(mut editor) = self.editor.clone() else { return };
         let Some(session) = self.session.as_mut() else { return };
         let result = if draft.title.trim().is_empty() {
             Err(VaultError::Refused(msg("itemTitleNeeded")))
@@ -1324,13 +1326,23 @@ impl Space {
                 None => {
                     let mut contents = blank();
                     apply(draft, &mut contents);
-                    self.vaults.create(session, &editor.vault, contents)
+                    match self.vaults.create_from_editor(session, &editor.vault, &mut self.creation_attempts, contents) {
+                        Ok(Creation::Saved(id)) => Ok(id),
+                        Ok(Creation::Changed(id)) => {
+                            // If the draft changed after the timeout, review the
+                            // existing item instead of losing edits or adding a copy.
+                            editor.item = Some(id);
+                            Err(VaultError::Conflict)
+                        }
+                        Err(error) => Err(error),
+                    }
                 }
             }
         };
         match result {
             Ok(id) => {
                 self.editor = None;
+                self.creation_attempts.clear();
                 self.shown.clear();
                 self.open_item(editor.vault, id);
             }
@@ -1347,13 +1359,14 @@ impl Space {
                 } else {
                     None
                 };
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.saving = false;
-                    if latest.is_some() {
-                        editor.conflict = latest;
-                        editor.problem = None;
+                if let Some(current) = self.editor.as_mut() {
+                    current.saving = false;
+                    if let Some(latest) = latest {
+                        current.item = editor.item;
+                        current.conflict = Some(latest);
+                        current.problem = None;
                     } else {
-                        editor.problem = Some(message(&error));
+                        current.problem = Some(message(&error));
                     }
                 }
                 self.reopen();
@@ -1639,6 +1652,7 @@ impl Space {
         self.shown.clear();
         self.totp.clear();
         self.editor = None;
+        self.creation_attempts.clear();
         self.syncing = false;
         self.unsynced.clear();
         if matches!(self.state, LockState::Unlocked | LockState::Unlocking) {
@@ -2094,6 +2108,7 @@ impl Core {
             shown: Vec::new(),
             totp: Vec::new(),
             editor: None,
+            creation_attempts: BTreeMap::new(),
             admin: Admin::default(),
             importer: Importer::default(),
             bulk: Bulk::default(),
@@ -2442,6 +2457,7 @@ impl Core {
             Command::CancelEdit => {
                 if let Some(space) = self.space() {
                     space.editor = None;
+                    space.creation_attempts.clear();
                 }
             }
             Command::Delete(workspace, vault, item) => match self.space_for(workspace.clone()).map(|space| space.delete(&vault, &item)) {

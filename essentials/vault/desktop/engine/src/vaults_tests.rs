@@ -14,7 +14,7 @@ use crate::sealing::{VaultAvatar, VaultLabel, name_context, seal};
 use crate::session::{DEFAULT_IDLE, Session};
 use crate::session_tests::{ManualClock, MemoryStore, PASSWORD, Person, person};
 use crate::store::Store;
-use crate::vaults::{Secret, VaultError, Vaults};
+use crate::vaults::{Creation, Secret, VaultError, Vaults};
 
 pub(crate) struct World {
     pub(crate) fake: Arc<Fake>,
@@ -401,6 +401,46 @@ fn saves_new_and_edited_items_with_the_next_revision_and_keeps_unknown_fields() 
     vaults.delete(&mut session, &vault, &created).unwrap();
     assert!(!world.fake.state().items.contains_key(&created));
     assert_eq!(titles(&mut vaults, &mut session, &vault), ["Renamed", "Card"]);
+}
+
+#[test]
+fn retrying_a_new_item_after_its_reply_is_lost_opens_the_one_saved_item() {
+    let world = world();
+    let (vault, _) = world.vault(&world.me, &[], "Personal");
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let original = parse_contents(login("Synthetic login", "demo", "test-value")).unwrap();
+    let mut attempts = Default::default();
+    world.fake.state().lose_next_save_reply = true;
+
+    assert!(matches!(
+        vaults.create_from_editor(&mut session, &vault, &mut attempts, original.clone()),
+        Err(VaultError::Api(openbase_desktop::ApiError::Network(_)))
+    ));
+    let id = world.fake.state().items.keys().next().unwrap().clone();
+    assert!(matches!(
+        vaults.create_from_editor(&mut session, &vault, &mut attempts, original.clone()),
+        Ok(Creation::Saved(found)) if found == id
+    ));
+
+    let mut revised = original.clone();
+    revised.title = "My revised synthetic login".into();
+    assert!(matches!(
+        vaults.create_from_editor(&mut session, &vault, &mut attempts, revised),
+        Ok(Creation::Changed(found)) if found == id
+    ));
+    assert_eq!(titles(&mut vaults, &mut session, &vault), ["Synthetic login"]);
+    assert_eq!(world.saves(), 1);
+    assert_eq!(world.fake.state().items[&id].version, 1);
+
+    // An intentionally opened second editor is a separate creation, even with the same title.
+    let mut second = Default::default();
+    assert!(matches!(
+        vaults.create_from_editor(&mut session, &vault, &mut second, original),
+        Ok(Creation::Saved(found)) if found != id
+    ));
+    assert_eq!(world.fake.state().items.len(), 2);
 }
 
 #[test]
