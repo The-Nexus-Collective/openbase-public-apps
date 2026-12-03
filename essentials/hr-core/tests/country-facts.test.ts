@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_APPS } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { CONTRACTS } from '../contract'
-import { showsStatutoryLeave } from '../shared/countries'
-import { day, hire, hr, settle, unique, week } from './helpers'
+import { addDays } from '../shared/dates'
+import { asksLeaveSeniority, showsStatutoryLeave } from '../shared/countries'
+import { as, day, hire, hr, personOf, settle, unique, week } from './helpers'
 
 type Day = { date: string; hours: number; scheduled: number; reason: string }
+type Employment = { id: string; startDate: string; leaveSeniorityFrom?: string | null; masked?: string[] }
 type Overview = { employments: { id: string; legalEntityCountry: string | null; workingTimes: { statutoryLeave: number | null }[] }[] }
 
 describe('facts for Leave and Time across countries', () => {
@@ -58,5 +60,34 @@ describe('facts for Leave and Time across countries', () => {
       await hr.action('saveReaderApps', { apps: [] })
       await settle()
     }
+  })
+
+  it('[S229] HR enters the day leave seniority counts from; the person and HR read it, and only Poland asks for it', async () => {
+    expect(asksLeaveSeniority('PL')).toBe(true)
+    for (const country of ['DE', 'AT', null, undefined]) expect(asksLeaveSeniority(country)).toBe(false)
+    const own = await personOf('colleague')
+    const before = (await hr.collection('employments').get(own.id)) as Employment
+    // Seven years and three months credited from proofs before the start.
+    const from = addDays(before.startDate, -2647)
+    const saved = await hr.action<Employment>('updateEmployment', { employment: own.id, leaveSeniorityFrom: from })
+    expect(saved.leaveSeniorityFrom).toBe(from)
+    expect(((await as('colleague').collection('employments').get(own.id)) as Employment).leaveSeniorityFrom).toBe(from)
+    await hr.action('updateEmployment', { employment: own.id, leaveSeniorityFrom: null })
+    expect(((await hr.collection('employments').get(own.id)) as Employment).leaveSeniorityFrom ?? null).toBeNull()
+  })
+
+  it('[S230] managers do not read leave seniority, members cannot set it, and it never lies after the start', async () => {
+    const polish = await hr.action<{ id: string }>('saveLegalEntity', { name: unique('Staż Sp. z o.o.'), country: 'PL' })
+    const boss = await personOf('manager')
+    const made = await hire({ firstName: 'Ewa', lastName: unique('Staż'), legalEntity: polish.id, startDate: day(-30), manager: boss.employee })
+    await hr.action('updateEmployment', { employment: made.id, leaveSeniorityFrom: day(-3000) })
+    await settle()
+    const seen = (await as('manager').collection('employments').get(made.id)) as Employment | null
+    expect(seen?.masked).toContain('leaveSeniorityFrom')
+    expect(seen?.leaveSeniorityFrom ?? null).toBeNull()
+    await expect(as('member').action('updateEmployment', { employment: made.id, leaveSeniorityFrom: day(-4000) })).rejects.toMatchObject({ status: 403 })
+    await expect(hr.action('updateEmployment', { employment: made.id, leaveSeniorityFrom: day(-29) })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('updateEmployment', { employment: made.id, startDate: day(-3100) })).rejects.toMatchObject({ status: 400 })
+    expect(((await hr.collection('employments').get(made.id)) as Employment).leaveSeniorityFrom).toBe(day(-3000))
   })
 })

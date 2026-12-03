@@ -9,6 +9,13 @@
 /** Countries whose statutory leave minimum HR Core shows as a hint on working time: Germany's § 3 BUrlG formula (PQ2). */
 const STATUTORY_LEAVE_HINT: readonly string[] = ['DE']
 
+/** Countries whose leave entitlement grows with leave seniority built up before the employment, which HR enters from proofs: Poland's staż urlopowy (PQ3). */
+const LEAVE_SENIORITY: readonly string[] = ['PL']
+
+export function asksLeaveSeniority(country: string | null | undefined): boolean {
+  return Boolean(country && LEAVE_SENIORITY.includes(country))
+}
+
 export function showsStatutoryLeave(country: string | null | undefined): boolean {
   return Boolean(country && STATUTORY_LEAVE_HINT.includes(country))
 }

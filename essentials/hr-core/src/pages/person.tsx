@@ -29,7 +29,7 @@ import {
   useNavigate,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { showsStatutoryLeave } from '../../shared/countries'
+import { asksLeaveSeniority, showsStatutoryLeave } from '../../shared/countries'
 import { EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType } from '../../shared/exits'
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
@@ -415,8 +415,10 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
   const editable = hr && e.hr && e.state !== 'left'
   const save = (field: string) => (value: string | string[]) => void attempt(() => update.run({ employment: e.id, [field]: typeof value === 'string' ? value.trim() || null : value }))
   const masked = new Set(e.masked ?? [])
+  // Asked only where the legal entity's country counts leave by seniority built up before (PQ3); a German entity never sees it.
+  const leaveSeniority = asksLeaveSeniority(e.legalEntityCountry) && !masked.has('leaveSeniorityFrom')
   const shown = (field: 'exitType' | 'noticeReceivedOn' | 'exitReason' | 'regretted') => Boolean(e.exitDate) && !masked.has(field) && e[field] !== null && e[field] !== undefined
-  const date = (label: string, field: 'startDate' | 'seniorityDate' | 'probationEndDate' | 'contractEndDate', required = false) => (
+  const date = (label: string, field: 'startDate' | 'seniorityDate' | 'leaveSeniorityFrom' | 'probationEndDate' | 'contractEndDate', required = false) => (
     <Property
       label={label}
       type="date"
@@ -442,6 +444,7 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
         />
         {date(t('startDate'), 'startDate', true)}
         {masked.has('seniorityDate') ? null : date(t('seniorityDate'), 'seniorityDate')}
+        {leaveSeniority ? date(t('leaveSeniorityFrom'), 'leaveSeniorityFrom') : null}
         {date(t('probationEndDate'), 'probationEndDate')}
         {e.probationEndDate ? (
           <Property
@@ -478,6 +481,11 @@ function EmploymentFields({ employment: e, hr, withState = false }: { employment
         {shown('exitReason') ? <Property label={t('exitReason')} value={e.exitReason ?? ''} readOnly /> : null}
         {shown('regretted') ? <Property label={t('regretted')} value={e.regretted ? t('yes') : t('no')} readOnly /> : null}
       </Properties>
+      {leaveSeniority && editable ? (
+        <Text tone="muted" size="sm">
+          {t('leaveSeniorityHint')}
+        </Text>
+      ) : null}
       <CustomFields app={app} collection="employments" record={e} readOnly={!editable} />
       {e.warnings.length ? (
         <Banner tone="warning" title={t('warningsTitle')}>
@@ -847,7 +855,7 @@ const DERIVED = ['teamHr', 'exitHr', 'privateHr', 'viewers', 'managers', 'accoun
 /** Field names of the history in the viewer's language. */
 const HISTORY_FIELDS = [
   'title', 'firstName', 'lastName', 'displayName', 'workEmail', 'workPhone', 'state', 'personnelNumber', 'relationship', 'startDate', 'seniorityDate',
-  'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractExtensions', 'exitDate', 'lastWorkingDay', 'exitType',
+  'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'contractExtensions', 'exitDate', 'lastWorkingDay', 'exitType',
   'noticeReceivedOn', 'exitReason', 'regretted', 'team', 'manager', 'location', 'workMode', 'jobTitle', 'costCenter', 'dottedLineManager', 'jobDescription',
   'collectiveAgreement', 'legalEntity', 'hiddenInOrgChart',
 ] as const

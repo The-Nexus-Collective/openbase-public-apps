@@ -389,7 +389,7 @@ export const updateEmployment = defineAction(
   {
     title: 'Change employment',
     description:
-      'Corrects an employment’s personnel number, relationship, start, seniority date, probation end, probation outcome or contract end, whether a fixed term has an objective reason, its job description and collective agreement. The start moves into the future and the relationship changes only before the employment started; afterwards a change of relationship is a new employment (hire with employee). A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Exits go through endEmployment, team or manager changes through assign. Fields left out keep their value; null clears an optional one. Returns the employment and its `warnings`.',
+      'Corrects an employment’s personnel number, relationship, start, seniority date, the day its leave seniority counts from (never after the start), probation end, probation outcome or contract end, whether a fixed term has an objective reason, its job description and collective agreement. The start moves into the future and the relationship changes only before the employment started; afterwards a change of relationship is a new employment (hire with employee). A contract end moved later while the employment runs counts as an extension and takes back the exit HR Core recorded for the old end. Exits go through endEmployment, team or manager changes through assign. Fields left out keep their value; null clears an optional one. Returns the employment and its `warnings`.',
     effect: 'write',
     api: true,
     input: {
@@ -398,6 +398,7 @@ export const updateEmployment = defineAction(
       relationship: f.enum(RELATIONSHIPS, { label: 'Relationship' }),
       startDate: f.date({ label: 'Start' }),
       seniorityDate: date('Counts from'),
+      leaveSeniorityFrom: date('Leave seniority counts from', 'The day from which leave seniority counts as one unbroken stretch: the start moved back by the periods credited from proofs (earlier jobs, school, periods proved through ZUS). Not after the start.'),
       probationEndDate: date('Probation ends'),
       probationOutcome: f.enum(PROBATION_OUTCOMES, { label: 'Probation' }),
       contractEndDate: date('Contract ends'),
@@ -421,8 +422,10 @@ export const updateEmployment = defineAction(
     const startDate = input.startDate ?? e.startDate
     const next = { startDate, exitDate: e.exitDate, contractEndDate: input.contractEndDate === undefined ? e.contractEndDate : input.contractEndDate, probationEndDate: input.probationEndDate === undefined ? e.probationEndDate : input.probationEndDate }
     const issues = datesIssues(next)
+    const leaveSeniority = input.leaveSeniorityFrom === undefined ? (e.leaveSeniorityFrom ?? null) : input.leaveSeniorityFrom
+    if (leaveSeniority && leaveSeniority > startDate) issues.push(`leaveSeniorityFrom: must not be after startDate (${startDate})`)
     if (issues.length) throw invalid('The dates do not fit together', issues)
-    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'jobDescription', 'collectiveAgreement'])
+    const patch: EmploymentPatch = patchOf(input, ['personnelNumber', 'relationship', 'startDate', 'seniorityDate', 'leaveSeniorityFrom', 'probationEndDate', 'probationOutcome', 'contractEndDate', 'fixedTermWithReason', 'jobDescription', 'collectiveAgreement'])
     for (const k of ['personnelNumber', 'jobDescription', 'collectiveAgreement'] as const) if (k in patch) patch[k] = trimmed(patch[k] as string | null)
     const end = next.contractEndDate ?? null
     if (end !== (e.contractEndDate ?? null)) {

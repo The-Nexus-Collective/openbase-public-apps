@@ -25,6 +25,9 @@ const PRIVATE = ['field:person', ...HR, 'field:privateHr'] as const
 /** Terms of a contract the person and their HR read, managers not: they lead the work, not the contract. */
 const CONTRACT_TERMS = { read: [...TEAM_HR, 'field:account' as const] }
 
+/** A fact about the person's past that sets their leave (PQ3): the person, their HR and the apps HR lets read employments, such as Leave; managers not. */
+const LEAVE_FACTS = { read: [...TEAM_HR, 'field:account' as const, 'field:readerApps' as const], write: [...TEAM_HR] }
+
 /** Pay: the person, HR of the workspace, HR teams with the pay right (`payHr`) and, where the legal entity lets them, managers (`payManagers`); both kept by HR Core. */
 const PAY = ['field:account', ...HR, 'field:payHr', 'field:payManagers'] as const
 
@@ -211,6 +214,11 @@ export const employments = defineCollection({
     relationship: f.enum(RELATIONSHIPS, { required: true, label: 'Relationship' }),
     startDate: f.date({ required: true, label: 'Start' }),
     seniorityDate: f.date({ label: 'Counts from', description: 'Seniority date, when it differs from the start.', access: CONTRACT_TERMS }),
+    leaveSeniorityFrom: f.date({
+      label: 'Leave seniority counts from',
+      description: 'The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; Leave reads it, never the proofs (PQ3).',
+      access: LEAVE_FACTS,
+    }),
     probationEndDate: f.date({ label: 'Probation ends' }),
     probationOutcome: f.enum(PROBATION_OUTCOMES, { label: 'Probation', description: 'passed, or ended by an exit within it; set by HR Core when probation is over, HR may correct it.' }),
     contractEndDate: f.date({ label: 'Contract ends', description: 'For fixed-term contracts. Without an extension the employment ends then; HR Core records that exit two weeks before.' }),
@@ -1049,6 +1057,7 @@ export default defineApp({
           relationship: 'relationship',
           startDate: 'startDate',
           seniorityDate: 'seniorityDate',
+          leaveSeniorityFrom: 'leaveSeniorityFrom',
           probationEndDate: 'probationEndDate',
           contractEndDate: 'contractEndDate',
           exitDate: 'exitDate',

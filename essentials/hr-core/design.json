@@ -803,6 +803,25 @@
             ]
           }
         },
+        "leaveSeniorityFrom": {
+          "type": "date",
+          "label": "Leave seniority counts from",
+          "description": "The day from which the person’s leave seniority counts as one unbroken stretch: the start, moved back by the periods HR credits from proofs (earlier jobs, school, periods proved through ZUS in Poland). N years are reached N years after it; Leave reads it, never the proofs (PQ3).",
+          "access": {
+            "read": [
+              "role:hr",
+              "app",
+              "field:teamHr",
+              "field:account",
+              "field:readerApps"
+            ],
+            "write": [
+              "role:hr",
+              "app",
+              "field:teamHr"
+            ]
+          }
+        },
         "probationEndDate": {
           "type": "date",
           "label": "Probation ends"
@@ -4181,7 +4200,7 @@
       },
       "employment@1": {
         "collection": "employments",
-        "consumer": "Payroll preparation, Leave, benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it"
+        "consumer": "Payroll preparation, Leave (dates and the day leave seniority counts from), benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it"
       },
       "legal-entity@1": {
         "collection": "legalEntities",
@@ -4559,11 +4578,13 @@
     },
     {
       "id": "R37",
-      "text": "Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules in Germany. It is a hint for German legal entities only: the person page shows it, labelled as Germany's minimum, only where the employment's legal entity is in Germany, and never for another country or a legal entity without one (PQ2); each country's statutory leave is computed by Leave's country pack.",
+      "text": "Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six, 20 for five), so Leave can treat that part by its own rules in Germany; the person page shows it, labelled as Germany's, only for German legal entities (PQ2). An employment can carry the day from which the person's leave seniority counts as one unbroken stretch, entered by HR of the person from proofs (earlier jobs, school, periods proved through ZUS) and never after the start. The person, their HR and the apps HR lets read employments read it through employment@1, so Leave works out when a number of years is reached (PQ3); managers do not, and the proofs never leave HR Core. The person page asks for it only for Polish legal entities.",
       "enforcedBy": [
         "setWorkingTime",
         "hire",
-        "workingTimes.statutoryLeave"
+        "workingTimes.statutoryLeave",
+        "updateEmployment",
+        "employments.leaveSeniorityFrom"
       ]
     },
     {
@@ -7488,6 +7509,27 @@
       "covers": [
         "personDays",
         "plannedHours"
+      ]
+    },
+    {
+      "id": "S229",
+      "rule": "R37",
+      "given": "Kasia's proofs credit seven years and three months before her start",
+      "when": "HR enters the day her leave seniority counts from, then clears it",
+      "then": "HR and Kasia read the day; once cleared it is empty; only Poland asks for it",
+      "covers": [
+        "updateEmployment"
+      ]
+    },
+    {
+      "id": "S230",
+      "rule": "R37",
+      "expect": "refused",
+      "given": "Ewa works for a Polish legal entity under a manager, with her leave seniority entered",
+      "when": "Her manager opens her employment, a member tries to set the day, and HR sets it after the start or moves the start before it",
+      "then": "the manager sees it hidden, the member is refused, and both dates are refused",
+      "covers": [
+        "updateEmployment"
       ]
     }
   ],

@@ -78,8 +78,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: savePersonalDetails, birthdays.access, personalDetails.shareBirthday
 - **R36** The org chart shows the reporting lines of the whole company to everyone in the workspace, from a directory HR Core keeps: name, job title, team and manager of each person who works here, nothing more; people who left drop out. A person's page opens only for those the viewer may see. HR sees every change of a person and their employments, who made it and when. Beside it, HR of the person reads every change proposed about them: what it changes, who proposed it and when, and who approved, declined or withdrew it and when.
   - Enforced by: directory.access, updatePerson, listPeople, proposalHistory
-- **R37** Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six days, 20 for five), so Leave can treat that part by its own rules in Germany. It is a hint for German legal entities only: the person page shows it, labelled as Germany's minimum, only where the employment's legal entity is in Germany, and never for another country or a legal entity without one (PQ2); each country's statutory leave is computed by Leave's country pack.
-  - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave
+- **R37** Each working-time entry carries Germany's statutory minimum of leave for the days it works a week (§ 3 BUrlG: 24 working days for six, 20 for five), so Leave can treat that part by its own rules in Germany; the person page shows it, labelled as Germany's, only for German legal entities (PQ2). An employment can carry the day from which the person's leave seniority counts as one unbroken stretch, entered by HR of the person from proofs (earlier jobs, school, periods proved through ZUS) and never after the start. The person, their HR and the apps HR lets read employments read it through employment@1, so Leave works out when a number of years is reached (PQ3); managers do not, and the proofs never leave HR Core. The person page asks for it only for Polish legal entities.
+  - Enforced by: setWorkingTime, hire, workingTimes.statutoryLeave, updateEmployment, employments.leaveSeniorityFrom
 - **R38** A location can switch off holidays of its calendar that do not apply there, by their English name; its planned hours count those days as working days. Assumption Day, a holiday of most Bavarian municipalities but not of the state, comes to a location that takes the Bavarian calendar as a yearly closed company day, which HR deletes where the municipality does not keep it (Q29).
   - Enforced by: saveLocation, plannedHours, publicHolidays, locations.holidayExceptions
 - **R39** After the retention period of the legal entity (default 3 years after the end of the exit year) HR may reduce a former person to name, employment periods and personnel number; ten years after the exit year HR may delete them. Neither happens earlier, and each step asks first.
@@ -1504,10 +1504,24 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then before the grant both are refused; after it the app gets her seven days and 8 hours on Tuesday
 - Covers: personDays, plannedHours
 
+### S229 (R37)
+
+- Given Kasia's proofs credit seven years and three months before her start
+- When HR enters the day her leave seniority counts from, then clears it
+- Then HR and Kasia read the day; once cleared it is empty; only Poland asks for it
+- Covers: updateEmployment
+
+### S230 (R37) - refused
+
+- Given Ewa works for a Polish legal entity under a manager, with her leave seniority entered
+- When Her manager opens her employment, a member tries to set the day, and HR sets it after the start or moves the start before it
+- Then the manager sees it hidden, the member is refused, and both dates are refused
+- Covers: updateEmployment
+
 ## Shared data
 
 - Holds **employee@1** in employees, for IT, onboarding, accounts and news apps that react to people joining and leaving
-- Holds **employment@1** in employments, for Payroll preparation, Leave, benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
+- Holds **employment@1** in employments, for Payroll preparation, Leave (dates and the day leave seniority counts from), benefits, HR Analytics (hires, exits and their type) and Applicant management, which hires through it
 - Holds **legal-entity@1** in legalEntities, for Payroll preparation and Analytics, per company of the group
 - Holds **team@1** in teams, for Analytics, Approvals and org charts
 - Holds **location@1** in locations, for Leave, Time tracking and Shift planning, for the public holidays of a place

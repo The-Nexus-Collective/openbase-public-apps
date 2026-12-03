@@ -42,6 +42,15 @@ export const employmentContract: ContractDefinition = {
     relationship: { type: 'enum', values: [...RELATIONSHIPS] },
     startDate: { type: 'date', required: true },
     seniorityDate: { type: 'date' },
+    /**
+     * The day from which the person's leave seniority counts as one unbroken
+     * stretch, as HR enters it from proofs: the start moved back by the
+     * earlier jobs, school and other periods the law credits (Poland's staż
+     * urlopowy, PQ3). N years are reached N years after it; how many years
+     * matter is the reader's country rule (Poland: 26 days from 10). Empty
+     * when HR credited nothing. Read by Leave; never the proofs themselves.
+     */
+    leaveSeniorityFrom: { type: 'date' },
     probationEndDate: { type: 'date' },
     contractEndDate: { type: 'date' },
     exitDate: { type: 'date' },
