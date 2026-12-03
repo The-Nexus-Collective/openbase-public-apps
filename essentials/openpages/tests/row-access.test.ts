@@ -49,6 +49,7 @@ describe('page access rules, feed comments and option order', () => {
   it('takes a row off the people who leave its person property', async () => {
     const { db, who } = await reviews()
     const row = (await employee.action<Made>('addRow', { database: db, title: 'Leaving', values: { [who]: [people.colleague.id] } })).id
+    await settle()
     expect(await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).toMatchObject({ changed: 1 })
     await employee.action('setCell', { row, property: who, value: [] })
     await settle()
