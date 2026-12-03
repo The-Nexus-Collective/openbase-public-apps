@@ -1,6 +1,6 @@
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
-import { capture, classify, fillInput, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
+import { capture, classify, fieldScope, fillInput, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
 import type { ToContent } from './inline'
 import type { PasskeyResult, PasskeyStart } from './passkeys'
 
@@ -38,11 +38,19 @@ function recordReveals(mutations: MutationRecord[]): void {
 }
 
 const reveals = new MutationObserver(recordReveals)
-reveals.observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['type'] })
+const revealOptions = { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['type'] }
+reveals.observe(document, revealOptions)
 const wasPassword = (input: HTMLInputElement): boolean => !!input.form && revealedPasswords.get(input) === input.form
 
 function fieldOverlayParent(input: HTMLInputElement): HTMLElement {
-  return input.closest<HTMLDialogElement>('dialog:modal') ?? document.documentElement
+  let anchor: Element = input
+  while (true) {
+    const modal = anchor.closest<HTMLDialogElement>('dialog:modal')
+    if (modal) return modal
+    const root = anchor.getRootNode()
+    if (!(root instanceof ShadowRoot)) return document.documentElement
+    anchor = root.host
+  }
 }
 
 function promptOverlayParent(): HTMLElement {
@@ -150,7 +158,7 @@ async function openMenu(keyboard = false): Promise<void> {
   position()
   if (keyboard) {
     mounted.frame.addEventListener('load', () => {
-      if (menu === mounted && active === field && document.activeElement === field.input) mounted.frame.focus({ preventScroll: true })
+      if (menu === mounted && active === field && (field.input.getRootNode() as Document | ShadowRoot).activeElement === field.input) mounted.frame.focus({ preventScroll: true })
     }, { once: true })
   }
 }
@@ -180,7 +188,7 @@ function showOffer(token: string): void {
 }
 
 function rootOf(input: HTMLInputElement | null): ParentNode {
-  return input?.form ?? document
+  return input ? fieldScope(input) : document
 }
 
 function fill(message: Extract<ToContent, { type: 'fill' }>): void {
@@ -198,13 +206,24 @@ function fill(message: Extract<ToContent, { type: 'fill' }>): void {
 function track(target: EventTarget | null): void {
   if (!(target instanceof HTMLInputElement)) return
   const kind = classify(target)
-  if (!kind) return
+  if (!kind || (icon && active?.input === target)) return
   active = { input: target, kind }
   placeIcon(target)
 }
 
+function documentHasCredentials(): boolean {
+  const scopes: ParentNode[] = [document]
+  for (const scope of scopes) {
+    if (hasCredentialFields(scope, wasPassword)) return true
+    for (const element of scope.querySelectorAll('*')) {
+      if (element.shadowRoot) scopes.push(element.shadowRoot)
+    }
+  }
+  return false
+}
+
 function reportSignInResult(navigation: boolean): void {
-  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: hasCredentialFields(document, wasPassword) }).catch(() => undefined)
+  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: documentHasCredentials() }).catch(() => undefined)
 }
 
 function watchSameDocumentSignIn(initialPath: string): void {
@@ -217,7 +236,7 @@ function watchSameDocumentSignIn(initialPath: string): void {
       return
     }
     const path = location.pathname
-    if (path === initialPath || hasCredentialFields(document, wasPassword)) {
+    if (path === initialPath || documentHasCredentials()) {
       settledPath = null
     } else if (settledPath === path) {
       clearInterval(signInTimer)
@@ -248,23 +267,48 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else reportNavigation()
 addEventListener('pagehide', () => clearInterval(signInTimer))
 
-document.addEventListener('focusin', (e) => {
+const watchedRoots = new WeakSet<ShadowRoot>()
+
+function onFocusIn(event: Event): void {
+  watchEventRoots(event)
   syncPromptParent()
-  track(e.target)
-}, true)
+  track(event.composedPath()[0] ?? null)
+}
+
+function onFocusOut(event: Event): void {
+  if (event.composedPath()[0] === active?.input) removeIcon()
+}
+
+function onSubmit(event: Event): void {
+  if (event.isTrusted && event.target instanceof HTMLFormElement) send(event.target)
+}
+
+function watchEventRoots(event: Event): void {
+  for (const root of event.composedPath()) {
+    if (!(root instanceof ShadowRoot) || root.mode !== 'open' || watchedRoots.has(root)) continue
+    watchedRoots.add(root)
+    reveals.observe(root, revealOptions)
+    root.addEventListener('focusin', onFocusIn, true)
+    root.addEventListener('focusout', onFocusOut, true)
+    // Native submit is not composed and never crosses a shadow boundary.
+    root.addEventListener('submit', onSubmit, true)
+  }
+}
+
+document.addEventListener('focusin', onFocusIn, true)
+document.addEventListener('focusout', onFocusOut, true)
+document.addEventListener('pointerdown', watchEventRoots, true)
 document.addEventListener('close', (e) => {
   if (!(e.target instanceof HTMLDialogElement)) return
   if (menu && e.target.contains(menu.host)) closeMenu()
   if (icon && e.target.contains(icon.host)) removeIcon()
   syncPromptParent()
 }, true)
-document.addEventListener('focusout', (e) => {
-  if (e.target === active?.input) removeIcon()
-}, true)
 document.addEventListener(
   'click',
   (e) => {
-    const target = e.target as Element | null
+    watchEventRoots(e)
+    const target = e.composedPath()[0]
     if (target instanceof HTMLInputElement && active?.input === target && e.isTrusted) {
       void openMenu()
     }
@@ -278,7 +322,7 @@ document.addEventListener(
   'keydown',
   (e) => {
     if (e.key === 'Escape' || (e.key === 'Tab' && e.isTrusted)) closeMenu()
-    if (e.key === 'ArrowDown' && active && e.target === active.input && e.isTrusted) {
+    if (e.key === 'ArrowDown' && active && e.composedPath()[0] === active.input && e.isTrusted) {
       e.preventDefault()
       if (menu) menu.frame.focus({ preventScroll: true })
       else void openMenu(true)
@@ -288,9 +332,7 @@ document.addEventListener(
 )
 // Listen to the browser's form submission, including the native Enter
 // path and SPA submit handlers, rather than guessing from clicks or keys.
-document.addEventListener('submit', (e) => {
-  if (e.isTrusted && e.target instanceof HTMLFormElement) send(e.target)
-}, true)
+document.addEventListener('submit', onSubmit, true)
 addEventListener('scroll', position, true)
 addEventListener('resize', position)
 
