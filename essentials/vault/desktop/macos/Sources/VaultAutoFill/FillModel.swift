@@ -157,6 +157,22 @@ final class FillModel: ObservableObject {
         if account?.touchId == true { unlock(.touchId) }
     }
 
+    func switchPickerWorkspace(to id: String?) {
+        guard !done, stage == .picking, choosesWorkspace, let id, id != workspace,
+              accounts.contains(where: { $0.workspace == id }) else { return }
+        // Each picker owns one unlocked workspace. Never reuse that session
+        // or keep its rows visible when asking to unlock another one.
+        picker?.close()
+        picker = nil
+        rows = []
+        passkeys = []
+        chosen = nil
+        query = ""
+        problem = nil
+        workspace = id
+        stage = .unlock
+    }
+
     func unlockWithPassword(_ password: String) {
         guard !password.isEmpty else { return }
         unlock(.password(password: password))

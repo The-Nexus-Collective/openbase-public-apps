@@ -751,7 +751,11 @@ mod tests {
         let shown = opened.passkey.unwrap();
         assert_eq!((shown.site.as_str(), shown.user_name.as_str(), shown.created), ("github.com", "walker", 1_764_000_000_000));
 
+        assert!(shared.views().watchtower.weak_beside_passkey.iter().any(|row| row.id == github.id));
+        assert!(shared.views().identities.iter().flat_map(|set| &set.passkeys).any(|key| key.rp_id == "github.com"));
         let deleted = send(Command::DeletePasskey(github.vault.clone(), github.id.clone())).0;
+        assert!(!shared.views().watchtower.weak_beside_passkey.iter().any(|row| row.id == github.id));
+        assert!(!shared.views().identities.iter().flat_map(|set| &set.passkeys).any(|key| key.rp_id == "github.com"));
         let item = deleted.item.unwrap();
         assert_eq!((item.passkey, item.title.as_str(), item.username.as_deref(), item.has_totp), (None, "GitHub", Some("walker"), true));
         assert_eq!((deleted.passkey_count, deleted.items.len(), deleted.scope), (0, 0, Some(ItemScope::Passkeys)));
@@ -1051,9 +1055,14 @@ mod tests {
         assert_eq!((report.reports[0].name.as_str(), report.reports[0].imported, report.problem.clone()), ("Bitwarden", 2, None));
         let screen = shared.views().screen.clone();
         assert_eq!(screen.vaults.len(), 4);
-        let apple = b"Title,URL,Username,Password,Notes,OTPAuth\nShop,https://shop.example.com,ana,Fake-Pass-2,,\n";
+        let apple = b"Title,URL,Username,Password,Notes,OTPAuth\nShop,https://shop.example.com,ana,abc,,\n";
         let report = import(&mut core, apple, None);
         assert_eq!((report.reports[0].name.as_str(), report.reports[0].imported), ("Apple Passwords", 1));
+        {
+            let views = shared.views();
+            assert!(views.watchtower.weak.iter().any(|row| row.title == "Shop"));
+            assert!(views.identities.iter().flat_map(|set| &set.identities).any(|row| row.host == "shop.example.com"));
+        }
         let apple_vault = shared.views().screen.vaults.iter().find(|v| v.name == "Apple Passwords").unwrap().id.clone();
         let again = import(&mut core, apple, Some(apple_vault));
         assert_eq!((again.reports[0].imported, again.reports[0].already), (0, 1));
@@ -1133,10 +1142,29 @@ mod tests {
         let work = rows.iter().find(|row| row.name == "Work").unwrap().id.clone();
         let family = rows.iter().find(|row| row.name == "Family").unwrap().id.clone();
         let member = space.vaults.person_key(session, FORMER).unwrap();
+        space
+            .vaults
+            .create(
+                session,
+                &work,
+                crate::item::Contents {
+                    passkey: Some(super::passkey("portal.example.com", "fixture").unwrap()),
+                    ..super::login("Work Portal", "fixture", "fixture password", "https://portal.example.com")
+                },
+            )
+            .unwrap();
         space.vaults.grant(session, &work, &member, Role::Viewer).unwrap();
-        space.vaults.revoke(session, &work, FORMER).unwrap();
+        shared.views().identities.clear();
+        core.handle(Input::Cmd(Command::Manage(Act::Open(Some(work.clone())))));
+        core.handle(Input::Cmd(Command::Manage(Act::Remove(FORMER.into()))));
+        core.publish();
+        {
+            let views = shared.views();
+            assert!(views.watchtower.shared_after_removal.iter().any(|row| row.vault == work));
+            assert!(views.identities.iter().any(|set| set.workspace == TENANT));
+        }
 
-        for act in [Act::Open(Some(work.clone())), Act::Prepare, Act::Start] {
+        for act in [Act::Prepare, Act::Start] {
             core.handle(Input::Cmd(Command::Manage(act)));
         }
         core.publish();

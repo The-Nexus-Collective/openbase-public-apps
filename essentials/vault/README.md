@@ -141,6 +141,11 @@ In Mac Vault, searching looks across the current workspace. Selecting a
 sidebar view or switching workspaces clears the search. Item and vault names
 sort using your account language.
 
+In the Mac AutoFill list, choose another workspace from the workspace
+picker to unlock it without using the previous workspace's AutoFill session.
+Imports, passkey removal, and vault access changes refresh both AutoFill and
+Watchtower when the operation finishes.
+
 Mac Vault's Lock menus and shortcut lock all workspaces. They are available
 whenever at least one workspace is unlocked, regardless of which is selected.
 

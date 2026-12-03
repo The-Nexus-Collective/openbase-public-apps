@@ -82,6 +82,7 @@ struct UnlockSheet: View {
         }
         .padding(16)
         .onAppear { focused = true }
+        .onChange(of: model.workspace) { _, _ in password = "" }
     }
 
     private func unlock() {
@@ -104,11 +105,20 @@ struct PickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField(tr("fill.search"), text: $model.query)
-                .textFieldStyle(.roundedBorder)
-                .focused($searching)
-                .onSubmit { model.fill() }
-                .padding(12)
+            VStack(alignment: .leading, spacing: 8) {
+                if model.accounts.count > 1, model.choosesWorkspace {
+                    Picker(tr("fill.workspace"), selection: Binding(
+                        get: { model.workspace }, set: model.switchPickerWorkspace
+                    )) {
+                        ForEach(model.accounts, id: \.workspace) { Text($0.name).tag(Optional($0.workspace)) }
+                    }
+                }
+                TextField(tr("fill.search"), text: $model.query)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($searching)
+                    .onSubmit { model.fill() }
+            }
+            .padding(12)
             Divider()
             if model.rows.isEmpty && model.passkeys.isEmpty {
                 ContentUnavailableView(

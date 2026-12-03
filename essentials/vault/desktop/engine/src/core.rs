@@ -2409,11 +2409,15 @@ impl Core {
                 Some(Ok(())) => self.offer_current(),
                 None => {}
             },
-            Command::DeletePasskey(vault, item) => {
-                if let Some(Err(e)) = self.space().map(|space| space.delete_passkey(&vault, &item)) {
-                    self.say(e);
+            Command::DeletePasskey(vault, item) => match self.space().map(|space| space.delete_passkey(&vault, &item)) {
+                Some(Ok(())) => {
+                    if let Some(tenant) = self.current.clone() {
+                        self.credentials_changed(&tenant);
+                    }
                 }
-            }
+                Some(Err(e)) => self.say(e),
+                None => {}
+            },
             Command::Search(query) => {
                 if let Some(space) = self.space() {
                     space.touch();
@@ -2707,7 +2711,13 @@ impl Core {
         }
     }
 
+    fn credentials_changed(&mut self, tenant: &str) {
+        self.offer_identities(tenant);
+        self.recheck(true);
+    }
+
     fn manage_in(&mut self, tenant: &str, act: Act) {
+        let affects_access = matches!(act, Act::Remove(_) | Act::Role(_, _) | Act::Start | Act::Resume | Act::Step | Act::Abort);
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         if matches!(act, Act::Step) && !space.admin.running() {
             return;
@@ -2715,6 +2725,8 @@ impl Core {
         let outcome = space.manage(act);
         if outcome.again {
             self.continue_job(tenant, WorkspaceJob::Manage);
+        } else if affects_access {
+            self.credentials_changed(tenant);
         }
         if let Some(problem) = outcome.problem {
             self.say(problem);
@@ -2729,11 +2741,16 @@ impl Core {
 
     fn import_in(&mut self, tenant: &str, act: ImportAct) {
         let Some(space) = self.spaces.get_mut(tenant) else { return };
-        if matches!(act, ImportAct::Step) && !space.importer.running() {
+        let was_running = space.importer.running();
+        if matches!(act, ImportAct::Step) && !was_running {
             return;
         }
         if space.import(act) {
             self.continue_job(tenant, WorkspaceJob::Import);
+        } else if was_running {
+            // Refresh even after an interrupted import: an earlier batch may
+            // already have committed items. Publish both views for its tenant.
+            self.credentials_changed(tenant);
         }
     }
 
