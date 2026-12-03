@@ -104,6 +104,7 @@
 "editor.useCurrent" = "Keep Current Version";
 "editor.saveMyVersion" = "Replace With My Draft";
 "editor.newItem" = "New item";
+"editor.chooseVault" = "Choose a vault";
 "editor.oneTimeSecret" = "One-time password secret";
 "editor.openScreenRecording" = "Open Screen Recording Settings";
 "editor.pasteQr" = "Paste QR Code";

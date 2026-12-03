@@ -20,6 +20,14 @@ struct ItemEditor: View {
         draft.itemType == "Password" && draft.username.isEmpty && draft.url.isEmpty
     }
 
+    private var destinations: [VaultRow] {
+        model.screen.vaults.filter { $0.status == .open && $0.editable && !$0.rotating }
+    }
+
+    private var selectedDestination: String {
+        destinations.contains { $0.id == editor.vault } ? editor.vault : ""
+    }
+
     init(editor: EditorView) {
         self.editor = editor
         _draft = State(initialValue: editor.draft)
@@ -57,6 +65,21 @@ struct ItemEditor: View {
                     .padding(.vertical, 4)
                 } header: {
                     Text(editor.item == nil ? tr("editor.newItem") : tr("editor.editItem")).font(.title2.weight(.semibold)).textCase(nil)
+                }
+                if editor.item == nil {
+                    Section {
+                        Picker(tr("fill.saveIn"), selection: Binding(
+                            get: { selectedDestination },
+                            set: { model.engine.chooseItemVault(vault: $0) }
+                        )) {
+                            if selectedDestination.isEmpty {
+                                Text(tr("editor.chooseVault")).tag("").disabled(true)
+                            }
+                            ForEach(destinations, id: \.id) { vault in
+                                Text(vault.name).tag(vault.id)
+                            }
+                        }
+                    }
                 }
                 if draft.kind == .login {
                     Section {
@@ -234,7 +257,8 @@ struct ItemEditor: View {
                     Button(tr("save")) { model.engine.saveItem(draft: draft.addingTags(from: tagText)) }
                         .keyboardShortcut("s", modifiers: .command)
                         .buttonStyle(.borderedProminent)
-                        .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty ||
+                                  (editor.item == nil && selectedDestination.isEmpty))
                 }
             }
             .padding(16)

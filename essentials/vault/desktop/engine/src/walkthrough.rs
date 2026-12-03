@@ -572,15 +572,32 @@ mod tests {
         assert_eq!(wifi.items.iter().map(|r| (r.title.as_str(), r.symbol.as_str())).collect::<Vec<_>>(), [("Wi-Fi", "wifi")]);
 
         let editing = send(Command::NewItem("Password".into()));
-        let mut draft = editing.editor.unwrap().draft;
+        let editor = editing.editor.unwrap();
+        assert!(editor.vault.is_empty());
+        let target = all.vaults.iter().find(|row| row.name == "Personal").unwrap().id.clone();
+        let other = all.vaults.iter().find(|row| row.name == "Work").unwrap().id.clone();
+        let mut draft = editor.draft;
         assert_eq!(draft.item_type, "Password");
         draft.title = "Office Door".into();
         draft.password = "Vx8-Qm4-Lt7".into();
+        let no_destination = send(Command::Save(draft.clone()));
+        assert!(no_destination.items.iter().all(|row| row.title != "Office Door"));
+        assert_eq!(no_destination.editor.unwrap().problem, Some(crate::text::msg("editor.chooseVault")));
+        assert_eq!(send(Command::ChooseItemVault(other.clone())).editor.unwrap().draft, draft);
+        let stale_choice = send(Command::ChooseItemVault("unavailable".into())).editor.unwrap();
+        assert!(stale_choice.vault.is_empty());
+        assert_eq!(stale_choice.draft, draft);
+        assert!(send(Command::Save(draft.clone())).items.iter().all(|row| row.title != "Office Door"));
+        assert_eq!(send(Command::ChooseItemVault(target.clone())).editor.unwrap().vault, target);
         let saved = send(Command::Save(draft));
         let item = saved.item.unwrap();
+        assert_eq!(item.vault, target);
         assert_eq!((item.title.as_str(), item.category.as_str(), item.symbol.as_str()), ("Office Door", "Password", "key.horizontal"));
         let passwords = send(Command::SelectScope(ItemScope::Category { name: "Password".into() }));
         assert_eq!(passwords.items.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Office Door"]);
+        send(Command::SelectVault(other.clone()));
+        let from_named_vault = send(Command::Edit(None)).editor.unwrap();
+        assert_eq!(from_named_vault.vault, other);
     }
 
     #[test]

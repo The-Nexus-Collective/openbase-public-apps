@@ -96,6 +96,7 @@ pub enum Command {
     Touch,
     Edit(Option<(String, String)>),
     NewItem(String),
+    ChooseItemVault(String),
     Save(Draft),
     ReplaceConflict {
         vault: String,
@@ -1218,7 +1219,15 @@ impl Space {
             None => {
                 let rows = self.vault_rows();
                 match self.adds_to(&rows) {
-                    Some(vault) => (vault, None, template),
+                    Some(vault) => {
+                        // A collection does not identify a destination when several vaults are writable.
+                        let vault = if self.collection.is_some() && rows.iter().filter(|row| row.editable).take(2).count() > 1 {
+                            String::new()
+                        } else {
+                            vault
+                        };
+                        (vault, None, template)
+                    }
                     None => return,
                 }
             }
@@ -1226,6 +1235,24 @@ impl Space {
         let sign_in = self.session.as_mut().map(|session| sign_in_choices(&self.vaults.items(session, &vault), item.as_deref())).unwrap_or_default();
         let base_revision = item.as_ref().and_then(|id| self.vaults.edit_revision(&vault, id));
         self.editor = Some(EditorView { vault, item, draft: draft(&contents), sign_in, base_revision, conflict: None, saving: false, problem: None });
+    }
+
+    fn choose_item_vault(&mut self, vault: String) {
+        let Some(editor) = self.editor.as_mut().filter(|editor| editor.item.is_none() && !editor.saving) else { return };
+        let Some(session) = self.session.as_mut() else { return };
+        match self.vaults.writable(&vault) {
+            Ok(()) => {
+                editor.sign_in = sign_in_choices(&self.vaults.items(session, &vault), None);
+                editor.vault = vault;
+                editor.problem = None;
+            }
+            Err(error) => {
+                // Never fall back to the previous vault if a selection is no longer available.
+                editor.vault.clear();
+                editor.sign_in.clear();
+                editor.problem = Some(message(&error));
+            }
+        }
     }
 
     fn save(&mut self, draft: Draft, confirmed_revision: Option<u64>) {
@@ -1245,6 +1272,7 @@ impl Space {
                         None => Err(VaultError::NotFound),
                     }
                 }
+                None if editor.vault.is_empty() => Err(VaultError::Refused(msg("editor.chooseVault"))),
                 None => {
                     let mut contents = blank();
                     apply(draft, &mut contents);
@@ -2164,6 +2192,11 @@ impl Core {
                     && let Some(template) = item_types::template(&name)
                 {
                     space.edit_with(None, template);
+                }
+            }
+            Command::ChooseItemVault(vault) => {
+                if let Some(space) = self.space() {
+                    space.choose_item_vault(vault);
                 }
             }
             Command::Save(draft) => self.save(draft, None),

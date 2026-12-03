@@ -46,6 +46,10 @@ offer them through conditional sign-in.
 The Chrome secure-note form warns as you type if the complete item exceeds
 7 KiB and keeps the draft intact. Shorten the title or note to save it.
 
+On Mac, the new-item editor shows where the item will be saved. If you
+start from All Items and more than one vault can accept it, choose a vault
+before saving.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

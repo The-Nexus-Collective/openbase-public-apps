@@ -336,6 +336,7 @@ pub struct EditConflict {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EditorView {
+    // Empty only for a new item without a chosen destination.
     pub vault: String,
     pub item: Option<String>,
     pub draft: Draft,
@@ -926,6 +927,10 @@ impl Engine {
 
     pub fn edit_item(&self, vault: String, item: String) {
         self.send(Command::Edit(Some((vault, item))));
+    }
+
+    pub fn choose_item_vault(&self, vault: String) {
+        self.send(Command::ChooseItemVault(vault));
     }
 
     pub fn save_item(&self, draft: Draft) {

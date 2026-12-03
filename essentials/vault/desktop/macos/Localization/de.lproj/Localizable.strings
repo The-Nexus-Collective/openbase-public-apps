@@ -104,6 +104,7 @@
 "editor.useCurrent" = "Aktuelle Version behalten";
 "editor.saveMyVersion" = "Durch meinen Entwurf ersetzen";
 "editor.newItem" = "Neuer Eintrag";
+"editor.chooseVault" = "Wähle einen Tresor aus";
 "editor.oneTimeSecret" = "Einmalpasswort-Geheimnis";
 "editor.openScreenRecording" = "Einstellungen für Bildschirmaufnahme öffnen";
 "editor.pasteQr" = "QR-Code einfügen";

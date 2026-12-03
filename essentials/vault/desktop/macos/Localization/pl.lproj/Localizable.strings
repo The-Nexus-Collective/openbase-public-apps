@@ -132,6 +132,7 @@
 "editor.useCurrent" = "Zachowaj aktualną wersję";
 "editor.saveMyVersion" = "Zastąp moim szkicem";
 "editor.newItem" = "Nowy element";
+"editor.chooseVault" = "Wybierz sejf";
 "editor.oneTimeSecret" = "Sekret hasła jednorazowego";
 "editor.openScreenRecording" = "Otwórz ustawienia nagrywania ekranu";
 "editor.pasteQr" = "Wklej kod QR";

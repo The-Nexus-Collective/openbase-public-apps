@@ -104,6 +104,7 @@
 "editor.useCurrent" = "Behold gjeldende versjon";
 "editor.saveMyVersion" = "Erstatt med mitt utkast";
 "editor.newItem" = "Nytt element";
+"editor.chooseVault" = "Velg et hvelv";
 "editor.oneTimeSecret" = "Engangspassordhemmelighet";
 "editor.openScreenRecording" = "Åpne innstillinger for skjermopptak";
 "editor.pasteQr" = "Lim inn QR-kode";

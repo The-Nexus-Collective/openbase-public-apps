@@ -1000,8 +1000,12 @@ enum Walkthrough {
                 log("modified, newest first: \(titles().prefix(3))")
             }
         }
-        await step(model, "new item from All Items", until: { model.screen.editor != nil && model.screen.editor?.vault == model.screen.addsTo }) {
+        await step(model, "new item from All Items needs a destination", until: { model.screen.editor?.vault == "" }) {
             model.engine.newItem()
+        }
+        guard let personal = model.screen.vaults.first(where: { $0.name == "Personal" }) else { fail(model, "no Personal vault for the new item") }
+        await step(model, "choose Personal in the new-item editor", until: { model.screen.editor?.vault == personal.id }) {
+            model.engine.chooseItemVault(vault: personal.id)
         }
         await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
 
@@ -1205,6 +1209,7 @@ enum Walkthrough {
             guard var draft = model.screen.editor?.draft else { return }
             draft.title = "Office Door"
             draft.password = "Vx8-Qm4-Lt7-Pz2"
+            chooseNewItemVault(model)
             model.engine.saveItem(draft: draft)
         }
         let passwords = ItemScope.category(name: "Password")
@@ -1239,6 +1244,7 @@ enum Walkthrough {
             guard let draft = model.screen.editor?.draft else { return }
             var card = filled(draft, ["cardholder": "A. Person", "type": "Visa", "ccnum": "4242 4242 4242 4241", "cvv": "123", "expiry": "8/28", "pin": "0000"])
             card.title = "Company Visa"
+            chooseNewItemVault(model)
             model.engine.saveItem(draft: card)
         }
         guard number()?.brand == "Visa", number()?.value == nil, fields().first(where: { $0.kind == "expiry" }).map({ fieldDisplay(kind: $0.kind, value: $0.value ?? "") }) == "08/28",
@@ -1288,6 +1294,7 @@ enum Walkthrough {
                 guard let draft = model.screen.editor?.draft else { return }
                 var item = filled(draft, values)
                 item.title = title
+                chooseNewItemVault(model)
                 model.engine.saveItem(draft: item)
             }
             guard model.screen.item?.primary == primary, fields().first(where: { $0.index == at })?.value == nil else {
@@ -1337,8 +1344,17 @@ enum Walkthrough {
             guard let draft = model.screen.editor?.draft else { return }
             var item = filled(draft, values)
             item.title = title
+            chooseNewItemVault(model)
             model.engine.saveItem(draft: item)
         }
+    }
+
+    private static func chooseNewItemVault(_ model: AppModel) {
+        guard model.screen.editor?.item == nil, model.screen.editor?.vault == "" else { return }
+        guard let personal = model.screen.vaults.first(where: { $0.name == "Personal" && $0.editable }) else {
+            fail(model, "no writable Personal vault for the new item")
+        }
+        model.engine.chooseItemVault(vault: personal.id)
     }
 
     private static func moreTypes(_ model: AppModel) async {
