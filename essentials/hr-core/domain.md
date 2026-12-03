@@ -28,8 +28,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: employees.managers, employees.access, employments.viewers, employments.access, personalDetails.access, orgAssignments.access, workingTimes.access, workingTimeWeeks.access, costShares.access
 - **R11** Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.
   - Enforced by: personalDetails.access, personalChanges.access
-- **R12** An Openbase account belongs to at most one person record.
-  - Enforced by: employees.unique(account), hire
+- **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so.
+  - Enforced by: employees.unique(account), hire, inviteAccounts
 - **R13** A personnel number is unique within its legal entity.
   - Enforced by: employments.unique(legalEntity,personnelNumber)
 - **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
@@ -1342,6 +1342,27 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR takes the app away before that upkeep writes the apps onto the records, also while other upkeep writes the same records, and while a team is added
 - Then No person, employment or team names the app again; the upkeep still writes what else changed, and the revocation’s own upkeep takes the app away from every record
 - Covers: saveReaderApps, saveTeam
+
+### S207 (R12)
+
+- Given HR hires Mia with a work email and no account, inviting her in German
+- When Mia signs in with the invitation
+- Then The hire answers invited; afterwards her person carries her account and no open invitation
+- Covers: hire
+
+### S208 (R12)
+
+- Given Ola has a work email, Per none, Rut has left, Sam has an account
+- When HR invites all four in Norwegian, then Ola again
+- Then Ola is invited, Per without a work email, Rut gone and Sam with an account are left out; the second time Ola keeps the same invitation
+- Covers: inviteAccounts
+
+### S209 (R12)
+
+- Given A person with a work email
+- When A member who is not HR invites them, and HR asks for a language HR Core does not speak
+- Then The member is refused, the language is refused, and nobody is invited
+- Covers: inviteAccounts
 
 ## Shared data
 

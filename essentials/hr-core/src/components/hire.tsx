@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Disclosure, Form, PersonSelect, Select, Stack, Switch, Text, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, Disclosure, Form, PersonSelect, Select, Stack, Switch, Text, TextField, notify } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { addDays, addMonths } from '../../shared/dates'
 import { RELATIONSHIPS, WORK_MODES, type WorkMode } from '../../shared/hr'
 import { attempt, todayLocal, useChoices } from '../hr'
 import { JobTitleField } from './fields'
-import { useT } from '../i18n'
+import { useT, type Language } from '../i18n'
 
 type Props = {
   open: boolean
@@ -38,9 +38,14 @@ const EMPTY = {
   jobDescription: '',
 }
 
+const LANGUAGES: readonly Language[] = ['en', 'de', 'pl', 'nb']
+
 export function HireDialog({ open, onClose, onHired, employee }: Props) {
-  const { t } = useT()
-  const hire = useAction<{ id: string; employee: string }>(app, 'hire')
+  const { t, lang } = useT()
+  const hire = useAction<{ id: string; employee: string; invite?: string }>(app, 'hire')
+  // ADR 0063: the new person's Openbase account is invited with the hire, in their language.
+  const [invite, setInvite] = useState(true)
+  const [inviteLanguage, setInviteLanguage] = useState<Language>(lang)
   const choices = useChoices()
   const [form, setForm] = useState(EMPTY)
   const [withReason, setWithReason] = useState(false)
@@ -48,6 +53,8 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
     if (!open) return
     setForm({ ...EMPTY, startDate: todayLocal(), template: choices.templates.find((x) => x.isDefault)?.id ?? '' })
     setWithReason(false)
+    setInvite(true)
+    setInviteLanguage(lang)
     // Filled when the dialog opens, not on every live update of the templates.
   }, [open])
   const entity = choices.hireEntities.find((e) => e.id === form.legalEntity) ?? choices.hireEntities[0]
@@ -63,10 +70,11 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
   }
   const ready = Boolean(form.startDate && (employee || (form.firstName.trim() && form.lastName.trim())))
   const given = (v: string) => (v.trim() ? v.trim() : undefined)
+  const canInvite = !employee && Boolean(form.workEmail.trim()) && !form.account
 
   async function submit() {
     if (!ready) return
-    const out: { made?: { id: string; employee: string } } = {}
+    const out: { made?: { id: string; employee: string; invite?: string } } = {}
     const ok = await attempt(async () => {
       out.made = await hire.run({
         ...(employee ? { employee: employee.id } : { firstName: form.firstName.trim(), lastName: form.lastName.trim(), workEmail: given(form.workEmail), workPhone: given(form.workPhone), account: given(form.account) }),
@@ -85,9 +93,14 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
         ...(given(form.contractEndDate) ? { fixedTermWithReason: withReason } : {}),
         collectiveAgreement: given(form.collectiveAgreement),
         jobDescription: given(form.jobDescription),
+        ...(canInvite && invite ? { inviteLanguage } : {}),
       })
     })
     if (ok && out.made) {
+      const sent = out.made.invite
+      if (sent === 'invited') void notify({ message: t('inviteSent'), tone: 'success' })
+      else if (sent === 'not_chosen') void notify({ message: t('inviteNotChosen'), tone: 'warning' })
+      else if (sent && sent !== 'member') void notify({ message: t('inviteFailed'), tone: 'warning' })
       onClose()
       onHired(out.made)
     }
@@ -118,6 +131,14 @@ export function HireDialog({ open, onClose, onHired, employee }: Props) {
               <TextField label={t('workEmail')} type="email" value={form.workEmail} onChange={set('workEmail')} />
               <TextField label={t('workPhone')} value={form.workPhone} placeholder="+49 30 1234567" onChange={set('workPhone')} />
               <PersonSelect app={app} label={t('account')} value={form.account || null} placeholder={t('accountPlaceholder')} onChange={set('account')} />
+              {canInvite ? (
+                <>
+                  <Switch label={t('inviteToOpenbase')} checked={invite} onChange={setInvite} />
+                  {invite ? (
+                    <Select label={t('inviteLanguage')} value={inviteLanguage} options={LANGUAGES.map((l) => ({ value: l, label: t(`language_${l}`) }))} onChange={(v) => setInviteLanguage(v as Language)} />
+                  ) : null}
+                </>
+              ) : null}
             </>
           )}
           <TextField label={t('startDate')} type="date" value={form.startDate} onChange={set('startDate')} required />

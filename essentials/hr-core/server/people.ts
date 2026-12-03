@@ -7,6 +7,7 @@ import { COUNTRY, EMAIL, EMPLOYEE_STATES, GENDERS, PHONE, RELATIONSHIPS, WORK_MO
 import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS } from '../shared/pay'
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
+import { INVITE_LANGUAGES, invitePeople } from './accounts'
 import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
@@ -118,6 +119,7 @@ export const hire = defineAction(
       jobDescription: f.text({ maxLength: 4000, label: 'Job description' }),
       collectiveAgreement: f.string({ maxLength: 200, label: 'Collective agreement' }),
       template: f.ref('workingTimeTemplates', { label: 'Working time', description: 'A working-time template for the first working time.' }),
+      inviteLanguage: f.enum(INVITE_LANGUAGES, { label: 'Invite to Openbase in', description: 'Invites the person’s Openbase account by their work email, in this language, once hired (as inviteAccounts); the answer says what became of it in `invite`.' }),
     },
   },
   async (input, ctx) => {
@@ -269,7 +271,11 @@ export const hire = defineAction(
     const made = results[person ? 0 : 1] as { id: string }
     const personId = person ? person.id : (results[0] as { id: string }).id
     const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
-    return { id: made.id, employee: personId, warnings }
+    if (!input.inviteLanguage) return { id: made.id, employee: personId, warnings }
+    // The hire stands whatever becomes of the invite; the answer says what did.
+    const hired = await ctx.db.collection('employees').get(personId)
+    const sent = hired ? await invitePeople(ctx, [hired], input.inviteLanguage) : null
+    return { id: made.id, employee: personId, warnings, invite: sent?.notChosen ? 'not_chosen' : (sent?.results[0]?.status ?? 'failed') }
   },
 )
 

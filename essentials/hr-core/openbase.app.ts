@@ -66,6 +66,7 @@ export const employees = defineCollection({
     lastName: f.string({ required: true, maxLength: 100, search: true, label: 'Last name' }),
     displayName: f.string({ maxLength: 200, search: true, label: 'Called', description: 'How the person is called at work, when it differs from first and last name.' }),
     account: f.person({ label: 'Openbase account', description: 'The person’s own account in the workspace; one person record per account.' }),
+    accountInvite: f.string({ maxLength: 36, label: 'Invited to Openbase', description: 'The open invitation of the person’s account (inviteAccounts); cleared when they sign in and their account is linked.' }),
     workEmail: f.string({ maxLength: 320, search: true, label: 'Work email', description: 'Unique, in lower case.' }),
     workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'In international format, e.g. +49 30 1234567.' }),
     state: f.enum(EMPLOYEE_STATES, { required: true, label: 'State', description: 'joining, active, departing or former; derived from the person’s employments.' }),
@@ -1009,6 +1010,8 @@ export default defineApp({
   category: 'hr',
   keepsTeams: true,
   keepsGroups: true,
+  // ADR 0063: once an admin lets it, HR invites accounts; a second HR person confirms a held end of many memberships.
+  keepsMembers: { confirmsHeldEnds: 'hr' },
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },

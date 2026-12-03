@@ -6,6 +6,7 @@ import app from '../../openbase.app'
 import { listOf } from '../../shared/views'
 import { EMPLOYEE_STATES, type EmployeeState } from '../../shared/hr'
 import { BulkDialog } from '../components/bulk'
+import { InviteDialog } from '../components/invite'
 import { SendManyDialog } from '../components/send-many'
 import { HireDialog } from '../components/hire'
 import { PEOPLE_COLLECTIONS, attempt, formatDate, useChoices, type PeopleResult, type PersonRow, type Rec } from '../hr'
@@ -96,6 +97,7 @@ export function PeoplePage() {
   // People checked for a change of several at once; HR only.
   const [selected, setSelected] = useState<string[]>([])
   const [bulk, setBulk] = useState<'org' | 'time' | null>(null)
+  const [inviting, setInviting] = useState(false)
   const [signing, setSigning] = useState(false)
   const personFields = useCustomFields(app, 'employees').fields
   const employmentFields = useCustomFields(app, 'employments').fields
@@ -223,6 +225,7 @@ export function PeoplePage() {
   const dialog = (
     <>
       <HireDialog open={hiring} onClose={() => setHiring(false)} onHired={(r) => navigate(`/people/${r.employee}`)} />
+      <InviteDialog open={inviting} people={selected} onClose={() => setInviting(false)} onDone={() => { setInviting(false); setSelected([]) }} />
       <SendManyDialog open={signing} employments={chosenEmployments} onClose={() => setSigning(false)} />
       <BulkDialog
         open={bulk}
@@ -398,6 +401,9 @@ export function PeoplePage() {
           <SelectionBar count={selected.length} onClear={() => setSelected([])}>
             <Button icon="edit" onPress={() => setBulk('org')}>
               {t('bulkOrgChange')}
+            </Button>
+            <Button icon="mail" onPress={() => setInviting(true)}>
+              {t('bulkInvite')}
             </Button>
             <Button icon="clock" onPress={() => setBulk('time')}>
               {t('bulkWorkingTime')}

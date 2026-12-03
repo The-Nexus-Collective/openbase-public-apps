@@ -59,6 +59,15 @@ and each person's line manager (`shared/kept-teams.ts`). Until a workspace
 admin chooses HR Core under Admin → Departments the OS refuses, and HR sees
 that in Settings. An unchanged set is sent only by the daily run.
 
+HR Core can also manage the workspace's members next to the admins (ADR 0063,
+`keepsMembers: { confirmsHeldEnds: 'hr' }`). HR of a person invites their
+Openbase account by the work email, in the language HR picks, with the hire
+(`inviteLanguage`) or for the people chosen on the list (`inviteAccounts`,
+`server/accounts.ts`). The open invitation is kept on the person
+(`accountInvite`); when the person signs in, the `{ members: 'joined' }`
+trigger links their account and sends the teams. Until a workspace admin lets
+HR Core manage members under Admin → Team the OS refuses, and HR is told.
+
 Public holidays come from the OS calendar (ADR 0042, `server/holidays.ts`):
 a location's calendar is a country (`DE`) or a country and region
 (`DE-BY`, `GB-SCT`) of the OS catalog, asked once per year for a range of

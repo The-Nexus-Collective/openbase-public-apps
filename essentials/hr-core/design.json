@@ -3901,6 +3901,10 @@
     "saveFigureSettings": {
       "effect": "write",
       "description": "HR of the workspace sets the minimum group size for counts by gender (3 to 50, default 5); smaller counts, and those they could be worked out from, stay hidden. Counts again at once."
+    },
+    "inviteAccounts": {
+      "effect": "write",
+      "description": "Invites the Openbase accounts of up to 200 people by their work email, in a language, with the role member; skips people with an account, without a work email, who have left or whom the caller is not HR of."
     }
   },
   "contracts": {
@@ -4053,10 +4057,11 @@
     },
     {
       "id": "R12",
-      "text": "An Openbase account belongs to at most one person record.",
+      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so.",
       "enforcedBy": [
         "employees.unique(account)",
-        "hire"
+        "hire",
+        "inviteAccounts"
       ]
     },
     {
@@ -6927,10 +6932,10 @@
       "then": "The planned entry and its shares are gone; the older entry gets its copy, an entry already right is left alone",
       "covers": [
         "removeAssignment"
-        ]
-      },
-      {
-        "id": "S206",
+      ]
+    },
+    {
+      "id": "S206",
       "rule": "R75",
       "given": "HR lets an app read people, and HR Core’s upkeep has read the workspace with the app still granted",
       "when": "HR takes the app away before that upkeep writes the apps onto the records, also while other upkeep writes the same records, and while a team is added",
@@ -6938,6 +6943,36 @@
       "covers": [
         "saveReaderApps",
         "saveTeam"
+      ]
+    },
+    {
+      "id": "S207",
+      "rule": "R12",
+      "given": "HR hires Mia with a work email and no account, inviting her in German",
+      "when": "Mia signs in with the invitation",
+      "then": "The hire answers invited; afterwards her person carries her account and no open invitation",
+      "covers": [
+        "hire"
+      ]
+    },
+    {
+      "id": "S208",
+      "rule": "R12",
+      "given": "Ola has a work email, Per none, Rut has left, Sam has an account",
+      "when": "HR invites all four in Norwegian, then Ola again",
+      "then": "Ola is invited, Per without a work email, Rut gone and Sam with an account are left out; the second time Ola keeps the same invitation",
+      "covers": [
+        "inviteAccounts"
+      ]
+    },
+    {
+      "id": "S209",
+      "rule": "R12",
+      "given": "A person with a work email",
+      "when": "A member who is not HR invites them, and HR asks for a language HR Core does not speak",
+      "then": "The member is refused, the language is refused, and nobody is invited",
+      "covers": [
+        "inviteAccounts"
       ]
     }
   ],

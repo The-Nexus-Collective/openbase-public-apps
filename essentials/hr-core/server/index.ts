@@ -10,6 +10,7 @@ import { deletePerson, reducePerson, retentionOverview } from './retention'
 import { applyTeamChanges, cancelTeamChange, deletePlaceholder, orgChart, planTeamChange, savePlaceholder } from './chart'
 import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './reminders'
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
+import { accountJoined, inviteAccounts } from './accounts'
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
@@ -204,6 +205,7 @@ const daily = defineTrigger(
 export default createWorker(app, {
   actions: {
     hire,
+    inviteAccounts,
     updatePerson,
     updateEmployment,
     endEmployment,
@@ -298,5 +300,5 @@ export default createWorker(app, {
     personSignings,
     saveFigureSettings,
   },
-  triggers: { employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted },
+  triggers: { accountJoined, employmentCreated, employmentUpdated, employmentDeleted, payWritten, componentWritten, personChanged, personDeleted, teamCreated, teamChanged, teamDeleted, workspaceTeamCreated, workspaceTeamChanged, workspaceTeamDeleted, detailsChanged, daily, proposalCreated, proposalChanged, approvalApproved, approvalRejected, signingCompleted },
 })
