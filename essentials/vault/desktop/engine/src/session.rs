@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(not(target_os = "macos"))]
+use std::time::Instant;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -88,11 +90,63 @@ enum Origin {
     Stamped(Stamp),
 }
 
-pub struct MonotonicClock(Instant);
+#[cfg(target_os = "macos")]
+mod continuous_time {
+    use std::time::Duration;
+
+    #[repr(C)]
+    struct Timebase {
+        numer: u32,
+        denom: u32,
+    }
+
+    unsafe extern "C" {
+        fn mach_continuous_time() -> u64;
+        fn mach_timebase_info(info: *mut Timebase) -> i32;
+    }
+
+    pub struct Start {
+        ticks: u64,
+        timebase: Timebase,
+    }
+
+    impl Default for Start {
+        fn default() -> Self {
+            let mut timebase = Timebase { numer: 0, denom: 0 };
+            // SAFETY: valid writable storage for the Darwin timebase structure.
+            let status = unsafe { mach_timebase_info(&mut timebase) };
+            assert!(status == 0 && timebase.numer > 0 && timebase.denom > 0, "Invalid Mach timebase");
+            // SAFETY: the OS clock takes no arguments and returns a tick count.
+            let ticks = unsafe { mach_continuous_time() };
+            Self { ticks, timebase }
+        }
+    }
+
+    impl Start {
+        pub fn elapsed(&self) -> Duration {
+            // SAFETY: the OS clock takes no arguments and returns a tick count.
+            // Unlike Darwin's Instant, this clock keeps ticking through sleep.
+            let ticks = unsafe { mach_continuous_time() }.saturating_sub(self.ticks);
+            let ns = u128::from(ticks) * u128::from(self.timebase.numer) / u128::from(self.timebase.denom);
+            Duration::new((ns / 1_000_000_000) as u64, (ns % 1_000_000_000) as u32)
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+use continuous_time::Start as PlatformStart;
+#[cfg(not(target_os = "macos"))]
+use std::time::Instant as PlatformStart;
+
+pub struct MonotonicClock(PlatformStart);
 
 impl Default for MonotonicClock {
     fn default() -> MonotonicClock {
-        MonotonicClock(Instant::now())
+        #[cfg(target_os = "macos")]
+        let start = PlatformStart::default();
+        #[cfg(not(target_os = "macos"))]
+        let start = Instant::now();
+        MonotonicClock(start)
     }
 }
 

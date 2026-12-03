@@ -148,6 +148,37 @@ fn a_chosen_idle_time_locks_when_it_passes() {
 }
 
 #[test]
+fn elapsed_suspend_time_counts_towards_idle_even_if_wall_time_does_not_change() {
+    #[derive(Default)]
+    struct ContinuousFixture(AtomicU64);
+
+    impl Clock for ContinuousFixture {
+        fn now(&self) -> Duration {
+            Duration::from_secs(self.0.load(Ordering::SeqCst))
+        }
+        fn epoch(&self) -> u64 {
+            EPOCH
+        }
+        fn boot(&self) -> String {
+            "fixture-boot".into()
+        }
+    }
+
+    let clock = Arc::new(ContinuousFixture::default());
+    let me = person("me");
+    let identity = Identity::unlock(&me.profile, "me", PASSWORD).unwrap();
+    let mut session = Session::new(identity, Duration::from_secs(60), clock.clone()).unwrap();
+    clock.0.store(59, Ordering::SeqCst);
+    assert!(!session.locked());
+
+    // A resumed process sees the continuous clock advance without an activity
+    // notification or a change to the wall clock.
+    clock.0.store(300, Ordering::SeqCst);
+    assert!(matches!(session.identity(), Err(Error::Locked)));
+    assert!(session.locked());
+}
+
+#[test]
 fn a_shorter_idle_time_applies_to_an_open_session() {
     let clock = Arc::new(ManualClock::default());
     let mut session = session(&person("me"), &clock);

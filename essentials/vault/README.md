@@ -221,6 +221,9 @@ gateway in PostgreSQL.
 
 ## Security model and limits
 
+On Mac, time asleep counts toward the idle-lock timeout even if immediate
+Lock on sleep is off. Changing the system date or time does not reset it.
+
 - Argon2id (3 passes, 64 MiB, parallelism 1) derives the profile-encryption key.
 - XChaCha20-Poly1305 encrypts private keys and item/name payloads. Authenticated
   context binds identities, vault/item IDs, key epochs and item revisions.
