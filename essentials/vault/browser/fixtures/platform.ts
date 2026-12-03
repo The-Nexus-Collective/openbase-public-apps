@@ -18,7 +18,7 @@ type Grant = { id: string; vault: string; recipient: string; sender: string; key
 
 export type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
-export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean }
+export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean; extraItems?: number }
 
 export type Platform = {
   handle(request: Request): Promise<Response>
@@ -79,7 +79,7 @@ async function sealedVault(owner: Identity, kind: Vault['kind'], name: string, r
 type Data = { vaults: Vault[]; items: Item[]; grants: Grant[]; login: Contents }
 const built = new Map<string, Promise<Data>>()
 
-async function build(site: string, archiveExampleLogin: boolean, sharedExampleLoginFirst: boolean): Promise<Data> {
+async function build(site: string, archiveExampleLogin: boolean, sharedExampleLoginFirst: boolean, extraItems: number): Promise<Data> {
   const owner = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
   const member = await Identity.unlock(MEMBER.profile, MEMBER.personId, new TextEncoder().encode(MEMBER.password))
   const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
@@ -89,7 +89,11 @@ async function build(site: string, archiveExampleLogin: boolean, sharedExampleLo
   }
   const other: Contents = { ...EMPTY, title: 'Bank', username: 'ana', password: 'bank-password', url: 'https://bank.example.org', urls: [{ label: 'Backup', url: 'https://backup.example.net' }], tags: ['family-finance'], notes: 'Quarterly statement' }
   const card: Contents = { ...EMPTY, kind: 'note', type: 'Credit Card', title: 'Travel card', favorite: true }
-  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card])
+  const extras: Contents[] = Array.from({ length: extraItems }, (_, index) => ({
+    ...EMPTY, kind: 'note', title: `Synthetic entry ${String(index + 1).padStart(4, '0')}`,
+    notes: index === extraItems - 1 ? 'benchmark needle' : 'synthetic performance fixture',
+  }))
+  const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card, ...extras])
   const viewOnlyLogin: Contents = { ...EMPTY, title: 'Shared example login', username: login.username, password: 'synthetic shared password', url: site }
   const shared = await sealedVault(member, 'shared', 'Team', [{ person: MEMBER.personId, publicKey: MEMBER.publicKey }, { person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...EMPTY, title: 'Team wifi', username: 'team', password: 'team-password' }, ...(sharedExampleLoginFirst ? [viewOnlyLogin] : [])])
   owner.lock()
@@ -102,8 +106,9 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
   const site = options.siteUrl ?? 'https://example.com/login'
   const archiveExampleLogin = options.archiveExampleLogin ?? false
   const sharedExampleLoginFirst = options.sharedExampleLoginFirst ?? false
-  const fixture = JSON.stringify([site, archiveExampleLogin, sharedExampleLoginFirst])
-  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin, sharedExampleLoginFirst))
+  const extraItems = options.extraItems ?? 0
+  const fixture = JSON.stringify([site, archiveExampleLogin, sharedExampleLoginFirst, extraItems])
+  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin, sharedExampleLoginFirst, extraItems))
   const data = structuredClone(await built.get(fixture)!)
   const { vaults, items, grants, login } = data
 
@@ -133,7 +138,11 @@ export async function fakePlatform(options: PlatformOptions): Promise<Platform> 
       if (!vault) return null
       const mine = grants.filter((g) => g.vault === vault.id && g.recipient === OWNER.personId)
       const sender = vault.owner === OWNER.personId ? OWNER.publicKey : MEMBER.publicKey
-      return { vault, items: items.filter((i) => i.vault === vault.id), grant: mine[0], grants: mine, senderPublicKey: sender, next: null }
+      const scoped = items.filter((i) => i.vault === vault.id)
+      const offset = Number(input.after ?? 0)
+      const limit = Number(input.limit ?? scoped.length)
+      return { vault, items: scoped.slice(offset, offset + limit), grant: mine[0], grants: mine, senderPublicKey: sender,
+        next: offset + limit < scoped.length ? String(offset + limit) : null }
     },
     saveItem: (input) => {
       const vault = vaults.find((v) => v.id === input.vault)

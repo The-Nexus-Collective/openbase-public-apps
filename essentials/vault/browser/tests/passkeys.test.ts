@@ -26,10 +26,13 @@ const create = (extra: Partial<Extract<PasskeyRequest, { kind: 'create' }>> = {}
 })
 const get = (extra: Partial<Extract<PasskeyRequest, { kind: 'get' }>> = {}): PasskeyRequest => ({ kind: 'get', challenge: CHALLENGE, allow: [], conditional: false, ...extra })
 
-async function setup(options: { unlock?: boolean } = {}) {
+async function setup(options: { unlock?: boolean; warm?: boolean } = {}) {
   const h = await harness()
   await h.connections.connect()
-  if (options.unlock !== false) await h.keyring.unlock(OWNER.password, inProcess)
+  if (options.unlock !== false) {
+    await h.keyring.unlock(OWNER.password, inProcess)
+    if (options.warm !== false) await h.keyring.list(null)
+  }
   const sent: Array<{ target: Target; message: ToContent }> = []
   let counter = 0
   const passkeys = new Passkeys({
@@ -58,6 +61,14 @@ async function started(passkeys: Passkeys, frame: Parameters<Passkeys['start']>[
 }
 
 describe('passkeys in Chrome', () => {
+  it('opens an explicit request on a cold worker and falls back if the scan finds no passkey', async () => {
+    const { passkeys, frame, done } = await setup({ warm: false })
+    const start = await passkeys.start(frame(), get())
+    if (start.kind !== 'sheet') throw new Error(start.kind)
+    expect(await passkeys.view(start.token, { tabId: TAB })).toEqual({ state: 'gone' })
+    expect(done()).toEqual({ kind: 'fallback' })
+  })
+
   it('saves a new passkey as a login and signs in with it, verifiable with the registered key', async () => {
     const { passkeys, keyring, platform, frame, done, sent } = await setup()
     const token = await started(passkeys, frame(), create())

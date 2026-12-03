@@ -57,11 +57,12 @@ const pendingSchema = z.object({
   request: passkeyRequest,
   created: z.number(),
   expires: z.number(),
+  loadIndex: z.boolean().optional(),
 })
 type Pending = z.infer<typeof pendingSchema>
 
 export type PasskeyDeps = {
-  keyring: Pick<Keyring, 'passkeys' | 'passkey' | 'passkeyLogins' | 'savePasskey' | 'destinations'>
+  keyring: Pick<Keyring, 'hasPasskeyListing' | 'passkeys' | 'passkey' | 'passkeyLogins' | 'savePasskey' | 'destinations'>
   session: Area
   unlocked: () => Promise<boolean>
   send: (target: Target, message: ToContent) => Promise<void>
@@ -96,8 +97,8 @@ export class Passkeys {
     return pending && pending.tabId === viewer.tabId ? pending : null
   }
 
-  async #matching(pending: Pending): Promise<PasskeyRow[]> {
-    const rows = await this.deps.keyring.passkeys(pending.rpId)
+  async #matching(pending: Pending, refresh = true): Promise<PasskeyRow[]> {
+    const rows = await this.deps.keyring.passkeys(pending.rpId, refresh)
     const allow = pending.request.kind === 'get' ? pending.request.allow : []
     return allow.length ? rows.filter((r) => allow.includes(r.credentialId)) : rows
   }
@@ -119,7 +120,14 @@ export class Passkeys {
     if (request.kind === 'get') {
       const unlocked = await this.deps.unlocked()
       if (request.conditional && !unlocked) return { kind: 'fallback' }
-      if (unlocked && !(await this.#matching(pending)).length) return { kind: 'fallback' }
+      if (unlocked) {
+        const ready = this.deps.keyring.hasPasskeyListing()
+        const rows = await this.#matching(pending, false)
+        if (!rows.length && (ready || request.conditional)) return { kind: 'fallback' }
+        // Render an explicit request immediately on a cold worker instead of
+        // blocking it behind the inventory fetch or skipping existing passkeys.
+        if (!ready) pending.loadIndex = true
+      }
     }
     const token = this.deps.token()
     const others = Object.entries(await this.#all()).filter(([, p]) => !(p.tabId === frame.tabId && p.documentId === frame.documentId))
@@ -132,7 +140,15 @@ export class Passkeys {
     if (!pending || (pending.request.kind === 'get' && pending.request.conditional)) return { state: 'gone' }
     const site = pending.rpId
     if (!(await this.deps.unlocked())) return { state: 'locked', kind: pending.request.kind, site }
-    if (pending.request.kind === 'get') return { state: 'get', site, passkeys: await this.#matching(pending) }
+    if (pending.request.kind === 'get') {
+      const passkeys = await this.#matching(pending, pending.loadIndex ?? false)
+      if (!await this.#pending(token, viewer)) return { state: 'gone' }
+      if (pending.loadIndex && !passkeys.length) {
+        await this.fallback(token, viewer)
+        return { state: 'gone' }
+      }
+      return { state: 'get', site, passkeys }
+    }
     if (await this.#excluded(pending)) return { state: 'exists', site }
     const [vaults, logins] = await Promise.all([this.deps.keyring.destinations(), this.deps.keyring.passkeyLogins(site)])
     return { state: 'create', site, userName: pending.request.userName, vaults, logins }

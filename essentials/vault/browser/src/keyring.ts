@@ -76,7 +76,24 @@ export type Detail = {
   fields: Field[]
 }
 
-type Held = { workspace: string; vault: VaultRecord; record: ItemRecord; name: string }
+type Held = {
+  workspace: string; vault: VaultRecord; record: ItemRecord; name: string
+  searchFields: string[]
+  passkey: { rpId: string; row: PasskeyRow } | null
+}
+
+function heldEntry(workspace: string, vault: VaultRecord, record: ItemRecord, name: string, contents: Contents): Held {
+  const credential = contents.kind === 'login' ? contents.passkey : undefined
+  return {
+    workspace, vault, record, name,
+    // Preserve existing search semantics without indexing passwords, TOTP
+    // seeds, custom concealed values, or any passkey private key.
+    searchFields: [contents.title, contents.username, name, contents.url, ...contents.urls.map((link) => link.url), ...contents.tags, contents.notes],
+    passkey: credential ? { rpId: credential.rpId, row: {
+      id: `${workspace}/${vault.id}/${record.id}`, credentialId: credential.credentialId, title: contents.title, userName: credential.userName, vaultName: name,
+    } } : null,
+  }
+}
 type Opened = { workspace: string; vault: VaultRecord; name: string; editable: boolean }
 
 type ListedEntry = Omit<Entry, 'suggested'> & { matchingSites: Site[] }
@@ -125,6 +142,7 @@ export class Keyring {
   #sessions = new Map<string, VaultSession>()
   #held = new Map<string, Held>()
   #vaults = new Map<string, Opened>()
+  #passkeyIndex = new Map<string, PasskeyRow[]>()
   #listedAt: number | null = null
   #listingOffline = false
   #listingRevision = 0
@@ -151,10 +169,21 @@ export class Keyring {
     this.#listingInFlight = null
   }
 
+  #indexPasskeys(): void {
+    this.#passkeyIndex.clear()
+    for (const { passkey } of this.#held.values()) {
+      if (!passkey) continue
+      const rows = this.#passkeyIndex.get(passkey.rpId) ?? []
+      rows.push(passkey.row)
+      this.#passkeyIndex.set(passkey.rpId, rows)
+    }
+  }
+
   lock(): void {
     this.#sessions.forEach((session) => session.lock())
     this.#sessions.clear()
     this.#held.clear()
+    this.#passkeyIndex.clear()
     this.#vaults.clear()
     this.#invalidateListing()
   }
@@ -164,6 +193,7 @@ export class Keyring {
     this.#sessions.delete(slug)
     for (const [id, held] of this.#held) if (held.workspace === slug) this.#held.delete(id)
     for (const [id, opened] of this.#vaults) if (opened.workspace === slug) this.#vaults.delete(id)
+    this.#indexPasskeys()
     this.#invalidateListing()
   }
 
@@ -303,6 +333,7 @@ export class Keyring {
     // Readers see the previous complete maps or the new complete maps, never a partial scan.
     this.#held = scan.held
     this.#vaults = scan.vaults
+    this.#indexPasskeys()
     this.#listedAt = this.now()
     const { entries, blocked, problems } = scan
     this.#listingOffline = problems.some(({ code }) => code === 'offline')
@@ -349,7 +380,7 @@ export class Keyring {
           const contents = this.#open(session, vault, record)
           if (!contents) continue
           const id = `${slug}/${vault.id}/${record.id}`
-          held.set(id, { workspace: slug, vault, record, name })
+          held.set(id, heldEntry(slug, vault, record, name, contents))
           entries.push({
             id,
             workspace: slug,
@@ -398,12 +429,8 @@ export class Keyring {
     if (!term) return []
     await this.#restoreListing()
     const matches: string[] = []
-    for (const id of [...this.#held.keys()]) {
-      const item = await this.contents(id)
-      if (!item) continue
-      const { contents, held } = item
-      const fields = [contents.title, contents.username, held.name, contents.url, ...contents.urls.map((link) => link.url), ...contents.tags, contents.notes]
-      if (fields.some((text) => text.toLocaleLowerCase(language).includes(term))) matches.push(id)
+    for (const [id, { searchFields }] of this.#held) {
+      if (searchFields.some((text) => text.toLocaleLowerCase(language).includes(term))) matches.push(id)
     }
     return matches
   }
@@ -547,7 +574,8 @@ export class Keyring {
   async #save(slug: string, vault: VaultRecord, session: VaultSession, contents: Contents, old: ItemRecord | null): Promise<void> {
     const keyId = old?.keyId ?? crypto.randomUUID()
     const payload = encrypt(session.vault(vault.keyId, vault.keyVersion), contents, { vaultId: vault.keyId, itemId: keyId, keyVersion: vault.keyVersion, revision: old ? old.version + 1 : 1 })
-    await this.connections.action(slug, 'saveItem', {
+    const revision = this.#listingRevision
+    const response = await this.connections.action(slug, 'saveItem', {
       vault: vault.id,
       expectedVersion: vault.version,
       keyId,
@@ -555,6 +583,19 @@ export class Keyring {
       payload,
       ...(old ? { item: old.id, expectedItemVersion: old.version } : {}),
     })
+    if (revision !== this.#listingRevision || session.locked) return
+    // A just-created passkey is available without waiting for a full rescan.
+    const opened = this.#vaults.get(`${slug}/${vault.id}`)
+    if (opened && contents.passkey) {
+      const result = z.object({ results: z.tuple([vaultRecord, itemRecord]) }).safeParse(response)
+      if (result.success) {
+        const [savedVault, saved] = result.data.results
+        if (savedVault.id === vault.id && saved.keyId === keyId && saved.keyVersion === vault.keyVersion) {
+          this.#held.set(`${slug}/${savedVault.id}/${saved.id}`, heldEntry(slug, savedVault, saved, opened.name, contents))
+          this.#indexPasskeys()
+        }
+      }
+    }
     this.#invalidateListing()
   }
 
@@ -590,16 +631,15 @@ export class Keyring {
     await this.#save(found.held.workspace, current.vault, current.session, { ...found.contents, password }, found.held.record)
   }
 
-  async passkeys(rpId: string): Promise<PasskeyRow[]> {
-    await this.#fresh()
-    const found: PasskeyRow[] = []
-    for (const id of this.#held.keys()) {
-      const opened = await this.contents(id)
-      const passkey = opened?.contents.kind === 'login' ? opened.contents.passkey : undefined
-      if (!opened || passkey?.rpId !== rpId) continue
-      found.push({ id, credentialId: passkey.credentialId, title: opened.contents.title, userName: passkey.userName, vaultName: opened.held.name })
-    }
-    return found.sort((a, b) => a.userName.localeCompare(b.userName) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
+  hasPasskeyListing(): boolean {
+    return this.#listedAt !== null || this.#held.size > 0
+  }
+
+  async passkeys(rpId: string, refresh = true): Promise<PasskeyRow[]> {
+    if (refresh) await this.#fresh()
+    else if (!this.hasPasskeyListing() && !this.#listingInFlight) void this.#refreshListing().catch(() => undefined)
+    return [...this.#passkeyIndex.get(rpId) ?? []]
+      .sort((a, b) => a.userName.localeCompare(b.userName) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
   }
 
   async passkey(id: string): Promise<Passkey | null> {

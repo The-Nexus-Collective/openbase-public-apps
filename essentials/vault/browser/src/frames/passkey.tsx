@@ -11,7 +11,8 @@ function Sheet() {
   const [chosen, setChosen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  if (failed || !view || view.state === 'gone') return null
+  if (failed || view?.state === 'gone') return null
+  if (!view) return <Guarded><p className="muted" role="status">{t('loading')}</p></Guarded>
   async function act(message: FrameRequest) {
     setBusy(true)
     setError(false)

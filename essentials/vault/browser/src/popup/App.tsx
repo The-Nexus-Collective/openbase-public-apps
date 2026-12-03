@@ -317,11 +317,16 @@ function Row({ entry, ctx, onOpen, onFill, onCopy, onError }: {
   )
 }
 
+const ROWS_PER_PAGE = 50
+
 function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings, onLock }: {
   ctx: Ctx; notice: string; query: string; onQuery: (query: string) => void; onOpen: (id: string) => void
   onNew: () => void; onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void
 }) {
   const { t, language } = ctx
+  const [siteLimit, setSiteLimit] = useState(ROWS_PER_PAGE)
+  const [itemsLimit, setItemsLimit] = useState(ROWS_PER_PAGE)
+  useEffect(() => { setItemsLimit(ROWS_PER_PAGE) }, [query])
   const [data, setData] = useState<Responses['list'] | null>(null)
   const [error, setError] = useState('')
   const [fillNotice, setFillNotice] = useState('')
@@ -425,17 +430,23 @@ function Home({ ctx, notice, query, onQuery, onOpen, onNew, onVerify, onSettings
             <section>
               <h2 className="section-title">{t('forSite', { site: data.site ?? '' })}</h2>
               <ul className="list">
-                {suggested.map(row)}
+                {suggested.slice(0, siteLimit).map(row)}
               </ul>
+              {suggested.length > siteLimit && (
+                <button type="button" className="button button-ghost" onClick={() => setSiteLimit(siteLimit + ROWS_PER_PAGE)}>{t('moreItems')}</button>
+              )}
             </section>
           )}
           {(q || found.length > 0 || !suggested.length) && (
             <section>
               {!q && <h2 className="section-title">{t('allItems')}</h2>}
               {searching ? <p className="muted empty">{t('loading')}</p> : found.length ? (
-                <ul className="list">
-                  {found.map(row)}
-                </ul>
+                <>
+                  <ul className="list">{found.slice(0, itemsLimit).map(row)}</ul>
+                  {found.length > itemsLimit && (
+                    <button type="button" className="button button-ghost" onClick={() => setItemsLimit(itemsLimit + ROWS_PER_PAGE)}>{t('moreItems')}</button>
+                  )}
+                </>
               ) : (
                 !offlineListing && <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
               )}
