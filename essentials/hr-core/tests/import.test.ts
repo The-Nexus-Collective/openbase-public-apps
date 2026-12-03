@@ -218,6 +218,12 @@ describe('import', () => {
     const [first] = await hr.collection('employees').list({ where: { workEmail: `p0-${tag}@x.de` } })
     const [job] = await hr.collection('employments').list({ where: { employee: first!.id } })
     expect(job!.startDate).toBe('2025-01-01')
+
+    // The undo also runs in steps, and it takes the 60 people out again: the whole suite shares one environment, and upkeep over every record (S104) grows with it.
+    await hr.action('importUndo', { run: checked.id })
+    await settle()
+    expect(await hr.action<Run>('importStatus', { run: checked.id })).toMatchObject({ state: 'undone', counts: { undone: 60 } })
+    expect(await hr.collection('employees').list({ where: { lastName: `Person ${tag}` }, limit: 100 })).toEqual([])
   })
 })
 

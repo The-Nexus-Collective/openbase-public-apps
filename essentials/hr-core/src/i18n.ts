@@ -955,6 +955,11 @@ const en = {
   importStateUndone: 'Undone',
   right_imports: 'Import',
   right_imports_hint: 'Import people, their employments and dated entries from files for the people covered. Pay rows also need pay, health documents personal details.',
+  importOrgHistory: 'Org history',
+  importOrgHistoryHint: 'Team, manager, location, job title and cost centre valid since a date, one row per change, also long past. A row on a day that has an entry corrects it.',
+  importWorkingTimeHint: 'Hours per weekday or a working-time template, valid since a date, one row per change.',
+  importPayHint: 'Base pay valid since a date, one row per change. Needs the pay right.',
+  importDocumentsHint: 'Files for the personnel file, uploaded together with a list that names person, category, title and date per file name. Nobody is told. Health documents need the personal-details right.',
 }
 
 type Key = keyof typeof en
@@ -1916,6 +1921,11 @@ const de: Record<Key, string> = {
   importStateUndone: 'Rückgängig gemacht',
   right_imports: 'Import',
   right_imports_hint: 'Personen, ihre Beschäftigungen und datierte Einträge aus Dateien importieren, für die abgedeckten Personen. Vergütungszeilen brauchen auch Vergütung, Gesundheitsdokumente auch persönliche Daten.',
+  importOrgHistory: 'Organisationshistorie',
+  importOrgHistoryHint: 'Team, Führungskraft, Standort, Stelle und Kostenstelle gültig ab einem Datum, eine Zeile je Änderung, auch weit zurück. Eine Zeile an einem Tag, der schon einen Eintrag hat, korrigiert ihn.',
+  importWorkingTimeHint: 'Stunden je Wochentag oder ein Arbeitszeitmodell, gültig ab einem Datum, eine Zeile je Änderung.',
+  importPayHint: 'Grundvergütung gültig ab einem Datum, eine Zeile je Änderung. Braucht das Recht für Vergütung.',
+  importDocumentsHint: 'Dateien für die Personalakte, zusammen hochgeladen mit einer Liste, die je Dateiname Person, Kategorie, Titel und Datum nennt. Niemand wird benachrichtigt. Gesundheitsdokumente brauchen das Recht für persönliche Daten.',
 }
 
 const pl: Record<Key, string> = {
@@ -2873,6 +2883,11 @@ const pl: Record<Key, string> = {
   importStateUndone: 'Cofnięto',
   right_imports: 'Import',
   right_imports_hint: 'Importowanie osób, ich zatrudnień i wpisów z datą z plików, dla objętych osób. Wiersze z wynagrodzeniem wymagają też prawa do wynagrodzeń, dokumenty zdrowotne prawa do danych osobowych.',
+  importOrgHistory: 'Historia organizacyjna',
+  importOrgHistoryHint: 'Zespół, przełożony, lokalizacja, stanowisko i centrum kosztów ważne od daty, jeden wiersz na zmianę, także dawno wstecz. Wiersz z dniem, który ma już wpis, poprawia go.',
+  importWorkingTimeHint: 'Godziny w poszczególne dni tygodnia lub wzorzec czasu pracy, ważne od daty, jeden wiersz na zmianę.',
+  importPayHint: 'Wynagrodzenie zasadnicze ważne od daty, jeden wiersz na zmianę. Wymaga prawa do wynagrodzeń.',
+  importDocumentsHint: 'Pliki do akt osobowych, przesłane razem z listą, która dla każdej nazwy pliku podaje osobę, kategorię, tytuł i datę. Nikt nie dostaje powiadomienia. Dokumenty zdrowotne wymagają prawa do danych osobowych.',
 }
 
 const nb: Record<Key, string> = {
@@ -3830,6 +3845,11 @@ const nb: Record<Key, string> = {
   importStateUndone: 'Angret',
   right_imports: 'Import',
   right_imports_hint: 'Importere personer, ansettelsene deres og daterte oppføringer fra filer, for personene som dekkes. Lønnsrader krever også lønn, helsedokumenter også personopplysninger.',
+  importOrgHistory: 'Organisasjonshistorikk',
+  importOrgHistoryHint: 'Team, leder, lokasjon, stilling og kostnadssted gyldig fra en dato, én rad per endring, også langt tilbake. En rad på en dag som allerede har en oppføring, retter den.',
+  importWorkingTimeHint: 'Timer per ukedag eller en arbeidstidsmal, gyldig fra en dato, én rad per endring.',
+  importPayHint: 'Grunnlønn gyldig fra en dato, én rad per endring. Krever retten til lønn.',
+  importDocumentsHint: 'Filer til personalmappen, lastet opp sammen med en liste som for hvert filnavn nevner person, kategori, tittel og dato. Ingen får beskjed. Helsedokumenter krever retten til personopplysninger.',
 }
 
 export type Language = 'en' | 'de' | 'pl' | 'nb'

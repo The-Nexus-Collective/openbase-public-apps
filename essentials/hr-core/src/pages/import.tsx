@@ -4,13 +4,13 @@ import { List, ListItem, Page, Section, SegmentedControl, Stack, Text, useNaviga
 import app from '../../openbase.app'
 import { useT, type Key } from '../i18n'
 
-/** The imports of HR Core (ADR 0014), in the order a company moves in: places and teams first, then the people. */
-const TARGETS = ['people', 'teams', 'locations'] as const
+/** The imports of HR Core (ADR 0014): the people first, then their history, pay and documents; teams and locations on their own. */
+const TARGETS = ['people', 'orgHistory', 'workingTime', 'pay', 'documents', 'teams', 'locations'] as const
 type Target = (typeof TARGETS)[number]
 const isTarget = (v: string | undefined): v is Target => (TARGETS as readonly string[]).includes(v ?? '')
 
-const TARGET_LABEL: Record<Target, Key> = { people: 'people', teams: 'teams', locations: 'locations' }
-const TARGET_HINT: Record<Target, Key> = { people: 'importPeopleHint', teams: 'importTeamsHint', locations: 'importLocationsHint' }
+const TARGET_LABEL: Record<Target, Key> = { people: 'people', orgHistory: 'importOrgHistory', workingTime: 'workingTime', pay: 'pay_base', documents: 'documents', teams: 'teams', locations: 'locations' }
+const TARGET_HINT: Record<Target, Key> = { people: 'importPeopleHint', orgHistory: 'importOrgHistoryHint', workingTime: 'importWorkingTimeHint', pay: 'importPayHint', documents: 'importDocumentsHint', teams: 'importTeamsHint', locations: 'importLocationsHint' }
 const STATE_LABEL: Record<string, Key> = {
   ready: 'importStateReady',
   checking: 'importStateChecking',
@@ -39,7 +39,7 @@ export function ImportPage({ params }: { params: Record<string, string> }) {
             <Text tone="muted">{t(TARGET_HINT[target])}</Text>
           </Stack>
         ) : null}
-        <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
+        <ImportFlow key={`${target}:${run ?? ''}`} app={app} target={target} run={run} attachments={target === 'documents' ? { collection: 'personnelDocuments', field: 'file' } : undefined} onRunChange={(id) => navigate(id ? `/import/${target}/${id}` : `/import/${target}`)} />
         {!run && runs.items.length ? (
           <Section title={t('importEarlier')}>
             <List>

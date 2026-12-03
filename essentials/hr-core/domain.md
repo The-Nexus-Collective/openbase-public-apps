@@ -146,7 +146,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: saveLocation, publicHolidays, holidayRegions
 - **R70** An HR team may cover teams with the teams inside them, and may be only for some relationships, e.g. apprentices; a team made inside one it covers comes under it at once.
   - Enforced by: saveHrTeam, saveTeam, hrTeams.teamsCovered
-- **R71** Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list. Imports are one too (ADR 0014): HR imports people with their employments, teams and locations from CSV or Excel through HR Core’s own rules, after a dry run that writes nothing, in steps as the person, with a report per row. A person is found by work email, else by personnel number within the legal entity, and updated or left as HR chose; someone new needs one of the two and is not invited. Teams, locations, job titles and cost centres nobody has are created only when HR of the whole company ticks them, legal entities never. HR teams with the import right import only the people they cover; teams and locations stay HR’s of the whole company. Within 7 days HR with the deletion right undoes a run, newest first, except what someone changed since.
+- **R71** Notes and exports are rights of an HR team of their own: without the notes right a team neither reads nor writes HR’s notes, without the export right it exports no list. Imports are one too (ADR 0014): HR imports people with their employments, history, pay, documents, teams and locations from CSV or Excel through HR Core’s own rules, after a dry run that writes nothing, in steps as the person, with a report per row. A person is found by work email, else by personnel number within the legal entity, and updated or left as HR chose; someone new needs one of the two and is not invited. Teams, locations, job titles and cost centres nobody has are created only when HR of the whole company ticks them, legal entities never. HR teams with the import right import only the people they cover; teams and locations stay HR’s of the whole company. Within 7 days HR with the deletion right undoes a run, newest first, except what someone changed since.
   - Enforced by: addNote, disabilityList, notes.teamHr, importStart, importCheck, importRun, importUndo, importRuns.access, saveHrTeam, importChunks.access
 - **R72** An HR team may cover each member’s own legal entity, location or team, as their own running employment has it; a member who moves covers their new place and leaves the old one.
   - Enforced by: saveHrTeam, hrTeams.own, employees.teamHr
@@ -1445,8 +1445,36 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 
 - Given An Excel workbook of 60 people with their starts as dates
 - When HR starts the run, stops it right away and continues it
-- Then It halts at the end of a step with only that step’s people written, then runs on in steps of at most 50 rows, every person gets the start the workbook shows, and the time per hire row leaves a step of 50 rows well inside its minute
-- Covers: importStart, importRun, importStop, importContinue
+- Then It halts at the end of a step with only that step’s people written, then runs on in steps of at most 50 rows, every person gets the start the workbook shows, and the time per hire row leaves a step of 50 rows well inside its minute, and an undo takes the 60 people out again in steps
+- Covers: importStart, importRun, importStop, importContinue, importUndo
+
+### S222 (R71)
+
+- Given Ina hired 400 days ago, two teams
+- When HR imports her org history valid since her start, 200 and 30 days ago and a day before her start, then undoes it
+- Then The entry of her start is corrected, two entries are added and today’s values follow the latest; the day before her start fails; the undo removes the two added entries and today’s values go back
+- Covers: importCheck, importRun, importUndo, assign
+
+### S223 (R71) - refused
+
+- Given Jo of a legal entity an HR team covers with the import right but not the pay right
+- When The HR team imports Jo’s working time valid since two dates and a row without hours, then pay valid since two dates; HR imports the same pay
+- Then The working time is added and the row without hours fails; the HR team’s pay rows fail for the pay right; HR’s pay becomes two entries with amount, interval and reason
+- Covers: importCheck, importRun, setWorkingTime, setPay
+
+### S224 (R71) - refused
+
+- Given Kim’s personnel file, a health category, two files uploaded with a list naming a third that is missing
+- When An HR team without the personal-details right checks the list, then HR imports it and undoes it
+- Then The HR team’s health row fails; HR files the contract under the system category by its German name and the certificate titled by its file name, nobody is told, the missing file fails; the undo removes both
+- Covers: importStart, importCheck, importRun, importUndo, addDocument
+
+### S225 (R71)
+
+- Given A shoe size the workspace added to people and a grade with options added to employments
+- When HR imports someone with both, then a second file with a new shoe size
+- Then The import offers both as columns with their German labels, the person and employment carry them, and the second file updates the shoe size
+- Covers: importDescribe, importRun
 
 ## Shared data
 
