@@ -226,5 +226,6 @@
   "rule_pl-PL23-maternity": "Maternity leave",
   "rule_pl-PL23-leave-after": "On request, annual leave follows right after the maternity leave",
   "rule_pl-PL23-expected-only": "Counted from the expected birth until the birth is entered",
-  "rule_de-LD17-notify-authority": "Tell the supervisory authority of the pregnancy without delay (§ 27 MuSchG)"
+  "rule_de-LD17-notify-authority": "Tell the supervisory authority of the pregnancy without delay (§ 27 MuSchG)",
+  "hoursInstead": "Hours instead of whole days (one day)"
 }

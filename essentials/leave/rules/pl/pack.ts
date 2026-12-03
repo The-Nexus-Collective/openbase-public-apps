@@ -280,8 +280,8 @@ const TYPES: StatutoryType[] = [
   type('pl.on-demand', { ...none, category: 'paid-vacation', counts: 'annual', limit: { key: 'pl.leave.onDemandDays', per: 'year' }, approval: 'grant', acrossEmployers: 'onDemandUsed' }),
   type('pl.occasional-2', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.leave.occasional.2days', per: 'occasion' }, approval: 'request' }),
   type('pl.occasional-1', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.leave.occasional.1day', per: 'occasion' }, approval: 'request' }),
-  type('pl.childcare-188', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.childcare188', per: 'year', choose: 'days-or-hours-per-year' }, approval: 'grant', acrossEmployers: 'childcare188Used' }),
-  type('pl.force-majeure', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.forceMajeure', per: 'year', choose: 'days-or-hours-per-year' }, approval: 'grant' }),
+  type('pl.childcare-188', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.childcare188', per: 'year', choose: 'days-or-hours-per-year', hoursKey: 'pl.release.childcare188Hours' }, approval: 'grant', acrossEmployers: 'childcare188Used', requiresFlag: 'childcare-188' }),
+  type('pl.force-majeure', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.forceMajeure', per: 'year', choose: 'days-or-hours-per-year', hoursKey: 'pl.release.forceMajeureHours' }, approval: 'grant' }),
   type('pl.carer', { ...none, category: 'care', counts: 'own', limit: { key: 'pl.leave.carer', per: 'year' }, approval: 'grant', health: true, askAheadDays: 1 }),
   type('pl.maternity', { ...none, category: 'maternity', counts: 'none', approval: 'none', health: true, interruptsLeave: true, bookedBy: 'hr' }),
   type('pl.paternity', { ...none, category: 'parental', counts: 'none', approval: 'grant', askAheadDays: 7 }),
@@ -296,7 +296,8 @@ export const plPack: LeavePack = {
   firstDay: '2023-01-01',
   values: VALUES,
   rooms: ROOMS,
-  flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years'],
+  // `childcare-188`: HR confirmed for the year that the person raises a child under 14 and is the parent who uses art. 188 (PL18, PL43).
+  flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years', 'childcare-188'],
   // Art. 174 § 2 KP: unpaid leave does not count for leave seniority, so it moves the 10 years later (PL2).
   seniorityPausedBy: { types: ['unpaid'], thresholdYears: 10 },
   reviewed: null,

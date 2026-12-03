@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
 
-type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean }
+type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean; bookedBy?: 'hr'; perChild?: boolean; inHours?: boolean }
 type Line = { year: number; part: string; granted: number; taken: number; left: number; expiresOn: string | null }
 export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[] }
 
@@ -22,9 +22,10 @@ export function RequestDialog({ open, account, person, onClose }: { open: boolea
   const [comment, setComment] = useState('')
   const [planned, setPlanned] = useState(false)
   const [child, setChild] = useState('1')
+  const [hours, setHours] = useState('')
   const chosen = types.find((x) => x.key === type)
   async function submit() {
-    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, planned, ...(chosen?.perChild ? { child: Number(child) } : {}), ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
+    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, planned, ...(chosen?.perChild ? { child: Number(child) } : {}), ...(chosen?.inHours && hours ? { hours: Number(hours) } : {}), ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
     if (ok) {
       setFrom('')
       setUntil('')
@@ -56,6 +57,7 @@ export function RequestDialog({ open, account, person, onClose }: { open: boolea
         {chosen?.halfDays !== false && (
           <Select label={t('half')} value={half} options={(['none', 'start', 'end', 'both'] as const).map((h) => ({ value: h, label: t(`half_${h}`) }))} onChange={setHalf} />
         )}
+        {chosen?.inHours && <TextField label={t('hoursInstead')} type="number" value={hours} onChange={setHours} />}
         {chosen?.perChild && <TextField label={t('child')} type="number" value={child} onChange={setChild} />}
         <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
         <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />

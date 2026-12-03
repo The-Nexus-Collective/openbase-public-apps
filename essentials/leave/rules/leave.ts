@@ -59,7 +59,7 @@ export type StatutoryType = {
    * `per: 'child'`: `key` per child and year, `single` instead for a person with the flag `single-parent`, and at
    * most `cap` (`capSingle`) across all children in a year.
    */
-  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year'; single?: string; cap?: string; capSingle?: string }
+  limit?: { key: string; per: 'year' | 'occasion' | 'child'; choose?: 'days-or-hours-per-year'; hoursKey?: string; single?: string; cap?: string; capSingle?: string }
   approval: 'request' | 'grant' | 'none'
   away: boolean
   /** Health data: HR only. */
@@ -71,6 +71,8 @@ export type StatutoryType = {
   askAheadDays?: number
   /** The figure from the previous employer that counts against the limit. */
   acrossEmployers?: string
+  /** A dated flag HR sets before the person may take this type (PL18: the parent who uses art. 188 this year). */
+  requiresFlag?: string
   /** Booked only by HR, never asked for by the person (maternity, parental and care leave). */
   bookedBy?: 'hr'
   /** Draws its hours on Time's overtime account (L27, `overtime-account@1`), not on the leave account. */

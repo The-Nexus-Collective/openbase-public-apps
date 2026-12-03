@@ -226,5 +226,6 @@
   "rule_pl-PL23-maternity": "Urlop macierzyński",
   "rule_pl-PL23-leave-after": "Na wniosek urlop wypoczynkowy następuje bezpośrednio po urlopie macierzyńskim",
   "rule_pl-PL23-expected-only": "Liczone od przewidywanego terminu porodu, dopóki poród nie zostanie wpisany",
-  "rule_de-LD17-notify-authority": "Niezwłocznie powiadom organ nadzoru o ciąży (§ 27 MuSchG)"
+  "rule_de-LD17-notify-authority": "Niezwłocznie powiadom organ nadzoru o ciąży (§ 27 MuSchG)",
+  "hoursInstead": "Godziny zamiast całych dni (jeden dzień)"
 }

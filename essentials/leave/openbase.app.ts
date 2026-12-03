@@ -142,6 +142,7 @@ const absences = defineCollection({
     partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'Months with part-time work are left out of a reduction (L17).', access: { read: [...TEAM] } }),
     givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].', access: { read: [...TEAM] } }),
     child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'Which of the person’s children a sick-child absence is for; no data about the child.', access: { read: ['owner', ...HR, 'app'], write: ['owner', ...HR, 'app'] } }),
+    inHours: f.boolean({ label: 'In hours', description: 'A release taken in hours (PL18, PL19); the first of the year decides for the year.' }),
     planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },

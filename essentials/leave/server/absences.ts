@@ -2,7 +2,8 @@ import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/se
 import { f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
-import { addDays, isDay, overlaps, round, type Day, type Facts } from '../rules/core'
+import { addDays, isDay, overlaps, round, type Day, type Facts, type PlannedDay } from '../rules/core'
+import type { AccountUnit } from '../rules/leave'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
@@ -67,6 +68,41 @@ async function childLimit(
   return { over: false, issue: '' }
 }
 
+/** One day of a release in hours: the hours asked for, at most what the day plans, as a share of the day. */
+function inHoursOf(plan: readonly PlannedDay[], hours: number, unit: AccountUnit, takes: boolean): CountedDay[] {
+  const p = plan[0]
+  if (!p || p.hours <= 0 || (p.reason !== 'working' && p.reason !== 'company-day')) return []
+  const h = round(Math.min(hours, p.hours), 2)
+  const share = round(h / p.hours, 4)
+  return [{ date: p.date, share, hours: h, amount: takes ? (unit.unit === 'hours' ? h : share) : 0 }]
+}
+
+/**
+ * PL18, PL19: the person takes the release in days or in hours, chosen with the first request of the year and
+ * kept for it. In hours a part-timer gets the hours pro rata to the FTE, rounded up to a full hour.
+ */
+export function chosenLimit(input: { type: TypeDef; country: string | null; facts: Facts; mine: readonly Absence[]; inHours: boolean; days: readonly CountedDay[]; on: Day }): { over: boolean; issue: string } {
+  const year = input.on.slice(0, 4)
+  const same = input.mine
+    .filter((a) => typeOfAbsence(a) === input.type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const chosen = same[0] ? Boolean(same[0].inHours) : input.inHours
+  if (chosen !== input.inHours) throw conflict(chosen ? 'This year the release is taken in hours' : 'This year the release is taken in days', [`chosen with the first request of ${year}`])
+  if (chosen) {
+    const fte = Math.min(1, input.facts.workingTime.find((w) => w.from <= input.on && (w.to === null || input.on <= w.to))?.fte ?? 1)
+    const full = valueOf(input.country, input.type.limit!.hoursKey, input.on)
+    if (full === null) return { over: false, issue: '' }
+    const limit = Math.ceil(round(full * fte, 6))
+    const used = same.reduce((s, a) => s + ((a.days ?? []) as CountedDay[]).reduce((x, d) => x + d.hours, 0), 0)
+    const these = input.days.reduce((s, d) => s + d.hours, 0)
+    return used + these > limit + 1e-6 ? { over: true, issue: `limit ${limit} hours, used ${used}` } : { over: false, issue: '' }
+  }
+  const limit = valueOf(input.country, input.type.limit!.key, input.on)
+  const used = same.reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0) + (input.type.acrossEmployers ? (input.facts.previous[input.type.acrossEmployers] ?? 0) : 0)
+  const these = limitDays(input.days)
+  return limit !== null && used + these > limit + 1e-6 ? { over: true, issue: `limit ${limit} days, used ${used}` } : { over: false, issue: '' }
+}
+
 /** The days of an absence as a limit counts them: each working day by its share. */
 const limitDays = (days: readonly CountedDay[]) => round(days.filter((d) => d.hours > 0).reduce((s, d) => s + d.share, 0), 4)
 
@@ -109,6 +145,7 @@ export type AbsenceInput = {
   partTimeWork?: boolean | null
   planned?: boolean | null
   child?: number | null
+  hours?: number | null
 }
 
 /**
@@ -154,7 +191,11 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     const state = await stateOf(ctx, employment)
     const plan = await plannedDays(ctx, employment.ref, input.startDate, input.endDate)
     const takes = type.counts !== 'none'
-    const days: CountedDay[] = countDays({ unit: state.unit, plan, from: input.startDate, to: input.endDate, half, takes })
+    // PL18, PL19: a release taken in hours is one day with the hours asked for, at most the day's planned hours.
+    const inHours = input.hours !== undefined && input.hours !== null
+    if (inHours && (type.limit?.choose !== 'days-or-hours-per-year' || input.startDate !== input.endDate || half !== 'none')) throw invalid('Only a release chosen in hours is asked for in hours, one day at a time', ['hours'])
+    const days: CountedDay[] = inHours ? inHoursOf(plan, input.hours!, state.unit, takes) : countDays({ unit: state.unit, plan, from: input.startDate, to: input.endDate, half, takes })
+    if (inHours && !days.length) throw invalid('This day is no working day', ['startDate'])
     const amount = totalOf(days)
     if (takes && amount <= 0) throw invalid('These days are no working days', ['period: holidays and days off take nothing'])
 
@@ -169,7 +210,17 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     }
     // A type's own limit counts days (a half day as half), also where the account keeps hours; the previous
     // employer's days count where the law says so (on-demand leave, PL13).
-    const limit = type.limit?.per === 'child' ? null : type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
+    if (type.requiresFlag && !state.facts.flags.some((f) => f.kind === type.requiresFlag && f.from <= input.startDate && (f.to === null || input.startDate <= f.to))) {
+      throw conflict('HR confirms this first', [`flag ${type.requiresFlag}: HR records that the person may use it this year`])
+    }
+    if (type.limit?.choose === 'days-or-hours-per-year') {
+      const checked = chosenLimit({ type, country, facts: state.facts, mine, inHours, days, on: input.startDate })
+      if (checked.over) {
+        if (!hr) throw conflict('More than the law allows this year', [checked.issue])
+        warning = 'over-limit'
+      }
+    }
+    const limit = type.limit?.per === 'child' || type.limit?.choose ? null : type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
     if (type.limit?.per === 'child') {
       const checked = await childLimit(ctx, { type, country, employment: employment.ref, facts: state.facts, mine, child: input.child ?? null, these: limitDays(days), on: input.startDate })
       if (checked.over) {
@@ -221,6 +272,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
       partTimeWork: hr && input.partTimeWork ? true : null,
       planned: input.planned ? true : null,
       child: type.limit?.per === 'child' ? (input.child ?? null) : null,
+      inHours: inHours ? true : null,
       state: 'requested' as const,
     }
     return { data, amount, unit: state.unit.unit, warning }
@@ -243,6 +295,7 @@ export const requestAbsence = defineAction(
       employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
       partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
       planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
+      hours: f.number({ min: 0.25, max: 24, label: 'Hours', description: 'PL art. 188 or force majeure taken in hours: the hours of one day.' }),
       child: f.number({ integer: true, min: 1, max: 20, label: 'Child', description: 'For a sick child: which of the person’s children, 1 for the first; no data about the child is kept.' }),
     },
     output: {

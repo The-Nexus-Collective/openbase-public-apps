@@ -554,6 +554,11 @@
             ]
           }
         },
+        "inHours": {
+          "type": "boolean",
+          "label": "In hours",
+          "description": "A release taken in hours (PL18, PL19); the first of the year decides for the year."
+        },
         "planned": {
           "type": "boolean",
           "label": "In the leave plan",
@@ -1799,6 +1804,14 @@
         "saveBirth",
         "births.access"
       ]
+    },
+    {
+      "id": "R23",
+      "text": "A Polish childcare (art. 188) or force-majeure release is taken in days or in hours, chosen with the first request of the year and kept for it; in hours a part-timer gets the hours pro rata, rounded up to a full hour. Art. 188 needs HR's confirmation for the year that the person is the parent who uses it.",
+      "enforcedBy": [
+        "requestAbsence",
+        "saveFact"
+      ]
     }
   ],
   "scenarios": [
@@ -2304,6 +2317,18 @@
       "given": "a recorded birth",
       "when": "the employee tries to record one, and a colleague and the manager read the births",
       "then": "the employee is refused; the colleague and the manager read nothing"
+    },
+    {
+      "id": "S43",
+      "rule": "R23",
+      "covers": [
+        "saveFact",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a full-time Polish employee",
+      "when": "they ask for art. 188 before and after HR confirms it, take 2 hours, then a whole day, then 8 and 6 hours, then one more hour",
+      "then": "it is refused before HR confirms; the 2 hours fix hours for the year so the whole day is refused; 16 hours fit, the 17th is refused"
     }
   ],
   "confirmed": true
