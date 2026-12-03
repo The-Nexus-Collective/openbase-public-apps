@@ -15,7 +15,7 @@ export const CATEGORIES: Record<string, string> = {
   '105': 'Membership', '106': 'Passport', '107': 'Reward Program', '108': 'Social Security Number', '109': 'Wireless Router',
   '110': 'Server', '111': 'Email Account', '112': 'API Credential', '113': 'Medical Record', '114': 'SSH Key', '115': 'Crypto Wallet',
 }
-const PLAIN = ['string', 'url', 'phone', 'menu', 'gender', 'reference']
+const PLAIN = ['string', 'menu', 'gender', 'reference']
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 const MAX_UNPACKED_BYTES = 256 * 1024 * 1024
@@ -40,15 +40,16 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
     if (!item.totp) { item.totp = text(raw); return [] }
     return [{ label, value: text(raw), concealed: true, kind: 'otp' }]
   }
-  if (kind === 'concealed' || kind === 'creditCardNumber') return raw ? [{ label, value: text(raw), concealed: true }] : []
-  if (kind === 'creditCardType') return raw ? [{ label, value: cardTypeName(text(raw)), concealed: false }] : []
+  if (kind === 'concealed' || kind === 'creditCardNumber') return raw ? [{ label, value: text(raw), concealed: true, kind: kind === 'concealed' ? 'password' : 'cardNumber' }] : []
+  if (kind === 'creditCardType') return raw ? [{ label, value: cardTypeName(text(raw)), concealed: false, kind: 'menu' }] : []
+  if (kind === 'url' || kind === 'phone') return raw ? [{ label, value: text(raw), concealed: false, kind }] : []
   if (PLAIN.includes(kind)) return raw ? [{ label, value: text(raw), concealed: false }] : []
-  if (kind === 'email') return raw?.email_address ? [{ label, value: text(raw.email_address), concealed: false }] : []
-  if (kind === 'date') return typeof raw === 'number' ? [{ label, value: new Date(raw * 1000).toISOString().slice(0, 10), concealed: false }] : []
-  if (kind === 'monthYear') return typeof raw === 'number' ? [{ label, value: `${String(raw % 100).padStart(2, '0')}/${Math.floor(raw / 100)}`, concealed: false }] : []
+  if (kind === 'email') return raw?.email_address ? [{ label, value: text(raw.email_address), concealed: false, kind: 'email' }] : []
+  if (kind === 'date') return typeof raw === 'number' ? [{ label, value: new Date(raw * 1000).toISOString().slice(0, 10), concealed: false, kind: 'date' }] : []
+  if (kind === 'monthYear') return typeof raw === 'number' ? [{ label, value: `${String(raw % 100).padStart(2, '0')}/${Math.floor(raw / 100)}`, concealed: false, kind: 'expiry' }] : []
   if (kind === 'address') {
     const line = ['street', 'city', 'state', 'zip', 'country'].map((k) => text(raw?.[k])).filter(Boolean).join(', ')
-    return line ? [{ label, value: line, concealed: false }] : []
+    return line ? [{ label, value: line, concealed: false, kind: 'address' }] : []
   }
   if (kind === 'sshKey') {
     const fields: Field[] = []
@@ -91,7 +92,7 @@ function mapItem(raw: Raw, skip: (reason: string) => void, t?: T): Contents {
   for (const f of Array.isArray(details.loginFields) ? details.loginFields : []) {
     if (f.designation === 'username') content.username = text(f.value)
     else if (f.designation === 'password') content.password = text(f.value)
-    else if (text(f.value)) loginExtras.push({ label: text(f.name) || text(f.id) || (t?.('importField') ?? 'Field'), value: text(f.value), concealed: f.fieldType === 'P' })
+    else if (text(f.value)) loginExtras.push({ label: text(f.name) || text(f.id) || (t?.('importField') ?? 'Field'), value: text(f.value), concealed: f.fieldType === 'P', ...(f.fieldType === 'P' ? { kind: 'password' } : {}) })
   }
   if (category === '005' && !content.password) content.password = text(details.password)
   if (loginExtras.length) content.sections.push({ title: t?.('importLoginFields') ?? 'Login fields', fields: loginExtras })

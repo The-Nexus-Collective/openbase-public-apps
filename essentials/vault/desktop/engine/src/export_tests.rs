@@ -30,7 +30,7 @@ fn login() -> Contents {
         sections: vec![Section {
             title: "Security".into(),
             fields: vec![
-                field("recovery", "r-code", true, &[]),
+                field("recovery", "r-code", true, &[("kind", "password")]),
                 field("hint", "blue", false, &[]),
                 field("renewal", "2030-01-31", false, &[("kind", "date")]),
                 field("support", "help@example.com", false, &[("kind", "email")]),
@@ -110,10 +110,7 @@ fn a_1pux_export_reads_back_with_every_field_archived_items_and_vaults() {
         [("Personal", true, false, 3), ("Work", false, true, 2)]
     );
     let back = |n: usize, m: usize| serde_json::to_value(&vaults[n].items[m].contents).unwrap();
-    let mut expected = serde_json::to_value(login()).unwrap();
-    expected["sections"][0]["fields"][2] = json!({ "label": "renewal", "value": "2030-01-31", "concealed": false });
-    expected["sections"][0]["fields"][3] = json!({ "label": "support", "value": "help@example.com", "concealed": false });
-    assert_eq!(back(0, 0), expected);
+    assert_eq!(back(0, 0), serde_json::to_value(login()).unwrap());
     assert_eq!(vaults[0].items[0].source, "a");
     assert_eq!(back(0, 1), serde_json::to_value(password()).unwrap());
     let mut recipe = serde_json::to_value(note()).unwrap();

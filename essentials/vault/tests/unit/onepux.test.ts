@@ -27,7 +27,7 @@ it('maps a login with every field 1Password keeps', () => {
   expect(vault!.items[0]!.content).toEqual({
     ...EMPTY, title: 'Mail', kind: 'login', username: 'me@x', password: 'pw', url: 'https://mail', notes: 'note', favorite: true, type: 'Login',
     urls: [{ label: 'Admin', url: 'https://admin' }], totp: 'otpauth://totp/x?secret=GEZDGNBV', tags: ['work'],
-    sections: [{ title: 'Login fields', fields: [{ label: 'pin', value: '1234', concealed: true }] }, { title: 'Security', fields: [{ label: 'recovery', value: 'r-code', concealed: true }, { label: 'hint', value: 'blue', concealed: false }] }],
+    sections: [{ title: 'Login fields', fields: [{ label: 'pin', value: '1234', concealed: true, kind: 'password' }] }, { title: 'Security', fields: [{ label: 'recovery', value: 'r-code', concealed: true, kind: 'password' }, { label: 'hint', value: 'blue', concealed: false }] }],
   })
   expect(vault!.items[0]!.source).toBe(login.uuid)
 })
@@ -44,7 +44,7 @@ it('keeps a credit card as a typed note with concealed number and readable expir
   })
 })
 
-it('writes card field kinds and ids from 1Password’s field ids, and leaves other types’ fields plain', () => {
+it('writes card field kinds and ids from 1Password’s field ids, and does not use card IDs for other categories', () => {
   const real = (id: string, title: string, value: Raw) => ({ title, id, value })
   const card = item('002', { title: 'Company Visa' }, { sections: [
     { title: '', name: '', fields: [real('cardholder', 'cardholder name', { string: 'A. Person' }), real('type', 'type', { creditCardType: 'visa' }), real('ccnum', 'number', { creditCardNumber: '4242424242424242' }), real('cvv', 'verification number', { concealed: '123' }), real('expiry', 'expiry date', { monthYear: 202808 }), real('validFrom', 'valid from', { monthYear: 202308 })] },
@@ -98,8 +98,8 @@ it('keeps identity dates, addresses, emails and SSH keys', () => {
   const ssh = item('114', { title: 'Server key' }, { sections: [{ title: '', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x' } } })] }] })
   const [a, b] = one([identity, ssh]).vaults[0]!.items
   expect(a!.content.sections[0]!.fields).toEqual([
-    { label: 'birth date', value: '2000-01-01', concealed: false },
-    { label: 'address', value: '1 Main, Town, 00-001, pl', concealed: false, id: 'address' },
+    { label: 'birth date', value: '2000-01-01', concealed: false, kind: 'date' },
+    { label: 'address', value: '1 Main, Town, 00-001, pl', concealed: false, kind: 'address', id: 'address' },
     { label: 'email', value: 'me@x', concealed: false, kind: 'email', id: 'email' },
   ])
   expect(b!.content).toMatchObject({ type: 'SSH Key', sections: [{ fields: [
@@ -139,7 +139,7 @@ it('maps SSH keys, bank accounts, databases, identities and email accounts by 1P
   expect(ids(c)).toEqual([[['database_type', 'menu', false], ['hostname', undefined, false], ['port', undefined, false], ['password', 'password', true]]])
   expect(d!.sections.map((section) => section.fields.map((f) => [f.id, f.kind, f.value]))).toEqual([
     [['firstname', undefined, 'Ada'], ['birthdate', 'date', '2000-01-01']],
-    [['address', undefined, '1 Main, Town, 00-001, pl'], ['cellphone', 'phone', '+48 600 100 200']],
+    [['address', 'address', '1 Main, Town, 00-001, pl'], ['cellphone', 'phone', '+48 600 100 200']],
     [['email', 'email', 'ada@example.com']],
   ])
   expect(ids(e)).toEqual([

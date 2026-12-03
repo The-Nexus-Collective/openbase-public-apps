@@ -151,7 +151,7 @@ impl Importer {
             let name = self.sources.get(self.index).map_or_else(String::new, |s| s.name.clone());
             match &self.current {
                 Some(import) => {
-                    msg_with("importingProgress", &[("name", &name), ("done", &import.imported.to_string()), ("total", &import.total.to_string())])
+                    msg_with("importingProgress", &[("name", &name), ("done", &import.processed().to_string()), ("total", &import.total.to_string())])
                 }
                 None => msg_with("importPreparing", &[("name", &name)]),
             }

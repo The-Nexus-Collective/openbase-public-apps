@@ -243,6 +243,27 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     const after = readVersions(() => t.key, t.vault, restored, await history(restored))
     expect(after.rows[0]).toMatchObject({ version: 6, current: true, passwordChanged: true, contents: { password: 'one', sections: [{ title: 'Extra', collapsed: true, fields: [{ label: 'PIN', value: '1', concealed: true, kind: 'pin' }] }] } })
   })
+  it('keeps a previously imported item in Trash and allows its original record to be restored', async () => {
+    const t = await team()
+    const rows = imports(t, 2)
+    const send = (items: typeof rows) => bob.action<{ results: Saved[]; inTrash?: number }>('importItems', { vault: t.vault.id, expectedVersion: t.vault.version, keyVersion: 1, items })
+    moved(t, await send(rows.slice(0, 1)))
+    const [item] = (await allItems(bob, t.vault.id)).items
+    moved(t, await bob.action<Answer>('deleteItem', { vault: t.vault.id, expectedVersion: t.vault.version, item: item!.id, expectedItemVersion: item!.version }))
+    const before = t.vault.version
+    expect(await send(rows.slice(0, 1))).toEqual({ results: [{ id: t.vault.id, version: before }], inTrash: 1 })
+    const resumed = moved(t, await send(rows))
+    expect(resumed.results).toHaveLength(2)
+    expect(resumed.inTrash).toBe(1)
+    const { items: [gone] } = await bob.action<{ items: Deleted[] }>('listDeletedItems', { vault: t.vault.id })
+    expect(gone?.id).toBe(item!.id)
+    const restored = moved(t, await bob.action<{ results: [Vault, Item] }>('restoreItem', {
+      vault: t.vault.id, expectedVersion: t.vault.version, item: gone!.id, keyId: gone!.keyId,
+      expectedItemVersion: gone!.version, payload: restoredPayload(t.key, t.vault, t.vault.id, gone!),
+    })).results[1]
+    expect(restored.id).toBe(item!.id)
+    expect((await allItems(bob, t.vault.id)).items).toHaveLength(2)
+  })
   it('[S13] imports encrypted items in atomic batches and pages through them', async () => {
     const t = await team()
     const before = t.vault.version

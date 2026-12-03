@@ -148,11 +148,34 @@ const importItems = defineAction(app, {
   editor(ctx, vault)
   if (input.keyVersion !== vault.keyVersion) conflict()
   const rows = batch<ImportRow>(input.items, ['keyId', 'payload'], 'keyId', (row) => { uuid(row.keyId as string) })
+  // The unique index only covers live rows. Preserve a matching Trash entry
+  // so this import cannot take the ID that Restore needs.
+  const keyIds = rows.map((row) => row.keyId)
+  const items = ctx.db.collection('items')
+  const existing = new Set<string>(), deleted = new Set<string>()
+  for (let at = 0; at < keyIds.length; at += 45) {
+    const ids = keyIds.slice(at, at + 45)
+    const query = { where: { vault: vault.id, keyId: { in: ids } }, limit: ids.length } as const
+    const active = await items.list(query)
+    active.forEach((row) => existing.add(row.keyId))
+    let absent = ids.filter((id) => !existing.has(id))
+    while (absent.length) {
+      // Old clients may have left more than one deleted record for an ID.
+      // Keep querying unmatched IDs rather than assuming one result per ID.
+      const trash = await items.list({ where: { vault: vault.id, keyId: { in: absent } }, limit: absent.length, deleted: true })
+      if (!trash.length) break
+      trash.forEach((row) => deleted.add(row.keyId))
+      absent = absent.filter((id) => !deleted.has(id))
+    }
+  }
+  const inTrash = rows.filter((row) => deleted.has(row.keyId) && !existing.has(row.keyId)).length
+  const fresh = rows.filter((row) => !existing.has(row.keyId) && !deleted.has(row.keyId))
+  if (!fresh.length) return { results: [{ id: vault.id, version: vault.version }], inTrash }
   const { results } = await ctx.db.atomic({ operations: [
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
-    ...rows.map((row): Operation => ({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: row.keyId, keyVersion: vault.keyVersion, payload: row.payload } })),
+    ...fresh.map((row): Operation => ({ op: 'insert', collection: 'items', data: { vault: vault.id, keyId: row.keyId, keyVersion: vault.keyVersion, payload: row.payload } })),
   ] })
-  return { results: slim(results as Row[]) as Batch['results'] }
+  return { results: slim(results as Row[]) as Batch['results'], inTrash }
 })
 const updateItems = defineAction(app, {
   description: 'Replace up to 90 items of one vault in one atomic batch, each re-encrypted locally for its next revision, for changes to many items at once such as renaming a tag. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',

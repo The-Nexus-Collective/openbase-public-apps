@@ -39,7 +39,8 @@
                       {
                         "label": "pin",
                         "value": "1234",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       },
                       {
                         "label": "by-id",
@@ -65,12 +66,14 @@
                       {
                         "label": "recovery",
                         "value": "r-code",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       },
                       {
                         "label": "n",
                         "value": "",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       }
                     ]
                   }
@@ -115,7 +118,8 @@
                       {
                         "label": "number",
                         "value": "4111111111111111",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "cardNumber"
                       },
                       {
                         "label": "expiry",
@@ -127,7 +131,8 @@
                       {
                         "label": "old expiry",
                         "value": "01/1999",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "expiry"
                       },
                       {
                         "label": "type",
@@ -139,7 +144,8 @@
                       {
                         "label": "phone",
                         "value": "+48 1",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "phone"
                       },
                       {
                         "label": "menu",
@@ -154,7 +160,8 @@
                       {
                         "label": "url",
                         "value": "https://bank",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "url"
                       },
                       {
                         "label": "gender",
@@ -783,22 +790,26 @@
                       {
                         "label": "birth date",
                         "value": "2000-01-01",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "moon",
                         "value": "1969-07-20",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "far",
                         "value": "+010000-01",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "address",
                         "value": "1 Main, Town, 00-001, pl",
                         "concealed": false,
+                        "kind": "address",
                         "id": "address"
                       },
                       {
@@ -1051,7 +1062,8 @@
                       {
                         "label": "pin",
                         "value": "1234",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       },
                       {
                         "label": "by-id",
@@ -1077,12 +1089,14 @@
                       {
                         "label": "recovery",
                         "value": "r-code",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       },
                       {
                         "label": "n",
                         "value": "",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "password"
                       }
                     ]
                   }
@@ -1127,7 +1141,8 @@
                       {
                         "label": "number",
                         "value": "4111111111111111",
-                        "concealed": true
+                        "concealed": true,
+                        "kind": "cardNumber"
                       },
                       {
                         "label": "expiry",
@@ -1139,7 +1154,8 @@
                       {
                         "label": "old expiry",
                         "value": "01/1999",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "expiry"
                       },
                       {
                         "label": "type",
@@ -1151,7 +1167,8 @@
                       {
                         "label": "phone",
                         "value": "+48 1",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "phone"
                       },
                       {
                         "label": "menu",
@@ -1166,7 +1183,8 @@
                       {
                         "label": "url",
                         "value": "https://bank",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "url"
                       },
                       {
                         "label": "gender",
@@ -1795,22 +1813,26 @@
                       {
                         "label": "birth date",
                         "value": "2000-01-01",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "moon",
                         "value": "1969-07-20",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "far",
                         "value": "+010000-01",
-                        "concealed": false
+                        "concealed": false,
+                        "kind": "date"
                       },
                       {
                         "label": "address",
                         "value": "1 Main, Town, 00-001, pl",
                         "concealed": false,
+                        "kind": "address",
                         "id": "address"
                       },
                       {

@@ -10,7 +10,7 @@ use crate::text::{msg, msg_with};
 
 pub const MAX_EXPORT_BYTES: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
-const PLAIN: [&str; 6] = ["string", "url", "phone", "menu", "gender", "reference"];
+const PLAIN: [&str; 4] = ["string", "menu", "gender", "reference"];
 pub(crate) const CATEGORIES: [(&str, &str); 22] = [
     ("001", "Login"),
     ("002", "Credit Card"),
@@ -167,6 +167,11 @@ pub(crate) fn field(label: &str, value: String, concealed: bool) -> Field {
     Field { label: label.into(), value, concealed, extra: Map::new() }
 }
 
+fn typed(mut field: Field, kind: &str) -> Field {
+    field.extra.insert("kind".into(), Value::String(kind.into()));
+    field
+}
+
 fn iso_date(seconds: f64) -> Result<String, ImportError> {
     let ms = (seconds * 1000.0).trunc();
     if !ms.is_finite() || ms.abs() > 8.64e15 {
@@ -206,33 +211,29 @@ fn convert(label: &str, value: Option<&Value>, totp: &mut String, skip: &mut Vec
             *totp = text(raw);
             Vec::new()
         }
-        "totp" => plain(true)
-            .into_iter()
-            .map(|mut f| {
-                f.extra.insert("kind".into(), Value::String("otp".into()));
-                f
-            })
-            .collect(),
-        "creditCardType" if truthy(raw) => vec![field(label, item_types::card_type_name(&text(raw)), false)],
+        "totp" => plain(true).into_iter().map(|f| typed(f, "otp")).collect(),
+        "creditCardType" if truthy(raw) => vec![typed(field(label, item_types::card_type_name(&text(raw)), false), "menu")],
         "creditCardType" => Vec::new(),
-        "concealed" | "creditCardNumber" => plain(true),
+        "concealed" => plain(true).into_iter().map(|f| typed(f, "password")).collect(),
+        "creditCardNumber" => plain(true).into_iter().map(|f| typed(f, "cardNumber")).collect(),
+        "url" | "phone" => plain(false).into_iter().map(|f| typed(f, kind)).collect(),
         kind if PLAIN.contains(&kind) => plain(false),
         "email" => {
             let address = get(raw, "email_address");
-            if truthy(address) { vec![field(label, text(address), false)] } else { Vec::new() }
+            if truthy(address) { vec![typed(field(label, text(address), false), "email")] } else { Vec::new() }
         }
         "date" => match raw.and_then(Value::as_f64) {
-            Some(seconds) => vec![field(label, iso_date(seconds)?, false)],
+            Some(seconds) => vec![typed(field(label, iso_date(seconds)?, false), "date")],
             None => Vec::new(),
         },
         "monthYear" => match raw.and_then(Value::as_f64) {
-            Some(n) => vec![field(label, month_year(n), false)],
+            Some(n) => vec![typed(field(label, month_year(n), false), "expiry")],
             None => Vec::new(),
         },
         "address" => {
             let parts: Vec<String> =
                 ["street", "city", "state", "zip", "country"].iter().map(|k| text(get(raw, k))).filter(|s| !s.is_empty()).collect();
-            if parts.is_empty() { Vec::new() } else { vec![field(label, parts.join(", "), false)] }
+            if parts.is_empty() { Vec::new() } else { vec![typed(field(label, parts.join(", "), false), "address")] }
         }
         "sshKey" => {
             let mut fields = Vec::new();
@@ -321,7 +322,9 @@ fn map_item(raw: &Value, skip: &mut Vec<String>) -> Result<Contents, ImportError
             Some("username") => contents.username = text(f.get("value")),
             Some("password") => contents.password = text(f.get("value")),
             _ if !text(f.get("value")).is_empty() => {
-                extras.push(field(&label_of(f, "name"), text(f.get("value")), f.get("fieldType").and_then(Value::as_str) == Some("P")));
+                let concealed = text(f.get("fieldType")) == "P";
+                let extra = field(&label_of(f, "name"), text(f.get("value")), concealed);
+                extras.push(if concealed { typed(extra, "password") } else { extra });
             }
             _ => {}
         }

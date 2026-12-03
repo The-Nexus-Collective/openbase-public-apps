@@ -36,7 +36,10 @@ On the web, switching away from the Vault tab locks it and clears unsaved
 edits and setup input. Save before switching tabs. Keep the tab active while
 importing. A batch that was already sent can still finish, but no new batch
 is sent after locking. After you unlock, select the same import file and
-destination vault to skip items already imported there.
+destination vault to skip items already imported there. On the web, choose
+each shared destination explicitly. Owners and editors can import into vaults
+they can edit. If items from the export are already in Trash, import leaves
+them there; use Restore to bring them back.
 
 In Web Vault, owners can open **More → Edit vault** to change a vault's
 name or picture. The new name and picture are encrypted together before

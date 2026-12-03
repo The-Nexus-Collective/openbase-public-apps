@@ -39,6 +39,12 @@ pub fn default_targets(sources: &[ParsedVault], targets: &[Target]) -> Vec<Optio
         .collect()
 }
 
+impl Import {
+    pub fn processed(&self) -> usize {
+        self.total - self.todo.len()
+    }
+}
+
 impl<S: DeviceStore> Vaults<S> {
     pub fn import_targets(&mut self, session: &mut Session) -> Vec<Target> {
         if session.locked() {
@@ -113,7 +119,9 @@ impl<S: DeviceStore> Vaults<S> {
             opened.held.vault.version = touched.version;
         }
         import.todo.drain(..rows.len());
-        import.imported += rows.len();
+        let imported = written.len() - 1;
+        import.imported += imported;
+        import.already += rows.len() - imported;
         if import.todo.is_empty() {
             self.load(session, &import.vault)?;
         }

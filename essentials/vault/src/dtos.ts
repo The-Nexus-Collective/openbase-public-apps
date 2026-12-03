@@ -70,7 +70,7 @@ export type Responses = {
   createVault: { results: [VaultRecord, GrantRecord] }
   listItems: ItemsPage
   saveItem: { results: [VaultRecord, ItemRecord] }
-  importItems: Batch
+  importItems: Batch & { inTrash?: number }
   updateItems: Batch
   deleteItem: { results: [VaultRecord, Removed] }
   listDeletedItems: { items: DeletedItem[]; hasMore?: boolean }
