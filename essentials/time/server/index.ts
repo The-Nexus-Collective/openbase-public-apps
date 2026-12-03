@@ -1,7 +1,7 @@
 import { createWorker } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { accountBalance, allowApp, bookAccount, drawingApps, drawTimeOff, myBalances, releaseTimeOff, reverseBooking } from './account'
-import { entryCreated, entryUpdated, flagChanged, flagCreated, owedDays } from './days'
+import { entryCreated, entryUpdated, flagChanged, flagCreated } from './days'
 import { clockIn, clockOut, myEmployments, saveEntry, withdrawEntry } from './entries'
 import { collectPdf, exportTimesheet, listEntries, timesheetDays, workingTimeRules } from './extras'
 import { endFlag, setFlag } from './flags'
@@ -11,9 +11,9 @@ import { assignPolicy, endAssignment, savePolicy } from './policies'
 import { saveHrScope, scopeCreated, scopeUpdated } from './scopes'
 import { closeMonth, closeMonths, exportMonth, holdRecords, reopenMonth, retention } from './months'
 import { legalEntityList, saveSettings } from './settings'
-import { askApprovals, decideWeek, weekApproved, weekDecided, weekRejected, weekWithdrawn } from './weeks'
+import { askApprovals, decideWeek, expireWeek, weekApproved, weekDecided, weekRejected, weekWithdrawn } from './weeks'
 
 export default createWorker(app, {
   actions: { saveSettings, legalEntityList, clockIn, clockOut, saveEntry, withdrawEntry, myEmployments, setFlag, endFlag, decideWeek, accountBalance, drawTimeOff, releaseTimeOff, bookAccount, reverseBooking, myBalances, allowApp, drawingApps, closeMonth, reopenMonth, exportMonth, holdRecords, listEntries, exportTimesheet, workingTimeRules, collectPdf, timesheetDays, savePolicy, assignPolicy, endAssignment, saveHrScope },
-  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, owedDays, absenceApproved, absenceCancelled, absenceChanged, recompute, scopeCreated, scopeUpdated },
+  triggers: { entryCreated, entryUpdated, flagCreated, flagChanged, remindMissing, remindClock, askApprovals, weekApproved, weekRejected, weekWithdrawn, weekDecided, closeMonths, retention, expireWeek, absenceApproved, absenceCancelled, absenceChanged, recompute, scopeCreated, scopeUpdated },
 })

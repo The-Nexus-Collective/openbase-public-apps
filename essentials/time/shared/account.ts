@@ -14,3 +14,21 @@ export function creditedHours(lines: readonly { date: string; hours: number }[],
   }
   return Math.round(total * 100) / 100
 }
+
+const isoWeekday = (day: string) => {
+  const w = new Date(`${day}T00:00:00Z`).getUTCDay()
+  return w === 0 ? 7 : w
+}
+
+/** Counting per week (T11): the daily lines of a running account become one per week, on its Sunday or the span's last day. */
+export function perWeek(lines: readonly { date: string; hours: number }[], to: string): { date: string; hours: number; kind: string; supplement: number }[] {
+  const byWeek = new Map<string, number>()
+  for (const l of lines) {
+    const d = new Date(`${l.date}T12:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 7 - isoWeekday(l.date))
+    const sunday = d.toISOString().slice(0, 10)
+    const date = sunday > to ? to : sunday
+    byWeek.set(date, Math.round(((byWeek.get(date) ?? 0) + l.hours) * 100) / 100)
+  }
+  return [...byWeek.entries()].filter(([, h]) => h !== 0).map(([date, hours]) => ({ date, hours, kind: 'week', supplement: 0 }))
+}

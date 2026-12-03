@@ -26,8 +26,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveEntry, clockOut
 - **R10** An entry is read by the person, the workspace manager of the person and HR (Time admins); colleagues do not read it (T18). A withdrawn or rejected entry stays readable but counts for nothing; entries are kept at least two years.
   - Enforced by: entries.access
-- **R11** A running clock is read by the person and HR; a manager reads it only while the legal entity allows live presence (T18), through the clock's visibleTo.
-  - Enforced by: clocks.access, clockIn
+- **R11** A running clock is read by the person and HR; a manager reads it only while the legal entity allows live presence (T18), through the clock's visibleTo. Where the law asks for monitoring to be announced ahead (Poland: two weeks, PL40), live presence starts that many days after the announcement at the earliest.
+  - Enforced by: clocks.access, clockIn, saveSettings
 - **R12** A person sees their running employments in HR Core with the legal entity, so the clock asks which one only when there are several.
   - Enforced by: myEmployments
 - **R13** Time computes every workday with the country rules of the employment's legal entity, as the app: worked and break minutes, limits and missing breaks as warnings that never block saving (T9), and the hours per premium window (T16). A legal entity in a country without rules gets none, and HR sees it.
@@ -42,8 +42,8 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveSettings, settings.values
 - **R18** Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.
   - Enforced by: weeks.ask, decideWeek, weeks.lifecycle
-- **R19** An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR.
-  - Enforced by: weeks.approve, weeks.reject, weeks.withdraw
+- **R19** An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR. A week nobody decides within the legal entity's days (30 unless set; 0 never) expires: Time withdraws the request, its late changes count for nothing and the person is told (§10).
+  - Enforced by: weeks.approve, weeks.reject, weeks.withdraw, weeks.expire, saveSettings
 - **R20** A new exception after a decision, also a second change on a day already decided, opens the week again; a week whose exceptions are gone before anyone was asked has nothing to approve.
   - Enforced by: weeks.reopen, weeks.clear
 - **R21** A week is read by the person, their manager and HR; only the manager and HR decide it in Time, never the person; Time's own steps (ask, withdraw, reopen, clear) run only as the app.
@@ -58,7 +58,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: drawTimeOff, releaseTimeOff, allowApp
 - **R26** An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.
   - Enforced by: account.access, myBalances
-- **R27** A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11).
+- **R27** A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11). A legal entity may count it per week instead: a week's days offset each other and the week's result is booked on its last day (§11).
   - Enforced by: saveSettings, myBalances
 - **R28** A month closes by itself on the legal entity's close day of the following month, or by HR before it: the overtime of a period ending with the month is booked on the account once, and the month's totals are kept (T3).
   - Enforced by: closeMonth, months.close
@@ -70,7 +70,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: exportMonth
 - **R32** Entries past the country's retention are deleted for good every night, unless HR holds the person's records for a dispute; without country rules nothing is deleted; only HR sets and reads holds (T17, PQ8).
   - Enforced by: holdRecords, holds.access
-- **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year; only the person, their manager and HR read them (§21).
+- **R33** Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).
   - Enforced by: listEntries, clockIn, saveEntry
 - **R34** A person's timesheet over at most a year exports as a CSV file with every entry, its change and reason, for an inspection or the person's request (G9, PL31): by the person, their manager or HR; the file is read by the person and HR only.
   - Enforced by: exportTimesheet, exports.access
@@ -732,6 +732,41 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When they open the day, a colleague tries, and they export it as PDF
 - Then the day shows 4 hours; the colleague is refused; the PDF is collected
 - Covers: timesheetDays, exportTimesheet, collectPdf
+
+### S93 (R19)
+
+- Given a late change on a week asked about in Approvals
+- When its timer runs before anyone decided
+- Then the request is withdrawn, the week and the change are expired; a second run changes nothing
+- Covers: weeks.expire
+
+### S94 (R27)
+
+- Given a legal entity counting per week: +2 h on Monday, -2 h on Tuesday, +1.5 h the week after
+- When the account is computed
+- Then the first week books nothing, the second 1.5 h on its Sunday
+- Covers: myBalances
+
+### S95 (R33)
+
+- Given an employee's confirmed entries on a day
+- When a program lists the day's entries in state confirmed
+- Then it gets only confirmed entries
+- Covers: listEntries
+
+### S96 (R11) - refused
+
+- Given a Polish legal entity turning on live presence from 1 March
+- When HR saves it without an announcement day, or announced on 20 February
+- Then both are refused; announced on 10 February it saves; a German one needs no announcement
+- Covers: saveSettings
+
+### S100 (R19) - refused
+
+- Given a week asked about in Approvals
+- When HR, the manager or the person tries to expire it by hand
+- Then each is refused; only Time expires a week, when its days ran out
+- Covers: weeks.expire
 
 ## Shared data
 

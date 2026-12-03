@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { legalEntities } from '../shared/hr'
-import { checkSetting, createValues, rulesState, SETTING_BASES, type RoomCheck, type SettingBasis, type Value } from '../rules/core'
+import { addDays, checkSetting, createValues, rulesState, SETTING_BASES, type RoomCheck, type SettingBasis, type Value } from '../rules/core'
 import { timePackFor } from '../rules/registry'
 import type { TimePack } from '../rules/time'
 import { LIMITS } from '../shared/settings'
@@ -75,6 +75,9 @@ export const saveSettings = defineAction(
       editDays: f.number({ integer: true, label: 'Days people change their entries' }),
       splitHours: f.number({ integer: true, label: 'Break that starts a new workday' }),
       livePresence: f.boolean({ label: 'Managers see who is clocked in' }),
+      liveAnnouncedOn: f.date({ label: 'Live presence announced on' }),
+      weekly: f.boolean({ label: 'Count overtime per week' }),
+      approvalExpiryDays: f.number({ min: 0, max: 365, integer: true, label: 'Approvals expire after days' }),
       countDeficits: f.boolean({ label: 'Count hours below target' }),
       coveredHours: f.number({ min: 0, max: 100, label: 'Hours a month covered by the salary' }),
       lowerCap: f.number({ min: -500, max: 0, label: 'Lowest balance' }),
@@ -98,6 +101,16 @@ export const saveSettings = defineAction(
     const reference = input.reference?.trim() || null
     if (basis !== 'company' && !reference) issues.push('reference: name and date of the agreement')
     if (entity) issues.push(...valueIssues(timePackFor(entity.country), values, input.validFrom, basis))
+    // Where the law asks for monitoring to be announced ahead (Poland: two weeks, PL40), live presence starts no earlier.
+    if (entity && input.livePresence) {
+      const pack = timePackFor(entity.country)
+      const key = `${(pack.country ?? '').toLowerCase()}.time.monitoringNoticeDays`
+      const row = pack.values.find((v) => v.key === key && v.validFrom <= input.validFrom && (v.validUntil === null || input.validFrom <= v.validUntil))
+      if (row && typeof row.value === 'number') {
+        if (!input.liveAnnouncedOn) issues.push(`liveAnnouncedOn: the day people were told; live presence starts ${row.value} days after it at the earliest (${row.source})`)
+        else if (addDays(input.liveAnnouncedOn, row.value) > input.validFrom) issues.push(`validFrom: at least ${row.value} days after the announcement (${row.source})`)
+      }
+    }
     if (issues.length || !entity) throw invalid('The settings are incomplete or below the law', issues)
     const data = {
       legalEntity: entity.ref,
@@ -107,6 +120,9 @@ export const saveSettings = defineAction(
       editDays: input.editDays ?? null,
       splitHours: input.splitHours ?? null,
       livePresence: input.livePresence ?? false,
+      liveAnnouncedOn: input.liveAnnouncedOn ?? null,
+      weekly: input.weekly ?? null,
+      approvalExpiryDays: input.approvalExpiryDays ?? null,
       countDeficits: input.countDeficits ?? null,
       coveredHours: input.coveredHours ?? null,
       lowerCap: input.lowerCap ?? null,

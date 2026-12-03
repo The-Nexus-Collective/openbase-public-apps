@@ -264,5 +264,15 @@
   "window_sunday": "Sunday",
   "window_holiday": "Holiday",
   "window_holiday_high": "Holiday 150 %",
-  "window_new_years_eve": "New Year's Eve"
+  "window_new_years_eve": "New Year's Eve",
+  "state_expired": "Expired",
+  "week_expired": "Expired",
+  "weekExpired": "Your changes of the week of {week} were not decided in time and count for nothing. Ask HR if they are still needed.",
+  "rule_pl_PL37_night_worker": "{hours} hours at night this period: a night worker (art. 151⁷ § 2 KP).",
+  "rule_pl_PL37_dangerous_night": "{hours} hours on a night of especially dangerous work: at most {limit} (art. 151⁷ § 4 KP).",
+  "flag_dangerous_work": "Especially dangerous or strenuous work",
+  "set_weekly": "Count overtime per week",
+  "policy_weekly": "Count overtime per week",
+  "liveAnnouncedOn": "Live presence announced on",
+  "approvalExpiryDays": "Approvals expire after days"
 }

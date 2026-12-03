@@ -36,6 +36,8 @@ const values = createValues(table.values as DatedValue[])
 const v = <T,>(key: string, on: Day) => values.get(key, on) as unknown as T
 
 const RULES = [
+  'pl.PL37.night-worker',
+  'pl.PL37.dangerous-night',
   'pl.PL22.report-by-day-2',
   'pl.PL30.saturday-holiday',
   'pl.PL35.daily-rest',
@@ -180,6 +182,20 @@ function limits({ facts, days, plan, span }: Parameters<TimePack['limits']>[0]):
     const average = inside.reduce((s, d) => s + d.workedMinutes, 0) / 60 / weeks
     const limit = v<number>('pl.time.weeklyMaxWithOvertime', span.to)
     if (average > limit) out.push(finding('pl.PL36.average-48', span.to, { hours: Math.round(average * 100) / 100, limit }))
+  }
+  // Night workers (art. 151⁷ § 2): at least 3 hours of night work on most workdays, or a quarter of the time at night.
+  const nightPer = inside.map((d) => ({ d, night: nightMinutes(facts, d.parts, d.date) }))
+  const nightTotal = nightPer.reduce((t, x) => t + x.night, 0)
+  const workedTotal = inside.reduce((t, d) => t + d.workedMinutes, 0)
+  const threeHours = v<number>('pl.time.nightWorkerDailyMinutes', span.to)
+  const nightWorker = inside.length > 0 && (nightPer.filter((x) => x.night >= threeHours).length * 2 > inside.length || nightTotal * 4 >= workedTotal) && nightTotal > 0
+  if (nightWorker) {
+    out.push(finding('pl.PL37.night-worker', span.to, { hours: hours(nightTotal) }, 'hr'))
+    // Especially dangerous or strenuous work: at most 8 hours on a day with night work (art. 151⁷ § 4).
+    for (const x of nightPer) {
+      const limit = v<number>('pl.time.dangerousNightMax', x.d.date)
+      if (x.night > 0 && flagged(facts.flags, 'dangerous-work', x.d.date) && x.d.workedMinutes > limit * 60) out.push(finding('pl.PL37.dangerous-night', x.d.date, { hours: hours(x.d.workedMinutes), limit }, 'hr'))
+    }
   }
   // One free Sunday in every four weeks (art. 151¹²).
   const sundays = eachDay(span).filter(isSunday)
@@ -331,7 +347,7 @@ export const plPack: TimePack = {
   firstDay: '2023-01-01',
   values: table.values as DatedValue[],
   rooms: table.rooms as Room[],
-  flags: ['exempt-from-hour-records', 'under-16', 'under-18', 'pregnant', 'parent-no-consent', 'reduced-daily-norm', 'disability-break', 'records-50-years'],
+  flags: ['dangerous-work', 'exempt-from-hour-records', 'under-16', 'under-18', 'pregnant', 'parent-no-consent', 'reduced-daily-norm', 'disability-break', 'records-50-years'],
   reviewed: null,
   rules: RULES,
   settable: [

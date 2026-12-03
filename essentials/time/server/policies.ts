@@ -25,6 +25,7 @@ export const savePolicy = defineAction(
       editDays: f.number({ min: LIMITS.editDays.min, max: LIMITS.editDays.max, integer: true, label: 'Days people change their entries' }),
       splitHours: f.number({ min: LIMITS.splitHours.min, max: LIMITS.splitHours.max, integer: true, label: 'Break that starts a new workday' }),
       countDeficits: f.boolean({ label: 'Count hours below target' }),
+      weekly: f.boolean({ label: 'Count overtime per week' }),
       coveredHours: f.number({ min: 0, max: 100, label: 'Hours a month covered by the salary' }),
       lowerCap: f.number({ min: -500, max: 0, label: 'Lowest balance' }),
       upperCap: f.number({ min: 0, max: 2000, label: 'Highest balance' }),

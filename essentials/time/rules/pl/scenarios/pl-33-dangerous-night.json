@@ -1,0 +1,41 @@
+{
+  "id": "pl-33",
+  "obligations": [
+    "PL37"
+  ],
+  "title": "Ten hours on a night of especially dangerous work warn",
+  "fn": "limits",
+  "facts": {
+    "flags": [
+      {
+        "kind": "dangerous-work",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "entries": [
+      {
+        "start": "2026-03-02T21:00",
+        "end": "2026-03-03T07:00"
+      }
+    ],
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-02"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL37.night-worker"
+    },
+    {
+      "rule": "pl.PL37.dangerous-night",
+      "data": {
+        "hours": 10,
+        "limit": 8
+      }
+    }
+  ]
+}

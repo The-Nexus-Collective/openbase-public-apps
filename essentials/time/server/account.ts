@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { addDays, addMonths, firstOfMonth, type Finding, type PlannedDay } from '../rules/core'
 import type { Entry, OvertimeLine } from '../rules/time'
 import { quietly, text } from '../shared/hr'
-import { creditedHours } from '../shared/account'
+import { creditedHours, perWeek } from '../shared/account'
 import type { Settings } from '../shared/settings'
 import { DAY, localDay, localTime } from '../shared/time'
 import { absentOf, contextOf, planOf, type Context } from './facts'
@@ -54,6 +54,9 @@ export async function openOvertime(ctx: Ctx, c: Context, person: string, employm
     findings.push(...result.findings)
     at = addDays(span.to, 1)
   }
+  // Counting per week (T11): a running account's daily differences become one line per week, on its last day in the span.
+  const weekly = !c.pack.period({ facts: c.facts, on: to }) && (await settingsFor(ctx, person, c.facts.legalEntity || null, to)).weekly
+  if (weekly) lines.splice(0, lines.length, ...perWeek(lines, to))
   const months = [...new Set(lines.map((l) => l.date.slice(0, 7)))]
   const perMonth = new Map<string, Settings>()
   for (const m of months) perMonth.set(m, await settingsFor(ctx, person, c.facts.legalEntity || null, `${m}-01`))

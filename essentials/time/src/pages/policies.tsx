@@ -8,14 +8,14 @@ import { attempt, formatDate, useT, useTimeAdmin } from '../i18n'
 type Policy = RecordOf<(typeof app)['collections']['policies']>
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const NUMBERS = ['editDays', 'splitHours', 'coveredHours', 'lowerCap', 'upperCap', 'timeOffFactor'] as const
-const SWITCHES = ['clock', 'timesheet', 'account', 'managersCorrect', 'countDeficits'] as const
+const SWITCHES = ['clock', 'timesheet', 'account', 'managersCorrect', 'countDeficits', 'weekly'] as const
 
 function PolicyDialog({ policy, onClose }: { policy: Policy | null; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'savePolicy')
   const [name, setName] = useState(policy?.name ?? '')
   const [note, setNote] = useState(policy?.note ?? '')
-  const [flags, setFlags] = useState<Record<string, boolean>>(Object.fromEntries(SWITCHES.map((k) => [k, policy?.[k] ?? true])))
+  const [flags, setFlags] = useState<Record<string, boolean>>(Object.fromEntries(SWITCHES.map((k) => [k, policy?.[k] ?? k !== 'weekly'])))
   const [nums, setNums] = useState<Record<string, string>>(Object.fromEntries(NUMBERS.map((k) => [k, policy?.[k] === null || policy?.[k] === undefined ? '' : String(policy[k])])))
   async function submit() {
     const numbers = Object.fromEntries(NUMBERS.filter((k) => nums[k] !== '').map((k) => [k, Number(nums[k])]))

@@ -1,14 +1,14 @@
 export const ENTRY_SOURCES = ['clock', 'timesheet', 'import'] as const
 export type EntrySource = (typeof ENTRY_SOURCES)[number]
 
-/** `confirmed` counts; `pending` waits for an approval (T10); `rejected` and `withdrawn` count for nothing. */
-export const ENTRY_STATES = ['confirmed', 'pending', 'rejected', 'withdrawn'] as const
+/** `confirmed` counts; `pending` waits for an approval (T10); `rejected`, `withdrawn` and `expired` (nobody decided in time) count for nothing. */
+export const ENTRY_STATES = ['confirmed', 'pending', 'rejected', 'withdrawn', 'expired'] as const
 export type EntryState = (typeof ENTRY_STATES)[number]
 
 export const COUNTING: readonly EntryState[] = ['confirmed', 'pending']
 
 /** `open`: exceptions not yet asked about; `asked`: waiting for a decision; `none`: nothing to approve any more. */
-export const WEEK_STATES = ['open', 'asked', 'approved', 'rejected', 'withdrawn', 'none'] as const
+export const WEEK_STATES = ['open', 'asked', 'approved', 'rejected', 'withdrawn', 'expired', 'none'] as const
 export type WeekState = (typeof WEEK_STATES)[number]
 
 export const EXCEPTION_KINDS = ['late-change', 'rule', 'free-day', 'absence-day'] as const

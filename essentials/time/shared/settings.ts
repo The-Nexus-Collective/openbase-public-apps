@@ -10,9 +10,9 @@ export const LIMITS = {
   splitHours: { min: 2, max: 14 },
 } as const
 
-export type Settings = { closeDay: number; editDays: number; splitHours: number; livePresence: boolean; countDeficits: boolean; coveredHours: number; lowerCap: number; upperCap: number | null; timeOffFactor: number; clock: boolean; timesheet: boolean; account: boolean; managersCorrect: boolean }
+export type Settings = { closeDay: number; editDays: number; splitHours: number; livePresence: boolean; weekly: boolean; approvalExpiryDays: number; countDeficits: boolean; coveredHours: number; lowerCap: number; upperCap: number | null; timeOffFactor: number; clock: boolean; timesheet: boolean; account: boolean; managersCorrect: boolean }
 
-export const DEFAULTS: Settings = { closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null, timeOffFactor: 1, clock: true, timesheet: true, account: true, managersCorrect: true }
+export const DEFAULTS: Settings = { closeDay: 10, editDays: 14, splitHours: 4, livePresence: false, weekly: false, approvalExpiryDays: 30, countDeficits: true, coveredHours: 0, lowerCap: 0, upperCap: null, timeOffFactor: 1, clock: true, timesheet: true, account: true, managersCorrect: true }
 
 export type SettingsRow = { legalEntity: string; validFrom: string } & { [K in keyof Settings]?: Settings[K] | null }
 
@@ -26,6 +26,8 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, da
     editDays: row?.editDays ?? DEFAULTS.editDays,
     splitHours: row?.splitHours ?? DEFAULTS.splitHours,
     livePresence: row?.livePresence ?? DEFAULTS.livePresence,
+    weekly: row?.weekly ?? DEFAULTS.weekly,
+    approvalExpiryDays: row?.approvalExpiryDays ?? DEFAULTS.approvalExpiryDays,
     countDeficits: row?.countDeficits ?? DEFAULTS.countDeficits,
     coveredHours: row?.coveredHours ?? DEFAULTS.coveredHours,
     lowerCap: row?.lowerCap ?? DEFAULTS.lowerCap,
@@ -39,7 +41,7 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, da
 }
 
 /** The fields a policy may set for the people assigned to it, over their legal entity's settings. */
-export const POLICY_FIELDS = ['editDays', 'splitHours', 'countDeficits', 'coveredHours', 'lowerCap', 'upperCap', 'timeOffFactor', 'clock', 'timesheet', 'account', 'managersCorrect'] as const
+export const POLICY_FIELDS = ['editDays', 'splitHours', 'weekly', 'countDeficits', 'coveredHours', 'lowerCap', 'upperCap', 'timeOffFactor', 'clock', 'timesheet', 'account', 'managersCorrect'] as const
 export type PolicyField = (typeof POLICY_FIELDS)[number]
 export type PolicyRow = { id: string } & { [K in PolicyField]?: Settings[K] | null }
 export type AssignmentRow = { person: string; policy: string; from: string; to?: string | null }

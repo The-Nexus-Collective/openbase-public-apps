@@ -264,5 +264,15 @@
   "window_sunday": "Sonntag",
   "window_holiday": "Feiertag",
   "window_holiday_high": "Feiertag 150 %",
-  "window_new_years_eve": "Silvester"
+  "window_new_years_eve": "Silvester",
+  "state_expired": "Abgelaufen",
+  "week_expired": "Abgelaufen",
+  "weekExpired": "Deine Änderungen der Woche ab {week} wurden nicht rechtzeitig entschieden und zählen nicht. Frag HR, falls sie noch nötig sind.",
+  "rule_pl_PL37_night_worker": "{hours} Stunden Nachtarbeit in diesem Zeitraum: Nachtarbeitnehmer (Art. 151⁷ § 2 KP).",
+  "rule_pl_PL37_dangerous_night": "{hours} Stunden in einer Nacht mit besonders gefährlicher Arbeit: höchstens {limit} (Art. 151⁷ § 4 KP).",
+  "flag_dangerous_work": "Besonders gefährliche oder belastende Arbeit",
+  "set_weekly": "Überstunden je Woche zählen",
+  "policy_weekly": "Überstunden je Woche zählen",
+  "liveAnnouncedOn": "Live-Anwesenheit angekündigt am",
+  "approvalExpiryDays": "Freigaben verfallen nach Tagen"
 }

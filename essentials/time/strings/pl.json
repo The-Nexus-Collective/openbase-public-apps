@@ -264,5 +264,15 @@
   "window_sunday": "Niedziela",
   "window_holiday": "Święto",
   "window_holiday_high": "Święto 150%",
-  "window_new_years_eve": "Sylwester"
+  "window_new_years_eve": "Sylwester",
+  "state_expired": "Wygasł",
+  "week_expired": "Wygasł",
+  "weekExpired": "Twoje zmiany z tygodnia od {week} nie zostały rozpatrzone w terminie i nie są liczone. Zapytaj HR, jeśli są nadal potrzebne.",
+  "rule_pl_PL37_night_worker": "{hours} godz. pracy w nocy w tym okresie: pracownik pracujący w nocy (art. 151⁷ § 2 KP).",
+  "rule_pl_PL37_dangerous_night": "{hours} godz. pracy szczególnie niebezpiecznej w dobie z porą nocną: najwyżej {limit} (art. 151⁷ § 4 KP).",
+  "flag_dangerous_work": "Praca szczególnie niebezpieczna lub wysiłek",
+  "set_weekly": "Liczenie nadgodzin tygodniowo",
+  "policy_weekly": "Liczenie nadgodzin tygodniowo",
+  "liveAnnouncedOn": "Podgląd obecności ogłoszony dnia",
+  "approvalExpiryDays": "Zatwierdzenia wygasają po dniach"
 }

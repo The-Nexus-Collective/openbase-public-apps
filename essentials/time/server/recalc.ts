@@ -4,7 +4,7 @@ import { addDays, addMonths, lastOfMonth } from '../rules/core'
 import { text } from '../shared/hr'
 import { localDay } from '../shared/time'
 import { openOvertime } from './account'
-import { computeDays } from './days'
+import { computeDays, reviewOwedDays } from './days'
 import { absentOf, contextOf, planOf } from './facts'
 import { reader, type Ctx, type Rec } from './model'
 import type { Totals } from './months'
@@ -85,7 +85,7 @@ export function driftOf(closed: Pick<Totals, 'target' | 'worked' | 'overtime'>, 
  * (HR Core raises no event for these); for months closed in the last three
  * months HR sees what a change would alter, and reopens them if needed.
  */
-export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:30' }, as: 'app', description: 'Computes open days again for changes of working time, holidays and company days, and lists what a change would alter in closed months (T14).' }, async (_event, ctx) => {
+export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:30' }, as: 'app', description: 'Computes open days again for changes of working time, holidays and company days, lists what a change would alter in closed months (T14), and marks days off owed as given or overdue (G5, PL38).' }, async (_event, ctx) => {
   const now = today()
   const from = addDays(now, -OPEN_DAYS)
   const recent = await ctx.db.collection('days').list({ where: { date: { gte: from } }, limit: 500 })
@@ -99,4 +99,5 @@ export const recompute = defineTrigger(app, { on: { schedule: 'daily', at: '04:3
     const drift = driftOf(totals, await totalsNow(ctx, m))
     if (JSON.stringify(drift) !== JSON.stringify(m.drift ?? null)) await ctx.db.collection('months').update(m.id, { drift }, { expectedVersion: m.version })
   }
+  await reviewOwedDays(ctx)
 })

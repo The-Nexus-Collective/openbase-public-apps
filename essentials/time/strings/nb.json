@@ -264,5 +264,15 @@
   "window_sunday": "Søndag",
   "window_holiday": "Helligdag",
   "window_holiday_high": "Helligdag 150 %",
-  "window_new_years_eve": "Nyttårsaften"
+  "window_new_years_eve": "Nyttårsaften",
+  "state_expired": "Utløpt",
+  "week_expired": "Utløpt",
+  "weekExpired": "Endringene dine for uken fra {week} ble ikke avgjort i tide og teller ikke. Spør HR om de fortsatt trengs.",
+  "rule_pl_PL37_night_worker": "{hours} timer nattarbeid i perioden: nattarbeider (art. 151⁷ § 2 KP).",
+  "rule_pl_PL37_dangerous_night": "{hours} timer en natt med særlig farlig arbeid: høyst {limit} (art. 151⁷ § 4 KP).",
+  "flag_dangerous_work": "Særlig farlig eller belastende arbeid",
+  "set_weekly": "Tell overtid per uke",
+  "policy_weekly": "Tell overtid per uke",
+  "liveAnnouncedOn": "Sanntids tilstedeværelse kunngjort",
+  "approvalExpiryDays": "Godkjenninger utløper etter dager"
 }

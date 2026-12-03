@@ -65,6 +65,24 @@
           "label": "Managers see who is clocked in",
           "description": "Only when a works agreement allows it (T18); off by default."
         },
+        "liveAnnouncedOn": {
+          "type": "date",
+          "label": "Live presence announced on",
+          "description": "The day people were told about it; where the law asks for notice ahead (Poland: two weeks, PL40), live presence starts no earlier."
+        },
+        "weekly": {
+          "type": "boolean",
+          "label": "Count overtime per week",
+          "description": "The difference to the target per week instead of per day (T11), for a running account."
+        },
+        "approvalExpiryDays": {
+          "type": "number",
+          "min": 0,
+          "max": 365,
+          "integer": true,
+          "label": "Approvals expire after days",
+          "description": "A week asked about and not decided within this many days expires: its late changes count for nothing. 0: never. Default 30."
+        },
         "countDeficits": {
           "type": "boolean",
           "label": "Count hours below target",
@@ -219,7 +237,8 @@
             "confirmed",
             "pending",
             "rejected",
-            "withdrawn"
+            "withdrawn",
+            "expired"
           ],
           "required": true,
           "label": "State",
@@ -568,6 +587,7 @@
             "approved",
             "rejected",
             "withdrawn",
+            "expired",
             "none"
           ],
           "required": true,
@@ -664,11 +684,26 @@
               "note"
             ]
           },
+          "expire": {
+            "from": [
+              "asked"
+            ],
+            "to": "expired",
+            "label": "Expired",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "decidedAt",
+              "note"
+            ]
+          },
           "reopen": {
             "from": [
               "approved",
               "rejected",
               "withdrawn",
+              "expired",
               "none"
             ],
             "to": "open",
@@ -1155,6 +1190,10 @@
           "type": "boolean",
           "label": "Count hours below target"
         },
+        "weekly": {
+          "type": "boolean",
+          "label": "Count overtime per week"
+        },
         "coveredHours": {
           "type": "number",
           "min": 0,
@@ -1356,7 +1395,7 @@
     },
     "listEntries": {
       "effect": "read",
-      "description": "The time entries of a person from one day to another (at most a year), with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR."
+      "description": "The time entries of a person from one day to another (at most a year), optionally in one state, with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR."
     },
     "myBalances": {
       "effect": "read",
@@ -1526,10 +1565,11 @@
     },
     {
       "id": "R11",
-      "text": "A running clock is read by the person and HR; a manager reads it only while the legal entity allows live presence (T18), through the clock's visibleTo.",
+      "text": "A running clock is read by the person and HR; a manager reads it only while the legal entity allows live presence (T18), through the clock's visibleTo. Where the law asks for monitoring to be announced ahead (Poland: two weeks, PL40), live presence starts that many days after the announcement at the earliest.",
       "enforcedBy": [
         "clocks.access",
-        "clockIn"
+        "clockIn",
+        "saveSettings"
       ]
     },
     {
@@ -1591,11 +1631,13 @@
     },
     {
       "id": "R19",
-      "text": "An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR.",
+      "text": "An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR. A week nobody decides within the legal entity's days (30 unless set; 0 never) expires: Time withdraws the request, its late changes count for nothing and the person is told (§10).",
       "enforcedBy": [
         "weeks.approve",
         "weeks.reject",
-        "weeks.withdraw"
+        "weeks.withdraw",
+        "weeks.expire",
+        "saveSettings"
       ]
     },
     {
@@ -1658,7 +1700,7 @@
     },
     {
       "id": "R27",
-      "text": "A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11).",
+      "text": "A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11). A legal entity may count it per week instead: a week's days offset each other and the week's result is booked on its last day (§11).",
       "enforcedBy": [
         "saveSettings",
         "myBalances"
@@ -1707,7 +1749,7 @@
     },
     {
       "id": "R33",
-      "text": "Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year; only the person, their manager and HR read them (§21).",
+      "text": "Other programs record and read time through the API, as the person whose key they use: clock in and out, add, change and withdraw entries, and list a person's entries over at most a year, all or those in one state; only the person, their manager and HR read them (§21).",
       "enforcedBy": [
         "listEntries",
         "clockIn",
@@ -2849,6 +2891,61 @@
       "given": "an employee's four hours on a day",
       "when": "they open the day, a colleague tries, and they export it as PDF",
       "then": "the day shows 4 hours; the colleague is refused; the PDF is collected"
+    },
+    {
+      "id": "S93",
+      "rule": "R19",
+      "covers": [
+        "weeks.expire"
+      ],
+      "expect": "allowed",
+      "given": "a late change on a week asked about in Approvals",
+      "when": "its timer runs before anyone decided",
+      "then": "the request is withdrawn, the week and the change are expired; a second run changes nothing"
+    },
+    {
+      "id": "S94",
+      "rule": "R27",
+      "covers": [
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity counting per week: +2 h on Monday, -2 h on Tuesday, +1.5 h the week after",
+      "when": "the account is computed",
+      "then": "the first week books nothing, the second 1.5 h on its Sunday"
+    },
+    {
+      "id": "S95",
+      "rule": "R33",
+      "covers": [
+        "listEntries"
+      ],
+      "expect": "allowed",
+      "given": "an employee's confirmed entries on a day",
+      "when": "a program lists the day's entries in state confirmed",
+      "then": "it gets only confirmed entries"
+    },
+    {
+      "id": "S96",
+      "rule": "R11",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "a Polish legal entity turning on live presence from 1 March",
+      "when": "HR saves it without an announcement day, or announced on 20 February",
+      "then": "both are refused; announced on 10 February it saves; a German one needs no announcement"
+    },
+    {
+      "id": "S100",
+      "rule": "R19",
+      "covers": [
+        "weeks.expire"
+      ],
+      "expect": "refused",
+      "given": "a week asked about in Approvals",
+      "when": "HR, the manager or the person tries to expire it by hand",
+      "then": "each is refused; only Time expires a week, when its days ran out"
     }
   ],
   "answers": {},

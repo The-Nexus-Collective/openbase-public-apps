@@ -52,13 +52,16 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
   const [editDays, setEditDays] = useState(String(current.editDays))
   const [splitHours, setSplitHours] = useState(String(current.splitHours))
   const [livePresence, setLivePresence] = useState(current.livePresence)
+  const [liveAnnouncedOn, setLiveAnnouncedOn] = useState('')
+  const [weekly, setWeekly] = useState(current.weekly)
+  const [expiry, setExpiry] = useState(String(current.approvalExpiryDays))
   const [note, setNote] = useState('')
   const [values, setValues] = useState<Record<string, LawValue>>(row?.values && typeof row.values === 'object' ? (row.values as Record<string, LawValue>) : {})
   const [basis, setBasis] = useState<SettingBasis>((row?.basis as SettingBasis) ?? 'company')
   const [reference, setReference] = useState(row?.reference ?? '')
   async function submit() {
     const ok = await attempt(t, () =>
-      save.run({ legalEntity: entity.ref, validFrom, closeDay: Number(closeDay), editDays: Number(editDays), splitHours: Number(splitHours), livePresence, values, basis, reference, note }),
+      save.run({ legalEntity: entity.ref, validFrom, closeDay: Number(closeDay), editDays: Number(editDays), splitHours: Number(splitHours), livePresence, ...(liveAnnouncedOn ? { liveAnnouncedOn } : {}), weekly, approvalExpiryDays: Number(expiry), values, basis, reference, note }),
     )
     if (ok) onClose()
   }
@@ -87,6 +90,9 @@ function SettingsDialog({ entity, current, row, onClose }: { entity: Entity; cur
         </Stack>
         <TextField label={t('splitHours')} type="number" min="2" max="14" value={splitHours} onChange={setSplitHours} />
         <Checkbox label={`${t('livePresence')} (${t('livePresenceHint')})`} checked={livePresence} onChange={setLivePresence} />
+        {livePresence && <TextField label={t('liveAnnouncedOn')} type="date" value={liveAnnouncedOn} onChange={setLiveAnnouncedOn} />}
+        <Checkbox label={t('set_weekly')} checked={weekly} onChange={setWeekly} />
+        <TextField label={t('approvalExpiryDays')} type="number" min="0" max="365" value={expiry} onChange={setExpiry} />
         {entity.settable.length > 0 && (
           <Stack gap="sm">
             <Text weight="medium">{t('lawValues')}</Text>

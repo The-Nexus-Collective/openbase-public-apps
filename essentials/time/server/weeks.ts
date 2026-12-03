@@ -7,6 +7,7 @@ import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
 import { absentOf, type Context } from './facts'
+import { settingsFor } from './entries'
 import { conflict, forbidden, hrTeamFor, invalid, notFound, type Ctx, type Rec } from './model'
 
 type Week = Rec<'weeks'>
@@ -70,9 +71,9 @@ export async function noteWeeks(ctx: Ctx, c: Context, person: string, employment
 }
 
 /** Applies a decided week to its changes after the edit window: they count when approved, count for nothing when rejected. Rule breaks stay recorded either way. */
-async function apply(ctx: Ctx, week: Week, decision: 'approved' | 'rejected'): Promise<void> {
+async function apply(ctx: Ctx, week: Week, decision: 'approved' | 'rejected' | 'expired'): Promise<void> {
   const pending = await ctx.db.collection('entries').list({ where: { person: week.person, workday: { gte: week.week, lte: addDays(week.week, 6) }, state: 'pending' }, limit: 200 })
-  for (const e of pending) if ((e.employment ?? null) === (week.employment ?? null)) await ctx.db.collection('entries').update(e.id, { state: decision === 'approved' ? 'confirmed' : 'rejected' }, { expectedVersion: e.version })
+  for (const e of pending) if ((e.employment ?? null) === (week.employment ?? null)) await ctx.db.collection('entries').update(e.id, { state: decision === 'approved' ? 'confirmed' : decision }, { expectedVersion: e.version })
 }
 
 type Formats = {
@@ -112,7 +113,11 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const fresh = await ctx.db.collection('weeks').get(week.id)
   if (!fresh || fresh.state !== 'open') return
   const approval = asked.status === 'ok' ? text(asked.result?.id) : null
-  const now = await ctx.db.collection('weeks').transition(fresh.id, 'ask', { expectedVersion: fresh.version, data: { approval, askedAt: new Date().toISOString() } })
+  const askedAt = new Date().toISOString()
+  const now = await ctx.db.collection('weeks').transition(fresh.id, 'ask', { expectedVersion: fresh.version, data: { approval, askedAt } })
+  // A week nobody decides in the legal entity's days expires (§10); asking again moves the timer.
+  const days = (await settingsFor(ctx, week.person, week.legalEntity ?? null, localDay(Date.now(), 'Europe/Berlin'))).approvalExpiryDays
+  if (days > 0) await ctx.timers.set({ trigger: 'expireWeek', key: `expire:${week.id}`, at: new Date(Date.parse(askedAt) + days * 86_400_000), data: { week: week.id, askedAt } })
   // A policy that needs no approval answers at once.
   const state = asked.result?.state
   if (asked.status === 'ok' && (state === 'approved' || state === 'rejected')) {
@@ -132,6 +137,20 @@ export const askApprovals = defineTrigger(app, { on: { schedule: 'daily', at: '0
     const late = exceptionsOf(week.reasons).some((e) => e.kind === 'late-change')
     if (late || addDays(week.week, 6) < today) await askFor(ctx, week)
   }
+})
+
+/** A week still asked when its timer runs expires: the request is withdrawn and its late changes count for nothing (§10). */
+export const expireWeek = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Expires a week nobody decided within the legal entity’s days, withdraws its request and tells the person (§10).' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const data = (event.data ?? {}) as { week?: string; askedAt?: string }
+  const week = data.week ? await ctx.db.collection('weeks').get(data.week) : null
+  // A week decided, or asked again since, keeps its state: only the timer of the current request expires it.
+  if (!week || week.state !== 'asked' || week.askedAt !== data.askedAt) return
+  if (week.approval) await quietly(() => formats(ctx).call('approval@1', 'withdraw', { approval: week.approval, note: 'expired' }), { status: 'none' as const })
+  const now = await ctx.db.collection('weeks').transition(week.id, 'expire', { expectedVersion: week.version, data: { decidedAt: new Date().toISOString(), note: 'expired' } })
+  await apply(ctx, now, 'expired')
+  const { [strings.source]: title = '', ...others } = strings.byLanguage('weekExpired', { week: week.week })
+  await ctx.notify({ to: [week.person], title, translations: Object.fromEntries(Object.entries(others).map(([l, x]) => [l, { title: x }])), path: '/', key: `expired:${week.id}:${week.askedAt}`, record: { collection: 'weeks', id: week.id } })
 })
 
 async function onDecision(ctx: Ctx, ref: string, decision: 'approved' | 'rejected' | 'withdrawn'): Promise<void> {

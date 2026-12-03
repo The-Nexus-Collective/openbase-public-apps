@@ -1,0 +1,37 @@
+{
+  "id": "pl-32",
+  "obligations": [
+    "PL37"
+  ],
+  "title": "Nights of 8 hours through a week make a night worker",
+  "fn": "limits",
+  "facts": {},
+  "input": {
+    "repeat": {
+      "from": "2026-03-02",
+      "to": "2026-03-06",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": "22:00",
+      "end": "06:00"
+    },
+    "span": {
+      "from": "2026-03-02",
+      "to": "2026-03-06"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL37.night-worker",
+      "to": "hr",
+      "data": {
+        "hours": 40
+      }
+    }
+  ]
+}

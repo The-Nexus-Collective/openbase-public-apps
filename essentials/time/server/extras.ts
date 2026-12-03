@@ -2,6 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, createValues } from '../rules/core'
+import { ENTRY_STATES } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
 import { DAY, localTime, workedMinutes } from '../shared/time'
 import { absentOf, contextOf, planOf } from './facts'
@@ -23,13 +24,14 @@ export const listEntries = defineAction(
   app,
   {
     description:
-      'The time entries of a person from one day to another (at most a year), with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR.',
+      'The time entries of a person from one day to another (at most a year), optionally in one state, with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR.',
     effect: 'read',
     api: true,
     input: {
       person: f.person({ label: 'Person', description: 'The caller when empty.' }),
       from: f.date({ required: true, label: 'From' }),
       to: f.date({ required: true, label: 'Until' }),
+      state: f.enum(ENTRY_STATES, { label: 'State', description: 'Only entries in this state.' }),
     },
     output: { items: f.json({ required: true }) },
   },
@@ -37,7 +39,7 @@ export const listEntries = defineAction(
     const person = input.person ?? ctx.user.id
     if (!DAY.test(input.from) || !DAY.test(input.to) || input.to < input.from || input.to > addDays(input.from, MAX_SPAN)) throw invalid('Name a span of at most a year', ['from, to: days, to not before from'])
     if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR read this time')
-    const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: input.from, lte: input.to } }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })
+    const rows = await ctx.db.collection('entries').list({ where: { person, workday: { gte: input.from, lte: input.to }, ...(input.state ? { state: input.state } : {}) }, orderBy: { field: 'start', direction: 'asc' }, limit: 500 })
     return {
       items: rows.map((e) => ({ id: e.id, employment: e.employment ?? null, workday: e.workday, start: e.start, end: e.end, breakMinutes: e.breakMinutes ?? 0, state: e.state, source: e.source, note: e.note ?? null })),
     }

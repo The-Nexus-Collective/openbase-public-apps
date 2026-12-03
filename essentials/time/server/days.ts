@@ -46,8 +46,8 @@ export async function reviewOwed(ctx: Ctx, person: string, employment: string | 
   }
 }
 
-/** Every morning: days off owed whose span ended without one become overdue (G5, PL38). */
-export const owedDays = defineTrigger(app, { on: { schedule: 'daily', at: '06:00' }, as: 'app', description: 'Marks days off owed for Sunday and holiday work as given or overdue (G5, PL38).' }, async (_event, ctx) => {
+/** Every night, after the open days are computed again: days off owed whose span ended without one become overdue (G5, PL38). */
+export async function reviewOwedDays(ctx: Ctx): Promise<void> {
   const today = new Date().toISOString().slice(0, 10)
   const open = await ctx.db.collection('days').list({ where: { owedOpen: { gte: 1 }, date: { gte: addDays(today, -120) } }, limit: 500 })
   const seen = new Set<string>()
@@ -57,7 +57,7 @@ export const owedDays = defineTrigger(app, { on: { schedule: 'daily', at: '06:00
     seen.add(key)
     await reviewOwed(ctx, d.person, d.employment ?? null, addDays(today, -120), today, today)
   }
-})
+}
 
 export const dayKey = (person: string, employment: string | null, date: string) => `${person}:${employment ?? '-'}:${date}`
 

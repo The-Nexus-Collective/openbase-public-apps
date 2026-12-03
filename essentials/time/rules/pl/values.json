@@ -363,6 +363,43 @@
       "basis": "law",
       "checked": "secondary",
       "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "pl.time.nightWorkerDailyMinutes",
+      "value": 180,
+      "unit": "minutes",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 2 KP: at least 3 hours of night work in each doba, or a quarter of the time in the period",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.dangerousNightMax",
+      "value": 8,
+      "unit": "hours",
+      "validFrom": "2004-01-01",
+      "validUntil": null,
+      "source": "Art. 151⁷ § 4 KP",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl"
+    },
+    {
+      "key": "pl.time.monitoringNoticeDays",
+      "value": 14,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "Art. 22² § 7, 22³ § 3 KP: monitoring is announced at least two weeks before it starts",
+      "country": "PL",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://eli.gov.pl/eli/DU/2025/277/ogl",
+      "note": "in force earlier, start not checked"
     }
   ],
   "rooms": [

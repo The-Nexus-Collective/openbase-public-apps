@@ -81,7 +81,8 @@
     "title": "Night time: 8 hours inside 21–7 chosen by the employer",
     "carriedBy": "pack",
     "functions": [
-      "windows"
+      "windows",
+      "limits"
     ]
   },
   {
@@ -106,7 +107,7 @@
   {
     "id": "PL40",
     "title": "Remote work: occasional remote days, monitoring only as announced",
-    "carriedBy": "leave",
-    "reason": "Occasional remote days are Leave's day type (PQ13); location at clock-in stays postponed (T20)"
+    "carriedBy": "time",
+    "reason": "Time's core: live presence starts no earlier than the pack's notice after the day it was announced (`pl.time.monitoringNoticeDays`); occasional remote days are Leave's (PQ13); location stays postponed (T20)"
   }
 ]
