@@ -8,8 +8,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
 
 - **R1** A person and each of their employments are separate records. A rehire, a move to another legal entity of the group or a change of relationship after the start is a new employment of the same person, linked to the one before.
   - Enforced by: hire, updateEmployment
-- **R2** An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand.
-  - Enforced by: employments.lifecycle, endEmployment, takeBackExit
+- **R2** An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the company's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.
+  - Enforced by: employments.lifecycle, endEmployment, takeBackExit, updateEmployment, hire, saveAccessSettings, confirmAccessEnds
 - **R3** A person's state is derived from all their employments: joining while only future ones exist, active while one runs, departing while every running one is leaving, former when none is left. A move within the group keeps the person active; a rehire makes a former person joining again.
   - Enforced by: employees.lifecycle
 - **R4** The end, the last working day, the contract end and the probation end are never before the start; the last working day is not after the end, and notice is not received after it.
@@ -1363,6 +1363,27 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When A member who is not HR invites them, and HR asks for a language HR Core does not speak
 - Then The member is refused, the language is refused, and nobody is invited
 - Covers: inviteAccounts
+
+### S210 (R2)
+
+- Given One employment ending on 31 March and another on 30 June, and one without an end
+- When HR Core works out when access ends, in winter and in summer time
+- Then The last day is 30 June, none while one employment runs on, and access ends at midnight Berlin time of the day after
+- Covers: endEmployment
+
+### S211 (R2)
+
+- Given Uma has no Openbase account
+- When HR records her exit with the handover to the line manager, a member tries to set the delay, and HR sets 31 then 2 days
+- Then Uma keeps no end of access and the exit stands; the member is refused, 31 days is refused, 2 days is saved
+- Covers: endEmployment, saveAccessSettings
+
+### S212 (R2)
+
+- Given Vera, without a held end
+- When A member and then HR confirm her end of access
+- Then The member is refused; HR gets nothing to confirm
+- Covers: confirmAccessEnds
 
 ## Shared data
 

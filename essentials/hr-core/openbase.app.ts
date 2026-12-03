@@ -67,6 +67,8 @@ export const employees = defineCollection({
     displayName: f.string({ maxLength: 200, search: true, label: 'Called', description: 'How the person is called at work, when it differs from first and last name.' }),
     account: f.person({ label: 'Openbase account', description: 'The person’s own account in the workspace; one person record per account.' }),
     accountInvite: f.string({ maxLength: 36, label: 'Invited to Openbase', description: 'The open invitation of the person’s account (inviteAccounts); cleared when they sign in and their account is linked.' }),
+    accessEndsAt: f.datetime({ label: 'Access ends', description: 'When the person’s Openbase access ends, as handed to the workspace: the start of the day after their last employment, plus HR’s delay (ADR 0063).' }),
+    accessEndStatus: f.enum(['ending', 'held', 'ended'], { label: 'End of access', description: 'ending: the workspace ends it at accessEndsAt; held: it waits for a second HR person (confirmAccessEnds); ended: the access has ended.' }),
     workEmail: f.string({ maxLength: 320, search: true, label: 'Work email', description: 'Unique, in lower case.' }),
     workPhone: f.string({ maxLength: 40, label: 'Work phone', description: 'In international format, e.g. +49 30 1234567.' }),
     state: f.enum(EMPLOYEE_STATES, { required: true, label: 'State', description: 'joining, active, departing or former; derived from the person’s employments.' }),
@@ -934,6 +936,16 @@ export const genderFigures = defineCollection({
 })
 
 /** Settings of the workspace for figures HR Core shares with other apps; one record, kept by HR of the workspace. */
+/** When people's Openbase access ends after their last employment (ADR 0063, Q19). One record. */
+export const accessSettings = defineCollection({
+  label: 'Access settings',
+  classification: 'internal',
+  access: { read: [...HR], write: [...HR] },
+  fields: {
+    endDelayDays: f.number({ min: 0, max: 30, integer: true, label: 'Days after the last working day', description: 'How many days after the last day of the last employment the person’s Openbase access ends; 0 (default) is the day after.' }),
+  },
+})
+
 export const figureSettings = defineCollection({
   label: 'Figure settings',
   classification: 'internal',
@@ -1015,7 +1027,7 @@ export default defineApp({
   roles: {
     hr: { label: 'HR', description: 'HR of the whole company with every right, and sets up HR Core. HR for only some legal entities or locations, or without some rights, belongs to an HR team instead.', default: 'admin' },
   },
-  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings },
+  collections: { employees, legalEntities, hrTeams, peopleViews, costCenters, jobTitles, teams, locations, employments, orgAssignments, workingTimeTemplates, workingTimes, payEntries, payComponents, companyDays, personalDetails, personalChanges, birthdays, directory, notes, documentCategories, personnelDocuments, reminders, chartPlaceholders, teamChanges, templateWeeks, workingTimeWeeks, costShares, readerGrants, teamKeeping, workspaceGroups, groupKeeping, proposals, signings, signingPreviews, genderFigures, figureSettings, accessSettings },
   contracts: {
     defines: CONTRACTS,
     asks: ['approval@1', 'signature-request@1'],

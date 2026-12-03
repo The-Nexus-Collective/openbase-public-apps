@@ -8,6 +8,7 @@ import { changePercent, PAY_INTERVALS, PAY_REASONS, MAX_PAYMENTS, MIN_PAYMENTS }
 import { checkPayChange, managerSees, payHrOf, payOn, writePay, type PayChange } from './pay'
 import { checkCostCenter, conflict, defaultLegalEntity, existing, forbidden, fullTimeFor, hasRight, hrOf, hrOfPerson, hrScope, invalid, isAnyHr, listAll, nextPersonnelNumber, notFound, optional, patchOf, requireAnyHr, requireHrOf, requireHrOfPerson, teamMembers, today, trimmed, type Ctx, type Rec } from './model'
 import { INVITE_LANGUAGES, invitePeople } from './accounts'
+import { managerAccountOf, syncAccessEnd } from './access'
 import { applyAssignments, applyPersonalChange, refreshManagers } from './sync'
 import { storedWeeks } from './time'
 import { tellPerson } from './tell'
@@ -271,6 +272,8 @@ export const hire = defineAction(
     const made = results[person ? 0 : 1] as { id: string }
     const personId = person ? person.id : (results[0] as { id: string }).id
     const warnings = await warningsOf(ctx, { id: made.id, employee: personId, legalEntity: legalEntity.id, startDate: input.startDate, contractEndDate: employment.contractEndDate, fixedTermWithReason: employment.fixedTermWithReason, contractExtensions: 0 })
+    // A rehire keeps the person's access; a fixed-term contract ends it after its last day.
+    await syncAccessEnd(ctx, personId)
     if (!input.inviteLanguage) return { id: made.id, employee: personId, warnings }
     // The hire stands whatever becomes of the invite; the answer says what did.
     const hired = await ctx.db.collection('employees').get(personId)
@@ -425,6 +428,8 @@ export const updateEmployment = defineAction(
       }
     }
     await tellPerson(ctx, e.employee, 'employment', `employment:${e.id}:${updated.version}`)
+    // ADR 0063: a moved contract end moves the end of the person's access.
+    if (end !== (e.contractEndDate ?? null)) await syncAccessEnd(ctx, e.employee)
     return { ...updated, warnings: await warningsOf(ctx, updated) }
   },
 )
@@ -447,6 +452,7 @@ export const endEmployment = defineAction(
       noticeReceivedOn: date('Notice received'),
       exitReason: f.string({ maxLength: 200, label: 'Exit reason' }),
       regretted: f.boolean({ label: 'Regretted' }),
+      handOverToManager: f.boolean({ label: 'Hand over to the line manager', description: 'When the person’s access ends, the records and own files they own go to their line manager’s account. Default: they stay for an admin to hand over (personal files may hold private content).' }),
     },
   },
   async (input, ctx) => {
@@ -468,7 +474,10 @@ export const endEmployment = defineAction(
       regretted: input.regretted ?? null,
     }
     const outcome = probationOutcome({ ...e, ...exit }, today())
-    return ctx.db.collection('employments').update(e.id, asPatch({ ...exit, ...(outcome === 'ended' || e.probationOutcome === 'ended' ? { probationOutcome: outcome } : {}) }))
+    const updated = await ctx.db.collection('employments').update(e.id, asPatch({ ...exit, ...(outcome === 'ended' || e.probationOutcome === 'ended' ? { probationOutcome: outcome } : {}) }))
+    // ADR 0063: access ends the day after the last employment, plus HR's delay; the OS keeps the date.
+    await syncAccessEnd(ctx, e.employee, { handoverTo: input.handOverToManager ? await managerAccountOf(ctx, e) : null })
+    return updated
   },
 )
 
@@ -493,7 +502,10 @@ export const takeBackExit = defineAction(
     }
     const patch: EmploymentPatch = { ...CLEARED_EXIT }
     if (e.probationOutcome === 'ended') patch.probationOutcome = null
-    return ctx.db.collection('employments').update(e.id, asPatch(patch))
+    const updated = await ctx.db.collection('employments').update(e.id, asPatch(patch))
+    // A withdrawn exit withdraws the end of the person's access.
+    await syncAccessEnd(ctx, e.employee)
+    return updated
   },
 )
 

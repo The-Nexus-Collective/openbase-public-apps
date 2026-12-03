@@ -9,6 +9,7 @@ import { attempt, formatDate, formatDayMonth, formatHours, teamPaths, useHr, typ
 import { pluralKey, useT } from '../i18n'
 import { ReaderApps } from '../components/reader-apps'
 import { GenderFigures } from '../components/gender-figures'
+import { AccessEndSettings } from '../components/access-end'
 import { WorkspaceTeams } from '../components/workspace-teams'
 import { WorkspaceGroups } from '../components/workspace-groups'
 import { Reminders } from '../components/reminders'
@@ -146,6 +147,7 @@ export function SettingsPage() {
         {hr ? <Reminders employee={null} privateDates /> : null}
         {hr ? <ReaderApps /> : null}
         {hr ? <GenderFigures /> : null}
+        {hr ? <AccessEndSettings /> : null}
         {hr ? <WorkspaceTeams /> : null}
         {hr ? <WorkspaceGroups /> : null}
         <Section title={t('companyDays')} description={t('companyDaysHint')} actions={add(t('newCompanyDay'), () => setDay('new'))}>

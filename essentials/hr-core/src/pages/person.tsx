@@ -33,6 +33,7 @@ import { EXIT_TYPES, PROBATION_OUTCOMES, earliestEnd, type ExitType } from '../.
 import { GENDERS, RELATIONSHIPS, WEEKDAYS, WORKING_TIME_KINDS, WORK_MODES, issuesOf, type EmploymentState, type PlannedReason } from '../../shared/hr'
 import { CostCenterField, CostSplitField, JobTitleField, type SplitRow } from '../components/fields'
 import { HireDialog } from '../components/hire'
+import { AccessEndBanner } from '../components/access-end'
 import { Reminders } from '../components/reminders'
 import { StatementDialog } from '../components/statement'
 import { PersonDocuments } from './documents'
@@ -178,6 +179,7 @@ function OverviewView({ data, current, onExit }: { data: Overview; current: Empl
   return (
     <Stack gap="lg">
       {!hr && !data.self ? <Banner tone="info">{t('managerView')}</Banner> : null}
+      {hr ? <AccessEndBanner person={person} hr={hr} /> : null}
       {current && current.hr && current.state !== 'left' && issuesOf(current, current.workingTimes.length > 0).length ? (
         <Banner tone="warning" title={t('incompleteTitle')}>
           {issuesOf(current, current.workingTimes.length > 0)
@@ -639,7 +641,7 @@ function AssignDialog({ open, employment, onClose }: { open: boolean; employment
 function ExitDialog({ open, employment, onClose }: { open: boolean; employment: EmploymentView; onClose: () => void }) {
   const { t, locale } = useT()
   const end = useAction(app, 'endEmployment')
-  const empty = { exitDate: '', exitType: '', lastWorkingDay: '', noticeReceivedOn: '', exitReason: '', regretted: false }
+  const empty = { exitDate: '', exitType: '', lastWorkingDay: '', noticeReceivedOn: '', exitReason: '', regretted: false, handOverToManager: false }
   const [form, setForm] = useState(empty)
   useEffect(() => {
     if (!open) return
@@ -651,6 +653,7 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
       noticeReceivedOn: e.noticeReceivedOn ?? '',
       exitReason: e.exitReason ?? '',
       regretted: Boolean(e.regretted),
+      handOverToManager: false,
     })
     // The form starts from the exit as recorded when the dialog opens.
   }, [open])
@@ -669,6 +672,7 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
         noticeReceivedOn: form.noticeReceivedOn || null,
         exitReason: form.exitReason.trim() || null,
         regretted: form.regretted,
+        handOverToManager: form.handOverToManager,
       }),
     )
     if (ok) onClose()
@@ -701,6 +705,7 @@ function ExitDialog({ open, employment, onClose }: { open: boolean; employment: 
           <TextField label={t('lastWorkingDay')} type="date" value={form.lastWorkingDay} min={employment.startDate} max={form.exitDate || undefined} description={t('lastWorkingDayHint')} onChange={set('lastWorkingDay')} />
           <TextField label={t('exitReason')} value={form.exitReason} onChange={set('exitReason')} />
           <Switch label={t('regretted')} description={t('regrettedHint')} checked={form.regretted} onChange={(v) => setForm((f) => ({ ...f, regretted: v }))} />
+          <Switch label={t('handOverToManager')} description={t('handOverToManagerHint')} checked={form.handOverToManager} onChange={(v) => setForm((f) => ({ ...f, handOverToManager: v }))} />
           <Text tone="muted" size="sm">
             {t('exitDetailsHr')}
           </Text>

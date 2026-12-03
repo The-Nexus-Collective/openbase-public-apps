@@ -68,6 +68,16 @@ Openbase account by the work email, in the language HR picks, with the hire
 trigger links their account and sends the teams. Until a workspace admin lets
 HR Core manage members under Admin → Team the OS refuses, and HR is told.
 
+The end of a person's access follows their last employment (`server/access.ts`,
+R2): the start of the day after its last day in Berlin time, plus the delay
+in Settings (0 to 30 days). HR Core hands it to the OS with `ctx.members.end`
+from the actions that record, change or take back an exit, move a contract
+end, hire or change the delay (the OS refuses it from triggers as the app); the
+OS keeps the date. The exit dialog may hand records and own files over to the
+line manager. An end the OS holds shows on the person page, where another HR
+person confirms it (`confirmAccessEnds`); `{ members: 'ended' }` and
+`'restored'` keep the person page true when an admin acts in Admin.
+
 Public holidays come from the OS calendar (ADR 0042, `server/holidays.ts`):
 a location's calendar is a country (`DE`) or a country and region
 (`DE-BY`, `GB-SCT`) of the OS catalog, asked once per year for a range of

@@ -3905,6 +3905,14 @@
     "inviteAccounts": {
       "effect": "write",
       "description": "Invites the Openbase accounts of up to 200 people by their work email, in a language, with the role member; skips people with an account, without a work email, who have left or whom the caller is not HR of."
+    },
+    "saveAccessSettings": {
+      "effect": "write",
+      "description": "Sets how many days after the last working day a person’s Openbase access ends, 0 to 30; moves the ends already handed over. HR of the whole company."
+    },
+    "confirmAccessEnds": {
+      "effect": "write",
+      "description": "Confirms ends of access the workspace holds for a second person; HR with the exits right, never the one who handed the end over."
     }
   },
   "contracts": {
@@ -3967,11 +3975,15 @@
     },
     {
       "id": "R2",
-      "text": "An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand.",
+      "text": "An employment's state follows its dates: hired until the start date, active from it, leaving once an exit is recorded, left the day after its end. An exit taken back before its end makes it active again. Only HR Core moves it, on the day, through its record triggers and daily schedule; nobody sets a state by hand. The person's Openbase access ends at the start of the day after the last day of their last employment, in the company's time zone, plus a delay HR of the whole company sets (0 to 30 days, default 0; Q19, ADR 0063). HR Core hands that instant to the workspace whenever HR records, changes or takes back an exit, moves a contract end, hires or changes the delay; the workspace keeps it and ends access on time even when HR Core is down. Records and own files stay for an admin unless HR hands them over to the line manager in the exit dialog. An end the workspace holds (many at once, or an admin's) waits for a second HR person with the exits right, never the one who handed it over.",
       "enforcedBy": [
         "employments.lifecycle",
         "endEmployment",
-        "takeBackExit"
+        "takeBackExit",
+        "updateEmployment",
+        "hire",
+        "saveAccessSettings",
+        "confirmAccessEnds"
       ]
     },
     {
@@ -6973,6 +6985,37 @@
       "then": "The member is refused, the language is refused, and nobody is invited",
       "covers": [
         "inviteAccounts"
+      ]
+    },
+    {
+      "id": "S210",
+      "rule": "R2",
+      "given": "One employment ending on 31 March and another on 30 June, and one without an end",
+      "when": "HR Core works out when access ends, in winter and in summer time",
+      "then": "The last day is 30 June, none while one employment runs on, and access ends at midnight Berlin time of the day after",
+      "covers": [
+        "endEmployment"
+      ]
+    },
+    {
+      "id": "S211",
+      "rule": "R2",
+      "given": "Uma has no Openbase account",
+      "when": "HR records her exit with the handover to the line manager, a member tries to set the delay, and HR sets 31 then 2 days",
+      "then": "Uma keeps no end of access and the exit stands; the member is refused, 31 days is refused, 2 days is saved",
+      "covers": [
+        "endEmployment",
+        "saveAccessSettings"
+      ]
+    },
+    {
+      "id": "S212",
+      "rule": "R2",
+      "given": "Vera, without a held end",
+      "when": "A member and then HR confirm her end of access",
+      "then": "The member is refused; HR gets nothing to confirm",
+      "covers": [
+        "confirmAccessEnds"
       ]
     }
   ],
