@@ -48,6 +48,9 @@ owner key does not need another comparison after locking; a changed key
 still blocks access. Nothing is synced to a different device, and locking
 still clears decrypted vault data and active keys.
 
+In Web Vault, open **Search help** next to the filters for search operators
+and exact-phrase matching. Opening or closing help keeps your search.
+
 Web Vault shows the current one-time code and time left as soon as you open
 an item. Eight-digit codes are displayed in two groups of four; Copy
 puts the digits on the clipboard without spaces.
