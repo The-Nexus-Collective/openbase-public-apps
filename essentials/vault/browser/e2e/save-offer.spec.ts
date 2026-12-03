@@ -26,6 +26,45 @@ test('a standard keyboard form submission offers to save the login', async ({ co
   await expect(offer(page)!.getByRole('heading', { name: 'Save login to Vault?' })).toBeVisible()
 })
 
+test('a same-origin sign-in redirect to the account page offers to save the login', async ({ context }) => {
+  const page = await context.newPage()
+  await page.route(`${ORIGIN}/sign-in-success`, (route) => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><h1>Account overview</h1>',
+  }))
+  await page.goto(`${ORIGIN}/forms/login.html`)
+  await page.locator('form').evaluate((form, next) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      location.assign(next)
+    })
+  }, `${ORIGIN}/sign-in-success`)
+  await page.locator('#user').fill('browser-test@example.com')
+  await page.locator('#pass').fill('synthetic sign-in password')
+  await page.locator('#pass').press('Enter')
+  await expect(page.getByRole('heading', { name: 'Account overview' })).toBeVisible()
+  await expect.poll(() => !!offer(page)).toBe(true)
+})
+
+test('a sign-in that routes inside the same document offers to save the login', async ({ context }) => {
+  const page = await context.newPage()
+  await page.goto(`${ORIGIN}/forms/login.html`)
+  await page.locator('form').evaluate((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const heading = document.createElement('h1')
+      heading.textContent = 'Signed in'
+      form.replaceWith(heading)
+      history.pushState(null, '', '/account')
+    })
+  })
+  await page.locator('#user').fill('browser-test@example.com')
+  await page.locator('#pass').fill('synthetic sign-in password')
+  await page.locator('#pass').press('Enter')
+  await expect(page.getByRole('heading', { name: 'Signed in' })).toBeVisible()
+  await expect.poll(() => !!offer(page)).toBe(true)
+})
+
 test('edit the title and username before saving a new login', async ({ context, openPopup, platform }) => {
   const page = await context.newPage()
   const popup = await openPopup()

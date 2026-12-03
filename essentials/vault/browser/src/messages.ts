@@ -118,7 +118,8 @@ export type FrameResponses = {
 
 export const contentRequest = z.discriminatedUnion('type', [
   z.object({ type: z.literal('menu'), field: z.enum(['login', 'new', 'code']) }),
-  z.object({ type: z.literal('capture'), username: z.string().max(1024), password: z.string().min(1).max(1024) }),
+  z.object({ type: z.literal('capture'), signIn: z.boolean(), username: z.string().max(1024), password: z.string().min(1).max(1024) }),
+  z.object({ type: z.literal('signInResult'), hasCredentialFields: z.boolean(), navigation: z.boolean() }),
   z.object({ type: z.literal('hello') }),
   z.object({ type: z.literal('passkey'), request: passkeyRequest }),
   z.object({ type: z.literal('passkeyAbort'), token }),
@@ -128,6 +129,7 @@ export type ContentRequest = z.infer<typeof contentRequest>
 export type ContentResponses = {
   menu: { token: string }
   capture: null
+  signInResult: null
   hello: { offer: string | null }
   passkey: PasskeyStart
   passkeyAbort: null

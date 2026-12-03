@@ -6,6 +6,7 @@ import { matches, service, siteLabel } from './matching'
 import type { Area } from './store'
 
 export const OFFER_ALARM = 'save-offer-expiry'
+export const SIGN_IN_TTL_MS = 15_000
 export const OFFER_TTL_MS = 5 * 60_000
 const MENU_TTL_MS = 10 * 60_000
 const DRAFT_TTL_MS = 24 * 60 * 60_000
@@ -75,6 +76,7 @@ function newest<T extends { created: number }>(all: Record<string, T>): Record<s
 export class Inline {
   #offerWrites: Promise<unknown> = Promise.resolve()
   #offerEpoch = 0
+  #signIns = new Map<string, { frame: Frame; captured: Captured; deadline: number; timer: ReturnType<typeof setTimeout> }>()
 
   constructor(private readonly deps: InlineDeps) {}
 
@@ -121,6 +123,7 @@ export class Inline {
 
   async clearOffers(): Promise<void> {
     this.#offerEpoch++
+    for (const key of this.#signIns.keys()) this.#forgetSignIn(key)
     await this.#changeOffers(() => ({}))
   }
 
@@ -179,6 +182,49 @@ export class Inline {
     await this.deps.send(target, message)
     await this.deps.send(target, { type: 'close' })
     return { filled: true }
+  }
+
+  #forgetSignIn(key: string): void {
+    const entry = this.#signIns.get(key)
+    if (entry) clearTimeout(entry.timer)
+    this.#signIns.delete(key)
+  }
+
+  forgetSignIn(frame: Pick<Frame, 'tabId' | 'frameId'>): void {
+    this.#forgetSignIn(`${frame.tabId}:${frame.frameId}`)
+  }
+
+  forgetSignInsForTab(tabId: number): void {
+    for (const [key, entry] of this.#signIns) {
+      if (entry.frame.tabId === tabId) this.#forgetSignIn(key)
+    }
+  }
+
+  stageSignIn(frame: Frame, captured: Captured): void {
+    if (!service('url', frame.url)) return
+    const key = `${frame.tabId}:${frame.frameId}`
+    this.#forgetSignIn(key)
+    if (this.#signIns.size >= KEEP) {
+      const oldest = this.#signIns.keys().next()
+      if (!oldest.done) this.#forgetSignIn(oldest.value)
+    }
+    const timer = setTimeout(() => this.#forgetSignIn(key), SIGN_IN_TTL_MS)
+    this.#signIns.set(key, { frame, captured, deadline: this.deps.now() + SIGN_IN_TTL_MS, timer })
+  }
+
+  async signInResult(frame: Frame, hasCredentialFields: boolean, navigation: boolean): Promise<void> {
+    const key = `${frame.tabId}:${frame.frameId}`
+    const entry = this.#signIns.get(key)
+    if (!entry || navigation !== (frame.documentId !== entry.frame.documentId)) return
+    this.#forgetSignIn(key)
+    if (hasCredentialFields || this.deps.now() >= entry.deadline) return
+    const before = new URL(entry.frame.url)
+    const after = new URL(frame.url)
+    // Chrome can report the original sender URL after pushState. For the
+    // same document, our content script already checked the pathname change.
+    // For a new document compare Chrome's browser-provided URLs instead.
+    if (after.origin !== before.origin || (navigation && after.pathname === before.pathname)) return
+    await this.capture(entry.frame, entry.captured)
   }
 
   async capture(frame: Frame, captured: Captured): Promise<void> {

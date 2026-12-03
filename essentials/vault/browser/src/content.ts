@@ -1,6 +1,6 @@
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
-import { capture, classify, fillInput, fillLogin, fillNew, type FieldKind } from './forms'
+import { capture, classify, fillInput, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
 import type { ToContent } from './inline'
 import type { PasskeyResult, PasskeyStart } from './passkeys'
 
@@ -19,6 +19,7 @@ let offer: Mounted | null = null
 let sheet: Mounted | null = null
 const passkeyRequests = new Map<string, string>()
 let lastCapture = ''
+let signInTimer: ReturnType<typeof setInterval> | undefined
 const navigationDocument = crypto.getRandomValues(new Uint32Array(4)).join(':')
 
 function shadowHost(): { host: HTMLElement; root: ShadowRoot } {
@@ -159,14 +160,49 @@ function track(target: EventTarget | null): void {
   placeIcon(target)
 }
 
+function reportSignInResult(navigation: boolean): void {
+  void chrome.runtime.sendMessage({ type: 'signInResult', navigation, hasCredentialFields: hasCredentialFields(document) }).catch(() => undefined)
+}
+
+function watchSameDocumentSignIn(initialPath: string): void {
+  clearInterval(signInTimer)
+  const deadline = performance.now() + 14_000
+  let settledPath: string | null = null
+  signInTimer = setInterval(() => {
+    if (performance.now() >= deadline) {
+      clearInterval(signInTimer)
+      return
+    }
+    const path = location.pathname
+    if (path === initialPath || hasCredentialFields(document)) {
+      settledPath = null
+    } else if (settledPath === path) {
+      clearInterval(signInTimer)
+      reportSignInResult(false)
+    } else {
+      settledPath = path
+    }
+  }, 300)
+}
+
 function send(root: ParentNode): void {
   const captured = capture(root)
   if (!captured) return
-  const key = `${captured.username}\u0000${captured.password}`
-  if (key === lastCapture) return
-  lastCapture = key
-  void chrome.runtime.sendMessage({ type: 'capture', ...captured }).catch(() => undefined)
+  const signIn = !newPasswordFields(root).some((field) => !!field.value)
+  if (signIn) watchSameDocumentSignIn(location.pathname)
+  else {
+    clearInterval(signInTimer)
+    const key = `${captured.username}\u0000${captured.password}`
+    if (key === lastCapture) return
+    lastCapture = key
+  }
+  void chrome.runtime.sendMessage({ type: 'capture', ...captured, signIn }).catch(() => undefined)
 }
+
+const reportNavigation = () => setTimeout(() => reportSignInResult(true), 300)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reportNavigation, { once: true })
+else reportNavigation()
+addEventListener('pagehide', () => clearInterval(signInTimer))
 
 document.addEventListener('focusin', (e) => track(e.target), true)
 document.addEventListener('focusout', (e) => {

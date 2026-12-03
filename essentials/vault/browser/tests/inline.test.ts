@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Inline, OFFER_TTL_MS, type Target, type ToContent } from '../src/inline'
+import { Inline, OFFER_TTL_MS, SIGN_IN_TTL_MS, type Target, type ToContent } from '../src/inline'
 import { OWNER } from '../fixtures/platform'
 import { harness, inProcess } from './harness'
 
@@ -94,6 +94,32 @@ describe('inline menu', () => {
 })
 
 describe('save and update', () => {
+  it.each([false, true])('offers an update after a positive route transition (new document: %s)', async (navigation) => {
+    const { inline, frame, session } = await setup()
+    inline.stageSignIn(frame(), { username: 'ana@example.com', password: 'synthetic replacement' })
+    expect(await inline.pending(TAB)).toBeNull()
+    expect(await session.get('offers')).not.toHaveProperty('offers')
+    const destination = { ...frame('https://example.com/account'), documentId: navigation ? 'doc-2' : 'doc-1' }
+    await inline.signInResult(destination, false, navigation)
+    const token = await inline.pending(TAB)
+    expect(token).not.toBeNull()
+    expect(await inline.offerView(token!, { tabId: TAB })).toMatchObject({ state: 'update', username: 'ana@example.com' })
+  })
+
+  it('drops pending sign-ins on expiry or when Vault locks', async () => {
+    const { inline, frame, clock } = await setup()
+    const candidate = { username: 'ana@example.com', password: 'synthetic replacement' }
+    const destination = frame('https://example.com/account')
+    inline.stageSignIn(frame(), candidate)
+    clock.now += SIGN_IN_TTL_MS
+    await inline.signInResult(destination, false, false)
+    expect(await inline.pending(TAB)).toBeNull()
+    inline.stageSignIn(frame(), candidate)
+    await inline.clearOffers()
+    await inline.signInResult(destination, false, false)
+    expect(await inline.pending(TAB)).toBeNull()
+  })
+
   it('schedules cleanup at the offer deadline and closes obsolete prompts', async () => {
     const { inline, frame, clock, deadlines, sent, session } = await setup({ unlock: false })
     await inline.capture(frame(), { username: 'test@example.net', password: 'synthetic input' })

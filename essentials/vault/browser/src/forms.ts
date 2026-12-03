@@ -79,6 +79,11 @@ export function capture(root: ParentNode): Captured | null {
   return { username: usernameFor(root, passwords[0])?.value.trim() ?? '', password }
 }
 
+// A page still asking for credentials is not evidence that a sign-in completed.
+export function hasCredentialFields(root: ParentNode): boolean {
+  return [...root.querySelectorAll('input')].some((input) => input.type === 'password' || isCode(input))
+}
+
 export function newPasswordFields(root: ParentNode): HTMLInputElement[] {
   return passwordsOf(root).filter((p) => passwordKind(p) === 'new')
 }

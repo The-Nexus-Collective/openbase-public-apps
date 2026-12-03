@@ -323,8 +323,16 @@ type ContentHandlers = { [K in ContentRequest['type']]: (message: Extract<Conten
 
 const contentHandlers: ContentHandlers = {
   menu: async ({ field }, frame) => ({ token: await inline.openMenu(frame, field) }),
-  capture: async ({ username, password }, frame) => {
-    await inline.capture(frame, { username, password })
+  capture: async ({ username, password, signIn }, frame) => {
+    if (signIn) inline.stageSignIn(frame, { username, password })
+    else {
+      inline.forgetSignIn(frame)
+      await inline.capture(frame, { username, password })
+    }
+    return null
+  },
+  signInResult: async ({ hasCredentialFields, navigation }, frame) => {
+    await inline.signInResult(frame, hasCredentialFields, navigation)
     return null
   },
   hello: async (_, frame) => ({ offer: frame.frameId === 0 ? await inline.pending(frame.tabId) : null }),
@@ -378,6 +386,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   const run = contentHandlers[parsed.data.type] as (m: ContentRequest, f: Frame) => Promise<unknown>
   return answer(run(parsed.data, { tabId, frameId: sender.frameId, documentId: sender.documentId, url: sender.url }), reply)
 })
+
+chrome.tabs.onRemoved.addListener((tabId) => inline.forgetSignInsForTab(tabId))
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === CLIPBOARD_ALARM) void clipboard.alarm(alarm.name).catch(() => false)
