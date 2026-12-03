@@ -91,6 +91,7 @@
 "Sign in with OpenBase.one" = "Mit OpenBase.one anmelden";
 "Add workspace" = "Workspace hinzufügen";
 "Sign out" = "Abmelden";
+"Sign out of %@" = "Von %@ abmelden";
 "Signing in …" = "Anmeldung läuft …";
 "Silent" = "Stumm";
 "Sound on" = "Laut";

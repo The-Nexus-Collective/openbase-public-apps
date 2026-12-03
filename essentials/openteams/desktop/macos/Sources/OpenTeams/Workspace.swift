@@ -291,6 +291,11 @@ struct RailPane: View {
                 WorkspaceTile(workspace: w, selected: w.id == model.account.current)
                     .onTapGesture { model.engine.selectWorkspace(id: w.id) }
                     .help(w.name)
+                    .contextMenu {
+                        if !model.demo && model.account.workspaces.count > 1 {
+                            Button(L("Sign out of %@", w.name)) { model.engine.signOutOf(workspace: w.id) }
+                        }
+                    }
             }
             if !model.demo && !model.account.workspaces.isEmpty {
                 Button { model.engine.addWorkspace() } label: {
@@ -345,6 +350,13 @@ struct RailPane: View {
                                     model.engine.addWorkspace()
                                 }
                                 .buttonStyle(.link)
+                                if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
+                                    Button(L("Sign out of %@", current.name)) {
+                                        accountShown = false
+                                        model.engine.signOutOf(workspace: current.id)
+                                    }
+                                    .buttonStyle(.link)
+                                }
                                 Button(L("Sign out")) {
                                     accountShown = false
                                     model.engine.signOut()

@@ -365,6 +365,12 @@ impl Engine {
         self.send(Command::SignOut);
     }
 
+    /// Signs out of one workspace on this computer, in every OpenBase.one program here; the
+    /// others stay. The last one signs out of everything.
+    pub fn sign_out_of(&self, workspace: String) {
+        self.send(Command::SignOutOf(workspace));
+    }
+
     pub fn select_workspace(&self, id: String) {
         self.send(Command::Workspace(id));
     }

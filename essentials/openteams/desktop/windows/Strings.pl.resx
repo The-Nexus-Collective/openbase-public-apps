@@ -190,6 +190,7 @@
   <data name="Sign in in the browser …" xml:space="preserve"><value>Zaloguj się w przeglądarce …</value></data>
   <data name="Sign in with OpenBase.one" xml:space="preserve"><value>Zaloguj się przez OpenBase.one</value></data>
   <data name="Sign out" xml:space="preserve"><value>Wyloguj</value></data>
+  <data name="Sign out of %@" xml:space="preserve"><value>Wyloguj z %@</value></data>
   <data name="Someone will let you in shortly …" xml:space="preserve"><value>Za chwilę ktoś cię wpuści …</value></data>
   <data name="Speaker" xml:space="preserve"><value>Głośnik</value></data>
   <data name="Speaker view" xml:space="preserve"><value>Mówca</value></data>

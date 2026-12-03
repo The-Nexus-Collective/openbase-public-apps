@@ -139,6 +139,7 @@
     <string name="sign_in">Zaloguj się przez OpenBase.one</string>
     <string name="add_workspace">Dodaj obszar roboczy</string>
     <string name="sign_out">Wyloguj</string>
+    <string name="sign_out_of">Wyloguj z %1$s</string>
     <string name="signing_in">Logowanie …</string>
     <string name="star">Oznacz</string>
     <string name="start_huddle">Rozpocznij huddle</string>

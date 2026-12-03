@@ -352,6 +352,14 @@ fun YouMenu(model: AppModel) {
             }
             if (!model.demo) {
                 HorizontalDivider()
+                val current = model.account.workspaces.takeIf { it.size > 1 }?.firstOrNull { it.id == model.account.current }
+                if (current != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sign_out_of, current.name), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { open = false; model.engine.signOutOf(current.id) },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MaterialTheme.colorScheme.error) },

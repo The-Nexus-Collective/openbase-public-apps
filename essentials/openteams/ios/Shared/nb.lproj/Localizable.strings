@@ -91,6 +91,7 @@
 "Sign in with OpenBase.one" = "Logg inn med OpenBase.one";
 "Add workspace" = "Legg til arbeidsområde";
 "Sign out" = "Logg ut";
+"Sign out of %@" = "Logg ut av %@";
 "Signing in …" = "Logger inn …";
 "Silent" = "Demp";
 "Sound on" = "Lyd på";

@@ -502,6 +502,8 @@ internal sealed partial class MainWindow : Window
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
                 AddItem(menu, L("Add workspace"), "\uE710", () => model.Engine.AddWorkspace());
+                if (a.Workspaces.Count() > 1 && a.Workspaces.FirstOrDefault(w => w.Id == a.Current) is WorkspaceView current)
+                    AddItem(menu, L("Sign out of %@", current.Name), "\uF3B1", () => model.Engine.SignOutOf(current.Id));
                 AddItem(menu, L("Sign out"), "\uF3B1", () => model.Engine.SignOut());
             }
             account.Flyout = menu;
@@ -558,6 +560,12 @@ internal sealed partial class MainWindow : Window
         var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         ToolTipService.SetToolTip(b, w.Name);
         b.Click += (_, _) => model.Engine.SelectWorkspace(w.Id);
+        if (!model.Demo && model.Account.Workspaces.Count() > 1)
+        {
+            var menu = new MenuFlyout();
+            AddItem(menu, L("Sign out of %@", w.Name), "\uF3B1", () => model.Engine.SignOutOf(w.Id));
+            b.ContextFlyout = menu;
+        }
         return Ui.Springy(b);
     }
 

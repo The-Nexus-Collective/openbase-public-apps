@@ -552,6 +552,11 @@ struct YouMenu: View {
             }
             AppearancePicker()
             if !model.demo {
+                if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
+                    Button(role: .destructive) { model.engine.signOutOf(workspace: current.id) } label: {
+                        Label(L("Sign out of %@", current.name), systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                }
                 Button(role: .destructive) { model.engine.signOut() } label: {
                     Label(L("Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
@@ -977,6 +982,12 @@ struct WorkspaceDrawer: View {
                 }
                 DrawerAction(icon: "bell", title: L("Notification settings"), destructive: false) { openNotificationSettings() }
                 if !model.demo {
+                    if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
+                        DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: L("Sign out of %@", current.name), destructive: true) {
+                            close()
+                            model.engine.signOutOf(workspace: current.id)
+                        }
+                    }
                     DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: L("Sign out"), destructive: true) {
                         close()
                         model.engine.signOut()

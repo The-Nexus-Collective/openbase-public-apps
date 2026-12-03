@@ -181,6 +181,13 @@ impl Store {
         let _ = self.db.execute_batch("DELETE FROM messages; DELETE FROM kv; DELETE FROM people; DELETE FROM outbox;");
     }
 
+    /// Forgets everything of one workspace: the person signed out of it.
+    pub fn forget(&self, tenant: &str) {
+        for table in ["messages", "kv", "people", "outbox"] {
+            let _ = self.db.execute(&format!("DELETE FROM {table} WHERE tenant = ?1"), params![tenant]);
+        }
+    }
+
     fn values(&self, sql: &str, tenant: &str) -> Vec<Value> {
         let Ok(mut stmt) = self.db.prepare_cached(sql) else {
             return Vec::new();
@@ -245,6 +252,10 @@ mod tests {
         s.save_outbox("t", &[("k3".into(), json!({ "key": "k3" }))], &[]);
         assert_eq!(s.outbox("t").len(), 2, "what another process holds stays");
         s.put_person("t", "p", &json!({ "id": "p", "name": "Ana" }));
+        s.set("u", "sidebar", &json!({ "y": 2 }));
+        s.forget("u");
+        assert!(s.get("u", "sidebar").is_none(), "a workspace signed out of");
+        assert_eq!(s.outbox("t").len(), 2, "the others stay");
         s.clear();
         assert!(s.people("t").is_empty() && s.get("t", "sidebar").is_none());
     }

@@ -89,6 +89,9 @@ struct OpenTeamsApp: App {
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready && !model.demo {
+                    if model.account.workspaces.count > 1, let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
+                        Button(L("Sign out of %@", current.name)) { model.engine.signOutOf(workspace: current.id) }
+                    }
                     Button(L("Sign out")) { model.engine.signOut() }
                 }
             }

@@ -169,6 +169,13 @@ private fun WorkspaceDrawer(model: AppModel, close: () -> Unit) {
         val context = LocalContext.current
         DrawerAction(Icons.Outlined.Notifications, stringResource(R.string.notification_settings)) { openNotificationSettings(context) }
         if (!model.demo) {
+            val current = model.account.workspaces.takeIf { it.size > 1 }?.firstOrNull { it.id == model.account.current }
+            if (current != null) {
+                DrawerAction(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.sign_out_of, current.name), destructive = true) {
+                    close()
+                    model.engine.signOutOf(current.id)
+                }
+            }
             DrawerAction(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.sign_out), destructive = true) {
                 close()
                 model.engine.signOut()

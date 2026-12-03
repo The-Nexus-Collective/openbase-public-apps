@@ -52,6 +52,8 @@ pub enum Command {
     /// Signs in to one more workspace, as anyone, keeping the ones there are.
     AddWorkspace,
     SignOut,
+    /// Signs out of one workspace on this computer; the others stay.
+    SignOutOf(String),
     /// How many seconds ago the person last used the computer.
     Idle(f64),
     /// Back in front or woken by the system: read the account again, resume everything.
@@ -172,6 +174,7 @@ pub enum Input {
     SignedIn(Result<(), String>),
     Added(Result<(), String>),
     Refreshed(Result<(), ApiError>),
+    SignedOutOf(String, Result<(), String>),
     Quit,
 }
 
@@ -555,27 +558,20 @@ impl Core {
                     _ => {}
                 }
             }
-            Input::Refreshed(Ok(())) => {
-                if let Account::Server(desktop) = &self.account {
-                    self.person = Some(desktop.person().display().to_string());
-                    self.workspaces = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
-                }
-                let known: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
-                self.spaces.retain(|t, _| known.contains(t));
-                self.start_all();
-                for space in self.spaces.values() {
-                    space.probe();
-                }
-                if self.current.as_ref().is_none_or(|c| !known.contains(c))
-                    && let Some(first) = self.usable().into_iter().next()
-                {
-                    self.show(&first);
-                }
-                self.leave_if_not_installed();
-                self.dirty |= ACCOUNT;
-            }
+            Input::Refreshed(Ok(())) => self.take_workspaces(),
             Input::Refreshed(Err(ApiError::Unauthorized)) => self.signed_out(),
             Input::Refreshed(Err(e)) => log::info!("workspaces not refreshed: {e}"),
+            Input::SignedOutOf(tenant, Ok(())) => {
+                if let Some(meeting) = self.meeting.as_mut().filter(|m| m.tenant == tenant) {
+                    meeting.leave();
+                }
+                match &self.account {
+                    Account::Server(desktop) if desktop.signed_in() => self.take_workspaces(),
+                    _ => self.signed_out(),
+                }
+                self.store.lock().unwrap_or_else(PoisonError::into_inner).forget(&tenant);
+            }
+            Input::SignedOutOf(_, Err(e)) => self.say(e),
             Input::Meet(input) => {
                 if let Some(meeting) = &mut self.meeting {
                     meeting.receive(input, now);
@@ -586,6 +582,28 @@ impl Core {
         for space in self.spaces.values_mut() {
             space.visited();
         }
+    }
+
+    /// Takes the account's workspaces as they are now: those gone stop, new ones start.
+    fn take_workspaces(&mut self) {
+        if let Account::Server(desktop) = &self.account {
+            self.person = Some(desktop.person().display().to_string());
+            self.workspaces = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
+        }
+        let known: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
+        self.spaces.retain(|t, _| known.contains(t));
+        self.start_all();
+        for space in self.spaces.values() {
+            space.probe();
+        }
+        if self.current.as_ref().is_none_or(|c| !known.contains(c)) {
+            match self.usable().into_iter().next() {
+                Some(first) => self.show(&first),
+                None => self.current = None,
+            }
+        }
+        self.leave_if_not_installed();
+        self.dirty |= ACCOUNT;
     }
 
     fn say(&mut self, text: String) {
@@ -614,6 +632,7 @@ impl Core {
                 }
             }
             Command::AddWorkspace => self.add_workspace(),
+            Command::SignOutOf(tenant) => self.sign_out_of(tenant),
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
                     let installation = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string));
@@ -787,6 +806,30 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// The others stay open meanwhile; the server hears that the person left this one and that
+    /// this device takes no more of its notifications.
+    fn sign_out_of(&mut self, tenant: String) {
+        let Account::Server(desktop) = &self.account else { return };
+        if self.phase != Phase::Ready || !self.workspaces.iter().any(|w| w.0 == tenant) {
+            return;
+        }
+        let token = desktop.tokens().into_iter().find(|t| t.0 == tenant).map(|t| t.1);
+        let installation = self.push.as_ref().and_then(|d| d["installation"].as_str().map(str::to_string));
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openteams-sign-out".into()).spawn(move || {
+            let result = desktop.sign_out_of(&tenant);
+            if result.is_ok()
+                && let Some(token) = token
+            {
+                let _ = desktop.api().report_gone(&token);
+                if let Some(installation) = &installation {
+                    let _ = desktop.api().forget_device(&token, installation);
+                }
+            }
+            let _ = inbox.send(Input::SignedOutOf(tenant, result.map_err(|e| lang::error(&e))));
+        });
     }
 
     /// The sign-in runs in the browser while the workspaces there are stay open; the added one
@@ -1246,6 +1289,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         | Command::FinishSignIn(..)
         | Command::CancelSignIn
         | Command::SignOut
+        | Command::SignOutOf(_)
         | Command::Idle(_)
         | Command::Wake
         | Command::Delegate(_)

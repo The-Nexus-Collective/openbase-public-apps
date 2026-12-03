@@ -139,6 +139,7 @@
     <string name="sign_in">Logg inn med OpenBase.one</string>
     <string name="add_workspace">Legg til arbeidsområde</string>
     <string name="sign_out">Logg ut</string>
+    <string name="sign_out_of">Logg ut av %1$s</string>
     <string name="signing_in">Logger inn …</string>
     <string name="star">Stjernemerk</string>
     <string name="start_huddle">Start en huddle</string>

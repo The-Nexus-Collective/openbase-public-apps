@@ -34,6 +34,14 @@ again and redraws the rows whose content changed.
   shows a dot for any other unread, as Slack does. macOS draws it only while OpenTeams may alert and
   badge its icon, so while either is off in System Settings a card under the sidebar says so and
   opens the app's page there; *Not now* hides it until the next start.
+- **Signing out of one workspace**: with more than one, *Sign out of <workspace>* (a workspace's
+  context menu in the rail on the Mac and Windows, the account menu and the app menu; on the phones
+  the workspace drawer and the account menu) signs out of that one and keeps the others
+  (`Engine::sign_out_of`, `Desktop::sign_out_of`). Its token goes from the shared account, so every
+  OpenBase.one program on the device leaves it; it stays out although another workspace's sign-in
+  still lists it, until the person signs in to it again with *Add workspace*. The server hears that
+  the person left and that this device takes no more of its notifications, and what was kept of it
+  (messages, sidebar, outbox) is deleted. Signing out of the last workspace is *Sign out*.
 - **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
   the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
   sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
