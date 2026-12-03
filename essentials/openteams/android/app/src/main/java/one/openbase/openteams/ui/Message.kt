@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,13 +69,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.ClipData
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -86,6 +94,7 @@ import uniffi.openteams_engine.Delivery
 import uniffi.openteams_engine.FileView
 import uniffi.openteams_engine.LinkView
 import uniffi.openteams_engine.MessageView
+import uniffi.openteams_engine.ReactionView
 import uniffi.openteams_engine.quickReactions
 
 val MessageView.pending: Boolean get() = delivery != Delivery.Delivered
@@ -190,6 +199,9 @@ private fun Content(model: AppModel, message: MessageView, thread: Boolean, alph
     if (message.controls.isNotEmpty()) SlackControls(model, message)
     if (message.onlyMe) OnlyYou(model, message)
     if (message.reactions.isNotEmpty()) {
+        val haptics = LocalHapticFeedback.current
+        var reacted by remember { mutableStateOf<String?>(null) }
+        reacted?.let { shown -> ReactedSheet(message.reactions, shown, { reacted = it }) { reacted = null } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 2.dp)) {
             for (r in message.reactions) {
                 val label = "${r.emoji} ${r.count}: ${r.people}"
@@ -198,7 +210,10 @@ private fun Content(model: AppModel, message: MessageView, thread: Boolean, alph
                         .clip(CircleShape)
                         .background(if (r.mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                         .then(if (r.mine) Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape) else Modifier)
-                        .clickable { model.engine.react(message.id, r.emoji) }
+                        .combinedClickable(
+                            onLongClickLabel = stringResource(R.string.reactions),
+                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); reacted = r.emoji },
+                        ) { model.engine.react(message.id, r.emoji) }
                         .semantics(mergeDescendants = true) { contentDescription = label }
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -328,6 +343,45 @@ private fun LinkCard(link: LinkView) {
             if (link.site.isNotEmpty()) Text(link.site, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(link.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (link.description.isNotEmpty()) Text(link.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A long press on a reaction, as in Slack: one tab per reaction, the pressed one open, everyone who gave it below. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReactedSheet(reactions: List<ReactionView>, selected: String, select: (String) -> Unit, close: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = close) {
+        Text(
+            stringResource(R.string.reactions),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (r in reactions) {
+                val on = r.emoji == selected
+                Surface(
+                    selected = on,
+                    onClick = { select(r.emoji) },
+                    shape = CircleShape,
+                    color = if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                    border = if (on) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(r.emoji)
+                        Text("${r.count}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        LazyColumn(Modifier.padding(bottom = 24.dp)) {
+            items(reactions.firstOrNull { it.emoji == selected }?.who ?: emptyList(), key = { it.id }) { person ->
+                ListItem(
+                    headlineContent = { Text(if (person.statusEmoji.isEmpty()) person.name else "${person.name} ${person.statusEmoji}") },
+                    leadingContent = { Avatar(person, 32.dp) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
         }
     }
 }

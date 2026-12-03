@@ -251,24 +251,112 @@ struct Reactions: View {
     var body: some View {
         FlowLayout(spacing: 5) {
             ForEach(message.reactions, id: \.emoji) { r in
-                Button {
+                ReactionChip(reaction: r) {
                     Haptics.pick()
                     model.engine.react(message: message.id, emoji: r.emoji)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(r.emoji)
-                        Text("\(r.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(r.mine ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
-                    .overlay(Capsule().strokeBorder(r.mine ? Color.accentColor.opacity(0.7) : Color.clear))
+                } hold: {
+                    Haptics.tap()
+                    model.reacted = Reacted(message: message.id, reactions: message.reactions, selected: r.emoji)
+                } pressing: {
+                    model.pressingReaction = $0
                 }
-                .buttonStyle(Springy())
-                .accessibilityLabel("\(r.emoji) \(r.count): \(r.people)")
             }
         }
         .padding(.top, 2)
+    }
+}
+
+/// A tap adds or takes back the own reaction; a long press shows who reacted, as in Slack.
+/// Not a Button: a Button would also fire its tap when the long press lets go.
+private struct ReactionChip: View {
+    let reaction: ReactionView
+    let tap: () -> Void
+    let hold: () -> Void
+    let pressing: (Bool) -> Void
+    @State private var pressed = false
+
+    var body: some View {
+        chip
+            .scaleEffect(pressed && !UIAccessibility.isReduceMotionEnabled ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.55), value: pressed)
+            .onTapGesture(perform: tap)
+            .onLongPressGesture(minimumDuration: 0.4, perform: hold) { down in
+                pressed = down
+                pressing(down)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, tap)
+            .accessibilityAction(named: Text(L("Reactions")), hold)
+    }
+
+    private var label: String { "\(reaction.emoji) \(reaction.count): \(reaction.people)" }
+
+    private var chip: some View {
+        HStack(spacing: 4) {
+            Text(reaction.emoji)
+            Text("\(reaction.count)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(reaction.mine ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+        .overlay(Capsule().strokeBorder(reaction.mine ? Color.accentColor.opacity(0.7) : Color.clear))
+        .contentShape(Capsule())
+    }
+}
+
+/// Who reacted to a message: one tab per reaction, the long-pressed one open, everyone who
+/// gave it below with their picture.
+struct ReactedSheet: View {
+    let reacted: Reacted
+    @State private var selected: String
+
+    init(reacted: Reacted) {
+        self.reacted = reacted
+        _selected = State(initialValue: reacted.selected)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(reacted.reactions, id: \.emoji) { r in
+                            Button {
+                                Haptics.pick()
+                                selected = r.emoji
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(r.emoji)
+                                    Text("\(r.count)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(r.emoji == selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+                                .overlay(Capsule().strokeBorder(r.emoji == selected ? Color.accentColor.opacity(0.7) : Color.clear))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(r.emoji == selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                List(reacted.reactions.first { $0.emoji == selected }?.who ?? [], id: \.id) { person in
+                    HStack(spacing: 12) {
+                        Avatar(person: person, size: 32)
+                        Text(person.name)
+                        if !person.statusEmoji.isEmpty { Text(person.statusEmoji) }
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .navigationTitle(L("Reactions"))
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

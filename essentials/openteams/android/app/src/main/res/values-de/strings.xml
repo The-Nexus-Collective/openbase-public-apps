@@ -170,6 +170,7 @@
     <string name="your_assistant">Dein Assistent</string>
     <string name="add_a_message">Nachricht hinzufügen …</string>
     <string name="add_reaction">Reaktion hinzufügen</string>
+    <string name="reactions">Reaktionen</string>
     <string name="appearance">Erscheinungsbild</string>
     <string name="appearance_dark">Dunkel</string>
     <string name="appearance_light">Hell</string>

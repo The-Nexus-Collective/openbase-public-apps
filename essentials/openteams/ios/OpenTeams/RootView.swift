@@ -51,6 +51,7 @@ struct RootView: View {
         .animation(.snappy(duration: 0.25), value: model.ring)
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
+        .sheet(item: $model.reacted) { ReactedSheet(reacted: $0) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
         .fullScreenCover(isPresented: $model.catchingUp) { CatchUpScreen().environment(model) }
         .fullScreenCover(isPresented: $call.open) { CallScreen().environment(model).environment(call) }

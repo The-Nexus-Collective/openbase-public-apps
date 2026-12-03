@@ -34,6 +34,11 @@ final class AppModel {
     var found: [PersonView] = []
     /// Whose profile is open, as the engine knows them now.
     var profile: ProfileView?
+    /// Who reacted to a message, after a long press on one of its reactions.
+    var reacted: Reacted?
+    /// A finger is on a reaction: its long press opens `reacted`, so the message's own menu
+    /// must not open over it.
+    @ObservationIgnored var pressingReaction = false
     /// "Set status" is open.
     var editingStatus = false
     /// Catch up's stack of unread conversations is open.
@@ -323,6 +328,14 @@ final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
 }
 
 @MainActor
+/// A message's reactions as they were at the long press, and the one pressed.
+struct Reacted: Identifiable {
+    let message: String
+    let reactions: [ReactionView]
+    let selected: String
+    var id: String { message }
+}
+
 enum Haptics {
     private static let light = UIImpactFeedbackGenerator(style: .light)
     private static let selection = UISelectionFeedbackGenerator()

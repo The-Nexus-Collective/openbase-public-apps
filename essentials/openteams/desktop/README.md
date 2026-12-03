@@ -178,7 +178,8 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   Return sends. As on the Mac it shows formatting as the message will look, its Markdown marks
   hidden (`composer_marks`; the text view runs on TextKit 1, whose layout can leave them out), and
   the selection's menu has *Format* (bold, italic, struck, code, link through `format_text`). A
-  long press offers reactions, the thread, copy, pin, edit and delete.
+  long press offers reactions, the thread, copy, pin, edit and delete. A long press on a
+  reaction shows who gave it, as in Slack: a sheet with a tab per reaction (`ReactionView::who`).
 - **DMs** show what was said last in each conversation ("Du: …" for the person's own, the
   author's first name in a group; `RowView::preview`). The app's `sidebar` reads the newest
   top-level message of each direct conversation when it is asked (`ChannelRow.last`), so an
@@ -210,8 +211,8 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
 The Android app has the phone's screens of the iPhone app, drawn with Compose: Home, DMs, Activity
 and Search as tabs, the workspaces in the drawer, conversations and threads over them, the
 composer with `@` and `/` suggestions, photos and files, formatting (`composer_marks`, drawn by a
-`VisualTransformation`, the Markdown marks quieter but not hidden), reactions and the actions of a
-long press, search, profiles, the person's status, channels and members, the assistant (its
+`VisualTransformation`, the Markdown marks quieter but not hidden), reactions (a long press on one
+shows who gave it) and the actions of a long press, search, profiles, the person's status, channels and members, the assistant (its
 own screen, and a sheet beside a conversation), the Slack apps' controls and forms, sharing from
 other apps (`ACTION_SEND`), and light, dark or as the system. What differs from the iPhone:
 

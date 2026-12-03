@@ -282,6 +282,8 @@ pub struct ReactionView {
     pub mine: bool,
     /// Who reacted, as a sentence for the tooltip.
     pub people: String,
+    /// Who reacted, one by one, for the sheet a long press on the reaction opens on a phone.
+    pub who: Vec<PersonView>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -919,6 +921,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
             count: people.len() as u32,
             mine: people.iter().any(|p| p == ctx.me),
             people: ctx.names(people),
+            who: people.iter().map(|p| ctx.person(p)).collect(),
         })
         .collect();
     let repliers: Vec<PersonView> = m.repliers.iter().flatten().take(4).map(|p| ctx.person(p)).collect();

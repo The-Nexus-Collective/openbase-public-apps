@@ -381,7 +381,7 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     // MARK: Context menu
 
     func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let path = indexPaths.first, let item = source.itemIdentifier(for: path) else { return nil }
+        guard !model.pressingReaction, let path = indexPaths.first, let item = source.itemIdentifier(for: path) else { return nil }
         let key: String
         switch item {
         case .message(let k), .root(let k): key = k
