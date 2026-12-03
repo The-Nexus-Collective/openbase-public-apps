@@ -43,6 +43,9 @@ Chrome handles automatic passkey upgrades and requests for PRF or large-blob
 extensions directly. Vault still offers to save ordinary passkeys and can
 offer them through conditional sign-in.
 
+The Chrome secure-note form warns as you type if the complete item exceeds
+7 KiB and keeps the draft intact. Shorten the title or note to save it.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

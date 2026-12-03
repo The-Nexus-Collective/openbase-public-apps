@@ -1,10 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { MAX_ITEM_TEXT } from '../../../src/item'
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { EMPTY, MAX_ITEM_TEXT } from '../../../src/item'
 import type { Destination, NewItem as ItemDraft } from '../keyring'
 import type { T } from '../strings'
 import { website } from '../website'
 import { ask, Refused } from './ask'
 import { IconButton } from './IconButton'
+
+const encoder = new TextEncoder()
+
+function noteTooLarge(title: string, notes: string): boolean {
+  if (notes.length > MAX_ITEM_TEXT) return true
+  // Use the trimmed title and the same complete payload the keyring seals.
+  const bytes = encoder.encode(JSON.stringify({ ...EMPTY, kind: 'note', title: title.trim(), notes }))
+  try { return bytes.length > MAX_ITEM_TEXT } finally { bytes.fill(0) }
+}
 
 export function NewItem({ t, onDone, onLock }: { t: T; onDone: () => void; onLock: () => void }) {
   const [destinations, setDestinations] = useState<Destination[] | null>(null)
@@ -16,6 +25,9 @@ export function NewItem({ t, onDone, onLock }: { t: T; onDone: () => void; onLoc
   const [shown, setShown] = useState(false)
   const [url, setUrl] = useState('')
   const [notes, setNotes] = useState('')
+  const noteId = useId()
+  const noteSizeHint = noteId + '-size'
+  const oversizedNote = kind === 'note' && noteTooLarge(title, notes)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const chosen = destination || destinations?.[0]?.id || ''
@@ -49,7 +61,7 @@ export function NewItem({ t, onDone, onLock }: { t: T; onDone: () => void; onLoc
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!chosen || !title.trim() || invalidUrl || busy) return
+    if (!chosen || !title.trim() || invalidUrl || oversizedNote || busy) return
     const item: ItemDraft = kind === 'note' ? { kind, title, notes } : { kind, title, username, password, url }
     setError(false)
     setBusy(true)
@@ -104,10 +116,14 @@ export function NewItem({ t, onDone, onLock }: { t: T; onDone: () => void; onLoc
               </label>
             </>
           ) : (
-            <label className="field">
-              <span>{t('notes')}</span>
-              <textarea value={notes} maxLength={MAX_ITEM_TEXT} rows={4} disabled={busy} onChange={(event) => setNotes(event.target.value)} />
-            </label>
+            <div className="field">
+              <label htmlFor={noteId}>{t('notes')}</label>
+              <textarea id={noteId} value={notes} rows={4} disabled={busy} aria-invalid={oversizedNote}
+                aria-describedby={oversizedNote ? noteSizeHint : undefined} onChange={(event) => setNotes(event.target.value)} />
+              <span id={noteSizeHint} className={oversizedNote ? 'field-error' : undefined} role="status" hidden={!oversizedNote}>
+                {oversizedNote ? t('noteTooLarge') : ''}
+              </span>
+            </div>
           )}
           <label className="field">
             <span>{t('offerSaveIn')}</span>
@@ -115,7 +131,7 @@ export function NewItem({ t, onDone, onLock }: { t: T; onDone: () => void; onLoc
               {destinations.map((item) => <option key={item.id} value={item.id}>{t('inVault', { vault: item.name, workspace: item.workspaceName })}</option>)}
             </select>
           </label>
-          <button type="submit" className="button button-primary" disabled={busy || !title.trim() || invalidUrl}>{t('save')}</button>
+          <button type="submit" className="button button-primary" disabled={busy || !title.trim() || invalidUrl || oversizedNote}>{t('save')}</button>
         </form>
       )}
     </section>
