@@ -37,6 +37,11 @@ export function readLabel(bytes: Uint8Array, keyId: string): VaultLabel {
 
 export const sealLabel = (key: VaultKey, label: VaultLabel, context: ItemContext): string => encrypt(key, { name: label.name, avatar: label.avatar }, context)
 
+export const validVaultLabel = (draft: VaultLabel): VaultLabel | null => {
+  const name = draft.name.trim()
+  return name ? { ...draft, name } : null
+}
+
 type NamedVault = { keyId: string; keyVersion: number; encryptedName: string; owner: string }
 export function grantedLabel(identity: Identity, vault: NamedVault, grants: Array<{ wrappedKey: string; keyVersion: number; sender: string }>, senderPublicKey: string): VaultLabel | null {
   const grant = grants.find((g) => g.keyVersion === vault.keyVersion && g.sender === vault.owner)

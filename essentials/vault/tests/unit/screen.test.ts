@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canCreate, itemSubtitle, moreEntries, unlockFailure, vaultAccess, vaultSummary } from '../../src/screen'
+import { canCreate, itemSubtitle, canEditVaultLabel, moreEntries, unlockFailure, vaultAccess, vaultSummary } from '../../src/screen'
 import { VaultCryptoError } from '../../src/crypto/vault'
 import { textFor } from '../../src/i18n'
 import { idleText } from '../../src/preferences'
@@ -65,9 +65,9 @@ it.each([
   [false, false, ['fingerprint', 'idle']],
   [false, true, ['fingerprint', 'idle']],
   [true, false, ['vault', 'fingerprint', 'idle']],
-  [true, true, ['vault', 'picture', 'fingerprint', 'idle']],
-])('offers the right More entries (in a vault %j, may change picture %j)', (inVault, canChangePicture, ids) => {
-  expect(moreEntries(inVault, canChangePicture, false, t, idle).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
+  [true, true, ['vault', 'vaultLabel', 'fingerprint', 'idle']],
+])('offers the right More entries (in a vault %j, may edit vault label %j)', (inVault, canRelabel, ids) => {
+  expect(moreEntries(inVault, canRelabel, false, t, idle).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
 })
 
 it('offers the idle limits of Vault for Mac in the person\'s language and ticks the one in use', () => {
@@ -90,4 +90,14 @@ it.each([
   [true, 'nope', 'error'],
 ])('reports an unlock failure (existing profile %j, %j) as %j', (existing, error, kind) => {
   expect(unlockFailure(existing, error)).toBe(kind)
+})
+
+it('only offers label editing to the owner of a vault whose key is not being rotated', () => {
+  const personal = { owner: 'alice', kind: 'personal' }
+  const shared = { owner: 'alice', kind: 'shared', editors: ['bob'] }
+  expect(canEditVaultLabel(personal, 'alice')).toBe(true)
+  expect(canEditVaultLabel(shared, 'alice')).toBe(true)
+  expect(canEditVaultLabel(shared, 'bob')).toBe(false)
+  expect(canEditVaultLabel({ ...shared, rotationRequired: true }, 'alice')).toBe(false)
+  expect(canEditVaultLabel({ ...shared, pendingKeyVersion: 2 }, 'alice')).toBe(false)
 })

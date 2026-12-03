@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { VaultKey } from '../../src/crypto/vault'
 import { MAX_ITEM_TEXT } from '../../src/item'
-import { decode, defaultAvatar, encrypt, grantedLabel, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS } from '../../src/sealing'
+import { decode, defaultAvatar, encrypt, grantedLabel, nameContext, readLabel, sealLabel, validVaultLabel, VAULT_COLORS, VAULT_ICONS } from '../../src/sealing'
 import { testIdentity } from '../identity'
 
 const ctx = nameContext({ keyId: 'k1', keyVersion: 1 })
@@ -72,4 +72,15 @@ it('reads the name of a vault shared by another person while a new key is pendin
   expect(() => grantedLabel(mallory, vault, grants, alice.publicKey)).toThrow()
   expect(() => grantedLabel(bob, vault, grants, mallory.publicKey)).toThrow()
   alice.lock(); bob.lock(); mallory.lock(); key.lock(); next.lock()
+})
+
+it('saves a renamed vault label with its original picture and rejects a blank name', async () => {
+  const key = await VaultKey.create('k1')
+  try {
+    const avatar = { color: 'teal' as const, icon: 'folder' as const }
+    expect(validVaultLabel({ name: '   ', avatar })).toBeNull()
+    const renamed = validVaultLabel({ name: '  Project archive  ', avatar })!
+    const sealed = sealLabel(key, renamed, ctx)
+    expect(readLabel(key.decrypt(JSON.parse(sealed), ctx), 'k1')).toEqual({ name: 'Project archive', avatar })
+  } finally { key.lock() }
 })

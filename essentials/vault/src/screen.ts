@@ -37,10 +37,13 @@ export const itemSubtitle = (content: Pick<Contents, 'username' | 'kind'> & { ty
 
 export type Idle = { minutes: number; text: (minutes: number) => string }
 
-export function moreEntries(inVault: boolean, canChangePicture: boolean, busy: boolean, t: T, idle: Idle): MenuEntry[] {
+export const canEditVaultLabel = (v: { owner: string; rotationRequired?: boolean | null; pendingKeyVersion?: number | null }, me: string) =>
+  v.owner === me && !v.rotationRequired && !v.pendingKeyVersion
+
+export function moreEntries(inVault: boolean, canRelabel: boolean, busy: boolean, t: T, idle: Idle): MenuEntry[] {
   return [
     ...(inVault ? [{ id: 'vault', label: t('newVault'), icon: 'add' }] : []),
-    ...(inVault && canChangePicture ? [{ id: 'picture', label: t('changePicture'), icon: 'image' }] : []),
+    ...(inVault && canRelabel ? [{ id: 'vaultLabel', label: t('editVaultLabel'), icon: 'edit' }] : []),
     { id: 'fingerprint', label: t('myFingerprint'), icon: 'lock', disabled: busy },
     { id: 'idle', label: t('lockAfterIdle'), icon: 'clock', items: IDLE_OPTIONS.map((minutes) => ({ id: `idle:${minutes}`, label: idle.text(minutes), checked: minutes === idle.minutes })) },
   ]

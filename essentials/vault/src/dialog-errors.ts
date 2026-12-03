@@ -1,4 +1,4 @@
-export type VaultDialog = 'editor' | 'create' | 'picture' | 'delete' | 'passkey' | 'move' | 'share' | 'remove' | 'rotate'
+export type VaultDialog = 'editor' | 'create' | 'vaultLabel' | 'delete' | 'passkey' | 'move' | 'share' | 'remove' | 'rotate'
 export type DialogErrors = Partial<Record<VaultDialog, string>>
 
 export class DialogAttempts {

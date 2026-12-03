@@ -20,12 +20,12 @@ import { appendField, changeField, FIELD_TYPES, mergeTags, newField, placeField,
 import { PasswordGenerator, quickPassword } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
 import type { Slot } from '../recover'
-import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
+import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, validVaultLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
 import { parseTotp } from '../crypto/totp'
 import { formatOneTimeCode, oneTimeCode, watchCodeSeconds } from '../one-time-code'
 import { Fingerprint, FingerprintCheck } from '../fingerprint'
 import { Locked } from './locked'
-import { itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
+import { canEditVaultLabel, itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
 import { useT, type Key, type T } from '../i18n'
 import { categoryOf, creatable, fieldKey, hasTemplate, passwordOnly, template, templateField, typed, typeIcon, typeName } from '../item-types'
 import { cardBrand, dateValid, displayed, localDate, warning, type Warning } from '../field-kinds'
@@ -55,10 +55,10 @@ function readRow(key: VaultKey, v: Vault, record: Item): Row {
 }
 
 const capital = (c: string) => c[0]!.toUpperCase() + c.slice(1)
-function PicturePicker({ value, onChange, t }: { value: VaultAvatar; onChange: (next: VaultAvatar) => void; t: T }) {
+function PicturePicker({ value, onChange, disabled, t }: { value: VaultAvatar; onChange: (next: VaultAvatar) => void; disabled?: boolean; t: T }) {
   return <Stack direction="horizontal" wrap>
-    <Select label={t('colour')} value={value.color} onChange={(color) => onChange({ ...value, color: color as VaultAvatar['color'] })} options={VAULT_COLORS.map((c) => ({ value: c, label: t(`color${capital(c)}` as Key) }))} />
-    <Select label={t('picture')} value={value.icon} onChange={(icon) => onChange({ ...value, icon: icon as VaultAvatar['icon'] })} options={VAULT_ICONS.map((i) => ({ value: i, label: t(`icon${capital(i)}` as Key) }))} />
+    <Select label={t('colour')} value={value.color} disabled={disabled} onChange={(color) => onChange({ ...value, color: color as VaultAvatar['color'] })} options={VAULT_COLORS.map((c) => ({ value: c, label: t(`color${capital(c)}` as Key) }))} />
+    <Select label={t('picture')} value={value.icon} disabled={disabled} onChange={(icon) => onChange({ ...value, icon: icon as VaultAvatar['icon'] })} options={VAULT_ICONS.map((i) => ({ value: i, label: t(`icon${capital(i)}` as Key) }))} />
   </Stack>
 }
 
@@ -104,7 +104,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const [moveResult, setMoveResult] = useState<Transferred | null>(null)
   const closeMove = () => { closeDialog('move'); setMoveResult(null); setMoving(null) }
   const [newVault, setNewVault] = useState(false), [vaultName, setVaultName] = useState(''), [picture, setPicture] = useState<VaultAvatar>(() => defaultAvatar(crypto.randomUUID()))
-  const [repicturing, setRepicturing] = useState(false), personalRequested = useRef(false)
+  const [labelEdit, setLabelEdit] = useState<{ vaultId: string; version: number; label: VaultLabel } | null>(null)
+  const personalRequested = useRef(false)
+  const closeLabelEdit = () => { closeDialog('vaultLabel'); setLabelEdit(null) }
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
   const [editMode, setEditMode] = useState(false), [revealed, setRevealed] = useState<Set<string>>(new Set())
   const [conflict, setConflict] = useState<Row | null>(null), [preview, setPreview] = useState(false), [editError, setEditError] = useState('')
@@ -168,7 +170,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   }
   function selectVault(id: string | null) {
     vaultLoad.current.select(id, () => {
-      dialogAttempts.current.reset(); setDialogErrors({})
+      dialogAttempts.current.reset(); setDialogErrors({}); setLabelEdit(null)
       setSelected(id); setDetails(null); setRows(new Map()); setPending(null); setShown(PAGE); setOpenFailure(null)
       setEditing(null); setDraft({ ...EMPTY }); setEditMode(false); setRevealed(new Set()); clearConflict()
     })
@@ -301,15 +303,21 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     personalRequested.current = true
     void run(() => addVault('personal', { name: PERSONAL_NAME, avatar: { color: 'blue', icon: 'lock' } }))
   }, [session, vaults.loading, vaults.items.length])
-  async function changePicture() {
-    if (!session || !v) return
-    const label = { name: labels[v.id]?.name ?? '', avatar: picture }
-    if (!label.name) return
-    const { results: [vault] } = await vaultAction('relabelVault', { vault: v.id, expectedVersion: v.version, encryptedName: sealLabel(session.vault(v.keyId, v.keyVersion), label, nameContext(v)) })
-    if (!alive()) return
-    rememberVaultName(v.id, label)
-    setDetails((d) => d && { ...d, vault: { ...d.vault, version: vault.version } })
-    closeDialog('picture'); setRepicturing(false)
+  async function saveVaultLabel() {
+    if (!session || !alive() || !v || !labelEdit || labelEdit.vaultId !== v.id) return
+    if (!canEditVaultLabel(v, session.identity().personId) || labelEdit.version !== v.version) throw new Error(t('vaultChanged'))
+    const label = validVaultLabel(labelEdit.label)
+    if (!label) return
+    const encryptedName = sealLabel(session.vault(v.keyId, v.keyVersion), label, nameContext(v))
+    const { results: [vault] } = await vaultAction('relabelVault', { vault: v.id, expectedVersion: labelEdit.version, encryptedName })
+    if (!alive() || opened.current?.vault.id !== v.id) return
+    if (opened.current.vault.version === v.version) {
+      rememberVaultName(v.id, label)
+      setDetails((d) => d?.vault.id === v.id && d.vault.version === v.version
+        ? { ...d, vault: { ...d.vault, version: vault.version, encryptedName } }
+        : d)
+    }
+    closeLabelEdit()
   }
   const v = details?.vault
   const editable = (vault: Vault | undefined) => !!(session && vault && !vault.rotationRequired && !vault.pendingKeyVersion &&
@@ -525,14 +533,15 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   if (!session) return <Locked profile={profile} generation={generation} />
   const me = session.identity().personId
   const subtitle = v ? vaultSummary(v, me, directory.name, t) : undefined
-  const more = moreEntries(!!v, !!(v && isOwner && labels[v.id] && !v.rotationRequired), busy, t, { minutes: idle, text: (minutes) => idleText(minutes, locale) })
+  const canRelabel = !!(v && labels[v.id] && canEditVaultLabel(v, me))
+  const more = moreEntries(!!v, canRelabel, busy, t, { minutes: idle, text: (minutes) => idleText(minutes, locale) })
   const destinations = vaults.items.filter((record) => labels[record.id]).map((record) => ({ ...record, name: shownName(record, labels[record.id]!.name, t) }))
   const itemMenu = v ? transferMenu(v, destinations, me, t) : []
   const stamp = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' })
   function chooseMore(id: string) {
     touch()
     if (id === 'vault') setNewVault(true)
-    if (id === 'picture' && v && labels[v.id]) { setPicture(labels[v.id]!.avatar); setRepicturing(true) }
+    if (id === 'vaultLabel' && v && canRelabel && !busy) setLabelEdit({ vaultId: v.id, version: v.version, label: labels[v.id]! })
     if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
@@ -629,7 +638,16 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           : <EmptyState icon="star" title={t('noFavorites')} description={t('noFavoritesText')} />)}
     </Section>}
     <Dialog open={newVault} title={t('newVault')} onClose={() => { closeDialog('create'); setNewVault(false) }} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault, 'create')}>{t('createVault')}</Button>}><Stack>{problemIn('create')}<TextField label={t('vaultName')} value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
-    <Dialog open={repicturing && !!v} title={t('changePicture')} onClose={() => { closeDialog('picture'); setRepicturing(false) }} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture, 'picture')}>{t('savePicture')}</Button>}>{problemIn('picture')}<PicturePicker value={picture} t={t} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
+    <Dialog open={!!labelEdit && labelEdit.vaultId === v?.id} title={t('editVaultLabel')} onClose={closeLabelEdit} actions={<Button variant="primary" loading={busy} disabled={!labelEdit?.label.name.trim()} onPress={() => void run(saveVaultLabel, 'vaultLabel')}>{t('save')}</Button>}>
+      {labelEdit && <Stack>{problemIn('vaultLabel')}
+        <TextField label={t('vaultName')} value={labelEdit.label.name} disabled={busy} onChange={(name) => {
+          touch(); setLabelEdit((old) => old && { ...old, label: { ...old.label, name } })
+        }} />
+        <PicturePicker value={labelEdit.label.avatar} disabled={busy} onChange={(avatar) => {
+          touch(); setLabelEdit((old) => old && { ...old, label: { ...old.label, avatar } })
+        }} t={t} />
+      </Stack>}
+    </Dialog>
     <Dialog open={editing !== null} title={editing === 'new' ? t('newItem') : draft.title} side="right" size="lg" modal={editMode} dismissible={!editMode} onClose={closeItem} actions={editMode
       ? conflict
         ? <><Button disabled={busy} onPress={cancelEdit}>{t('cancel')}</Button><Button disabled={busy || !openRow || !!openRow.damaged} onPress={useCurrent}>{t('editUseCurrent')}</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(() => save(conflict), 'editor')}>{t('editSaveMine')}</Button></>
