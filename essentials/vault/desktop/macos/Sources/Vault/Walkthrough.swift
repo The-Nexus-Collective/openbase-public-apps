@@ -585,10 +585,18 @@ enum Walkthrough {
         await step(model, "obv reads the public key by its secret reference", until: { cliReply?["value"] as? String == value }) {
             askCli(path, ["op": "read", "reference": "obv://private/walkthrough key/PUBLIC KEY"])
         }
+        let beforeCopy = NSPasteboard.general.changeCount
         var copied = ""
-        await step(model, "Copy Secret Reference resolves to the same value", until: { copied.hasPrefix("obv://Private/Walkthrough Key/") && cliReply?["values"] as? [String] == [value] }) {
+        await step(model, "Copy Secret Reference writes a new reference", until: {
+            guard NSPasteboard.general.changeCount != beforeCopy,
+                  let reference = NSPasteboard.general.string(forType: .string),
+                  reference.hasPrefix("obv://Private/Walkthrough Key/") else { return false }
+            copied = reference
+            return true
+        }) {
             model.copySecretReference(.concealed(section: section.index, field: field.index), of: item)
-            copied = NSPasteboard.general.string(forType: .string) ?? ""
+        }
+        await step(model, "Copy Secret Reference resolves to the same value", until: { cliReply?["values"] as? [String] == [value] }) {
             askCli(path, ["op": "resolve", "references": [copied]])
         }
         await step(model, "an unknown secret reference is an error", until: { cliReply?["code"] as? String == "not_found" }) {
