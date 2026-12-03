@@ -54,9 +54,11 @@
 "Flagged" = "Flagget";
 "Flight" = "Fly";
 "Forward" = "Videresend";
+"Forwarded message" = "Videresendt melding";
 "From" = "Fra";
 "Full-width list" = "Full bredde";
 "Has attachment" = "Med vedlegg";
+"Hide folders" = "Skjul mapper";
 "Hotel" = "Hotell";
 "How long you can take a mail back after sending it." = "Hvor lenge du kan trekke tilbake en e-post etter at du har sendt den.";
 "Images from outside are not loaded, to protect your privacy." = "Bilder utenfra lastes ikke inn, for å beskytte personvernet ditt.";
@@ -86,6 +88,7 @@
 "Not spam" = "Ikke søppelpost";
 "Off" = "Av";
 "Older" = "Eldre";
+"On %1$@, %2$@ wrote:" = "%1$@ skrev %2$@:";
 "OpenMail is not set up in this workspace." = "OpenMail er ikke satt opp i dette arbeidsområdet.";
 "Original message" = "Opprinnelig melding";
 "Photo" = "Bilde";
@@ -113,6 +116,7 @@
 "Settings" = "Innstillinger";
 "Share" = "Del";
 "Share link to mail" = "Del lenke til e-posten";
+"Show folders" = "Vis mapper";
 "Show original" = "Vis original";
 "Show recognised booking" = "Vis gjenkjent bestilling";
 "Show remote images" = "Vis eksterne bilder";

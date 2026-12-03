@@ -12,7 +12,7 @@ struct MailboxesScreen: View {
         List(selection: $model.place) {
             Section {
                 row(L("All inboxes"), "tray.2", count: model.mailboxes.inboxUnread).tag(Place.allInboxes)
-                row(L("Unread"), "envelope.badge", count: 0).tag(Place.allUnread)
+                row(L("Unread"), "envelope.badge", count: model.mailboxes.inboxUnread).tag(Place.allUnread)
                 row(L("Flagged"), "flag", count: 0).tag(Place.allFlagged)
             }
             ForEach(model.mailboxes.sections, id: \.workspace) { section in
@@ -68,35 +68,61 @@ struct MailboxesScreen: View {
     }
 }
 
-/// One mail account: its inbox right away, its other folders folded in.
+/// One mail account: its inbox right away, named with its address, its other folders folded in
+/// behind the chevron on the same row.
 private struct AccountRows: View {
     let account: MailAccountView
     @State private var expanded = false
 
     var body: some View {
+        let others = account.folders.filter { $0.role != .inbox }
         if let inbox = account.folders.first(where: { $0.role == .inbox }) {
-            folderRow(inbox, title: account.name, symbol: account.shared ? "person.2" : "tray")
-        }
-        DisclosureGroup(isExpanded: $expanded) {
-            ForEach(account.folders.filter { $0.role != .inbox }, id: \.id) { folder in
-                folderRow(folder, title: folder.name, symbol: folder.role.symbol)
+            Label {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(account.name).lineLimit(1)
+                        Text(account.address).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    count(inbox.unseen)
+                    if !others.isEmpty {
+                        Button { withAnimation { expanded.toggle() } } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                                .frame(width: 32, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(.secondary)
+                        .accessibilityLabel(expanded ? L("Hide folders") : L("Show folders"))
+                    }
+                }
+            } icon: {
+                Image(systemName: account.shared ? "person.2" : "tray")
             }
-        } label: {
-            Text(account.address).font(.footnote).foregroundStyle(.secondary)
+            .tag(Place.folder(workspace: inbox.workspace, folder: inbox.id))
+        }
+        if expanded {
+            ForEach(others, id: \.id) { folder in
+                Label {
+                    HStack {
+                        Text(folder.name).lineLimit(1)
+                        Spacer()
+                        count(folder.unseen)
+                    }
+                } icon: {
+                    Image(systemName: folder.role.symbol)
+                }
+                .padding(.leading, 24)
+                .tag(Place.folder(workspace: folder.workspace, folder: folder.id))
+            }
         }
     }
 
-    private func folderRow(_ folder: FolderView, title: String, symbol: String) -> some View {
-        Label {
-            HStack {
-                Text(title).lineLimit(1)
-                Spacer()
-                if folder.unseen > 0 { Text("\(folder.unseen)").foregroundStyle(.secondary).monospacedDigit() }
-            }
-        } icon: {
-            Image(systemName: symbol)
-        }
-        .tag(Place.folder(workspace: folder.workspace, folder: folder.id))
+    @ViewBuilder
+    private func count(_ unseen: UInt32) -> some View {
+        if unseen > 0 { Text("\(unseen)").foregroundStyle(.secondary).monospacedDigit() }
     }
 }
 

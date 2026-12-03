@@ -188,6 +188,22 @@ final class AppModel {
     /// The sender the composer may choose from, with the one of the draft first.
     var senders: [SenderView] { engine.senders() }
 
+    /// Which account and workspace a mail lies in, for the lists and the reader that join several
+    /// accounts; the engine's `text` stands when the mailboxes don't know the account yet.
+    func origin(of reference: MessageRef, text: String) -> MailOrigin? {
+        guard !text.isEmpty else { return nil }
+        let sections = mailboxes.sections
+        guard let index = sections.firstIndex(where: { $0.workspace == reference.workspace }) else { return MailOrigin(text: text) }
+        let section = sections[index]
+        let account = reference.mailbox.split(separator: ":").first.map(String.init)
+        guard let owner = section.accounts.first(where: { a in a.folders.contains { $0.id == reference.mailbox } })
+            ?? section.accounts.first(where: { $0.id == account }) else { return MailOrigin(text: text) }
+        guard sections.count > 1 else { return MailOrigin(text: owner.name) }
+        return MailOrigin(text: owner.name, workspace: section.name, tint: MailOrigin.tints[index % MailOrigin.tints.count])
+    }
+
+    func origin(of row: MailRow) -> MailOrigin? { origin(of: row.reference, text: row.origin) }
+
     /// The folders of the mail's account the person can move it to.
     func folders(of reference: MessageRef) -> [FolderView] {
         let account = reference.mailbox.split(separator: ":").first.map(String.init)

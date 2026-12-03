@@ -54,9 +54,11 @@
 "Flagged" = "Flagged";
 "Flight" = "Flight";
 "Forward" = "Forward";
+"Forwarded message" = "Forwarded message";
 "From" = "From";
 "Full-width list" = "Full-width list";
 "Has attachment" = "Has attachment";
+"Hide folders" = "Hide folders";
 "Hotel" = "Hotel";
 "How long you can take a mail back after sending it." = "How long you can take a mail back after sending it.";
 "Images from outside are not loaded, to protect your privacy." = "Images from outside are not loaded, to protect your privacy.";
@@ -86,6 +88,7 @@
 "Not spam" = "Not spam";
 "Off" = "Off";
 "Older" = "Older";
+"On %1$@, %2$@ wrote:" = "On %1$@, %2$@ wrote:";
 "OpenMail is not set up in this workspace." = "OpenMail is not set up in this workspace.";
 "Original message" = "Original message";
 "Photo" = "Photo";
@@ -113,6 +116,7 @@
 "Settings" = "Settings";
 "Share" = "Share";
 "Share link to mail" = "Share link to mail";
+"Show folders" = "Show folders";
 "Show original" = "Show original";
 "Show recognised booking" = "Show recognised booking";
 "Show remote images" = "Show remote images";

@@ -54,9 +54,11 @@
 "Flagged" = "Oznaczone flagą";
 "Flight" = "Lot";
 "Forward" = "Przekaż dalej";
+"Forwarded message" = "Przekazana wiadomość";
 "From" = "Od";
 "Full-width list" = "Pełna szerokość";
 "Has attachment" = "Z załącznikiem";
+"Hide folders" = "Ukryj foldery";
 "Hotel" = "Hotel";
 "How long you can take a mail back after sending it." = "Ile masz czasu, aby cofnąć wysłaną wiadomość.";
 "Images from outside are not loaded, to protect your privacy." = "Obrazy z zewnątrz nie są wczytywane, aby chronić twoją prywatność.";
@@ -86,6 +88,7 @@
 "Not spam" = "To nie spam";
 "Off" = "Wyłączone";
 "Older" = "Starsze";
+"On %1$@, %2$@ wrote:" = "%1$@ %2$@ napisał(a):";
 "OpenMail is not set up in this workspace." = "OpenMail nie jest skonfigurowany w tym obszarze roboczym.";
 "Original message" = "Oryginalna wiadomość";
 "Photo" = "Zdjęcie";
@@ -113,6 +116,7 @@
 "Settings" = "Ustawienia";
 "Share" = "Udostępnij";
 "Share link to mail" = "Udostępnij link do wiadomości";
+"Show folders" = "Pokaż foldery";
 "Show original" = "Pokaż oryginał";
 "Show recognised booking" = "Pokaż rozpoznaną rezerwację";
 "Show remote images" = "Pokaż obrazy zewnętrzne";

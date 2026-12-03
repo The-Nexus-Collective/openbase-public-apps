@@ -54,9 +54,11 @@
 "Flagged" = "Markiert";
 "Flight" = "Flug";
 "Forward" = "Weiterleiten";
+"Forwarded message" = "Weitergeleitete Nachricht";
 "From" = "Von";
 "Full-width list" = "Volle Breite";
 "Has attachment" = "Mit Anhang";
+"Hide folders" = "Ordner ausblenden";
 "Hotel" = "Hotel";
 "How long you can take a mail back after sending it." = "So lange kannst du eine Mail nach dem Senden noch zurückholen.";
 "Images from outside are not loaded, to protect your privacy." = "Bilder von außerhalb werden zum Schutz deiner Privatsphäre nicht geladen.";
@@ -86,6 +88,7 @@
 "Not spam" = "Kein Spam";
 "Off" = "Aus";
 "Older" = "Älter";
+"On %1$@, %2$@ wrote:" = "Am %1$@ schrieb %2$@:";
 "OpenMail is not set up in this workspace." = "OpenMail ist in diesem Workspace nicht eingerichtet.";
 "Original message" = "Originalnachricht";
 "Photo" = "Foto";
@@ -113,6 +116,7 @@
 "Settings" = "Einstellungen";
 "Share" = "Teilen";
 "Share link to mail" = "Link zur Mail teilen";
+"Show folders" = "Ordner einblenden";
 "Show original" = "Original anzeigen";
 "Show recognised booking" = "Erkannte Buchung anzeigen";
 "Show remote images" = "Externe Bilder anzeigen";

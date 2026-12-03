@@ -376,11 +376,11 @@ impl State {
             return Ok(json!({ "items": [], "source": "none", "calendar": null, "hidden": false }));
         }
         let place = |code: &str, name: &str, city: &str| json!({ "code": code, "name": name, "city": city, "address": null });
-        let leg = |key: &str, number: &str, from: Value, to: Value, start: &str, end: &str, local: (&str, &str), seat: &str| {
+        let leg = |key: &str, provider: &str, number: &str, from: Value, to: Value, start: &str, end: &str, local: (&str, &str), seat: &str| {
             json!({
                 "key": key, "kind": "flight", "title": number, "start": start, "end": end,
                 "startLocal": local.0, "endLocal": local.1, "allDay": false,
-                "from": from, "to": to, "place": null, "provider": "TAP Air Portugal", "number": number,
+                "from": from, "to": to, "place": null, "provider": provider, "number": number,
                 "confirmation": "ABC123", "seat": seat, "travellers": ["Anna Berg"],
                 "manageUrl": "https://www.flytap.example/manage", "cancelled": false,
                 "inCalendar": self.in_calendar.iter().any(|k| k == key),
@@ -391,9 +391,9 @@ impl State {
         let lis = || place("LIS", "Humberto Delgado Airport", "Lisbon");
         Ok(json!({
             "items": [
-                leg("k1", "LH 2", ham(), fra(), "2026-12-10T06:00:00Z", "2026-12-10T07:10:00Z", ("2026-12-10T07:00", "2026-12-10T08:10"), "12A"),
-                leg("k2", "TP 579", fra(), lis(), "2026-12-10T09:05:00Z", "2026-12-10T12:00:00Z", ("2026-12-10T10:05", "2026-12-10T12:00"), "8C"),
-                leg("k3", "TP 560", lis(), ham(), "2026-12-17T13:00:00Z", "2026-12-17T17:40:00Z", ("2026-12-17T13:00", "2026-12-17T18:40"), "9A"),
+                leg("k1", "Lufthansa", "LH 2", ham(), fra(), "2026-12-10T06:00:00Z", "2026-12-10T07:10:00Z", ("2026-12-10T07:00", "2026-12-10T08:10"), "12A"),
+                leg("k2", "TAP Air Portugal", "TP 579", fra(), lis(), "2026-12-10T09:05:00Z", "2026-12-10T12:00:00Z", ("2026-12-10T10:05", "2026-12-10T12:00"), "8C"),
+                leg("k3", "TAP Air Portugal", "TP 560", lis(), ham(), "2026-12-17T13:00:00Z", "2026-12-17T17:40:00Z", ("2026-12-17T13:00", "2026-12-17T18:40"), "9A"),
             ],
             "source": "ai",
             "calendar": "cal-anna",

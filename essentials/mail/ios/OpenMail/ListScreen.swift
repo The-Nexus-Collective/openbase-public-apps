@@ -38,7 +38,9 @@ struct ListScreen: View {
             }
         }
         .navigationTitle(editing && !picked.isEmpty ? L("%@ selected", "\(picked.count)") : list.title)
-        .searchable(text: $query, prompt: L("Search all mail"))
+        // Always shown: the hidden drawer kept the title and search out of sight on launch and
+        // after coming back from a mail.
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search all mail"))
         .onSubmit(of: .search) {
             let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return }
@@ -99,7 +101,7 @@ struct ListScreen: View {
     }
 
     private func cell(_ row: MailRow, _ list: ListView) -> some View {
-        MailRowView(row: row, joined: list.role == nil, compact: model.settings.density == .compact)
+        MailRowView(row: row, origin: list.role == nil ? model.origin(of: row) : nil, compact: model.settings.density == .compact)
                 .swipeActions(edge: .leading) {
                     Button {
                         model.engine.setSeen(references: row.members, seen: !row.seen)
@@ -116,12 +118,8 @@ struct ListScreen: View {
                         .tint(.green)
                     }
                 }
+                // The first action is the full swipe: archiving, so a swipe too far loses nothing.
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) {
-                        model.engine.trash(references: row.members)
-                    } label: {
-                        Label(L("Trash"), systemImage: "trash")
-                    }
                     if list.role != .archive && !row.draft {
                         Button {
                             model.engine.archive(references: row.members)
@@ -136,6 +134,11 @@ struct ListScreen: View {
                         Label(row.flagged ? L("Unflag") : L("Flag"), systemImage: "flag")
                     }
                     .tint(.orange)
+                    Button(role: .destructive) {
+                        model.engine.trash(references: row.members)
+                    } label: {
+                        Label(L("Trash"), systemImage: "trash")
+                    }
                 }
                 .contextMenu { RowMenu(row: row, role: list.role) }
                 .onAppear {
@@ -261,9 +264,42 @@ private struct BulkActions: View {
     }
 }
 
+/// The account a mail lies in and, with several workspaces, its workspace, told apart by a dot of
+/// the workspace's colour; the words keep the secondary colour so they stay readable.
+struct MailOrigin: Equatable {
+    static let tints: [Color] = [.indigo, .teal, .orange, .pink, .green, .brown, .cyan, .purple]
+
+    var text: String
+    var workspace: String?
+    var tint: Color?
+}
+
+struct OriginLine: View {
+    let origin: MailOrigin
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let workspace = origin.workspace {
+                HStack(spacing: 4) {
+                    Circle().fill(origin.tint ?? .secondary).frame(width: 7, height: 7)
+                    Text(workspace).fontWeight(.semibold)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(.quaternary.opacity(0.6), in: Capsule())
+            }
+            Text(origin.text)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+}
+
 struct MailRowView: View {
     let row: MailRow
-    let joined: Bool
+    /// Where the mail lies, in the lists that join several accounts.
+    let origin: MailOrigin?
     let compact: Bool
 
     var body: some View {
@@ -302,11 +338,8 @@ struct MailRowView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
-                if joined && !row.origin.isEmpty {
-                    Text(row.origin)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                if let origin {
+                    OriginLine(origin: origin)
                 }
             }
         }

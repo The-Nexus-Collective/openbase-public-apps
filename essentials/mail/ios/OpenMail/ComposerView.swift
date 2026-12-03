@@ -51,6 +51,7 @@ struct ComposerView: View {
                         address(L("Bcc"), $bcc, .bcc)
                     } else {
                         Button(L("Cc, Bcc")) { showCopies = true; focus = .cc }
+                            .foregroundStyle(.secondary)
                     }
                     TextField(L("Subject"), text: $subject).focused($focus, equals: .subject)
                 }
@@ -71,6 +72,19 @@ struct ComposerView: View {
                         .focused($focus, equals: .body)
                         .frame(minHeight: 220)
                 }
+                if let quoted {
+                    Section {
+                        // The server quotes the original below what is written; this shows what goes along.
+                        DisclosureGroup {
+                            Text(quoted.text)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(12)
+                        } label: {
+                            Text(quoted.header).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section {
                     if draft.hasOriginalAttachments && draft.mode == .forward {
                         Toggle(L("Include the original attachments"), isOn: $forwardAttachments)
@@ -83,6 +97,15 @@ struct ComposerView: View {
                     PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
                         Label(L("Attach photo"), systemImage: "photo")
                     }
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Button { importing = true } label: { Label(L("Attach file"), systemImage: "paperclip") }
+                    PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
+                        Label(L("Attach photo"), systemImage: "photo")
+                    }
+                    Spacer()
                 }
             }
             .navigationTitle(title)
@@ -123,6 +146,15 @@ struct ComposerView: View {
             .onAppear(perform: start)
         }
         .interactiveDismissDisabled(touched)
+    }
+
+    /// The mail answered or forwarded, when it is the one open in the reader.
+    private var quoted: (header: String, text: String)? {
+        guard draft.mode != .new, let message = model.message, message.reference == draft.reply, !message.text.isEmpty else { return nil }
+        let from = message.from.map(\.label).joined(separator: ", ")
+        let when = Date(seconds: message.date).formatted(date: .abbreviated, time: .shortened)
+        let header = draft.mode == .forward ? L("Forwarded message") : L("On %1$@, %2$@ wrote:", when, from)
+        return (header, message.text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// Everything a draft keeps, to tell whether it changed.

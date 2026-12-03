@@ -93,8 +93,8 @@ struct ReaderScreen: View {
                 }
                 ForEach(message.from, id: \.address) { Text($0.address).font(.footnote).foregroundStyle(.secondary) }
             }
-            if !message.origin.isEmpty {
-                Text(message.origin).font(.caption).foregroundStyle(.tertiary)
+            if let origin = model.origin(of: message.reference, text: message.origin) {
+                OriginLine(origin: origin)
             }
         }
     }
@@ -149,9 +149,8 @@ struct ReaderScreen: View {
                     Label(L("Mark as unread"), systemImage: "envelope.badge")
                 }
             } label: {
+                // A tap opens the choices: Reply all and Forward behind a long press went unseen.
                 Image(systemName: "arrowshape.turn.up.left")
-            } primaryAction: {
-                model.act(.reply)
             }
             .accessibilityLabel(L("Reply"))
         }

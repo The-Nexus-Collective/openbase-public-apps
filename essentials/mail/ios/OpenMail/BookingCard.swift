@@ -21,7 +21,9 @@ struct BookingCard: View {
                 HStack(spacing: 14) {
                     CalendarButton(legs: bookings.groups.count > 1 ? bookings.groups.flatMap(\.legs) : main.legs, bookings: bookings, small: false)
                     if let manage = bookings.manageUrl.flatMap(URL.init(string:)) {
-                        Link(L("Manage booking"), destination: manage).font(.subheadline)
+                        Link(L("Manage booking"), destination: manage)
+                            .buttonStyle(.bordered)
+                            .tint(.primary)
                     }
                 }
                 ForEach(bookings.groups.dropFirst(), id: \.legs.first?.key) { group in
@@ -40,6 +42,7 @@ struct BookingCard: View {
                             }
                         }
                     }
+                    .tint(.primary)
                 }
                 Divider()
                 HStack {
@@ -52,6 +55,7 @@ struct BookingCard: View {
                     }
                     .font(.caption)
                     .buttonStyle(.borderless)
+                    .tint(.secondary)
                 }
             }
             .padding(14)
@@ -103,12 +107,14 @@ private struct GroupBody: View {
             }
             Facts(legs: legs)
             if legs.count > 1 {
+                let carriers = !sameProvider(legs)
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(legs, id: \.key) { leg in
                         HStack(alignment: .firstTextBaseline) {
                             Image(systemName: leg.kind.symbol).font(.caption).foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("\(leg.from?.code ?? leg.from?.name ?? "") → \(leg.to?.code ?? leg.to?.name ?? "")\(leg.number.map { " · \($0)" } ?? "")")
+                                let operated = [carriers ? leg.provider : nil, leg.number].compactMap { $0 }.joined(separator: " ")
+                                Text("\(leg.from?.code ?? leg.from?.name ?? "") → \(leg.to?.code ?? leg.to?.name ?? "")\(operated.isEmpty ? "" : " · \(operated)")")
                                     .font(.subheadline)
                                 Text(span(leg, leg)).font(.caption).foregroundStyle(.secondary)
                             }
@@ -206,7 +212,8 @@ private struct Facts: View {
         for s in legs.compactMap(\.seat) where !seats.contains(s) { seats.append(s) }
         var out: [(label: String, value: String, symbol: String)] = []
         if let confirmation = first.confirmation { out.append((L("Confirmation"), confirmation, "number")) }
-        if first.provider != nil || !unique.isEmpty {
+        // Legs flown by different carriers name theirs on each leg; one name here would be wrong.
+        if sameProvider(legs), first.provider != nil || !unique.isEmpty {
             out.append((first.provider ?? first.kind.name, unique.isEmpty ? first.kind.name : unique.joined(separator: " · "), first.kind.symbol))
         }
         if !first.kind.leg, let address = first.place?.address { out.append((L("Address"), address, "mappin")) }
@@ -244,8 +251,11 @@ private struct CalendarButton: View {
                     Button { add() } label: { Label(L("Add to calendar"), systemImage: "calendar.badge.plus") }
                         .buttonStyle(.bordered)
                 } else {
+                    // The one place the brand red stays: a darker shade in dark mode keeps the
+                    // white label readable.
                     Button { add() } label: { Label(L("Add to calendar"), systemImage: "calendar.badge.plus") }
                         .buttonStyle(.borderedProminent)
+                        .tint(Color("Brand"))
                 }
             }
             .controlSize(small ? .small : .regular)
@@ -285,6 +295,10 @@ extension BookingKind {
         case .event: L("Ticket")
         }
     }
+}
+
+private func sameProvider(_ legs: [BookingLegView]) -> Bool {
+    Set(legs.map(\.provider)).count <= 1
 }
 
 // MARK: Times where they happen
