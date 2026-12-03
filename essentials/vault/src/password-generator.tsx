@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, Dialog, Progress, SegmentedControl, Select, Slider, Stack, Text } from '@openbase/app-sdk/ui'
-import { DEFAULT_OPTIONS, PIN_LENGTH, RANDOM_LENGTH, SEPARATORS, WORD_COUNT, generate, recipeOf, type GeneratorOptions } from './generator'
+import { DEFAULT_OPTIONS, PIN_LENGTH, RANDOM_LENGTH, SEPARATORS, WORD_COUNT, generate, quickPasswordRecipe, recipeOf, type GeneratorOptions } from './generator'
 import { STRENGTH_TEXT, passwordStrength, pinStrength } from './strength'
 import type { Key, T } from './i18n'
 
 const SEPARATOR_TEXT: Record<(typeof SEPARATORS)[number], Key> = { '-': 'sepHyphens', ' ': 'sepSpaces', '.': 'sepPeriods', ',': 'sepCommas', _: 'sepUnderscores', '': 'sepNone' }
 let remembered = DEFAULT_OPTIONS
-export const quickPassword = () => generate(recipeOf(remembered))
+export const quickPassword = () => generate(quickPasswordRecipe(remembered))
 
 export function PasswordGenerator({ open, onUse, onClose, touch, t }: { open: boolean; onUse: (password: string) => void; onClose: () => void; touch: () => void; t: T }) {
   const [options, setOptions] = useState(remembered)

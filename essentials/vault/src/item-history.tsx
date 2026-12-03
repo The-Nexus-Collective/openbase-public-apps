@@ -8,6 +8,7 @@ import { currentSession } from './session-state'
 import { oldPasswords, readVersions, restoredVersion, type SavedVersion, type Slot, type VersionRow } from './recover'
 import type { Contents } from './item'
 import type { T } from './i18n'
+import { historyFactors, isPrivateField } from './secret-ui'
 import { vaultActions } from './vault-api'
 import { historyTruncation, HISTORY_VERSION_LIMIT, type HistoryTruncation } from './recovery-limits'
 
@@ -31,12 +32,23 @@ function Value({ label, value, concealed, t, touch }: { label: string; value: st
   </Stack>
 }
 
+function Factor({ label, text }: { label: string; text: string }) {
+  return <Stack gap="xs"><Text size="sm" tone="muted">{label}</Text><Text>{text}</Text></Stack>
+}
+
 function Fields({ c, t, touch }: { c: Contents; t: T; touch: () => void }) {
+  const factors = historyFactors(c)
   return <Stack>
     {c.username && <Value label={t('username')} value={c.username} t={t} touch={touch} />}
     {c.password && <Value label={t('password')} value={c.password} concealed t={t} touch={touch} />}
     {[...(c.url ? [{ label: t('website'), url: c.url }] : []), ...c.urls].filter((l) => l.url).map((l, i) => <Value key={`url-${i}`} label={l.label || t('website')} value={l.url} t={t} touch={touch} />)}
-    {c.sections.flatMap((s, i) => s.fields.filter((f) => f.value).map((f, j) => <Value key={`field-${i}-${j}`} label={[s.title, f.label].filter(Boolean).join(' · ') || t('details')} value={f.value} concealed={f.concealed} t={t} touch={touch} />))}
+    {factors.oneTimePassword && <Factor label={t('typedOneTimePassword')} text={t('historyOtpSaved')} />}
+    {factors.passkey && <Factor label={t('passkey')} text={[factors.passkey.site, factors.passkey.account].filter(Boolean).join(' · ')} />}
+    {c.sections.flatMap((s, i) => s.fields.filter((f) => f.value).map((f, j) => {
+      const key = `field-${i}-${j}`, label = [s.title, f.label].filter(Boolean).join(' · ') || t('details')
+      return f.kind?.toLowerCase() === 'otp' ? <Factor key={key} label={label} text={t('historyOtpSaved')} />
+        : <Value key={key} label={label} value={f.value} concealed={isPrivateField(f)} t={t} touch={touch} />
+    }))}
     {c.notes && <Value label={t('notes')} value={c.notes} t={t} touch={touch} />}
     {c.tags.length > 0 && <Stack gap="xs"><Text size="sm" tone="muted">{t('tags')}</Text><Text>{c.tags.join(', ')}</Text></Stack>}
   </Stack>

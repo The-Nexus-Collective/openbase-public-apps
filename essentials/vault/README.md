@@ -51,6 +51,11 @@ Passwords, one-time secrets and concealed values are not searchable.
 Opening a saved site without a scheme uses HTTPS; explicitly saved HTTP
 links are left unchanged.
 
+In Web Vault, quick password generation never reuses a saved PIN recipe.
+Editing a hidden multiline field lets you replace it without showing the
+saved value. Item history shows when one-time codes and passkeys were present
+without revealing their seeds or private keys.
+
 Vault on the web points you to the Archive when all items are archived.
 If a profile fails to load, retry loading it; Vault only offers first-time
 setup after confirming there is no profile. When this version cannot read

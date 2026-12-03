@@ -36,6 +36,8 @@ export function recipeOf(o: GeneratorOptions): Recipe {
   return { kind: 'random', length: clamp(o.length, RANDOM_LENGTH), letters: o.letters, digits: o.digits, symbols: o.symbols, avoidAmbiguous: o.avoidAmbiguous }
 }
 
+export const quickPasswordRecipe = (o: GeneratorOptions): Recipe => recipeOf(o.kind === 'pin' ? DEFAULT_OPTIONS : o)
+
 const within = (n: number, [low, high]: readonly [number, number]) => Number.isSafeInteger(n) && n >= low && n <= high
 
 export function below(n: number): number | null {
