@@ -13,7 +13,7 @@ import { deleteReminder, listReminders, saveReminder, sendHrReminders } from './
 import { addNote, disabilityList, personData, removeHire, removeNote } from './record'
 import { accountJoined, inviteAccounts } from './accounts'
 import { accountEnded, accountRestored, confirmAccessEnds, saveAccessSettings } from './access'
-import { createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
+import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
 import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
@@ -214,6 +214,7 @@ export default createWorker(app, {
     createAccountWithoutMail,
     issueActivationCode,
     signOutPhones,
+    addMailAddress,
     updatePerson,
     updateEmployment,
     endEmployment,

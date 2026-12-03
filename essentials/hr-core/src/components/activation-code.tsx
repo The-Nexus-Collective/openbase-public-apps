@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Button, Canvas, Dialog, Select, Stack, Text } from '@openbase/app-sdk/ui'
+import { Banner, Button, Canvas, Dialog, Select, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { SheetProps } from '../canvas/activation-sheet'
 import { attempt } from '../hr'
 import { textFor, useT, type Language } from '../i18n'
 
 type Code = { code: string; expiresAt: string }
+type AddressSent = { status: 'sent'; expiresAt: string } | { status: 'in_workspace' | 'failed' }
 const LANGUAGES: readonly Language[] = ['en', 'de', 'pl', 'nb']
 
 /** Shows a code once, in the person's language, in a canvas that draws the QR code and prints. */
@@ -33,7 +34,8 @@ function CodeSheet({ name, code, language }: { name: string; code: Code; languag
 
 /**
  * On the person page, for HR: create the account of someone without a work
- * email, give a new activation code, or sign their phones out (ADR 0063).
+ * email, give a new activation code, sign their phones out, or give the
+ * account a mail address later (ADR 0063).
  */
 export function PhoneAccess({ person, onChanged }: { person: { id: string; name: string; account?: string | null; workEmail?: string | null }; onChanged: () => void }) {
   const { t, lang } = useT()
@@ -61,6 +63,7 @@ export function PhoneAccess({ person, onChanged }: { person: { id: string; name:
           <>
             <Button onPress={() => { setCode(null); setOpen(true) }}>{t('activationCode')}</Button>
             <Button onPress={() => void attempt(() => signOut.run({ employee: person.id }))} loading={signOut.loading}>{t('signOutPhones')}</Button>
+            {person.workEmail ? null : <MailAddress person={{ id: person.id, name: person.name }} onChanged={onChanged} />}
           </>
         ) : (
           <Button onPress={() => { setCode(null); setOpen(true) }}>{t('createAccountWithoutMail')}</Button>
@@ -89,6 +92,59 @@ export function PhoneAccess({ person, onChanged }: { person: { id: string; name:
         ) : person.account ? null : (
           <Select label={t('inviteLanguage')} value={language} options={LANGUAGES.map((l) => ({ value: l, label: t(`language_${l}`) }))} onChange={(v) => setLanguage(v as Language)} />
         )}
+      </Dialog>
+    </>
+  )
+}
+
+/**
+ * A person whose account has no mail address gets one: the OS mails a code
+ * to it, which they enter in the OpenBase.one app; then they sign in by mail
+ * as well and keep their phones. Never a password.
+ */
+function MailAddress({ person, onChanged }: { person: { id: string; name: string }; onChanged: () => void }) {
+  const { t, lang } = useT()
+  const add = useAction<AddressSent>(app, 'addMailAddress')
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState<AddressSent | null>(null)
+  const close = () => { setOpen(false); setEmail(''); setSent(null) }
+  async function send() {
+    const out: { r?: AddressSent } = {}
+    const ok = await attempt(async () => {
+      out.r = await add.run({ employee: person.id, email })
+    })
+    if (ok && out.r) {
+      setSent(out.r)
+      if (out.r.status === 'sent') onChanged()
+    }
+  }
+  const until = sent?.status === 'sent' ? new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(sent.expiresAt)) : ''
+  return (
+    <>
+      <Button onPress={() => { setSent(null); setOpen(true) }}>{t('addMailAddress')}</Button>
+      <Dialog
+        open={open}
+        title={t('addMailAddress')}
+        description={t('addMailAddressHint', { name: person.name })}
+        onClose={close}
+        actions={
+          sent?.status === 'sent' ? (
+            <Button variant="primary" onPress={close}>{t('done')}</Button>
+          ) : (
+            <>
+              <Button onPress={close}>{t('cancel')}</Button>
+              <Button variant="primary" loading={add.loading} disabled={!email.trim()} onPress={() => void send()}>{t('sendMailCode')}</Button>
+            </>
+          )
+        }
+      >
+        <Stack gap="md">
+          {sent?.status === 'sent' ? <Banner tone="success">{t('mailCodeSent', { name: person.name, date: until })}</Banner> : null}
+          {sent?.status === 'in_workspace' ? <Banner tone="warning">{t('mailInWorkspace')}</Banner> : null}
+          {sent?.status === 'failed' ? <Banner tone="danger">{t('mailNotSent')}</Banner> : null}
+          {sent?.status === 'sent' ? null : <TextField label={t('workEmail')} type="email" value={email} onChange={setEmail} required />}
+        </Stack>
       </Dialog>
     </>
   )

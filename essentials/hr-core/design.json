@@ -4136,6 +4136,10 @@
       "effect": "write",
       "description": "Signs every phone of the person out and withdraws their open code."
     },
+    "addMailAddress": {
+      "effect": "write",
+      "description": "Gives the account of a person created without a work email a mail address: the OS mails a code to it, which the person enters on their phone; then they sign in by mail as well and keep their phones, never with a password. Saves it as the work email once sent."
+    },
     "importDescribe": {
       "effect": "read",
       "description": "The columns an import into people, teams or locations takes, with their labels in the person’s language."
@@ -4323,14 +4327,15 @@
     },
     {
       "id": "R12",
-      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out.",
+      "text": "An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.",
       "enforcedBy": [
         "employees.unique(account)",
         "hire",
         "inviteAccounts",
         "createAccountWithoutMail",
         "issueActivationCode",
-        "signOutPhones"
+        "signOutPhones",
+        "addMailAddress"
       ]
     },
     {
@@ -7440,6 +7445,16 @@
       "covers": [
         "importDescribe",
         "importRun"
+      ]
+    },
+    {
+      "id": "S226",
+      "rule": "R12",
+      "given": "Zoe has an account without a mail address, a colleague has a work email, Ada has no account",
+      "when": "HR gives Zoe a mail address, gives Zoe the colleague's address, a member tries, and HR tries for Ada",
+      "then": "Zoe's code is sent and the address is her work email; the colleague's address is refused; the member is refused; Ada has no account to give an address to yet",
+      "covers": [
+        "addMailAddress"
       ]
     }
   ],

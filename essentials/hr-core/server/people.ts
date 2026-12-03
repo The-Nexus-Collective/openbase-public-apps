@@ -33,7 +33,7 @@ function checkEmail(value: string | null | undefined): void {
 }
 
 /** A work email in lower case, refused when it already names another person. */
-async function workEmailOf(ctx: Ctx, value: string | null | undefined, except?: string): Promise<string | null> {
+export async function workEmailOf(ctx: Ctx, value: string | null | undefined, except?: string): Promise<string | null> {
   const email = trimmed(value)?.toLowerCase() ?? null
   checkEmail(email)
   if (!email) return null

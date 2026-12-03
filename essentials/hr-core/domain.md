@@ -28,8 +28,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: employees.managers, employees.access, employments.viewers, employments.access, personalDetails.access, orgAssignments.access, workingTimes.access, workingTimeWeeks.access, costShares.access
 - **R11** Personal details (date of birth, private address, email and phone, emergency contact) are kept apart from every shared contract and visible only to the person and HR.
   - Enforced by: personalDetails.access, personalChanges.access
-- **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out.
-  - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones
+- **R12** An Openbase account belongs to at most one person record. HR of the person invites their account (ADR 0063) by the work email, in the language HR picks, with the role member, at the hire or for several people at once; people with an account, without a work email or who have left are left out, and asking twice sends one mail. Once the person signs in, HR Core links the account and sends the teams. It works only after a workspace admin lets HR Core manage members (Admin → Team); until then nothing is sent and HR is told so. Someone without a work email gets an account without mail and a one-time activation code on a sheet with a QR code, in their language, for their own phone, never a password; the code is shown once to the HR person who asked and kept nowhere in HR Core, a new code stops the open one, and HR signs a lost phone out. HR can later give such an account a mail address, which the person confirms with a mailed code on their phone; it becomes the work email.
+  - Enforced by: employees.unique(account), hire, inviteAccounts, createAccountWithoutMail, issueActivationCode, signOutPhones, addMailAddress
 - **R13** A personnel number is unique within its legal entity.
   - Enforced by: employments.unique(legalEntity,personnelNumber)
 - **R14** Every employment belongs to a legal entity. When none is named, it belongs to the one running its location, otherwise to the default one, which HR Core creates when the workspace has none.
@@ -1475,6 +1475,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR imports someone with both, then a second file with a new shoe size
 - Then The import offers both as columns with their German labels, the person and employment carry them, and the second file updates the shoe size
 - Covers: importDescribe, importRun
+
+### S226 (R12)
+
+- Given Zoe has an account without a mail address, a colleague has a work email, Ada has no account
+- When HR gives Zoe a mail address, gives Zoe the colleague's address, a member tries, and HR tries for Ada
+- Then Zoe's code is sent and the address is her work email; the colleague's address is refused; the member is refused; Ada has no account to give an address to yet
+- Covers: addMailAddress
 
 ## Shared data
 
