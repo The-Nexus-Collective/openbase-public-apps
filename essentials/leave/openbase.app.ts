@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { importCollections } from '@openbase/app-sdk/import'
 import { CONTRACTS, AWAY, HALF } from './contract'
 import { SETTING_BASES } from './rules/core/rooms'
 import { CATEGORIES } from './rules/leave'
@@ -291,7 +292,7 @@ export default defineApp({
   roles: {
     leaveAdmin: { label: 'HR (leave)', description: 'Keeps the company settings, types and policies, books absences for others, sees sickness and certificates.', default: 'admin' },
   },
-  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, connections },
+  collections: { settings, types, policies, facts, absences, ledger, notices, certificates, reductions, connections, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
     asks: [...READS],

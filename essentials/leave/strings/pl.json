@@ -201,5 +201,10 @@
   "plan": "Plan urlopów",
   "planned": "W planie urlopów",
   "noPlan": "Nic jeszcze nie zaplanowano",
-  "noPlanHint": "Wnioski oznaczone jako część planu na rok pojawiają się tutaj."
+  "noPlanHint": "Wnioski oznaczone jako część planu na rok pojawiają się tutaj.",
+  "import": "Import",
+  "importAbsences": "Nieobecności",
+  "importBalances": "Salda na start",
+  "importHint": "Najpierw zaimportuj nieobecności, potem salda: Nieobecności policzą nieobecności i zaksięgują różnicę do salda z waszego dotychczasowego narzędzia.",
+  "rule_core-L23-opening": "Saldo na start"
 }

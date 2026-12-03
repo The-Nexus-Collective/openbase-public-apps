@@ -201,5 +201,10 @@
   "plan": "Urlaubsplan",
   "planned": "Im Urlaubsplan",
   "noPlan": "Noch nichts geplant",
-  "noPlanHint": "Anträge, die Personen als Teil des Jahresplans markieren, erscheinen hier."
+  "noPlanHint": "Anträge, die Personen als Teil des Jahresplans markieren, erscheinen hier.",
+  "import": "Import",
+  "importAbsences": "Abwesenheiten",
+  "importBalances": "Salden zum Start",
+  "importHint": "Importiere zuerst die Abwesenheiten, dann die Salden: Abwesenheiten zählt die Abwesenheiten und bucht die Differenz zum Saldo, den euer bisheriges Werkzeug zeigt.",
+  "rule_core-L23-opening": "Saldo zum Start"
 }

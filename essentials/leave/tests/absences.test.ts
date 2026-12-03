@@ -53,8 +53,8 @@ describe('requests', () => {
   })
 
   it('[S7] more leave than the account holds is refused for the person; HR books it with a warning (L20)', async () => {
-    await expect(employee().action('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-08-31' })).rejects.toMatchObject({ status: 409 })
-    const booked = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-08-31', person: people.employee.id })
+    await expect(employee().action('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05' })).rejects.toMatchObject({ status: 409 })
+    const booked = await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2029-01-01', endDate: '2029-03-05', person: people.employee.id })
     expect(booked.warning).toBe('below-zero')
     await settle()
     expect((await hr.collection('absences').get(booked.id))?.state).toBe('approved')

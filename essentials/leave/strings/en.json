@@ -201,5 +201,10 @@
   "plan": "Leave plan",
   "planned": "In the leave plan",
   "noPlan": "Nothing planned yet",
-  "noPlanHint": "Requests people mark as part of the year’s plan appear here."
+  "noPlanHint": "Requests people mark as part of the year’s plan appear here.",
+  "import": "Import",
+  "importAbsences": "Absences",
+  "importBalances": "Balances at go-live",
+  "importHint": "Import the absences first, then the balances: Leave counts the absences and books the difference to the balance your old tool shows.",
+  "rule_core-L23-opening": "Balance at go-live"
 }

@@ -22,7 +22,7 @@ export async function company(country = 'FR') {
   const [entity] = entities.refs as [string]
   const persons = await fakeHolder('employee@1', {
     records: [
-      { firstName: 'Test', lastName: 'Employee', account: people.employee.id },
+      { firstName: 'Test', lastName: 'Employee', account: people.employee.id, workEmail: 'employee@acme.test' },
       { firstName: 'Test', lastName: 'Manager', account: people.manager.id },
       { firstName: 'Test', lastName: 'Colleague', account: people.colleague.id },
     ],
@@ -30,7 +30,7 @@ export async function company(country = 'FR') {
   const [employee, manager, colleague] = persons.refs as [string, string, string]
   const jobs = await fakeHolder('employment@1', {
     records: [
-      { employee, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager },
+      { employee, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager, personnelNumber: 'P-1' },
       { employee: manager, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee' },
       { employee: colleague, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager },
     ],

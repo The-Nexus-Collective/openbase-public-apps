@@ -1107,6 +1107,211 @@
           "description": "Apps that may ask who is absent."
         }
       }
+    },
+    "importRuns": {
+      "label": "Imports",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Into"
+        },
+        "profile": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Profile"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "ready",
+            "checking",
+            "checked",
+            "running",
+            "stopped",
+            "done",
+            "undoing",
+            "undone"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "label": "Step"
+        },
+        "source": {
+          "type": "file",
+          "required": true,
+          "maxSizeMb": 25,
+          "label": "File"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "attachments": {
+          "type": "json",
+          "label": "Files uploaded with the list"
+        },
+        "columns": {
+          "type": "json",
+          "label": "Columns"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "Mapping",
+          "description": "Column index by field."
+        },
+        "options": {
+          "type": "json",
+          "label": "Options"
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Rows"
+        },
+        "cursor": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Done"
+        },
+        "step": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Steps"
+        },
+        "counts": {
+          "type": "json",
+          "label": "Counts"
+        },
+        "missing": {
+          "type": "json",
+          "label": "Missing values",
+          "description": "Values no record has yet, found by the dry run."
+        },
+        "stopRequested": {
+          "type": "boolean",
+          "label": "Stop requested"
+        },
+        "reason": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why it stopped"
+        },
+        "report": {
+          "type": "file",
+          "maxSizeMb": 25,
+          "label": "Report"
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Language"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Checked"
+        },
+        "finishedAt": {
+          "type": "datetime",
+          "label": "Finished"
+        },
+        "undoUntil": {
+          "type": "datetime",
+          "label": "Undo until"
+        },
+        "undoFrom": {
+          "type": "datetime",
+          "label": "Undo started"
+        }
+      },
+      "trash": {
+        "purgeAfterDays": 30
+      }
+    },
+    "importChunks": {
+      "label": "Import rows",
+      "access": {
+        "read": [
+          "field:startedBy"
+        ],
+        "write": [
+          "field:startedBy"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "run": {
+          "type": "ref",
+          "collection": "importRuns",
+          "required": true,
+          "label": "Import"
+        },
+        "startedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Started by"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "check",
+            "run",
+            "undo"
+          ],
+          "required": true,
+          "label": "Step"
+        },
+        "seq": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Order"
+        },
+        "rows": {
+          "type": "json",
+          "label": "Rows"
+        }
+      },
+      "unique": [
+        [
+          "run",
+          "phase",
+          "seq"
+        ]
+      ],
+      "trash": {
+        "purgeAfterDays": 30
+      }
     }
   },
   "roles": {
@@ -1208,6 +1413,38 @@
     "findings": {
       "effect": "read",
       "description": "What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read."
+    },
+    "importDescribe": {
+      "effect": "read",
+      "description": "The columns an import into a target takes, with their labels in the person’s language, the groups of which one must be mapped, and whether files go with the list and an undo exists."
+    },
+    "importStart": {
+      "effect": "write",
+      "description": "Reads an uploaded CSV or Excel file (upload it for importRuns.source first; at most 10000 rows and 25 MB) and proposes which column fills which field. Files that go with the list (upload them for the target's attachments field) are named in attachments. Returns the run with its columns, the proposed mapping and the first rows. Nothing is written into the target yet."
+    },
+    "importCheck": {
+      "effect": "write",
+      "description": "Starts the dry run of an import with a mapping (column index by field key): every row is read, checked by the app’s rules without writing anything, and given what it would do. Runs in steps in the background; read importStatus. The run can start only after a dry run of the same file and mapping."
+    },
+    "importRun": {
+      "effect": "write",
+      "description": "Runs an import whose dry run is done: each row through the app’s own actions, as the person, in steps in the background. create names the missing values the dry run listed that should be created, as lookup:value. Rows that fail do not stop the others. Read importStatus for progress and the report."
+    },
+    "importStop": {
+      "effect": "write",
+      "description": "Stops a dry run, run or undo after the row it is on; what was done stays done. Continue it with importContinue."
+    },
+    "importContinue": {
+      "effect": "write",
+      "description": "Continues a stopped dry run, run or undo from the row it stopped at. Rows already written match and are not written twice."
+    },
+    "importUndo": {
+      "effect": "write",
+      "description": "Within 7 days of a run, removes what its rows created, newest first, through the app’s reverse, for records nobody changed since. Updated rows are listed with their earlier values, not reverted; what other apps did with the records is not undone."
+    },
+    "importStatus": {
+      "effect": "read",
+      "description": "An import’s state, progress, counts, the values its dry run found missing, its report file, and its rows of the latest step with their status and reason (failed ones first with only: problems)."
     }
   },
   "contracts": {
@@ -1389,6 +1626,18 @@
         "recalculate",
         "decideReduction",
         "account"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "At go-live HR for leave imports absences and the balances the earlier tool shows: absences pass the same rules as a request and are booked by HR, a balance is reached by an adjustment of the difference; a dry run comes first, a row already imported is skipped, a run can be stopped, continued and undone within 7 days.",
+      "enforcedBy": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo",
+        "importRuns.access",
+        "importChunks.access"
       ]
     }
   ],
@@ -1782,6 +2031,59 @@
       "given": "the employee",
       "when": "they ask for a day of occasional remote work",
       "then": "it is recorded as work elsewhere, not as an absence"
+    },
+    {
+      "id": "S34",
+      "rule": "R19",
+      "covers": [
+        "importDescribe",
+        "importStart",
+        "importCheck",
+        "importStatus",
+        "importRun"
+      ],
+      "expect": "allowed",
+      "given": "a file of four absences, one for an unknown person and one of an unknown type",
+      "when": "HR runs the dry run and then the import",
+      "then": "the dry run writes nothing and passes two rows; the import creates them, approved and booked by HR"
+    },
+    {
+      "id": "S35",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importCheck",
+        "importRun",
+        "importUndo"
+      ],
+      "expect": "allowed",
+      "given": "the earlier tool shows 7.5 contractual days left of 2026",
+      "when": "HR imports the balance and then undoes the run",
+      "then": "the account shows 7.5 days left through an opening adjustment; after the undo it does not"
+    },
+    {
+      "id": "S36",
+      "rule": "R19",
+      "covers": [
+        "importStart",
+        "importStop",
+        "importContinue"
+      ],
+      "expect": "allowed",
+      "given": "an employee and a file with an absence imported before",
+      "when": "the employee starts an import; HR runs one and stops and continues it",
+      "then": "the employee is refused; the known absence is skipped and the run finishes"
+    },
+    {
+      "id": "S37",
+      "rule": "R19",
+      "covers": [
+        "importStatus"
+      ],
+      "expect": "refused",
+      "given": "an import HR started",
+      "when": "a colleague asks for its state",
+      "then": "it is not found for them: only the person who started a run reads it"
     }
   ],
   "confirmed": true

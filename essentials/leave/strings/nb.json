@@ -201,5 +201,10 @@
   "plan": "Ferieplan",
   "planned": "I ferieplanen",
   "noPlan": "Ingenting planlagt ennå",
-  "noPlanHint": "Søknader folk merker som del av årets plan, vises her."
+  "noPlanHint": "Søknader folk merker som del av årets plan, vises her.",
+  "import": "Import",
+  "importAbsences": "Fravær",
+  "importBalances": "Saldoer ved oppstart",
+  "importHint": "Importer fraværet først, så saldoene: Fravær teller fraværet og fører differansen mot saldoen det gamle verktøyet viser.",
+  "rule_core-L23-opening": "Saldo ved oppstart"
 }

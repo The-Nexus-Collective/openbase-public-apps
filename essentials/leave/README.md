@@ -23,6 +23,12 @@ Till releases it. What it does and why is in
   (PL11, PQ5), with a CSV export.
 - **Team** (`/team`): the reports' requests waiting for a decision in Leave,
   for workspaces without Approvals (HR sees everyone's).
+- **Import** (`/import`, HR for leave): at go-live, the absences and then the
+  balances the earlier tool shows (L23, ADR 0014), with a dry run, a report
+  per row and undo within 7 days. Absences pass the same rules as a request
+  (`prepareAbsence`) and are booked by HR; a balance is reached by an
+  adjustment of the difference (`core.L23.opening`). People are found by work
+  email or personnel number at HR Core.
 - **Setup** (`/setup`, HR for leave): types on or off and shown to
   colleagues, company types, the leave policy.
 

@@ -58,33 +58,24 @@ async function managerOf(ctx: Ctx, employment: Employment): Promise<string | nul
 
 const nameOf = async (ctx: Ctx, person: string) => (await ctx.people.get(person))?.name ?? ''
 
-export const requestAbsence = defineAction(
-  app,
-  {
-    title: 'Request absence',
-    description:
-      'Requests an absence for the calling person, or books one for someone else (HR for leave, or the person’s manager). Counts the working days or hours it takes from HR Core’s planned hours (holidays and days off take nothing), checks overlaps, the leave balance after open requests and a type’s own yearly limit, and keeps it as requested. Approvals decides types that need approval; types without, sickness and bookings by HR or the manager are approved at once. Answers the absence with what it takes.',
-    effect: 'write',
-    input: {
-      type: f.string({ required: true, maxLength: 60, label: 'Type' }),
-      startDate: f.date({ required: true, label: 'From' }),
-      endDate: f.date({ required: true, label: 'Until' }),
-      half: f.enum(HALF, { label: 'Half days', description: 'none, start (from midday on the first day), end (until midday on the last day) or both.' }),
-      comment: f.text({ maxLength: 1000, label: 'Comment' }),
-      person: f.person({ label: 'For', description: 'Someone else, booked by HR for leave or their manager.' }),
-      employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
-      partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
-      planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
-    },
-    output: {
-      id: f.string({ required: true }),
-      state: f.string({ required: true }),
-      amount: f.number(),
-      unit: f.string(),
-      warning: f.string(),
-    },
-  },
-  async (input, ctx) => {
+/** What a request or an import asks for: an absence of one person, by type and days. */
+export type AbsenceInput = {
+  type: string
+  startDate: string
+  endDate: string
+  half?: Half | null
+  comment?: string | null
+  person?: string | null
+  employment?: string | null
+  partTimeWork?: boolean | null
+  planned?: boolean | null
+}
+
+/**
+ * Checks an absence by every rule and answers what to insert, reading only: the request action and the import's
+ * dry run share it (ADR 0014), so both refuse the same.
+ */
+export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     const issues: string[] = []
     if (!isDay(input.startDate) || !isDay(input.endDate)) issues.push('startDate, endDate: days, YYYY-MM-DD')
     else if (input.endDate < input.startDate) issues.push('endDate: on or after startDate')
@@ -157,7 +148,7 @@ export const requestAbsence = defineAction(
       throw invalid('Leave is taken in whole days while a full day is left', ['half: none'])
     }
 
-    const made = await ctx.db.collection('absences').insert({
+    const data = {
       person,
       employment: employment.ref,
       type: teamTypeOf(type),
@@ -166,7 +157,7 @@ export const requestAbsence = defineAction(
       startDate: input.startDate,
       endDate: input.endDate,
       half,
-      away: type.away ? 'yes' : 'no',
+      away: type.away ? ('yes' as const) : ('no' as const),
       amount,
       unit: state.unit.unit,
       days,
@@ -174,9 +165,41 @@ export const requestAbsence = defineAction(
       bookedBy: forOther ? self : null,
       partTimeWork: hr && input.partTimeWork ? true : null,
       planned: input.planned ? true : null,
-      state: 'requested',
-    })
-    return { id: made.id, state: made.state, amount, unit: state.unit.unit, warning }
+      state: 'requested' as const,
+    }
+    return { data, amount, unit: state.unit.unit, warning }
+}
+
+export const requestAbsence = defineAction(
+  app,
+  {
+    title: 'Request absence',
+    description:
+      'Requests an absence for the calling person, or books one for someone else (HR for leave, or the person’s manager). Counts the working days or hours it takes from HR Core’s planned hours (holidays and days off take nothing), checks overlaps, the leave balance after open requests and a type’s own yearly limit, and keeps it as requested. Approvals decides types that need approval; types without, sickness and bookings by HR or the manager are approved at once. Answers the absence with what it takes.',
+    effect: 'write',
+    input: {
+      type: f.string({ required: true, maxLength: 60, label: 'Type' }),
+      startDate: f.date({ required: true, label: 'From' }),
+      endDate: f.date({ required: true, label: 'Until' }),
+      half: f.enum(HALF, { label: 'Half days', description: 'none, start (from midday on the first day), end (until midday on the last day) or both.' }),
+      comment: f.text({ maxLength: 1000, label: 'Comment' }),
+      person: f.person({ label: 'For', description: 'Someone else, booked by HR for leave or their manager.' }),
+      employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
+      partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
+      planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
+    },
+    output: {
+      id: f.string({ required: true }),
+      state: f.string({ required: true }),
+      amount: f.number(),
+      unit: f.string(),
+      warning: f.string(),
+    },
+  },
+  async (input, ctx) => {
+    const { data, amount, unit, warning } = await prepareAbsence(input, ctx)
+    const made = await ctx.db.collection('absences').insert(data)
+    return { id: made.id, state: made.state, amount, unit, warning }
   },
 )
 
