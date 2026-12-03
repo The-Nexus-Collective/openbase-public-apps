@@ -289,6 +289,7 @@ export const requestAbsence = defineAction(
     description:
       'Requests an absence for the calling person, or books one for someone else (HR for leave, or the person’s manager). Counts the working days or hours it takes from HR Core’s planned hours (holidays and days off take nothing), checks overlaps, the leave balance after open requests and a type’s own yearly limit, and keeps it as requested. Approvals decides types that need approval; types without, sickness and bookings by HR or the manager are approved at once. Answers the absence with what it takes.',
     effect: 'write',
+    api: true,
     input: {
       type: f.string({ required: true, maxLength: 60, label: 'Type' }),
       startDate: f.date({ required: true, label: 'From' }),
@@ -323,6 +324,7 @@ export const withdrawAbsence = defineAction(
     title: 'Withdraw absence',
     description: 'Withdraws a requested absence that is not decided yet: the person who asked, or HR for leave. A request waiting in Approvals is withdrawn there too.',
     effect: 'write',
+    api: true,
     input: { absence: f.ref('absences', { required: true, label: 'Absence' }), note: f.text({ maxLength: 1000, label: 'Reason' }) },
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },
@@ -342,6 +344,7 @@ export const decideAbsence = defineAction(
     description:
       'Approves or rejects a requested absence in Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told.',
     effect: 'write',
+    api: true,
     input: {
       absence: f.ref('absences', { required: true, label: 'Absence' }),
       decision: f.enum(['approve', 'reject'] as const, { required: true, label: 'Decision' }),
@@ -366,6 +369,7 @@ export const cancelAbsence = defineAction(
     title: 'Cancel absence',
     description: 'Cancels an approved absence: the person’s manager or HR for leave. Its days go back to the account; the person is told.',
     effect: 'write',
+    api: true,
     input: { absence: f.ref('absences', { required: true, label: 'Absence' }), note: f.text({ maxLength: 1000, label: 'Reason' }) },
     output: { id: f.string({ required: true }), state: f.string({ required: true }) },
   },

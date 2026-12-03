@@ -48,6 +48,7 @@ export const markCertificate = defineAction(
     description:
       'Marks the certificate of a sick period (L10, PQ15): received with the eAU or e-ZLA reference HR looked up, and optionally the file; or not needed. A received certificate gives back the days of approved leave the sickness overlaps (L8), and the person and manager are told. `followsIllness` links an earlier sick period of the same illness (LD13), no diagnosis is kept. HR for leave.',
     effect: 'write',
+    api: true,
     input: {
       absence: f.string({ required: true, maxLength: 60, label: 'Sick period' }),
       state: f.enum(['received', 'none', 'expected'] as const, { required: true, label: 'Certificate' }),
@@ -150,6 +151,7 @@ export const exitFigures = defineAction(
     description:
       'The figures at the end of an employment (LD3, LD11, PL15, PL42): the days or hours left at the last day, paid in lieu by payroll, and the figures the leave or work certificate carries, by the country pack. HR for leave.',
     effect: 'read',
+    api: true,
     input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }) },
     output: { year: f.number(), unit: f.string(), left: f.number(), inLieu: f.number(), figures: f.json() },
   },
@@ -178,6 +180,7 @@ export const monthExport = defineAction(
     description:
       'The absences of a month for the tax advisor or payroll (L19), one line per absence split at the month’s borders: personnel number, person, payroll category, type, first and last day in the month, what it takes in the month and the calendar days. Approved absences only. HR for leave.',
     effect: 'read',
+    api: true,
     input: { month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }), legalEntity: f.string({ maxLength: 300, label: 'Legal entity' }) },
     output: { rows: f.json({ required: true }) },
   },
@@ -220,6 +223,7 @@ export const findings = defineAction(
     description:
       'What HR for leave should look at, from the country rules and the core: legal entities without country rules or not reviewed by a lawyer, sick notes expected and not received, open statutory reductions, deadlines and hints the pack reports for each year (expiring and overdue days, a missing unbroken part, the leave plan), and who was not told about expiring days. One employment, or every one HR Core lets the caller read.',
     effect: 'read',
+    api: true,
     input: { employment: f.string({ maxLength: 300, label: 'Employment' }) },
     output: { findings: f.json({ required: true }) },
   },

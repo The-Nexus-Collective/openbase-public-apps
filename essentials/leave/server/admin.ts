@@ -186,6 +186,7 @@ export const adjustAccount = defineAction(
     description:
       'Books an adjustment on a leave account with a reason, in the account’s unit: days or hours added (positive) or taken (negative) in one leave year and part, e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR for leave.',
     effect: 'write',
+    api: true,
     input: {
       employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
       year: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'Leave year' }),
@@ -256,6 +257,7 @@ export const listTypes = defineAction(
   {
     description: 'Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off.',
     effect: 'read',
+    api: true,
     input: { country: f.string({ maxLength: 10, label: 'Country' }) },
     output: { types: f.json({ required: true }) },
   },

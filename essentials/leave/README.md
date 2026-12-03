@@ -76,6 +76,14 @@ checked against the balance when asked, drawn as the app when approved and
 released when taken back; Time must allow Leave on its account page. Packs add their statutory types; companies add
 their own (`c-…`).
 
+## API
+
+Other programs reach Leave with an API key, as the key's person with their
+access (`packages/reference/guide/api.md`): the account, asking for,
+withdrawing, deciding and cancelling absences, who is absent, the types, HR's
+adjustments, month export, findings, exit figures and marking sick notes.
+Setup actions stay in the app.
+
 ## Country rule packs
 
 The law comes from packs in `rules/`, never from the core:
