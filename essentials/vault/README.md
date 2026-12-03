@@ -68,6 +68,9 @@ Mac Vault checks the selected workspace again when setup is incomplete or a
 workspace failed to open. Use Retry to check now; completing setup does not
 automatically unlock the vault.
 
+Mac Vault asks before discarding unsaved edits when you close an editor or
+switch workspaces. Lock still closes protected content immediately.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

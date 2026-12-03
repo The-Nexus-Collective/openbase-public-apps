@@ -87,6 +87,10 @@
 "editor.date" = "Date";
 "editor.datePrompt" = "YYYY-MM-DD";
 "editor.dragField" = "Drag to move the field";
+"editor.discardTitle" = "Discard unsaved changes?";
+"editor.keepEditing" = "Keep Editing";
+"editor.discard" = "Discard Changes";
+"editor.discardDetail" = "Your changes to this item will be lost.";
 "editor.editItem" = "Edit item";
 "editor.emptyLeftOut" = "Empty fields are left out when you save.";
 "editor.expiryAlert" = "Expiry Alert";

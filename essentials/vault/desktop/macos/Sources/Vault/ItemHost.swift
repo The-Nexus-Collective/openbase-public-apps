@@ -218,9 +218,9 @@ extension AppModel {
         }
         if account.current != link.workspace {
             if !link.switched {
+                pendingItemLink = nil
                 link.switched = true
-                pendingItemLink = link
-                engine.selectWorkspace(id: link.workspace)
+                changeWorkspace(to: link.workspace) { [weak self] in self?.pendingItemLink = link }
             }
             return
         }

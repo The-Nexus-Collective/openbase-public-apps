@@ -107,8 +107,9 @@ extension AppModel {
     }
 
     func openWatched(_ row: WatchRow) {
-        if row.workspace != account.current { engine.selectWorkspace(id: row.workspace) }
-        engine.openItem(vault: row.vault, item: row.id)
+        changeWorkspace(to: row.workspace) { [weak self] in
+            self?.engine.openItem(vault: row.vault, item: row.id)
+        }
     }
 
     func alerts(of row: WatchRow) -> [String] {

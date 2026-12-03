@@ -87,6 +87,10 @@
 "editor.date" = "Dato";
 "editor.datePrompt" = "ÅÅÅÅ-MM-DD";
 "editor.dragField" = "Dra for å flytte feltet";
+"editor.discardTitle" = "Forkaste ulagrede endringer?";
+"editor.keepEditing" = "Fortsett å redigere";
+"editor.discard" = "Forkast endringer";
+"editor.discardDetail" = "Endringene i dette elementet går tapt.";
 "editor.editItem" = "Rediger element";
 "editor.emptyLeftOut" = "Tomme felt utelates når du lagrer.";
 "editor.expiryAlert" = "Utløpsvarsel";

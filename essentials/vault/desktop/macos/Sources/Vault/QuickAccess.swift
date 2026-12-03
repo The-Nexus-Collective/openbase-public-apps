@@ -206,12 +206,15 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func unlock(_ workspace: WorkspaceView) {
-        unlocking = workspace
-        password = ""
-        message = nil
-        prompted = false
-        if model.account.current != workspace.id { model.engine.selectWorkspace(id: workspace.id) }
-        promptTouchId()
+        model.changeWorkspace(to: workspace.id) { [weak self] in
+            guard let self else { return }
+            if !visible { show() }
+            unlocking = workspace
+            password = ""
+            message = nil
+            prompted = false
+            promptTouchId()
+        }
     }
 
     var unlockReady: Bool {

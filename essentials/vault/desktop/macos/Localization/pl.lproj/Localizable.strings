@@ -115,6 +115,10 @@
 "editor.date" = "Data";
 "editor.datePrompt" = "RRRR-MM-DD";
 "editor.dragField" = "Przeciągnij, aby przenieść pole";
+"editor.discardTitle" = "Odrzucić niezapisane zmiany?";
+"editor.keepEditing" = "Edytuj dalej";
+"editor.discard" = "Odrzuć zmiany";
+"editor.discardDetail" = "Zmiany w tym elemencie zostaną utracone.";
 "editor.editItem" = "Edytuj element";
 "editor.emptyLeftOut" = "Puste pola zostaną pominięte przy zapisywaniu.";
 "editor.expiryAlert" = "Ostrzeżenie o wygaśnięciu";

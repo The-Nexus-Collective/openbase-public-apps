@@ -87,6 +87,10 @@
 "editor.date" = "Datum";
 "editor.datePrompt" = "JJJJ-MM-TT";
 "editor.dragField" = "Ziehen, um das Feld zu verschieben";
+"editor.discardTitle" = "Nicht gespeicherte Änderungen verwerfen?";
+"editor.keepEditing" = "Weiter bearbeiten";
+"editor.discard" = "Änderungen verwerfen";
+"editor.discardDetail" = "Deine Änderungen an diesem Eintrag gehen verloren.";
 "editor.editItem" = "Eintrag bearbeiten";
 "editor.emptyLeftOut" = "Leere Felder werden beim Speichern weggelassen.";
 "editor.expiryAlert" = "Ablaufwarnung";

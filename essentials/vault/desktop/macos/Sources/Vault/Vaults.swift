@@ -58,7 +58,7 @@ struct VaultsPane: View {
         }
         .sheet(isPresented: Binding(
             get: { model.screen.editor != nil },
-            set: { shown in if !shown { model.engine.cancelEdit() } }
+            set: { shown in if !shown { model.closeEditor() } }
         )) {
             if let editor = model.screen.editor {
                 ItemEditor(editor: editor)

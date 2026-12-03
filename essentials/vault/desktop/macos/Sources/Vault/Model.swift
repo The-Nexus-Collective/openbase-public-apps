@@ -48,6 +48,8 @@ final class AppModel {
     var hotKeys: [HotKey: Shortcut]
     var hotKeyProblems: [HotKey: String] = [:]
     static weak var shared: AppModel?
+    @ObservationIgnored private var editorExit = EditorExit()
+    var discardEditorPrompt = false
     @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
     @ObservationIgnored private(set) var quickAccess: QuickAccess?
     @ObservationIgnored private var keys: HotKeys?
@@ -247,6 +249,51 @@ final class AppModel {
         ))
     }
 
+    func noteEditorChange(_ dirty: Bool) {
+        if screen.editor != nil { editorExit.dirty = dirty }
+    }
+
+    func closeEditor() {
+        leaveEditor {}
+    }
+
+    func changeWorkspace(to id: String, then: @escaping () -> Void = {}) {
+        guard account.current != id else { return then() }
+        leaveEditor { [weak self] in
+            self?.engine.selectWorkspace(id: id)
+            then()
+        }
+    }
+
+    private func leaveEditor(then: @escaping () -> Void) {
+        guard let editor = screen.editor else { return then() }
+        switch editorExit.request(saving: editor.saving, after: then) {
+        case .leave:
+            engine.cancelEdit()
+            then()
+        case .ask:
+            if !discardEditorPrompt {
+                quickAccess?.hide()
+                showMain()
+                discardEditorPrompt = true
+            }
+        case .wait:
+            break
+        }
+    }
+
+    func keepEditor() {
+        editorExit.keepEditing()
+        discardEditorPrompt = false
+    }
+
+    func discardEditor() {
+        discardEditorPrompt = false
+        guard let action = editorExit.discard(), screen.editor?.saving == false else { return }
+        engine.cancelEdit()
+        action()
+    }
+
     func showMain() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -279,7 +326,7 @@ final class AppModel {
     }
 
     var canAddItem: Bool {
-        screen.addsTo != nil
+        screen.editor == nil && screen.addsTo != nil
     }
 
     var canManage: Bool {
@@ -307,6 +354,10 @@ final class AppModel {
         }
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
+        if screen.editor == nil {
+            editorExit = EditorExit()
+            discardEditorPrompt = false
+        }
         if screen.state != .unlocked { largeTypePanel.close() }
         let unlocked = Set(account.unlockedWorkspaces)
         let previous = integrationWorkspaces

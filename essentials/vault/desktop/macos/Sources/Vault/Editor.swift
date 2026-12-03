@@ -6,6 +6,8 @@ struct ItemEditor: View {
     @Environment(AppModel.self) private var model
     let editor: EditorView
     @State private var draft: Draft
+    @State private var original: Draft
+    @State private var originalVault: String
     @State private var showingCurrent = false
     @State private var tagText = ""
     @State private var deleting = false
@@ -28,12 +30,25 @@ struct ItemEditor: View {
         destinations.contains { $0.id == editor.vault } ? editor.vault : ""
     }
 
+    private var hasChanges: Bool {
+        editor.conflict != nil || draft.addingTags(from: tagText) != original ||
+            (editor.item == nil && editor.vault != originalVault)
+    }
+
     init(editor: EditorView) {
         self.editor = editor
         _draft = State(initialValue: editor.draft)
+        _original = State(initialValue: editor.draft)
+        _originalVault = State(initialValue: editor.vault)
+    }
+
+    private func close() {
+        model.noteEditorChange(hasChanges)
+        model.closeEditor()
     }
 
     var body: some View {
+        @Bindable var model = model
         VStack(spacing: 0) {
             if let conflict = editor.conflict {
                 VStack(alignment: .leading, spacing: 8) {
@@ -244,10 +259,11 @@ struct ItemEditor: View {
                 }
                 Spacer()
                 if editor.saving { ProgressView().controlSize(.small) }
-                Button(tr("cancel")) { model.engine.cancelEdit() }
+                Button(tr("cancel")) { close() }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(editor.saving)
                 if let conflict = editor.conflict, let item = editor.item {
-                    Button(tr("editor.useCurrent")) { model.engine.cancelEdit() }
+                    Button(tr("editor.useCurrent")) { close() }
                         .disabled(editor.saving)
                     Button(tr("editor.saveMyVersion"), role: .destructive) {
                         model.engine.replaceConflictingItem(vault: editor.vault, item: item, revision: conflict.revision)
@@ -274,6 +290,14 @@ struct ItemEditor: View {
             scanning = false
         }
         .onChange(of: draft) { model.engine.touch() }
+        .onChange(of: hasChanges, initial: true) { _, dirty in model.noteEditorChange(dirty) }
+        .interactiveDismissDisabled(editor.saving || hasChanges)
+        .alert(tr("editor.discardTitle"), isPresented: $model.discardEditorPrompt) {
+            Button(tr("editor.keepEditing"), role: .cancel) { model.keepEditor() }
+            Button(tr("editor.discard"), role: .destructive) { model.discardEditor() }
+        } message: {
+            Text(tr("editor.discardDetail"))
+        }
         .deleteConfirmation(isPresented: $deleting) {
             if let item = editor.item { model.engine.deleteItem(vault: editor.vault, item: item) }
         }

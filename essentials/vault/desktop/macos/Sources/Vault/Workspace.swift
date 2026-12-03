@@ -102,7 +102,7 @@ struct RailPane: View {
         VStack(spacing: 10) {
             ForEach(Array(model.account.workspaces.enumerated()), id: \.element.id) { index, workspace in
                 WorkspaceTile(name: workspace.name, color: tileColors[index % tileColors.count], selected: workspace.id == model.account.current)
-                    .onTapGesture { model.engine.selectWorkspace(id: workspace.id) }
+                    .onTapGesture { model.changeWorkspace(to: workspace.id) }
                     .toolTip(workspace.name)
             }
             Spacer()
