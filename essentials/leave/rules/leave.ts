@@ -3,7 +3,8 @@ import type { Day, Facts, Finding, PackBase, PlannedDay, Span } from './core'
 /** The unit a leave account keeps, fixed per employment by its pack. */
 export type AccountUnit = { unit: 'days'; halfDays: boolean } | { unit: 'hours'; hoursPerDay: number; partDays: 'always' | 'below-one-day' }
 
-export type Booking = { type: string; span: Span; amount: number; days: readonly { date: Day; amount: number }[] }
+/** `planned`: part of the year's leave plan (PL11). */
+export type Booking = { type: string; span: Span; amount: number; days: readonly { date: Day; amount: number }[]; planned?: boolean }
 
 export type Grant = {
   /** The leave year it belongs to, named by the year it starts in. */

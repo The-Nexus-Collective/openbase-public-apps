@@ -1,0 +1,17 @@
+{
+  "id": "pl23-maternity",
+  "obligations": [
+    "PL23"
+  ],
+  "title": "Maternity leave: HR books it, health data, gives leave back",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.maternity"
+  },
+  "expect": {
+    "bookedBy": "hr",
+    "health": true,
+    "interruptsLeave": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "pl16-childcare-reduces",
+  "obligations": [
+    "PL16",
+    "PL26"
+  ],
+  "title": "Childcare leave March to May reduces the year by 3/12, by law",
+  "fn": "reductions",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "pl.childcare-leave",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-05-31"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 40,
+      "rule": "pl.PL16.reduction",
+      "mode": "by-law"
+    }
+  ]
+}

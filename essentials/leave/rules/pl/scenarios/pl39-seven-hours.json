@@ -1,0 +1,24 @@
+{
+  "id": "pl39-seven-hours",
+  "obligations": [
+    "PL39",
+    "PL8"
+  ],
+  "title": "A 7-hour norm makes a day of leave 7 hours",
+  "fn": "unit",
+  "facts": {
+    "flags": [
+      {
+        "kind": "reduced-daily-norm",
+        "from": "2026-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "on": "2027-03-01"
+  },
+  "expect": {
+    "hoursPerDay": 7
+  }
+}

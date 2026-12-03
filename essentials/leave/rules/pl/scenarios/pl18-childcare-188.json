@@ -1,0 +1,20 @@
+{
+  "id": "pl18-childcare-188",
+  "obligations": [
+    "PL18"
+  ],
+  "title": "Art. 188: its own yearly limit, booked at once",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.childcare-188"
+  },
+  "expect": {
+    "counts": "own",
+    "approval": "grant",
+    "limit": {
+      "key": "pl.release.childcare188",
+      "per": "year"
+    }
+  }
+}

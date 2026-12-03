@@ -1,0 +1,36 @@
+{
+  "id": "pl22-pl27-sickness",
+  "obligations": [
+    "PL22",
+    "PL27"
+  ],
+  "title": "Sick from 1 March: report by day 2, e-ZLA from day 1, employer-paid days counted per calendar year",
+  "fn": "sickness",
+  "facts": {},
+  "input": {
+    "sick": [
+      {
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-10"
+        },
+        "certificate": "expected"
+      }
+    ],
+    "on": "2027-03-10"
+  },
+  "expect": {
+    "reportBy": "2027-03-02",
+    "certificateFrom": "2027-03-01",
+    "certificate": "e-zla",
+    "counters": [
+      {
+        "rule": "pl.PL27.employer-days",
+        "used": 10,
+        "limit": 33,
+        "per": "calendar-year"
+      }
+    ],
+    "findings": []
+  }
+}

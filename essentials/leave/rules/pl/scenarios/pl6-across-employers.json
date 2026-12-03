@@ -1,0 +1,35 @@
+{
+  "id": "pl6-across-employers",
+  "obligations": [
+    "PL6"
+  ],
+  "title": "Joins 1 March; the previous employer granted 18 days this year: only 2 more",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-03-01",
+    "workingTime": [
+      {
+        "from": "2027-03-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1,
+        "contractualLeave": null
+      }
+    ],
+    "previous": {
+      "leaveGranted": 18
+    }
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 16,
+      "rule": "pl.PL6.across-employers"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "pl7-part-time",
+  "obligations": [
+    "PL7"
+  ],
+  "title": "FTE 0.75 with 12 years: 26 × 0.75 = 19.5 → 20 days = 160 hours",
+  "fn": "entitlement",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2024-01-01"
+    },
+    "workingTime": [
+      {
+        "from": "2020-01-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 30.0,
+        "daysPerWeek": 5,
+        "fte": 0.75,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 160
+    }
+  ],
+  "golden": {
+    "by": "obligations-pl.md PL7 (example, to be confirmed by the lawyer)",
+    "on": "2026-12-03"
+  }
+}

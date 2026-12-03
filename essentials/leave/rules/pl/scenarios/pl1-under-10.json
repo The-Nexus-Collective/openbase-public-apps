@@ -1,0 +1,21 @@
+{
+  "id": "pl1-under-10",
+  "obligations": [
+    "PL1",
+    "PL8"
+  ],
+  "title": "Full time, under 10 years: 20 days = 160 hours",
+  "fn": "entitlement",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 160,
+      "kind": "annual",
+      "rule": "pl.PL1.annual"
+    }
+  ]
+}

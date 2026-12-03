@@ -530,6 +530,11 @@
             ]
           }
         },
+        "planned": {
+          "type": "boolean",
+          "label": "In the leave plan",
+          "description": "Part of the year’s leave plan of the legal entity (PL11, PQ5)."
+        },
         "kept": {
           "type": "boolean",
           "label": "Kept by HR",
@@ -1375,6 +1380,16 @@
         "saveSetting",
         "decideReduction"
       ]
+    },
+    {
+      "id": "R18",
+      "text": "In a Polish legal entity the PL pack keeps leave in hours, gives 20 or 26 days by leave seniority scaled by FTE, never lets days expire but tells the person and HR before 30 September, books on-demand leave at once within four days a year across employers, and reduces leave by law for a month or more of unpaid or childcare leave once HR confirms.",
+      "enforcedBy": [
+        "requestAbsence",
+        "recalculate",
+        "decideReduction",
+        "account"
+      ]
     }
   ],
   "scenarios": [
@@ -1708,6 +1723,65 @@
       "given": "a German legal entity that declares reductions and two months of parental leave HR booked",
       "when": "HR recalculates and declares the proposed reduction",
       "then": "the employee could not book parental leave; one reduction of 20 × 2/12 days is proposed, and once declared it is on the account"
+    },
+    {
+      "id": "S29",
+      "rule": "R18",
+      "covers": [
+        "requestAbsence",
+        "account"
+      ],
+      "expect": "allowed",
+      "given": "a Polish employee, full time, 30 contractual days",
+      "when": "they ask for a week of vacation in the year's plan and for half a day while a full day is left",
+      "then": "the week takes 40 hours and is marked planned; the half day is refused; 2027 has 160 statutory and 80 contractual hours"
+    },
+    {
+      "id": "S30",
+      "rule": "R18",
+      "covers": [
+        "saveFact",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "three on-demand days used at the previous employer this year",
+      "when": "the employee takes one on-demand day, then another",
+      "then": "the first is booked at once and the manager told; the second is refused"
+    },
+    {
+      "id": "S31",
+      "rule": "R18",
+      "covers": [
+        "requestAbsence",
+        "recalculate",
+        "decideReduction"
+      ],
+      "expect": "allowed",
+      "given": "three months of childcare leave HR booked",
+      "when": "HR recalculates and confirms the reduction",
+      "then": "the employee could not book it; a reduction by law of 40 hours is proposed and, confirmed, on the account"
+    },
+    {
+      "id": "S32",
+      "rule": "R18",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "days left of 2026",
+      "when": "HR recalculates",
+      "then": "nothing expires, and one notice for 2026 in hours is kept as evidence"
+    },
+    {
+      "id": "S33",
+      "rule": "R18",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "the employee",
+      "when": "they ask for a day of occasional remote work",
+      "then": "it is recorded as work elsewhere, not as an absence"
     }
   ],
   "confirmed": true

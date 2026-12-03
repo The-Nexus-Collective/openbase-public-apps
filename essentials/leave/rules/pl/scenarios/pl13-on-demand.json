@@ -1,0 +1,21 @@
+{
+  "id": "pl13-on-demand",
+  "obligations": [
+    "PL13"
+  ],
+  "title": "On-demand leave: inside the annual leave, booked at once, 4 days across employers",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.on-demand"
+  },
+  "expect": {
+    "counts": "annual",
+    "approval": "grant",
+    "limit": {
+      "key": "pl.leave.onDemandDays",
+      "per": "year"
+    },
+    "acrossEmployers": "onDemandUsed"
+  }
+}

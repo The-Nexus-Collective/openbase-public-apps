@@ -1,0 +1,29 @@
+{
+  "id": "pl27-zus-pays",
+  "obligations": [
+    "PL27"
+  ],
+  "title": "Forty sick days this year: after 33 ZUS pays",
+  "fn": "sickness",
+  "facts": {},
+  "input": {
+    "sick": [
+      {
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-02-12"
+        },
+        "certificate": "received"
+      }
+    ],
+    "on": "2027-02-12"
+  },
+  "expect": {
+    "findings": [
+      {
+        "rule": "pl.PL27.zus-pays",
+        "on": "2027-02-06"
+      }
+    ]
+  }
+}

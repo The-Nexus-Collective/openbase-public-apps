@@ -1,0 +1,319 @@
+[
+  {
+    "id": "PL1",
+    "title": "Annual leave 20 days, 26 from 10 years, not to be waived",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "PL2",
+    "title": "Leave seniority counts earlier employment and school",
+    "carriedBy": "hr-core",
+    "reason": "PQ3: one dated fact per employment in HR Core; until it is on a contract, HR enters it in Leave as the previous figure leaveSeniorityYears with its date"
+  },
+  {
+    "id": "PL3",
+    "title": "Since 2026 more periods count as employment (art. 302¹)",
+    "carriedBy": "hr-core",
+    "reason": "PQ3: HR moves the date of the seniority fact when a ZUS certificate arrives; Leave recalculates"
+  },
+  {
+    "id": "PL4",
+    "title": "Reaching 10 years during the year: supplementary leave",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "PL5",
+    "title": "First job ever: a twelfth after each month",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "PL6",
+    "title": "Joining or leaving: pro rata, months and days rounded up, capped across employers",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "PL7",
+    "title": "Part-time: by FTE, a part day rounded up",
+    "carriedBy": "pack",
+    "functions": [
+      "entitlement"
+    ]
+  },
+  {
+    "id": "PL8",
+    "title": "Leave counted in hours; 1 day = 8 h (7 h for a lower norm)",
+    "carriedBy": "pack",
+    "functions": [
+      "unit"
+    ]
+  },
+  {
+    "id": "PL9",
+    "title": "Leave by 30 September of the next year; it never lapses on a date",
+    "carriedBy": "pack",
+    "functions": [
+      "afterYear"
+    ]
+  },
+  {
+    "id": "PL10",
+    "title": "Limitation three years after; HR closes time-barred days",
+    "carriedBy": "pack",
+    "functions": [
+      "afterYear"
+    ]
+  },
+  {
+    "id": "PL11",
+    "title": "Leave plan unless waived; a part of 14 calendar days",
+    "carriedBy": "pack",
+    "functions": [
+      "yearChecks"
+    ]
+  },
+  {
+    "id": "PL12",
+    "title": "Moving leave for sickness, quarantine, military exercise or maternity",
+    "carriedBy": "core",
+    "reason": "the give-back of L8 for types that interrupt leave (sickness, maternity); quarantine and military exercise are booked as sickness or special leave by HR"
+  },
+  {
+    "id": "PL13",
+    "title": "Leave on demand: 4 days within the annual leave, across employers",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL14",
+    "title": "Leave during notice, limited to the pro rata share",
+    "carriedBy": "core",
+    "reason": "HR books it; the limit to the pro rata share plus overdue days is not checked in M2"
+  },
+  {
+    "id": "PL15",
+    "title": "Payment in lieu only at the end",
+    "carriedBy": "pack",
+    "functions": [
+      "exitFigures"
+    ]
+  },
+  {
+    "id": "PL16",
+    "title": "Statutory reductions after a month of unpaid or childcare leave",
+    "carriedBy": "pack",
+    "functions": [
+      "reductions"
+    ]
+  },
+  {
+    "id": "PL17",
+    "title": "Extra disability leave",
+    "carriedBy": "core",
+    "reason": "in M2 HR books the days as an adjustment (L15, PQ12)"
+  },
+  {
+    "id": "PL18",
+    "title": "Childcare release (art. 188): 2 days or 16 hours a year",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL19",
+    "title": "Force majeure release: 2 days or 16 hours a year",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL20",
+    "title": "Carer's leave: 5 days a year, unpaid",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL21",
+    "title": "Occasional leave: 2 or 1 days per occasion",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL22",
+    "title": "Report an absence by the second day",
+    "carriedBy": "pack",
+    "functions": [
+      "sickness"
+    ]
+  },
+  {
+    "id": "PL23",
+    "title": "Maternity leave, HR only",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL24",
+    "title": "Paternity leave: 2 weeks, asked 7 days ahead",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL25",
+    "title": "Parental leave does not reduce annual leave",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL26",
+    "title": "Childcare leave reduces annual leave",
+    "carriedBy": "pack",
+    "functions": [
+      "type",
+      "reductions"
+    ]
+  },
+  {
+    "id": "PL27",
+    "title": "Sickness: e-ZLA, 33 (14) employer-paid days a year",
+    "carriedBy": "pack",
+    "functions": [
+      "sickness"
+    ]
+  },
+  {
+    "id": "PL28",
+    "title": "Health data only where labour law needs it",
+    "carriedBy": "core",
+    "reason": "colleagues see away, the manager sick, sick notes and the kind of sickness only the person and HR (L11)"
+  },
+  {
+    "id": "PL29",
+    "title": "Public holidays",
+    "carriedBy": "hr-core",
+    "reason": "the OS calendar knows PL with 24 December; a location's calendar picks it"
+  },
+  {
+    "id": "PL30",
+    "title": "A holiday on a Saturday needs another day off",
+    "carriedBy": "hr-core",
+    "reason": "PQ10: HR Core reminds HR, who sets the day off as a company day"
+  },
+  {
+    "id": "PL31",
+    "title": "Working-time records with start and end; days off with their reason",
+    "carriedBy": "time",
+    "reason": "hours are Time's; Leave records every absence with its type for HR"
+  },
+  {
+    "id": "PL32",
+    "title": "Records kept 10 years after the employment ended, 50 for older hires",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "PL33",
+    "title": "Norms and the settlement period",
+    "carriedBy": "time",
+    "reason": "Time's list (PQ9)"
+  },
+  {
+    "id": "PL34",
+    "title": "Working-time systems",
+    "carriedBy": "time",
+    "reason": "Time's list (PQ9)"
+  },
+  {
+    "id": "PL35",
+    "title": "Rest and paid breaks",
+    "carriedBy": "time",
+    "reason": "Time's list (PQ11)"
+  },
+  {
+    "id": "PL36",
+    "title": "Overtime",
+    "carriedBy": "time",
+    "reason": "Time's list; time off in lieu draws on Time's balance (L27)"
+  },
+  {
+    "id": "PL37",
+    "title": "Night work",
+    "carriedBy": "time",
+    "reason": "Time's list"
+  },
+  {
+    "id": "PL38",
+    "title": "Sundays and holidays",
+    "carriedBy": "time",
+    "reason": "Time's list"
+  },
+  {
+    "id": "PL39",
+    "title": "Protected groups, the 7-hour norm",
+    "carriedBy": "pack",
+    "functions": [
+      "unit"
+    ]
+  },
+  {
+    "id": "PL40",
+    "title": "Occasional remote work up to 24 days a year",
+    "carriedBy": "pack",
+    "functions": [
+      "type"
+    ]
+  },
+  {
+    "id": "PL41",
+    "title": "Personnel file in parts A–E",
+    "carriedBy": "postponed",
+    "reason": "postponed from M2: Leave's documents stay in Leave until HR Core's file action exists"
+  },
+  {
+    "id": "PL42",
+    "title": "Work certificate with the leave figures of the year",
+    "carriedBy": "pack",
+    "functions": [
+      "exitFigures"
+    ]
+  },
+  {
+    "id": "PL43",
+    "title": "Data minimisation: children's data only when a right needs them",
+    "carriedBy": "core",
+    "reason": "Leave keeps no children's data; art. 188 is the person's request of the type"
+  },
+  {
+    "id": "PL44",
+    "title": "PESEL as identity and tax number",
+    "carriedBy": "n/a",
+    "reason": "not Leave's: HR Core's personal details or Payroll data (PQ12)"
+  }
+]

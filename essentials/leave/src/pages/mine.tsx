@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
@@ -20,9 +20,10 @@ export function RequestDialog({ open, account, person, onClose }: { open: boolea
   const [until, setUntil] = useState('')
   const [half, setHalf] = useState('none')
   const [comment, setComment] = useState('')
+  const [planned, setPlanned] = useState(false)
   const chosen = types.find((x) => x.key === type)
   async function submit() {
-    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
+    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, planned, ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
     if (ok) {
       setFrom('')
       setUntil('')
@@ -55,6 +56,7 @@ export function RequestDialog({ open, account, person, onClose }: { open: boolea
           <Select label={t('half')} value={half} options={(['none', 'start', 'end', 'both'] as const).map((h) => ({ value: h, label: t(`half_${h}`) }))} onChange={setHalf} />
         )}
         <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
+        <Checkbox label={t('planned')} checked={planned} onChange={setPlanned} />
       </Form>
     </Dialog>
   )

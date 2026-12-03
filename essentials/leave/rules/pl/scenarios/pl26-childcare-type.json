@@ -1,0 +1,15 @@
+{
+  "id": "pl26-childcare-type",
+  "obligations": [
+    "PL26"
+  ],
+  "title": "Childcare leave reduces annual leave",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.childcare-leave"
+  },
+  "expect": {
+    "reducesAnnual": true
+  }
+}

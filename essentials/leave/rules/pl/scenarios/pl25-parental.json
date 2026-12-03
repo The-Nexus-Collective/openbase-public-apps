@@ -1,0 +1,23 @@
+{
+  "id": "pl25-parental",
+  "obligations": [
+    "PL25"
+  ],
+  "title": "Parental leave reduces nothing",
+  "fn": "reductions",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "pl.parental",
+        "span": {
+          "from": "2027-01-01",
+          "to": "2027-06-30"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": []
+}

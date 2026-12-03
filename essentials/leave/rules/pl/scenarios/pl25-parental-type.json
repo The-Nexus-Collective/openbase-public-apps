@@ -1,0 +1,16 @@
+{
+  "id": "pl25-parental-type",
+  "obligations": [
+    "PL25"
+  ],
+  "title": "Parental leave does not reduce annual leave",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.parental"
+  },
+  "expect": {
+    "reducesAnnual": false,
+    "bookedBy": "hr"
+  }
+}

@@ -19,6 +19,8 @@ Till releases it. What it does and why is in
   absence" counts the working days (or hours) before it is sent.
 - **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
   or Cancel for those who may.
+- **Leave plan** (`/plan`, HR): the year's requests people marked as planned
+  (PL11, PQ5), with a CSV export.
 - **Team** (`/team`): the reports' requests waiting for a decision in Leave,
   for workspaces without Approvals (HR sees everyone's).
 - **Setup** (`/setup`, HR for leave): types on or off and shown to
@@ -70,6 +72,7 @@ The law comes from packs in `rules/`, never from the core:
 | `rules/neutral.ts` | The neutral pack for a country without rules: days, no statutory grants or types, no expiry. HR sees that nothing is checked against the law. |
 | `rules/registry.ts` | The countries with packs. A new country is a new folder and a line here. |
 | `rules/de/` | Germany (LD1–LD20, L9, L24): `values.json` (dated values and the rooms of company settings), `pack.ts` (the functions), `obligations.json` (each obligation and where it is carried) and `scenarios/` (one case or more per obligation the pack carries). Not reviewed by a lawyer yet: HR sees "German rules not yet reviewed" (CP1). |
+| `rules/pl/` | Poland (PL1–PL44, PQ1–PQ16): leave in hours, 20 or 26 days by leave seniority and FTE, the first job's monthly twelfths, pro rata with started months and days rounded up, no expiry with notices before 30 September, on-demand leave, the statutory reductions, the leave plan, e-ZLA, ten-year retention. Leave seniority comes from HR Core (PQ3); until a contract carries it, HR enters it in Leave as the figure `leaveSeniorityYears` with its date. Not reviewed by a lawyer yet (PQ16). |
 
 A pack's legal values are dated rows (`values.json`, one row per key and
 validity span, each with its source); a calculation reads the row valid on

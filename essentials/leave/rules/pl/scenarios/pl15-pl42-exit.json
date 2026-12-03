@@ -1,0 +1,59 @@
+{
+  "id": "pl15-pl42-exit",
+  "obligations": [
+    "PL15",
+    "PL42"
+  ],
+  "title": "Leaves on 30 June with 24 hours left: paid in lieu; the work certificate figures",
+  "fn": "exitFigures",
+  "facts": {
+    "exit": "2027-06-30"
+  },
+  "input": {
+    "year": 2027,
+    "left": 24,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-05"
+        },
+        "amount": 40,
+        "days": []
+      },
+      {
+        "type": "pl.on-demand",
+        "span": {
+          "from": "2027-04-06",
+          "to": "2027-04-06"
+        },
+        "amount": 8,
+        "days": [
+          {
+            "date": "2027-04-06",
+            "amount": 8
+          }
+        ]
+      },
+      {
+        "type": "pl.paternity",
+        "span": {
+          "from": "2027-05-03",
+          "to": "2027-05-16"
+        },
+        "amount": 0,
+        "days": []
+      }
+    ]
+  },
+  "expect": {
+    "inLieu": 24,
+    "figures": {
+      "pl.leaveDue": 80,
+      "pl.leaveUsed": 48,
+      "pl.onDemandUsed": 1,
+      "pl.paternityDays": 14
+    }
+  }
+}

@@ -140,6 +140,7 @@ const absences = defineCollection({
     note: f.text({ maxLength: 1000, label: 'Note', access: { read: [...TEAM] } }),
     partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'Months with part-time work are left out of a reduction (L17).', access: { read: [...TEAM] } }),
     givenBack: f.json({ label: 'Days given back', description: 'Days a certified sickness gave back to the account (L8): [{ date, amount, sick }].', access: { read: [...TEAM] } }),
+    planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan of the legal entity (PL11, PQ5).' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },
   lifecycle: {

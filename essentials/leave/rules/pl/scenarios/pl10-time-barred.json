@@ -1,0 +1,28 @@
+{
+  "id": "pl10-time-barred",
+  "obligations": [
+    "PL9",
+    "PL10"
+  ],
+  "title": "HR sees the deadline missed and, three years after 30 September, that the days may be time-barred",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 40,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "deadlines": [
+      {
+        "on": "2027-10-01",
+        "rule": "pl.PL9.deadline"
+      },
+      {
+        "on": "2030-09-30",
+        "rule": "pl.PL10.time-barred"
+      }
+    ]
+  }
+}

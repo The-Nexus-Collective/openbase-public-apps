@@ -1,0 +1,17 @@
+{
+  "id": "pl8-unit-hours",
+  "obligations": [
+    "PL8"
+  ],
+  "title": "Leave is kept in hours, 8 a day",
+  "fn": "unit",
+  "facts": {},
+  "input": {
+    "on": "2027-03-01"
+  },
+  "expect": {
+    "unit": "hours",
+    "hoursPerDay": 8,
+    "partDays": "below-one-day"
+  }
+}

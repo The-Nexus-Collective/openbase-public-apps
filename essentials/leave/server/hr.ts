@@ -132,12 +132,18 @@ export async function factsOf(ctx: Ctx, employment: Employment): Promise<Facts> 
     relationship: employment.relationship,
     collectiveAgreement: employment.collectiveAgreement,
     workingTime,
-    // TODO: HR Core's leave-seniority fact (OPEN-186, PQ3) once it is on working-time@1 or employment@1.
-    leaveSeniority: null,
+    // TODO: read HR Core's leave-seniority fact (OPEN-186, PQ3) once a contract carries it; until then HR keeps it here.
+    leaveSeniority: seniorityOf(own),
     flags,
     previous,
     settings: createSettings(settings.map((s) => ({ key: s.key, value: s.value as never, validFrom: s.validFrom }))),
   }
+}
+
+/** HR's interim fact "counts as N years of leave seniority on D" (previous figure `leaveSeniorityYears`, dated). */
+function seniorityOf(rows: readonly { kind: string; key: string; value?: number | null; from?: string | null }[]): Facts['leaveSeniority'] {
+  const r = rows.filter((x) => x.kind === 'previous' && x.key === 'leaveSeniorityYears' && typeof x.value === 'number' && x.from).sort((a, b) => (b.from ?? '').localeCompare(a.from ?? ''))[0]
+  return r ? { years: r.value!, on: r.from! } : null
 }
 
 function plannedOf(raw: unknown, date: Day): PlannedDay {

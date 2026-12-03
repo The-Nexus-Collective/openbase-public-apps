@@ -2,7 +2,7 @@ import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import { HALF } from '../contract'
 import app from '../openbase.app'
-import { isDay, overlaps, type Day } from '../rules/core'
+import { addDays, isDay, overlaps, round, type Day } from '../rules/core'
 import { leavePackFor } from '../rules/registry'
 import { approvalKind, typeKey, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
 import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
@@ -10,7 +10,7 @@ import { strings, type Key } from '../shared/strings'
 import { accountLines, shortfall, stateOf, syncAccount } from './account'
 import { runDuties } from './duties'
 import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
-import { conflict, forbidden, invalid, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
+import { conflict, forbidden, invalid, isHr, listAll, manages, notFound, today, type Absence, type Ctx } from './model'
 
 const OPEN = ['requested', 'approved'] as const
 
@@ -27,6 +27,9 @@ function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
   const v = pack.values.find((r) => r.key === t.limit!.key && r.validFrom <= on && (r.validUntil === null || on <= r.validUntil))?.value
   return typeof v === 'number' ? v : null
 }
+
+/** The days of an absence as a limit counts them: each working day by its share. */
+const limitDays = (days: readonly CountedDay[]) => round(days.filter((d) => d.hours > 0).reduce((s, d) => s + d.share, 0), 4)
 
 /** Tells people about an absence, each in their own language. */
 export async function tell(ctx: Ctx, to: (string | null | undefined)[], absence: Pick<Absence, 'id'>, key: Key, vars: Record<string, string>): Promise<void> {
@@ -71,6 +74,7 @@ export const requestAbsence = defineAction(
       person: f.person({ label: 'For', description: 'Someone else, booked by HR for leave or their manager.' }),
       employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
       partTimeWork: f.boolean({ label: 'Part-time work during it', description: 'HR: the person works part time during this leave, so its months reduce nothing (L17).' }),
+      planned: f.boolean({ label: 'In the leave plan', description: 'Part of the year’s leave plan (PQ5).' }),
     },
     output: {
       id: f.string({ required: true }),
@@ -132,15 +136,25 @@ export const requestAbsence = defineAction(
         warning = 'below-zero'
       }
     }
-    if (type.counts === 'own') {
-      const limit = limitOf(type, country, input.startDate)
+    // A type's own limit counts days (a half day as half), also where the account keeps hours; the previous
+    // employer's days count where the law says so (on-demand leave, PL13).
+    const limit = type.counts === 'own' || type.limit ? limitOf(type, country, input.startDate) : null
+    if (limit !== null) {
       const year = input.startDate.slice(0, 4)
-      const used = mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year)).reduce((s, a) => s + (a.amount ?? 0), 0)
-      const over = type.limit?.per === 'occasion' ? amount > (limit ?? Infinity) + 1e-6 : limit !== null && used + amount > limit + 1e-6
+      const prior =
+        mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year)).reduce((s, a) => s + limitDays((a.days ?? []) as CountedDay[]), 0) +
+        (type.acrossEmployers && employment.start.startsWith(year) ? (state.facts.previous[type.acrossEmployers] ?? 0) : 0)
+      const these = limitDays(days)
+      const over = type.limit?.per === 'occasion' ? these > limit + 1e-6 : prior + these > limit + 1e-6
       if (over) {
-        if (!hr) throw conflict('More than this type allows in a year', [`limit ${limit}, used ${used}`])
+        if (!hr) throw conflict('More than this type allows', [`limit ${limit}, used ${prior}`])
         warning = 'over-limit'
       }
+    }
+    if (type.askAheadDays && !hr && input.startDate < addDays(today(), type.askAheadDays)) throw conflict(`Ask for this type ${type.askAheadDays} days ahead`, [`startDate: ${addDays(today(), type.askAheadDays)} or later`])
+    // PL8: a part of a day only while less than a full day is left.
+    if (state.unit.unit === 'hours' && state.unit.partDays === 'below-one-day' && half !== 'none' && type.counts === 'annual' && accountLines(state).available >= state.unit.hoursPerDay) {
+      throw invalid('Leave is taken in whole days while a full day is left', ['half: none'])
     }
 
     const made = await ctx.db.collection('absences').insert({
@@ -159,6 +173,7 @@ export const requestAbsence = defineAction(
       comment: input.comment?.trim() || null,
       bookedBy: forOther ? self : null,
       partTimeWork: hr && input.partTimeWork ? true : null,
+      planned: input.planned ? true : null,
       state: 'requested',
     })
     return { id: made.id, state: made.state, amount, unit: state.unit.unit, warning }

@@ -1,0 +1,26 @@
+{
+  "id": "pl11-plan-there",
+  "obligations": [
+    "PL11"
+  ],
+  "title": "A planned part of three weeks: nothing to say",
+  "fn": "yearChecks",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-07-06",
+          "to": "2026-07-24"
+        },
+        "amount": 120,
+        "days": [],
+        "planned": true
+      }
+    ],
+    "plan": []
+  },
+  "expect": []
+}

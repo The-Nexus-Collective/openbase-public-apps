@@ -1,0 +1,23 @@
+{
+  "id": "pl1-from-10",
+  "obligations": [
+    "PL1"
+  ],
+  "title": "Full time, 12 years of leave seniority: 26 days = 208 hours",
+  "fn": "entitlement",
+  "facts": {
+    "leaveSeniority": {
+      "years": 12,
+      "on": "2024-01-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 208
+    }
+  ]
+}

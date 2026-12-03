@@ -1,0 +1,17 @@
+{
+  "id": "pl20-carer",
+  "obligations": [
+    "PL20"
+  ],
+  "title": "Carer's leave: 5 days, health data of a third person, asked a day ahead",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.carer"
+  },
+  "expect": {
+    "counts": "own",
+    "health": true,
+    "askAheadDays": 1
+  }
+}

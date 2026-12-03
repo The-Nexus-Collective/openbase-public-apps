@@ -1,0 +1,16 @@
+{
+  "id": "pl24-paternity",
+  "obligations": [
+    "PL24"
+  ],
+  "title": "Paternity leave: booked at once, asked 7 days ahead",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.paternity"
+  },
+  "expect": {
+    "approval": "grant",
+    "askAheadDays": 7
+  }
+}

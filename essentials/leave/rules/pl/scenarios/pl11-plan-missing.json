@@ -1,0 +1,29 @@
+{
+  "id": "pl11-plan-missing",
+  "obligations": [
+    "PL11"
+  ],
+  "title": "A leave plan is required and nothing of the year is planned",
+  "fn": "yearChecks",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-07-06",
+          "to": "2026-07-24"
+        },
+        "amount": 120,
+        "days": []
+      }
+    ],
+    "plan": []
+  },
+  "expect": [
+    {
+      "rule": "pl.PL11.no-plan"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "pl19-force-majeure",
+  "obligations": [
+    "PL19"
+  ],
+  "title": "Force majeure: 2 days a year",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.force-majeure"
+  },
+  "expect": {
+    "counts": "own",
+    "limit": {
+      "key": "pl.release.forceMajeure"
+    }
+  }
+}

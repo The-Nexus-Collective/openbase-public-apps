@@ -1,0 +1,23 @@
+{
+  "id": "pl16-short-unpaid",
+  "obligations": [
+    "PL16"
+  ],
+  "title": "Unpaid leave shorter than a month reduces nothing",
+  "fn": "reductions",
+  "facts": {},
+  "input": {
+    "year": 2027,
+    "absences": [
+      {
+        "type": "unpaid",
+        "span": {
+          "from": "2027-03-01",
+          "to": "2027-03-20"
+        },
+        "partTimeWork": false
+      }
+    ]
+  },
+  "expect": []
+}

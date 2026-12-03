@@ -1,0 +1,23 @@
+{
+  "id": "pl32-fifty-years",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Hired before 1999 or without ZUS reports: 50 years",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-06-30",
+    "flags": [
+      {
+        "kind": "records-50-years",
+        "from": "2020-01-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "record": "absence",
+    "date": "2026-05-01"
+  },
+  "expect": "2077-12-31"
+}

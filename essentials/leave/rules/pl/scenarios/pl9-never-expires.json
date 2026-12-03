@@ -1,0 +1,19 @@
+{
+  "id": "pl9-never-expires",
+  "obligations": [
+    "PL9"
+  ],
+  "title": "Days left after the year never expire; they are overdue from 1 January",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 40,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "expiresOn": null,
+    "overdueFrom": "2027-01-01"
+  }
+}

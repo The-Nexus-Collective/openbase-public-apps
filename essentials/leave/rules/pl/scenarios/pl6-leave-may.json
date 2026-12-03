@@ -1,0 +1,21 @@
+{
+  "id": "pl6-leave-may",
+  "obligations": [
+    "PL6"
+  ],
+  "title": "Leaves on 10 May: five started months, 20 × 5/12 → 9 days",
+  "fn": "entitlement",
+  "facts": {
+    "exit": "2027-05-10"
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 72,
+      "rule": "pl.PL6.pro-rata"
+    }
+  ]
+}

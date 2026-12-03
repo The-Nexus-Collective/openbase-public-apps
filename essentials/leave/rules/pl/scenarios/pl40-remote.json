@@ -1,0 +1,19 @@
+{
+  "id": "pl40-remote",
+  "obligations": [
+    "PL40"
+  ],
+  "title": "Occasional remote work: 24 days a year, never an absence",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.remote-work"
+  },
+  "expect": {
+    "away": false,
+    "limit": {
+      "key": "pl.remote.occasionalDays",
+      "per": "year"
+    }
+  }
+}

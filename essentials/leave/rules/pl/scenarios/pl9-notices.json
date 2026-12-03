@@ -1,0 +1,34 @@
+{
+  "id": "pl9-notices",
+  "obligations": [
+    "PL9"
+  ],
+  "title": "The person is told in October; HR and the person before 30 September of the next year",
+  "fn": "afterYear",
+  "facts": {},
+  "input": {
+    "year": 2026,
+    "left": 40,
+    "notices": [],
+    "sick": []
+  },
+  "expect": {
+    "notices": [
+      {
+        "on": "2026-10-01",
+        "to": "person",
+        "rule": "pl.PL9.notice"
+      },
+      {
+        "on": "2027-08-31",
+        "to": "hr",
+        "rule": "pl.PL9.reminder"
+      },
+      {
+        "on": "2027-08-31",
+        "to": "person",
+        "rule": "pl.PL9.overdue"
+      }
+    ]
+  }
+}

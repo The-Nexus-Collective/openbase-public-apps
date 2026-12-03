@@ -1,0 +1,305 @@
+import {
+  addDays,
+  addMonths,
+  addYears,
+  createValues,
+  eachDay,
+  fullMonths,
+  intersect,
+  onMonthDay,
+  round,
+  spanDays,
+  startedMonths,
+  yearOf,
+  yearSpan,
+  type Day,
+  type DatedValue,
+  type Facts,
+  type Finding,
+  type Room,
+  type Span,
+  type Value,
+} from '../core'
+import type { AccountUnit, Booking, Grant, LeavePack, LongAbsence, Reduction, StatutoryType } from '../leave'
+import table from './values.json'
+
+/**
+ * Leave's Polish pack (docs/designs/hr-bundle/country-rule-packs.md, 2.2; obligations-pl.md PL1–PL44, PQ1–PQ16).
+ * Leave is kept in hours (PQ1); the statutory part is 20 or 26 days by leave seniority, scaled by FTE (PQ2,
+ * PQ3); nothing expires (PQ4); statutory reductions apply by law, HR confirming (PQ7). Not legal advice: a
+ * Polish employment lawyer reviews it before the first customer goes live (PQ16, CP1).
+ */
+
+const VALUES = table.values as DatedValue[]
+const ROOMS = table.rooms as Room[]
+const values = createValues(VALUES)
+
+function setting<T extends Value>(facts: Facts, key: string, on: Day): T {
+  return facts.settings.get<T>(key, on) ?? values.get<T>(key, on)
+}
+
+const flagOn = (facts: Facts, kind: string, on: Day) => facts.flags.some((f) => f.kind === kind && f.from <= on && (f.to === null || on <= f.to))
+
+/** Hours in a day of leave: 8, or the person's lower norm of 7 (PL8, PL39). */
+const hoursPerDay = (facts: Facts, on: Day) => values.get<number>(flagOn(facts, 'reduced-daily-norm', on) ? 'pl.leave.hoursPerDayReduced' : 'pl.leave.hoursPerDay', on)
+
+function unit({ facts, on }: { facts: Facts; on: Day }): AccountUnit {
+  return { unit: 'hours', hoursPerDay: hoursPerDay(facts, on), partDays: 'below-one-day' }
+}
+
+const fteOn = (facts: Facts, on: Day): number => {
+  const hit = facts.workingTime.find((w) => w.from <= on && (w.to === null || on <= w.to)) ?? [...facts.workingTime].filter((w) => w.from <= on).pop() ?? facts.workingTime[0]
+  return Math.min(1, hit?.fte ?? 1)
+}
+
+/** The day leave seniority reaches 10 years (PQ3), or null when HR Core holds no fact yet. */
+function tenYearsOn(facts: Facts, on: Day): Day | null {
+  const s = facts.leaveSeniority
+  if (!s) return null
+  const threshold = values.get<number>('pl.leave.seniorityThresholdYears', on)
+  return s.years >= threshold ? s.on : addYears(s.on, threshold - s.years)
+}
+
+/** The yearly base on a day: 20, or 26 once leave seniority reached 10 years (PL1). */
+const baseOn = (facts: Facts, on: Day) => {
+  const ten = tenYearsOn(facts, on)
+  return values.get<number>(ten && ten <= on ? 'pl.leave.base.from10y' : 'pl.leave.base.under10y', on)
+}
+
+/** Art. 154 § 2: the base scaled by FTE, a part day rounded up to a full day (PL7). */
+const yearlyDays = (facts: Facts, base: number, on: Day) => Math.ceil(round(base * fteOn(facts, on), 6))
+
+/** Each period of the year with its FTE, in started months (L3, as the lawyer confirms). */
+function periods(facts: Facts, span: Span): { span: Span; fte: number }[] {
+  const out: { span: Span; fte: number }[] = []
+  for (const w of facts.workingTime) {
+    const cut = intersect(span, { from: w.from, to: w.to ?? '9999-12-31' })
+    if (cut) out.push({ span: cut, fte: Math.min(1, w.fte) })
+  }
+  return out.length ? out : [{ span, fte: fteOn(facts, span.from) }]
+}
+
+/** The statutory days of a span at a base: per period by its FTE, started months as full ones (PL6), the fraction of a day rounded up. */
+function daysFor(facts: Facts, base: number, span: Span, whole: boolean): number {
+  if (whole && periods(facts, span).length === 1) return yearlyDays(facts, base, span.from)
+  let sum = 0
+  for (const p of periods(facts, span)) sum += (Math.ceil(round(base * p.fte, 6)) * Math.min(12, startedMonths(p.span))) / 12
+  return Math.ceil(round(sum, 6))
+}
+
+const takenIn = (bookings: readonly Booking[]) => round(bookings.filter((b) => b.amount > 0).reduce((s, b) => s + b.amount, 0), 4)
+
+function entitlement({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly Booking[] }): Grant[] {
+  const y = yearSpan(year)
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  if (!employed) return []
+  const hours = hoursPerDay(facts, employed.from)
+  const keys = ['pl.leave.base.under10y', 'pl.leave.base.from10y', 'pl.leave.hoursPerDay']
+  const grants: Grant[] = []
+  // PL5: a first job ever accrues a twelfth at the end of each month worked in its first calendar year.
+  if (flagOn(facts, 'first-employment', facts.start) && yearOf(facts.start) === year) {
+    const per = (yearlyDays(facts, baseOn(facts, facts.start), facts.start) * hours) / 12
+    for (let n = 1; ; n++) {
+      const end = addDays(addMonths(facts.start, n), -1)
+      if (end > employed.to) break
+      grants.push({ year, on: end, amount: round(per, 4), kind: 'annual', rule: 'pl.PL5.first-job', keys })
+    }
+    return grants
+  }
+  const whole = employed.from === y.from && employed.to === y.to
+  const base = baseOn(facts, employed.from)
+  let days = daysFor(facts, base, employed, whole)
+  let rule = whole ? 'pl.PL1.annual' : 'pl.PL6.pro-rata'
+  // PL6: leaving, what was already used is not taken back.
+  if (facts.exit && facts.exit <= y.to) {
+    const used = takenIn(bookings) / hours
+    if (used > days) {
+      days = Math.min(Math.ceil(round(used, 6)), daysFor(facts, base, y, true))
+      rule = 'pl.PL6.keep-used'
+    }
+  }
+  // PL6: the year's total across employers is capped; the previous employer's figure comes from the work certificate.
+  const previous = yearOf(facts.start) === year ? (facts.previous.leaveGranted ?? 0) : 0
+  if (previous > 0) {
+    const cap = Math.max(0, daysFor(facts, base, y, true) - previous)
+    if (cap < days) {
+      days = cap
+      rule = 'pl.PL6.across-employers'
+    }
+  }
+  grants.push({ year, on: employed.from, amount: round(days * hours, 4), kind: 'annual', rule, keys })
+  // PL4: reaching 10 years during the year raises that year's leave; the difference is supplementary leave.
+  const ten = tenYearsOn(facts, employed.from)
+  if (ten && ten > employed.from && ten <= employed.to) {
+    const higher = daysFor(facts, values.get<number>('pl.leave.base.from10y', ten), employed, whole)
+    if (higher > days) grants.push({ year, on: ten, amount: round((higher - days) * hours, 4), kind: 'supplementary', rule: 'pl.PL4.supplementary', keys })
+  }
+  return grants
+}
+
+const REDUCING = new Set(['unpaid', 'pl.childcare-leave'])
+
+/** Art. 155²: a month or more of unpaid or childcare leave reduces the year's leave in proportion, by law (PQ7). */
+function reductions({ facts, year, absences }: { facts: Facts; year: number; absences: readonly LongAbsence[] }): Reduction[] {
+  const y = yearSpan(year)
+  const min = values.get<number>('pl.leave.reductionMinMonths', y.from)
+  const out: Reduction[] = []
+  for (const a of absences) {
+    if (!REDUCING.has(a.type)) continue
+    if (addDays(addMonths(a.span.from, min), -1) > a.span.to) continue
+    const cut = intersect(a.span, y)
+    if (!cut) continue
+    // The months the person is employed are rounded up in their favour (art. 155²ᵃ), so only full months of absence reduce.
+    const months = fullMonths(cut)
+    if (!months) continue
+    const hours = hoursPerDay(facts, cut.from)
+    const amount = (yearlyDays(facts, baseOn(facts, cut.from), cut.from) * months * hours) / 12
+    out.push({ year, amount: round(amount, 4), because: a.span, rule: 'pl.PL16.reduction', mode: 'by-law' })
+  }
+  return out
+}
+
+function afterYear({ facts, year, left }: { facts: Facts; year: number; left: number; notices: readonly { year: number; on: Day; rule: string }[]; sick: readonly { span: Span }[] }) {
+  const y = yearSpan(year)
+  const employed = intersect(y, { from: facts.start, to: facts.exit ?? '9999-12-31' })
+  const deadline = onMonthDay(values.get<string>('pl.leave.lateGrantDeadline', y.to), year + 1)
+  const noticeOn = onMonthDay(setting<string>(facts, 'pl.leave.noticeDate', y.from), year)
+  const reminder = addDays(deadline, -values.get<number>('pl.leave.reminderDaysBefore', y.to))
+  const running = (on: Day) => !facts.exit || facts.exit >= on
+  const notices: { on: Day; to: 'person' | 'hr'; rule: string }[] = []
+  if (left > 0 && employed && running(noticeOn)) notices.push({ on: noticeOn, to: 'person', rule: 'pl.PL9.notice' })
+  // PQ4: overdue days: HR is reminded before 30 September, the person gets the same notice as evidence.
+  if (left > 0 && employed && running(reminder)) {
+    notices.push({ on: reminder, to: 'hr', rule: 'pl.PL9.reminder' })
+    notices.push({ on: reminder, to: 'person', rule: 'pl.PL9.overdue' })
+  }
+  const deadlines =
+    left > 0 && employed
+      ? [
+          { on: addDays(deadline, 1), rule: 'pl.PL9.deadline' },
+          { on: addYears(deadline, values.get<number>('pl.leave.limitationYears', deadline)), rule: 'pl.PL10.time-barred' },
+        ]
+      : []
+  // PQ4: Polish days never expire on a date.
+  return { expiresOn: null, overdueFrom: employed ? addDays(y.to, 1) : null, notices, deadlines }
+}
+
+function sickness({ facts, sick, on }: { facts: Facts; sick: readonly { span: Span }[]; on: Day }) {
+  const sorted = [...sick].sort((a, b) => a.span.from.localeCompare(b.span.from))
+  const current = sorted.find((s) => s.span.from <= on && on <= s.span.to) ?? sorted.filter((s) => s.span.from <= on).pop() ?? sorted[0]
+  // Art. 92 KP: the employer pays the first 33 days of sickness in a calendar year (14 for people over 50); ZUS after that.
+  const limit = values.get<number>(flagOn(facts, 'over-50', on) ? 'pl.sick.employerDaysOver50' : 'pl.sick.employerDays', on)
+  const year = yearSpan(yearOf(on))
+  const days = [...new Set(sorted.flatMap((s) => { const cut = intersect(s.span, { from: year.from, to: on }); return cut ? eachDay(cut) : [] }))].sort()
+  const findings: Finding[] = []
+  if (days.length > limit) findings.push({ rule: 'pl.PL27.zus-pays', severity: 'info', to: 'hr', on: days[limit]!, data: { days: limit } })
+  return {
+    reportBy: current ? addDays(current.span.from, values.get<number>('pl.absence.reportByDay', on) - 1) : null,
+    // PQ15: the e-ZLA is electronic from the first day; HR enters its number by hand in M2.
+    certificateFrom: current?.span.from ?? null,
+    certificate: 'e-zla',
+    counters: [{ rule: 'pl.PL27.employer-days', used: days.length, limit, unit: 'days' as const, per: 'calendar-year' as const }],
+    findings,
+  }
+}
+
+function yearChecks({ facts, year, bookings }: { facts: Facts; year: number; bookings: readonly (Booking & { planned?: boolean })[] }): Finding[] {
+  const y = yearSpan(year)
+  const out: Finding[] = []
+  const annual = bookings.filter((b) => b.amount > 0)
+  // PL11: one part of at least 14 consecutive calendar days, when leave is split at the person's request.
+  const min = values.get<number>('pl.leave.minUnbrokenPartCalendarDays', y.from)
+  if (annual.length > 1 && !annual.some((b) => spanDays(b.span) >= min)) out.push({ rule: 'pl.PL11.unbroken', severity: 'info', to: 'hr', on: y.to, data: { year, days: min } })
+  // PQ5: a leave plan per legal entity unless waived; a hint when nothing of the year is planned.
+  if (setting<boolean>(facts, 'pl.leave.plan', y.from) && !bookings.some((b) => b.planned)) out.push({ rule: 'pl.PL11.no-plan', severity: 'info', to: 'hr', on: y.from, data: { year } })
+  return out
+}
+
+const FIGURES: Record<string, string> = {
+  'pl.on-demand': 'pl.onDemandUsed',
+  'pl.childcare-188': 'pl.childcare188Used',
+  'pl.force-majeure': 'pl.forceMajeureUsed',
+  unpaid: 'pl.unpaidDays',
+  'pl.paternity': 'pl.paternityDays',
+  'pl.parental': 'pl.parentalDays',
+  'pl.childcare-leave': 'pl.childcareLeaveDays',
+  'pl.carer': 'pl.carerDays',
+  sick: 'pl.sickDays',
+}
+
+/** PL15, PL42: days left are paid in lieu; the work certificate carries the year's figures the next employer reads. */
+function exitFigures({ facts, year, left, bookings }: { facts: Facts; year: number; left: number; bookings: readonly Booking[] }) {
+  const figures: Record<string, number> = {}
+  const due = entitlement({ facts, year, bookings }).reduce((s, g) => s + g.amount, 0)
+  figures['pl.leaveDue'] = round(due, 4)
+  figures['pl.leaveUsed'] = takenIn(bookings.filter((b) => b.type === 'vacation' || b.type === 'pl.on-demand'))
+  for (const b of bookings) {
+    const key = FIGURES[b.type]
+    if (!key) continue
+    const counted = key.endsWith('Used') ? b.days.filter((d) => d.amount > 0).length || spanDays(b.span) : spanDays(b.span)
+    figures[key] = (figures[key] ?? 0) + counted
+  }
+  return { inLieu: Math.max(0, round(left, 4)), figures }
+}
+
+/** PL32, PQ8: every leave record ten years after the end of the year the employment ended; 50 for older hires. */
+function retention({ facts, date }: { record: string; facts: Facts; date: Day }): Day | null {
+  if (!facts.exit) return null
+  const years = values.get<number>(flagOn(facts, 'records-50-years', facts.start) ? 'pl.records.retentionYearsLong' : 'pl.records.retentionYears', date < '2019-01-01' ? '2019-01-01' : date)
+  return `${yearOf(facts.exit) + years}-12-31`
+}
+
+const type = (key: string, t: Omit<StatutoryType, 'key'>): StatutoryType => ({ key, ...t })
+const none = { interruptsLeave: false, reducesAnnual: false, health: false, away: true } as const
+
+const TYPES: StatutoryType[] = [
+  type('pl.on-demand', { ...none, category: 'paid-vacation', counts: 'annual', limit: { key: 'pl.leave.onDemandDays', per: 'year' }, approval: 'grant', acrossEmployers: 'onDemandUsed' }),
+  type('pl.occasional-2', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.leave.occasional.2days', per: 'occasion' }, approval: 'request' }),
+  type('pl.occasional-1', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.leave.occasional.1day', per: 'occasion' }, approval: 'request' }),
+  type('pl.childcare-188', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.childcare188', per: 'year', choose: 'days-or-hours-per-year' }, approval: 'grant', acrossEmployers: 'childcare188Used' }),
+  type('pl.force-majeure', { ...none, category: 'special', counts: 'own', limit: { key: 'pl.release.forceMajeure', per: 'year', choose: 'days-or-hours-per-year' }, approval: 'grant' }),
+  type('pl.carer', { ...none, category: 'care', counts: 'own', limit: { key: 'pl.leave.carer', per: 'year' }, approval: 'grant', health: true, askAheadDays: 1 }),
+  type('pl.maternity', { ...none, category: 'maternity', counts: 'none', approval: 'none', health: true, interruptsLeave: true, bookedBy: 'hr' }),
+  type('pl.paternity', { ...none, category: 'parental', counts: 'none', approval: 'grant', askAheadDays: 7 }),
+  type('pl.parental', { ...none, category: 'parental', counts: 'none', approval: 'none', bookedBy: 'hr' }),
+  type('pl.childcare-leave', { ...none, category: 'parental', counts: 'none', approval: 'none', reducesAnnual: true, bookedBy: 'hr' }),
+  // PQ13: occasional remote work, at the person's request, never an absence.
+  type('pl.remote-work', { ...none, category: 'other', counts: 'own', limit: { key: 'pl.remote.occasionalDays', per: 'year' }, approval: 'request', away: false }),
+]
+
+export const plPack: LeavePack = {
+  country: 'PL',
+  firstDay: '2023-01-01',
+  values: VALUES,
+  rooms: ROOMS,
+  flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years'],
+  reviewed: null,
+  types: TYPES,
+  rules: [
+    'pl.PL1.annual',
+    'pl.PL4.supplementary',
+    'pl.PL5.first-job',
+    'pl.PL6.pro-rata',
+    'pl.PL6.keep-used',
+    'pl.PL6.across-employers',
+    'pl.PL9.notice',
+    'pl.PL9.reminder',
+    'pl.PL9.overdue',
+    'pl.PL9.deadline',
+    'pl.PL10.time-barred',
+    'pl.PL11.unbroken',
+    'pl.PL11.no-plan',
+    'pl.PL16.reduction',
+    'pl.PL27.employer-days',
+    'pl.PL27.zus-pays',
+  ],
+  unit,
+  entitlement,
+  reductions,
+  afterYear,
+  sickness,
+  yearChecks,
+  exitFigures,
+  retention,
+}
+

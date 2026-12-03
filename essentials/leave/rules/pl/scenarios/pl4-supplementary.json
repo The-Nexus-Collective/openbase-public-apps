@@ -1,0 +1,30 @@
+{
+  "id": "pl4-supplementary",
+  "obligations": [
+    "PL4"
+  ],
+  "title": "Reaches 10 years on 1 July: 6 days of supplementary leave on that day",
+  "fn": "entitlement",
+  "facts": {
+    "leaveSeniority": {
+      "years": 9,
+      "on": "2026-07-01"
+    }
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "amount": 160,
+      "kind": "annual"
+    },
+    {
+      "on": "2027-07-01",
+      "amount": 48,
+      "kind": "supplementary",
+      "rule": "pl.PL4.supplementary"
+    }
+  ]
+}

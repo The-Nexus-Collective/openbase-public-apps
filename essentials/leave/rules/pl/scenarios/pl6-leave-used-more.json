@@ -1,0 +1,31 @@
+{
+  "id": "pl6-leave-used-more",
+  "obligations": [
+    "PL6"
+  ],
+  "title": "Leaves on 31 March having used 15 days: not taken back",
+  "fn": "entitlement",
+  "facts": {
+    "exit": "2027-03-31"
+  },
+  "input": {
+    "year": 2027,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2027-01-04",
+          "to": "2027-01-22"
+        },
+        "amount": 120,
+        "days": []
+      }
+    ]
+  },
+  "expect": [
+    {
+      "amount": 120,
+      "rule": "pl.PL6.keep-used"
+    }
+  ]
+}

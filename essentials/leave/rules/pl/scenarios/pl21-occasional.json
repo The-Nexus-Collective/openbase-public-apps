@@ -1,0 +1,18 @@
+{
+  "id": "pl21-occasional",
+  "obligations": [
+    "PL21"
+  ],
+  "title": "Occasional leave: per occasion",
+  "fn": "type",
+  "facts": {},
+  "input": {
+    "key": "pl.occasional-2"
+  },
+  "expect": {
+    "limit": {
+      "key": "pl.leave.occasional.2days",
+      "per": "occasion"
+    }
+  }
+}

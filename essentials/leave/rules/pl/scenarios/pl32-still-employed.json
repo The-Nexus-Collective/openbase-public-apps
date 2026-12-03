@@ -1,0 +1,14 @@
+{
+  "id": "pl32-still-employed",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Still employed: kept, the end is not known yet",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "absence",
+    "date": "2026-05-01"
+  },
+  "expect": null
+}

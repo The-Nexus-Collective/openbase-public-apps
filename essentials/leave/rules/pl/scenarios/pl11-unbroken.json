@@ -1,0 +1,46 @@
+{
+  "id": "pl11-unbroken",
+  "obligations": [
+    "PL11"
+  ],
+  "title": "Leave split into weeks only: a hint that no part reaches 14 calendar days",
+  "fn": "yearChecks",
+  "facts": {
+    "settings": [
+      {
+        "key": "pl.leave.plan",
+        "value": false,
+        "validFrom": "2023-01-01"
+      }
+    ]
+  },
+  "input": {
+    "year": 2026,
+    "bookings": [
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-05-04",
+          "to": "2026-05-08"
+        },
+        "amount": 40,
+        "days": []
+      },
+      {
+        "type": "vacation",
+        "span": {
+          "from": "2026-08-03",
+          "to": "2026-08-14"
+        },
+        "amount": 80,
+        "days": []
+      }
+    ],
+    "plan": []
+  },
+  "expect": [
+    {
+      "rule": "pl.PL11.unbroken"
+    }
+  ]
+}

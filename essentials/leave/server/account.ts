@@ -138,7 +138,7 @@ function bookingsIn(state: AccountState, year: number): Booking[] {
     .filter((a) => a.state === 'approved' && (a.amount ?? 0) > 0)
     .map((a) => ({ a, days: daysOf(a).filter((d) => leaveYearOf(d.date, state.yearStart) === year) }))
     .filter((x) => x.days.length)
-    .map(({ a, days }) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: round(days.reduce((s, d) => s + d.amount, 0), 4), days: days.map((d) => ({ date: d.date, amount: d.amount })) }))
+    .map(({ a, days }) => ({ type: typeOfAbsence(a), span: { from: a.startDate, to: a.endDate }, amount: round(days.reduce((s, d) => s + d.amount, 0), 4), days: days.map((d) => ({ date: d.date, amount: d.amount })), planned: Boolean(a.planned) }))
 }
 
 export type Plan = {
@@ -163,7 +163,9 @@ function standing(posted: AccountState['posted']): AccountState['posted'] {
 export function planAccount(state: AccountState, opts: { reserve?: boolean } = {}): Plan {
   const grants: Entry[] = []
   for (const year of yearsOf(state)) {
-    const g = state.pack.entitlement({ facts: state.facts, year, bookings: bookingsIn(state, year) })
+    // A grant is posted from its day on (a first job's monthly twelfths, PL5); a later year's grant ahead, so the year can be planned.
+    const current = leaveYearOf(state.today, state.yearStart)
+    const g = state.pack.entitlement({ facts: state.facts, year, bookings: bookingsIn(state, year) }).filter((x) => x.on <= state.today || year > current)
     const statutory = g.reduce((s, x) => s + x.amount, 0)
     const { contractual, company } = companyTargets({ facts: state.facts, year, yearStart: state.yearStart, unit: state.unit, statutory, policy: policyIn(state, year) })
     grants.push(...grantEntries({ year, grants: g, contractual, company, posted: state.posted }))

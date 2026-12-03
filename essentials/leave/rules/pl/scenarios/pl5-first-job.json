@@ -1,0 +1,48 @@
+{
+  "id": "pl5-first-job",
+  "obligations": [
+    "PL5"
+  ],
+  "title": "First job, joins 1 October: a twelfth at the end of each month",
+  "fn": "entitlement",
+  "facts": {
+    "start": "2027-10-01",
+    "workingTime": [
+      {
+        "from": "2027-10-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 40,
+        "daysPerWeek": 5,
+        "fte": 1,
+        "contractualLeave": null
+      }
+    ],
+    "flags": [
+      {
+        "kind": "first-employment",
+        "from": "2027-10-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "year": 2027,
+    "bookings": []
+  },
+  "expect": [
+    {
+      "on": "2027-10-31",
+      "amount": 13.3333,
+      "rule": "pl.PL5.first-job"
+    },
+    {
+      "on": "2027-11-30",
+      "amount": 13.3333
+    },
+    {
+      "on": "2027-12-31",
+      "amount": 13.3333
+    }
+  ]
+}
