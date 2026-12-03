@@ -81,6 +81,8 @@ export type StatutoryType = {
 
 export type LeavePack = PackBase & {
   types: readonly StatutoryType[]
+  /** Leave the employer sends someone on during notice is limited to the year's share and overdue days (PL14): HR is warned beyond it. */
+  noticeShare?: boolean
   /** Absence types whose days do not count for leave seniority, and the largest threshold it is read against (PL: unpaid leave, 10 years). */
   seniorityPausedBy?: { types: readonly string[]; thresholdYears: number }
   /** Every rule code the pack can produce; each needs a string in every language. */

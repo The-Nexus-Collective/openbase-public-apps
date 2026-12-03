@@ -227,5 +227,6 @@
   "rule_pl-PL23-leave-after": "Auf Antrag folgt der Erholungsurlaub direkt nach dem Mutterschaftsurlaub",
   "rule_pl-PL23-expected-only": "Vom voraussichtlichen Geburtstermin gerechnet, bis die Geburt eingetragen ist",
   "rule_de-LD17-notify-authority": "Die Aufsichtsbehörde unverzüglich über die Schwangerschaft benachrichtigen (§ 27 MuSchG)",
-  "hoursInstead": "Stunden statt ganzer Tage (ein Tag)"
+  "hoursInstead": "Stunden statt ganzer Tage (ein Tag)",
+  "warning_beyond-notice-share": "Über den Anteil des Jahres bis zum Ende und den rückständigen Urlaub hinaus (Art. 167¹ KP)."
 }

@@ -1812,6 +1812,13 @@
         "requestAbsence",
         "saveFact"
       ]
+    },
+    {
+      "id": "R24",
+      "text": "In a Polish legal entity, leave HR books for someone whose employment ends, up to that end, is checked against the year's share up to the end and the overdue days (art. 167¹ KP); beyond it HR is warned, never refused.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
     }
   ],
   "scenarios": [
@@ -2329,6 +2336,17 @@
       "given": "a full-time Polish employee",
       "when": "they ask for art. 188 before and after HR confirms it, take 2 hours, then a whole day, then 8 and 6 hours, then one more hour",
       "then": "it is refused before HR confirms; the 2 hours fix hours for the year so the whole day is refused; 16 hours fit, the 17th is refused"
+    },
+    {
+      "id": "S44",
+      "rule": "R24",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a Polish colleague whose employment ends on 30 June 2027",
+      "when": "HR books a week of leave for them during notice, and then two months",
+      "then": "the week fits; the two months are booked with the warning that they go beyond the share and the overdue days"
     }
   ],
   "confirmed": true

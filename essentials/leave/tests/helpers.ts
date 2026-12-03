@@ -17,7 +17,7 @@ export async function settle(): Promise<void> {
  * test people with an employment since 2026, full time with 30 contractual days. Every day is a working day of
  * 8 hours (a fake holder answers the same for every day), so tests ask for Monday to Friday.
  */
-export async function company(country = 'FR', employeeFields: Record<string, unknown> = {}) {
+export async function company(country = 'FR', employeeFields: Record<string, unknown> = {}, colleagueFields: Record<string, unknown> = {}) {
   const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme SAS', country }] })
   const [entity] = entities.refs as [string]
   const persons = await fakeHolder('employee@1', {
@@ -33,7 +33,7 @@ export async function company(country = 'FR', employeeFields: Record<string, unk
     records: [
       { employee, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager, personnelNumber: 'P-1', ...employeeJob },
       { employee: manager, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee' },
-      { employee: colleague, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager },
+      { employee: colleague, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager, ...colleagueFields },
     ],
   })
   const [eEmployee, eManager, eColleague] = jobs.refs as [string, string, string]

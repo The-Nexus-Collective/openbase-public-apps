@@ -101,7 +101,7 @@
     "id": "PL14",
     "title": "Leave during notice, limited to the pro rata share",
     "carriedBy": "core",
-    "reason": "HR books it; the limit to the pro rata share plus overdue days is not checked in M2"
+    "reason": "HR books it; the core checks it against the account, which the PL pack prorates to the end of the employment (noticeShare), and warns HR beyond the share and the overdue days"
   },
   {
     "id": "PL15",

@@ -203,7 +203,11 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     if (type.counts === 'annual') {
       const short = shortfall(state, days)
       const allowed = accountLines(state).negativeAllowed
-      if (short > allowed + 1e-6) {
+      // PL14: leave HR sends someone on during notice is limited to the year's share up to the end, overdue days
+      // excepted. The pack already gives the share up to the exit, so it is what the account holds; HR is warned.
+      const duringNotice = Boolean(state.pack.noticeShare && forOther && hr && state.facts.exit && input.endDate <= state.facts.exit)
+      if (duringNotice && short > 1e-6) warning = 'beyond-notice-share'
+      else if (short > allowed + 1e-6) {
         if (!hr) throw conflict('Not enough leave left', [`short by ${short} ${state.unit.unit}`])
         warning = 'below-zero'
       }

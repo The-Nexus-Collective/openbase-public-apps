@@ -300,6 +300,8 @@ export const plPack: LeavePack = {
   flags: ['first-employment', 'reduced-daily-norm', 'over-50', 'records-50-years', 'childcare-188'],
   // Art. 174 § 2 KP: unpaid leave does not count for leave seniority, so it moves the 10 years later (PL2).
   seniorityPausedBy: { types: ['unpaid'], thresholdYears: 10 },
+  // Art. 167¹ KP: during notice the employer may send the person on leave, up to the pro rata share and overdue days (PL14).
+  noticeShare: true,
   reviewed: null,
   types: TYPES,
   rules: [

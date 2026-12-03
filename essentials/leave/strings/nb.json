@@ -227,5 +227,6 @@
   "rule_pl-PL23-leave-after": "På forespørsel følger ferien rett etter svangerskapspermisjonen",
   "rule_pl-PL23-expected-only": "Regnet fra termin til fødselen er registrert",
   "rule_de-LD17-notify-authority": "Varsle tilsynsmyndigheten om graviditeten uten opphold (§ 27 MuSchG)",
-  "hoursInstead": "Timer i stedet for hele dager (én dag)"
+  "hoursInstead": "Timer i stedet for hele dager (én dag)",
+  "warning_beyond-notice-share": "Utover årets andel fram til slutten og forfalt ferie (art. 167¹ KP)."
 }
