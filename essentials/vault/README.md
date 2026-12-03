@@ -93,6 +93,11 @@ In Vault for Chrome, the one-time-code timer counts down each second
 and uses the app language for seconds. Eight-digit codes are displayed in
 two groups of four.
 
+Chrome's on-page prompts follow the page's declared light or dark color
+scheme and default to light on an unthemed page. Save prompts display the
+hostname; saved website URLs and matching retain their actual origin.
+New items show a confirmation that clears automatically.
+
 Vault for Chrome offers to save a login after a browser form submission,
 including a keyboard submission. Ordinary buttons and key presses do not
 trigger an offer.

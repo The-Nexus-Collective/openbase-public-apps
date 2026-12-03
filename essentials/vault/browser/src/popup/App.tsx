@@ -71,11 +71,11 @@ function useCopyToast({ t, language }: Ctx, failed: (error: unknown) => void) {
   return { notice, copy, clear: () => setNotice(null) }
 }
 
-function Header({ title, subtitle, children, onBack, wrapTitle, t }: { title: string; subtitle?: string; children?: ReactNode; onBack?: () => void; wrapTitle?: boolean; t: T }) {
+function Header({ title, subtitle, avatar, children, onBack, wrapTitle, t }: { title: string; subtitle?: string; avatar?: string; children?: ReactNode; onBack?: () => void; wrapTitle?: boolean; t: T }) {
   return (
     <header className="header">
       {onBack && <IconButton icon="back" label={t('back')} onClick={onBack} />}
-      <BrandIcon decorative={title === t('vault')} />
+      {avatar ? <span className="item-avatar" aria-hidden="true">{avatar}</span> : <BrandIcon decorative={title === t('vault')} />}
       <div className="header-title">
         <h1 className={wrapTitle ? "header-title-wrap" : undefined}>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
@@ -547,7 +547,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
   )
   return (
     <>
-      <Header title={detail.title || t('untitled')} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} wrapTitle t={t} />
+      <Header title={detail.title || t('untitled')} avatar={monogram(detail.title || t('untitled'), ctx.language)} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} wrapTitle t={t} />
       {detail.fillAction && (
         <div className="actions">
           <button type="button" className="button button-primary" onClick={() => void fill()}>
@@ -603,7 +603,7 @@ function Verify({ ctx, blocked, onDone, onBack }: { ctx: Ctx; blocked: Verifiabl
   }
   return (
     <>
-      <Header title={t('checkOwner', { owner })} onBack={onBack} t={t} />
+      <Header title={t('checkOwner', { owner })} onBack={onBack} wrapTitle t={t} />
       <section className="card stack">
         {error && <Banner tone="danger">{error}</Banner>}
         <p className="muted">{t('fingerprintAsk', { who: owner })}</p>
@@ -740,6 +740,12 @@ export function App() {
   const [view, setView] = useState<View>({ name: 'home' })
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
+  const [savedNotice, setSavedNotice] = useState<Notice>(null)
+  useEffect(() => {
+    if (!savedNotice) return
+    const timer = setTimeout(() => setSavedNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [savedNotice])
   const reload = useCallback(() => {
     ask({ type: 'state' }).then(setState, () => setFailed(true))
   }, [])
@@ -758,6 +764,7 @@ export function App() {
     setQuery('')
     setView({ name: 'home' })
     setNotice('')
+    setSavedNotice(null)
     ask({ type: 'lock' }).then(reload, reload)
   }, [reload])
   if (!state) {
@@ -817,7 +824,7 @@ export function App() {
         <Header title={t('newItem')} onBack={() => setView({ name: 'home' })} t={t} />
         <NewItem t={t} onLock={lock} onDone={() => {
           setQuery('')
-          setNotice(t('newItemSaved'))
+          setSavedNotice({ text: t('newItemSaved') })
           setView({ name: 'home' })
         }} />
       </>
@@ -841,5 +848,5 @@ export function App() {
       />
     )
   }
-  return <main className="popup">{body}</main>
+  return <main className="popup">{body}<CopyToast notice={unlocked ? savedNotice : null} /></main>
 }

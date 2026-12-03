@@ -1,3 +1,4 @@
+import { hasFrameUrl } from './frames/location'
 import { base64urlnopad } from '@scure/base'
 import { DEFAULT_OPTIONS, generate, recipeOf } from '../../src/generator'
 import { languageOf } from '../../src/strings'
@@ -384,7 +385,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     if (parsed.data.type === 'frameSize') {
       const { token, height } = parsed.data
       const page = (['menu.html', 'offer.html', 'passkey.html'] as const).find(
-        (page) => sender.url === `${chrome.runtime.getURL(page)}#${token}`,
+        (page) => hasFrameUrl(sender.url, chrome.runtime.getURL(page), token),
       )
       if (!page) return false
       const target = page === 'menu.html' ? inline.menuFrame(token, { tabId }) : Promise.resolve({ tabId, frameId: 0 })

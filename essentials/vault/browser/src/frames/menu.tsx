@@ -1,5 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type KeyboardEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import { monogram } from '../../../src/monogram'
+import { languageOf } from '../../../src/strings'
 import { MAX_SEARCH_QUERY } from '../config'
 import type { FrameRequest } from '../messages'
 import { ask, Guarded, token, useView } from './shared'
@@ -92,9 +94,12 @@ function Menu() {
           <p className="section-title">{t('menuPasskeys')}</p>
           <div className="list">
             {passkeys.map((p) => (
-              <button key={p.id} type="button" className="row" data-choice onClick={() => pick({ kind: 'passkey', id: p.id })}>
-                <span className="row-title">{p.userName || t('noUsername')}</span>
-                <span className="row-subtitle">{`${p.title || t('untitled')} · ${p.vaultName}`}</span>
+              <button key={p.id} type="button" className="row item-row" data-choice onClick={() => pick({ kind: 'passkey', id: p.id })}>
+                <span className="item-avatar" aria-hidden="true">{monogram(p.title, languageOf(view.language))}</span>
+                <span className="item-row-details">
+                  <span className="row-title">{p.userName || t('noUsername')}</span>
+                  <span className="row-subtitle muted">{`${p.title || t('untitled')} · ${p.vaultName}`}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -106,9 +111,12 @@ function Menu() {
       )}
       <div className="list">
         {entries.map((entry) => (
-          <button key={entry.id} type="button" className="row" data-choice onClick={() => pick({ kind: view.field === 'code' ? 'code' : 'login', id: entry.id })}>
-            <span className="row-title">{entry.title || t('untitled')}</span>
-            <span className="row-subtitle">{view.field === 'code' ? t('oneTimeCode') : entry.username || t('noUsername')}</span>
+          <button key={entry.id} type="button" className="row item-row" data-choice onClick={() => pick({ kind: view.field === 'code' ? 'code' : 'login', id: entry.id })}>
+            <span className="item-avatar" aria-hidden="true">{monogram(entry.title, languageOf(view.language))}</span>
+            <span className="item-row-details">
+              <span className="row-title">{entry.title || t('untitled')}</span>
+              <span className="row-subtitle muted">{view.field === 'code' ? t('oneTimeCode') : entry.username || t('noUsername')}</span>
+            </span>
           </button>
         ))}
       </div>

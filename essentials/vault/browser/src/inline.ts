@@ -282,7 +282,7 @@ export class Inline {
   async offerView(token: string, viewer: Viewer): Promise<OfferView> {
     const offer = await this.#offer(token, viewer)
     if (!offer || (await this.#suppressed(offer.url))) return { state: 'gone' }
-    const site = hostOf(offer.url)
+    const site = siteLabel(offer.url) ?? hostOf(offer.url)
     if (!(await this.deps.unlocked())) return { state: 'locked', site, username: offer.username }
     try {
       // Offers captured while locked couldn't be compared at capture time.
@@ -318,7 +318,7 @@ export class Inline {
       if (!destination) throw new Error('not_found')
       const page = new URL(offer.url)
       await this.deps.keyring.saveLogin(destination, {
-        title: edits?.title.trim() || page.host.replace(/^www\./, ''), url: page.origin,
+        title: edits?.title.trim() || page.hostname.replace(/^www\./, ''), url: page.origin,
         username: edits?.username ?? offer.username, password: offer.password,
       })
     }

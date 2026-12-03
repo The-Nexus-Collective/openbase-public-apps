@@ -10,24 +10,48 @@
   --destructive: hsl(0 84.2% 60.2%);
   --ring: hsl(221.2 83.2% 53.3%);
   --radius: 0.75rem;
+  --dark-background: hsl(0 0% 8%);
+  --dark-foreground: hsl(0 0% 93%);
+  --dark-card: hsl(0 0% 13%);
+  --dark-primary: hsl(0 0% 98%);
+  --dark-primary-foreground: hsl(0 0% 8%);
+  --dark-muted: hsl(0 0% 13%);
+  --dark-muted-foreground: hsl(0 0% 69%);
+  --dark-border: hsl(0 0% 20%);
+  --dark-destructive: hsl(0 60% 50%);
+  --dark-ring: hsl(0 0% 40%);
   color-scheme: light dark;
 }
 
+/* The toolbar follows the system; embedded prompts receive an explicit palette. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: hsl(0 0% 8%);
-    --foreground: hsl(0 0% 93%);
-    --card: hsl(0 0% 13%);
-    /* Like OpenBase web, Chrome uses a light neutral primary in dark mode.
-       Vault for Mac instead uses the native system accent. */
-    --primary: hsl(0 0% 98%);
-    --primary-foreground: hsl(0 0% 8%);
-    --muted: hsl(0 0% 13%);
-    --muted-foreground: hsl(0 0% 69%);
-    --border: hsl(0 0% 20%);
-    --destructive: hsl(0 60% 50%);
-    --ring: hsl(0 0% 40%);
+  :root:not([data-vault-scheme]) {
+    --background: var(--dark-background);
+    --foreground: var(--dark-foreground);
+    --card: var(--dark-card);
+    --primary: var(--dark-primary);
+    --primary-foreground: var(--dark-primary-foreground);
+    --muted: var(--dark-muted);
+    --muted-foreground: var(--dark-muted-foreground);
+    --border: var(--dark-border);
+    --destructive: var(--dark-destructive);
+    --ring: var(--dark-ring);
   }
+}
+
+:root[data-vault-scheme="light"] { color-scheme: light; }
+:root[data-vault-scheme="dark"] {
+  color-scheme: dark;
+  --background: var(--dark-background);
+  --foreground: var(--dark-foreground);
+  --card: var(--dark-card);
+  --primary: var(--dark-primary);
+  --primary-foreground: var(--dark-primary-foreground);
+  --muted: var(--dark-muted);
+  --muted-foreground: var(--dark-muted-foreground);
+  --border: var(--dark-border);
+  --destructive: var(--dark-destructive);
+  --ring: var(--dark-ring);
 }
 
 * {

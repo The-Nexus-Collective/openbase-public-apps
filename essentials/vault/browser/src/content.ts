@@ -1,3 +1,4 @@
+import { frameUrl } from './frames/location'
 import { fillFrame } from './fill-frame'
 import { CHANNEL, type ToBridge, type ToPage } from './channel'
 import { capture, classify, fieldScope, fillCode, fillLogin, fillNew, hasCredentialFields, newPasswordFields, type FieldKind } from './forms'
@@ -84,9 +85,15 @@ function shadowHost(parent: HTMLElement): { host: HTMLElement; root: ShadowRoot 
 function frameFor(page: 'menu.html' | 'offer.html' | 'passkey.html', token: string, size: { width: number; height: number }, parent: HTMLElement): Mounted {
   const { host, root } = shadowHost(parent)
   const frame = document.createElement('iframe')
-  frame.src = `${chrome.runtime.getURL(page)}#${token}`
   frame.setAttribute('allow', '')
-  frame.style.cssText = `all: initial; position: fixed; width: min(${size.width}px, calc(100vw - 24px)); height: ${size.height}px; border: 0; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.24); background: transparent; color-scheme: normal;`
+  frame.style.cssText = `all: initial; position: fixed; width: min(${size.width}px, calc(100vw - 24px)); height: ${size.height}px; border: 0; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.24); background: transparent;`
+  // An embedded prompt uses the page's declared palette; an unthemed page
+  // is light even if the operating system and extension toolbar are dark.
+  const source = parent === document.documentElement ? document.body ?? parent : parent
+  const schemes = getComputedStyle(source).colorScheme.split(/\s+/)
+  const scheme = schemes.includes('dark') && (!schemes.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'
+  frame.style.colorScheme = scheme
+  frame.src = frameUrl(chrome.runtime.getURL(page), token, scheme)
   root.appendChild(frame)
   return { host, frame, token, height: size.height }
 }

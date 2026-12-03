@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEventHandler, ty
 import { BrandIcon } from '../BrandIcon'
 import type { Answer, FrameRequest, FrameResponses } from '../messages'
 import { translator, type T } from '../strings'
+import { frameIdentity } from './location'
 import '../popup/styles.css'
 import './frames.css'
 
-export const token = location.hash.slice(1)
+const { token, scheme } = frameIdentity(location.hash)
+document.documentElement.dataset.vaultScheme = scheme
+export { token }
 
 export async function ask<R extends FrameRequest>(message: R): Promise<FrameResponses[R['type']]> {
   const answer = (await chrome.runtime.sendMessage(message)) as Answer<FrameResponses[R['type']]> | undefined
