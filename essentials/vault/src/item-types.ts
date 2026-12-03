@@ -21,6 +21,19 @@ export const typeIcon = (name: string) => find(name)?.icon ?? table.generic.icon
 export const fieldKey = (field: TemplateField) => `field${capital(field.key ?? field.id)}` as Key
 export const cardTypeName = (value: string) => CARD_TYPES[value.trim().toLowerCase()] ?? value
 export const sectionKey = (name: string) => `section${capital(name)}` as Key
+const OPTION_LABELS = {
+  None: 'optionNone', Other: 'optionOther', Bearer: 'optionBearer',
+  Checking: 'optionChecking', Savings: 'optionSavings', 'Line of credit': 'optionCreditLine',
+  ATM: 'optionATM', 'Money market': 'optionMoneyMarket', Password: 'password',
+  'MD5 challenge-response': 'optionMD5',
+  'WPA2 Personal': 'optionWPA2Personal', 'WPA2 Enterprise': 'optionWPA2Enterprise',
+  'WPA3 Personal': 'optionWPA3Personal', 'WPA3 Enterprise': 'optionWPA3Enterprise',
+} satisfies Record<string, Key>
+export function templateOptionLabel(field: TemplateField | undefined, value: string, t: T): string {
+  if (!field?.options?.includes(value) || !Object.hasOwn(OPTION_LABELS, value)) return value
+  return t(OPTION_LABELS[value as keyof typeof OPTION_LABELS])
+}
+
 
 export function categories(contents: Iterable<Pick<Contents, 'type' | 'kind'>>): Category[] {
   const counts = new Map<string, number>()

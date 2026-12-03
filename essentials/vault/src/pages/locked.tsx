@@ -1,3 +1,4 @@
+import { VaultNotice, vaultMessage } from '../vault-message'
 import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useReadAction } from '@openbase/app-sdk/react'
@@ -49,8 +50,8 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     let identity: Identity | undefined
     const fresh = vaultAction('getPreferences', {}).then((found) => ({ found }), () => null)
     try {
-      if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new Error(t('clientOutdated'))
-      if (profile.data && profile.data.personId !== shell.user.id) throw new Error(t('otherAccount'))
+      if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new VaultNotice('clientOutdated')
+      if (profile.data && profile.data.personId !== shell.user.id) throw new VaultNotice('otherAccount')
       if (profile.data) identity = await Identity.unlock(profile.data, shell.user.id, entered)
       else {
         const created = await Identity.create(shell.user.id, entered)
@@ -72,11 +73,11 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
     } catch (e) {
       if (!alive()) return
       if (unlockFailure(existing, e) === 'wrong') setWrong(true)
-      else setError(e instanceof Error ? e.message : t('somethingWrong'))
+      else setError(vaultMessage(e, t, 'somethingWrong'))
     } finally { entered.fill(0); identity?.lock(); if (alive()) setBusy(false) }
   }
 
-  const problem = error || profile.error?.message
+  const problem = error || (profile.error ? vaultMessage(profile.error, t) : '')
   return <Page title={t('vault')} icon="lock" subtitle={existing ? t('locked') : profile.loading ? undefined : t('tagline')}>
     {problem && <Banner tone="danger">{problem}</Banner>}
     <Card><Stack gap="lg">

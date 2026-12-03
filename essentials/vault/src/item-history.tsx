@@ -1,3 +1,4 @@
+import { vaultMessage } from './vault-message'
 import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { Badge, Banner, Button, Card, Dialog, EmptyState, Progress, Stack, Text } from '@openbase/app-sdk/ui'
@@ -66,7 +67,7 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
       setSaved(versions)
       setRead({ ...readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions),
         truncation: historyTruncation(truncation, versions, item.version) })
-    }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
+    }).catch((e: unknown) => { if (current) setError(vaultMessage(e, t, 'somethingWrong')) })
     return () => { current = false }
   }, [vault?.id, item?.id, item?.version])
   async function restore(version: number) {
@@ -79,7 +80,7 @@ export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, 
       const { results: [updated, record] } = await vaultAction('saveItem', { vault: vault.id, expectedVersion: vault.version, keyId: item.keyId, keyVersion: vault.keyVersion, payload, item: item.id, expectedItemVersion: item.version })
       setDone(true)
       onRestored(updated, record)
-    } catch (e) { setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { setBusy(false) }
+    } catch (e) { setError(vaultMessage(e, t, 'somethingWrong')) } finally { setBusy(false) }
   }
   const date = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
   return <Dialog open={!!item} title={t('itemHistory')} description={read?.rows[0]?.contents.title} size="lg" onClose={() => { setDone(false); onClose() }}>
@@ -133,7 +134,7 @@ export function PasswordHistory({ vault, item, slot, label, onClose, touch, t, l
       const { rows } = readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions)
       setEntries(oldPasswords(rows, slot))
       setLimited(historyTruncation(truncation, versions, item.version))
-    }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
+    }).catch((e: unknown) => { if (current) setError(vaultMessage(e, t, 'somethingWrong')) })
     return () => { current = false }
   }, [vault?.id, item?.id, item?.version, slotKey])
   const date = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })

@@ -17,9 +17,10 @@ region. Built-in field labels follow the app language; user-entered labels
 and other item text stay as entered.
 The app is called Vault in every language. The personal vault made at setup
 is stored with the name "Personal" and shown in the person's language; a name
-the person typed is shown as typed. Messages from the encryption code (the
-unlock check compares them) and the 1Password importer's item text, skip
-reasons and errors stay in English.
+the person typed is shown as typed. On the web, vault lists sort in the app
+language, and template choice labels, import summaries and error messages
+use that language. Imported names and values are kept as supplied; Vault
+localizes only the defaults it adds when the export leaves a label blank.
 
 In Vault for Mac, if an item changes while you edit it, compare your draft
 with the current version before keeping the current version or explicitly

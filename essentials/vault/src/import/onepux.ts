@@ -1,6 +1,8 @@
 import { unzipSync } from 'fflate'
 import { EMPTY, MAX_ITEM_TEXT, type Contents, type Field, type ItemSection } from '../item'
 import { cardTypeName, templateField } from '../item-types'
+import type { T } from '../strings'
+import { VaultNotice } from '../vault-message'
 
 export type ParsedItem = { source: string; content: Contents }
 export type Skipped = { title: string; reason: string }
@@ -18,19 +20,19 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 const MAX_UNPACKED_BYTES = 256 * 1024 * 1024
 
-function notAZip(): never { throw new Error('This file is not a 1Password export (1PUX).') }
+function notAZip(t?: T): never { throw t ? new VaultNotice('importBadOnePux') : new Error('This file is not a 1Password export (1PUX).') }
 
-function readExport(bytes: Uint8Array): Raw {
+function readExport(bytes: Uint8Array, t?: T): Raw {
   let entry: Uint8Array | undefined
   let tooLarge = false
-  try { entry = unzipSync(bytes, { filter: (file) => file.name === 'export.data' && !(tooLarge ||= file.originalSize > MAX_UNPACKED_BYTES) })['export.data'] } catch { notAZip() }
+  try { entry = unzipSync(bytes, { filter: (file) => file.name === 'export.data' && !(tooLarge ||= file.originalSize > MAX_UNPACKED_BYTES) })['export.data'] } catch { notAZip(t) }
   finally { bytes.fill(0) }
-  if (tooLarge) throw new Error('This export unpacks to more than 256 MB, which is too large to import here.')
-  if (!entry) notAZip()
-  try { return JSON.parse(new TextDecoder().decode(entry)) } catch { notAZip() } finally { entry.fill(0) }
+  if (tooLarge) throw t ? new VaultNotice('importOnePuxTooLarge') : new Error('This export unpacks to more than 256 MB, which is too large to import here.')
+  if (!entry) notAZip(t)
+  try { return JSON.parse(new TextDecoder().decode(entry)) } catch { notAZip(t) } finally { entry.fill(0) }
 }
 
-function convert(label: string, value: Raw, item: { totp: string }, skip: (reason: string) => void): Field[] {
+function convert(label: string, value: Raw, item: { totp: string }, skip: (reason: string) => void, t?: T): Field[] {
   const [kind, raw] = Object.entries(value ?? {})[0] ?? []
   if (kind === undefined) return []
   if (kind === 'totp') {
@@ -56,7 +58,8 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
     }
     return fields
   }
-  skip(kind === 'file' ? `attachment "${label}" not imported` : kind === 'passkey' ? `passkey "${label}" not imported` : `field "${label}" (${kind}) not imported`)
+  skip(t ? t(kind === 'file' ? 'skipAttachment' : kind === 'passkey' ? 'skipPasskey' : 'skipField', { label })
+    : kind === 'file' ? `attachment "${label}" not imported` : kind === 'passkey' ? `passkey "${label}" not imported` : `field "${label}" (${kind}) not imported`)
   return []
 }
 
@@ -67,14 +70,14 @@ function known(type: string, id: string, fields: Field[]): Field[] {
   })
 }
 
-function mapItem(raw: Raw, skip: (reason: string) => void): Contents {
+function mapItem(raw: Raw, skip: (reason: string) => void, t?: T): Contents {
   const overview: Raw = raw.overview ?? {}, details: Raw = raw.details ?? {}
   const category = text(raw.categoryUuid)
   const links: Raw[] = Array.isArray(overview.urls) ? overview.urls : []
   const url = text(overview.url) || text(links[0]?.url)
   const content: Contents = {
     ...EMPTY,
-    title: text(overview.title) || 'Untitled',
+    title: text(overview.title) || (t?.('importUntitled') ?? 'Untitled'),
     kind: category === '001' || category === '005' ? 'login' : 'note',
     type: Object.hasOwn(CATEGORIES, category) ? CATEGORIES[category]! : 'Item',
     url,
@@ -88,35 +91,36 @@ function mapItem(raw: Raw, skip: (reason: string) => void): Contents {
   for (const f of Array.isArray(details.loginFields) ? details.loginFields : []) {
     if (f.designation === 'username') content.username = text(f.value)
     else if (f.designation === 'password') content.password = text(f.value)
-    else if (text(f.value)) loginExtras.push({ label: text(f.name) || text(f.id) || 'Field', value: text(f.value), concealed: f.fieldType === 'P' })
+    else if (text(f.value)) loginExtras.push({ label: text(f.name) || text(f.id) || (t?.('importField') ?? 'Field'), value: text(f.value), concealed: f.fieldType === 'P' })
   }
   if (category === '005' && !content.password) content.password = text(details.password)
-  if (loginExtras.length) content.sections.push({ title: 'Login fields', fields: loginExtras })
+  if (loginExtras.length) content.sections.push({ title: t?.('importLoginFields') ?? 'Login fields', fields: loginExtras })
   for (const section of Array.isArray(details.sections) ? details.sections : []) {
-    const fields = (Array.isArray(section.fields) ? section.fields : []).flatMap((f: Raw) => known(content.type, text(f.id), convert(text(f.title) || text(f.id) || 'Field', f.value, content, skip)))
-    if (fields.length) content.sections.push({ title: text(section.title) || 'Details', fields } satisfies ItemSection)
+    const fields = (Array.isArray(section.fields) ? section.fields : []).flatMap((f: Raw) => known(content.type, text(f.id), convert(text(f.title) || text(f.id) || (t?.('importField') ?? 'Field'), f.value, content, skip, t)))
+    if (fields.length) content.sections.push({ title: text(section.title) || (t?.('details') ?? 'Details'), fields } satisfies ItemSection)
   }
   return content
 }
 
-export function parseOnePux(bytes: Uint8Array, options: { includeArchived: boolean }): { vaults: ParsedVault[] } {
-  const data = readExport(bytes)
-  const accounts: Raw[] = Array.isArray(data.accounts) ? data.accounts : notAZip()
+export function parseOnePux(bytes: Uint8Array, options: { includeArchived: boolean; t?: T }): { vaults: ParsedVault[] } {
+  const { t } = options
+  const data = readExport(bytes, t)
+  const accounts: Raw[] = Array.isArray(data.accounts) ? data.accounts : notAZip(t)
   const vaults: ParsedVault[] = []
   for (const account of accounts) {
     const own: Raw[] = Array.isArray(account.vaults) ? account.vaults : []
     const personal = own.find((v) => v.attrs?.type === 'P') ?? own.find((v) => v.attrs?.type !== 'E')
     for (const vault of own) {
-      const name = text(vault.attrs?.name) || 'Imported vault'
-      const parsed: ParsedVault = { name: accounts.length > 1 ? `${text(account.attrs?.accountName) || 'Account'} · ${name}` : name, shared: vault.attrs?.type !== 'P', personal: vault === personal, items: [], skipped: [] }
+      const name = text(vault.attrs?.name) || (t?.('importDefaultVault') ?? 'Imported vault')
+      const parsed: ParsedVault = { name: accounts.length > 1 ? `${text(account.attrs?.accountName) || (t?.('importAccount') ?? 'Account')} · ${name}` : name, shared: vault.attrs?.type !== 'P', personal: vault === personal, items: [], skipped: [] }
       for (const raw of Array.isArray(vault.items) ? vault.items : []) {
-        const title = text(raw.overview?.title) || 'Untitled'
+        const title = text(raw.overview?.title) || (t?.('importUntitled') ?? 'Untitled')
         const state = text(raw.state) || 'active'
-        if (state !== 'active' && !(state === 'archived' && options.includeArchived)) { parsed.skipped.push({ title, reason: state }); continue }
-        if (raw.categoryUuid === '006') { parsed.skipped.push({ title, reason: 'document' }); continue }
-        const content = mapItem(raw, (reason) => parsed.skipped.push({ title, reason }))
+        if (state !== 'active' && !(state === 'archived' && options.includeArchived)) { parsed.skipped.push({ title, reason: t ? t(state === 'archived' ? 'skipArchived' : 'skipNotActive') : state }); continue }
+        if (raw.categoryUuid === '006') { parsed.skipped.push({ title, reason: t?.('skipDocument') ?? 'document' }); continue }
+        const content = mapItem(raw, (reason) => parsed.skipped.push({ title, reason }), t)
         if (state === 'archived') content.archived = true
-        if (new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT) { parsed.skipped.push({ title, reason: 'too large (over 7 KiB)' }); continue }
+        if (new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT) { parsed.skipped.push({ title, reason: t?.('skipTooLarge') ?? 'too large (over 7 KiB)' }); continue }
         parsed.items.push({ source: text(raw.uuid), content })
       }
       vaults.push(parsed)

@@ -1,3 +1,4 @@
+import { vaultMessage } from '../vault-message'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { usePeople, useReadAction } from '@openbase/app-sdk/react'
@@ -58,7 +59,7 @@ function WatchtowerScreen({ generation }: { generation: number }) {
       const payload = encrypt(session.vault(v.keyId, v.keyVersion), content, { vaultId: v.keyId, itemId: row.record.keyId, keyVersion: v.keyVersion, revision: row.record.version + 1 })
       const { results: [vault, record] } = await vaultAction('saveItem', { vault: v.id, expectedVersion: v.version, keyId: row.record.keyId, keyVersion: v.keyVersion, payload, item: row.record.id, expectedItemVersion: row.record.version })
       if (alive()) savedRow(v, { vault, record, content })
-    } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { if (alive()) setBusy(false) }
+    } catch (e) { if (alive()) setError(vaultMessage(e, t, 'somethingWrong')) } finally { if (alive()) setBusy(false) }
   }
   const alertsOf = (row: Row) => SHOWN.filter((issue) => view[issue].some((w) => w.row === row))
   function choose(w: Watched<Row>, id: string) {
@@ -76,7 +77,7 @@ function WatchtowerScreen({ generation }: { generation: number }) {
   const source = (issue: Issue) => (issue === 'passkeyAvailable' ? t('watchPasskeySource') : issue === 'twoFactorAvailable' ? t('watchTwoFactorSource') : '')
 
   return <Page title={t('watchtower')} icon="eye">
-    {(error || vaults.error) && <Banner tone="danger">{error || vaults.error?.message}</Banner>}
+    {(error || vaults.error) && <Banner tone="danger">{error || vaultMessage(vaults.error, t)}</Banner>}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerForAll', { vault: name(v) })}</Banner>)}
     {!rows ? <Progress label={t('loadingWatchtower')} /> : <Stack gap="lg">
       <Text tone="muted">{flagged ? t('watchSummary', { shown: flagged.toLocaleString(locale), total: live.length.toLocaleString(locale) }) : t('watchAllClear')}</Text>

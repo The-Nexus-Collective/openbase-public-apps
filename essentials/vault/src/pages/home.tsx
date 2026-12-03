@@ -1,3 +1,4 @@
+import { VaultNotice, vaultMessage } from '../vault-message'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
@@ -6,7 +7,7 @@ import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { VaultKey, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
 import { currentSession, lockSession, sessionGeneration, rememberVaultName, rememberVaultNames, subscribeSession, trustedKeys, vaultLabels } from '../session-state'
-import { PERSONAL_NAME, shownName, vaultTitle } from '../navigation'
+import { PERSONAL_NAME, shownName, sortedVaults, vaultTitle } from '../navigation'
 import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
 import { idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../preferences'
 import { noteOpened, openedItems, subscribeOpened } from '../recent'
@@ -28,7 +29,7 @@ import { Fingerprint, FingerprintCheck } from '../fingerprint'
 import { Locked } from './locked'
 import { canEditVaultLabel, itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
 import { useT, type Key, type T } from '../i18n'
-import { categoryOf, creatable, fieldKey, hasTemplate, passwordOnly, template, templateField, typed, typeIcon, typeName } from '../item-types'
+import { categoryOf, creatable, fieldKey, hasTemplate, passwordOnly, template, templateField, templateOptionLabel, typed, typeIcon, typeName } from '../item-types'
 import { cardBrand, dateValid, displayed, localDate, warning, type Warning } from '../field-kinds'
 import { STRENGTH_TEXT, passwordStrength } from '../strength'
 import type { GrantRow } from '../dtos'
@@ -142,7 +143,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     setBusy(true); setNotice(null); touch()
     try { await task() } catch (e) {
       if (alive() && current()) {
-        const problem = e instanceof Error ? e.message : t('somethingWrong')
+        const problem = vaultMessage(e, t, 'somethingWrong')
         if (dialog) reportDialog(dialog, problem)
         else setError(problem)
       }
@@ -151,7 +152,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   function accept(data: Details): Loaded | null {
     if (!session || !alive()) return null
     const versions = [data.vault.keyVersion, data.vault.pendingKeyVersion].filter((n): n is number => !!n)
-    if (!data.grants.some((g) => g.keyVersion === data.vault.keyVersion) || data.grants.some((g) => g.sender !== data.vault.owner || !versions.includes(g.keyVersion))) throw new Error(t('keyInconsistent'))
+    if (!data.grants.some((g) => g.keyVersion === data.vault.keyVersion) || data.grants.some((g) => g.sender !== data.vault.owner || !versions.includes(g.keyVersion))) throw new VaultNotice('keyInconsistent')
     session.observe(data.vault.keyId, data.vault.keyVersion, data.vault.pendingKeyVersion)
     const keys = data.grants.map((g) => session.identity().accept(JSON.parse(g.wrappedKey) as KeyGrant, data.senderPublicKey, { vaultId: data.vault.keyId, keyVersion: g.keyVersion, recipientId: session.identity().personId }))
     try {
@@ -161,7 +162,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       const decrypted = new Map<string, Row>()
       for (const record of data.items) {
         const key = byVersion.get(record.keyVersion)
-        if (!key) throw new Error(t('vaultChanged'))
+        if (!key) throw new VaultNotice('vaultChanged')
         decrypted.set(record.id, readRow(key, data.vault, record))
       }
       keys.forEach((key) => session.attach(key))
@@ -185,8 +186,8 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!current()) return
     const result = await confirmOwnerPin(session.identity(), trusted.current, shell.deviceStore ? deviceStore : null, pending.vault.owner, pending.senderPublicKey, current)
     if (!current() || result === 'stale') return
-    if (result === 'changed') throw new Error(t('ownerKeyChanged'))
-    if (result === 'unavailable') throw new Error(t('ownerPinUnavailable'))
+    if (result === 'changed') throw new VaultNotice('ownerKeyChanged')
+    if (result === 'unavailable') throw new VaultNotice('ownerPinUnavailable')
     accept(pending)
     setPinNotSaved(result === 'session' && shell.deviceStore === true)
   }
@@ -222,13 +223,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       if (!valid()) return null
       if (opened.current?.vault.id !== v.id) {
         setPending(null)
-        setOpenFailure({ vault: v.id, message: error instanceof Error ? error.message : t('somethingWrong') })
+        setOpenFailure({ vault: v.id, message: vaultMessage(error, t, 'somethingWrong') })
       }
       throw error
     }
   }
   const reportRefreshError = (vault: Vault, error: unknown) => {
-    if (alive() && opened.current?.vault.id === vault.id) setError(error instanceof Error ? error.message : t('somethingWrong'))
+    if (alive() && opened.current?.vault.id === vault.id) setError(vaultMessage(error, t, 'somethingWrong'))
   }
   // The platform drives invalidation; no polling or persistent plaintext cache.
   const selectedVersion = vaults.items.find((v) => v.id === selected)?.version
@@ -320,7 +321,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   }, [session, vaults.loading, vaults.items.length])
   async function saveVaultLabel() {
     if (!session || !alive() || !v || !labelEdit || labelEdit.vaultId !== v.id) return
-    if (!canEditVaultLabel(v, session.identity().personId) || labelEdit.version !== v.version) throw new Error(t('vaultChanged'))
+    if (!canEditVaultLabel(v, session.identity().personId) || labelEdit.version !== v.version) throw new VaultNotice('vaultChanged')
     const label = validVaultLabel(labelEdit.label)
     if (!label) return
     const encryptedName = sealLabel(session.vault(v.keyId, v.keyVersion), label, nameContext(v))
@@ -386,7 +387,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       if (result.kind === 'conflict') { setConflict(result.current); setPreview(true); setRevealed(new Set()) }
       if (result.kind === 'unavailable' || result.kind === 'stale') setEditError(t(result.kind === 'unavailable' ? 'editConflictUnavailable' : 'vaultChanged'))
     } catch (error) {
-      if (active()) setEditError(error instanceof Error ? error.message : t('somethingWrong'))
+      if (active()) setEditError(vaultMessage(error, t, 'somethingWrong'))
     }
   }
   async function deletePasskey() {
@@ -465,7 +466,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   async function invite() {
     if (!session || !v || !recipientVerified || !recipientKey) return
     const known = trusted.current.get(recipient)
-    if (known && known !== recipientKey) throw new Error(t('recipientKeyChanged'))
+    if (known && known !== recipientKey) throw new VaultNotice('recipientKeyChanged')
     const grant = session.identity().grant(session.vault(v.keyId, v.keyVersion), recipientKey, { vaultId: v.keyId, keyVersion: v.keyVersion, recipientId: recipient })
     await vaultAction('grantAccess', { vault: v.id, expectedVersion: v.version, recipient, role: role === 'editor' ? 'editor' : 'viewer', wrappedKey: JSON.stringify(grant), keyVersion: v.keyVersion })
     if (alive()) { trusted.current.set(recipient, recipientKey); setRecipient(''); setRecipientKey(''); setRecipientVerified(false); await refreshVault(v) }
@@ -476,7 +477,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     const keys = await Promise.all(persons.map(async (person) => {
       const key = await vaultAction('getPublicKey', { person })
       const known = person === session?.identity().personId ? session.identity().publicKey : trusted.current.get(person)
-      if (known && known !== key.publicKey) throw new Error(t('memberKeyChanged'))
+      if (known && known !== key.publicKey) throw new VaultNotice('memberKeyChanged')
       return { person, publicKey: key.publicKey, fingerprint: await publicKeyFingerprint(key.publicKey) }
     }))
     if (alive()) { closeDialog('rotate'); setRotationKeys(keys); setRotationVerified(false) }
@@ -485,7 +486,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !v || !rotationKeys || !rotationVerified) return
     let loaded = await refreshVault(v)
     if (!alive()) return
-    if (!loaded) throw new Error(t('vaultChanged'))
+    if (!loaded) throw new VaultNotice('vaultChanged')
     const vault = loaded.data.vault
     if (!vault.pendingKeyVersion) {
       const nextVersion = vault.keyVersion + 1
@@ -497,7 +498,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       session.attach(next)
       loaded = await refreshVault(vault)
       if (!alive()) return
-      if (!loaded?.data.vault.pendingKeyVersion) throw new Error(t('vaultChanged'))
+      if (!loaded?.data.vault.pendingKeyVersion) throw new VaultNotice('vaultChanged')
     }
     await continueRotation(loaded)
     if (alive()) { closeDialog('rotate'); setRotationKeys(null) }
@@ -507,9 +508,9 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!session || !pendingVersion) return
     const key = session.vault(vault.keyId, pendingVersion)
     const todo = [...current.values()].filter(({ record }) => record.keyVersion !== pendingVersion)
-    if (todo.some((row) => row.damaged)) throw new Error(t('deleteDamagedFirst'))
+    if (todo.some((row) => row.damaged)) throw new VaultNotice('deleteDamagedFirst')
     const tooLarge = todo.find(({ content }) => new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT)
-    if (tooLarge) throw new Error(t('deleteTooLargeFirst', { title: tooLarge.content.title }))
+    if (tooLarge) throw new VaultNotice('deleteTooLargeFirst', { title: tooLarge.content.title })
     const encrypted = function* () {
       for (const { record, content } of todo) yield { id: record.id, expectedItemVersion: record.version, payload: encrypt(key, content, { vaultId: vault.keyId, itemId: record.keyId, keyVersion: pendingVersion, revision: record.version + 1 }) }
     }
@@ -545,14 +546,15 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     if (!openRow || openRow.damaged) { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
     else if (openRow.record.version > editing.version) { setEditing(openRow.record); setDraft(typed({ ...openRow.content })) }
   }, [openRow, editMode])
-  const errorText = error || profile.error?.message || vaults.error?.message
+  const errorText = error || (profile.error ? vaultMessage(profile.error, t) : vaults.error ? vaultMessage(vaults.error, t) : '')
   if (shell.secureInput !== true || shell.foreground === undefined) return <Page title={t('vault')} icon="lock"><EmptyState icon="lock" title={t('updateTitle')} description={t('updateText')} /></Page>
   if (!session) return <Locked profile={profile} generation={generation} />
   const me = session.identity().personId
   const subtitle = v ? vaultSummary(v, me, directory.name, t) : undefined
   const canRelabel = !!(v && labels[v.id] && canEditVaultLabel(v, me))
   const more = moreEntries(!!v, canRelabel, busy, t, { minutes: idle, text: (minutes) => idleText(minutes, locale) })
-  const destinations = vaults.items.filter((record) => labels[record.id]).map((record) => ({ ...record, name: shownName(record, labels[record.id]!.name, t) }))
+  const listedVaults = sortedVaults(vaults.items, labels, directory.name, me, t, locale)
+  const destinations = listedVaults.filter((record) => labels[record.id]).map((record) => ({ ...record, name: shownName(record, labels[record.id]!.name, t) }))
   const itemMenu = v ? transferMenu(v, destinations, me, t) : []
   const stamp = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' })
   function chooseMore(id: string) {
@@ -621,7 +623,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       <Banner tone="danger" title={t('openVaultFailed')}>{opening.message}</Banner>
       <Button icon="rotate" onPress={retryVault}>{t('retryOpenVault')}</Button>
     </Stack></Section>}
-    {!target && <Section><List>{vaults.items.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, directory.name, t)}
+    {!target && <Section><List>{listedVaults.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, directory.name, t)}
       subtitle={vaultAccess(record, me, !!labels[record.id], directory.name, t)}
       meta={record.rotationRequired ? t('rotateKey') : undefined} marker={record.rotationRequired ? 'rotate' : undefined} markerLabel={record.rotationRequired ? t('rotationRequired') : undefined}
       onPress={() => { touch(); navigate(`/vaults/${record.id}`) }} />)}</List>{!vaults.loading && !vaults.items.length && <EmptyState icon="lock" title={t('noVaults')} description={t('noVaultsText')} />}</Section>}
@@ -703,7 +705,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
               {target && !target.damaged && <Button icon="external" onPress={() => openItem(target.record, target.content)}>{t('open')}</Button>}
             </Line>
           }
-          const shown = field.kind === 'multiline' || field.kind === 'address' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, field.value)
+          const shown = field.kind === 'multiline' || field.kind === 'address' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, templateOptionLabel(templateField(draft.type, field.id), field.value, t))
           return field.concealed
             ? secret(key, label, field.value, shown, field.kind === 'password' ? { kind: 'field', id: field.id, section: section.title, label: field.label } : undefined)
             : <Line key={key} label={label} value={shown}>
@@ -787,12 +789,12 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           const value = field.kind === 'signIn'
             ? <Select label={shownLabel} value={field.value} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))}
               options={[{ value: '', label: t('chooseLogin') }, ...logins.map((row) => ({ value: row.record.id, label: row.content.title }))]} />
-            : <TextField label={shownLabel} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
+            : <TextField label={shownLabel} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={templateOptionLabel(fixed, field.value, t)} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
             description={warned ? t(WARNINGS[warned]) : undefined} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))} />
           const generate = (field.kind === 'password' || field.kind === 'securityAnswer') && <Button icon="sliders" variant="ghost" label={field.kind === 'securityAnswer' ? t('generateAnswer') : t('generatePassword')} disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }} />
           const meter = strength && <Stack gap="xs"><Progress value={strength.score} max={3} tone={strength.tone} label={t('passwordStrength')} /><Text size="sm" tone={strength.tone}>{t(STRENGTH_TEXT[strength.label])}</Text></Stack>
           if (fixed) return <Stack key={`field-${i}-${j}`} gap="xs"><Stack direction="horizontal" align="end"><Stack grow>{value}</Stack>
-            {fixed.options && canEdit && <Menu label={t('chooseOption')} items={fixed.options.map((option) => ({ id: option, label: option }))} onSelect={(option) => editSections((all) => changeField(all, i, j, { value: option }))} />}
+            {fixed.options && canEdit && <Menu label={t('chooseOption')} items={fixed.options.map((option) => ({ id: option, label: templateOptionLabel(fixed, option, t) }))} onSelect={(option) => editSections((all) => changeField(all, i, j, { value: option }))} />}
             {generate}</Stack>{meter}</Stack>
           return <Stack key={`field-${i}-${j}`} gap="xs">
             <Stack direction="horizontal" align="center"><Stack grow><TextField size="sm" placeholder={field.kind === 'securityAnswer' ? t('question') : t('fieldLabel')} value={field.label} disabled={!canEdit} onChange={(s) => editSections((all) => changeField(all, i, j, { label: s }))} /></Stack>

@@ -1,7 +1,10 @@
+import { templateField, templateOptionLabel } from '../../src/item-types'
+import { VaultNotice, vaultMessage } from '../../src/vault-message'
+import { VaultCryptoError } from '../../src/crypto/vault'
 import { expect, it } from 'vitest'
-import { languageOf, textFor, titles, type Key } from '../../src/i18n'
+import { languageContext, languageOf, textFor, titles, type Key } from '../../src/i18n'
 import { vaultAccess, vaultSummary } from '../../src/screen'
-import { vaultTitle } from '../../src/navigation'
+import { sortedVaults, vaultTitle } from '../../src/navigation'
 import { VAULT_COLORS, VAULT_ICONS } from '../../src/sealing'
 
 const LANGUAGES = ['en', 'de', 'pl', 'nb'] as const
@@ -42,7 +45,7 @@ it.each(LANGUAGES.filter((l) => l !== 'en'))('every text with a number or a name
 const name = (person: string) => ({ bob: 'Bob' })[person] ?? person
 
 it.each([
-  ['pl', 'Udostępniono osobom: 3 · Jesteś właścicielem', 'Od: Bob · sprawdź, aby otworzyć', 'Sejf udostępniony · Bob'],
+  ['pl', 'Udostępniono 3 osobom · Jesteś właścicielem', 'Od: Bob · sprawdź, aby otworzyć', 'Sejf udostępniony · Bob'],
   ['nb', 'Delt med 3 personer · Du er eieren', 'Fra Bob · bekreft for å åpne', 'Delt hvelv · Bob'],
   ['de', 'Mit 3 Personen geteilt · Du bist Eigentümer', 'Von Bob · zum Öffnen prüfen', 'Geteilter Tresor · Bob'],
 ] as const)('the vault list reads in %s', (language, summary, access, title) => {
@@ -84,4 +87,38 @@ it.each([
   expect(vaultTitle({ id: 'p', kind: 'personal', owner: 'ann' }, { p: label('Personal') }, name, t)).toBe(shown)
   expect(vaultTitle({ id: 'p', kind: 'personal', owner: 'ann' }, { p: label('Private') }, name, t)).toBe('Private')
   expect(vaultTitle({ id: 's', kind: 'shared', owner: 'ann' }, { s: label('Personal') }, name, t)).toBe('Personal')
+})
+
+it('uses the shell language for translations and canonical locale-sensitive comparisons', () => {
+  const { t, locale } = languageContext('nb_NO', 'en')
+  expect(t('vaults')).toBe('Hvelv')
+  expect(locale).toBe('nb-NO')
+  const vaults = [{ id: 'a', owner: 'reader', kind: 'shared' as const }, { id: 'z', owner: 'reader', kind: 'shared' as const }]
+  const avatar = { color: 'blue' as const, icon: 'lock' as const }
+  const labels = { a: { name: 'Ås', avatar }, z: { name: 'Zebra', avatar } }
+  expect(sortedVaults(vaults, labels, (x) => x, 'reader', t, locale).map((v) => v.id)).toEqual(['z', 'a'])
+})
+
+it('uses singular item and character forms where the language requires it', () => {
+  expect(textFor('en')('toImport', { n: 1 })).toBe('1 item to import')
+  expect(textFor('en')('toImport', { n: 0 })).toBe('0 items to import')
+  expect(textFor('de')('toImport', { n: 1 })).toBe('1 Eintrag zum Importieren')
+  expect(textFor('nb')('importProgress', { name: 'Test', n: 1, total: 1 })).toBe('Test: 1 av 1 element')
+  expect(textFor('en')('characters', { n: 1 })).toBe('1 character')
+})
+
+it('translates template choices but leaves user values and protocol names intact', () => {
+  const t = textFor('de')
+  const account = templateField('Bank Account', 'accountType')
+  expect(templateOptionLabel(account, 'Checking', t)).toBe('Girokonto')
+  expect(templateOptionLabel(account, 'Custom', t)).toBe('Custom')
+  expect(templateOptionLabel(templateField('Email Account', 'pop_type'), 'IMAP', t)).toBe('IMAP')
+})
+
+it('maps action and crypto errors without showing raw diagnostics, and keeps localized details', () => {
+  const t = textFor('de')
+  expect(vaultMessage({ code: 'forbidden', message: 'raw debug text' }, t)).toBe('Du hast keine Berechtigung für diese Aktion.')
+  expect(vaultMessage(new VaultCryptoError('Vault is locked'), t)).toBe('Gesperrt')
+  expect(vaultMessage(new Error('raw debug text'), t)).toBe(t('somethingWrong'))
+  expect(vaultMessage(new VaultNotice('deleteTooLargeFirst', { title: '{reason} 123' }), t)).toContain('{reason} 123')
 })

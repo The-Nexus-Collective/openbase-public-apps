@@ -1,3 +1,4 @@
+import { VaultNotice, vaultMessage } from '../vault-message'
 import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection } from '@openbase/app-sdk/react'
@@ -33,7 +34,7 @@ export function ImportPage() {
 
 function ImportScreen({ generation }: { generation: number }) {
   const shell = useShellContext()
-  const { t } = useT()
+  const { t, locale } = useT()
   const navigate = useNavigate()
   const session = currentSession()
   const vaults = useCollection(app, 'vaults', { limit: 500 })
@@ -49,7 +50,7 @@ function ImportScreen({ generation }: { generation: number }) {
   async function run(task: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError('')
-    try { session?.touch(); await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('importFailed')) }
+    try { session?.touch(); await task() } catch (e) { if (alive()) setError(vaultMessage(e, t, 'importFailed')) }
     finally { if (alive()) { setBusy(false); setProgress('') } }
   }
 
@@ -72,7 +73,7 @@ function ImportScreen({ generation }: { generation: number }) {
         } catch { key.lock() }
       }
       if (!cancelled && alive()) setTargets(found)
-    })().catch((e: Error) => alive() && setError(e.message))
+    })().catch((e: Error) => alive() && setError(vaultMessage(e, t)))
     return () => { cancelled = true }
   }, [session, vaults.loading, vaults.items.length])
 
@@ -82,8 +83,8 @@ function ImportScreen({ generation }: { generation: number }) {
     const zip = file.bytes[0] === 0x50 && file.bytes[1] === 0x4b
     let found: ParsedVault[]
     try {
-      found = zip ? parseOnePux(file.bytes, { includeArchived }).vaults : parseCsv(file.bytes, { includeArchived, reasons: { archived: t('skipArchived'), tooLarge: t('skipTooLarge') } }).vaults
-    } catch (e) { throw e instanceof UnknownCsvError ? new Error(t('csvUnknown')) : e }
+      found = zip ? parseOnePux(file.bytes, { includeArchived, t }).vaults : parseCsv(file.bytes, { includeArchived, t, reasons: { archived: t('skipArchived'), tooLarge: t('skipTooLarge') } }).vaults
+    } catch (e) { throw e instanceof UnknownCsvError ? new VaultNotice('csvUnknown') : e }
     setOutcomes([])
     setParsed(found)
     setPicked(false)
@@ -140,6 +141,8 @@ function ImportScreen({ generation }: { generation: number }) {
     setParsed(null)
   }
 
+  const compare = new Intl.Collator(locale, { sensitivity: 'base', numeric: true }).compare
+  const destinations = targets.map((target) => ({ value: target.vault.id, label: shownName(target.vault, target.name, t) })).sort((a, b) => compare(a.label, b.label))
   const title = t('importTitle')
   if (shell.localFiles !== true) return <Page title={title} icon="upload"><EmptyState icon="monitor" title={t('importNeedsComputer')} description={t('importNeedsComputerText')} /></Page>
   if (!session) return <Page title={title} icon="upload"><EmptyState icon="lock" title={t('unlockFirst')} description={t('unlockFirstText')} /><Button variant="primary" icon="unlock" onPress={() => navigate('/')}>{t('goToVault')}</Button></Page>
@@ -155,7 +158,7 @@ function ImportScreen({ generation }: { generation: number }) {
     </Stack></Card>}
     {parsed && <Section title={t('exportVaults')}>
       {!parsed.length && <EmptyState icon="lock" title={t('exportEmpty')} description={t('exportEmptyText')} />}
-      <List>{parsed.map((p, i) => <ListItem key={`${p.name}-${i}`} icon="lock" title={p.name} subtitle={`${t('toImport', { n: p.items.length })}${p.skipped.length ? t('leftOut', { n: p.skipped.length }) : ''}`} actions={<Select label={t('importInto')} value={choice[i] ?? 'new'} disabled={busy} onChange={(value) => { setPicked(true); setChoice((old) => old.map((c, j) => (j === i ? value : c))) }} options={[{ value: 'new', label: t('newVaultNamed', { name: p.name }) }, ...targets.map((target) => ({ value: target.vault.id, label: shownName(target.vault, target.name, t) }))]} />} />)}</List>
+      <List>{parsed.map((p, i) => <ListItem key={`${p.name}-${i}`} icon="lock" title={p.name} subtitle={`${t('toImport', { n: p.items.length })}${p.skipped.length ? t('leftOut', { n: p.skipped.length }) : ''}`} actions={<Select label={t('importInto')} value={choice[i] ?? 'new'} disabled={busy} onChange={(value) => { setPicked(true); setChoice((old) => old.map((c, j) => (j === i ? value : c))) }} options={[{ value: 'new', label: t('newVaultNamed', { name: p.name }) }, ...destinations]} />} />)}</List>
       <Stack direction="horizontal"><Button variant="primary" loading={busy} disabled={!parsed.some((p) => p.items.length)} onPress={() => void run(runImport)}>{t('import')}</Button><Button disabled={busy} onPress={() => setParsed(null)}>{t('cancel')}</Button></Stack>
     </Section>}
     {outcomes.length > 0 && <Section title={t('importReport')} actions={!parsed && <Stack direction="horizontal"><Button disabled={busy} onPress={() => setOutcomes([])}>{t('importAnother')}</Button><Button variant="primary" onPress={() => navigate('/')}>{t('goToVaults')}</Button></Stack>}>

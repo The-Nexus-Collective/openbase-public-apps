@@ -1,3 +1,4 @@
+import { vaultMessage } from '../vault-message'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection, usePeople } from '@openbase/app-sdk/react'
@@ -58,7 +59,7 @@ function DeletedScreen({ generation }: { generation: number }) {
           const content = readDeleted(key, page.vault, v.id, record)
           if (content) found.push({ vault: v.id, record, content })
         }
-      } catch (e) { problem = e instanceof Error ? e.message : t('somethingWrong') }
+      } catch (e) { problem = vaultMessage(e, t, 'somethingWrong') }
     }
     if (!alive() || request !== serial.current) return
     found.sort((a, b) => b.record.deletedAt.localeCompare(a.record.deletedAt))
@@ -78,7 +79,7 @@ function DeletedScreen({ generation }: { generation: number }) {
       setRows((old) => old?.filter((r) => r.record.id !== row.record.id) ?? old)
       setNotice(t('restoredItem', { title: row.content.title }))
     } catch (e) {
-      if (alive()) { setError(e instanceof Error ? e.message : t('somethingWrong')); void load() }
+      if (alive()) { setError(vaultMessage(e, t, 'somethingWrong')); void load() }
     } finally { if (alive()) setBusy(false) }
   }
 

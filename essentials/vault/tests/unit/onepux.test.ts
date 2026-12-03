@@ -1,3 +1,5 @@
+import { textFor } from '../../src/strings'
+import { vaultMessage } from '../../src/vault-message'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
@@ -288,4 +290,19 @@ it('writes and reproduces the shared 1PUX vectors that Vault for Mac parses too'
   const stored = JSON.parse(readFileSync(vectorPath, 'utf8')) as OnePuxVectors
   expect(stored).toEqual(vectors(base64urlnopad.decode(stored.archive)))
   expect(vectors(sampleExport()).cases).toEqual(stored.cases)
+})
+
+it('localizes a generated import report without changing export names or values', () => {
+  const t = textFor('pl')
+  const rows = [
+    item('006', { title: 'Untouched document name' }),
+    item('003', {}, { notesPlain: 'Untouched note' }),
+  ]
+  const [vault] = parseOnePux(pux([{ name: 'Me', vaults: [{ name: 'My vault', type: 'P', items: rows }] }]), { includeArchived: false, t }).vaults
+  expect(vault?.name).toBe('My vault')
+  expect(vault?.skipped).toEqual([{ title: 'Untouched document name', reason: 'Dokumenty nie są importowane.' }])
+  expect(vault?.items[0]?.content).toMatchObject({ title: 'Bez tytułu', notes: 'Untouched note' })
+  try { parseOnePux(strToU8('not a zip'), { includeArchived: false, t }) }
+  catch (error) { expect(vaultMessage(error, t)).toBe('Ten plik nie jest eksportem z 1Password (1PUX).'); return }
+  expect.unreachable('invalid import should fail')
 })

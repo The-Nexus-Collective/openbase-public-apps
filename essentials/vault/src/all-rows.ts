@@ -1,3 +1,4 @@
+import { VaultNotice, vaultMessage } from './vault-message'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection } from '@openbase/app-sdk/react'
@@ -38,11 +39,11 @@ export function useAllRows(generation: number, t: T) {
     let page = await vaultAction('listItems', { vault: v.id, limit: PAGE })
     if (!valid()) return null
     const first = page
-    if (first.vault.id !== v.id || first.vault.version < v.version) throw new Error(t('vaultChanged'))
+    if (first.vault.id !== v.id || first.vault.version < v.version) throw new VaultNotice('vaultChanged')
     const ownerKey = first.vault.owner === me.personId ? me.publicKey : trustedKeys().get(first.vault.owner)
     if (ownerKey && ownerKey !== first.senderPublicKey) {
       session.revoke(first.vault.keyId)
-      throw new Error(t('ownerKeyChanged'))
+      throw new VaultNotice('ownerKeyChanged')
     }
     const key = vaultKey(session, first, ownerKey)
     if (!key) return null
@@ -51,7 +52,7 @@ export function useAllRows(generation: number, t: T) {
     while (page.next) {
       page = await vaultAction('listItems', { vault: v.id, limit: PAGE, after: page.next })
       if (!valid()) return null
-      if (page.vault.id !== v.id || page.vault.version !== first.vault.version) throw new Error(t('vaultChanged'))
+      if (page.vault.id !== v.id || page.vault.version !== first.vault.version) throw new VaultNotice('vaultChanged')
       items.push(...page.items)
     }
     const keys = new Map<number, VaultKey | null>([[first.vault.keyVersion, key]])
@@ -78,7 +79,7 @@ export function useAllRows(generation: number, t: T) {
     setPublished(cache.snapshot())
   }
   const listed = vaults.items.map((v) => `${v.id}:${v.version}`).join()
-  useEffect(() => { if (session && !vaults.loading) void load().catch((e: Error) => alive() && setError(e.message)) }, [session, cache, vaults.loading, listed])
+  useEffect(() => { if (session && !vaults.loading) void load().catch((e: Error) => alive() && setError(vaultMessage(e, t))) }, [session, cache, vaults.loading, listed])
 
   // Changed or removed vaults are not rendered from a previous snapshot while
   // fetching. Unchanged rows stay available, including in Watchtower.
@@ -96,7 +97,7 @@ export function useAllRows(generation: number, t: T) {
     return result?.kind === 'ready' && result.value === null
   })
   const loadError = vaults.items.map(current).find((result) => result?.kind === 'error')
-  const error = actionError || (loadError?.kind === 'error' ? (loadError.error instanceof Error ? loadError.error.message : t('somethingWrong')) : '')
+  const error = actionError || (loadError?.kind === 'error' ? (vaultMessage(loadError.error, t)) : '')
 
   function savedRow(base: Vault, row: Row) {
     if (!alive() || row.vault.id !== base.id) return

@@ -1,3 +1,4 @@
+import { vaultMessage } from '../vault-message'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { usePeople, useReadAction } from '@openbase/app-sdk/react'
@@ -47,11 +48,11 @@ function AllItemsScreen({ generation }: { generation: number }) {
     if (!session || !rows) return
     touch(); setAsking(null); setOutcome(null); setProgress([0, 0])
     try {
-      const result = await retag({ api, rows, change, me: session.identity().personId, key: (v) => session.vault(v.keyId, v.keyVersion), seal: encrypt, onProgress: (done, total) => { touch(); setProgress([done, total]) } })
+      const result = await retag({ api, rows, change, me: session.identity().personId, key: (v) => session.vault(v.keyId, v.keyVersion), seal: encrypt, message: (error) => vaultMessage(error, t), onProgress: (done, total) => { touch(); setProgress([done, total]) } })
       setOutcome(result)
       if (change.kind === 'rename' && !result.failed) setFilter({ ...filter, tag: change.to })
       if (change.kind === 'delete' && !result.failed) setFilter({ ...filter, tag: '' })
-    } catch (e) { setOutcome({ changed: 0, skipped: [], failed: e instanceof Error ? e.message : t('somethingWrong') }) }
+    } catch (e) { setOutcome({ changed: 0, skipped: [], failed: vaultMessage(e, t, 'somethingWrong') }) }
     finally { setProgress(null) }
   }
 
@@ -71,7 +72,7 @@ function AllItemsScreen({ generation }: { generation: number }) {
       menu={content.username ? [{ id: 'user', label: t('copyUsername'), icon: 'copy', copy: content.username }] : undefined} quickActions={content.username ? ['user'] : undefined} onMenuSelect={touch}
       onPress={() => { touch(); navigate(`/vaults/${vault.id}/items/${record.id}`) }} />
   return <Page title={t('allItems')} icon="grid">
-    {(error || vaults.error) && <Banner tone="danger">{error || vaults.error?.message}</Banner>}
+    {(error || vaults.error) && <Banner tone="danger">{error || vaultMessage(vaults.error, t)}</Banner>}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerForAll', { vault: name(v) })}</Banner>)}
     {!rows ? <Progress label={t('loadingItems')} /> : <Section>
       <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next); setShown(PAGE) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void vaultAction('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchAllVaults')} t={t} />

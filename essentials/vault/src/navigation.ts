@@ -16,8 +16,13 @@ export const vaultTitle = (v: Pick<VaultEntry, 'id' | 'kind' | 'owner'>, labels:
 }
 export const isShared = (v: VaultEntry) => !!(v.editors?.length || v.viewers?.length)
 
-export function vaultNavigation(vaults: VaultEntry[], labels: Record<string, VaultLabel>, ownerName: (person: string) => string, me: string | null, t: T): AppNavigation {
-  const mine = (v: VaultEntry) => v.kind === 'personal' && v.owner === me
+export function sortedVaults<V extends Pick<VaultEntry, 'id' | 'kind' | 'owner'>>(vaults: V[], labels: Record<string, VaultLabel>, ownerName: (person: string) => string, me: string | null, t: T, locale: string): V[] {
+  const personal = (v: V) => v.kind === 'personal' && v.owner === me
+  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true })
+  return [...vaults].sort((a, b) => Number(personal(b)) - Number(personal(a)) || collator.compare(vaultTitle(a, labels, ownerName, t), vaultTitle(b, labels, ownerName, t)))
+}
+
+export function vaultNavigation(vaults: VaultEntry[], labels: Record<string, VaultLabel>, ownerName: (person: string) => string, me: string | null, t: T, locale = 'en'): AppNavigation {
   const entry = (v: VaultEntry): NavItem => {
     const label = labels[v.id]
     return {
@@ -27,8 +32,7 @@ export function vaultNavigation(vaults: VaultEntry[], labels: Record<string, Vau
       ...(isShared(v) ? { marker: 'users', markerLabel: t('shared') } : {}),
     }
   }
-  const sorted = [...vaults].sort((a, b) => Number(mine(b)) - Number(mine(a)) || vaultTitle(a, labels, ownerName, t).localeCompare(vaultTitle(b, labels, ownerName, t)))
-  return { page: '/', items: sorted.map(entry) }
+  return { page: '/', items: sortedVaults(vaults, labels, ownerName, me, t, locale).map(entry) }
 }
 
 export function useVaultNavigation(): AppNavigation {
@@ -36,6 +40,6 @@ export function useVaultNavigation(): AppNavigation {
   const { name } = usePeople(app)
   const labels = useSyncExternalStore(subscribeSession, vaultLabels)
   const me = useShellContext().user?.id ?? null
-  const { t } = useT()
-  return vaultNavigation(vaults.items, labels, name, me, t)
+  const { t, locale } = useT()
+  return vaultNavigation(vaults.items, labels, name, me, t, locale)
 }

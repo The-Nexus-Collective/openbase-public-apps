@@ -1,3 +1,4 @@
+import { VaultNotice, vaultMessage } from './vault-message'
 import type { MenuEntry } from '@openbase/app-sdk/ui'
 import type { VaultSession } from './crypto/session'
 import type { Contents } from './item'
@@ -60,16 +61,16 @@ export function newItem(session: VaultSession, page: TargetPage, ownerKey: strin
 export async function transfer(d: TransferDeps, source: Held, content: Contents, kind: TransferKind, to: string): Promise<Transferred> {
   const { t } = d
   const stopped = kind === 'move' ? blocked(source, d.me) : null
-  if (stopped) throw new Error(t('vaultBlocked', { vault: d.name(source.id), reason: t(REASON[stopped]) }))
+  if (stopped) throw new VaultNotice('vaultBlocked', { vault: d.name(source.id), reason: t(REASON[stopped]) })
   const page = await d.fetch(to)
   const reason = blocked(page.vault, d.me)
-  if (reason) throw new Error(t('vaultBlocked', { vault: d.name(to), reason: t(REASON[reason]) }))
+  if (reason) throw new VaultNotice('vaultBlocked', { vault: d.name(to), reason: t(REASON[reason]) })
   const item = newItem(d.session, page, d.ownerKey(page.vault.owner), content)
-  if (!item) throw new Error(t('ownerKeyChanged'))
+  if (!item) throw new VaultNotice('ownerKeyChanged')
   await d.save(item)
   if (kind === 'copy') return { text: t('copiedTo', { vault: d.name(to) }) }
   try { await d.remove() } catch (e) {
-    return { text: t('copiedNotRemoved', { to: d.name(to), from: d.name(source.id), reason: e instanceof Error ? e.message : t('somethingWrong') }), kept: true }
+    return { text: t('copiedNotRemoved', { to: d.name(to), from: d.name(source.id), reason: vaultMessage(e, t) }), kept: true }
   }
   return { text: t('movedTo', { vault: d.name(to) }) }
 }

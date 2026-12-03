@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { EMPTY, MAX_ITEM_TEXT, type Contents, type Field } from '../item'
 import type { ParsedItem, ParsedVault } from './onepux'
+import type { T } from '../strings'
 
 type Column = 'title' | 'url' | 'username' | 'email' | 'password' | 'otp' | 'notes' | 'favorite' | 'archived' | 'tags' | 'folder' | 'type' | 'fields' | 'ignored' | 'other'
 export type CsvReasons = { archived: string; tooLarge: string }
@@ -73,14 +74,14 @@ function host(url: string): string {
   return ''
 }
 
-function custom(value: string): Field[] {
+function custom(value: string, t?: T): Field[] {
   return value.split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.trim()).map((line) => {
     const at = line.indexOf(': ')
-    return at < 0 ? field('Field', line) : field(line.slice(0, at).trim(), line.slice(at + 2))
+    return at < 0 ? field(t?.('importField') ?? 'Field', line) : field(line.slice(0, at).trim(), line.slice(at + 2))
   })
 }
 
-function item(headers: string[], cols: Column[], row: string[], splitUris: boolean): Contents {
+function item(headers: string[], cols: Column[], row: string[], splitUris: boolean, t?: T): Contents {
   const content: Contents = { ...EMPTY, urls: [], tags: [], sections: [] }
   let email = '', note = false
   const urls: string[] = [], fields: Field[] = [], others: Field[] = []
@@ -100,7 +101,7 @@ function item(headers: string[], cols: Column[], row: string[], splitUris: boole
       case 'tags': content.tags.push(...value.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean)); break
       case 'folder': content.tags.push(value.trim().replaceAll('\\', '/')); break
       case 'type': note = ['note', 'securenote'].includes(key(value)); break
-      case 'fields': fields.push(...custom(value)); break
+      case 'fields': fields.push(...custom(value, t)); break
       case 'other': others.push(field(headers[i]!.trim(), value)); break
     }
   })
@@ -112,14 +113,14 @@ function item(headers: string[], cols: Column[], row: string[], splitUris: boole
   const login = !note && [content.username, content.password, content.url, content.totp].some(Boolean)
   content.kind = login ? 'login' : 'note'
   content.type = login ? 'Login' : 'Secure Note'
-  if (!content.title) content.title = host(content.url) || content.username || 'Untitled'
-  for (const [title, list] of [['Custom fields', fields], ['Other fields', others]] as const) {
+  if (!content.title) content.title = host(content.url) || content.username || (t?.('importUntitled') ?? 'Untitled')
+  for (const [title, list] of [[t?.('importCustomFields') ?? 'Custom fields', fields], [t?.('importOtherFields') ?? 'Other fields', others]] as const) {
     if (list.length) content.sections.push({ title, fields: list })
   }
   return content
 }
 
-export function parseCsv(bytes: Uint8Array, options: { includeArchived: boolean; reasons: CsvReasons }): { vaults: ParsedVault[] } {
+export function parseCsv(bytes: Uint8Array, options: { includeArchived: boolean; reasons: CsvReasons; t?: T }): { vaults: ParsedVault[] } {
   let text: string
   try { text = new TextDecoder().decode(bytes) } finally { bytes.fill(0) }
   const lines = csvRows(text).filter((row) => row.some((cell) => cell.trim()))
@@ -131,7 +132,7 @@ export function parseCsv(bytes: Uint8Array, options: { includeArchived: boolean;
   const vault: ParsedVault = { name: sourceName(headers), shared: false, personal: true, items: [], skipped: [] }
   const seen = new Map<string, number>()
   for (const row of lines) {
-    const content = item(headers, cols, row, splitUris)
+    const content = item(headers, cols, row, splitUris, options.t)
     if (content.archived && !options.includeArchived) { vault.skipped.push({ title: content.title, reason: options.reasons.archived }); continue }
     if (new TextEncoder().encode(JSON.stringify(content)).length > MAX_ITEM_TEXT) { vault.skipped.push({ title: content.title, reason: options.reasons.tooLarge }); continue }
     const digest = bytesToHex(sha256(new TextEncoder().encode(row.join('\u001f'))))

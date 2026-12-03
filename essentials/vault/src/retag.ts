@@ -21,6 +21,7 @@ export async function retag(options: {
   me: string
   key: (vault: HeldVault) => VaultKey
   seal: (key: VaultKey, content: Contents, context: ItemContext) => string
+  message?: (error: unknown) => string
   onProgress: (done: number, total: number) => void
 }): Promise<RetagResult> {
   const { api, change, me, key, seal, onProgress } = options
@@ -54,7 +55,7 @@ export async function retag(options: {
         onProgress(done, todo.length)
       }
     } catch (e) {
-      result.failed = e instanceof Error ? e.message : String(e)
+      result.failed = options.message ? options.message(e) : e instanceof Error ? e.message : String(e)
     }
   }
   return result

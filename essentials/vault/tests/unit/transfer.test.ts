@@ -1,3 +1,4 @@
+import { vaultMessage } from '../../src/vault-message'
 import { afterAll, expect, it } from 'vitest'
 import { VaultKey, type Ciphertext, type Identity } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
@@ -69,8 +70,8 @@ it('moves by saving into the target first and deleting from the source second, a
   const moved = deps({ work: page })
   expect(await transfer(moved.d, vault('personal'), login, 'move', 'work')).toEqual({ text: 'Moved to Work.' })
   expect(moved.calls).toEqual(['fetch:work', 'save:work', 'remove'])
-  const failed = deps({ work: page }, { remove: async () => { throw new Error('The vault changed') } })
-  expect(await transfer(failed.d, vault('personal'), login, 'move', 'work')).toEqual({ text: 'Copied to Work, but it could not be removed from Personal, so both copies are kept: The vault changed', kept: true })
+  const failed = deps({ work: page }, { remove: async () => { throw Object.assign(new Error('The vault changed'), { code: 'conflict' }) } })
+  expect(await transfer(failed.d, vault('personal'), login, 'move', 'work')).toEqual({ text: 'Copied to Work, but it could not be removed from Personal, so both copies are kept: The vault changed. Refresh and try again.', kept: true })
 })
 
 it('refuses to move out of a view-only vault, into a frozen one or into one whose owner is not verified, before anything is saved', async () => {
@@ -78,7 +79,7 @@ it('refuses to move out of a view-only vault, into a frozen one or into one whos
   const { page: theirs } = await target('theirs', bob, { editors: ['alice'] })
   const run = async (source: ReturnType<typeof vault>, to: string, pages: Record<string, TargetPage>) => {
     const { d, saved } = deps(pages)
-    const outcome = await transfer(d, source, login, 'move', to).then(() => 'done', (e: Error) => e.message)
+    const outcome = await transfer(d, source, login, 'move', to).then(() => 'done', (e: unknown) => vaultMessage(e, t))
     return [outcome, saved.length]
   }
   expect(await run(vault('personal', { owner: 'bob' }), 'work', { work: frozen })).toEqual(['Personal (view only)', 0])
