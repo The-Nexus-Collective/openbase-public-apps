@@ -1,0 +1,135 @@
+import type { StatutoryType } from '../rules/leave'
+
+export const ABSENCE_STATES = ['requested', 'approved', 'rejected', 'withdrawn', 'cancelled'] as const
+export type AbsenceState = (typeof ABSENCE_STATES)[number]
+export const APPROVAL_MODES = ['request', 'grant', 'none'] as const
+export const COUNTS = ['annual', 'own', 'none'] as const
+export const PARTS = ['statutory', 'contractual', 'company'] as const
+export type Part = (typeof PARTS)[number]
+export const ENTRY_KINDS = ['grant', 'booking', 'adjustment', 'expiry', 'reduction', 'payout'] as const
+export type EntryKind = (typeof ENTRY_KINDS)[number]
+export const UNITS = ['days', 'hours'] as const
+export type Unit = (typeof UNITS)[number]
+export const ROUNDINGS = ['up-half', 'nearest-half', 'none'] as const
+export type Rounding = (typeof ROUNDINGS)[number]
+
+/** The account every type that takes annual leave draws on. */
+export const ANNUAL = 'annual'
+
+/** A type as Leave applies it: the definition plus the company's choices. */
+export type TypeDef = StatutoryType & {
+  /** `builtin`: every country; `statutory`: from the pack; `company`: the company's own. */
+  source: 'builtin' | 'statutory' | 'company'
+  /** The company type's own name; others are named by their key in every language. */
+  name: string | null
+  shown: boolean
+  halfDays: boolean
+  active: boolean
+  limitDays: number | null
+}
+
+const builtin = (key: string, t: Partial<TypeDef> & Pick<TypeDef, 'category' | 'counts' | 'approval'>): TypeDef => ({
+  key,
+  away: true,
+  health: false,
+  interruptsLeave: false,
+  reducesAnnual: false,
+  source: 'builtin',
+  name: null,
+  shown: false,
+  halfDays: true,
+  active: true,
+  limitDays: null,
+  ...t,
+})
+
+/**
+ * The types every country has (L19, L26). Packs add their statutory ones; a pack type with the same category
+ * as a built-in one does not replace it.
+ */
+export const BUILTIN_TYPES: readonly TypeDef[] = [
+  builtin('vacation', { category: 'paid-vacation', counts: 'annual', approval: 'request' }),
+  builtin('sick', { category: 'sick', counts: 'none', approval: 'none', health: true, interruptsLeave: true }),
+  builtin('unpaid', { category: 'unpaid', counts: 'none', approval: 'request', reducesAnnual: true }),
+  builtin('special', { category: 'special', counts: 'none', approval: 'request' }),
+  builtin('business-trip', { category: 'other', counts: 'none', approval: 'request', away: false, shown: true }),
+  builtin('training', { category: 'other', counts: 'none', approval: 'request', away: false, shown: true }),
+  // L26: an optional day type for hybrid teams that plan office days; off by default, never an absence.
+  builtin('home-office', { category: 'other', counts: 'none', approval: 'request', away: false, shown: true, active: false }),
+]
+
+/** The company's row for a type: its own type, or its choices about a built-in or statutory one. */
+export type TypeRow = {
+  key: string
+  name?: string | null
+  category?: TypeDef['category'] | null
+  counts?: TypeDef['counts'] | null
+  limitDays?: number | null
+  approval?: TypeDef['approval'] | null
+  away?: boolean | null
+  shown?: boolean | null
+  halfDays?: boolean | null
+  active?: boolean | null
+}
+
+/** Whether a key names a company type. */
+export const isCompanyKey = (key: string) => /^c-[a-z0-9-]{1,56}$/.test(key)
+
+/**
+ * Every type of a legal entity: the built-in ones, the pack's statutory ones and the company's own, with the
+ * company's choices applied. Sickness is never shown to colleagues, and legal types keep how they are approved.
+ */
+export function typesFor(statutory: readonly StatutoryType[], rows: readonly TypeRow[]): TypeDef[] {
+  const byKey = new Map(rows.map((r) => [r.key, r]))
+  const known: TypeDef[] = [
+    ...BUILTIN_TYPES,
+    ...statutory.map((s): TypeDef => ({ source: 'statutory', name: null, shown: false, halfDays: true, active: true, limitDays: null, ...s })),
+  ]
+  const out = known.map((t): TypeDef => {
+    const r = byKey.get(t.key)
+    if (!r) return t
+    return {
+      ...t,
+      active: r.active ?? t.active,
+      shown: !t.health && (r.shown ?? t.shown),
+      halfDays: r.halfDays ?? t.halfDays,
+      // A company may ask for approval of a built-in type it books freely, never drop one the law leaves open.
+      approval: t.source === 'builtin' && r.approval ? r.approval : t.approval,
+    }
+  })
+  for (const r of rows) {
+    if (!isCompanyKey(r.key)) continue
+    out.push({
+      key: r.key,
+      category: r.category ?? 'other',
+      counts: r.counts ?? 'none',
+      approval: r.approval ?? 'request',
+      away: r.away ?? true,
+      health: false,
+      interruptsLeave: false,
+      reducesAnnual: false,
+      source: 'company',
+      name: r.name ?? r.key,
+      shown: r.shown ?? false,
+      halfDays: r.halfDays ?? true,
+      active: r.active ?? true,
+      limitDays: r.counts === 'own' ? (r.limitDays ?? 0) : null,
+    })
+  }
+  return out
+}
+
+/** The type a manager sees: the type, or sick for every kind of sickness (L11). */
+export const teamTypeOf = (t: TypeDef) => (t.health ? 'sick' : t.key)
+
+/** The kind of sickness only the person and HR see, when it is more than plain sickness. */
+export const healthTypeOf = (t: TypeDef) => (t.health && t.key !== 'sick' ? t.key : null)
+
+/** The type an absence really has. */
+export const typeOfAbsence = (a: { type: string; healthType?: string | null }) => a.healthType || a.type
+
+/** What colleagues see: the type when HR shows it, else nothing (away). */
+export const shownAsOf = (t: TypeDef) => (t.shown && !t.health ? t.key : null)
+
+/** Approvals' kind: lower-case letters, digits and dashes. */
+export const approvalKind = (key: string) => key.replace(/[^a-z0-9-]/g, '-')

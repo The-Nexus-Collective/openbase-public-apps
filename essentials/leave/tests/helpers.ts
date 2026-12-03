@@ -1,0 +1,54 @@
+import { createTestClient, fakeHolder, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+
+export const hr = createTestClient(app)
+export const as = (persona: TestPersona) => createTestClient(app, { as: persona })
+export const people = TEST_PEOPLE
+/** Another app of the workspace calling as itself, e.g. Time asking absence@1. */
+export const caller = createTestClient(app, { app: 'caller' })
+
+export async function settle(): Promise<void> {
+  const res = await hr.triggers.settle()
+  if (!res.settled) throw new Error(`${res.open} trigger run(s) still open`)
+}
+
+/**
+ * HR Core as Leave reads it: one legal entity in a country without a pack, the employee and the manager of the
+ * test people with an employment since 2026, full time with 30 contractual days. Every day is a working day of
+ * 8 hours (a fake holder answers the same for every day), so tests ask for Monday to Friday.
+ */
+export async function company(country = 'FR') {
+  const entities = await fakeHolder('legal-entity@1', { records: [{ name: 'Acme SAS', country }] })
+  const [entity] = entities.refs as [string]
+  const persons = await fakeHolder('employee@1', {
+    records: [
+      { firstName: 'Test', lastName: 'Employee', account: people.employee.id },
+      { firstName: 'Test', lastName: 'Manager', account: people.manager.id },
+      { firstName: 'Test', lastName: 'Colleague', account: people.colleague.id },
+    ],
+  })
+  const [employee, manager, colleague] = persons.refs as [string, string, string]
+  const jobs = await fakeHolder('employment@1', {
+    records: [
+      { employee, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager },
+      { employee: manager, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee' },
+      { employee: colleague, legalEntity: entity, startDate: '2026-01-01', relationship: 'employee', manager },
+    ],
+  })
+  const [eEmployee, eManager, eColleague] = jobs.refs as [string, string, string]
+  await fakeHolder('working-time@1', {
+    records: [eEmployee, eManager, eColleague].map((employment) => ({ employment, validFrom: '2026-01-01', weeklyHours: 40, fullTimeHours: 40, fte: 1, daysPerWeek: 5, leaveEntitlement: 30 })),
+    answers: { plannedHours: { result: { date: '2027-03-01', hours: 8, scheduled: 8, reason: 'working' } } },
+  })
+  return { entity, employee, manager, eEmployee, eManager, eColleague, jobs }
+}
+
+export type Company = Awaited<ReturnType<typeof company>>
+
+/** Monday 1 March 2027 plus `n` days. */
+export const day = (n: number) => {
+  const d = new Date(Date.UTC(2027, 2, 1 + n))
+  return d.toISOString().slice(0, 10)
+}
+
+export type Made = { id: string; state: string; amount: number; unit: string; warning: string | null }

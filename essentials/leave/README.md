@@ -11,6 +11,54 @@ Till releases it. What it does and why is in
 `docs/designs/hr-bundle/leave/checklist.md` (L1–L28, PQ1–PQ16) and
 `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
 
+## What people do
+
+- **My leave** (`/`): the account per leave year and part (statutory,
+  contractual, company) with what is granted, taken, left and when it
+  expires, what open requests hold, and the person's absences. "Request
+  absence" counts the working days (or hours) before it is sent.
+- **Absence** (`/absences/:id`): the details, and Approve, Reject, Withdraw
+  or Cancel for those who may.
+- **Team** (`/team`): the reports' requests waiting for a decision in Leave,
+  for workspaces without Approvals (HR sees everyone's).
+- **Setup** (`/setup`, HR for leave): types on or off and shown to
+  colleagues, company types, the leave policy.
+
+## How it works
+
+- **HR Core** (ADR 0007): Leave reads `employee@1` (the account),
+  `employment@1`, `legal-entity@1` (the country picks the pack) and
+  `working-time@1` (contractual days, and each day's planned hours from
+  `personDays`; until HR Core offers it on the contract, from
+  `plannedHours` per day, at most 93 days per request). For the nightly
+  sync HR names Leave among HR Core's apps that read people.
+- **Requests** (`requestAbsence`): inside one employment, no overlap, the
+  days counted neutrally (a day's share of a working day, or its hours;
+  holidays and days off take nothing), the balance after open requests and
+  a type's own yearly limit checked; HR may book beyond with a warning
+  (L20). Types that need approval go to **Approvals** as the app
+  (`approval@1`, kind = the type, attributes days, type, team, location
+  and legal entity, the employment in `records`); without Approvals the
+  manager decides in Leave (`decideAbsence`) and is told. Sickness, types
+  booked at once and bookings by HR or the manager are approved by the app.
+- **The account** (`ledger`, a journal) is posted only by the app and HR:
+  `syncAccount` posts the grants the pack and policy give per leave year
+  and the booking of each approved absence in the order of use (L6), and
+  reverses bookings of absences that were withdrawn, rejected or cancelled.
+  It runs after every decision, when HR Core changes an employment, on
+  HR's `recalculate` and every night. HR adds adjustments with a reason.
+- **Who sees what** (L11): colleagues see that someone is away and the
+  types HR shows; the manager the type, every sickness as `sick`; the kind
+  of sickness (`healthType`), only the person and HR.
+- **`absence@1`**: `absentOn` and `days` (`absentDays`) answer who is away
+  and for how many hours, never why; other apps call them as themselves
+  once HR allowed them (`allowApp`).
+
+Built-in types every country has: vacation, sick, unpaid, special,
+business trip, training and the home-office day (off until HR switches it
+on, never an absence; L26). Packs add their statutory types; companies add
+their own (`c-…`).
+
 ## Country rule packs
 
 The law comes from packs in `rules/`, never from the core:

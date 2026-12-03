@@ -1,5 +1,5 @@
 {
-  "summary": "Leave keeps the leave, sickness and other absences of a company's people and holds absence@1 (ADR 0007). It is built in steps (OPEN-187) and is experimental and held back until Till releases it. The law comes from country rule packs (docs/designs/hr-bundle/country-rule-packs.md): a country-neutral core asks the pack of the employment's legal entity country, by dated legal values and a few pure rule functions; Germany and Poland come first. A legal entity in a country without a pack, or without a country, gets the neutral pack: only the company's own settings apply and HR sees that nothing is checked against the law. Company settings per legal entity apply from a day on and may only move a legal value inside the room the pack allows; one resting on an agreement names it.",
+  "summary": "Leave keeps the leave, sickness and other absences of a company's people and defines and holds absence@1 (ADR 0007 §5): person, employment, the days, half days and whether the person is away, never the type or a reason. It reads people, employments, working time and the legal entity's country from HR Core (employee@1, employment@1, working-time@1, legal-entity@1) and asks Approvals (approval@1) about requests. The law comes from country rule packs (docs/designs/hr-bundle/country-rule-packs.md): a country-neutral core asks the pack of the employment's legal entity country; a country without one gets the neutral pack and HR sees that nothing is checked against the law. A person asks for an absence: Leave counts the working days, or hours where the pack says so, from HR Core's planned hours (holidays and days off take nothing), refuses overlaps, more than the account holds after open requests (HR books beyond with a warning) and more than a type's own yearly limit. Types that need approval go to Approvals as the app; without Approvals the manager decides in Leave. Sickness, types booked at once and bookings by HR or the manager are approved at once. The leave account is a journal per employment, leave year and part (statutory, contractual, company) that only the app posts: grants the rules give and bookings of approved absences in the order of use (the part that expires first, the older year, statutory before contractual); a change is a reversal and a new entry, HR adjusts with a reason. Colleagues see that someone is away and the types HR shows; managers the type, every sickness only as sick; the kind of sickness only the person and HR. Experimental and held back until Till releases it (OPEN-187).",
   "collections": {
     "settings": {
       "label": "Company settings",
@@ -66,6 +66,672 @@
           "validFrom"
         ]
       ]
+    },
+    "types": {
+      "label": "Absence types",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Key",
+          "description": "A built-in or statutory type’s key, or the company type’s own, starting with c-."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "search": true,
+          "label": "Name",
+          "description": "The name of a company type; built-in and statutory types are named in every language by Leave."
+        },
+        "category": {
+          "type": "enum",
+          "values": [
+            "paid-vacation",
+            "unpaid",
+            "sick",
+            "child-sick",
+            "maternity",
+            "parental",
+            "care",
+            "special",
+            "other"
+          ],
+          "label": "Payroll category"
+        },
+        "counts": {
+          "type": "enum",
+          "values": [
+            "annual",
+            "own",
+            "none"
+          ],
+          "label": "Takes",
+          "description": "annual: takes annual leave; own: has its own yearly limit; none: takes nothing."
+        },
+        "limitDays": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Days a year",
+          "description": "The yearly limit of a company type that has its own."
+        },
+        "approval": {
+          "type": "enum",
+          "values": [
+            "request",
+            "grant",
+            "none"
+          ],
+          "label": "Approval",
+          "description": "request: Approvals decides; grant: booked at once, the manager told; none: booked at once."
+        },
+        "away": {
+          "type": "boolean",
+          "label": "Away",
+          "description": "Off for work elsewhere: a business trip, training, a home-office day."
+        },
+        "shown": {
+          "type": "boolean",
+          "label": "Shown to colleagues",
+          "description": "Colleagues see the type’s name in the team calendar; never for sickness."
+        },
+        "halfDays": {
+          "type": "boolean",
+          "label": "Half days"
+        },
+        "active": {
+          "type": "boolean",
+          "label": "On"
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ]
+    },
+    "policies": {
+      "label": "Policies",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Type"
+        },
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref, or * for every legal entity without its own."
+        },
+        "fromYear": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2000,
+          "max": 2200,
+          "label": "From year"
+        },
+        "extraDays": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "label": "Extra days",
+          "description": "Days the company adds each year, on top of the contract."
+        },
+        "defaultDays": {
+          "type": "number",
+          "min": 0,
+          "max": 366,
+          "label": "Days when the contract names none"
+        },
+        "negativeDays": {
+          "type": "number",
+          "min": 0,
+          "max": 100,
+          "label": "Below zero",
+          "description": "How many days a request may take beyond the balance."
+        },
+        "rounding": {
+          "type": "enum",
+          "values": [
+            "up-half",
+            "nearest-half",
+            "none"
+          ],
+          "label": "Rounding of contractual days"
+        },
+        "contractualExpires": {
+          "type": "string",
+          "maxLength": 5,
+          "label": "Contractual days expire",
+          "description": "MM-DD of the next year on which carried-over contractual days expire; empty: as the statutory ones."
+        }
+      },
+      "unique": [
+        [
+          "type",
+          "legalEntity",
+          "fromYear"
+        ]
+      ]
+    },
+    "facts": {
+      "label": "Facts for the rules",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "flag",
+            "previous"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Fact",
+          "description": "A flag the pack declares, or a figure of the previous employer."
+        },
+        "value": {
+          "type": "number",
+          "label": "Figure"
+        },
+        "from": {
+          "type": "date",
+          "label": "From"
+        },
+        "to": {
+          "type": "date",
+          "label": "Until"
+        }
+      }
+    },
+    "absences": {
+      "label": "Absences",
+      "access": {
+        "owner": "person",
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "manager",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment",
+          "description": "The employment@1 ref of HR Core."
+        },
+        "type": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Type",
+          "description": "The type; sick for every kind of sickness, whose kind is in healthType.",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "healthType": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Kind of sickness",
+          "description": "A health type other than plain sickness (a sick child, maternity protection): only the person and HR.",
+          "access": {
+            "read": [
+              "owner",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "write": [
+              "owner",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "shownAs": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Shown to colleagues",
+          "description": "The type when HR shows it to colleagues; empty: away."
+        },
+        "startDate": {
+          "type": "date",
+          "required": true,
+          "label": "From"
+        },
+        "endDate": {
+          "type": "date",
+          "required": true,
+          "label": "Until"
+        },
+        "half": {
+          "type": "enum",
+          "values": [
+            "none",
+            "start",
+            "end",
+            "both"
+          ],
+          "label": "Half days"
+        },
+        "away": {
+          "type": "enum",
+          "values": [
+            "yes",
+            "no"
+          ],
+          "required": true,
+          "label": "Away"
+        },
+        "amount": {
+          "type": "number",
+          "label": "Takes",
+          "description": "Days or hours it takes from the account.",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "unit": {
+          "type": "enum",
+          "values": [
+            "days",
+            "hours"
+          ],
+          "label": "Unit"
+        },
+        "days": {
+          "type": "json",
+          "label": "Days",
+          "description": "Each day with its share, planned hours and amount: [{ date, share, hours, amount }].",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "comment": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Comment",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        },
+        "bookedBy": {
+          "type": "person",
+          "label": "Booked by",
+          "description": "HR or the manager who booked it for the person."
+        },
+        "approval": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Approval",
+          "description": "The approval@1 ref of the request in Approvals."
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "requested",
+            "approved",
+            "rejected",
+            "withdrawn",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "State"
+        },
+        "decidedBy": {
+          "type": "person",
+          "label": "Decided by"
+        },
+        "decidedAt": {
+          "type": "datetime",
+          "label": "Decided at"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note",
+          "access": {
+            "read": [
+              "owner",
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ]
+          }
+        }
+      },
+      "lifecycle": {
+        "field": "state",
+        "initial": "requested",
+        "transitions": {
+          "approve": {
+            "from": [
+              "requested"
+            ],
+            "to": "approved",
+            "label": "Approve",
+            "by": [
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "approval"
+            ]
+          },
+          "reject": {
+            "from": [
+              "requested"
+            ],
+            "to": "rejected",
+            "label": "Reject",
+            "by": [
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note",
+              "approval"
+            ]
+          },
+          "withdraw": {
+            "from": [
+              "requested"
+            ],
+            "to": "withdrawn",
+            "label": "Withdraw",
+            "by": [
+              "owner",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "note"
+            ]
+          },
+          "cancel": {
+            "from": [
+              "approved"
+            ],
+            "to": "cancelled",
+            "label": "Cancel",
+            "by": [
+              "manager",
+              "role:leaveAdmin",
+              "admin",
+              "app"
+            ],
+            "sets": [
+              "decidedBy",
+              "decidedAt",
+              "note"
+            ]
+          }
+        },
+        "final": [
+          "rejected",
+          "withdrawn",
+          "cancelled"
+        ]
+      },
+      "opens": "/absences/:id"
+    },
+    "ledger": {
+      "label": "Leave account",
+      "kind": "journal",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "manager",
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "employment": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Employment"
+        },
+        "account": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Account",
+          "description": "annual for the leave account."
+        },
+        "year": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 2000,
+          "max": 2200,
+          "label": "Leave year"
+        },
+        "part": {
+          "type": "enum",
+          "values": [
+            "statutory",
+            "contractual",
+            "company"
+          ],
+          "required": true,
+          "label": "Part"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "grant",
+            "booking",
+            "adjustment",
+            "expiry",
+            "reduction",
+            "payout"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "amount": {
+          "type": "number",
+          "required": true,
+          "label": "Amount",
+          "description": "Positive: granted; negative: taken or expired."
+        },
+        "unit": {
+          "type": "enum",
+          "values": [
+            "days",
+            "hours"
+          ],
+          "required": true,
+          "label": "Unit"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "What",
+          "description": "annual, supplementary, disability, carry-over …"
+        },
+        "rule": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Rule",
+          "description": "The pack’s rule code, e.g. de.LD2.pro-rata."
+        },
+        "keys": {
+          "type": "json",
+          "label": "Values used",
+          "description": "The dated value keys the rule read."
+        },
+        "absence": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Absence",
+          "description": "The absence a booking belongs to."
+        },
+        "on": {
+          "type": "date",
+          "label": "For day"
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Reason"
+        }
+      },
+      "amounts": [
+        "amount"
+      ]
+    },
+    "connections": {
+      "label": "Connected apps",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:leaveAdmin",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "apps": {
+          "type": "apps",
+          "label": "Apps",
+          "description": "Apps that may ask who is absent."
+        }
+      }
     }
   },
   "roles": {
@@ -79,6 +745,66 @@
     "countryRules": {
       "effect": "read",
       "description": "Which leave law applies to a legal entity’s country: `reviewed` (a country pack a lawyer reviewed), `not-reviewed` (a pack that applies but is not reviewed yet), `no-rules` (a country without a pack: only the company’s own settings apply, nothing is checked against the law) or `no-country` (the legal entity has no country in HR Core)."
+    },
+    "account": {
+      "effect": "read",
+      "description": "The leave account of a person (the caller when left out; the manager reads their reports’, HR everyone’s): per leave year and part (statutory, contractual, company) what is granted, taken and left, when it expires, what open requests hold and what is available today, in the account’s unit (days or hours, by the country pack). Also the country rules that apply and the types the person may ask for."
+    },
+    "requestAbsence": {
+      "effect": "write",
+      "description": "Requests an absence for the calling person, or books one for someone else (HR for leave, or the person’s manager). Counts the working days or hours it takes from HR Core’s planned hours (holidays and days off take nothing), checks overlaps, the leave balance after open requests and a type’s own yearly limit, and keeps it as requested. Approvals decides types that need approval; types without, sickness and bookings by HR or the manager are approved at once. Answers the absence with what it takes."
+    },
+    "withdrawAbsence": {
+      "effect": "write",
+      "description": "Withdraws a requested absence that is not decided yet: the person who asked, or HR for leave. A request waiting in Approvals is withdrawn there too."
+    },
+    "decideAbsence": {
+      "effect": "write",
+      "description": "Approves or rejects a requested absence in Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told."
+    },
+    "cancelAbsence": {
+      "effect": "write",
+      "description": "Cancels an approved absence: the person’s manager or HR for leave. Its days go back to the account; the person is told."
+    },
+    "absentOn": {
+      "effect": "read",
+      "description": "Whether a person is absent on a day (absence@1 absentOn): an approved absence that takes them away; a half day counts with share 0.5. Work elsewhere is not absent. No type, no reason. Apps allowed under Connected apps call it as themselves."
+    },
+    "absentDays": {
+      "effect": "read",
+      "description": "The approved absences of one employment for each day from `from` to `to` (absence@1 days, at most 366 days): the absent share of the day, the planned hours it covers and whether it takes the person away. Days without one are left out. No type, no reason."
+    },
+    "saveType": {
+      "effect": "write",
+      "description": "Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, and for built-in types whether approval is asked. HR for leave."
+    },
+    "savePolicy": {
+      "effect": "write",
+      "description": "Sets the leave policy of a legal entity (or * for all) from a leave year on: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, and when carried-over contractual days expire (MM-DD of the next year). A change applies from the next leave year. HR for leave."
+    },
+    "saveSetting": {
+      "effect": "write",
+      "description": "Sets a company setting of a legal entity from a day on. A setting that moves a legal value (the notice date, the certificate day, a settlement period) must stay inside the room the country pack allows; one that goes further must rest on a collective agreement, works agreement or work regulations, named in `reference`. HR for leave."
+    },
+    "saveFact": {
+      "effect": "write",
+      "description": "Records a dated fact about one employment that the country pack reads and HR Core does not keep yet: a flag the pack declares (e.g. first-employment, reduced-daily-norm), or a figure of the previous employer from the work certificate (e.g. on-demand days used). No reason is kept. HR for leave."
+    },
+    "adjustAccount": {
+      "effect": "write",
+      "description": "Books an adjustment on a leave account with a reason, in the account’s unit: days or hours added (positive) or taken (negative) in one leave year and part, e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR for leave."
+    },
+    "recalculate": {
+      "effect": "write",
+      "description": "Brings one employment’s leave account in line with the rules now: the grants of each leave year and the bookings of its absences. HR for leave."
+    },
+    "allowApp": {
+      "effect": "write",
+      "description": "Lets another app of the workspace (Time, Approvals, shift planning) ask absence@1 as itself who is absent and for how many hours, never why; or takes that back. HR for leave."
+    },
+    "listTypes": {
+      "effect": "read",
+      "description": "Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off."
     }
   },
   "rules": [
@@ -86,7 +812,98 @@
       "id": "R1",
       "text": "The law of an employment comes from the pack of its legal entity's country; any other country, or none, gets the neutral pack, which has no legal values. HR sees whether country rules apply, whether a lawyer reviewed them, or that none apply.",
       "enforcedBy": [
-        "countryRules"
+        "countryRules",
+        "account"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "An absence lies inside one employment, overlaps no other open absence of the person, and takes the working days (or hours) HR Core plans on its days; holidays and days off take nothing, and a type that takes leave needs at least one working day.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A type that needs approval goes to Approvals as the app; without Approvals the person's manager or HR decides in Leave. The person never decides their own. Sickness, types booked at once and bookings by HR or the manager are approved by the app at once.",
+      "enforcedBy": [
+        "decideAbsence",
+        "absences.approve",
+        "absences.reject",
+        "absences.withdraw",
+        "absences.cancel"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only the app and HR write the leave account. The app posts the grants the rules give per leave year and part and books each approved absence in the order of use; a withdrawn, rejected or cancelled absence gives its days back by reversal, never by an edit.",
+      "enforcedBy": [
+        "ledger.access",
+        "ledger.journal",
+        "absences.cancel",
+        "withdrawAbsence",
+        "cancelAbsence"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A person cannot take more leave than the account holds after their open requests, plus what the policy lets go below zero, nor more of a type than its own yearly limit; HR may book beyond either, with a warning.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Colleagues see that someone is away and the name of types HR shows; the manager sees the type, every sickness only as sick; the kind of sickness, the amount and the comment only the person, their manager (not the kind) and HR.",
+      "enforcedBy": [
+        "absences.access",
+        "absences.type",
+        "absences.healthType",
+        "ledger.access",
+        "facts.access"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Only HR for leave or the person's manager books an absence for someone else; a kind of sickness beyond plain sickness only the person or HR records.",
+      "enforcedBy": [
+        "requestAbsence"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "absence@1 answers who is away and for how many hours, never the type or a reason; apps ask as themselves only after HR allowed them.",
+      "enforcedBy": [
+        "absentOn",
+        "absentDays",
+        "allowApp"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The person, their manager and HR read a leave account: granted, taken and left per leave year and part, when it expires, and what open requests hold.",
+      "enforcedBy": [
+        "account"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Only HR for leave sets up types, policies, company settings and facts for the rules, adjusts an account with a reason and recalculates it; a company type is named and starts with c-, a policy changes from the next leave year, a setting resting on an agreement names it.",
+      "enforcedBy": [
+        "saveType",
+        "savePolicy",
+        "saveSetting",
+        "saveFact",
+        "adjustAccount",
+        "recalculate",
+        "listTypes"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "When HR Core changes an employment, or every night, the leave account is brought in line with the rules.",
+      "enforcedBy": [
+        "recalculate"
       ]
     }
   ],
@@ -95,6 +912,7 @@
       "id": "S1",
       "rule": "R1",
       "covers": [],
+      "expect": "allowed",
       "given": "a pack for one country and the neutral pack",
       "when": "Leave picks the rules for legal entities in that country, in another country and without a country",
       "then": "the first gets its country's pack (not reviewed until a lawyer did), the others the neutral pack, and HR is told which"
@@ -105,10 +923,240 @@
       "covers": [
         "countryRules"
       ],
+      "expect": "allowed",
       "given": "a member",
       "when": "they ask which rules apply to a legal entity in France and to one without a country",
       "then": "no country rules apply to either, and the answer says why"
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a contract of 30 days, a statutory part of 20 days, a joiner in August and a change to part time",
+      "when": "the contractual part of a year is worked out",
+      "then": "it is the contract's days per working-time period, pro rata, minus the statutory part, rounded up to the half day"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "an employee of a legal entity without country rules, in a workspace without Approvals",
+      "when": "they ask for five working days of vacation",
+      "then": "the absence waits as requested, takes 5 days and their manager is told"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "decideAbsence",
+        "absences.approve",
+        "absences.reject"
+      ],
+      "expect": "allowed",
+      "given": "a requested vacation",
+      "when": "the employee tries to approve it, the manager approves it, and the manager rejects another",
+      "then": "the employee is refused, the approved days are booked on the account and the person is told; the other is rejected with the note"
+    },
+    {
+      "id": "S6",
+      "rule": "R2",
+      "covers": [
+        "requestAbsence",
+        "withdrawAbsence",
+        "absences.withdraw"
+      ],
+      "expect": "allowed",
+      "given": "a requested day of vacation",
+      "when": "the person asks for an overlapping day, an unknown type and a period ending before it starts, then withdraws it",
+      "then": "each is refused, and the withdrawal leaves it withdrawn"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "covers": [
+        "requestAbsence",
+        "cancelAbsence"
+      ],
+      "expect": "allowed",
+      "given": "an account with 30 days a year",
+      "when": "the person asks for seven months, then HR books them",
+      "then": "the person is refused; HR's booking is approved with a warning, and cancelling it gives every day back"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "a sick day the person recorded",
+      "when": "a colleague and the manager read it",
+      "then": "it is approved at once; the colleague sees only that the person is away, the manager sees sick"
+    },
+    {
+      "id": "S9",
+      "rule": "R7",
+      "covers": [
+        "requestAbsence",
+        "absences.cancel"
+      ],
+      "expect": "allowed",
+      "given": "a colleague and the manager",
+      "when": "each books a business trip for the employee",
+      "then": "the colleague is refused; the manager's booking is approved at once, shown to colleagues as a business trip, and HR can cancel it"
+    },
+    {
+      "id": "S10",
+      "rule": "R3",
+      "covers": [
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "Approvals in the workspace",
+      "when": "the employee asks for vacation and Approvals approves it, and rejects another",
+      "then": "the request is sent to Approvals as the app and the absence follows each decision"
+    },
+    {
+      "id": "S11",
+      "rule": "R8",
+      "covers": [
+        "absentOn",
+        "absentDays",
+        "allowApp"
+      ],
+      "expect": "allowed",
+      "given": "another app of the workspace",
+      "when": "it asks who is absent before and after HR allowed it",
+      "then": "it is refused first; then it learns that the employee is away on the sick day and half a day at a training, with the hours, never why"
+    },
+    {
+      "id": "S12",
+      "rule": "R9",
+      "covers": [
+        "account"
+      ],
+      "expect": "allowed",
+      "given": "an employee with an account",
+      "when": "they, a colleague and their manager read it",
+      "then": "they and the manager see the parts per year with 30 contractual days and what open requests hold; the colleague is refused"
+    },
+    {
+      "id": "S13",
+      "rule": "R10",
+      "covers": [
+        "saveType",
+        "savePolicy",
+        "saveSetting",
+        "adjustAccount",
+        "recalculate",
+        "allowApp"
+      ],
+      "expect": "refused",
+      "given": "an employee",
+      "when": "they try to set up types, policies, settings, adjustments, recalculation and connected apps",
+      "then": "each is refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R5",
+      "covers": [
+        "saveType",
+        "listTypes",
+        "requestAbsence"
+      ],
+      "expect": "allowed",
+      "given": "HR adds a company type with one day a year booked at once",
+      "when": "the employee takes one day and then another",
+      "then": "the first is approved at once, the second refused; a type key without c- is refused, and HR switches the home-office type on"
+    },
+    {
+      "id": "S15",
+      "rule": "R10",
+      "covers": [
+        "savePolicy",
+        "adjustAccount",
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "a policy with 2 extra days from 2027",
+      "when": "HR adds five disability days with a reason and recalculates",
+      "then": "the company part of 2027 is 2 days and the adjustment is on the account; a policy with a wrong expiry day is refused"
+    },
+    {
+      "id": "S16",
+      "rule": "R10",
+      "covers": [
+        "saveSetting",
+        "saveFact"
+      ],
+      "expect": "allowed",
+      "given": "a legal entity without country rules",
+      "when": "HR saves a setting, one on an agreement without naming it, a flag no pack reads and a previous employer's figure",
+      "then": "the setting and the figure are kept; the unnamed agreement and the unknown flag are refused"
+    },
+    {
+      "id": "S17",
+      "rule": "R11",
+      "covers": [
+        "recalculate"
+      ],
+      "expect": "allowed",
+      "given": "an employee's employment",
+      "when": "HR Core changes it",
+      "then": "the leave account is brought in line: its grants are posted"
+    },
+    {
+      "id": "S18",
+      "rule": "R3",
+      "covers": [
+        "absences.approve",
+        "absences.reject",
+        "absences.withdraw",
+        "absences.cancel"
+      ],
+      "expect": "refused",
+      "given": "a colleague of the employee",
+      "when": "they try to approve, reject or withdraw the employee's request, or cancel an approved absence",
+      "then": "each is refused: only the manager, HR and the person (withdrawing) move it"
+    },
+    {
+      "id": "S19",
+      "rule": "R6",
+      "covers": [],
+      "expect": "refused",
+      "given": "the employee's sick day and account",
+      "when": "a colleague reads the absence and the account, and the manager reads the kind of sickness",
+      "then": "the colleague gets the absence without type, amount and comment and no account entries; the manager gets no kind of sickness"
     }
   ],
-  "confirmed": true
+  "confirmed": true,
+  "contracts": {
+    "holds": {
+      "absence@1": {
+        "collection": "absences",
+        "consumer": "Time (absent hours lower the target), Approvals (substitutes of absent approvers), HR Analytics and shift planning: every app that needs to know who is away, never why"
+      }
+    },
+    "asks": {
+      "employee@1": {
+        "for": "the person's Openbase account, to find their employments and to tell their manager"
+      },
+      "employment@1": {
+        "for": "start, exit, legal entity, manager, team and location of the employment an absence belongs to"
+      },
+      "legal-entity@1": {
+        "for": "the country, which picks the country pack of the leave rules"
+      },
+      "working-time@1": {
+        "for": "the dated working time with its contractual leave days, and the planned hours of each day with holidays and company days"
+      },
+      "approval@1": {
+        "for": "asking Approvals about a requested absence as the app, and hearing its decision"
+      }
+    }
+  }
 }

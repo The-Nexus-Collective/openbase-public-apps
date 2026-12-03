@@ -1,0 +1,340 @@
+import { defineAction, defineTrigger } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import { HALF } from '../contract'
+import app from '../openbase.app'
+import { isDay, overlaps, type Day } from '../rules/core'
+import { leavePackFor } from '../rules/registry'
+import { approvalKind, healthTypeOf, shownAsOf, teamTypeOf, typeOfAbsence, typesFor, type TypeDef } from '../shared/catalog'
+import { countDays, totalOf, type CountedDay, type Half } from '../shared/counting'
+import { strings, type Key } from '../shared/strings'
+import { accountLines, shortfall, stateOf, syncAccount } from './account'
+import { accountOf, countryOf, employmentOn, employmentsOf, formats, getEmployment, plannedDays, type Employment } from './hr'
+import { conflict, forbidden, invalid, isHr, listAll, manages, notFound, type Absence, type Ctx } from './model'
+
+const OPEN = ['requested', 'approved'] as const
+
+/** The types of a legal entity's country, with the company's choices. */
+export async function typesOf(ctx: Ctx, country: string | null): Promise<TypeDef[]> {
+  return typesFor(leavePackFor(country).types, await listAll(ctx, 'types', {}))
+}
+
+/** The yearly limit of a type with its own (company days, or the pack's dated value), in its unit. */
+function limitOf(t: TypeDef, country: string | null, on: Day): number | null {
+  if (t.limitDays !== null) return t.limitDays
+  if (!t.limit) return null
+  const pack = leavePackFor(country)
+  const v = pack.values.find((r) => r.key === t.limit!.key && r.validFrom <= on && (r.validUntil === null || on <= r.validUntil))?.value
+  return typeof v === 'number' ? v : null
+}
+
+/** Tells people about an absence, each in their own language. */
+export async function tell(ctx: Ctx, to: (string | null | undefined)[], absence: Pick<Absence, 'id'>, key: Key, vars: Record<string, string>): Promise<void> {
+  const people = [...new Set(to.filter((p): p is string => !!p))]
+  if (!people.length) return
+  const { [strings.source]: title = '', ...others } = strings.byLanguage(key, vars)
+  await ctx.notify({
+    to: people,
+    record: { collection: 'absences', id: absence.id },
+    title,
+    translations: Object.fromEntries(Object.entries(others).map(([language, text]) => [language, { title: text }])),
+    path: `/absences/${absence.id}`,
+    key: `${key}:${absence.id}`,
+    group: `absence:${absence.id}`,
+  })
+}
+
+/** The Openbase account of the employment's manager at HR Core, or null. */
+async function managerOf(ctx: Ctx, employment: Employment): Promise<string | null> {
+  const e = await formats(ctx).get(employment.ref)
+  const manager = typeof e?.manager === 'string' ? e.manager : null
+  if (!manager) return null
+  const p = await formats(ctx).get(manager)
+  return typeof p?.account === 'string' ? p.account : null
+}
+
+const nameOf = async (ctx: Ctx, person: string) => (await ctx.people.get(person))?.name ?? ''
+
+export const requestAbsence = defineAction(
+  app,
+  {
+    title: 'Request absence',
+    description:
+      'Requests an absence for the calling person, or books one for someone else (HR for leave, or the person’s manager). Counts the working days or hours it takes from HR Core’s planned hours (holidays and days off take nothing), checks overlaps, the leave balance after open requests and a type’s own yearly limit, and keeps it as requested. Approvals decides types that need approval; types without, sickness and bookings by HR or the manager are approved at once. Answers the absence with what it takes.',
+    effect: 'write',
+    input: {
+      type: f.string({ required: true, maxLength: 60, label: 'Type' }),
+      startDate: f.date({ required: true, label: 'From' }),
+      endDate: f.date({ required: true, label: 'Until' }),
+      half: f.enum(HALF, { label: 'Half days', description: 'none, start (from midday on the first day), end (until midday on the last day) or both.' }),
+      comment: f.text({ maxLength: 1000, label: 'Comment' }),
+      person: f.person({ label: 'For', description: 'Someone else, booked by HR for leave or their manager.' }),
+      employment: f.string({ maxLength: 300, label: 'Employment', description: 'The employment@1 ref; the one that runs on the first day when left out.' }),
+    },
+    output: {
+      id: f.string({ required: true }),
+      state: f.string({ required: true }),
+      amount: f.number(),
+      unit: f.string(),
+      warning: f.string(),
+    },
+  },
+  async (input, ctx) => {
+    const issues: string[] = []
+    if (!isDay(input.startDate) || !isDay(input.endDate)) issues.push('startDate, endDate: days, YYYY-MM-DD')
+    else if (input.endDate < input.startDate) issues.push('endDate: on or after startDate')
+    const half: Half = input.half ?? 'none'
+    if (input.startDate === input.endDate && half === 'both') issues.push('half: one day is half at the start or at the end, not both')
+    if (issues.length) throw invalid('The absence is incomplete', issues)
+
+    const self = ctx.user.id
+    const person = input.person ?? self
+    const hr = await isHr(ctx)
+    const forOther = person !== self
+    if (forOther && !hr && !(await manages(ctx, person))) throw forbidden('Only HR for leave, or the person’s manager, books an absence for someone else')
+
+    const list = await employmentsOf(ctx, person)
+    const employment = input.employment ? list.find((e) => e.ref === input.employment) : employmentOn(list, input.startDate)
+    if (!employment) throw conflict('No employment at HR Core covers this period', ['employment: HR Core has no employment of this person on the first day'])
+    if (input.startDate < employment.start || (employment.exit && input.endDate > employment.exit)) throw invalid('The absence lies outside the employment', [`period: from ${employment.start}${employment.exit ? ` until ${employment.exit}` : ''}`])
+
+    const country = await countryOf(ctx, employment.legalEntity)
+    const type = (await typesOf(ctx, country)).find((t) => t.key === input.type && t.active)
+    if (!type) throw invalid('Unknown type', [`type: not a type of this legal entity, or switched off`])
+    if (half !== 'none' && !type.halfDays) throw invalid('This type takes whole days', ['half: none'])
+    // Statutory types HR records (maternity, long leave) are booked by HR; a person asks for the others.
+    if (!forOther && type.approval === 'none' && !type.health && type.source === 'statutory') throw forbidden('HR for leave books this type')
+    // The manager sees every sickness only as sick, so a kind of sickness beyond that is the person's or HR's to record.
+    if (forOther && !hr && healthTypeOf(type)) throw forbidden('HR for leave, or the person, records this kind of absence')
+
+    const mine = await listAll(ctx, 'absences', { person })
+    const clash = mine.find((a) => (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }))
+    if (clash) throw conflict('Another absence covers some of these days', [`overlaps the absence ${clash.startDate} to ${clash.endDate}`])
+
+    const state = await stateOf(ctx, employment)
+    const plan = await plannedDays(ctx, employment.ref, input.startDate, input.endDate)
+    const takes = type.counts !== 'none'
+    const days: CountedDay[] = countDays({ unit: state.unit, plan, from: input.startDate, to: input.endDate, half, takes })
+    const amount = totalOf(days)
+    if (takes && amount <= 0) throw invalid('These days are no working days', ['period: holidays and days off take nothing'])
+
+    let warning: string | null = null
+    if (type.counts === 'annual') {
+      const short = shortfall(state, days)
+      const allowed = accountLines(state).negativeAllowed
+      if (short > allowed + 1e-6) {
+        if (!hr) throw conflict('Not enough leave left', [`short by ${short} ${state.unit.unit}`])
+        warning = 'below-zero'
+      }
+    }
+    if (type.counts === 'own') {
+      const limit = limitOf(type, country, input.startDate)
+      const year = input.startDate.slice(0, 4)
+      const used = mine.filter((a) => typeOfAbsence(a) === type.key && (OPEN as readonly string[]).includes(a.state) && a.startDate.startsWith(year)).reduce((s, a) => s + (a.amount ?? 0), 0)
+      if (limit !== null && used + amount > limit + 1e-6) {
+        if (!hr) throw conflict('More than this type allows in a year', [`limit ${limit}, used ${used}`])
+        warning = 'over-limit'
+      }
+    }
+
+    const made = await ctx.db.collection('absences').insert({
+      person,
+      employment: employment.ref,
+      type: teamTypeOf(type),
+      healthType: healthTypeOf(type),
+      shownAs: shownAsOf(type),
+      startDate: input.startDate,
+      endDate: input.endDate,
+      half,
+      away: type.away ? 'yes' : 'no',
+      amount,
+      unit: state.unit.unit,
+      days,
+      comment: input.comment?.trim() || null,
+      bookedBy: forOther ? self : null,
+      state: 'requested',
+    })
+    return { id: made.id, state: made.state, amount, unit: state.unit.unit, warning }
+  },
+)
+
+export const withdrawAbsence = defineAction(
+  app,
+  {
+    title: 'Withdraw absence',
+    description: 'Withdraws a requested absence that is not decided yet: the person who asked, or HR for leave. A request waiting in Approvals is withdrawn there too.',
+    effect: 'write',
+    input: { absence: f.ref('absences', { required: true, label: 'Absence' }), note: f.text({ maxLength: 1000, label: 'Reason' }) },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const a = await ctx.db.collection('absences').get(input.absence)
+    if (!a) throw notFound('Absence')
+    if (a.state !== 'requested') throw conflict('Only a requested absence is withdrawn; an approved one is cancelled')
+    const done = await ctx.db.collection('absences').transition(a.id, 'withdraw', { data: { note: input.note?.trim() || null } })
+    return { id: done.id, state: done.state }
+  },
+)
+
+export const decideAbsence = defineAction(
+  app,
+  {
+    title: 'Decide absence',
+    description:
+      'Approves or rejects a requested absence in Leave: the person’s manager or HR for leave, never the person. For workspaces without Approvals, and for HR stepping in. The person is told.',
+    effect: 'write',
+    input: {
+      absence: f.ref('absences', { required: true, label: 'Absence' }),
+      decision: f.enum(['approve', 'reject'] as const, { required: true, label: 'Decision' }),
+      note: f.text({ maxLength: 1000, label: 'Note' }),
+    },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const a = await ctx.db.collection('absences').get(input.absence)
+    if (!a) throw notFound('Absence')
+    if (a.state !== 'requested') throw conflict('This absence is decided already')
+    const done = await ctx.db.collection('absences').transition(a.id, input.decision, {
+      data: { decidedBy: ctx.user.id, decidedAt: new Date().toISOString(), note: input.note?.trim() || null },
+    })
+    return { id: done.id, state: done.state }
+  },
+)
+
+export const cancelAbsence = defineAction(
+  app,
+  {
+    title: 'Cancel absence',
+    description: 'Cancels an approved absence: the person’s manager or HR for leave. Its days go back to the account; the person is told.',
+    effect: 'write',
+    input: { absence: f.ref('absences', { required: true, label: 'Absence' }), note: f.text({ maxLength: 1000, label: 'Reason' }) },
+    output: { id: f.string({ required: true }), state: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const a = await ctx.db.collection('absences').get(input.absence)
+    if (!a) throw notFound('Absence')
+    if (a.state !== 'approved') throw conflict('Only an approved absence is cancelled')
+    if (a.person === ctx.user.id && !(await isHr(ctx))) throw forbidden('Your manager or HR cancels an approved absence')
+    const done = await ctx.db.collection('absences').transition(a.id, 'cancel', { data: { decidedBy: ctx.user.id, decidedAt: new Date().toISOString(), note: input.note?.trim() || null } })
+    return { id: done.id, state: done.state }
+  },
+)
+
+/** The absence's period in words for a notification. */
+const periodOf = (a: Absence) => (a.startDate === a.endDate ? a.startDate : `${a.startDate} – ${a.endDate}`)
+
+/** Runs `run` for the absence's employment and account, when both are known. */
+async function withAccount(ctx: Ctx, a: Absence, run: (employment: Employment, person: string) => Promise<void>): Promise<void> {
+  const employment = await getEmployment(ctx, a.employment)
+  if (employment) await run(employment, a.person)
+}
+
+/**
+ * A new absence: Approvals decides a type that asks for approval (L13); everything else is approved at once by
+ * the app, which books it. Without Approvals in the workspace, the manager decides in Leave and is told.
+ */
+export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences', event: 'created' }, as: 'app', description: 'Asks Approvals, or approves at once' }, async (event, ctx) => {
+  if (event.kind !== 'record') return
+  const absences = ctx.db.collection('absences')
+  const a = await absences.get(event.recordId)
+  if (!a || a.state !== 'requested') return
+  const employment = await getEmployment(ctx, a.employment)
+  const country = employment ? await countryOf(ctx, employment.legalEntity) : null
+  const type = (await typesOf(ctx, country)).find((t) => t.key === typeOfAbsence(a))
+  if (!type || type.approval !== 'request' || a.bookedBy) {
+    await absences.transition(a.id, 'approve', { data: { decidedAt: new Date().toISOString() } })
+    if (type?.approval === 'grant' && employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyGranted', { name: await nameOf(ctx, a.person), period: periodOf(a) })
+    return
+  }
+  const name = await nameOf(ctx, a.person)
+  const typeName = type.name ?? strings.for('en')(`type_${type.key}` as Key)
+  const asked = await formats(ctx).call(
+    'approval@1',
+    'request',
+    {
+      subject: a.person,
+      requestedBy: a.createdBy ?? a.person,
+      kind: approvalKind(type.key),
+      target: a.id,
+      title: `${typeName}: ${periodOf(a)}`,
+      summary: [
+        { label: 'From', value: a.startDate },
+        { label: 'Until', value: a.endDate },
+        { label: a.unit === 'hours' ? 'Hours' : 'Days', value: String(a.amount ?? 0) },
+        ...(a.comment ? [{ label: 'Comment', value: a.comment, confidential: true }] : []),
+      ],
+      attributes: { days: a.amount ?? 0, type: type.key, ...(employment?.legalEntity ? { legalEntity: employment.legalEntity.slice(0, 200) } : {}), ...(employment?.team ? { team: employment.team.slice(0, 200) } : {}), ...(employment?.location ? { location: employment.location.slice(0, 200) } : {}) },
+      records: employment ? [employment.ref] : [],
+    },
+    { idempotencyKey: `ask:${a.id}` },
+  )
+  if (asked.status === 'ok') {
+    const ref = typeof asked.result.id === 'string' ? asked.result.id : null
+    if (ref) await absences.update(a.id, { approval: ref })
+    return
+  }
+  // No Approvals in the workspace: the manager decides here.
+  if (employment) await tell(ctx, [await managerOf(ctx, employment)], a, 'notifyAsk', { name, period: periodOf(a) })
+})
+
+/** Any decision on an absence: the account follows, the person is told, an open request in Approvals is withdrawn. */
+export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences', event: 'transition' }, as: 'app', description: 'Books the account and tells the person' }, async (event, ctx) => {
+  if (event.kind !== 'record') return
+  const a = await ctx.db.collection('absences').get(event.recordId)
+  if (!a) return
+  await withAccount(ctx, a, async (employment, person) => {
+    await syncAccount(ctx, employment, person)
+  })
+  if (a.state === 'withdrawn' && a.approval) {
+    const approval = await formats(ctx).get(a.approval)
+    if (approval?.state === 'pending') await formats(ctx).call('approval@1', 'withdraw', { approval: a.approval }, { idempotencyKey: `withdraw:${a.id}` })
+  }
+  // An absence booked at once (sickness, HR's or the manager's booking, a type without approval) needs no news; a decision does.
+  const decided = a.state === 'approved' && (a.approval || (a.decidedBy && a.decidedBy !== a.person))
+  const key: Key | null = decided ? 'notifyApproved' : a.state === 'rejected' ? 'notifyRejected' : a.state === 'cancelled' ? 'notifyCancelled' : null
+  if (key) await tell(ctx, [a.person], a, key, { period: periodOf(a) })
+})
+
+/** Approvals decided (L13): the absence follows. */
+const fromApproval = (decision: 'approve' | 'reject' | 'withdraw') =>
+  async (event: { kind: string; ref?: string }, ctx: Ctx): Promise<void> => {
+    if (event.kind !== 'contract' || !event.ref) return
+    const approval = await formats(ctx).get(event.ref)
+    const target = typeof approval?.target === 'string' ? approval.target : null
+    if (!target) return
+    const a = await ctx.db.collection('absences').get(target)
+    if (!a || a.state !== 'requested') return
+    const decidedBy = typeof approval?.decidedBy === 'string' ? approval.decidedBy : null
+    const note = typeof approval?.note === 'string' ? approval.note.slice(0, 1000) : null
+    await ctx.db.collection('absences').transition(a.id, decision, {
+      data: decision === 'withdraw' ? { note } : { decidedBy, decidedAt: typeof approval?.decidedAt === 'string' ? approval.decidedAt : new Date().toISOString(), note, approval: event.ref },
+    })
+  }
+
+export const onApproved = defineTrigger(app, { on: { contract: 'approval@1', event: 'approved' }, as: 'app', description: 'Approves the absence' }, (e, ctx) => fromApproval('approve')(e as never, ctx))
+export const onRejected = defineTrigger(app, { on: { contract: 'approval@1', event: 'rejected' }, as: 'app', description: 'Rejects the absence' }, (e, ctx) => fromApproval('reject')(e as never, ctx))
+export const onApprovalWithdrawn = defineTrigger(app, { on: { contract: 'approval@1', event: 'withdrawn' }, as: 'app', description: 'Withdraws the absence' }, (e, ctx) => fromApproval('withdraw')(e as never, ctx))
+
+/** HR asked to bring an account in line now, or something it depends on changed. */
+export const syncTimer = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Brings one leave account in line' }, async (event, ctx) => {
+  if (event.kind !== 'timer') return
+  const { employment: ref } = (event.data ?? {}) as { employment?: string }
+  if (!ref) return
+  const employment = await getEmployment(ctx, ref)
+  if (!employment) return
+  const person = await accountOf(ctx, employment)
+  if (person) await syncAccount(ctx, employment, person)
+})
+
+/** Asks for an account to be brought in line in a moment, as the app. */
+export async function queueSync(ctx: Ctx, employment: string): Promise<void> {
+  await ctx.timers.set({ trigger: 'syncTimer', key: `sync:${employment.replace(/[^A-Za-z0-9_:./-]/g, '_')}`.slice(0, 160), at: new Date().toISOString(), data: { employment } })
+}
+
+export const onEmploymentChanged = defineTrigger(app, { on: { contract: 'employment@1', event: 'changed' }, as: 'app', description: 'Recalculates the leave account' }, async (event, ctx) => {
+  if (event.kind === 'contract' && event.ref) await queueSync(ctx, event.ref)
+})
+
+export const onEmploymentStarted = defineTrigger(app, { on: { contract: 'employment@1', event: 'started' }, as: 'app', description: 'Opens the leave account' }, async (event, ctx) => {
+  if (event.kind === 'contract' && event.ref) await queueSync(ctx, event.ref)
+})
+

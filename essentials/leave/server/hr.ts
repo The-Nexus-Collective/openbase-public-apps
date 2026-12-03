@@ -1,0 +1,172 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
+import { addDays, countryCode, createSettings, eachDay, minDay, PLANNED_REASONS, type Day, type Facts, type Flag, type PlannedDay, type WorkingTime } from '../rules/core'
+import { invalid, listAll, type Ctx } from './model'
+
+/**
+ * What Leave reads at HR Core (ADR 0007). The contracts are HR Core's, not built into the SDK, so the calls are
+ * typed here by hand from `essentials/hr-core/contract.ts`.
+ */
+type Item = Record<string, unknown> & { ref: string; state?: string | null; masked?: string[] }
+type Loose = {
+  get(ref: string): Promise<Item | null>
+  list(format: string, query?: { where?: Record<string, string>; limit?: number; cursor?: string }): Promise<{ items: Item[]; next: string | null }>
+  call(format: string, action: string, input: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<{ status: 'ok'; result: Record<string, unknown> } | { status: 'none' }>
+}
+export const formats = (ctx: Ctx) => ctx.formats as unknown as Loose
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+export type Employment = {
+  ref: string
+  employee: string
+  legalEntity: string
+  start: Day
+  exit: Day | null
+  lastWorkingDay: Day | null
+  relationship: string
+  collectiveAgreement: string | null
+  location: string | null
+  team: string | null
+}
+
+function employmentOf(e: Item): Employment {
+  return {
+    ref: e.ref,
+    employee: str(e.employee) ?? '',
+    legalEntity: str(e.legalEntity) ?? '',
+    start: str(e.startDate) ?? '1900-01-01',
+    exit: str(e.exitDate),
+    lastWorkingDay: str(e.lastWorkingDay),
+    relationship: str(e.relationship) ?? 'employee',
+    collectiveAgreement: str(e.collectiveAgreement),
+    location: str(e.location),
+    team: str(e.team),
+  }
+}
+
+async function listEvery(ctx: Ctx, format: string, where: Record<string, string>): Promise<Item[]> {
+  const out: Item[] = []
+  let cursor: string | undefined
+  for (let i = 0; i < 20; i++) {
+    const page = await formats(ctx).list(format, { where, limit: 100, ...(cursor ? { cursor } : {}) })
+    out.push(...page.items)
+    if (!page.next) break
+    cursor = page.next
+  }
+  return out
+}
+
+/** The employments of an Openbase person at HR Core, oldest first. */
+export async function employmentsOf(ctx: Ctx, person: string): Promise<Employment[]> {
+  const people = await listEvery(ctx, 'employee@1', { account: person })
+  const out: Employment[] = []
+  for (const p of people) out.push(...(await listEvery(ctx, 'employment@1', { employee: p.ref })).map(employmentOf))
+  return out.sort((a, b) => a.start.localeCompare(b.start))
+}
+
+/** The employment that runs on `day`, or the next one to start. */
+export function employmentOn(list: readonly Employment[], day: Day): Employment | null {
+  return list.find((e) => e.start <= day && (!e.exit || day <= e.exit)) ?? list.find((e) => e.start > day) ?? null
+}
+
+export async function getEmployment(ctx: Ctx, ref: string): Promise<Employment | null> {
+  const e = await formats(ctx).get(ref)
+  return e ? employmentOf(e) : null
+}
+
+/** The Openbase account of an employment's person, or null when they have none. */
+export async function accountOf(ctx: Ctx, employment: Employment): Promise<string | null> {
+  const p = employment.employee ? await formats(ctx).get(employment.employee) : null
+  return str(p?.account)
+}
+
+export async function countryOf(ctx: Ctx, legalEntity: string): Promise<string | null> {
+  if (!legalEntity) return null
+  const e = await formats(ctx).get(legalEntity)
+  return countryCode(str(e?.country))
+}
+
+const KINDS = ['fixed', 'flexible', 'trust-based', 'shift'] as const
+
+export async function workingTimeOf(ctx: Ctx, employment: string): Promise<WorkingTime[]> {
+  const rows = await listEvery(ctx, 'working-time@1', { employment })
+  return rows
+    .map((w): WorkingTime => {
+      const weekly = num(w.weeklyHours) ?? 0
+      const full = num(w.fullTimeHours) ?? 40
+      return {
+        from: str(w.validFrom) ?? '1900-01-01',
+        to: str(w.validTo),
+        kind: (KINDS as readonly string[]).includes(str(w.kind) ?? '') ? (w.kind as WorkingTime['kind']) : 'fixed',
+        weeklyHours: weekly,
+        daysPerWeek: num(w.daysPerWeek) ?? 5,
+        fte: num(w.fte) ?? (full > 0 ? weekly / full : 1),
+        contractualLeave: num(w.leaveEntitlement),
+      }
+    })
+    .sort((a, b) => a.from.localeCompare(b.from))
+}
+
+/**
+ * Everything a pack may read about one employment: HR Core's facts, the flags and previous figures HR keeps in
+ * Leave, and the legal entity's settings. A pack never fetches.
+ */
+export async function factsOf(ctx: Ctx, employment: Employment): Promise<Facts> {
+  const [country, workingTime, own, settings] = await Promise.all([
+    countryOf(ctx, employment.legalEntity),
+    workingTimeOf(ctx, employment.ref),
+    listAll(ctx, 'facts', { employment: employment.ref }),
+    listAll(ctx, 'settings', { legalEntity: employment.legalEntity }),
+  ])
+  const flags: Flag[] = own.filter((f) => f.kind === 'flag').map((f) => ({ kind: f.key, from: f.from ?? employment.start, to: f.to ?? null }))
+  const previous: Record<string, number> = {}
+  for (const f of own) if (f.kind === 'previous' && typeof f.value === 'number') previous[f.key] = f.value
+  return {
+    employment: employment.ref,
+    legalEntity: employment.legalEntity,
+    country,
+    start: employment.start,
+    exit: employment.exit,
+    lastWorkingDay: employment.lastWorkingDay,
+    relationship: employment.relationship,
+    collectiveAgreement: employment.collectiveAgreement,
+    workingTime,
+    // TODO: HR Core's leave-seniority fact (OPEN-186, PQ3) once it is on working-time@1 or employment@1.
+    leaveSeniority: null,
+    flags,
+    previous,
+    settings: createSettings(settings.map((s) => ({ key: s.key, value: s.value as never, validFrom: s.validFrom }))),
+  }
+}
+
+function plannedOf(raw: unknown, date: Day): PlannedDay {
+  const r = (raw ?? {}) as Record<string, unknown>
+  const reason = (PLANNED_REASONS as readonly string[]).includes(str(r.reason) ?? '') ? (r.reason as PlannedDay['reason']) : 'no-working-time'
+  return { date, hours: num(r.hours) ?? 0, scheduled: num(r.scheduled) ?? 0, reason, ...(str(r.holiday) ? { holiday: str(r.holiday)! } : {}) }
+}
+
+/**
+ * The planned hours of each day from HR Core (`personDays`, with holidays and company days applied). While HR
+ * Core does not offer `personDays` on its contract yet (OPEN-186), each day is asked with `plannedHours`.
+ */
+export async function plannedDays(ctx: Ctx, employment: string, from: Day, to: Day): Promise<PlannedDay[]> {
+  if (to < from) throw invalid('The period ends before it starts')
+  if (addDays(from, 365) < to) throw invalid('At most a year at a time')
+  try {
+    const res = await formats(ctx).call('working-time@1', 'personDays', { employment, from, to })
+    if (res.status === 'ok' && Array.isArray(res.result.days)) {
+      const byDate = new Map((res.result.days as Record<string, unknown>[]).map((d) => [str(d.date) ?? '', d]))
+      return eachDay({ from, to }).map((d) => plannedOf(byDate.get(d), d))
+    }
+  } catch (err) {
+    if (!(err instanceof OpenBaseError) || (err.status !== 400 && err.status !== 404)) throw err
+  }
+  const out: PlannedDay[] = []
+  for (const d of eachDay({ from, to: minDay(to, addDays(from, 92)) })) {
+    const res = await formats(ctx).call('working-time@1', 'plannedHours', { employment, date: d })
+    if (res.status === 'none') throw new OpenBaseError(409, 'conflict', 'Leave needs HR Core: no app of the workspace holds working-time@1')
+    out.push(plannedOf(res.result, d))
+  }
+  return out
+}

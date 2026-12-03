@@ -1,0 +1,259 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { checkSetting, createValues, isDay, SETTING_BASES, type Value } from '../rules/core'
+import { CATEGORIES } from '../rules/leave'
+import { leavePackFor } from '../rules/registry'
+import { ANNUAL, APPROVAL_MODES, BUILTIN_TYPES, COUNTS, isCompanyKey, PARTS, ROUNDINGS } from '../shared/catalog'
+import { queueSync, typesOf } from './absences'
+import { accountOf, countryOf, factsOf, getEmployment } from './hr'
+import { conflict, invalid, notFound, requireHr } from './model'
+
+const MONTH_DAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+
+export const saveType = defineAction(
+  app,
+  {
+    title: 'Save absence type',
+    description:
+      'Creates a company absence type (key starting with c-) or changes one, or sets the company’s choices about a built-in or statutory type: on or off, shown to colleagues by name (never sickness), half days, and for built-in types whether approval is asked. HR for leave.',
+    effect: 'write',
+    input: {
+      key: f.string({ required: true, maxLength: 60, label: 'Key' }),
+      name: f.string({ maxLength: 100, label: 'Name' }),
+      category: f.enum(CATEGORIES, { label: 'Payroll category' }),
+      counts: f.enum(COUNTS, { label: 'Takes' }),
+      limitDays: f.number({ min: 0, max: 366, label: 'Days a year' }),
+      approval: f.enum(APPROVAL_MODES, { label: 'Approval' }),
+      away: f.boolean({ label: 'Away' }),
+      shown: f.boolean({ label: 'Shown to colleagues' }),
+      halfDays: f.boolean({ label: 'Half days' }),
+      active: f.boolean({ label: 'On' }),
+    },
+    output: { id: f.string({ required: true }), key: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const key = input.key.trim()
+    const company = isCompanyKey(key)
+    const known = BUILTIN_TYPES.some((t) => t.key === key) || ['DE', 'PL'].some((c) => leavePackFor(c).types.some((t) => t.key === key))
+    if (!company && !known) throw invalid('Unknown type', ['key: a company type starts with c-, lower-case letters, digits and dashes'])
+    if (company && !input.name?.trim()) throw invalid('A company type needs a name', ['name: required'])
+    if (company && input.counts === 'own' && !input.limitDays) throw invalid('A type with its own limit needs its days a year', ['limitDays: required'])
+    const data = company
+      ? {
+          key,
+          name: input.name!.trim(),
+          category: input.category ?? 'other',
+          counts: input.counts ?? 'none',
+          limitDays: input.counts === 'own' ? (input.limitDays ?? null) : null,
+          approval: input.approval ?? 'request',
+          away: input.away ?? true,
+          shown: input.shown ?? false,
+          halfDays: input.halfDays ?? true,
+          active: input.active ?? true,
+        }
+      : { key, active: input.active ?? null, shown: input.shown ?? null, halfDays: input.halfDays ?? null, approval: input.approval ?? null }
+    const types = ctx.db.collection('types')
+    const [row] = await types.list({ where: { key }, limit: 1 })
+    const saved = row ? await types.update(row.id, data) : await types.insert(data)
+    return { id: saved.id, key }
+  },
+)
+
+export const savePolicy = defineAction(
+  app,
+  {
+    title: 'Save leave policy',
+    description:
+      'Sets the leave policy of a legal entity (or * for all) from a leave year on: extra days on top of the contract, the yearly days when the working time names none, how far below zero a request may go, how contractual days round, and when carried-over contractual days expire (MM-DD of the next year). A change applies from the next leave year. HR for leave.',
+    effect: 'write',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+      fromYear: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'From year' }),
+      extraDays: f.number({ min: 0, max: 100, label: 'Extra days' }),
+      defaultDays: f.number({ min: 0, max: 366, label: 'Days when the contract names none' }),
+      negativeDays: f.number({ min: 0, max: 100, label: 'Below zero' }),
+      rounding: f.enum(ROUNDINGS, { label: 'Rounding' }),
+      contractualExpires: f.string({ maxLength: 5, label: 'Contractual days expire' }),
+    },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    if (input.contractualExpires && !MONTH_DAY.test(input.contractualExpires)) throw invalid('Not a day of the year', ['contractualExpires: MM-DD, e.g. 03-31'])
+    if (input.fromYear < new Date().getUTCFullYear() + 1) {
+      const existing = await ctx.db.collection('policies').count({ legalEntity: input.legalEntity, type: 'vacation' })
+      if (existing) throw conflict('A policy changes from the next leave year on', [`fromYear: ${new Date().getUTCFullYear() + 1} or later`])
+    }
+    const data = {
+      type: 'vacation',
+      legalEntity: input.legalEntity,
+      fromYear: input.fromYear,
+      extraDays: input.extraDays ?? 0,
+      defaultDays: input.defaultDays ?? null,
+      negativeDays: input.negativeDays ?? 0,
+      rounding: input.rounding ?? 'up-half',
+      contractualExpires: input.contractualExpires || null,
+    }
+    const policies = ctx.db.collection('policies')
+    const [row] = await policies.list({ where: { type: 'vacation', legalEntity: input.legalEntity, fromYear: input.fromYear }, limit: 1 })
+    const saved = row ? await policies.update(row.id, data) : await policies.insert(data)
+    return { id: saved.id }
+  },
+)
+
+export const saveSetting = defineAction(
+  app,
+  {
+    title: 'Save company setting',
+    description:
+      'Sets a company setting of a legal entity from a day on. A setting that moves a legal value (the notice date, the certificate day, a settlement period) must stay inside the room the country pack allows; one that goes further must rest on a collective agreement, works agreement or work regulations, named in `reference`. HR for leave.',
+    effect: 'write',
+    input: {
+      legalEntity: f.string({ required: true, maxLength: 300, label: 'Legal entity' }),
+      key: f.string({ required: true, maxLength: 120, label: 'Setting' }),
+      value: f.json({ required: true, label: 'Value' }),
+      validFrom: f.date({ required: true, label: 'From' }),
+      basis: f.enum(SETTING_BASES, { label: 'Basis' }),
+      reference: f.string({ maxLength: 300, label: 'Agreement' }),
+    },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    if (!isDay(input.validFrom)) throw invalid('Not a day', ['validFrom: YYYY-MM-DD'])
+    const basis = input.basis ?? 'company'
+    if (basis !== 'company' && !input.reference?.trim()) throw invalid('Name the agreement the setting rests on', ['reference: its name and date'])
+    const country = await countryOf(ctx, input.legalEntity)
+    const pack = leavePackFor(country)
+    const legal = !!pack.country && input.key.startsWith(`${pack.country.toLowerCase()}.`)
+    const checked = checkSetting({ rooms: pack.rooms, values: createValues(pack.values), key: input.key, value: input.value as Value, on: input.validFrom, basis, legal })
+    if (!checked.ok) {
+      const bound = checked.limit === undefined ? '' : ` (${checked.reason === 'below' ? 'at least' : 'at most'} ${checked.limit})`
+      throw invalid('The law does not allow this setting', [`${input.key}: ${checked.reason}${bound}${checked.source ? `, ${checked.source}` : ''}`])
+    }
+    const settings = ctx.db.collection('settings')
+    const data = { legalEntity: input.legalEntity, key: input.key, value: input.value, validFrom: input.validFrom, basis, reference: input.reference?.trim() || null }
+    const [row] = await settings.list({ where: { legalEntity: input.legalEntity, key: input.key, validFrom: input.validFrom }, limit: 1 })
+    const saved = row ? await settings.update(row.id, data) : await settings.insert(data)
+    return { id: saved.id }
+  },
+)
+
+export const saveFact = defineAction(
+  app,
+  {
+    title: 'Save fact for the rules',
+    description:
+      'Records a dated fact about one employment that the country pack reads and HR Core does not keep yet: a flag the pack declares (e.g. first-employment, reduced-daily-norm), or a figure of the previous employer from the work certificate (e.g. on-demand days used). No reason is kept. HR for leave.',
+    effect: 'write',
+    input: {
+      employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+      kind: f.enum(['flag', 'previous'] as const, { required: true, label: 'Kind' }),
+      key: f.string({ required: true, maxLength: 80, label: 'Fact' }),
+      value: f.number({ label: 'Figure' }),
+      from: f.date({ label: 'From' }),
+      to: f.date({ label: 'Until' }),
+    },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const employment = await getEmployment(ctx, input.employment)
+    if (!employment) throw notFound('Employment')
+    const person = await accountOf(ctx, employment)
+    if (!person) throw conflict('This person has no Openbase account yet')
+    if (input.kind === 'flag') {
+      const pack = leavePackFor(await countryOf(ctx, employment.legalEntity))
+      if (!pack.flags.includes(input.key)) throw invalid('The country rules read no such flag', [`key: one of ${pack.flags.join(', ') || 'none'}`])
+    } else if (typeof input.value !== 'number') throw invalid('A figure needs its value', ['value: required'])
+    if (input.from && input.to && input.to < input.from) throw invalid('Ends before it starts', ['to: on or after from'])
+    const saved = await ctx.db.collection('facts').insert({ person, employment: employment.ref, kind: input.kind, key: input.key, value: input.value ?? null, from: input.from ?? null, to: input.to ?? null })
+    await queueSync(ctx, employment.ref)
+    return { id: saved.id }
+  },
+)
+
+export const adjustAccount = defineAction(
+  app,
+  {
+    title: 'Adjust leave account',
+    description:
+      'Books an adjustment on a leave account with a reason, in the account’s unit: days or hours added (positive) or taken (negative) in one leave year and part, e.g. the § 208 SGB IX days for a severe disability (L15) or a correction. HR for leave.',
+    effect: 'write',
+    input: {
+      employment: f.string({ required: true, maxLength: 300, label: 'Employment' }),
+      year: f.number({ required: true, integer: true, min: 2000, max: 2200, label: 'Leave year' }),
+      part: f.enum(PARTS, { required: true, label: 'Part' }),
+      amount: f.number({ required: true, min: -366, max: 366, label: 'Amount' }),
+      label: f.string({ maxLength: 60, label: 'What', description: 'e.g. disability, correction, carry-over.' }),
+      note: f.text({ required: true, maxLength: 500, label: 'Reason' }),
+    },
+    output: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    if (!input.amount) throw invalid('An adjustment changes the account', ['amount: not 0'])
+    const employment = await getEmployment(ctx, input.employment)
+    if (!employment) throw notFound('Employment')
+    const person = await accountOf(ctx, employment)
+    if (!person) throw conflict('This person has no Openbase account yet')
+    const facts = await factsOf(ctx, employment)
+    const unit = leavePackFor(facts.country).unit({ facts, on: `${input.year}-01-01` }).unit
+    const [made] = await ctx.db.collection('ledger').post([
+      { person, employment: employment.ref, account: ANNUAL, year: input.year, part: input.part, kind: 'adjustment', amount: input.amount, unit, label: input.label?.trim() || 'adjustment', note: input.note.trim(), rule: null, keys: null, absence: null, on: null },
+    ])
+    return { id: made!.id }
+  },
+)
+
+export const recalculate = defineAction(
+  app,
+  {
+    title: 'Recalculate leave account',
+    description: 'Brings one employment’s leave account in line with the rules now: the grants of each leave year and the bookings of its absences. HR for leave.',
+    effect: 'write',
+    input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }) },
+    output: { queued: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    await queueSync(ctx, input.employment)
+    return { queued: true }
+  },
+)
+
+export const allowApp = defineAction(
+  app,
+  {
+    title: 'Allow app to ask who is absent',
+    description: 'Lets another app of the workspace (Time, Approvals, shift planning) ask absence@1 as itself who is absent and for how many hours, never why; or takes that back. HR for leave.',
+    effect: 'write',
+    input: { app: f.string({ required: true, maxLength: 60, label: 'App' }), allowed: f.boolean({ required: true, label: 'Allowed' }) },
+    output: { apps: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    await requireHr(ctx)
+    const connections = ctx.db.collection('connections')
+    const [row] = await connections.list({ limit: 1 })
+    const apps = new Set(row?.apps ?? [])
+    if (input.allowed) apps.add(input.app)
+    else apps.delete(input.app)
+    const list = [...apps].slice(0, 20)
+    if (row) await connections.update(row.id, { apps: list })
+    else await connections.insert({ apps: list })
+    return { apps: list }
+  },
+)
+
+export const listTypes = defineAction(
+  app,
+  {
+    description: 'Every absence type of a legal entity’s country, with the company’s choices: built-in, statutory (from the country pack) and the company’s own; key, payroll category, what it takes, approval, away, health, shown, half days, on or off.',
+    effect: 'read',
+    input: { country: f.string({ maxLength: 10, label: 'Country' }) },
+    output: { types: f.json({ required: true }) },
+  },
+  async (input, ctx) => ({ types: await typesOf(ctx, input.country ?? null) }),
+)

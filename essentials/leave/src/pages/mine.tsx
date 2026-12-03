@@ -1,0 +1,146 @@
+import { useState } from 'react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, Grid, Page, Select, Stat, Table, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Key } from '../../shared/strings'
+import { attempt, formatDate, formatNumber, periodText, typeName, useAccess, useT } from '../i18n'
+
+type TypeInfo = { key: string; name: string | null; counts: string; approval: string; halfDays: boolean; source: string; health: boolean }
+type Line = { year: number; part: string; granted: number; taken: number; left: number; expiresOn: string | null }
+export type Account = { employment: string | null; unit: 'days' | 'hours' | null; rules: string; country: string | null; lines: Line[]; pending: number; available: number; types: TypeInfo[] }
+
+const TONE = { requested: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'neutral', cancelled: 'neutral' } as const
+
+export function RequestDialog({ open, account, person, onClose }: { open: boolean; account: Account; person?: string; onClose: () => void }) {
+  const { t } = useT()
+  const request = useAction(app, 'requestAbsence')
+  const types = account.types.filter((x) => !(x.source === 'statutory' && x.approval === 'none' && !x.health) || person)
+  const [type, setType] = useState(types[0]?.key ?? 'vacation')
+  const [from, setFrom] = useState('')
+  const [until, setUntil] = useState('')
+  const [half, setHalf] = useState('none')
+  const [comment, setComment] = useState('')
+  const chosen = types.find((x) => x.key === type)
+  async function submit() {
+    const ok = await attempt(t, () => request.run({ type, startDate: from, endDate: until || from, half, comment, ...(person ? { person } : {}), ...(account.employment ? { employment: account.employment } : {}) }))
+    if (ok) {
+      setFrom('')
+      setUntil('')
+      setHalf('none')
+      setComment('')
+      onClose()
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      title={person ? t('book') : t('request')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onPress={onClose}>
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" type="submit" loading={request.loading} disabled={!from}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={() => void submit()}>
+        <Select label={t('type')} value={type} options={types.map((x) => ({ value: x.key, label: typeName(t, x.key, x.name) }))} onChange={setType} />
+        <TextField label={t('from')} type="date" value={from} onChange={setFrom} />
+        <TextField label={t('until')} type="date" value={until} min={from} onChange={setUntil} />
+        {chosen?.halfDays !== false && (
+          <Select label={t('half')} value={half} options={(['none', 'start', 'end', 'both'] as const).map((h) => ({ value: h, label: t(`half_${h}`) }))} onChange={setHalf} />
+        )}
+        <TextField label={t('comment')} value={comment} multiline onChange={setComment} />
+      </Form>
+    </Dialog>
+  )
+}
+
+export function RulesBanner({ account }: { account: Account }) {
+  const { t } = useT()
+  if (account.rules === 'reviewed') return null
+  const tone = account.rules === 'not-reviewed' ? 'info' : 'warning'
+  return <Banner tone={tone} title={t(`rules_${account.rules}` as Key, { country: account.country ?? '' })} />
+}
+
+export function MinePage() {
+  const { t, locale } = useT()
+  const { me } = useAccess()
+  const [open, setOpen] = useState(false)
+  const account = useReadAction<Account>(app, 'account', me ? {} : null, { collections: ['ledger', 'absences', 'policies', 'types'] })
+  const mine = useCollection(app, 'absences', { where: { person: me ?? '' }, orderBy: { field: 'startDate', direction: 'desc' }, limit: 200 })
+  const data = account.data
+  if (!me || !data) return <Page title={t('myLeave')} icon="calendar" />
+  if (!data.employment) {
+    return (
+      <Page title={t('myLeave')} icon="calendar">
+        <EmptyState icon="calendar" title={t('rules_no-employment')} description={t('noEmploymentHint')} />
+      </Page>
+    )
+  }
+  const unit = t(data.unit === 'hours' ? 'unit_hours' : 'unit_days')
+  const amount = (n: number) => t('amountUnit', { amount: formatNumber(n, locale), unit })
+  return (
+    <Page
+      title={t('myLeave')}
+      icon="calendar"
+      actions={
+        <Button variant="primary" icon="add" onPress={() => setOpen(true)}>
+          {t('request')}
+        </Button>
+      }
+    >
+      <RulesBanner account={data} />
+      <Grid columns={2}>
+        <Stat label={t('available')} value={amount(data.available)} {...(data.available < 0 ? { tone: 'danger' as const } : {})} />
+        <Stat label={t('pending')} value={amount(data.pending)} />
+      </Grid>
+      {data.lines.length > 0 && (
+        <Table
+          columns={[
+            { key: 'year', label: t('year'), width: 'sm' },
+            { key: 'part', label: t('part') },
+            { key: 'granted', label: t('granted'), align: 'end' },
+            { key: 'taken', label: t('taken'), align: 'end' },
+            { key: 'left', label: t('left'), align: 'end' },
+            { key: 'expires', label: t('expires') },
+          ]}
+          rows={data.lines.map((l) => ({
+            id: `${l.year}:${l.part}`,
+            year: String(l.year),
+            part: t(`part_${l.part}` as Key),
+            granted: formatNumber(l.granted, locale),
+            taken: formatNumber(l.taken, locale),
+            left: formatNumber(l.left, locale),
+            expires: l.expiresOn ? formatDate(l.expiresOn, locale) : t('never'),
+          }))}
+        />
+      )}
+      {mine.items.length ? (
+        <Table
+          columns={[
+            { key: 'period', label: t('from') },
+            { key: 'type', label: t('type') },
+            { key: 'takes', label: t('takes'), align: 'end', width: 'sm' },
+            { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: Object.fromEntries(Object.entries(TONE).map(([s, tone]) => [t(`state_${s}` as Key), tone])) },
+          ]}
+          rows={mine.items.map((a) => ({
+            id: a.id,
+            period: periodText(a, locale),
+            type: typeName(t, a.healthType || a.type, data.types.find((x) => x.key === (a.healthType || a.type))?.name),
+            takes: a.amount ? formatNumber(a.amount, locale) : '',
+            state: t(`state_${a.state}` as Key),
+          }))}
+          rowPath="/absences/{id}"
+        />
+      ) : (
+        <EmptyState icon="calendar" title={t('noAbsences')} description={t('noAbsencesHint')} />
+      )}
+      <RequestDialog open={open} account={data} onClose={() => setOpen(false)} />
+    </Page>
+  )
+}
