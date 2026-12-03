@@ -10,6 +10,7 @@ import { website } from '../website'
 import { ask, Refused } from './ask'
 import { IconButton } from './IconButton'
 import { NewItem } from './NewItem'
+import { groupedCode, remainingText, secondsRemaining, watchCode } from './code-clock'
 
 type Language = ReturnType<typeof translator>['language']
 type Verifiable = Extract<Blocked, { kind: 'verify' }>
@@ -492,6 +493,7 @@ function Line({ label, value, children }: { label: string; value: ReactNode; chi
 function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () => void; onLock: () => void }) {
   const { t } = ctx
   const [detail, setDetail] = useState<Detail | null>(null)
+  const [, tickCode] = useState(0)
   const [revealed, setRevealed] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -508,11 +510,15 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
   useEffect(() => {
     void load()
   }, [load])
+  const validUntil = detail?.totp?.validUntil
   useEffect(() => {
-    if (!detail?.totp) return
-    const timer = setTimeout(() => void load(), detail.totp.remaining * 1000)
-    return () => clearTimeout(timer)
-  }, [detail?.totp?.code, load])
+    if (validUntil === undefined) return
+    return watchCode(validUntil, (expired) => {
+      tickCode((n) => n + 1)
+      if (expired) void load()
+    })
+  }, [validUntil, load])
+  const remaining = validUntil === undefined ? 0 : secondsRemaining(validUntil)
   const copy = useCopyToast(ctx, failed)
   const toggle = (key: string) => setRevealed((r) => (r.includes(key) ? r.filter((k) => k !== key) : [...r, key]))
   async function fill() {
@@ -565,7 +571,7 @@ function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () =>
           )
         })}
         {detail.totp && (
-          <Line label={t('oneTimeCode')} value={<span className="secret">{`${detail.totp.code.slice(0, 3)} ${detail.totp.code.slice(3)} · ${detail.totp.remaining}s`}</span>}>
+          <Line label={t('oneTimeCode')} value={<span className="secret">{remaining ? `${groupedCode(detail.totp.code)} · ${remainingText(remaining, ctx.language)}` : t('loading')}</span>}>
             {copyButton('totp', t('copyCode'))}
           </Line>
         )}

@@ -69,7 +69,7 @@ export type Detail = {
   workspaceName: string
   username: string
   hasPassword: boolean
-  totp: { code: string; remaining: number } | null
+  totp: { code: string; validUntil: number } | null
   websites: string[]
   fillAction: 'fill' | 'openAndFill' | null
   notes: string
@@ -446,6 +446,8 @@ export class Keyring {
     const { contents, held } = found
     const workspace = await this.store.workspace(held.workspace)
     const totp = parseTotp(contents.totp)
+    const now = this.now()
+    const sample = totp ? totpCode(totp, now) : null
     const page = pageUrl ? service('url', pageUrl) : null
     const fillAction = page && fits(contents, [page]) ? 'fill' : savedFillDestination(contents) ? 'openAndFill' : null
     return {
@@ -457,7 +459,7 @@ export class Keyring {
       workspaceName: workspace?.name ?? held.workspace,
       username: contents.username,
       hasPassword: !!contents.password,
-      totp: totp ? totpCode(totp, this.now()) : null,
+      totp: sample ? { code: sample.code, validUntil: (Math.floor(now / 1000) + sample.remaining) * 1000 } : null,
       websites: [contents.url, ...contents.urls.map((u) => u.url)].filter(Boolean),
       fillAction,
       notes: contents.notes,

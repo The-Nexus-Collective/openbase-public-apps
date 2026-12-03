@@ -149,11 +149,11 @@ describe('listing items', () => {
     const h = await unlocked()
     const { entries } = await h.keyring.list(null)
     const id = entries.find((e) => e.title === 'Example login')!.id
-    h.clock.now = 59_000
+    h.clock.now = 59_750
     const detail = await h.keyring.detail(id, [])
     expect(detail).toMatchObject({ title: 'Example login', username: 'ana@example.com', hasPassword: true, vaultName: 'Personal', workspaceName: 'Acme', websites: ['https://login.example.com/sign-in'] })
     expect(detail?.fields).toEqual([{ key: 'password', label: '', value: null, concealed: true }])
-    expect(detail?.totp).toEqual({ code: '996554', remaining: 1 })
+    expect(detail?.totp).toEqual({ code: '996554', validUntil: 60_000 })
     expect((await h.keyring.detail(id, ['password']))?.fields[0]?.value).toBe('correct horse battery')
     expect(await h.keyring.secret(id, 'password')).toBe('correct horse battery')
     expect(await h.keyring.secret(id, 'totp')).toBe('996554')
