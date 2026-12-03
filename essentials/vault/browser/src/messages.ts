@@ -19,6 +19,7 @@ const itemDraft = z.discriminatedUnion('kind', [
 
 export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state') }),
+  z.object({ type: z.literal('activity') }),
   z.object({ type: z.literal('connect') }),
   z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
   z.object({ type: z.literal('list') }),
@@ -49,6 +50,7 @@ export type State = { workspaces: WorkspaceState[]; lockReason: LockReason | nul
 
 export type Responses = {
   state: State
+  activity: null
   connect: { workspace: string }
   unlock: { unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }
   list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }

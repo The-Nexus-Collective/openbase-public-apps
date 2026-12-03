@@ -85,7 +85,7 @@ const inline = new Inline({
   session: area(chrome.storage.session),
   suppressedSaveOrigins: () => store.suppressedSaveOrigins(),
   suppressSaveOrigin: (origin) => store.setSavePromptSuppressed(origin, true),
-  unlocked: () => locks.touch(),
+  unlocked: () => locks.isUnlocked(),
   generate: () => generate(recipeOf(DEFAULT_OPTIONS)),
   send: sendTo,
   now: Date.now,
@@ -93,7 +93,7 @@ const inline = new Inline({
   setOfferDeadline: (when) => when === null ? chrome.alarms.clear(OFFER_ALARM) : chrome.alarms.create(OFFER_ALARM, { when }),
 })
 
-const passkeys = new Passkeys({ keyring, session: area(chrome.storage.session), unlocked: () => locks.touch(), send: sendTo, now: Date.now, token: newToken })
+const passkeys = new Passkeys({ keyring, session: area(chrome.storage.session), unlocked: () => locks.isUnlocked(), send: sendTo, now: Date.now, token: newToken })
 
 let creating: Promise<void> | null = null
 async function offscreen(): Promise<void> {
@@ -156,13 +156,17 @@ async function state(): Promise<State> {
 }
 
 async function requireUnlocked(): Promise<void> {
-  if (!(await locks.touch())) throw new Error('locked')
+  if (!(await locks.isUnlocked())) throw new Error('locked')
 }
 
 type Handlers = { [K in Request['type']]: (message: Extract<Request, { type: K }>) => Promise<Responses[K]> }
 
 const handlers: Handlers = {
   state,
+  activity: async () => {
+    await locks.touch()
+    return null
+  },
   connect: async () => ({ workspace: (await connections.connect()).slug }),
   unlock: async ({ password }) => {
     const result = await keyring.unlock(password, derive)
@@ -223,7 +227,7 @@ const handlers: Handlers = {
     const target = await keyring.fillDestination(id)
     if (!target) throw new Error('not_found')
     const filled = await openSavedLogin(target, async () => {
-      if (!(await locks.touch())) return null
+      if (!(await locks.isUnlocked())) return null
       return keyring.fillForDestination(id, target)
     })
     return { filled }
@@ -279,15 +283,21 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
     return { opened }
   },
   menuPick: async ({ token, choice }, viewer) => {
-    if (choice.kind !== 'passkey') return inline.pick(token, viewer, choice)
+    if (choice.kind !== 'passkey') {
+      const result = await inline.pick(token, viewer, choice)
+      if (result.filled) await locks.touch().catch(() => undefined)
+      return result
+    }
     const frame = await inline.menuFrame(token, viewer)
     await passkeys.signHeld(frame, choice.id)
+    await locks.touch().catch(() => undefined)
     await sendTo(frame, { type: 'close' })
     return { filled: true }
   },
   offerView: async ({ token }, viewer) => ({ ...(await inline.offerView(token, viewer)), language: await language() }),
   offerSave: async ({ token, destination, edits, login }, viewer) => {
     await inline.offerSave(token, viewer, destination, edits, login)
+    await locks.touch().catch(() => undefined)
     return null
   },
   offerNever: async ({ token }, viewer) => {
@@ -301,10 +311,12 @@ const frameHandlers: Omit<FrameHandlers, 'frameSize'> = {
   passkeyView: async ({ token }, viewer) => ({ ...(await passkeys.view(token, viewer)), language: await language() }),
   passkeyCreate: async ({ token, target }, viewer) => {
     await passkeys.create(token, viewer, target)
+    await locks.touch().catch(() => undefined)
     return null
   },
   passkeySign: async ({ token, id }, viewer) => {
     await passkeys.signIn(token, viewer, id)
+    await locks.touch().catch(() => undefined)
     return null
   },
   passkeyCancel: async ({ token }, viewer) => {
@@ -360,6 +372,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (own('popup.html', sender.url)) {
     const parsed = request.safeParse(message)
     if (!parsed.success) return false
+    // Activity is accepted only from Vault's own popup, never from content scripts.
+    if (parsed.data.type === 'activity' && sender.url !== chrome.runtime.getURL('popup.html')) return false
     const run = handlers[parsed.data.type] as (m: Request) => Promise<unknown>
     return answer(run(parsed.data), reply)
   }

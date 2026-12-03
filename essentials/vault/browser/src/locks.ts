@@ -48,9 +48,14 @@ export class Locks {
     await this.#arm()
   }
 
-  async touch(): Promise<boolean> {
+  // A read enforces the deadline without moving it.
+  async isUnlocked(): Promise<boolean> {
     if (await this.expired()) return false
-    if (!Object.keys(await this.store.unlocked()).length) return false
+    return Object.keys(await this.store.unlocked()).length > 0
+  }
+
+  async touch(): Promise<boolean> {
+    if (!(await this.isUnlocked())) return false
     await this.#arm()
     return true
   }

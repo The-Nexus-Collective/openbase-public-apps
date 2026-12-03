@@ -43,6 +43,17 @@ describe('locks', () => {
     expect(locked()).toBe(1)
   })
 
+  it('checks unlocked state without changing the existing deadline', async () => {
+    const { store, locks } = await setup(1)
+    const deadline = await store.deadline()
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(await locks.isUnlocked()).toBe(true)
+    expect(await store.deadline()).toBe(deadline)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await locks.isUnlocked()).toBe(false)
+    expect(await store.lockReason()).toBe('idle')
+  })
+
   it('moves the deadline on activity', async () => {
     const { store, locks } = await setup(1)
     await vi.advanceTimersByTimeAsync(50_000)
