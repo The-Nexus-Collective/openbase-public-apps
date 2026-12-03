@@ -19,7 +19,9 @@ final class AppModel {
     var events: EventsView
     var event: EventView?
     var suggestions: [SuggestionView] = []
-    var notice: String?
+    var availability: [AvailabilityView] = []
+    var prefs: PrefsView
+    var notice: NoticeView?
     @ObservationIgnored private var noticeSerial = 0
 
     /// The day the agenda shows first.
@@ -30,6 +32,7 @@ final class AppModel {
     var selected: String?
     var editing: EditorState?
     var showsCalendars = false
+    var showsDatePicker = false
 
     init() {
         demo = Host.demo
@@ -38,6 +41,7 @@ final class AppModel {
         calendars = engine.calendars()
         events = engine.events()
         event = engine.event()
+        prefs = engine.prefs()
         bridge.model = self
         engine.listen(listener: bridge)
     }
@@ -61,11 +65,17 @@ final class AppModel {
                 assign(\.event, now)
                 if selected != now?.row.key { selected = now?.row.key }
             case .notice:
-                if let text = engine.takeNotice() { say(text) }
+                if let notice = engine.takeNotice() { show(notice) }
             case .suggestions:
                 assign(\.suggestions, engine.suggestions())
             case .jump:
                 if let seconds = engine.takeJump() { go(to: Date(seconds: seconds)) }
+            case .availability:
+                assign(\.availability, engine.availability())
+            case .meeting:
+                if let meeting = engine.takeMeeting() { open(meeting) }
+            case .prefs:
+                assign(\.prefs, engine.prefs())
             }
         }
     }
@@ -75,13 +85,23 @@ final class AppModel {
     }
 
     func say(_ text: String) {
+        show(NoticeView(text: text, undo: false))
+    }
+
+    /// A notice that offers to undo stays longer, so the person can reach the button.
+    private func show(_ value: NoticeView) {
         noticeSerial += 1
         let serial = noticeSerial
-        withAnimation(.snappy) { notice = text }
+        withAnimation(.snappy) { notice = value }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(value.undo ? 8 : 4))
             if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
         }
+    }
+
+    func undo() {
+        engine.undo()
+        withAnimation(.snappy) { notice = nil }
     }
 
     // MARK: Days
@@ -151,16 +171,67 @@ final class AppModel {
         }
         let hour = Calendar.current.component(.hour, from: .now)
         let start = Calendar.current.date(byAdding: .hour, value: Days.key(day) == Days.key(.now) ? hour + 1 : 9, to: day) ?? day
-        editing = EditorState(new: calendar, start: start)
+        editing = EditorState(new: calendar, start: start, prefs: prefs)
     }
 
     func edit(_ event: EventView) {
         editing = EditorState(event: event)
     }
 
+    /// A copy of the event as a new one: in its calendar when the person may write there.
+    func duplicate(_ event: EventView) {
+        let writable = engine.writable()
+        let calendar = writable.first { $0.workspace == event.row.workspace && $0.id == event.row.calendar && event.row.editable }
+            ?? writable.first { $0.workspace == event.row.workspace }
+            ?? writable.first
+        guard let calendar else {
+            say(L("There is no calendar to add the event to."))
+            return
+        }
+        editing = EditorState(duplicate: event, into: calendar)
+    }
+
     func save(_ state: EditorState, scope: Scope) {
         engine.save(draft: state.draft(scope: scope))
         editing = nil
+    }
+
+    // MARK: Video meetings
+
+    /// The event's own video meeting goes to OpenMeet; any other meeting link opens as it is.
+    func joinMeeting(_ event: EventView) {
+        if event.ownVideo {
+            engine.joinMeeting(key: event.row.key)
+        } else if let link = event.row.meeting, let url = URL(string: link) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    /// OpenMeet joins the meeting; without OpenMeet on the phone the browser does.
+    private func open(_ meeting: MeetingHandoff) {
+        var link = URLComponents()
+        link.scheme = "openmeet"
+        link.host = "meeting"
+        link.queryItems = [
+            URLQueryItem(name: "workspace", value: meeting.workspace),
+            URLQueryItem(name: "app", value: meeting.app),
+            URLQueryItem(name: "collection", value: meeting.collection),
+            URLQueryItem(name: "record", value: meeting.record),
+            URLQueryItem(name: "title", value: meeting.title),
+        ] + (meeting.fallback.map { [URLQueryItem(name: "link", value: $0)] } ?? [])
+        let fallback = meeting.fallback.flatMap(URL.init(string:))
+        guard let url = link.url else {
+            if let fallback { UIApplication.shared.open(fallback) }
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            guard !opened else { return }
+            if let fallback {
+                UIApplication.shared.open(fallback)
+            } else {
+                self.say(L("Install OpenMeet to join the video meeting."))
+            }
+        }
     }
 
     // MARK: Lifecycle
@@ -239,13 +310,23 @@ enum Days {
         return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
-    /// The seven days of the week the date is in, from the first weekday of the person's region.
-    static func week(of date: Date) -> [Date] {
-        let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: date)
-        let back = (weekday - calendar.firstWeekday + 7) % 7
-        let first = add(-back, to: start(of: date))
+    /// The seven days of the week the date is in, from the day the person's weeks start on.
+    static func week(of date: Date, from start: WeekStart) -> [Date] {
+        let weekday = gregorian.component(.weekday, from: date)
+        let back = (weekday - start.weekday + 7) % 7
+        let first = add(-back, to: self.start(of: date))
         return (0..<7).map { add($0, to: first) }
+    }
+}
+
+extension WeekStart {
+    /// The weekday as Foundation counts them (Sunday 1).
+    var weekday: Int {
+        switch self {
+        case .sunday: 1
+        case .monday: 2
+        case .saturday: 7
+        }
     }
 }
 

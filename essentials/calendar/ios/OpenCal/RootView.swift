@@ -17,9 +17,15 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
-                Text(notice)
-                    .font(.callout)
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 14) {
+                    Text(notice.text)
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                    if notice.undo {
+                        Button(L("Undo")) { model.undo() }
+                            .font(.callout.weight(.semibold))
+                    }
+                }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())

@@ -55,6 +55,10 @@ pub struct Texts {
     pub answered: &'static str,
     pub not_answered: &'static str,
     pub untitled: &'static str,
+    pub undone: &'static str,
+    pub not_undone: &'static str,
+    pub meeting_failed: &'static str,
+    pub meeting_wait: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -73,6 +77,10 @@ const EN: Texts = Texts {
     answered: "Your answer was sent.",
     not_answered: "Your answer was not sent: {}",
     untitled: "(no title)",
+    undone: "Undone.",
+    not_undone: "Not undone: {}",
+    meeting_failed: "The video meeting could not be opened: {}",
+    meeting_wait: "You are not let into the video meeting yet. Try again in a moment.",
 };
 
 const DE: Texts = Texts {
@@ -91,6 +99,10 @@ const DE: Texts = Texts {
     answered: "Deine Antwort wurde gesendet.",
     not_answered: "Deine Antwort wurde nicht gesendet: {}",
     untitled: "(ohne Titel)",
+    undone: "Rückgängig gemacht.",
+    not_undone: "Nicht rückgängig gemacht: {}",
+    meeting_failed: "Das Videomeeting konnte nicht geöffnet werden: {}",
+    meeting_wait: "Du bist noch nicht ins Videomeeting eingelassen. Versuche es gleich noch einmal.",
 };
 
 const PL: Texts = Texts {
@@ -109,6 +121,10 @@ const PL: Texts = Texts {
     answered: "Twoja odpowiedź została wysłana.",
     not_answered: "Twoja odpowiedź nie została wysłana: {}",
     untitled: "(bez tytułu)",
+    undone: "Cofnięto.",
+    not_undone: "Nie cofnięto: {}",
+    meeting_failed: "Nie udało się otworzyć spotkania wideo: {}",
+    meeting_wait: "Nie masz jeszcze dostępu do spotkania wideo. Spróbuj ponownie za chwilę.",
 };
 
 const NB: Texts = Texts {
@@ -127,6 +143,10 @@ const NB: Texts = Texts {
     answered: "Svaret ditt ble sendt.",
     not_answered: "Svaret ditt ble ikke sendt: {}",
     untitled: "(uten tittel)",
+    undone: "Angret.",
+    not_undone: "Ikke angret: {}",
+    meeting_failed: "Videomøtet kunne ikke åpnes: {}",
+    meeting_wait: "Du er ikke sluppet inn i videomøtet ennå. Prøv igjen om litt.",
 };
 
 pub fn t() -> &'static Texts {
@@ -172,7 +192,15 @@ mod tests {
     #[test]
     fn every_text_keeps_its_place() {
         for texts in [&EN, &DE, &PL, &NB] {
-            for text in [texts.server_says, texts.sign_in_failed, texts.not_saved, texts.not_removed, texts.not_answered] {
+            for text in [
+                texts.server_says,
+                texts.sign_in_failed,
+                texts.not_saved,
+                texts.not_removed,
+                texts.not_answered,
+                texts.not_undone,
+                texts.meeting_failed,
+            ] {
                 assert_eq!(text.matches("{}").count(), 1, "{text}");
             }
         }

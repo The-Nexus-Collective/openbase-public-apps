@@ -51,16 +51,30 @@ pub enum Command {
     Refresh,
     Open(String),
     Close,
-    Create { workspace: String, title: String, join: bool },
-    Enter { workspace: String, code: String, ask: bool },
+    Create {
+        workspace: String,
+        title: String,
+        join: bool,
+    },
+    Enter {
+        workspace: String,
+        code: String,
+        ask: bool,
+    },
     CancelEnter,
-    Answer { key: String, request: String, admit: bool },
+    Answer {
+        key: String,
+        request: String,
+        admit: bool,
+    },
     GuestLink(String),
     Update(String, RoomChange),
     Remove(String),
     End(String),
     Meet(Meet),
     OpenPush(String, String),
+    /// An `openmeet://meeting?…` link another app opened.
+    OpenLink(String),
 }
 
 pub enum Meet {
@@ -173,6 +187,8 @@ pub struct Core {
     entering: Option<Entering>,
     meeting: Option<Meeting>,
     meetings: u64,
+    /// A link that came before the workspaces were known.
+    pending_link: Option<RoomLink>,
     notice: Option<String>,
     push: Option<Value>,
     dirty: u32,
@@ -224,6 +240,7 @@ impl Core {
             entering: None,
             meeting: None,
             meetings: 0,
+            pending_link: None,
             notice: None,
             push: None,
             dirty: ACCOUNT | HOME | ROOM | MEETING | ENTERING,
@@ -356,6 +373,9 @@ impl Core {
             }
         }
         self.dirty |= ACCOUNT | HOME;
+        if let Some(link) = self.pending_link.take() {
+            self.start_room(link, time::now());
+        }
     }
 
     fn load(&mut self, tenant: &str) {
@@ -447,6 +467,7 @@ impl Core {
             }
             Command::Meet(meet) => self.meet(meet),
             Command::OpenPush(workspace, path) => self.open_push(&workspace, &path),
+            Command::OpenLink(url) => self.open_link(&url),
         }
     }
 
@@ -559,6 +580,49 @@ impl Core {
                 .and_then(|v| serde_json::from_value::<RoomDetail>(v).map_err(|e| ApiError::Invalid(e.to_string())));
             Done::Room { key, result: Box::new(result) }
         });
+    }
+
+    /// Opens the call of a meeting another app holds, from its link: the person sees it before
+    /// going in, and the server lets them in only when they may read the meeting's record.
+    fn open_link(&mut self, url: &str) {
+        let Some(link) = room_link(url) else {
+            self.say(lang::t().meeting_cannot_open);
+            return;
+        };
+        if self.phase == Phase::Ready && !self.spaces.is_empty() {
+            self.start_room(link, time::now());
+        } else {
+            self.pending_link = Some(link);
+        }
+    }
+
+    fn start_room(&mut self, link: RoomLink, now: f64) {
+        let Some(space) = self.space(&link.workspace) else {
+            self.say(lang::t().meeting_cannot_open);
+            return;
+        };
+        if self.meeting.as_ref().is_some_and(|m| m.same(&link.workspace, &link.target.record)) {
+            self.dirty |= MEETING;
+            return;
+        }
+        let Some(connector) = self.shared.connector.clone() else {
+            match (link.link, &self.listener) {
+                (Some(url), Some(listener)) => listener.open_url(url),
+                _ => self.say(lang::t().meeting_cannot_open),
+            }
+            return;
+        };
+        let start = Start {
+            tenant: link.workspace.clone(),
+            workspace: space.name.clone(),
+            reference: link.target.record.clone(),
+            link: link.link,
+            room: Some(link.target),
+            title: link.title,
+            me: space.me.clone(),
+        };
+        let backend = Arc::clone(&space.backend);
+        self.launch(start, backend, connector, now);
     }
 
     fn open_push(&mut self, workspace: &str, path: &str) {
@@ -752,6 +816,10 @@ impl Core {
             me: space.me.clone(),
         };
         let backend = Arc::clone(&space.backend);
+        self.launch(start, backend, connector, now);
+    }
+
+    fn launch(&mut self, start: Start, backend: Arc<dyn Backend>, connector: Arc<dyn Connector>, now: f64) {
         if let Some(old) = &mut self.meeting {
             old.leave();
         }
@@ -1090,6 +1158,37 @@ pub fn code_from(text: &str) -> Option<String> {
         return None;
     }
     Some(format!("{}-{}-{}", &letters[..3], &letters[3..7], &letters[7..]))
+}
+
+/// A meeting another app holds, as an `openmeet://meeting?…` link names it: the workspace, the
+/// app's record of the meeting, and what to show until the person is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomLink {
+    pub workspace: String,
+    pub target: MeetTarget,
+    pub title: String,
+    /// Where the browser joins it when calls cannot run here.
+    pub link: Option<String>,
+}
+
+/// Reads `openmeet://meeting?workspace=…&app=…&collection=…&record=…&title=…&link=…`; names
+/// with anything but letters, digits and `-_.:` are refused.
+pub fn room_link(url: &str) -> Option<RoomLink> {
+    let query = url.strip_prefix("openmeet://meeting?")?;
+    let mut fields = BTreeMap::new();
+    for part in query.split('&').filter(|p| !p.is_empty()) {
+        let (key, value) = part.split_once('=')?;
+        fields.insert(key, percent_decode(&value.replace('+', " ")));
+    }
+    let name = |key: &str| {
+        fields.get(key).filter(|v| !v.is_empty() && v.len() <= 200 && v.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c))).cloned()
+    };
+    Some(RoomLink {
+        workspace: name("workspace")?,
+        target: MeetTarget { app: name("app")?, env: "live".into(), collection: name("collection")?, record: name("record")? },
+        title: fields.get("title").map(|t| t.chars().take(300).collect()).unwrap_or_default(),
+        link: fields.get("link").filter(|l| l.starts_with("https://") && l.len() <= 2000).cloned(),
+    })
 }
 
 /// `%2F` and the like in a notification's path.

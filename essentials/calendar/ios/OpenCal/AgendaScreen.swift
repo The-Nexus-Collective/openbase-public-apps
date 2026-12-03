@@ -52,7 +52,20 @@ struct AgendaScreen: View {
         }
         .navigationTitle(model.day.formatted(.dateTime.month(.wide).year()))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $model.showsDatePicker) { DayPicker(day: model.day).environment(model) }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Button {
+                    model.showsDatePicker = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(model.day.formatted(.dateTime.month(.wide).year())).font(.headline)
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(.primary)
+                }
+                .accessibilityLabel(L("Go to date"))
+            }
             ToolbarItem(placement: .topBarLeading) {
                 Button(L("Today")) { model.go(to: .now) }
             }
@@ -73,13 +86,50 @@ struct AgendaScreen: View {
     }
 }
 
+/// A month to pick the day the agenda shows.
+struct DayPicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var day: Date
+
+    init(day: Date) {
+        _day = State(initialValue: day)
+    }
+
+    var body: some View {
+        NavigationStack {
+            DatePicker(L("Go to date"), selection: $day, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .padding(.horizontal)
+                .onChange(of: day) { _, picked in
+                    model.go(to: picked)
+                    dismiss()
+                }
+                .navigationTitle(L("Go to date"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("Cancel")) { dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("Today")) {
+                            model.go(to: .now)
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 /// The week of the day shown, to pick a day; swiping goes a week on.
 struct WeekStrip: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(Days.week(of: model.day), id: \.self) { day in
+            ForEach(Days.week(of: model.day, from: model.prefs.weekStart), id: \.self) { day in
                 let picked = Days.key(day) == Days.key(model.day)
                 let today = Days.key(day) == Days.key(.now)
                 Button {

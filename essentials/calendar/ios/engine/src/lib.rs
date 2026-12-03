@@ -31,7 +31,10 @@ use openbase_desktop::signin;
 use serde_json::{Value, json};
 
 use crate::core::{Command, Input, Shared};
-use crate::view::{AccountView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, Phase, Scope, SuggestionView};
+use crate::view::{
+    AccountView, AvailabilityView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, MeetingHandoff, NoticeView, Phase, PrefsPatch,
+    PrefsView, Scope, SuggestionView, WeekStart,
+};
 
 uniffi::setup_scaffolding!();
 
@@ -56,6 +59,11 @@ pub enum Topic {
     Suggestions,
     /// A day to show waits in `take_jump`.
     Jump,
+    /// The guests' busy times the editor asked for.
+    Availability,
+    /// A video meeting waits in `take_meeting` for OpenMeet.
+    Meeting,
+    Prefs,
 }
 
 /// What the app hears from the engine, on the engine's thread: it hops to its main thread.
@@ -210,8 +218,49 @@ impl Engine {
     }
 
     /// The notice to show once (saved, deleted, a failed change); taken by reading it.
-    pub fn take_notice(&self) -> Option<String> {
+    pub fn take_notice(&self) -> Option<NoticeView> {
         self.shared.views().notice.take()
+    }
+
+    /// Puts back the event of the last change the notice offered to undo.
+    pub fn undo(&self) {
+        self.send(Command::Undo);
+    }
+
+    /// The person's calendar settings.
+    pub fn prefs(&self) -> PrefsView {
+        self.shared.views().prefs.clone().unwrap_or(PrefsView {
+            week_start: WeekStart::Monday,
+            duration: 60,
+            video: true,
+            declined: true,
+            reminder: Some(10),
+        })
+    }
+
+    /// Changes the settings in every workspace; what the patch leaves none stays.
+    pub fn set_prefs(&self, patch: PrefsPatch) {
+        self.send(Command::SetPrefs(patch));
+    }
+
+    /// Asks when guests are busy between two times (seconds since 1970), in the workspace of the
+    /// calendar; the answer comes as `availability`. No addresses clears it.
+    pub fn free_busy(&self, workspace: String, addresses: Vec<String>, from: i64, to: i64) {
+        self.send(Command::FreeBusy(workspace, addresses, from, to));
+    }
+
+    pub fn availability(&self) -> Vec<AvailabilityView> {
+        self.shared.views().availability.clone()
+    }
+
+    /// Gets the person into the video meeting of an event (its row key); when they may join, it
+    /// waits in `take_meeting`.
+    pub fn join_meeting(&self, key: String) {
+        self.send(Command::JoinMeeting(key));
+    }
+
+    pub fn take_meeting(&self) -> Option<MeetingHandoff> {
+        self.shared.views().meeting.take()
     }
 
     /// The day a notification pointed to, to scroll to; taken by reading it.
@@ -232,6 +281,19 @@ impl Engine {
     /// Hides a calendar's events, or shows them again; the browser follows.
     pub fn set_hidden(&self, workspace: String, calendar: String, hidden: bool) {
         self.send(Command::Hide(workspace, calendar, hidden));
+    }
+
+    /// The colour the person gives a calendar (`#rrggbb`); the browser follows.
+    pub fn set_color(&self, workspace: String, calendar: String, color: String) {
+        let valid = color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+        if valid {
+            self.send(Command::Color(workspace, calendar, color.to_ascii_lowercase()));
+        }
+    }
+
+    /// The colours a calendar can take, as the browser offers them.
+    pub fn palette(&self) -> Vec<String> {
+        core::PALETTE.iter().map(|c| (*c).to_string()).collect()
     }
 
     pub fn open(&self, key: String) {

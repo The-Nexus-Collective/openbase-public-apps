@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::core::{code_from, percent_decode};
+use crate::core::{code_from, percent_decode, room_link};
 use crate::meet::{JoinChoice, MeetingPhase};
 use crate::view::{EnterState, Phase, Role, RoomChange};
 use crate::{Config, Engine, Listener, Topic};
@@ -119,4 +119,28 @@ fn codes_are_read_and_a_notification_opens_its_meeting() {
     loaded(&engine);
     engine.open_push("acme".into(), "/r/acme%2Ddesign".into());
     until("opened", || engine.room().is_some_and(|r| r.title == "Design review" && r.role == Role::Cohost));
+}
+
+#[test]
+fn a_link_names_another_apps_meeting_and_nothing_else() {
+    let link = room_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=c-1&title=Release%20planning&link=https%3A%2F%2Fopenbase.one%2Fapps%2Fcalendar%2Fjoin%2Fa%2Fb").unwrap();
+    assert_eq!(
+        (link.workspace.as_str(), link.target.app.as_str(), link.target.collection.as_str(), link.target.record.as_str()),
+        ("acme", "calendar", "calls", "c-1")
+    );
+    assert_eq!(link.title, "Release planning");
+    assert_eq!(link.link.as_deref(), Some("https://openbase.one/apps/calendar/join/a/b"));
+    assert!(room_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls").is_none(), "no record");
+    assert!(room_link("openmeet://meeting?workspace=acme&app=..%2F..&collection=calls&record=1").is_none(), "no paths");
+    assert!(room_link("https://meeting?workspace=acme&app=calendar&collection=calls&record=1").is_none());
+    let plain = room_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=1&link=javascript:x").unwrap();
+    assert_eq!(plain.link, None, "only https links");
+}
+
+#[test]
+fn a_link_opens_the_call_before_the_person_goes_in() {
+    let engine = demo();
+    until("the workspaces", || engine.account().phase == Phase::Ready);
+    engine.open_link("openmeet://meeting?workspace=acme&app=calendar&collection=calls&record=c-1&title=Release%20planning".into());
+    until("the call", || engine.meeting().is_some_and(|m| m.phase == MeetingPhase::Prejoin && m.title == "Release planning"));
 }

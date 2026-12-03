@@ -82,6 +82,9 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: one.openbase.openmeet.meeting
+            CFBundleURLSchemes: [openmeet]
         OpenbasePushSandbox: $(OPENBASE_PUSH_SANDBOX)
         OpenbaseOrigin: $(OPENBASE_SERVER)
     entitlements:

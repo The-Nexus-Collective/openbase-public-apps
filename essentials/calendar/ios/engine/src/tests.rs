@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::core::percent_decode;
-use crate::view::{EventDraft, Frequency, Phase, Scope};
+use crate::view::{EventDraft, GuestDraft, Phase, PrefsPatch, Scope, WeekStart};
 use crate::{Config, Engine, Listener, Topic};
 
 struct Ear;
@@ -33,7 +33,7 @@ fn find(engine: &Engine, title: &str) -> Option<crate::view::EventRow> {
 #[test]
 fn the_events_of_every_calendar_of_every_workspace_in_one_view() {
     let engine = demo();
-    until("the events", || engine.events().items.len() == 8 && !engine.events().loading);
+    until("the events", || engine.events().items.len() == 13 && !engine.events().loading);
     assert_eq!(engine.account().phase, Phase::Ready);
     let events = engine.events();
     let workspaces: std::collections::BTreeSet<&str> = events.items.iter().map(|e| e.workspace.as_str()).collect();
@@ -48,18 +48,18 @@ fn the_events_of_every_calendar_of_every_workspace_in_one_view() {
 #[test]
 fn a_hidden_calendar_leaves_the_view_until_shown_again() {
     let engine = demo();
-    until("the events", || engine.events().items.len() == 8);
+    until("the events", || engine.events().items.len() == 13);
     engine.set_hidden("acme".into(), "acme-team".into(), true);
-    until("hidden", || engine.events().items.len() == 5);
+    until("hidden", || engine.events().items.len() == 10);
     assert!(engine.calendars().sections[0].calendars.iter().any(|c| c.id == "acme-team" && c.hidden));
     engine.set_hidden("acme".into(), "acme-team".into(), false);
-    until("shown", || engine.events().items.len() == 8);
+    until("shown", || engine.events().items.len() == 13);
 }
 
 #[test]
 fn an_invitation_is_answered_and_an_event_created_changed_and_deleted() {
     let engine = demo();
-    until("the events", || engine.events().items.len() == 8);
+    until("the events", || engine.events().items.len() == 13);
     let review = find(&engine, "Quarterly review").unwrap();
     assert_eq!(review.response.as_deref(), Some("NEEDS-ACTION"));
     engine.open(review.key.clone());
@@ -80,15 +80,16 @@ fn an_invitation_is_answered_and_an_event_created_changed_and_deleted() {
         description: String::new(),
         guests: None,
         repeat_changed: true,
-        repeat: Some(Frequency::Weekly),
+        rrule: Some("FREQ=WEEKLY;BYDAY=TH".into()),
         reminders: Some(vec![10]),
         video: None,
+        transparent: None,
         scope: Scope::All,
         time_zone: "Europe/Berlin".into(),
     };
     engine.save(draft.clone());
     until("created", || find(&engine, "Kick-off").is_some());
-    assert_eq!(engine.take_notice().as_deref(), Some("Saved."));
+    assert_eq!(engine.take_notice().map(|n| n.text).as_deref(), Some("Saved."));
 
     let created = find(&engine, "Kick-off").unwrap();
     engine.save(EventDraft { key: Some(created.key.clone()), title: "Kick-off 2027".into(), repeat_changed: false, ..draft });
@@ -104,4 +105,177 @@ fn notification_paths_decode() {
     assert_eq!(percent_decode("acme%7Cteam"), "acme|team");
     assert_eq!(percent_decode("2026-11-26T09%3A00%3A00.000Z"), "2026-11-26T09:00:00.000Z");
     assert_eq!(percent_decode("50%"), "50%");
+}
+
+fn draft_of(engine: &Engine, title: &str) -> EventDraft {
+    let start = engine.events().from + 12 * 86_400 + 9 * 3_600;
+    EventDraft {
+        workspace: "acme".into(),
+        calendar: "acme-anna".into(),
+        key: None,
+        title: title.into(),
+        start: crate::time::iso(start),
+        end: crate::time::iso(start + 3_600),
+        all_day: false,
+        location: String::new(),
+        description: String::new(),
+        guests: None,
+        repeat_changed: false,
+        rrule: None,
+        reminders: Some(vec![10]),
+        video: None,
+        transparent: None,
+        scope: Scope::All,
+        time_zone: "Europe/Berlin".into(),
+    }
+}
+
+fn notice(engine: &Engine, text: &str) -> crate::view::NoticeView {
+    let mut seen = None;
+    until(text, || {
+        if let Some(n) = engine.take_notice() {
+            seen = Some(n);
+        }
+        seen.as_ref().is_some_and(|n| n.text == text)
+    });
+    seen.unwrap()
+}
+
+#[test]
+fn a_change_and_a_deletion_are_undone() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let lunch = find(&engine, "Lunch with Mia").unwrap();
+    engine.save(EventDraft {
+        key: Some(lunch.key.clone()),
+        workspace: "acme".into(),
+        calendar: lunch.calendar.clone(),
+        title: "Lunch with Mia and Jonas".into(),
+        ..draft_of(&engine, "")
+    });
+    assert!(notice(&engine, "Saved.").undo, "a change offers undo");
+    until("changed", || find(&engine, "Lunch with Mia and Jonas").is_some());
+    engine.undo();
+    notice(&engine, "Undone.");
+    until("restored", || find(&engine, "Lunch with Mia").is_some_and(|e| e.start == lunch.start));
+
+    let lunch = find(&engine, "Lunch with Mia").unwrap();
+    engine.remove(lunch.key, Scope::All);
+    assert!(notice(&engine, "Deleted.").undo);
+    until("deleted", || find(&engine, "Lunch with Mia").is_none());
+    engine.undo();
+    until("back", || find(&engine, "Lunch with Mia").is_some());
+}
+
+#[test]
+fn a_new_event_offers_no_undo() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    engine.save(draft_of(&engine, "Planning"));
+    assert!(!notice(&engine, "Saved.").undo);
+}
+
+#[test]
+fn an_invitation_takes_only_the_persons_reminders_and_its_removal_is_final() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let review = find(&engine, "Quarterly review").unwrap();
+    assert!(!review.editable);
+    engine.save(EventDraft { key: Some(review.key.clone()), title: "Renamed".into(), reminders: Some(vec![30, 1440]), ..draft_of(&engine, "") });
+    notice(&engine, "Saved.");
+    engine.open(review.key.clone());
+    until("reminders", || engine.event().is_some_and(|e| e.reminders == vec![30, 1440]));
+    assert!(find(&engine, "Quarterly review").is_some(), "the title stays the organizer's");
+    engine.remove(review.key, Scope::One);
+    assert!(!notice(&engine, "Deleted.").undo);
+}
+
+#[test]
+fn one_occurrence_of_a_series_is_deleted() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let first = engine.events().items.into_iter().find(|e| e.title == "Standup").unwrap();
+    engine.open(first.key.clone());
+    until("the rule", || engine.event().is_some_and(|e| e.repeat.as_ref().is_some_and(|r| r.by_day.len() == 5)));
+    engine.remove(first.key.clone(), Scope::One);
+    notice(&engine, "Deleted.");
+    until("one gone", || engine.events().items.iter().filter(|e| e.title == "Standup").count() == 4);
+}
+
+#[test]
+fn settings_have_defaults_reach_every_workspace_and_hide_declined_events() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13 && !engine.events().loading);
+    let p = engine.prefs();
+    assert_eq!((p.week_start, p.duration, p.video, p.declined, p.reminder), (WeekStart::Monday, 60, true, true, Some(10)));
+    let review = find(&engine, "Quarterly review").unwrap();
+    engine.respond(review.key, "DECLINED".into());
+    until("answered", || find(&engine, "Quarterly review").and_then(|e| e.response).as_deref() == Some("DECLINED"));
+    engine.set_prefs(PrefsPatch {
+        week_start: Some(WeekStart::Sunday),
+        duration: Some(30),
+        declined: Some(false),
+        reminder: Some(-1),
+        ..Default::default()
+    });
+    until("saved", || engine.prefs().week_start == WeekStart::Sunday);
+    let p = engine.prefs();
+    assert_eq!((p.duration, p.declined, p.reminder), (30, false, None));
+    until("declined hidden", || find(&engine, "Quarterly review").is_none());
+    engine.refresh();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(engine.prefs().duration, 30, "kept by the workspaces");
+}
+
+#[test]
+fn a_calendar_takes_a_colour() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    engine.set_color("acme".into(), "acme-team".into(), "#D50000".into());
+    until("coloured", || find(&engine, "Retro").is_some_and(|e| e.color == "#d50000"));
+    engine.set_color("acme".into(), "acme-team".into(), "red".into());
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(find(&engine, "Retro").unwrap().color, "#d50000", "not a colour");
+}
+
+#[test]
+fn guests_are_saved_with_their_role_and_their_busy_times_come() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let guests = vec![
+        GuestDraft { address: "jonas@acme.example".into(), name: "Jonas Weber".into(), optional: false },
+        GuestDraft { address: "x@elsewhere.example".into(), name: String::new(), optional: true },
+    ];
+    engine.save(EventDraft { guests: Some(guests), transparent: Some(true), ..draft_of(&engine, "Review") });
+    notice(&engine, "Saved.");
+    let review = find(&engine, "Review").unwrap();
+    assert!(review.transparent);
+    engine.open(review.key);
+    until("guests", || engine.event().is_some_and(|e| e.guests.len() == 2 && e.guests.iter().any(|g| g.optional)));
+    let from = engine.events().from;
+    engine.free_busy("acme".into(), vec!["jonas@acme.example".into(), "x@elsewhere.example".into()], from, from + 3 * 86_400);
+    until("busy", || engine.availability().len() == 2);
+    let a = engine.availability();
+    assert!(a.iter().any(|x| x.address == "jonas@acme.example" && x.known && !x.busy.is_empty()));
+    assert!(a.iter().any(|x| x.address == "x@elsewhere.example" && !x.known));
+}
+
+#[test]
+fn the_video_meeting_is_handed_to_openmeet() {
+    let engine = demo();
+    until("the events", || engine.events().items.len() == 13);
+    let planning = find(&engine, "Release planning").unwrap();
+    engine.open(planning.key.clone());
+    until("the event", || engine.event().is_some_and(|e| e.own_video && e.guests.iter().any(|g| g.room)));
+    assert_eq!(engine.event().unwrap().guest_link.as_deref(), Some("https://openbase.one/meet/demo"));
+    assert!(engine.event().unwrap().links.iter().all(|l| l.url.starts_with("tel:")), "the meeting is not one of the other links");
+    engine.join_meeting(planning.key);
+    let mut handoff = None;
+    until("the meeting", || {
+        handoff = handoff.take().or_else(|| engine.take_meeting());
+        handoff.is_some()
+    });
+    let h = handoff.unwrap();
+    assert_eq!((h.workspace.as_str(), h.app.as_str(), h.collection.as_str()), ("acme", "calendar", "calls"));
+    assert!(h.record.starts_with("call-") && h.fallback.is_some());
 }

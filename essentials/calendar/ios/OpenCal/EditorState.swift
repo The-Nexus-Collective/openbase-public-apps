@@ -1,51 +1,91 @@
 import Foundation
 
-/// What the editor holds while the person changes an event. Guests, repetition, reminder and
-/// video go to the engine only when the person changed them, so what the app cannot show (a
-/// custom repetition, several reminders) stays as it is.
+/// What the editor holds while the person changes an event. Guests, repetition, reminders,
+/// video and free/busy go to the engine only when the person changed them, so the event keeps
+/// what it had.
 struct EditorState: Identifiable {
+    enum Mode {
+        case new
+        case edit
+        /// A copy of another event, saved as a new one.
+        case duplicate
+        /// An invitation: the person sets only their own reminders.
+        case reminders
+    }
+
+    static let maxReminders = 5
+
     let id = UUID()
+    let mode: Mode
     let key: String?
     var workspace: String
     var calendar: String
     var title = ""
     var location = ""
     var notes = ""
-    var allDay = false
+    var allDay = false {
+        didSet { if allDay != oldValue { allDayChanged() } }
+    }
     var start: Date
     var end: Date
-    var guests: [String] = []
-    var repeats: Frequency?
-    var reminder: UInt32?
+    var guests: [GuestDraft] = []
+    var rule: RepeatRule? {
+        didSet { repeatTouched = true }
+    }
+    var reminders: [UInt32] = []
     var video = false
+    var transparent = false
     /// The event repeats: a change asks which occurrences it is for.
     let recurring: Bool
-    /// The repetition is one the app cannot show as a single frequency.
-    let customRepeat: Bool
+    /// The event had guests: it stays in its calendar.
+    let hadGuests: Bool
+    /// The person's settings when the editor opened, for the defaults.
+    private let defaults: Defaults
+    private var repeatTouched = false
     private let original: Original
 
     private struct Original {
-        var guests: [String] = []
-        var repeats: Frequency?
-        var reminder: UInt32?
+        var guests: [GuestDraft] = []
+        var rrule: String?
+        var reminders: [UInt32] = []
         var video = false
+        var transparent = false
     }
 
-    init(new calendar: CalendarView, start: Date) {
+    private struct Defaults {
+        var duration: UInt32 = 60
+        var reminder: UInt32? = 10
+        var video = true
+    }
+
+    init(new calendar: CalendarView, start: Date, prefs: PrefsView) {
+        mode = .new
         key = nil
         workspace = calendar.workspace
         self.calendar = calendar.id
         self.start = start
-        end = start.addingTimeInterval(3600)
-        reminder = 10
+        end = start.addingTimeInterval(TimeInterval(prefs.duration) * 60)
+        reminders = prefs.reminder.map { [$0] } ?? []
         recurring = false
-        customRepeat = false
-        original = Original(reminder: nil)
+        hadGuests = false
+        defaults = Defaults(duration: prefs.duration, reminder: prefs.reminder, video: prefs.video)
+        original = Original()
     }
 
     init(event: EventView) {
+        self.init(copying: event, mode: event.row.editable ? .edit : .reminders)
+    }
+
+    init(duplicate event: EventView, into calendar: CalendarView) {
+        self.init(copying: event, mode: .duplicate)
+        workspace = calendar.workspace
+        self.calendar = calendar.id
+    }
+
+    private init(copying event: EventView, mode: Mode) {
         let row = event.row
-        key = row.key
+        self.mode = mode
+        key = mode == .duplicate ? nil : row.key
         workspace = row.workspace
         calendar = row.calendar
         title = row.title
@@ -59,22 +99,50 @@ struct EditorState: Identifiable {
             start = Date(seconds: row.start)
             end = Date(seconds: row.end)
         }
-        guests = event.guests.map(\.address)
-        repeats = event.repeat?.frequency
-        reminder = event.reminders.first
-        video = row.meeting != nil
-        recurring = row.recurring
-        customRepeat = event.repeat.map { !$0.simple } ?? false
-        original = Original(guests: guests, repeats: repeats, reminder: reminder, video: video)
+        guests = event.guests.filter { !$0.room }.map { GuestDraft(address: $0.address, name: $0.name, optional: $0.optional) }
+        rule = event.repeat.map(RepeatRule.init(view:))
+        reminders = event.reminders
+        video = event.ownVideo
+        transparent = row.transparent
+        recurring = mode != .duplicate && row.recurring
+        hadGuests = mode != .duplicate && !guests.isEmpty
+        defaults = Defaults()
+        original = Original(guests: guests, rrule: event.rrule, reminders: reminders, video: video, transparent: transparent)
+        repeatTouched = false
     }
 
     var isNew: Bool { key == nil }
 
     var valid: Bool { allDay ? Days.key(end) >= Days.key(start) : end > start }
 
+    /// The repetition changed: a change of only one occurrence then goes to all of them.
+    var repeatChanged: Bool { isNew ? rule != nil : repeatTouched && rule?.rrule != original.rrule }
+
+    /// Adds a guest; a new event's first guest brings the video meeting the person wants then.
+    mutating func add(_ guest: GuestDraft) {
+        guard !guests.contains(where: { $0.address == guest.address }) else { return }
+        if guests.isEmpty && isNew && defaults.video { video = true }
+        guests.append(guest)
+    }
+
+    /// An all-day event reminds a day before, a timed one as the person set; times go back to the
+    /// person's usual length.
+    private mutating func allDayChanged() {
+        if allDay {
+            reminders = defaults.reminder == nil ? [] : [1440]
+            transparent = isNew ? true : transparent
+        } else {
+            let day = Days.start(of: start)
+            start = Calendar.current.date(byAdding: .hour, value: 9, to: day) ?? day
+            end = start.addingTimeInterval(TimeInterval(defaults.duration) * 60)
+            reminders = defaults.reminder.map { [$0] } ?? []
+            transparent = isNew ? false : transparent
+        }
+    }
+
     func draft(scope: Scope) -> EventDraft {
         let iso = ISO8601DateFormatter()
-        let repeatChanged = repeats != original.repeats
+        let fresh = isNew
         return EventDraft(
             workspace: workspace,
             calendar: calendar,
@@ -85,13 +153,101 @@ struct EditorState: Identifiable {
             allDay: allDay,
             location: location.trimmingCharacters(in: .whitespacesAndNewlines),
             description: notes,
-            guests: isNew || guests != original.guests ? guests : nil,
-            repeatChanged: isNew ? repeats != nil : repeatChanged,
-            repeat: repeats,
-            reminders: isNew || reminder != original.reminder ? reminder.map { [$0] } ?? [] : nil,
-            video: isNew || video != original.video ? video : nil,
-            scope: scope,
+            guests: fresh || guests != original.guests ? guests : nil,
+            repeatChanged: repeatChanged,
+            rrule: rule?.rrule,
+            reminders: fresh || reminders != original.reminders ? reminders : nil,
+            video: fresh || video != original.video ? video : nil,
+            transparent: fresh || transparent != original.transparent ? transparent : nil,
+            scope: repeatChanged && scope == .one ? .all : scope,
             timeZone: TimeZone.current.identifier
         )
+    }
+}
+
+/// A repetition as the editor builds it, written as the browser writes it.
+struct RepeatRule: Equatable, Hashable {
+    var frequency: Frequency
+    var interval: UInt32 = 1
+    /// Weekdays as iCalendar codes; monthly with `setpos` the one weekday.
+    var byDay: [String] = []
+    /// Monthly on the n-th weekday (-1: the last); none: on the day of the month.
+    var setpos: Int32?
+    var until: Date?
+    var count: UInt32?
+
+    static let codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+
+    init(frequency: Frequency, interval: UInt32 = 1, byDay: [String] = [], setpos: Int32? = nil, until: Date? = nil, count: UInt32? = nil) {
+        self.frequency = frequency
+        self.interval = interval
+        self.byDay = byDay
+        self.setpos = setpos
+        self.until = until
+        self.count = count
+    }
+
+    init(view: RepeatView) {
+        frequency = view.frequency
+        interval = max(1, view.interval)
+        byDay = view.byDay
+        setpos = view.setpos
+        until = view.until.flatMap(Days.date)
+        count = view.count
+    }
+
+    var rrule: String {
+        var parts = ["FREQ=\(frequency.code)"]
+        if interval > 1 { parts.append("INTERVAL=\(interval)") }
+        switch frequency {
+        case .weekly, .daily:
+            if !byDay.isEmpty { parts.append("BYDAY=\(byDay.joined(separator: ","))") }
+        case .monthly:
+            if let setpos, let day = byDay.first { parts.append("BYDAY=\(setpos)\(day)") }
+        case .yearly:
+            break
+        }
+        if let count {
+            parts.append("COUNT=\(count)")
+        } else if let until {
+            parts.append("UNTIL=\(Days.key(until).replacingOccurrences(of: "-", with: ""))T235959Z")
+        }
+        return parts.joined(separator: ";")
+    }
+
+    /// The weekday code of a day.
+    static func code(of day: Date) -> String {
+        codes[Calendar(identifier: .gregorian).component(.weekday, from: day) - 1]
+    }
+
+    /// Which weekday of its month a day is (1 to 5), and whether it is the last.
+    static func place(of day: Date) -> (n: Int32, last: Bool) {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = calendar.component(.day, from: day)
+        let days = calendar.range(of: .day, in: .month, for: day)?.count ?? 31
+        return (Int32((date - 1) / 7 + 1), date + 7 > days)
+    }
+
+    /// The choices offered for an event starting on a day, as the browser offers them.
+    static func presets(for day: Date) -> [RepeatRule] {
+        let code = code(of: day)
+        let (n, last) = place(of: day)
+        var list = [RepeatRule(frequency: .daily), RepeatRule(frequency: .weekly, byDay: [code])]
+        if n <= 4 { list.append(RepeatRule(frequency: .monthly, byDay: [code], setpos: n)) }
+        if last { list.append(RepeatRule(frequency: .monthly, byDay: [code], setpos: -1)) }
+        list.append(RepeatRule(frequency: .yearly))
+        list.append(RepeatRule(frequency: .weekly, byDay: ["MO", "TU", "WE", "TH", "FR"]))
+        return list
+    }
+}
+
+extension Frequency {
+    var code: String {
+        switch self {
+        case .daily: "DAILY"
+        case .weekly: "WEEKLY"
+        case .monthly: "MONTHLY"
+        case .yearly: "YEARLY"
+        }
     }
 }

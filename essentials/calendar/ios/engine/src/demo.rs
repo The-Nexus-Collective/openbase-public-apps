@@ -1,6 +1,7 @@
 //! Sample calendars of two workspaces, answered like OpenCal's actions, for previews,
 //! screenshots and tests without a server. Times are around today.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use openbase_desktop::ApiError;
@@ -16,7 +17,10 @@ const HOUR: i64 = 3_600;
 struct State {
     calendars: Vec<CalendarSummary>,
     events: Vec<Occurrence>,
-    prefs: Vec<Value>,
+    /// The person's records by collection (`prefs`, `calendarPrefs`).
+    records: BTreeMap<String, Vec<Value>>,
+    /// Reminders and repetition by event uid, as `event` answers them.
+    details: BTreeMap<String, Value>,
     next: u32,
 }
 
@@ -36,6 +40,10 @@ fn calendar(id: &str, name: &str, account_name: &str, color: &str, own: bool, is
         can_send: true,
         own,
     }
+}
+
+fn guest(address: &str, name: &str, partstat: &str, optional: bool, room: bool) -> Guest {
+    Guest { address: address.into(), name: name.into(), partstat: partstat.into(), optional, room }
 }
 
 fn day(seconds: i64) -> String {
@@ -72,6 +80,7 @@ impl Demo {
             )
         };
         let mut events = Vec::new();
+        let mut details = BTreeMap::new();
         for (i, (cal, title, days, hour, hours)) in samples.into_iter().enumerate() {
             let uid = format!("{workspace}-{i}");
             let (start, end, all_day) = match hour {
@@ -82,6 +91,7 @@ impl Demo {
                 None => (day(today + days * DAY), day(today + (days + hours) * DAY), true),
             };
             let invited = title == "Quarterly review";
+            let planning = title == "Release planning";
             events.push(Occurrence {
                 key: format!("{cal}|{uid}|"),
                 calendar: cal.into(),
@@ -91,25 +101,81 @@ impl Demo {
                 end,
                 all_day,
                 title: title.into(),
-                location: if title == "Offsite" { "Lake house".into() } else { String::new() },
-                description: String::new(),
+                location: match title {
+                    "Offsite" => "Lake house".into(),
+                    "Release planning" => "https://maps.example/acme-hq".into(),
+                    _ => String::new(),
+                },
+                description: if planning {
+                    "Agenda: https://docs.acme.example/release-7\nQuestions to mia@acme.example".into()
+                } else {
+                    String::new()
+                },
                 editable: !invited,
-                organizer: invited.then(|| "ceo@acme.example".to_string()),
+                organizer: if invited {
+                    Some("ceo@acme.example".to_string())
+                } else if planning {
+                    Some("team@acme.example".to_string())
+                } else {
+                    None
+                },
                 response: invited.then(|| "NEEDS-ACTION".to_string()),
                 guests: if invited {
-                    vec![Guest { address: "ceo@acme.example".into(), name: "Clara".into(), partstat: "ACCEPTED".into(), ..Default::default() }]
+                    vec![Guest {
+                        address: "anna@acme.example".into(),
+                        name: "Anna Berg".into(),
+                        partstat: "NEEDS-ACTION".into(),
+                        ..Default::default()
+                    }]
+                } else if planning {
+                    vec![
+                        guest("jonas@acme.example", "Jonas Weber", "ACCEPTED", false, false),
+                        guest("mia@acme.example", "Mia Novak", "TENTATIVE", false, false),
+                        guest("lena@partner.example", "", "NEEDS-ACTION", true, false),
+                        guest("fjord@acme.example", "Room Fjord", "ACCEPTED", false, true),
+                    ]
                 } else {
                     Vec::new()
                 },
-                conferences: if title == "Release planning" {
-                    vec![Conference { url: "https://openbase.one/meet/demo".into(), label: "Video-Meeting".into() }]
+                conferences: if planning {
+                    vec![
+                        Conference { url: "https://openbase.one/meet/demo".into(), label: crate::model::VIDEO_LABEL.into() },
+                        Conference { url: "tel:+4930123456".into(), label: "Phone".into() },
+                    ]
                 } else {
                     Vec::new()
                 },
                 ..Default::default()
             });
         }
-        Demo { state: Mutex::new(State { calendars, events, prefs: Vec::new(), next: 1 }) }
+        if workspace == "acme" {
+            let uid = "acme-standup".to_string();
+            let rule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR";
+            // The weekdays of the coming week; 1 January 1970 was a Thursday.
+            let weekdays = (0..7).filter(|d| (today / DAY + d + 3) % 7 < 5);
+            for d in weekdays {
+                let s = today + d * DAY + 7 * HOUR;
+                let rid = time::iso(s);
+                events.push(Occurrence {
+                    key: format!("acme-anna|{uid}|{rid}"),
+                    calendar: "acme-anna".into(),
+                    uid: uid.clone(),
+                    etag: "1".into(),
+                    recurrence_id: Some(rid),
+                    start: time::iso(s),
+                    end: time::iso(s + HOUR / 4),
+                    title: "Standup".into(),
+                    recurring: true,
+                    editable: true,
+                    ..Default::default()
+                });
+            }
+            details.insert(
+                uid,
+                json!({ "rrule": rule, "repeat": { "freq": "WEEKLY", "interval": 1, "byDay": ["MO", "TU", "WE", "TH", "FR"], "setpos": null, "until": null, "count": null }, "reminders": [5] }),
+            );
+        }
+        Demo { state: Mutex::new(State { calendars, events, records: BTreeMap::new(), details, next: 1 }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -119,6 +185,28 @@ impl Demo {
 
 fn text(input: &Value, key: &str) -> String {
     input.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+/// The parts of a rule as `event` answers them.
+fn repeat_of(rule: &str) -> Value {
+    let parts: BTreeMap<&str, &str> = rule.split(';').filter_map(|p| p.split_once('=')).collect();
+    let by_day: Vec<&str> = parts.get("BYDAY").map(|d| d.split(',').collect()).unwrap_or_default();
+    let (by_day, setpos): (Vec<String>, Option<i32>) = match by_day.as_slice() {
+        [one] if parts.get("FREQ") == Some(&"MONTHLY") && one.len() > 2 => {
+            let (n, code) = one.split_at(one.len() - 2);
+            (vec![code.to_string()], n.parse().ok())
+        }
+        list => (list.iter().map(|d| (*d).to_string()).collect(), None),
+    };
+    let until = parts.get("UNTIL").map(|u| format!("{}-{}-{}", &u[..4.min(u.len())], u.get(4..6).unwrap_or("01"), u.get(6..8).unwrap_or("01")));
+    json!({
+        "freq": parts.get("FREQ").copied().unwrap_or("DAILY"),
+        "interval": parts.get("INTERVAL").and_then(|i| i.parse::<u32>().ok()).unwrap_or(1),
+        "byDay": by_day,
+        "setpos": setpos,
+        "until": until,
+        "count": parts.get("COUNT").and_then(|c| c.parse::<u32>().ok()),
+    })
 }
 
 impl State {
@@ -172,8 +260,66 @@ impl State {
             if let Some(v) = event.get("description").and_then(Value::as_str) {
                 e.description = v.into();
             }
+            if let Some(v) = event.get("transparent").and_then(Value::as_bool) {
+                e.transparent = v;
+            }
+            if let Some(list) = event.get("guests").and_then(Value::as_array) {
+                e.guests = list
+                    .iter()
+                    .map(|g| Guest {
+                        address: text(g, "address"),
+                        name: text(g, "name"),
+                        partstat: "NEEDS-ACTION".into(),
+                        optional: g.get("optional").and_then(Value::as_bool).unwrap_or(false),
+                        room: false,
+                    })
+                    .collect();
+            }
+            if let Some(v) = event.get("video").and_then(Value::as_bool) {
+                e.conferences.retain(|c| c.label != crate::model::VIDEO_LABEL);
+                if v {
+                    e.conferences.push(Conference { url: format!("https://openbase.one/meet/{uid}"), label: crate::model::VIDEO_LABEL.into() });
+                }
+            }
+        }
+        let detail = self.details.entry(uid.clone()).or_insert_with(|| json!({ "reminders": [10], "rrule": null, "repeat": null }));
+        if let Some(v) = event.get("reminders") {
+            detail["reminders"] = v.clone();
+        }
+        if let Some(v) = event.get("rrule") {
+            detail["rrule"] = v.clone();
+            detail["repeat"] = v.as_str().map(repeat_of).unwrap_or(Value::Null);
+            let recurring = v.is_string();
+            for e in self.events.iter_mut().filter(|e| e.uid == uid) {
+                e.recurring = recurring;
+            }
         }
         Ok(json!({ "calendar": target, "uid": uid, "etag": "2" }))
+    }
+
+    /// The event as it is, standing in for its iCalendar.
+    fn source(&self, input: &Value) -> Result<Value> {
+        let uid = text(input, "uid");
+        let events: Vec<&Occurrence> = self.events.iter().filter(|e| e.uid == uid).collect();
+        if events.is_empty() {
+            return Err(ApiError::NotFound);
+        }
+        let ics = json!({ "events": events, "detail": self.details.get(&uid) }).to_string();
+        Ok(json!({ "ics": ics, "etag": "1" }))
+    }
+
+    fn restore(&mut self, input: &Value) -> Result<Value> {
+        let uid = text(input, "uid");
+        let kept: Value = serde_json::from_str(&text(input, "ics")).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        let events: Vec<Occurrence> =
+            serde_json::from_value(kept.get("events").cloned().unwrap_or_default()).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        self.events.retain(|e| e.uid != uid);
+        self.events.extend(events);
+        match kept.get("detail").filter(|d| !d.is_null()) {
+            Some(d) => self.details.insert(uid, d.clone()),
+            None => self.details.remove(&uid),
+        };
+        Ok(json!({ "etag": "3" }))
     }
 }
 
@@ -186,13 +332,50 @@ impl Backend for Demo {
             "event" => {
                 let uid = text(input, "uid");
                 let e = s.events.iter().find(|e| e.uid == uid).ok_or(ApiError::NotFound)?;
+                let detail = s.details.get(&uid).cloned().unwrap_or_else(|| json!({ "reminders": [10], "rrule": null, "repeat": null }));
+                let organizer_name = match e.organizer.as_deref() {
+                    Some("ceo@acme.example") => "Clara",
+                    Some(_) => "Acme Team",
+                    None => "",
+                };
                 Ok(json!({
-                    "calendar": e.calendar, "uid": e.uid, "etag": e.etag, "recurring": false, "repeat": null, "rrule": null,
-                    "reminders": [10], "seriesStart": e.start, "seriesEnd": e.end, "timeZone": null,
-                    "organizer": e.organizer, "organizerName": if e.organizer.is_some() { "Clara" } else { "" }, "sequence": 0
+                    "calendar": e.calendar, "uid": e.uid, "etag": e.etag, "recurring": e.recurring, "repeat": detail["repeat"], "rrule": detail["rrule"],
+                    "reminders": detail["reminders"], "seriesStart": e.start, "seriesEnd": e.end, "timeZone": null,
+                    "organizer": e.organizer, "organizerName": organizer_name, "sequence": 0
                 }))
             }
-            "suggest" => Ok(json!({ "items": [{ "name": "Jonas Weber", "address": "jonas@acme.example", "source": "directory" }] })),
+            "suggest" => Ok(json!({ "items": [
+                { "name": "Jonas Weber", "address": "jonas@acme.example", "source": "directory" },
+                { "name": "Mia Novak", "address": "mia@acme.example", "source": "directory" },
+            ] })),
+            "source" => s.source(input),
+            "freeBusy" => {
+                let today = (time::now() as i64).div_euclid(DAY) * DAY;
+                let items: Vec<Value> = input
+                    .get("addresses")
+                    .and_then(Value::as_array)
+                    .map(|list| {
+                        list.iter()
+                            .filter_map(Value::as_str)
+                            .map(|a| {
+                                let busy = if a.ends_with("@acme.example") {
+                                    let mut spans = Vec::new();
+                                    if a.starts_with("jonas") {
+                                        for d in -1..60 {
+                                            spans.push(json!({ "start": time::iso(today + d * DAY + 9 * HOUR), "end": time::iso(today + d * DAY + 11 * HOUR) }));
+                                        }
+                                    }
+                                    json!(spans)
+                                } else {
+                                    Value::Null
+                                };
+                                json!({ "address": a, "busy": busy })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Ok(json!({ "items": items }))
+            }
             _ => Err(ApiError::NotFound),
         }
     }
@@ -202,9 +385,22 @@ impl Backend for Demo {
         match name {
             "save" => s.save(input),
             "remove" => {
-                let uid = text(input, "uid");
-                s.events.retain(|e| e.uid != uid);
+                let (uid, rid) = (text(input, "uid"), text(input, "recurrenceId"));
+                match text(input, "scope").as_str() {
+                    "one" if !rid.is_empty() => s.events.retain(|e| !(e.uid == uid && e.recurrence_id.as_deref() == Some(rid.as_str()))),
+                    "following" if !rid.is_empty() => {
+                        let from = time::seconds(&rid);
+                        s.events.retain(|e| !(e.uid == uid && time::seconds(&e.start) >= from));
+                    }
+                    _ => s.events.retain(|e| e.uid != uid),
+                }
                 Ok(json!({ "removed": true }))
+            }
+            "restore" => s.restore(input),
+            "join" => {
+                let uid = text(input, "uid");
+                let has = s.events.iter().any(|e| e.uid == uid && e.own_video().is_some());
+                if has { Ok(json!({ "id": format!("call-{uid}") })) } else { Err(ApiError::NotFound) }
             }
             "respond" => {
                 let (uid, answer) = (text(input, "uid"), text(input, "answer"));
@@ -218,24 +414,25 @@ impl Backend for Demo {
     }
 
     fn list(&self, collection: &str) -> Result<Vec<Value>> {
-        match collection {
-            "calendarPrefs" => Ok(self.lock().prefs.clone()),
-            _ => Ok(Vec::new()),
-        }
+        Ok(self.lock().records.get(collection).cloned().unwrap_or_default())
     }
 
-    fn insert(&self, _collection: &str, data: &Value) -> Result<Value> {
+    fn insert(&self, collection: &str, data: &Value) -> Result<Value> {
         let mut s = self.lock();
         s.next += 1;
         let mut record = data.clone();
-        record["id"] = json!(format!("pref-{}", s.next));
-        s.prefs.push(record.clone());
+        record["id"] = json!(format!("{collection}-{}", s.next));
+        s.records.entry(collection.to_string()).or_default().push(record.clone());
         Ok(record)
     }
 
-    fn update(&self, _collection: &str, id: &str, patch: &Value) -> Result<Value> {
+    fn update(&self, collection: &str, id: &str, patch: &Value) -> Result<Value> {
         let mut s = self.lock();
-        let record = s.prefs.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id)).ok_or(ApiError::NotFound)?;
+        let record = s
+            .records
+            .get_mut(collection)
+            .and_then(|list| list.iter_mut().find(|p| p.get("id").and_then(Value::as_str) == Some(id)))
+            .ok_or(ApiError::NotFound)?;
         if let (Some(r), Some(p)) = (record.as_object_mut(), patch.as_object()) {
             for (k, v) in p {
                 r.insert(k.clone(), v.clone());

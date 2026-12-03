@@ -48,6 +48,8 @@ pub struct CalendarView {
     pub color: String,
     pub own: bool,
     pub is_default: bool,
+    /// It sends invitations: an event with guests may go into it.
+    pub can_send: bool,
     /// The person hid it: its events do not show.
     pub hidden: bool,
 }
@@ -120,8 +122,11 @@ pub struct EventsView {
 pub struct GuestView {
     pub address: String,
     pub name: String,
+    /// `ACCEPTED`, `TENTATIVE`, `DECLINED` or `NEEDS-ACTION`.
     pub response: String,
     pub optional: bool,
+    /// A meeting room, not a person.
+    pub room: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -148,23 +153,20 @@ impl Frequency {
             _ => None,
         }
     }
-
-    pub fn rule(self) -> &'static str {
-        match self {
-            Frequency::Daily => "FREQ=DAILY",
-            Frequency::Weekly => "FREQ=WEEKLY",
-            Frequency::Monthly => "FREQ=MONTHLY",
-            Frequency::Yearly => "FREQ=YEARLY",
-        }
-    }
 }
 
+/// The repetition of a series, as the editor shows and changes it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RepeatView {
     pub frequency: Frequency,
     pub interval: u32,
-    /// Only the frequency, every time: the editor can show and keep it as a choice.
-    pub simple: bool,
+    /// Weekdays as iCalendar codes (`MO`); for monthly with `setpos` the one weekday.
+    pub by_day: Vec<String>,
+    /// Monthly on the n-th weekday (-1: the last); none: on the day of the month.
+    pub setpos: Option<i32>,
+    /// The last day (`yyyy-mm-dd`).
+    pub until: Option<String>,
+    pub count: Option<u32>,
 }
 
 /// The open event: the occurrence with what only the event itself knows.
@@ -176,9 +178,15 @@ pub struct EventView {
     pub organizer_name: String,
     pub guests: Vec<GuestView>,
     pub links: Vec<LinkView>,
+    /// The event has a video meeting of OpenBase.one, joined through OpenMeet.
+    pub own_video: bool,
+    /// The guest link of that meeting, for people outside the workspace.
+    pub guest_link: Option<String>,
     /// Minutes before the start.
     pub reminders: Vec<u32>,
     pub repeat: Option<RepeatView>,
+    /// The repetition rule as stored (`FREQ=WEEKLY;BYDAY=MO`), to keep it when unchanged.
+    pub rrule: Option<String>,
     /// The detail is still loading.
     pub loading: bool,
     pub error: Option<String>,
@@ -216,18 +224,112 @@ pub struct EventDraft {
     pub all_day: bool,
     pub location: String,
     pub description: String,
-    /// Guests' mail addresses; none leaves them as they are.
-    pub guests: Option<Vec<String>>,
-    /// The repetition changed to this (none: no repetition); unchanged when `repeat_changed` is off.
+    /// The guests; none leaves them as they are.
+    pub guests: Option<Vec<GuestDraft>>,
+    /// The repetition changed to this rule (none: no repetition); unchanged when `repeat_changed` is off.
     pub repeat_changed: bool,
-    pub repeat: Option<Frequency>,
-    /// Minutes before the start; none leaves them as they are.
+    pub rrule: Option<String>,
+    /// Minutes before the start; none leaves them as they are. The only change an invitation takes.
     pub reminders: Option<Vec<u32>>,
     /// Add or remove the video meeting; none leaves it as it is.
     pub video: Option<bool>,
+    /// Shown as free; none leaves it as it is.
+    pub transparent: Option<bool>,
     pub scope: Scope,
     /// The IANA time zone the person plans in.
     pub time_zone: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct GuestDraft {
+    pub address: String,
+    pub name: String,
+    pub optional: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum WeekStart {
+    Monday,
+    Sunday,
+    Saturday,
+}
+
+impl WeekStart {
+    pub fn of(value: &str) -> WeekStart {
+        match value {
+            "sunday" => WeekStart::Sunday,
+            "saturday" => WeekStart::Saturday,
+            _ => WeekStart::Monday,
+        }
+    }
+
+    pub fn wire(self) -> &'static str {
+        match self {
+            WeekStart::Monday => "monday",
+            WeekStart::Sunday => "sunday",
+            WeekStart::Saturday => "saturday",
+        }
+    }
+}
+
+/// The person's calendar settings, as the browser keeps them too.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PrefsView {
+    pub week_start: WeekStart,
+    /// Length of a new event in minutes.
+    pub duration: u32,
+    /// A video meeting goes into new events once they have guests.
+    pub video: bool,
+    /// Declined events show.
+    pub declined: bool,
+    /// Reminder of a new event in minutes before; none for no reminder.
+    pub reminder: Option<u32>,
+}
+
+/// A change of the settings: what is none stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct PrefsPatch {
+    pub week_start: Option<WeekStart>,
+    pub duration: Option<u32>,
+    pub video: Option<bool>,
+    pub declined: Option<bool>,
+    /// Minutes before; -1 turns the reminder off.
+    pub reminder: Option<i32>,
+}
+
+/// A notice to show once; with `undo` the change it tells of can be undone.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NoticeView {
+    pub text: String,
+    pub undo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BusySpan {
+    /// Seconds since 1970.
+    pub start: i64,
+    pub end: i64,
+}
+
+/// When one guest is busy; `known` is off for addresses outside the workspace.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AvailabilityView {
+    pub address: String,
+    pub known: bool,
+    pub busy: Vec<BusySpan>,
+}
+
+/// The video meeting of an event, ready for OpenMeet to join.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MeetingHandoff {
+    /// The workspace (tenant) the meeting is in.
+    pub workspace: String,
+    pub app: String,
+    pub collection: String,
+    pub record: String,
+    pub title: String,
+    /// Where the browser joins it when OpenMeet is not on the phone.
+    pub fallback: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

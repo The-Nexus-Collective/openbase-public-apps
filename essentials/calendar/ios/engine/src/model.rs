@@ -85,6 +85,19 @@ pub struct Occurrence {
     pub guests: Vec<Guest>,
     #[serde(default)]
     pub conferences: Vec<Conference>,
+    /// The OpenBase.one video meeting of the event, when the person may already join it.
+    #[serde(default)]
+    pub call: Option<String>,
+}
+
+/// The label OpenCal gives the conference of the video meeting it created for an event.
+pub const VIDEO_LABEL: &str = "Video-Meeting";
+
+impl Occurrence {
+    /// The guest link of the event's own video meeting.
+    pub fn own_video(&self) -> Option<&Conference> {
+        self.conferences.iter().find(|c| c.label == VIDEO_LABEL)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +121,9 @@ pub struct Repeat {
     pub interval: u32,
     #[serde(default)]
     pub by_day: Vec<String>,
+    /// Monthly on the n-th weekday (-1: the last).
+    #[serde(default)]
+    pub setpos: Option<i32>,
     #[serde(default)]
     pub until: Option<String>,
     #[serde(default)]
@@ -125,6 +141,56 @@ pub struct EventDetail {
     pub reminders: Vec<u32>,
     #[serde(default)]
     pub organizer_name: String,
+}
+
+/// The person's calendar settings in a workspace (`prefs`); what they never set is none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prefs {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub week_start: Option<String>,
+    #[serde(default)]
+    pub duration: Option<u32>,
+    #[serde(default)]
+    pub video: Option<bool>,
+    #[serde(default)]
+    pub declined: Option<bool>,
+    /// Minutes before the start; -1 for none.
+    #[serde(default)]
+    pub reminder: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Busy {
+    pub start: String,
+    pub end: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct BusyOf {
+    pub address: String,
+    /// None: the address is outside the workspace and answers nothing.
+    #[serde(default)]
+    pub busy: Option<Vec<Busy>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FreeBusy {
+    #[serde(default)]
+    pub items: Vec<BusyOf>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Source {
+    pub ics: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Joined {
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// The person's display settings of one calendar (`calendarPrefs`).

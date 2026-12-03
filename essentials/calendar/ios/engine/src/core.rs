@@ -12,13 +12,14 @@ use openbase_desktop::signin::{self, Handed};
 use openbase_desktop::{ApiError, Desktop, Workspace};
 use serde_json::{Value, json};
 
-use crate::backend::{Backend, Server};
+use crate::backend::{Backend, SLUG, Server, enc};
 use crate::demo::Demo;
-use crate::model::{CalendarPref, CalendarSummary, EventDetail, EventsPage, Occurrence, Overview, Suggestions};
+use crate::model::{CalendarPref, CalendarSummary, EventDetail, EventsPage, FreeBusy, Joined, Occurrence, Overview, Prefs, Source, Suggestions};
 use crate::store::Store;
 use crate::view::{
-    AccountView, CalendarSection, CalendarView, CalendarsView, EventDraft, EventRow, EventView, EventsView, Frequency, GuestView, HolidayView,
-    LinkView, Phase, RepeatView, Scope, SpaceState, SuggestionView, WorkspaceView,
+    AccountView, AvailabilityView, BusySpan, CalendarSection, CalendarView, CalendarsView, EventDraft, EventRow, EventView, EventsView, Frequency,
+    GuestView, HolidayView, LinkView, MeetingHandoff, NoticeView, Phase, PrefsPatch, PrefsView, RepeatView, Scope, SpaceState, SuggestionView,
+    WeekStart, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, lang, time};
 
@@ -29,11 +30,17 @@ const EVENT: u32 = 8;
 const NOTICE: u32 = 16;
 const SUGGESTIONS: u32 = 32;
 const JUMP: u32 = 64;
+const AVAILABILITY: u32 = 128;
+const MEETING: u32 = 256;
+const PREFS: u32 = 512;
+/// How often, a second apart, joining asks whether the person was let into a video meeting.
+const JOIN_TRIES: u32 = 20;
 
 const REFRESH_EVERY: f64 = 300.0;
 const DAY: i64 = 86_400;
 /// Google's event colours, for calendars without a colour of their own (as the web app).
-const PALETTE: [&str; 11] = ["#039be5", "#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#0b8043", "#3f51b5", "#d50000", "#616161"];
+pub const PALETTE: [&str; 11] =
+    ["#039be5", "#7986cb", "#33b679", "#8e24aa", "#e67c73", "#f6bf26", "#f4511e", "#0b8043", "#3f51b5", "#d50000", "#616161"];
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -46,6 +53,11 @@ pub enum Command {
     Range(i64, i64),
     Refresh,
     Hide(String, String, bool),
+    Color(String, String, String),
+    SetPrefs(PrefsPatch),
+    FreeBusy(String, Vec<String>, i64, i64),
+    Undo,
+    JoinMeeting(String),
     Open(String),
     Close,
     Save(Box<EventDraft>),
@@ -55,7 +67,23 @@ pub enum Command {
     OpenPush(String, String),
 }
 
-type Loaded = (Vec<CalendarSummary>, Vec<CalendarPref>);
+type Loaded = (Vec<CalendarSummary>, Vec<CalendarPref>, Option<Prefs>);
+
+/// An event as it was before a change, to put it back.
+#[derive(Clone)]
+pub struct Snapshot {
+    tenant: String,
+    calendar: String,
+    uid: String,
+    ics: String,
+}
+
+/// What a change reports when it is done.
+pub struct Outcome {
+    ok: &'static str,
+    failed: &'static str,
+    reopen: Option<String>,
+}
 
 pub enum Done {
     SignedIn(Result<(), String>),
@@ -63,7 +91,9 @@ pub enum Done {
     Overview(String, Result<Loaded, ApiError>),
     Events { tenant: String, generation: u64, result: Result<EventsPage, ApiError> },
     Detail { key: String, result: Box<Result<EventDetail, ApiError>> },
-    Changed { tenant: String, result: Result<Value, ApiError>, ok: &'static str, failed: &'static str, reopen: Option<String> },
+    Changed { tenant: String, result: Result<Value, ApiError>, outcome: Outcome, before: Option<Snapshot> },
+    Busy(u64, Vec<AvailabilityView>),
+    Joined { tenant: String, title: String, fallback: Option<String>, result: Result<Option<String>, ApiError> },
     Pref { tenant: String, result: Result<Value, ApiError> },
     Suggested(String, Vec<SuggestionView>),
     Pushed { tenant: String, uid: String, start: i64, result: Result<EventsPage, ApiError> },
@@ -81,9 +111,12 @@ pub struct Views {
     pub calendars: Option<CalendarsView>,
     pub events: Option<EventsView>,
     pub event: Option<EventView>,
-    pub notice: Option<String>,
+    pub notice: Option<NoticeView>,
     pub suggestions: Vec<SuggestionView>,
     pub jump: Option<i64>,
+    pub availability: Vec<AvailabilityView>,
+    pub meeting: Option<MeetingHandoff>,
+    pub prefs: Option<PrefsView>,
 }
 
 pub struct Shared {
@@ -113,6 +146,8 @@ struct Space {
     state: SpaceState,
     calendars: Vec<CalendarSummary>,
     prefs: Vec<CalendarPref>,
+    /// The person's settings in this workspace, once they saved any.
+    settings: Option<Prefs>,
     events: Vec<Occurrence>,
     holidays: Vec<crate::model::Holiday>,
     /// Occurrences outside the range, opened from a notification.
@@ -165,9 +200,14 @@ pub struct Core {
     from: i64,
     to: i64,
     open: Option<Opening>,
-    notice: Option<String>,
+    notice: Option<NoticeView>,
+    /// The last change, to undo it.
+    undo: Option<Snapshot>,
     suggestions: Vec<SuggestionView>,
     asked: String,
+    availability: Vec<AvailabilityView>,
+    busy_asked: u64,
+    handoff: Option<MeetingHandoff>,
     jump: Option<i64>,
     push: Option<Value>,
     dirty: u32,
@@ -216,11 +256,15 @@ impl Core {
             to: today + 35 * DAY,
             open: None,
             notice: None,
+            undo: None,
             suggestions: Vec::new(),
             asked: String::new(),
+            availability: Vec::new(),
+            busy_asked: 0,
+            handoff: None,
             jump: None,
             push: None,
-            dirty: ACCOUNT | CALENDARS | EVENTS | EVENT,
+            dirty: ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS,
             refresh_due: time::now() + REFRESH_EVERY,
         };
         let signed_in = match &core.account {
@@ -264,7 +308,7 @@ impl Core {
     }
 
     fn say(&mut self, text: impl Into<String>) {
-        self.notice = Some(text.into());
+        self.notice = Some(NoticeView { text: text.into(), undo: false });
         self.dirty |= NOTICE;
     }
 
@@ -296,8 +340,10 @@ impl Core {
         self.phase = Phase::SignedOut;
         self.spaces.clear();
         self.open = None;
+        self.undo = None;
+        self.handoff = None;
         self.store.forget_all();
-        self.dirty |= ACCOUNT | CALENDARS | EVENTS | EVENT;
+        self.dirty |= ACCOUNT | CALENDARS | EVENTS | EVENT | PREFS;
     }
 
     /// The workspaces of the account now: new ones load, gone ones go, the order follows.
@@ -315,7 +361,7 @@ impl Core {
                         Acct::Demo => Arc::new(Demo::new(&w.tenant_id)),
                         Acct::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), &w.tenant_id)),
                     };
-                    let (calendars, prefs): Loaded =
+                    let (calendars, prefs, settings): Loaded =
                         self.store.get(&w.tenant_id, "overview").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
                     let page: EventsPage = self.store.get(&w.tenant_id, "events").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
                     fresh.push(w.tenant_id.clone());
@@ -326,6 +372,7 @@ impl Core {
                         state: SpaceState::Loading,
                         calendars,
                         prefs,
+                        settings,
                         events: page.items,
                         holidays: page.holidays,
                         extra: Vec::new(),
@@ -343,7 +390,7 @@ impl Core {
                 self.register(id, device);
             }
         }
-        self.dirty |= ACCOUNT | CALENDARS | EVENTS;
+        self.dirty |= ACCOUNT | CALENDARS | EVENTS | PREFS;
     }
 
     fn overview(&self, tenant: &str) {
@@ -358,7 +405,9 @@ impl Core {
                         .list("calendarPrefs")
                         .map(|items| items.into_iter().filter_map(|v| serde_json::from_value::<CalendarPref>(v).ok()).collect())
                         .unwrap_or_default();
-                    (o.calendars, prefs)
+                    let settings =
+                        backend.list("prefs").ok().and_then(|items| items.into_iter().find_map(|v| serde_json::from_value::<Prefs>(v).ok()));
+                    (o.calendars, prefs, settings)
                 });
             Done::Overview(tenant, result)
         });
@@ -429,7 +478,12 @@ impl Core {
             }
             Command::Range(from, to) => self.range(from, to),
             Command::Refresh => self.refresh(),
-            Command::Hide(workspace, calendar, hidden) => self.hide(&workspace, &calendar, hidden),
+            Command::Hide(workspace, calendar, hidden) => self.calendar_pref(&workspace, &calendar, json!({ "hidden": hidden })),
+            Command::Color(workspace, calendar, color) => self.calendar_pref(&workspace, &calendar, json!({ "color": color })),
+            Command::SetPrefs(patch) => self.set_prefs(&patch),
+            Command::FreeBusy(workspace, addresses, from, to) => self.free_busy(&workspace, addresses, from, to),
+            Command::Undo => self.undo(),
+            Command::JoinMeeting(key) => self.join_meeting(&key),
             Command::Open(key) => self.open(&key),
             Command::Close => {
                 self.open = None;
@@ -520,24 +574,145 @@ impl Core {
         self.dirty |= EVENTS;
     }
 
-    fn hide(&mut self, workspace: &str, calendar: &str, hidden: bool) {
+    /// The person's display choice for one calendar (hidden, colour); the browser follows.
+    fn calendar_pref(&mut self, workspace: &str, calendar: &str, patch: Value) {
         let Some(space) = self.space_mut(workspace) else { return };
         let backend = Arc::clone(&space.backend);
         let existing = space.pref(calendar).map(|p| p.id.clone());
-        match space.prefs.iter_mut().find(|p| p.calendar == calendar) {
-            Some(p) => p.hidden = Some(hidden),
-            None => space.prefs.push(CalendarPref { id: String::new(), calendar: calendar.into(), hidden: Some(hidden), color: None }),
+        let at = match space.prefs.iter().position(|p| p.calendar == calendar) {
+            Some(at) => at,
+            None => {
+                space.prefs.push(CalendarPref { id: String::new(), calendar: calendar.into(), hidden: None, color: None });
+                space.prefs.len() - 1
+            }
+        };
+        if let Some(hidden) = patch.get("hidden").and_then(Value::as_bool) {
+            space.prefs[at].hidden = Some(hidden);
+        }
+        if let Some(color) = patch.get("color").and_then(Value::as_str) {
+            space.prefs[at].color = Some(color.to_string());
         }
         let (tenant, calendar) = (workspace.to_string(), calendar.to_string());
-        self.dirty |= CALENDARS | EVENTS;
+        self.dirty |= CALENDARS | EVENTS | EVENT;
         self.job("pref", move || {
             let result = match existing.filter(|id| !id.is_empty()) {
-                Some(id) => backend.update("calendarPrefs", &id, &json!({ "hidden": hidden })),
-                None => backend
-                    .me()
-                    .and_then(|person| backend.insert("calendarPrefs", &json!({ "person": person, "calendar": calendar, "hidden": hidden }))),
+                Some(id) => backend.update("calendarPrefs", &id, &patch),
+                None => backend.me().and_then(|person| {
+                    let mut record = patch.clone();
+                    record["person"] = json!(person);
+                    record["calendar"] = json!(calendar);
+                    backend.insert("calendarPrefs", &record)
+                }),
             };
             Done::Pref { tenant, result }
+        });
+    }
+
+    /// The settings the phone follows: those of the first workspace where the person saved any.
+    fn settings(&self) -> Prefs {
+        self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable).find_map(|s| s.settings.clone()).unwrap_or_default()
+    }
+
+    fn prefs_view(&self) -> PrefsView {
+        let p = self.settings();
+        PrefsView {
+            week_start: WeekStart::of(p.week_start.as_deref().unwrap_or_default()),
+            duration: p.duration.unwrap_or(60).clamp(5, 480),
+            video: p.video.unwrap_or(true),
+            declined: p.declined.unwrap_or(true),
+            reminder: u32::try_from(p.reminder.unwrap_or(10)).ok(),
+        }
+    }
+
+    /// Settings are the person's, not a workspace's: a change goes to every workspace, so the
+    /// browser shows the same in each.
+    fn set_prefs(&mut self, patch: &PrefsPatch) {
+        let mut body = json!({});
+        if let Some(v) = patch.week_start {
+            body["weekStart"] = json!(v.wire());
+        }
+        if let Some(v) = patch.duration {
+            body["duration"] = json!(v.clamp(5, 480));
+        }
+        if let Some(v) = patch.video {
+            body["video"] = json!(v);
+        }
+        if let Some(v) = patch.declined {
+            body["declined"] = json!(v);
+        }
+        if let Some(v) = patch.reminder {
+            body["reminder"] = json!(v.clamp(-1, 10_080));
+        }
+        if body.as_object().is_none_or(|o| o.is_empty()) {
+            return;
+        }
+        for space in self.spaces.iter_mut().filter(|s| s.state == SpaceState::Ready) {
+            let settings = space.settings.get_or_insert_with(Prefs::default);
+            if let Some(v) = patch.week_start {
+                settings.week_start = Some(v.wire().into());
+            }
+            if let Some(v) = body.get("duration").and_then(Value::as_u64) {
+                settings.duration = u32::try_from(v).ok();
+            }
+            if let Some(v) = patch.video {
+                settings.video = Some(v);
+            }
+            if let Some(v) = patch.declined {
+                settings.declined = Some(v);
+            }
+            if let Some(v) = body.get("reminder").and_then(Value::as_i64) {
+                settings.reminder = i32::try_from(v).ok();
+            }
+            let (backend, tenant, id, body) = (Arc::clone(&space.backend), space.id.clone(), settings.id.clone(), body.clone());
+            let inbox = self.inbox.clone();
+            let _ = std::thread::Builder::new().name("opencal-prefs".into()).spawn(move || {
+                let result = if id.is_empty() {
+                    backend.me().and_then(|person| {
+                        let mut record = body;
+                        record["person"] = json!(person);
+                        backend.insert("prefs", &record)
+                    })
+                } else {
+                    backend.update("prefs", &id, &body)
+                };
+                let _ = inbox.send(Input::Done(Done::Pref { tenant, result }));
+            });
+        }
+        self.dirty |= PREFS | EVENTS;
+    }
+
+    /// When the guests are busy around a time, for the editor.
+    fn free_busy(&mut self, workspace: &str, addresses: Vec<String>, from: i64, to: i64) {
+        self.busy_asked += 1;
+        let asked = self.busy_asked;
+        let addresses: Vec<String> = addresses.into_iter().map(|a| a.trim().to_lowercase()).filter(|a| a.contains('@')).take(50).collect();
+        let Some(backend) = self.space(workspace).map(|s| Arc::clone(&s.backend)).filter(|_| !addresses.is_empty() && to > from) else {
+            self.availability.clear();
+            self.dirty |= AVAILABILITY;
+            return;
+        };
+        self.job("free-busy", move || {
+            let items = backend
+                .read("freeBusy", &json!({ "addresses": addresses, "from": time::iso(from), "to": time::iso(to) }))
+                .ok()
+                .and_then(|v| serde_json::from_value::<FreeBusy>(v).ok())
+                .map(|f| {
+                    f.items
+                        .into_iter()
+                        .map(|i| AvailabilityView {
+                            address: i.address,
+                            known: i.busy.is_some(),
+                            busy: i
+                                .busy
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|b| BusySpan { start: time::seconds(&b.start), end: time::seconds(&b.end) })
+                                .collect(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Done::Busy(asked, items)
         });
     }
 
@@ -591,13 +766,23 @@ impl Core {
 
     // MARK: Changes
 
-    fn change(&self, tenant: &str, name: &'static str, input: Value, ok: &'static str, failed: &'static str, reopen: Option<String>) {
+    /// Runs a change; with `undo_of` (calendar, uid) it keeps the event as it was first, so the
+    /// person can put it back.
+    fn change(&self, tenant: &str, name: &'static str, input: Value, outcome: Outcome, undo_of: Option<(String, String)>) {
         let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else { return };
         let tenant = tenant.to_string();
         let key = format!("ios-{}-{}", name, (time::now() * 1000.0) as u64);
         self.job(name, move || {
+            let before = undo_of.and_then(|(calendar, uid)| {
+                let ics = backend
+                    .read("source", &json!({ "calendar": calendar, "uid": uid }))
+                    .ok()
+                    .and_then(|v| serde_json::from_value::<Source>(v).ok())?
+                    .ics;
+                Some(Snapshot { tenant: tenant.clone(), calendar, uid, ics })
+            });
             let result = backend.action(name, &input, Some(&key));
-            Done::Changed { tenant, result, ok, failed, reopen }
+            Done::Changed { tenant, result, outcome, before }
         });
     }
 
@@ -612,10 +797,21 @@ impl Core {
             "description": draft.description,
         });
         if let Some(guests) = &draft.guests {
-            event["guests"] = json!(guests.iter().map(|a| json!({ "address": a })).collect::<Vec<_>>());
+            event["guests"] = json!(
+                guests
+                    .iter()
+                    .map(|g| {
+                        let mut guest = json!({ "address": g.address, "optional": g.optional });
+                        if !g.name.is_empty() {
+                            guest["name"] = json!(g.name);
+                        }
+                        guest
+                    })
+                    .collect::<Vec<_>>()
+            );
         }
         if draft.repeat_changed {
-            event["rrule"] = draft.repeat.map(|f| json!(f.rule())).unwrap_or(Value::Null);
+            event["rrule"] = draft.rrule.as_ref().filter(|r| !r.is_empty()).map(|r| json!(r)).unwrap_or(Value::Null);
         }
         if let Some(reminders) = &draft.reminders {
             event["reminders"] = json!(reminders);
@@ -623,36 +819,50 @@ impl Core {
         if let Some(video) = draft.video {
             event["video"] = json!(video);
         }
-        let mut input = json!({ "calendar": draft.calendar, "event": event, "timeZone": draft.time_zone });
-        let mut reopen = None;
-        if let Some(key) = &draft.key {
-            let Some((workspace, inner)) = split_key(key) else { return };
-            let Some(o) = self.space(workspace).and_then(|s| s.occurrence(inner)).cloned() else { return };
-            input["calendar"] = json!(o.calendar);
-            input["uid"] = json!(o.uid);
-            input["etag"] = json!(o.etag);
-            if o.recurring {
-                input["scope"] = json!(draft.scope.wire());
-                if let Some(rid) = &o.recurrence_id {
-                    input["recurrenceId"] = json!(rid);
-                }
-                input["occurrence"] = json!({ "start": o.start, "end": o.end, "allDay": o.all_day });
-            }
-            if draft.calendar != o.calendar {
-                input["moveTo"] = json!(draft.calendar);
-            } else {
-                reopen = Some(key.clone());
-            }
+        if let Some(transparent) = draft.transparent {
+            event["transparent"] = json!(transparent);
         }
-        self.change(&draft.workspace, "save", input, t.saved, t.not_saved, reopen);
+        let mut input = json!({ "calendar": draft.calendar, "event": event, "timeZone": draft.time_zone });
+        let Some(key) = &draft.key else {
+            self.change(&draft.workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: None }, None);
+            return;
+        };
+        let Some((workspace, inner)) = split_key(key) else { return };
+        let Some(o) = self.space(workspace).and_then(|s| s.occurrence(inner)).cloned() else { return };
+        input["calendar"] = json!(o.calendar);
+        input["uid"] = json!(o.uid);
+        input["etag"] = json!(o.etag);
+        let undo_of = Some((o.calendar.clone(), o.uid.clone()));
+        if !o.editable {
+            // Only the organizer changes an invitation; the person keeps their own reminders.
+            input["event"] = json!({ "reminders": draft.reminders.clone().unwrap_or_default() });
+            self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen: Some(key.clone()) }, undo_of);
+            return;
+        }
+        if o.recurring {
+            input["scope"] = json!(draft.scope.wire());
+            if let Some(rid) = &o.recurrence_id {
+                input["recurrenceId"] = json!(rid);
+            }
+            input["occurrence"] = json!({ "start": o.start, "end": o.end, "allDay": o.all_day });
+        }
+        let reopen = if draft.calendar != o.calendar {
+            input["moveTo"] = json!(draft.calendar);
+            None
+        } else {
+            Some(key.clone())
+        };
+        self.change(workspace, "save", input, Outcome { ok: t.saved, failed: t.not_saved, reopen }, undo_of);
     }
 
+    /// Deletes an event, or of a series some occurrences. For an invitation it declines; that
+    /// went to the organizer and is not undone.
     fn remove(&mut self, key: &str, scope: Scope) {
         let t = lang::t();
         let Some((workspace, inner)) = split_key(key) else { return };
         let Some(o) = self.space(workspace).and_then(|s| s.occurrence(inner)).cloned() else { return };
         let workspace = workspace.to_string();
-        let scope = if o.recurring { scope } else { Scope::All };
+        let scope = if o.recurring && o.editable { scope } else { Scope::All };
         if let Some(space) = self.space_mut(&workspace) {
             let start = time::seconds(&o.start);
             space.events.retain(|e| match scope {
@@ -670,7 +880,60 @@ impl Core {
         if let Some(rid) = &o.recurrence_id {
             input["recurrenceId"] = json!(rid);
         }
-        self.change(&workspace, "remove", input, t.removed, t.not_removed, None);
+        let undo_of = o.editable.then(|| (o.calendar.clone(), o.uid.clone()));
+        self.change(&workspace, "remove", input, Outcome { ok: t.removed, failed: t.not_removed, reopen: None }, undo_of);
+    }
+
+    /// Puts the event of the last change back as it was.
+    fn undo(&mut self) {
+        let t = lang::t();
+        let Some(before) = self.undo.take() else { return };
+        let reopen = self.open.as_ref().filter(|o| o.occurrence.uid == before.uid).map(|o| o.key.clone());
+        let input = json!({ "calendar": before.calendar, "uid": before.uid, "ics": before.ics });
+        self.change(&before.tenant, "restore", input, Outcome { ok: t.undone, failed: t.not_undone, reopen }, None);
+    }
+
+    /// Gets the person into the event's video meeting (an invited colleague is let in first)
+    /// and hands it to OpenMeet.
+    fn join_meeting(&mut self, key: &str) {
+        let Some((workspace, inner)) = split_key(key) else { return };
+        let Some(space) = self.space(workspace) else { return };
+        let Some(o) = space.occurrence(inner).cloned() else { return };
+        let backend = Arc::clone(&space.backend);
+        let fallback = match &self.account {
+            Acct::Server(desktop) => {
+                Some(format!("{}/apps/{SLUG}/join/{}/{}", desktop.api().origin().trim_end_matches('/'), enc(&o.calendar), enc(&o.uid)))
+            }
+            Acct::Demo => o.own_video().map(|c| c.url.clone()),
+        };
+        let title = if o.title.trim().is_empty() { lang::t().untitled.to_string() } else { o.title.clone() };
+        let tenant = workspace.to_string();
+        if let Some(id) = o.call.clone() {
+            self.inbox_send(Done::Joined { tenant, title, fallback, result: Ok(Some(id)) });
+            return;
+        }
+        self.job("join", move || {
+            let input = json!({ "calendar": o.calendar, "uid": o.uid });
+            let mut result = Ok(None);
+            for attempt in 0..JOIN_TRIES {
+                if attempt > 0 {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                let key = format!("ios-join-{}-{attempt}", (time::now() * 1000.0) as u64);
+                result = backend
+                    .action("join", &input, Some(&key))
+                    .and_then(|v| serde_json::from_value::<Joined>(v).map_err(|e| ApiError::Invalid(e.to_string())))
+                    .map(|j| j.id);
+                if !matches!(result, Ok(None)) {
+                    break;
+                }
+            }
+            Done::Joined { tenant, title, fallback, result }
+        });
+    }
+
+    fn inbox_send(&self, done: Done) {
+        let _ = self.inbox.send(Input::Done(done));
     }
 
     fn respond(&mut self, key: &str, answer: String) {
@@ -687,7 +950,8 @@ impl Core {
             open.occurrence.response = Some(answer.clone());
         }
         self.dirty |= EVENTS | EVENT;
-        self.change(&workspace, "respond", json!({ "calendar": o.calendar, "uid": o.uid, "answer": answer }), t.answered, t.not_answered, None);
+        let input = json!({ "calendar": o.calendar, "uid": o.uid, "answer": answer });
+        self.change(&workspace, "respond", input, Outcome { ok: t.answered, failed: t.not_answered, reopen: None }, None);
     }
 
     fn suggest(&mut self, workspace: String, query: String) {
@@ -736,17 +1000,36 @@ impl Core {
                     self.dirty |= EVENT;
                 }
             }
-            Done::Changed { tenant, result, ok, failed, reopen } => {
+            Done::Changed { tenant, result, outcome, before } => {
                 match result {
-                    Ok(_) => self.say(ok),
+                    Ok(_) => {
+                        self.undo = before;
+                        self.notice = Some(NoticeView { text: outcome.ok.into(), undo: self.undo.is_some() });
+                        self.dirty |= NOTICE;
+                    }
                     Err(ApiError::Unauthorized) => self.check_signed_in(),
-                    Err(e) => self.say(lang::fill(failed, &lang::error(&e))),
+                    Err(e) => self.say(lang::fill(outcome.failed, &lang::error(&e))),
                 }
                 self.load(&tenant);
-                if let Some(key) = reopen {
+                if let Some(key) = outcome.reopen {
                     self.detail(&key);
                 }
             }
+            Done::Busy(asked, items) => {
+                if asked == self.busy_asked {
+                    self.availability = items;
+                    self.dirty |= AVAILABILITY;
+                }
+            }
+            Done::Joined { tenant, title, fallback, result } => match result {
+                Ok(Some(record)) => {
+                    self.handoff = Some(MeetingHandoff { workspace: tenant, app: SLUG.into(), collection: "calls".into(), record, title, fallback });
+                    self.dirty |= MEETING;
+                }
+                Ok(None) => self.say(lang::t().meeting_wait),
+                Err(ApiError::Unauthorized) => self.check_signed_in(),
+                Err(e) => self.say(lang::fill(lang::t().meeting_failed, &lang::error(&e))),
+            },
             Done::Pref { tenant, result } => {
                 if let Err(e) = result {
                     self.say(lang::error(&e));
@@ -784,11 +1067,12 @@ impl Core {
     fn overview_done(&mut self, tenant: &str, result: Result<Loaded, ApiError>) {
         let Some(space) = self.space_mut(tenant) else { return };
         match result {
-            Ok((calendars, prefs)) => {
+            Ok((calendars, prefs, settings)) => {
                 space.state = SpaceState::Ready;
                 space.calendars = calendars;
                 space.prefs = prefs;
-                let kept = serde_json::to_string(&(&space.calendars, &space.prefs)).unwrap_or_default();
+                space.settings = settings;
+                let kept = serde_json::to_string(&(&space.calendars, &space.prefs, &space.settings)).unwrap_or_default();
                 self.store.put(tenant, "overview", &kept);
             }
             Err(ApiError::NotFound | ApiError::Forbidden) => {
@@ -805,7 +1089,7 @@ impl Core {
                 space.state = SpaceState::Failed;
             }
         }
-        self.dirty |= ACCOUNT | CALENDARS | EVENTS;
+        self.dirty |= ACCOUNT | CALENDARS | EVENTS | PREFS;
     }
 
     fn events_done(&mut self, tenant: &str, generation: u64, result: Result<EventsPage, ApiError>) {
@@ -877,6 +1161,18 @@ impl Core {
                 views.jump = self.jump.take();
                 topics.push(Topic::Jump);
             }
+            if dirty & AVAILABILITY != 0 {
+                views.availability = self.availability.clone();
+                topics.push(Topic::Availability);
+            }
+            if dirty & MEETING != 0 {
+                views.meeting = self.handoff.take();
+                topics.push(Topic::Meeting);
+            }
+            if dirty & PREFS != 0 {
+                views.prefs = Some(self.prefs_view());
+                topics.push(Topic::Prefs);
+            }
         }
         if let Some(listener) = &self.listener {
             listener.changed(topics);
@@ -924,6 +1220,7 @@ impl Core {
                             color: s.color(&c.id),
                             own: c.own,
                             is_default: c.is_default,
+                            can_send: c.can_send,
                             hidden: s.hidden(&c.id),
                         })
                         .collect(),
@@ -963,8 +1260,9 @@ impl Core {
         let mut items = Vec::new();
         let mut holidays: Vec<HolidayView> = Vec::new();
         let mut error = None;
+        let declined = self.prefs_view().declined;
         for space in self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable) {
-            for e in space.events.iter().filter(|e| !space.hidden(&e.calendar)) {
+            for e in space.events.iter().filter(|e| !space.hidden(&e.calendar) && (declined || e.response.as_deref() != Some("DECLINED"))) {
                 let row = self.row(space, e);
                 if row.start < self.to && row.end.max(row.start + 1) > self.from {
                     items.push(row);
@@ -994,9 +1292,13 @@ impl Core {
             Frequency::of(&r.freq).map(|frequency| RepeatView {
                 frequency,
                 interval: r.interval.max(1),
-                simple: r.interval <= 1 && r.until.is_none() && r.count.is_none() && (r.by_day.len() <= 1),
+                by_day: r.by_day.clone(),
+                setpos: r.setpos,
+                until: r.until.as_ref().map(|u| u.get(..10).unwrap_or_default().to_string()),
+                count: r.count,
             })
         });
+        let video = o.own_video();
         Some(EventView {
             row: self.row(space, o),
             description: o.description.clone(),
@@ -1005,12 +1307,26 @@ impl Core {
             guests: o
                 .guests
                 .iter()
-                .filter(|g| !g.room)
-                .map(|g| GuestView { address: g.address.clone(), name: g.name.clone(), response: g.partstat.clone(), optional: g.optional })
+                .filter(|g| o.organizer.as_deref() != Some(g.address.as_str()))
+                .map(|g| GuestView {
+                    address: g.address.clone(),
+                    name: g.name.clone(),
+                    response: g.partstat.clone(),
+                    optional: g.optional,
+                    room: g.room,
+                })
                 .collect(),
-            links: o.conferences.iter().map(|c| LinkView { url: c.url.clone(), label: c.label.clone() }).collect(),
+            links: o
+                .conferences
+                .iter()
+                .filter(|c| c.label != crate::model::VIDEO_LABEL)
+                .map(|c| LinkView { url: c.url.clone(), label: c.label.clone() })
+                .collect(),
+            own_video: o.call.is_some() || video.is_some(),
+            guest_link: video.map(|c| c.url.clone()).filter(|u| u.starts_with("https:")),
             reminders: detail.reminders.clone(),
             repeat,
+            rrule: detail.rrule.clone(),
             loading: open.loading && open.detail.is_none(),
             error: open.error.clone(),
         })

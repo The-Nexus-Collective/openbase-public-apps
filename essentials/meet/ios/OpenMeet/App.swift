@@ -11,6 +11,7 @@ struct OpenMeetApp: App {
         WindowGroup {
             RootView()
                 .environment(delegate.model)
+                .onOpenURL { delegate.model.engine.openLink(url: $0.absoluteString) }
         }
         .onChange(of: phase) { _, new in
             if new == .active { delegate.model.cameToFront() }
