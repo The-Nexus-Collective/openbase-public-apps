@@ -81,14 +81,14 @@ OpenDocs is built on https://github.com/openooxml/betteroffice (Apache-2.0) and 
 | pako | 1.0.11 | (MIT AND Zlib) | https://github.com/nodeca/pako |
 | process-nextick-args | 2.0.1 | MIT | https://github.com/calvinmetcalf/process-nextick-args |
 | punycode | 2.3.1 | MIT | https://github.com/mathiasbynens/punycode.js |
-| react | 19.1.0 | MIT | https://github.com/facebook/react |
-| react-dom | 19.1.0 | MIT | https://github.com/facebook/react |
+| react | 19.3.0 | MIT | https://github.com/react/react |
+| react-dom | 19.3.0 | MIT | https://github.com/react/react |
 | react-remove-scroll | 2.7.2 | MIT | https://github.com/theKashey/react-remove-scroll |
 | react-remove-scroll-bar | 2.3.8 | MIT | https://github.com/theKashey/react-remove-scroll-bar |
 | react-style-singleton | 2.2.3 | MIT | https://github.com/theKashey/react-style-singleton |
 | readable-stream | 2.3.8 | MIT | https://github.com/nodejs/readable-stream |
 | safe-buffer | 5.1.2 | MIT | https://github.com/feross/safe-buffer |
-| scheduler | 0.26.0 | MIT | https://github.com/facebook/react |
+| scheduler | 0.28.0 | MIT | https://github.com/react/react |
 | setimmediate | 1.0.5 | MIT | https://github.com/YuzuJS/setImmediate |
 | sonner | 2.0.8 | MIT | https://github.com/emilkowalski/sonner |
 | string_decoder | 1.1.1 | MIT | https://github.com/nodejs/string_decoder |
@@ -4943,9 +4943,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react 19.1.0
+## react 19.3.0
 
-License: MIT · https://github.com/facebook/react
+License: MIT · https://github.com/react/react
 
 ```text
 MIT License
@@ -4971,9 +4971,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react-dom 19.1.0
+## react-dom 19.3.0
 
-License: MIT · https://github.com/facebook/react
+License: MIT · https://github.com/react/react
 
 ```text
 MIT License
@@ -5165,9 +5165,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## scheduler 0.26.0
+## scheduler 0.28.0
 
-License: MIT · https://github.com/facebook/react
+License: MIT · https://github.com/react/react
 
 ```text
 MIT License

@@ -84,9 +84,9 @@ export const THIRD_PARTY_LICENSES: ThirdPartyLicense[] = [
   {"name":"htm","version":"3.1.1","license":"Apache-2.0","copyright":["Copyright 2018 Google Inc."],"url":"https://github.com/developit/htm","note":null,"text":[15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47]},
   {"name":"ieee754","version":"1.2.1","license":"BSD-3-Clause","copyright":["Copyright 2008 Fair Oaks Labs, Inc."],"url":"https://github.com/feross/ieee754","note":null,"text":[48,49,50,51,52,53]},
   {"name":"punycode","version":"2.3.1","license":"MIT","copyright":["Copyright (c) Mathias Bynens"],"url":"https://github.com/mathiasbynens/punycode.js","note":null,"text":[5,54,2,3,4]},
-  {"name":"react","version":"19.1.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/facebook/react","note":null,"text":[5,55,2,3,4]},
-  {"name":"react-dom","version":"19.1.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/facebook/react","note":null,"text":[5,55,2,3,4]},
-  {"name":"scheduler","version":"0.26.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/facebook/react","note":null,"text":[5,55,2,3,4]},
+  {"name":"react","version":"19.3.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/react/react","note":null,"text":[5,55,2,3,4]},
+  {"name":"react-dom","version":"19.3.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/react/react","note":null,"text":[5,55,2,3,4]},
+  {"name":"scheduler","version":"0.28.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/react/react","note":null,"text":[5,55,2,3,4]},
   {"name":"webidl-conversions","version":"5.0.0","license":"BSD-2-Clause","copyright":["Copyright (c) 2014, Domenic Denicola"],"url":"https://github.com/jsdom/webidl-conversions","note":null,"text":[56,57,49,50,51,53]},
   {"name":"whatwg-url-without-unicode","version":"8.0.0-3","license":"MIT","copyright":["Copyright (c) 2015–2016 Sebastian Mayr"],"url":"https://github.com/charpeni/whatwg-url","note":null,"text":[0,58,2,12,13]},
 ]

@@ -16,9 +16,9 @@ OpenTexture is built on https://github.com/storytold/texturecraft (MIT OR Apache
 | htm | 3.1.1 | Apache-2.0 | https://github.com/developit/htm |
 | ieee754 | 1.2.1 | BSD-3-Clause | https://github.com/feross/ieee754 |
 | punycode | 2.3.1 | MIT | https://github.com/mathiasbynens/punycode.js |
-| react | 19.1.0 | MIT | https://github.com/facebook/react |
-| react-dom | 19.1.0 | MIT | https://github.com/facebook/react |
-| scheduler | 0.26.0 | MIT | https://github.com/facebook/react |
+| react | 19.3.0 | MIT | https://github.com/react/react |
+| react-dom | 19.3.0 | MIT | https://github.com/react/react |
+| scheduler | 0.28.0 | MIT | https://github.com/react/react |
 | webidl-conversions | 5.0.0 | BSD-2-Clause | https://github.com/jsdom/webidl-conversions |
 | whatwg-url-without-unicode | 8.0.0-3 | MIT | https://github.com/charpeni/whatwg-url |
 
@@ -444,37 +444,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## react 19.1.0
+## react 19.3.0
 
-License: MIT · https://github.com/facebook/react
-
-```text
-MIT License
-
-Copyright (c) Meta Platforms, Inc. and affiliates.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-## react-dom 19.1.0
-
-License: MIT · https://github.com/facebook/react
+License: MIT · https://github.com/react/react
 
 ```text
 MIT License
@@ -500,9 +472,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## scheduler 0.26.0
+## react-dom 19.3.0
 
-License: MIT · https://github.com/facebook/react
+License: MIT · https://github.com/react/react
+
+```text
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## scheduler 0.28.0
+
+License: MIT · https://github.com/react/react
 
 ```text
 MIT License
