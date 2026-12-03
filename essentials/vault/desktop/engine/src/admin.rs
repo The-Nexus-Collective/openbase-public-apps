@@ -116,6 +116,11 @@ impl Admin {
     pub fn run<S: DeviceStore>(&mut self, act: Act, cx: &mut Context<'_, S>) -> Outcome {
         let mut outcome = Outcome::default();
         if let Act::Open(vault) = act {
+            // A late sheet dismissal or a request to show another vault must
+            // not tear down the active rotation. Lock still stops it.
+            if self.running {
+                return outcome;
+            }
             *self = Admin { vault, ..Admin::default() };
             if let Some(settings) = self.vault.as_deref().and_then(|v| cx.vaults.settings(cx.session, v)) {
                 cx.learn(&settings.members.iter().map(|m| m.person.clone()).collect::<Vec<_>>());

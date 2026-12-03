@@ -71,6 +71,9 @@ automatically unlock the vault.
 Mac Vault asks before discarding unsaved edits when you close an editor or
 switch workspaces. Lock still closes protected content immediately.
 
+The Mac Vault settings sheet stays open while a key rotation runs. If Lock or
+an error interrupts it, the owner can continue it after reopening Vault.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

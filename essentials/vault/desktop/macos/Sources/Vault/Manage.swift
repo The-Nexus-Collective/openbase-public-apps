@@ -202,10 +202,12 @@ struct VaultSettingsSheet: View {
                 Spacer()
                 Button(tr("done")) { model.engine.manageVault(vault: nil) }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(view.rotationIsRunning)
             }
             .padding(16)
         }
         .frame(width: 520, height: 600)
+        .interactiveDismissDisabled(view.rotationIsRunning)
         .onAppear(perform: reset)
         .onChange(of: view.name) { _, _ in reset() }
         .onChange(of: view.picture) { _, _ in reset() }
@@ -234,6 +236,13 @@ struct VaultSettingsSheet: View {
         case .editor: return tr("manage.canEdit")
         case .viewer: return tr("manage.canView")
         }
+    }
+}
+
+private extension ManageView {
+    var rotationIsRunning: Bool {
+        if case .pending(_, _, let running) = rotation { return running }
+        return false
     }
 }
 
@@ -369,7 +378,9 @@ struct VaultManagement: ViewModifier {
         content
             .sheet(isPresented: Binding(
                 get: { model.manage != nil },
-                set: { shown in if !shown { model.engine.manageVault(vault: nil) } }
+                set: { shown in
+                    if !shown && model.manage?.rotationIsRunning != true { model.engine.manageVault(vault: nil) }
+                }
             )) {
                 if let view = model.manage {
                     VaultSettingsSheet(view: view)

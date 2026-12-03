@@ -1014,6 +1014,55 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_sheet_cannot_close_or_change_vault_during_a_rotation() {
+        use super::{FORMER, TENANT};
+        use crate::admin::Act;
+        use crate::bridge::RotationView;
+        use crate::manage::Role;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let space = core.spaces.get_mut(TENANT).unwrap();
+        let session = space.session.as_mut().unwrap();
+        let rows = space.vaults.vaults(session);
+        let work = rows.iter().find(|row| row.name == "Work").unwrap().id.clone();
+        let family = rows.iter().find(|row| row.name == "Family").unwrap().id.clone();
+        let member = space.vaults.person_key(session, FORMER).unwrap();
+        space.vaults.grant(session, &work, &member, Role::Viewer).unwrap();
+        space.vaults.revoke(session, &work, FORMER).unwrap();
+
+        for act in [Act::Open(Some(work.clone())), Act::Prepare, Act::Start] {
+            core.handle(Input::Cmd(Command::Manage(act)));
+        }
+        core.publish();
+        assert!(matches!(shared.views().manage.as_ref().unwrap().rotation, RotationView::Pending { running: true, .. }));
+
+        for act in [Act::Open(None), Act::Open(Some(family))] {
+            core.handle(Input::Cmd(Command::Manage(act)));
+            core.publish();
+            let views = shared.views();
+            let view = views.manage.as_ref().unwrap();
+            assert_eq!(view.vault, work);
+            assert!(matches!(view.rotation, RotationView::Pending { running: true, .. }));
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let input = rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).unwrap();
+            core.handle(input);
+            core.publish();
+            if shared.views().manage.as_ref().unwrap().rotation == RotationView::Settled {
+                break;
+            }
+        }
+        assert!(shared.views().screen.vaults.iter().any(|row| row.id == work && row.editable));
+        core.handle(Input::Cmd(Command::Manage(Act::Open(None))));
+        core.publish();
+        assert!(shared.views().manage.is_none());
+    }
+
+    #[test]
     fn workspace_setup_recovers_on_a_later_automatic_check_without_unlocking() {
         use super::{PERSON, TENANT, start_with_backend};
         use crate::session_tests::ManualClock;
