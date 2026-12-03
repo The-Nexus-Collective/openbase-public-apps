@@ -37,6 +37,10 @@ importing. A batch that was already sent can still finish, but no new batch
 is sent after locking. After you unlock, select the same import file and
 destination vault to skip items already imported there.
 
+Web Vault shows the current one-time code and time left as soon as you open
+an item. Eight-digit codes are displayed in two groups of four; Copy
+puts the digits on the clipboard without spaces.
+
 On the web, Recently Deleted names vaults with more than 500 restorable
 items. Item and password history warn when the view is limited to 100
 saved versions or when the underlying history scan can miss newer changes.

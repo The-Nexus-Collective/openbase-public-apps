@@ -21,7 +21,8 @@ import { PasswordGenerator, quickPassword } from '../password-generator'
 import { ItemHistory, PasswordHistory } from '../item-history'
 import type { Slot } from '../recover'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
-import { parseTotp, totpCode } from '../crypto/totp'
+import { parseTotp } from '../crypto/totp'
+import { formatOneTimeCode, oneTimeCode, watchCodeSeconds } from '../one-time-code'
 import { Fingerprint, FingerprintCheck } from '../fingerprint'
 import { Locked } from './locked'
 import { itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
@@ -506,11 +507,13 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const editSections = (edit: (sections: ItemSection[]) => ItemSection[]) => { touch(); setDraft((old) => ({ ...old, sections: edit(old.sections) })) }
   const changeUrl = (index: number, patch: Partial<Contents['urls'][number]>) => { touch(); setDraft((old) => ({ ...old, urls: old.urls.map((u, i) => i !== index ? u : { ...u, ...patch }) })) }
   const totp = editing !== null && draft.totp ? parseTotp(draft.totp) : null
-  const [now, setNow] = useState(Date.now())
+  const [, refreshCodes] = useState(0)
   const ticking = !!totp || (editing !== null && draft.sections.some((section) => section.fields.some((field) => field.kind === 'otp' && field.value)))
-  useEffect(() => { if (!ticking) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [ticking])
-  const otp = totp ? totpCode(totp, now) : null
-  const fieldCode = (value: string) => { const config = parseTotp(value); return config ? totpCode(config, now) : null }
+  useEffect(() => ticking ? watchCodeSeconds(() => refreshCodes((n) => n + 1)) : undefined, [ticking])
+  // Sample on each render, including the first render after opening or switching items.
+  const now = ticking ? Date.now() : 0
+  const otp = totp ? oneTimeCode(totp, now) : null
+  const fieldCode = (value: string) => { const config = parseTotp(value); return config ? oneTimeCode(config, now) : null }
   const openRow = editing && editing !== 'new' ? rows.get(editing.id) : undefined
   useEffect(() => {
     if (!editing || editing === 'new' || editMode) return
@@ -639,7 +642,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
         <Stack direction="horizontal" align="center" gap="xs"><Icon name={typeIcon(categoryOf(draft))} tone="muted" size="sm" /><Text tone="muted">{typeName(categoryOf(draft), t)}</Text></Stack>
         {draft.username && <Line label={t('username')} value={draft.username}><Button icon="copy" copy={draft.username} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.password && secret('password', t('password'), draft.password, draft.password, { kind: 'password' })}
-        {otp && <Line label={t('oneTimeCode')} value={`${otp.code.slice(0, 3)} ${otp.code.slice(3)} · ${otp.remaining}s`}><Button icon="copy" copy={otp.code} onPress={touch}>{t('copy')}</Button></Line>}
+        {otp && <Line label={t('oneTimeCode')} value={formatOneTimeCode(otp)}><Button icon="copy" copy={otp.code} onPress={touch}>{t('copy')}</Button></Line>}
         {draft.totp && !otp && <Text tone="muted">{t('totpUnsupported')}</Text>}
         {draft.passkey && <Section title={t('passkey')} actions={canEdit && <Button variant="danger" icon="trash" onPress={() => { touch(); setDeletingPasskey(true) }}>{t('deletePasskey')}</Button>}><Stack gap="lg">
           <Line label={t('passkeySite')} value={draft.passkey.rpId} />
@@ -655,7 +658,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           if (field.kind === 'otp') {
             const code = fieldCode(field.value)
             return code
-              ? <Line key={key} label={label} value={`${code.code.slice(0, 3)} ${code.code.slice(3)} · ${code.remaining}s`}><Button icon="copy" copy={code.code} onPress={touch}>{t('copy')}</Button></Line>
+              ? <Line key={key} label={label} value={formatOneTimeCode(code)}><Button icon="copy" copy={code.code} onPress={touch}>{t('copy')}</Button></Line>
               : <Line key={key} label={label} value={t('totpUnsupported')} />
           }
           if (field.kind === 'signIn') {
@@ -735,7 +738,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
       </Stack></Card>}
       {(!!draft.totp || totpOpen) && <Card><Stack>
         <TextField label={t('oneTimeSecret')} type="password" value={draft.totp} disabled={!canEdit} onChange={(s) => change('totp', s)} />
-        {otp && <Stack direction="horizontal" wrap><Text>{`${otp.code.slice(0, 3)} ${otp.code.slice(3)} · ${otp.remaining}s`}</Text><Button icon="copy" copy={otp.code} onPress={touch}>{t('copyCode')}</Button></Stack>}
+        {otp && <Stack direction="horizontal" wrap><Text>{formatOneTimeCode(otp)}</Text><Button icon="copy" copy={otp.code} onPress={touch}>{t('copyCode')}</Button></Stack>}
         {draft.totp && !otp && <Text tone="muted">{t('totpUnsupported')}</Text>}
       </Stack></Card>}
       {draft.sections.map((section, i) => section.fields.length > 0 && <Section key={`section-${i}`} title={section.title || undefined} actions={canEdit && section.fields.length > 1 && <Button icon="drag" variant="ghost" size="sm" onPress={() => { touch(); setArranging(i) }}>{t('arrangeFields')}</Button>}><Card><Stack>
