@@ -7,6 +7,7 @@ import { COUNTING, EXCEPTION_KINDS, type Exception } from '../shared/states'
 import { strings, type Key } from '../shared/strings'
 import { localDay } from '../shared/time'
 import { absentOf, type Context } from './facts'
+import { weekAttributes } from '../shared/conditions'
 import { settingsFor } from './entries'
 import { conflict, forbidden, hrTeamFor, invalid, notFound, type Ctx, type Rec } from './model'
 
@@ -92,6 +93,14 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
       .map((e) => new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${e.date}T12:00:00Z`)))
   const summary = EXCEPTION_KINDS.filter((k) => dates(k).length).map((k) => ({ label: t(`exception_${k.replace(/-/g, '_')}` as Key), value: dates(k).join(', ') }))
   const count = (k: string) => exceptionsOf(week.reasons).filter((e) => e.kind === k).length
+  const sunday = addDays(week.week, 6)
+  const mine = <T extends { employment?: string | null }>(rows: T[]) => rows.filter((r) => (r.employment ?? null) === (week.employment ?? null))
+  const [days, entries, timeOff] = await Promise.all([
+    ctx.db.collection('days').list({ where: { person: week.person, date: { gte: week.week, lte: sunday } }, limit: 50 }),
+    ctx.db.collection('entries').list({ where: { person: week.person, workday: { gte: week.week, lte: sunday } }, limit: 300 }),
+    week.employment ? absentOf(ctx, week.employment, week.week, sunday) : Promise.resolve([]),
+  ])
+  const attributes = weekAttributes(mine(days), mine(entries), timeOff.map((a) => a.date), { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day'), absenceDays: count('absence-day') })
   // Without Approvals, or when it refuses this app, the manager or HR decides in Time.
   const none = { status: 'none' as const }
   const asked = await quietly(() => formats(ctx).call(
@@ -104,7 +113,7 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
       target: week.id,
       title: t('approvalTitle', { name: person?.name ?? '', week: new Intl.DateTimeFormat(t.language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${week.week}T12:00:00Z`)) }).slice(0, 200),
       summary,
-      attributes: { lateChanges: count('late-change'), ruleBreaks: count('rule'), freeDays: count('free-day'), absenceDays: count('absence-day') },
+      attributes,
       ...(week.employment ? { records: [week.employment] } : {}),
       fallback: [{ mode: 'any', sources: [{ type: 'manager' }] }],
     },
@@ -116,8 +125,8 @@ async function askFor(ctx: Ctx, week: Week): Promise<void> {
   const askedAt = new Date().toISOString()
   const now = await ctx.db.collection('weeks').transition(fresh.id, 'ask', { expectedVersion: fresh.version, data: { approval, askedAt } })
   // A week nobody decides in the legal entity's days expires (§10); asking again moves the timer.
-  const days = (await settingsFor(ctx, week.person, week.legalEntity ?? null, localDay(Date.now(), 'Europe/Berlin'))).approvalExpiryDays
-  if (days > 0) await ctx.timers.set({ trigger: 'expireWeek', key: `expire:${week.id}`, at: new Date(Date.parse(askedAt) + days * 86_400_000), data: { week: week.id, askedAt } })
+  const expiry = (await settingsFor(ctx, week.person, week.legalEntity ?? null, localDay(Date.now(), 'Europe/Berlin'))).approvalExpiryDays
+  if (expiry > 0) await ctx.timers.set({ trigger: 'expireWeek', key: `expire:${week.id}`, at: new Date(Date.parse(askedAt) + expiry * 86_400_000), data: { week: week.id, askedAt } })
   // A policy that needs no approval answers at once.
   const state = asked.result?.state
   if (asked.status === 'ok' && (state === 'approved' || state === 'rejected')) {

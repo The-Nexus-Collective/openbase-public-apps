@@ -40,7 +40,7 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: days.access, days.hrFindings
 - **R17** A legal entity sets only the values its country rules offer, each inside the room the law leaves on the day it applies; a value beyond the company's room needs the agreement it rests on, named with its date (CP2).
   - Enforced by: saveSettings, settings.values
-- **R18** Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.
+- **R18** Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time. With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).
   - Enforced by: weeks.ask, decideWeek, weeks.lifecycle
 - **R19** An approved week's changes after the edit window count; a rejected week's count for nothing; rule breaks stay recorded either way. A request withdrawn in Approvals leaves the week to HR. A week nobody decides within the legal entity's days (30 unless set; 0 never) expires: Time withdraws the request, its late changes count for nothing and the person is told (§10).
   - Enforced by: weeks.approve, weeks.reject, weeks.withdraw, weeks.expire, saveSettings
@@ -52,12 +52,12 @@ Time records the working time of every employment HR Core holds and checks it ag
   - Enforced by: saveEntry
 - **R23** Each employment has one overtime account: a journal whose bookings are never changed; HR books one opening balance, corrections and payouts with their factor, always with a note, and reverses a wrong booking, which stays in the history (T11, T13).
   - Enforced by: bookAccount, reverseBooking, account.journal
-- **R24** The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once; without target hours nothing is invented.
-  - Enforced by: myBalances, accountBalance
+- **R24** The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once and is shown apart as time off ahead; without target hours nothing is invented. The account page shows the person's last twelve months with target, worked and overtime (§11).
+  - Enforced by: myBalances, accountBalance, monthHistory
 - **R25** A leave app HR allows draws time off in lieu as itself (overtime-account@1), once per absence, refused when the account would go below its floor, and releases it by reversal when the absence is cancelled (T13).
   - Enforced by: drawTimeOff, releaseTimeOff, allowApp
 - **R26** An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.
-  - Enforced by: account.access, myBalances
+  - Enforced by: account.access, myBalances, monthHistory
 - **R27** A month's overtime counts below target too unless the legal entity says otherwise, and the hours a month the salary covers come off a positive month (T11). A legal entity may count it per week instead: a week's days offset each other and the week's result is booked on its last day (§11).
   - Enforced by: saveSettings, myBalances
 - **R28** A month closes by itself on the legal entity's close day of the following month, or by HR before it: the overtime of a period ending with the month is booked on the account once, and the month's totals are kept (T3).
@@ -767,6 +767,27 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR, the manager or the person tries to expire it by hand
 - Then each is refused; only Time expires a week, when its days ran out
 - Covers: weeks.expire
+
+### S97 (R18)
+
+- Given a week with 10 hours on Friday from 06:30 by the clock and 4 hours on Saturday until 01:30, changed by HR
+- When Time asks Approvals
+- Then the request carries 14 hours worked, target 8, longest day 10, earliest start 6.5, latest end 25.5, one weekend day, one edited and one manual entry
+- Covers: weeks.ask
+
+### S98 (R24)
+
+- Given Leave drew 5 hours of time off for a day next week
+- When the person opens their balance
+- Then the balance already counts it and shows 5 hours of time off ahead
+- Covers: myBalances
+
+### S99 (R26) - refused
+
+- Given an employee's recorded months
+- When the employee, HR and a colleague open the month-by-month view
+- Then the employee and HR see the same months newest first; the colleague is refused
+- Covers: monthHistory
 
 ## Shared data
 

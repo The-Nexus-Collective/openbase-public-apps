@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Checkbox, Dialog, EmptyState, Form, Page, PersonSelect, Select, Stack, Stat, Table, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Key } from '../../shared/strings'
 import { attempt, findingText, formatDate, useT, useTimeAdmin, type ShownFinding } from '../i18n'
 
-type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; findings?: ShownFinding[] }
+type Balance = { person: string; employment: string; hours: number; booked: number; open: number; floor: number; upperCap: number | null; upcoming?: number; findings?: ShownFinding[] }
+type MonthLine = { id: string; month: string; state: 'open' | 'closed'; target: number | null; worked: number; overtime: number }
 type DrawingApp = { id: string; name: string; asks: boolean; allowed: boolean }
 
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -15,6 +16,33 @@ const kindKey = (k: string) => `booking_${k.replace(/-/g, '_')}` as Key
 export function useHours() {
   const { locale } = useT()
   return (h: number) => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(h)
+}
+
+const upcomingOf = (items: Balance[]) => items.reduce((s, b) => s + (b.upcoming ?? 0), 0)
+
+/** A person's months, newest first: target, worked and the overtime change (§11). */
+function MonthHistory({ person }: { person: string }) {
+  const { t, locale } = useT()
+  const hours = useHours()
+  const read = useReadAction<{ items: MonthLine[] }>(app, 'monthHistory', { person }, { collections: ['months', 'days', 'entries'] })
+  const items = read.data?.items ?? []
+  if (!items.length) return null
+  const name = (m: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${m}-01T12:00:00Z`))
+  return (
+    <Stack gap="sm">
+      <Text weight="medium">{t('monthByMonth')}</Text>
+      <Table
+        columns={[
+          { key: 'month', label: t('csv_month') },
+          { key: 'state', label: t('state'), type: 'badge', width: 'sm', tones: { [t('csv_closed')]: 'success' } },
+          { key: 'target', label: t('csv_target'), type: 'number', width: 'sm' },
+          { key: 'worked', label: t('csv_worked'), type: 'number', width: 'sm' },
+          { key: 'overtime', label: t('csv_overtime'), type: 'number', width: 'sm' },
+        ]}
+        rows={items.map((m) => ({ id: m.id, month: name(m.month), state: m.state === 'closed' ? t('csv_closed') : t('csv_open'), target: m.target === null ? '' : hours(m.target), worked: hours(m.worked), overtime: hours(m.overtime) }))}
+      />
+    </Stack>
+  )
 }
 
 /** The balances of people's overtime accounts (T11, T18): the caller's own, or their reports' (HR: anyone's). */
@@ -28,7 +56,7 @@ export function Balances({ people }: { people: string[] | null }) {
   if (!people)
     return (
       <Stack gap="xs">
-        <Stat label={t('balance')} value={hours(items.reduce((s, b) => s + b.hours, 0))} hint={t('balanceHint')} />
+        <Stat label={t('balance')} value={hours(items.reduce((s, b) => s + b.hours, 0))} hint={upcomingOf(items) > 0 ? t('upcomingHint', { hours: hours(upcomingOf(items)) }) : t('balanceHint')} />
         {warnings.map((w) => (
           <Text key={w.id} tone="muted">
             {w.text}
@@ -52,8 +80,9 @@ export function Balances({ people }: { people: string[] | null }) {
         { key: 'person', label: t('person'), type: 'person' },
         { key: 'hours', label: t('balance'), type: 'number', width: 'sm' },
         { key: 'open', label: t('openOvertime'), type: 'number', width: 'sm' },
+        { key: 'upcoming', label: t('upcomingTimeOff'), type: 'number', width: 'sm' },
       ]}
-      rows={items.map((b) => ({ id: `${b.person}:${b.employment}`, person: b.person, hours: hours(b.hours), open: hours(b.open) }))}
+      rows={items.map((b) => ({ id: `${b.person}:${b.employment}`, person: b.person, hours: hours(b.hours), open: hours(b.open), upcoming: hours(b.upcoming ?? 0) }))}
     />
     </Stack>
   )
@@ -108,7 +137,9 @@ export function AccountPage() {
   const { t, locale } = useT()
   const hours = useHours()
   const { admin } = useTimeAdmin()
-  const [person, setPerson] = useState<string | null>(null)
+  const { user } = useMe(app)
+  const [picked, setPerson] = useState<string | null>(null)
+  const person = picked ?? user?.id ?? null
   const [booking, setBooking] = useState(false)
   const reverse = useAction(app, 'reverseBooking')
   const allow = useAction(app, 'allowApp')
@@ -132,6 +163,7 @@ export function AccountPage() {
       <Stack gap="lg">
         <PersonSelect app={app} label={t('person')} value={person} onChange={setPerson} />
         {person && <Balances people={[person]} />}
+        {person && <MonthHistory person={person} />}
         {person &&
           (items.length ? (
             <Table

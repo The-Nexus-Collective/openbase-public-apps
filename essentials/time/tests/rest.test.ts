@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { fakeHolder } from '@openbase/app-sdk/testing'
 import { addDays } from '../rules/core'
 import { perWeek } from '../shared/account'
+import { WEEK_ATTRIBUTES, weekAttributes } from '../shared/conditions'
 import { as, berlin, daysAgo, hr, hrCore, people, settle, type EntryRow } from './helpers'
 
 let job: Awaited<ReturnType<typeof hrCore>>
@@ -66,5 +67,43 @@ describe('the remaining rows', () => {
     await hr.action('saveSettings', { legalEntity: job.pl, validFrom: '2030-03-01', livePresence: true, liveAnnouncedOn: '2030-02-10' })
     await hr.action('saveSettings', { legalEntity: job.de, validFrom: '2030-03-01', livePresence: true })
     expect(people.employee.id).toBeTruthy()
+  })
+
+  it('[S97] a week tells Approvals its hours, target, times, weekend, time off, breaks and edited and manual entries', () => {
+    const days = [
+      { date: '2026-03-06', workedMinutes: 600, breakMinutes: 30, deductedMinutes: 0, plannedHours: 8, windows: { night: 1 } },
+      { date: '2026-03-07', workedMinutes: 240, breakMinutes: 0, deductedMinutes: 15, plannedHours: 0, windows: {} },
+      { date: '2026-03-08', workedMinutes: 0, plannedHours: 0 },
+    ]
+    const entries = [
+      { start: '2026-03-06T05:30:00Z', end: '2026-03-06T16:00:00Z', breakMinutes: 30, timeZone: 'Europe/Berlin', source: 'clock', state: 'confirmed' },
+      { start: '2026-03-07T20:00:00Z', end: '2026-03-08T00:30:00Z', breakMinutes: 15, timeZone: 'Europe/Berlin', source: 'timesheet', changedBy: 'hr', state: 'confirmed' },
+      { start: '2026-03-07T08:00:00Z', end: '2026-03-07T09:00:00Z', timeZone: 'Europe/Berlin', source: 'timesheet', state: 'withdrawn' },
+    ]
+    const a = weekAttributes(days, entries, ['2026-03-05', '2026-03-05'], { lateChanges: 0, ruleBreaks: 1, freeDays: 1, absenceDays: 0 })
+    expect(a).toEqual({
+      lateChanges: 0, ruleBreaks: 1, freeDays: 1, absenceDays: 0,
+      workedHours: 14, workedDays: 2, longestDayHours: 10, targetHours: 8, overHours: 6,
+      weekendDays: 1, timeOffDays: 1, breakMinutes: 30, deductedBreaks: 1,
+      editedEntries: 1, manualEntries: 1, earliestStart: 6.5, latestEnd: 25.5, nightHours: 1,
+    })
+    expect(Object.keys(a).every((k) => (WEEK_ATTRIBUTES as readonly string[]).includes(k))).toBe(true)
+    expect(WEEK_ATTRIBUTES.length).toBeLessThanOrEqual(20)
+  })
+
+  it('[S99] the person, their manager and HR see the months with target, worked and overtime; a colleague does not', async () => {
+    const day = daysAgo(13)
+    await as('employee').action('saveEntry', { start: berlin(day, '20:00'), end: berlin(day, '20:30') })
+    await settle()
+    const mine = (await as('employee').action<{ items: { month: string; state: string; worked: number; target: number | null; overtime: number }[] }>('monthHistory', {})).items
+    expect(mine.length).toBeGreaterThan(0)
+    expect(mine.length).toBeLessThanOrEqual(12)
+    expect(mine.map((m) => m.month)).toEqual([...mine.map((m) => m.month)].sort().reverse())
+    expect(mine.find((m) => m.month === day.slice(0, 7))).toMatchObject({ worked: expect.any(Number), overtime: expect.any(Number) })
+    // The manager reads through the months' own readers; who manages whom depends on the teams other files keep.
+    const managed = (await as('manager').action<{ items: { month: string }[] }>('monthHistory', { person: people.employee.id })).items
+    expect((await hr.action<{ items: unknown[] }>('monthHistory', { person: people.employee.id })).items.length).toBe(mine.length)
+    expect(managed.every((m) => mine.some((x) => x.month === m.month))).toBe(true)
+    await expect(as('colleague').action('monthHistory', { person: people.employee.id })).rejects.toMatchObject({ status: 403 })
   })
 })

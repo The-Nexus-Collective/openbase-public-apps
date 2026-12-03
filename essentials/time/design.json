@@ -1397,6 +1397,10 @@
       "effect": "read",
       "description": "The time entries of a person from one day to another (at most a year), optionally in one state, with start, end, break, workday, state and note, for other programs through the API (§21) and the assistant: the caller’s own, or their reports’ and anyone’s for HR."
     },
+    "monthHistory": {
+      "effect": "read",
+      "description": "A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now. For the person, their manager and HR."
+    },
     "myBalances": {
       "effect": "read",
       "description": "Overtime balances of employments today: the caller’s own, or of the people named (their manager or HR only), each with booked and open hours and the caps. Trust-based time has no balance."
@@ -1622,7 +1626,7 @@
     },
     {
       "id": "R18",
-      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time.",
+      "text": "Exceptions are collected per person and week and asked about once (T10): changes after the edit window at once, rule breaks, work on a day without target hours and work on an absence day when the week is over, through Approvals as the app (kind time-week, the subject's employment, the manager when no policy says otherwise). Without Approvals, or when it refuses, the manager or HR decides in Time. With the request Time passes the week's facts a policy condition compares: the exception counts, hours worked and target, the longest day, earliest start and latest end, weekend days, time off, breaks, edited and manual entries, and hours per premium window (§10).",
       "enforcedBy": [
         "weeks.ask",
         "decideWeek",
@@ -1675,10 +1679,11 @@
     },
     {
       "id": "R24",
-      "text": "The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once; without target hours nothing is invented.",
+      "text": "The balance is the standing bookings plus the open overtime since the last closed period, computed by the country pack against HR Core's target hours; time off already drawn for a later day counts at once and is shown apart as time off ahead; without target hours nothing is invented. The account page shows the person's last twelve months with target, worked and overtime (§11).",
       "enforcedBy": [
         "myBalances",
-        "accountBalance"
+        "accountBalance",
+        "monthHistory"
       ]
     },
     {
@@ -1695,7 +1700,8 @@
       "text": "An account is read by the person, their manager, HR and the app that drew time off from it; colleagues never.",
       "enforcedBy": [
         "account.access",
-        "myBalances"
+        "myBalances",
+        "monthHistory"
       ]
     },
     {
@@ -2946,6 +2952,39 @@
       "given": "a week asked about in Approvals",
       "when": "HR, the manager or the person tries to expire it by hand",
       "then": "each is refused; only Time expires a week, when its days ran out"
+    },
+    {
+      "id": "S97",
+      "rule": "R18",
+      "covers": [
+        "weeks.ask"
+      ],
+      "expect": "allowed",
+      "given": "a week with 10 hours on Friday from 06:30 by the clock and 4 hours on Saturday until 01:30, changed by HR",
+      "when": "Time asks Approvals",
+      "then": "the request carries 14 hours worked, target 8, longest day 10, earliest start 6.5, latest end 25.5, one weekend day, one edited and one manual entry"
+    },
+    {
+      "id": "S98",
+      "rule": "R24",
+      "covers": [
+        "myBalances"
+      ],
+      "expect": "allowed",
+      "given": "Leave drew 5 hours of time off for a day next week",
+      "when": "the person opens their balance",
+      "then": "the balance already counts it and shows 5 hours of time off ahead"
+    },
+    {
+      "id": "S99",
+      "rule": "R26",
+      "covers": [
+        "monthHistory"
+      ],
+      "expect": "refused",
+      "given": "an employee's recorded months",
+      "when": "the employee, HR and a colleague open the month-by-month view",
+      "then": "the employee and HR see the same months newest first; the colleague is refused"
     }
   ],
   "answers": {},

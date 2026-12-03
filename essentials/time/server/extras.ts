@@ -8,6 +8,7 @@ import { DAY, localTime, workedMinutes } from '../shared/time'
 import { absentOf, contextOf, planOf } from './facts'
 import { employmentsOfPerson } from '../shared/hr'
 import { forbidden, invalid, isPayroll, isTimeAdmin, notFound, reader, scopesOf, type Ctx } from './model'
+import { totalsNow } from './recalc'
 
 /** Whether the caller may read a person's time: themselves, their manager, or HR. */
 async function mayRead(ctx: Ctx, person: string): Promise<boolean> {
@@ -214,5 +215,28 @@ export const timesheetDays = defineAction(
       out.push({ date: d, target: target.has(d) ? target.get(d)! : null, worked: Math.round((mine.reduce((s, x) => s + (x.workedMinutes ?? 0), 0) / 60) * 100) / 100, absent: absent.get(d) ?? 0, premiums, warnings: mine.reduce((s, x) => s + (x.warnings ?? 0), 0) })
     }
     return { days: out }
+  },
+)
+
+export const monthHistory = defineAction(
+  app,
+  {
+    description:
+      'A person’s last twelve months with time recorded, newest first: target, worked and the overtime change per month, and whether the month is closed (§11). Closed months show what was kept at closing, open months what counts now. For the person, their manager and HR.',
+    effect: 'read',
+    input: { person: f.person({ label: 'Person', description: 'The caller when empty.' }) },
+    output: { items: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const person = input.person ?? ctx.user.id
+    if (!(await mayRead(ctx, person))) throw forbidden('Only the person, their manager and HR read this time')
+    const rows = await ctx.db.collection('months').list({ where: { person }, orderBy: { field: 'month', direction: 'desc' }, limit: 24 })
+    const items = []
+    for (const m of rows.slice(0, 12)) {
+      const kept = m.state === 'closed' ? (m.totals as { target?: number | null; worked?: number; overtime?: number; timeOff?: number } | null) : null
+      const now = kept ? null : await totalsNow(ctx, m)
+      items.push({ id: m.id, month: m.month, employment: m.employment ?? null, state: m.state, target: kept ? kept.target ?? null : now!.target, worked: kept ? kept.worked ?? 0 : now!.worked, overtime: kept ? kept.overtime ?? 0 : now!.overtime })
+    }
+    return { items }
   },
 )

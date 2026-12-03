@@ -75,7 +75,7 @@ export function bySupplement(lines: readonly OvertimeLine[]): Record<string, num
 
 export type ShownFinding = { rule: string; severity: 'info' | 'warning'; to: Finding['to']; on: string | null; data: Record<string, string | number> }
 
-export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[]; account: boolean }
+export type Balance = { hours: number; booked: number; open: number; floor: number; upperCap: number | null; since: string; findings: ShownFinding[]; account: boolean; upcoming: number }
 
 /**
  * The oldest day of the hours above zero that are still on the account,
@@ -109,7 +109,7 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
   const open = await openOvertime(ctx, c, person, employment, since, on, usedBefore)
   const s = await settingsFor(ctx, person, c.facts.legalEntity || null, on)
   // Without an overtime account (the policy says so, e.g. for the hourly paid) nothing is counted or warned.
-  if (!s.account) return { hours: 0, booked: 0, open: 0, floor: 0, upperCap: null, since, findings: [], account: false }
+  if (!s.account) return { hours: 0, booked: 0, open: 0, floor: 0, upperCap: null, since, findings: [], account: false, upcoming: 0 }
   const hours = round(booked + open.hours)
   const findings: ShownFinding[] = open.findings.map((f) => ({ rule: f.rule, severity: f.severity, to: f.to, on: f.on ?? null, data: { ...f.data } }))
   if (s.upperCap !== null && hours > s.upperCap) findings.push({ rule: 'time.balance-above-cap', severity: 'warning', to: 'manager', on, data: { hours, limit: s.upperCap } })
@@ -120,7 +120,9 @@ export async function balanceOf(ctx: Ctx, person: string, employment: string, on
     const oldest = oldestOpenCredit(rows.filter((r) => r.date <= on))
     if (oldest && oldest < addMonths(on, -settle.months)) findings.push({ rule: 'time.account-age', severity: 'warning', to: 'hr', on, data: { since: oldest, months: settle.months } })
   }
-  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings, account: true }
+  // Time off drawn for later days already counts in the balance; shown apart, the person sees what is promised (§11).
+  const upcoming = round(rows.filter((r) => r.kind === 'time-off' && r.date > on).reduce((t, r) => t - r.hours, 0))
+  return { hours, booked: round(booked), open: open.hours, floor: s.lowerCap, upperCap: s.upperCap, since, findings, account: true, upcoming }
 }
 
 /** How many months account hours may stay for this employment, when its pack says so for a flag it carries. */

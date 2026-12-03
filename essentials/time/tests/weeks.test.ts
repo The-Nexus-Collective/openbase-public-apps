@@ -56,7 +56,7 @@ describe('approvals of exceptions', () => {
     const calls = (await fake.calls()) as { action: string; input: Record<string, unknown> }[]
     expect(calls.find((c) => (c.input as { target?: string }).target === week.id)).toMatchObject({
       action: 'request',
-      input: { kind: 'time-week', subject: people.employee.id, attributes: { lateChanges: 1 }, records: [job.employeeJob] },
+      input: { kind: 'time-week', subject: people.employee.id, attributes: { lateChanges: 1, earliestStart: 9, latestEnd: 12, manualEntries: 1, editedEntries: 0 }, records: [job.employeeJob] },
     })
     await fake.raise('approved', request)
     await settle()
