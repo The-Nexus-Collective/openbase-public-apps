@@ -79,6 +79,10 @@ export type Detail = {
 type Held = { workspace: string; vault: VaultRecord; record: ItemRecord; name: string }
 type Opened = { workspace: string; vault: VaultRecord; name: string; editable: boolean }
 
+function canEditVault(vault: VaultRecord, personId: string): boolean {
+  return (vault.owner === personId || !!vault.editors?.includes(personId)) && !vault.rotationRequired && !vault.pendingKeyVersion
+}
+
 export type Suggestion = { id: string; title: string; username: string; hasCode: boolean }
 export type Destination = { id: string; name: string; workspaceName: string }
 export type NewItem = ({ kind: 'login' } & NewLogin) | { kind: 'note'; title: string; notes: string }
@@ -280,7 +284,7 @@ export class Keyring {
         }
         const vault = pageData.vault
         const name = readLabel(session.vault(vault.keyId, vault.keyVersion).decrypt(JSON.parse(vault.encryptedName) as Ciphertext, nameContext(vault)), vault.keyId).name
-        const editable = (vault.owner === me || !!vault.editors?.includes(me)) && !vault.rotationRequired && !vault.pendingKeyVersion
+        const editable = canEditVault(vault, me)
         this.#vaults.set(`${slug}/${vault.id}`, { workspace: slug, vault, name, editable })
         for (const record of items) {
           const contents = this.#open(session, vault, record)
@@ -513,8 +517,15 @@ export class Keyring {
     const found = await this.contents(id)
     const opened = found && this.#vaults.get(`${found.held.workspace}/${found.held.vault.id}`)
     if (!found || !opened?.editable) throw new Error('forbidden')
-    const { session, vault } = await this.#current(found.held.workspace, found.held.vault.id)
-    await this.#save(found.held.workspace, vault, session, { ...found.contents, password }, found.held.record)
+    const current = await this.#current(found.held.workspace, found.held.vault.id).catch((error: unknown) => {
+      if (!(error instanceof Error) || error.message !== 'not_found') throw error
+      return null
+    })
+    if (!current || !canEditVault(current.vault, current.session.identity().personId)) {
+      this.#listedAt = null
+      throw new Error('offer_destination_changed')
+    }
+    await this.#save(found.held.workspace, current.vault, current.session, { ...found.contents, password }, found.held.record)
   }
 
   async passkeys(rpId: string): Promise<PasskeyRow[]> {

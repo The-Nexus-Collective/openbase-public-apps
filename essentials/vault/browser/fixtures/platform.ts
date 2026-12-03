@@ -18,7 +18,7 @@ type Grant = { id: string; vault: string; recipient: string; sender: string; key
 
 export type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
-export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean }
+export type PlatformOptions = { origin: string; accessTtlSeconds?: number; locale?: string | null; siteUrl?: string; archiveExampleLogin?: boolean; sharedExampleLoginFirst?: boolean }
 
 export type Platform = {
   handle(request: Request): Promise<Response>
@@ -78,7 +78,7 @@ async function sealedVault(owner: Identity, kind: Vault['kind'], name: string, r
 type Data = { vaults: Vault[]; items: Item[]; grants: Grant[]; login: Contents }
 const built = new Map<string, Promise<Data>>()
 
-async function build(site: string, archiveExampleLogin: boolean): Promise<Data> {
+async function build(site: string, archiveExampleLogin: boolean, sharedExampleLoginFirst: boolean): Promise<Data> {
   const owner = await Identity.unlock(OWNER.profile, OWNER.personId, new TextEncoder().encode(OWNER.password))
   const member = await Identity.unlock(MEMBER.profile, MEMBER.personId, new TextEncoder().encode(MEMBER.password))
   const login: Contents = { ...EMPTY, title: 'Example login', username: 'ana@example.com', password: 'correct horse battery', url: site, totp: 'JBSWY3DPEHPK3PXP', ...(archiveExampleLogin ? { archived: true as const } : {}) }
@@ -89,18 +89,20 @@ async function build(site: string, archiveExampleLogin: boolean): Promise<Data> 
   const other: Contents = { ...EMPTY, title: 'Bank', username: 'ana', password: 'bank-password', url: 'https://bank.example.org', urls: [{ label: 'Backup', url: 'https://backup.example.net' }], tags: ['family-finance'], notes: 'Quarterly statement' }
   const card: Contents = { ...EMPTY, kind: 'note', type: 'Credit Card', title: 'Travel card', favorite: true }
   const personal = await sealedVault(owner, 'personal', 'Personal', [{ person: OWNER.personId, publicKey: OWNER.publicKey }], [login, note, other, card])
-  const shared = await sealedVault(member, 'shared', 'Team', [{ person: MEMBER.personId, publicKey: MEMBER.publicKey }, { person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...EMPTY, title: 'Team wifi', username: 'team', password: 'team-password' }])
+  const viewOnlyLogin: Contents = { ...EMPTY, title: 'Shared example login', username: login.username, password: 'synthetic shared password', url: site }
+  const shared = await sealedVault(member, 'shared', 'Team', [{ person: MEMBER.personId, publicKey: MEMBER.publicKey }, { person: OWNER.personId, publicKey: OWNER.publicKey }], [{ ...EMPTY, title: 'Team wifi', username: 'team', password: 'team-password' }, ...(sharedExampleLoginFirst ? [viewOnlyLogin] : [])])
   owner.lock()
   member.lock()
-  return { vaults: [personal.vault, shared.vault], items: [...personal.items, ...shared.items], grants: [...personal.grants, ...shared.grants], login }
+  return { vaults: sharedExampleLoginFirst ? [shared.vault, personal.vault] : [personal.vault, shared.vault], items: [...personal.items, ...shared.items], grants: [...personal.grants, ...shared.grants], login }
 }
 
 export async function fakePlatform(options: PlatformOptions): Promise<Platform> {
   const origin = options.origin
   const site = options.siteUrl ?? 'https://example.com/login'
   const archiveExampleLogin = options.archiveExampleLogin ?? false
-  const fixture = JSON.stringify([site, archiveExampleLogin])
-  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin))
+  const sharedExampleLoginFirst = options.sharedExampleLoginFirst ?? false
+  const fixture = JSON.stringify([site, archiveExampleLogin, sharedExampleLoginFirst])
+  if (!built.has(fixture)) built.set(fixture, build(site, archiveExampleLogin, sharedExampleLoginFirst))
   const data = structuredClone(await built.get(fixture)!)
   const { vaults, items, grants, login } = data
 

@@ -4,7 +4,7 @@ import { ask, Guarded, token, useView } from './shared'
 
 function Offer() {
   const load = useCallback(() => ask({ type: 'offerView', token }), [])
-  const { view, failed, t } = useView(load)
+  const { view, failed, t, reload } = useView(load)
   const [destination, setDestination] = useState<string | null>(null)
   const [login, setLogin] = useState('')
   const [editing, setEditing] = useState(false)
@@ -24,8 +24,14 @@ function Offer() {
     try {
       const edits = view?.state === 'save' && (title !== null || username !== null) ? { title: title ?? view.title, username: username ?? view.username } : undefined
       await ask({ type: 'offerSave', token, destination: chosen, ...(edits ? { edits } : {}), ...(loginId ? { login: loginId } : {}) })
-    } catch {
-      setError(true)
+    } catch (error) {
+      if (error instanceof Error && error.message === 'offer_destination_changed') {
+        setLogin('')
+        setDestination(null)
+        reload()
+      } else {
+        setError(true)
+      }
       setBusy(false)
     }
   }

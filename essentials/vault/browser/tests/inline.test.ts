@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { Inline, OFFER_TTL_MS, SIGN_IN_TTL_MS, type Target, type ToContent } from '../src/inline'
-import { OWNER } from '../fixtures/platform'
+import { publicKeyFingerprint } from '../../src/crypto/vault'
+import { MEMBER, OWNER, WORKSPACE } from '../fixtures/platform'
 import { harness, inProcess } from './harness'
 
 const SITE = 'https://example.com/login'
 const TAB = 7
 
-async function setup(options: { unlock?: boolean } = {}) {
-  const h = await harness()
+async function setup(options: { unlock?: boolean; sharedExampleLoginFirst?: boolean; archiveExampleLogin?: boolean } = {}) {
+  const { unlock, ...fixture } = options
+  const h = await harness(fixture)
   await h.connections.connect()
-  if (options.unlock !== false) await h.keyring.unlock(OWNER.password, inProcess)
+  if (unlock !== false) await h.keyring.unlock(OWNER.password, inProcess)
   const sent: Array<{ target: Target; message: ToContent }> = []
   const deadlines: Array<number | null> = []
   let counter = 0
@@ -205,6 +207,29 @@ describe('save and update', () => {
     expect(await inline.offerView(token, { tabId: TAB })).toMatchObject({
       state: 'update', candidates: [{ title: 'Example login', username: 'ana@example.com' }],
     })
+  })
+
+  it.each([false, true])('chooses a writable destination when a view-only match is listed first (no editable match: %s)', async (archiveExampleLogin) => {
+    const { inline, keyring, frame, platform } = await setup({ sharedExampleLoginFirst: true, archiveExampleLogin })
+    const shared = platform.vaults[0]!
+    const sharedItem = platform.items.find(({ vault, id }) => vault === shared.id && id.endsWith('-1'))!
+    await keyring.trustOwner(WORKSPACE.slug, shared.id, MEMBER.personId, await publicKeyFingerprint(MEMBER.publicKey))
+    const suggestions = (await keyring.suggestions(SITE)).filter(({ username }) => username === 'ana@example.com')
+    expect(suggestions.map(({ title }) => title)).toEqual(archiveExampleLogin ? ['Shared example login'] : ['Shared example login', 'Example login'])
+    await inline.capture(frame(), { username: 'ana@example.com', password: 'synthetic replacement' })
+    const token = (await inline.pending(TAB))!
+    const view = await inline.offerView(token, { tabId: TAB })
+    if (archiveExampleLogin) {
+      if (view.state !== 'save') throw new Error(view.state)
+      expect(view.destinations.map(({ name }) => name)).toEqual(['Personal'])
+      await inline.offerSave(token, { tabId: TAB }, view.destinations[0]!.id)
+    } else {
+      if (view.state !== 'update') throw new Error(view.state)
+      expect(view.candidates.map(({ title }) => title)).toEqual(['Example login'])
+      await inline.offerSave(token, { tabId: TAB }, null, undefined, view.candidates[0]!.id)
+    }
+    expect(sharedItem.version).toBe(1)
+    expect(await keyring.same(SITE, 'ana@example.com')).toContainEqual(expect.objectContaining({ password: 'synthetic replacement' }))
   })
 
   it('updates only the selected account when multiple site logins match', async () => {

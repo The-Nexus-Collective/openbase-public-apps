@@ -291,7 +291,8 @@ export class Inline {
     const candidates = await this.deps.keyring.passwordUpdates(offer.url, offer.username)
     if (!await this.#offer(token, viewer)) throw new Error('not_found')
     if (login) {
-      if (edits || destination !== null || !candidates.some((candidate) => candidate.id === login)) throw new Error('conflict')
+      if (edits || destination !== null) throw new Error('conflict')
+      if (!candidates.some((candidate) => candidate.id === login)) throw new Error('offer_destination_changed')
       await this.deps.keyring.updatePassword(login, offer.password)
     } else {
       if (candidates.length) throw new Error('conflict')
