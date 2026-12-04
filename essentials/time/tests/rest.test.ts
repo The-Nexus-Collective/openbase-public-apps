@@ -133,7 +133,7 @@ describe('the remaining rows', () => {
     }
   })
 
-  it('[S103] on a phone a table row names its people and labels its figures', () => {
+  it('[S103] on a phone a table row labels its figures and leaves people to the SDK', () => {
     const id = '00000000-0000-4000-8000-000000000001'
     const columns = [
       { key: 'person', label: 'Person', type: 'person' },
@@ -142,7 +142,7 @@ describe('the remaining rows', () => {
       { key: 'worked', label: 'Worked' },
     ]
     const rows = [{ id: 'm1', person: id, state: 'closed', target: '160,00', worked: '\u22122,5' }]
-    expect(phoneRows(columns, rows, (p) => (p === id ? 'Emil Employee' : '?'))).toEqual([{ id: 'm1', person: 'Emil Employee', state: 'closed', target: 'Target: 160,00', worked: 'Worked: \u22122,5' }])
-    expect(phoneRows([{ key: 'day', label: 'Day' }, { key: 'hours', label: 'Hours' }], [{ id: 'd', day: '3', hours: 4 }], () => '')).toEqual([{ id: 'd', day: '3', hours: 'Hours: 4' }])
+    expect(phoneRows(columns, rows)).toEqual([{ id: 'm1', person: id, state: 'closed', target: 'Target: 160,00', worked: 'Worked: \u22122,5' }])
+    expect(phoneRows([{ key: 'day', label: 'Day' }, { key: 'hours', label: 'Hours' }], [{ id: 'd', day: '3', hours: 4 }])).toEqual([{ id: 'd', day: '3', hours: 'Hours: 4' }])
   })
 })
