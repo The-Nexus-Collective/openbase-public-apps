@@ -11,12 +11,13 @@ import { requireReader } from './time'
  * the rules for young workers by them, Leave reads the band on 1 January. The
  * date of birth never leaves HR Core. Apps acting as themselves read them for
  * employments HR lets them read; among people only the person and HR with the
- * personal-details right, never managers.
+ * personal-details right, never managers. A birthday on 29 February follows the
+ * country of the employment's legal entity.
  */
 export const ageBands = defineAction(
   app,
   {
-    description: `The age bands of an employment's person for every day from \`from\` to \`to\` (at most ${AGE_BAND_DAYS} days), never the date of birth: runs of days with \`under\` 15, 16, 17 or 18, the lowest age the person has not reached yet, or null from 18 on. No bands when HR Core does not know the date of birth. For apps with rules for young workers; among people only the person and HR with the personal-details right.`,
+    description: `The age bands of an employment's person for every day from \`from\` to \`to\` (at most ${AGE_BAND_DAYS} days), never the date of birth: runs of days with \`under\` 15, 16, 17 or 18, the lowest age the person has not reached yet, or null from 18 on. No bands when HR Core does not know the date of birth. Someone born on 29 February reaches an age on 28 February in a year without one for a Polish legal entity, on 1 March otherwise. A band boundary shows the day the person turns 15, 16, 17 or 18, so the birthday of a young worker is visible. For apps with rules for young workers; among people only the person and HR with the personal-details right.`,
     effect: 'read',
     api: true,
     input: {
@@ -38,6 +39,8 @@ export const ageBands = defineAction(
     }
     const [details] = await ctx.db.collection('personalDetails').list({ where: { employee: e.employee }, limit: 1 })
     const birth = details?.dateOfBirth ?? null
-    return { employment: e.id, from: input.from, to: input.to, bands: birth ? ageBandsOf(birth, input.from, input.to) : [] }
+    if (!birth) return { employment: e.id, from: input.from, to: input.to, bands: [] }
+    const entity = await ctx.db.collection('legalEntities').get(e.legalEntity)
+    return { employment: e.id, from: input.from, to: input.to, bands: ageBandsOf(birth, input.from, input.to, entity?.country) }
   },
 )

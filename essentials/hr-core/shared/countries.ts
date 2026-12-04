@@ -29,3 +29,14 @@ export function owesDayForSaturdayHoliday(country: string | null | undefined): b
 export function showsStatutoryLeave(country: string | null | undefined): boolean {
   return Boolean(country && STATUTORY_LEAVE_HINT.includes(country))
 }
+
+/**
+ * Countries where someone born on 29 February reaches an age on 28 February in a year without one: Poland, art. 112 KC
+ * (a term in years ends on the day before the date of its start, else at the end of the month). Everywhere else, and for a
+ * legal entity without a country, 1 March, as German law gives (§ 187 (2), § 188 (3) BGB).
+ */
+const AGE_ON_28_FEBRUARY: readonly string[] = ['PL']
+
+export function reachesAgeOn28February(country: string | null | undefined): boolean {
+  return Boolean(country && AGE_ON_28_FEBRUARY.includes(country))
+}

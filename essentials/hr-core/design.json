@@ -4778,7 +4778,7 @@
     },
     {
       "id": "R56",
-      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers.",
+      "text": "Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers. Someone born on 29 February reaches an age on the day the country of their legal entity gives: 28 February in Poland, 1 March in Germany and for a legal entity without a country.",
       "enforcedBy": [
         "workingTimes.daysPerWeek",
         "personDays",
@@ -7619,6 +7619,26 @@
       "covers": [
         "saveLegalEntity",
         "publicHolidays"
+      ]
+    },
+    {
+      "id": "S238",
+      "rule": "R56",
+      "given": "Ola, born on 29 February 2008, works for a Polish legal entity",
+      "when": "HR asks for her age bands in 2026, a year without 29 February",
+      "then": "she is under 18 until 27 February and 18 from 28 February, as Polish law counts it",
+      "covers": [
+        "ageBands"
+      ]
+    },
+    {
+      "id": "S239",
+      "rule": "R56",
+      "given": "Lena, born on 29 February 2008, works for a German legal entity, Tom, born the same day, for one without a country",
+      "when": "HR asks for their age bands in 2026",
+      "then": "both are under 18 until 28 February and 18 from 1 March, as German law counts it",
+      "covers": [
+        "ageBands"
       ]
     }
   ],

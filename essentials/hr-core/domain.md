@@ -116,7 +116,7 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: hire, saveLegalEntity, saveLocation
 - **R55** A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.
   - Enforced by: saveTeam, listPeople
-- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers.
+- **R56** Working time names the days worked a week, and other apps read a person’s target hours day by day over a range, with public holidays and company days applied, through working-time@1 (plannedHours for a day, personDays for a range in one call), and the person’s age bands over a range through employment@1 (ageBands: under 15, 16, 17 or 18, or none from 18; never the date of birth). An app acting as itself, such as Leave's or Time's schedules, calls personDays (one day: from equal to to) and ageBands, and only for employments HR lets it read. Among people, age bands are for the person and HR with the personal-details right, never for managers. Someone born on 29 February reaches an age on the day the country of their legal entity gives: 28 February in Poland, 1 March in Germany and for a legal entity without a country.
   - Enforced by: workingTimes.daysPerWeek, personDays, setWorkingTime, ageBands
 - **R57** The person page shows who reports to the person and who shares their manager; every member reads the organisation; HR with the personal-details right gets the list of severely disabled people for the yearly notice.
   - Enforced by: personOverview, orgData, disabilityList
@@ -1559,6 +1559,20 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The daily run goes twice in the two months before a Polish public holiday on a Saturday
 - Then HR is told once per such holiday for the Polish legal entity, naming the holiday, its date and the day off owed; the German one gets nothing
 - Covers: saveLegalEntity, publicHolidays
+
+### S238 (R56)
+
+- Given Ola, born on 29 February 2008, works for a Polish legal entity
+- When HR asks for her age bands in 2026, a year without 29 February
+- Then she is under 18 until 27 February and 18 from 28 February, as Polish law counts it
+- Covers: ageBands
+
+### S239 (R56)
+
+- Given Lena, born on 29 February 2008, works for a German legal entity, Tom, born the same day, for one without a country
+- When HR asks for their age bands in 2026
+- Then both are under 18 until 28 February and 18 from 1 March, as German law counts it
+- Covers: ageBands
 
 ## Shared data
 
