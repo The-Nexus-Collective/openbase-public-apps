@@ -41,8 +41,15 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   with four eyes the Approvals app is asked first (kind `payroll-close`). A
   month reopens with a reason while the next one is open. A change dated
   into a closed month (up to three back) goes into the next close as a
-  correction marked with its month, reported once. On the reminder day the
-  payroll roles are told the month before is not closed.
+  correction marked with its month, reported once. HR Core's personal
+  details (`personal-details@1`: birth data, address, PESEL, disability) and
+  the names and title of `employee@1` are read while an HR person with the
+  personal-details right opens or closes the month, never by the app itself,
+  and frozen with it; the pack warns about what its reports need and is
+  missing. On the reminder day the payroll roles are told the month before
+  is not closed, how many people lack personal details and, in Poland, how
+  many turn 26 in it (HR Core's `employment@1` questions
+  `missingPersonalDetails` and `reachesAge`, which never give a value).
 - **Exports** (`/exports`, payroll roles): the files of a legal entity's
   month (P9). A draft before the close, final from the frozen figures after
   it, updated when made again; corrections carry the month they belong to;
@@ -65,7 +72,8 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   types for `base`, `hours`, `component:<kind>[:<name>]`, `time:<field>`;
   absence keys (DATEV Ausfallschlüssel, Polish RSA codes) for
   `absence:<category or type key>`; cost centres for `cost:<HR Core cost
-  centre>`; ZUS exit codes for `exit:<exit type>`. Options per component
+  centre>`; ZUS exit codes for `exit:<exit type>`; DATEV nationality keys
+  for `nationality:<ISO code>` (e.g. `DE` → `000`). Options per component
   carry the Polish flags (`inBase`, `countsMinimum`, `variable`,
   `creative`). No catalogue is shipped.
 - **Payslips**: HR files the advisor's PDF per person and month with a

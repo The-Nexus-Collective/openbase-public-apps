@@ -1,6 +1,6 @@
 import { addDays, addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Finding, type Flag } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, fteOn, money, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, fteOn, missingDetails, money, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -18,7 +18,7 @@ const yearsFor = (key: string, date: Day): number => {
   return values.get<number>(key, date < first ? first : date)
 }
 
-const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment', 'pl.PL55.exemption-ended', 'pl.PL55.after-leave'] as const
+const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment', 'pl.PL55.exemption-ended', 'pl.PL55.after-leave', 'pl.PL55.age', 'pl.PL45.personal-missing', 'pl.PL68.turns-26'] as const
 
 const CATEGORIES: Category[] = [{ key: 'pl.employment' }, { key: 'pl.mandate' }, { key: 'pl.specific-task' }]
 
@@ -93,9 +93,25 @@ function questions(category: string): readonly FieldDef[] {
  * (PL55): one that ended while it is still set, and a return from maternity, parental or childcare leave, which frees
  * the employer for 36 months.
  */
-function monthChecks({ month, insurance, absences }: MonthCheckInput) {
+/** What the ZUS registration (PL45) and the PIT-11 (PL70) carry of a person; the PESEL for a Polish citizen. */
+const PERSONAL_NEEDED = ['dateOfBirth', 'nationality', 'street', 'postalCode', 'city', 'country'] as const
+
+function monthChecks({ month, insurance, absences, personal }: MonthCheckInput) {
   const out: Finding[] = []
   const last = addDays(addMonths(month, 1), -1)
+  if (personal) {
+    const missing = missingDetails(personal, [...PERSONAL_NEEDED, ...(personal.nationality === 'PL' ? ['nationalId'] : [])])
+    if (missing.length) out.push(finding('pl.PL45.personal-missing', month, { fields: missing.join(',') }))
+    const born = typeof personal.dateOfBirth === 'string' ? personal.dateOfBirth : null
+    if (born) {
+      // The relief for people under 26 covers pay up to the day before the 26th birthday (art. 21 (1) 148 PIT).
+      const turns26 = addMonths(born, 26 * 12)
+      if (turns26 >= month && turns26 <= last) out.push(finding('pl.PL68.turns-26', month, { day: turns26 }, 'info'))
+      // FP and FGŚP stop from the month after a woman turns 55 or a man 60 (art. 104b promotion of employment act).
+      const age = personal.gender === 'female' ? 55 : personal.gender === 'male' ? 60 : null
+      if (age && addMonths(born, age * 12) <= last && insurance.fundsExemption !== 'age') out.push(finding('pl.PL55.age', month, { from: addMonths(`${addMonths(born, age * 12).slice(0, 7)}-01`, 1) }, 'info'))
+    }
+  }
   if (insurance.ppk === 'opted-out') {
     const restart = `${month.slice(0, 4)}-04-01`
     const fourYears = (Number(month.slice(0, 4)) - 2023) % 4 === 0
@@ -151,6 +167,7 @@ export const plPack: PayrollPack = {
   flags: ['records-50-years'],
   reviewed: null,
   rules: RULES,
+  personalNeeded: PERSONAL_NEEDED,
   categories: CATEGORIES,
   fields: FIELDS,
   employer: EMPLOYER,

@@ -12,6 +12,7 @@ export const neutralPack: PayrollPack = {
   ...NEUTRAL_BASE,
   rules: [],
   categories: [],
+  personalNeeded: [],
   // Generic master data: an identifier for tax and one for insurance as the country knows them, bank details, children.
   fields: {
     category: [],

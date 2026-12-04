@@ -1,0 +1,37 @@
+{
+  "id": "pl-19",
+  "obligations": [
+    "PL55"
+  ],
+  "title": "A man who turned 60 in March 2026: FP and FGŚP are not due from April",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-05-01",
+    "category": "pl.employment",
+    "insurance": {},
+    "personal": {
+      "firstName": "Ola",
+      "lastName": "Nowak",
+      "dateOfBirth": "1966-03-10",
+      "nationality": "PL",
+      "street": "ul. Prosta 1",
+      "postalCode": "00-001",
+      "city": "Warszawa",
+      "country": "PL",
+      "nationalId": "90040212345",
+      "gender": "male"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL55.age",
+      "data": {
+        "from": "2026-04-01"
+      }
+    }
+  ]
+}

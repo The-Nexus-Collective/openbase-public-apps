@@ -11,7 +11,7 @@ import { payrollPackFor } from '../rules/registry'
 import { legalEntityByRef, today } from './master'
 import { canPayroll, conflict, forbidden, invalid, isAdvisor, notFound, requirePayrollFor, scopeOf, type Ctx, type Rec } from './model'
 import { payrollPeople } from './proposals'
-import { collect, type Collected } from './sources'
+import { collect, personalGaps, type Collected } from './sources'
 
 /** How many closed months back a close looks for changes that came later (P8). */
 const CORRECTION_MONTHS = 3
@@ -493,7 +493,7 @@ export const closeRejected = defineTrigger(
 
 export const remindClose = defineTrigger(
   app,
-  { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'On the reminder day a legal entity set, tells the payroll roles that last month is not closed yet (section 9)' },
+  { on: { schedule: 'daily', at: '07:00' }, as: 'app', description: 'On the reminder day a legal entity set, tells the payroll roles that last month is not closed yet (section 9), how many people lack personal details the country needs and, in Poland, how many turn 26 in it; through HR Core’s employment@1 questions, never a value' },
   async (_event, ctx) => {
     const day = today()
     const rows = await ctx.db.collection('settings').list({ limit: 2000 })
@@ -508,6 +508,14 @@ export const remindClose = defineTrigger(
       const { [strings.source]: en, ...others } = strings.byLanguage('remindClose', { name, month })
       const record = (await closeOf(ctx, le, month)) ?? (await ctx.db.collection('closes').insert({ legalEntity: le, name, month, state: 'open', ...(await scopeOf(ctx, le)) }))
       await quietly(() => ctx.notify({ to, title: en ?? '', translations: Object.fromEntries(Object.entries(others).map(([l, title]) => [l, { title }])), path: '/months', key: `remind:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
+      const entity = await legalEntityByRef(ctx, le)
+      if (!entity) continue
+      const gaps = await personalGaps(ctx, entity, month, payrollPackFor(entity.country).personalNeeded)
+      for (const [kind, count] of [['remindPersonal', gaps.missing], ['remindTurns26', gaps.turns26]] as const) {
+        if (!count) continue
+        const { [strings.source]: title, ...rest } = strings.byLanguage(kind, { name, month, count })
+        await quietly(() => ctx.notify({ to, title: title ?? '', translations: Object.fromEntries(Object.entries(rest).map(([l, t]) => [l, { title: t }])), path: '/months', key: `${kind}:${le}:${month}`, record: { collection: 'closes', id: record.id } }), null)
+      }
     }
   },
 )

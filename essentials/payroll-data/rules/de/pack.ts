@@ -1,6 +1,6 @@
 import { addDays, addMonths, createValues, daysBetween, eachDay, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, missingDetails, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -18,7 +18,7 @@ const yearsFor = (key: string, date: Day): number => {
   return values.get<number>(key, date < first ? first : date)
 }
 
-const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick', 'de.PD19.ask', 'de.PD19.renew'] as const
+const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick', 'de.PD19.ask', 'de.PD19.renew', 'de.PD30.personal-missing'] as const
 
 const CATEGORIES: Category[] = [
   { key: 'de.regular', band: 'regular' },
@@ -188,8 +188,16 @@ const workdaysIn = (from: Day, to: Day) => eachDay({ from, to }).filter((d) => w
  * short-term job the declaration on other jobs: missing, or a yes older than a
  * year, since jobs are added up and the person is asked again yearly (PD19).
  */
-function monthChecks({ facts, month, category, insurance, regular, hourly, absences }: MonthCheckInput): Finding[] {
+/** What every DEÜV report and the DATEV master data carry of a person (PD30, PD33); without a social security number also the birth data the request needs. */
+const PERSONAL_NEEDED = ['dateOfBirth', 'gender', 'nationality', 'street', 'postalCode', 'city', 'country'] as const
+const WITHOUT_SV_NUMBER = ['birthName', 'birthPlace', 'birthCountry'] as const
+
+function monthChecks({ facts, month, category, insurance, regular, hourly, absences, personal }: MonthCheckInput): Finding[] {
   const out: Finding[] = []
+  if (personal) {
+    const missing = missingDetails(personal, [...PERSONAL_NEEDED, ...(insurance.svNumber ? [] : WITHOUT_SV_NUMBER)])
+    if (missing.length) out.push(finding('de.PD30.personal-missing', month, { fields: missing.join(',') }))
+  }
   const last = addDays(addMonths(month, 1), -1)
   if (category === 'de.short-term') {
     const yearStart = `${month.slice(0, 4)}-01-01`
@@ -248,6 +256,7 @@ export const dePack: PayrollPack = {
   flags: [],
   reviewed: null,
   rules: RULES,
+  personalNeeded: PERSONAL_NEEDED,
   categories: CATEGORIES,
   fields: FIELDS,
   employer: EMPLOYER,

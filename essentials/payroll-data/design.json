@@ -1239,7 +1239,8 @@
             "wage-type",
             "absence-key",
             "cost-centre",
-            "exit-code"
+            "exit-code",
+            "nationality"
           ],
           "required": true,
           "label": "Table"

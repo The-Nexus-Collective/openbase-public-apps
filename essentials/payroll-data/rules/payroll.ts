@@ -32,6 +32,11 @@ export type PayrollPack = PackBase & {
   rules: readonly string[]
   /** The payroll categories HR chooses from for an employment of this country; empty: none. */
   categories: readonly Category[]
+  /**
+   * The personal details HR Core must hold for every person of this country (askable names of `personal-details@1`):
+   * the close warns about the missing ones, the nightly reminder counts them through `employment@1.missingPersonalDetails`.
+   */
+  personalNeeded: readonly string[]
   /** The master data of this country per area (P2): only these fields are kept and shown for its employments. */
   fields: Fields
   /** What a legal entity of this country keeps as employer: company and tax numbers, advisor numbers (sections 2, 15, 16). */
@@ -62,6 +67,8 @@ export type MonthCheckInput = {
   /** Monthly base pay; null for the hourly paid. */
   regular: Money | null
   hourly: boolean
+  /** HR Core's personal details as read in the close (names, birth data, address, disability); null when the reader may not read them. */
+  personal?: Readonly<Record<string, unknown>> | null
   absences: readonly { category: string; type?: string; startDate: Day; endDate: Day; from: Day; to: Day; days: number; hours: number }[]
 }
 
@@ -91,5 +98,8 @@ export function fteOn(facts: Facts, on: Day): number {
   const wt = facts.workingTime.find((w) => w.from <= on && (w.to === null || w.to >= on)) ?? facts.workingTime[0]
   return wt?.fte ?? 1
 }
+
+/** The fields of `needed` the personal details leave empty. */
+export const missingDetails = (personal: Readonly<Record<string, unknown>>, needed: readonly string[]) => needed.filter((f) => personal[f] === undefined || personal[f] === null || personal[f] === '')
 
 export const finding = (rule: string, on: Day, data: Record<string, string | number> = {}, severity: Finding['severity'] = 'warning'): Finding => ({ rule, severity, to: 'hr', on, data })

@@ -11,7 +11,7 @@ import type { Check, Correction, Figures, Month } from './close'
 
 export type ExportPerson = { employment: string; name: string; personnelNumber: string | null; figures: Figures; checks: Check[]; blocked: boolean; corrections: Correction[] }
 
-export const MAPPING_TABLES = ['wage-type', 'absence-key', 'cost-centre', 'exit-code'] as const
+export const MAPPING_TABLES = ['wage-type', 'absence-key', 'cost-centre', 'exit-code', 'nationality'] as const
 export type MappingTable = (typeof MAPPING_TABLES)[number]
 /** One line of a legal entity's mapping: a source (base pay, a component, a Time field, a Leave category or type, a cost centre) to the advisor's number. */
 export type Mapping = { table: MappingTable; source: string; target: string; options?: Record<string, unknown> | null }
@@ -19,7 +19,7 @@ export type Mapping = { table: MappingTable; source: string; target: string; opt
 /** One line of an export's report: what was not sent, what was dropped, what the advisor should know. */
 export type ReportLine = { personnelNumber: string; name: string; level: 'error' | 'warning' | 'info'; code: string; data: Record<string, string | number> }
 
-export const REPORT_CODES = ['export.held-back', 'export.no-number', 'export.duplicate-number', 'export.no-entry', 'export.too-long', 'export.unmapped', 'export.change-in-month', 'export.correction', 'export.sent'] as const
+export const REPORT_CODES = ['export.held-back', 'export.no-number', 'export.duplicate-number', 'export.no-entry', 'export.too-long', 'export.unmapped', 'export.change-in-month', 'export.correction', 'export.sent', 'export.no-house-number'] as const
 
 const BOM = '﻿'
 
@@ -167,7 +167,10 @@ export function monthHtml(people: readonly ExportPerson[], month: Month, x: Mont
   const table = (rows: [string, string][]) => (rows.length ? `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '')
   const sections = people.map((p) => {
     const f = p.figures
-    const master: [string, string][] = Object.entries(f.master).flatMap(([area, v]) => Object.entries(v ?? {}).map(([k, val]) => [`${area}.${k}`, x.value(k, val)] as [string, string]))
+    const master: [string, string][] = [
+      ...Object.entries(f.personal ?? {}).map(([k, val]) => [`personal.${k}`, x.value(k, val)] as [string, string]),
+      ...Object.entries(f.master).flatMap(([area, v]) => Object.entries(v ?? {}).map(([k, val]) => [`${area}.${k}`, x.value(k, val)] as [string, string])),
+    ]
     const pay: [string, string][] = [
       ...(f.base ? [[`base (${f.base.interval})`, x.money(f.base.amount.amount, f.base.amount.currency)] as [string, string]] : []),
       ...(f.prorated ? [[`pro rata (${f.prorated.method})`, x.money(f.prorated.amount.amount, f.prorated.amount.currency)] as [string, string]] : []),
@@ -202,6 +205,9 @@ export const LODAS = {
     ['pnr#psd', 'number'],
     ['duevo_familienname#psd', 'lastName'],
     ['duevo_vorname#psd', 'firstName'],
+    ['duevo_titel#psd', 'title'],
+    ['geburtsname#psd', 'birthName'],
+    ['geburtsort#psd', 'birthPlace'],
     ['geburtsdatum_ttmmjjjj#psd', 'birthDate'],
     ['eintrittdatum#psd', 'startDate'],
     ['austrittdatum#psd', 'exitDate'],
@@ -227,7 +233,7 @@ export const LODAS = {
   bookingFields: ['abrechnung_zeitraum#bwd', 'pnr#bwd', 'la_eigene#bwd', 'bs_wert_butab#bwd', 'kostenstelle#bwd'] as const,
   absenceFields: ['abrechnung_zeitraum#bwd', 'pnr#bwd', 'kalendertag_von#bwd', 'kalendertag_bis#bwd', 'ausfallschluessel#bwd'] as const,
   /** Field lengths DATEV accepts; a longer value is dropped and reported. */
-  max: { lastName: 30, firstName: 30, street: 33, houseNumber: 9, city: 34, postalCode: 10, costCenter: 13 } as Record<string, number>,
+  max: { lastName: 30, firstName: 30, title: 20, birthName: 30, birthPlace: 34, street: 33, houseNumber: 9, city: 34, postalCode: 10, costCenter: 13 } as Record<string, number>,
 }
 
 const ddmmyyyy = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}${d.slice(5, 7)}${d.slice(0, 4)}` : '')
@@ -311,20 +317,26 @@ export function lodasFile(input: { people: readonly ExportPerson[]; month: Month
     const ins = f.master.insurance ?? {}
     const bank = f.master.bank ?? {}
     const group = typeof ins.contributionGroup === 'string' ? ins.contributionGroup : ''
-    const street = splitStreet((personal.street as string | undefined) ?? (personal.privateAddress as string | undefined))
+    const street = splitStreet(personal.street as string | undefined)
+    const nationality = String(personal.nationality ?? '')
     const nameParts = p.name.split(' ')
     const values: Record<string, string> = {
       number: p.personnelNumber!,
       lastName: String(personal.lastName ?? nameParts.slice(1).join(' ')),
       firstName: String(personal.firstName ?? nameParts[0] ?? ''),
+      title: String(personal.title ?? ''),
+      // Without a different birth name, the birth name is the last name (DATEV asks for it since 2026).
+      birthName: String(personal.birthName ?? personal.lastName ?? nameParts.slice(1).join(' ')),
+      birthPlace: String(personal.birthPlace ?? ''),
       birthDate: ddmmyyyy(personal.dateOfBirth as string | undefined),
       startDate: ddmmyyyy(f.job.startDate),
       exitDate: ddmmyyyy(f.job.exitDate),
       street: street.street,
       houseNumber: street.houseNumber,
-      postalCode: String(personal.postalCode ?? personal.privatePostalCode ?? ''),
-      city: String(personal.city ?? personal.privateCity ?? ''),
-      nationality: String(personal.nationality ?? ''),
+      postalCode: String(personal.postalCode ?? ''),
+      city: String(personal.city ?? ''),
+      // HR Core keeps ISO codes; DATEV has its own nationality keys, which the advisor maps (e.g. DE → 000).
+      nationality: nationality ? (mapped(input.mappings, 'nationality', `nationality:${nationality}`) ?? nationality) : '',
       svNumber: String(ins.svNumber ?? ''),
       taxId: String(tax.taxId ?? ''),
       taxClass: String(tax.taxClass ?? ''),
@@ -339,6 +351,8 @@ export function lodasFile(input: { people: readonly ExportPerson[]; month: Month
       bic: String(bank.bic ?? ''),
       costCenter: mapped(input.mappings, 'cost-centre', `cost:${f.job.costCenter ?? ''}`) ?? String(f.job.costCenter ?? ''),
     }
+    // A street HR Core keeps without a number to split off goes as it is; HR fixes the address in HR Core.
+    if (values.street && !values.houseNumber) line('warning', 'export.no-house-number')
     for (const [key, max] of Object.entries(LODAS.max)) {
       if ((values[key] ?? '').length > max) {
         line('warning', 'export.too-long', { field: key, max })

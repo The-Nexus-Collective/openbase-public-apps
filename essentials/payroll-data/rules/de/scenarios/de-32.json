@@ -1,0 +1,35 @@
+{
+  "id": "de-32",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "No social security number yet and no gender, birth name, place or country of birth: the close names what HR Core lacks",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01",
+    "category": "de.regular",
+    "insurance": {},
+    "personal": {
+      "firstName": "Emil",
+      "lastName": "Employee",
+      "dateOfBirth": "1990-04-02",
+      "nationality": "DE",
+      "street": "Hauptstraße 12a",
+      "postalCode": "10115",
+      "city": "Berlin",
+      "country": "DE"
+    }
+  },
+  "expect": [
+    {
+      "rule": "de.PD30.personal-missing",
+      "data": {
+        "fields": "gender,birthName,birthPlace,birthCountry"
+      }
+    }
+  ]
+}

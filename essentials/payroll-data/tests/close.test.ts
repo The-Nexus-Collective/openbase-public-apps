@@ -163,6 +163,31 @@ describe('the month close (P7, P8)', () => {
     }
   })
 
+  it('HR Core’s personal details and pay components reach the month: names from employee@1, what is missing warned, a quarterly bonus in its month, all frozen by the close', async () => {
+    await fakeHolder('personal-details@1', { records: [{ employee: job.employee, dateOfBirth: '1990-04-02', nationality: 'DE', street: 'Hauptstraße 12a', postalCode: '10115', city: 'Berlin', country: 'DE' }] })
+    await fakeHolder('pay-component@1', { records: [{ employment: job.employeeJob, kind: 'bonus', name: 'Quarterly bonus', amount: { amount: '500.00', currency: 'EUR' }, recurrence: 'quarterly', validFrom: '2026-01-01' }] })
+    try {
+      const o = await overview(job.de, '2026-07')
+      expect(o.sources).toMatchObject({ personal: 'ok', pay: 'ok' })
+      const check = row(o, job.employeeJob).checks.find((c) => c.rule === 'de.PD30.personal-missing') as { data?: { fields?: string } } | undefined
+      expect(check?.data?.fields).toBe('gender,birthName,birthPlace,birthCountry')
+      type Detail = { data: { figures: { personal: Record<string, unknown>; components: { kind: string; amount: { amount: number } }[] } } }
+      const july = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-07', employment: job.employeeJob })
+      expect(july.data.figures.personal).toMatchObject({ firstName: 'Emil', lastName: 'Employee', dateOfBirth: '1990-04-02', city: 'Berlin' })
+      expect(july.data.figures.personal).not.toHaveProperty('employee')
+      expect(july.data.figures.components).toMatchObject([{ kind: 'bonus', amount: { amount: 500 } }])
+      const august = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-08', employment: job.employeeJob })
+      expect(august.data.figures.components).toEqual([])
+      await hr.action('closeMonth', { legalEntity: job.de, month: '2026-07' })
+      await fakeHolder('personal-details@1', { records: [] })
+      const frozen = await hr.action<Detail>('personMonth', { legalEntity: job.de, month: '2026-07', employment: job.employeeJob })
+      expect(frozen.data.figures.personal).toMatchObject({ dateOfBirth: '1990-04-02' })
+    } finally {
+      await fakeHolder('personal-details@1', { records: [] })
+      await fakeHolder('pay-component@1', { records: [] })
+    }
+  })
+
   it('[S48] the months of a legal entity show their state; the payroll roles are reminded on the day the legal entity set', async () => {
     const { items } = await hr.action<{ items: { month: string; state: string }[] }>('closeList', { legalEntity: job.de })
     expect(items).toHaveLength(13)
@@ -173,5 +198,16 @@ describe('the month close (P7, P8)', () => {
     await settle()
     const told = await hr.notifications.list({ limit: 50 })
     if (Number(today.slice(8, 10)) <= 28) expect(told.items.some((n) => n.path === '/months')).toBe(true)
+  })
+
+  it('on the reminder day HR hears how many people lack personal details and, in Poland, turn 26, through HR Core’s questions and never a value', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    if (Number(today.slice(8, 10)) > 28) return
+    for (const legalEntity of [job.de, job.pl]) await hr.action('saveSettings', { legalEntity, validFrom: `${today.slice(0, 7)}-01`, reminderDay: Number(today.slice(8, 10)) })
+    await hr.triggers.fire('remindClose')
+    await settle()
+    const titles = (await hr.notifications.list({ limit: 100 })).items.map((n) => String((n as { title?: unknown }).title ?? ''))
+    expect(titles.some((t) => t.includes('what payroll needs: 1'))).toBe(true)
+    expect(titles.some((t) => t.includes('turn 26 this month') && t.endsWith(': 1'))).toBe(true)
   })
 })

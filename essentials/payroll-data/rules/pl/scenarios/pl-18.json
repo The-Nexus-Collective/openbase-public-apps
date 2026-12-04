@@ -1,0 +1,36 @@
+{
+  "id": "pl-18",
+  "obligations": [
+    "PL68"
+  ],
+  "title": "Born on 14 May 2000: turns 26 on 14 May 2026, the relief for the young ends",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-05-01",
+    "category": "pl.employment",
+    "insurance": {},
+    "personal": {
+      "firstName": "Ola",
+      "lastName": "Nowak",
+      "dateOfBirth": "2000-05-14",
+      "nationality": "PL",
+      "street": "ul. Prosta 1",
+      "postalCode": "00-001",
+      "city": "Warszawa",
+      "country": "PL",
+      "nationalId": "90040212345"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL68.turns-26",
+      "data": {
+        "day": "2026-05-14"
+      }
+    }
+  ]
+}

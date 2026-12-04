@@ -1,7 +1,7 @@
 import { createSettings, type Facts } from '../rules/core'
 import { AREAS, type Area, type Values } from '../rules/fields'
 import type { PayrollPack } from '../rules/payroll'
-import { employeeOf, employmentsOfEntity, text, type ContractItem, type Employment, type LegalEntity } from '../shared/hr'
+import { employeeOf, employmentsOfEntity, quietly, text, type ContractItem, type Employee, type Employment, type LegalEntity } from '../shared/hr'
 import { valuesOn } from '../shared/master'
 import { firstOf, lastOf, type AbsenceRow, type BasePay, type Component, type LeaveBalance, type Month, type PersonMonth, type SourceState, type TimeMonth } from '../shared/close'
 import { reader, type Ctx, type Rec } from './model'
@@ -119,6 +119,32 @@ export async function exitOf(ctx: Ctx, employment: string): Promise<PersonMonth[
   }
 }
 
+const namesOf = (e: Employee | null) => Object.fromEntries(Object.entries({ firstName: e?.firstName, lastName: e?.lastName, title: e?.title }).filter(([, v]) => v))
+
+/**
+ * What the reminder before the close tells HR without reading a personal detail (Till, 2026-12-04): how many people of
+ * a legal entity lack personal details the country needs, and in Poland how many turn 26 in the month. HR Core's narrow
+ * employment@1 questions answer an app reading as itself; the values stay with HR Core.
+ */
+export async function personalGaps(ctx: Ctx, entity: LegalEntity, month: Month, needed: readonly string[]): Promise<{ missing: number; turns26: number }> {
+  const from = firstOf(month)
+  const to = lastOf(month)
+  const employments = (await employmentsOfEntity(reader(ctx), entity.ref)).filter((e) => (!e.startDate || e.startDate <= to) && (!e.exitDate || e.exitDate >= from))
+  let missing = 0
+  let turns26 = 0
+  for (const e of employments) {
+    if (needed.length) {
+      const res = await quietly(() => formats(ctx).call('employment@1', 'missingPersonalDetails', { employment: e.ref, fields: [...needed] }), null)
+      if (res?.status === 'ok' && Array.isArray(res.result.missing) && res.result.missing.length) missing++
+    }
+    if (entity.country === 'PL') {
+      const res = await quietly(() => formats(ctx).call('employment@1', 'reachesAge', { employment: e.ref, age: 26, from, to }), null)
+      if (res?.status === 'ok' && res.result.reached === false && res.result.reaches === true) turns26++
+    }
+  }
+  return { missing, turns26 }
+}
+
 /** Leave's account of an employment at the end of `on` (`balance`): taken and left summed over its leave years. */
 export async function balanceOf(ctx: Ctx, employment: string, on: string): Promise<LeaveBalance | null> {
   try {
@@ -218,6 +244,7 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
     const pay = await listAll(ctx, 'compensation@1', { employment: e.ref }, 200)
     if (pay.state !== 'ok') sources.pay = pay.state
     // Personal details reach only the person and HR (Till, 2026-12-04): read in the close an HR person runs, frozen into the month's figures.
+    // The names and the title are employee@1's; personal-details@1 holds the rest.
     const components = await listAll(ctx, 'pay-component@1', { employment: e.ref }, 200)
     const personal = e.employee ? await listAll(ctx, 'personal-details@1', { employee: e.employee }, 5) : { items: [], state: 'none' as SourceState }
     if (personal.state !== 'ok') sources.personal = personal.state
@@ -245,7 +272,7 @@ export async function collect(ctx: Ctx, input: { entity: LegalEntity; pack: Payr
         time: times.byEmployment.get(e.ref) ?? null,
         exit: exiting ? await exitOf(ctx, e.ref) : null,
         balance: await balanceOf(ctx, e.ref, exiting && e.exitDate ? e.exitDate : to),
-        personal: personal.items[0] ? Object.fromEntries(Object.entries(personal.items[0]).filter(([k]) => !['ref', 'format', 'state'].includes(k))) : null,
+        personal: personal.items[0] ? { ...namesOf(employee), ...Object.fromEntries(Object.entries(personal.items[0]).filter(([k, v]) => !['ref', 'format', 'state', 'employee'].includes(k) && v !== null && v !== '')) } : null,
         answers: Object.fromEntries(input.answers.filter((a) => a.employment === e.ref).map((a) => [a.absence, (a.values ?? {}) as Values])),
         changes: rows.filter((r) => r.validFrom >= from && r.validFrom <= to).map((r) => ({ area: r.area, validFrom: r.validFrom })),
       },

@@ -192,7 +192,8 @@
     "title": "What every report contains",
     "carriedBy": "pack",
     "functions": [
-      "suggest"
+      "suggest",
+      "monthChecks"
     ]
   },
   {

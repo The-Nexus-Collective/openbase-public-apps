@@ -247,7 +247,7 @@ export function checklist(p: PersonMonth, input: CloseInput): Check[] {
     const counting = regular
     for (const f of pack.minimumWage({ facts: input.facts, pay: { month: from, counting, hourly: base?.interval === 'hour' ? base.amount : null, hours }, category })) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
     for (const f of pack.payBand({ facts: input.facts, month: from, regular, category }).findings) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
-    for (const f of pack.monthChecks({ facts: input.facts, month: from, category, insurance: p.master.insurance ?? {}, regular, hourly: base?.interval === 'hour', absences: p.absences })) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
+    for (const f of pack.monthChecks({ facts: input.facts, month: from, category, insurance: p.master.insurance ?? {}, regular, hourly: base?.interval === 'hour', absences: p.absences, personal: p.personal })) out.push(at(f.rule, f.severity === 'info' ? 'info' : 'warning', f.data))
   }
   // Declarations that age (PD19) and PPK enrolment (PL72).
   const declared = p.master.insurance?.multipleEmploymentOn

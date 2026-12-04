@@ -2,7 +2,7 @@ import { defineAction } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { settingsOn } from '../shared/settings'
-import { strings, ruleKey, type Key } from '../shared/strings'
+import { personalKey, strings, ruleKey, type Key } from '../shared/strings'
 import { firstOf, lastOf, type Check, type Correction, type Figures, type Month } from '../shared/close'
 import { AREA_FILES, areaCsv, lodasFile, MAPPING_TABLES, monthHtml, READABLE_PARTS, readableCsv, reportCsv, type ExportPerson, type Mapping, type ReadablePart, type ReportLine } from '../shared/exports'
 import type { Values } from '../rules/fields'
@@ -86,7 +86,7 @@ export const makeExport = defineAction(
           title: t('monthFileTitle', { name: entity.name, month: input.month }),
           status: t(`exportStatus_${final}` as Key),
           labels: { person: t('name'), number: t('personnelNumber'), master: t('masterData'), pay: t('basePay'), absences: t('source_leave'), hours: t('source_time'), corrections: t('corrections'), heldBack: t('heldBack'), notes: t('checklist'), leaveBalance: t('leaveBalance') },
-          checkText: (c) => t(ruleKey(c.rule), Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, String(v)]))),
+          checkText: (c) => t(ruleKey(c.rule), Object.fromEntries(Object.entries(c.data ?? {}).map(([k, v]) => [k, k === 'fields' ? String(v).split(',').map((f) => t(personalKey(f))).join(', ') : String(v)]))),
           money,
           value: (_k, v) => (Array.isArray(v) || (typeof v === 'object' && v !== null) ? JSON.stringify(v) : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : String(v)),
         },

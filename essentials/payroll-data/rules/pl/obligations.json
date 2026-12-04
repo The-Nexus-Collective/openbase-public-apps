@@ -2,8 +2,10 @@
   {
     "id": "PL45",
     "title": "ZUS ZUA registration within 7 days",
-    "carriedBy": "payroll-data",
-    "reason": "PESEL, names, birth data, address and citizenship from `personal-details@1` (P3); the rest here. A KEDU ZUA file for new hires, which Optima and Gratyfikant read"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PL46",
@@ -146,8 +148,10 @@
   {
     "id": "PL68",
     "title": "Reliefs: under 26 and others, cap 85,528 PLN",
-    "carriedBy": "payroll-data",
-    "reason": "Birth date from HR Core; the statements here. Built (OPEN-197 step 2): `tax.youthReliefWaived`; the birth date from `personal-details@1`"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PL69",

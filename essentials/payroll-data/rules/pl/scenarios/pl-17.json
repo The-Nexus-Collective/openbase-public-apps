@@ -1,0 +1,35 @@
+{
+  "id": "pl-17",
+  "obligations": [
+    "PL45"
+  ],
+  "title": "A Polish citizen without a PESEL in HR Core: ZUS cannot be told",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-05-01",
+    "category": "pl.employment",
+    "insurance": {},
+    "personal": {
+      "firstName": "Ola",
+      "lastName": "Nowak",
+      "dateOfBirth": "1990-04-02",
+      "nationality": "PL",
+      "street": "ul. Prosta 1",
+      "postalCode": "00-001",
+      "city": "Warszawa",
+      "country": "PL"
+    }
+  },
+  "expect": [
+    {
+      "rule": "pl.PL45.personal-missing",
+      "data": {
+        "fields": "nationalId"
+      }
+    }
+  ]
+}

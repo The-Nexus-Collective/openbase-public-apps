@@ -35,14 +35,20 @@ export async function hrCore() {
     ],
   })
   const [employee, colleague, member] = employees.refs as [string, string, string]
-  const employments = await fakeHolder('employment@1', {
-    records: [
-      { employee, legalEntity: de, startDate: '2020-01-01', personnelNumber: '1001', relationship: 'employee' },
-      { employee: colleague, legalEntity: pl, startDate: '2021-01-01', personnelNumber: '2001', relationship: 'employee' },
-      { employee: member, legalEntity: nl, startDate: '2022-01-01', personnelNumber: '3001', relationship: 'contractor' },
-    ],
+  const records = [
+    { id: crypto.randomUUID(), employee, legalEntity: de, startDate: '2020-01-01', personnelNumber: '1001', relationship: 'employee' },
+    { id: crypto.randomUUID(), employee: colleague, legalEntity: pl, startDate: '2021-01-01', personnelNumber: '2001', relationship: 'employee' },
+    { id: crypto.randomUUID(), employee: member, legalEntity: nl, startDate: '2022-01-01', personnelNumber: '3001', relationship: 'contractor' },
+  ]
+  const [employeeJob, colleagueJob, memberJob] = (await fakeHolder('employment@1', { records })).refs as [string, string, string]
+  // HR Core's narrow questions as an app may ask them (Till, 2026-12-04): the same answer for every employment, details never.
+  await fakeHolder('employment@1', {
+    records,
+    answers: {
+      missingPersonalDetails: { result: { employment: employeeJob, missing: ['gender'] } },
+      reachesAge: { result: { employment: colleagueJob, age: 26, from: '2026-11-01', to: '2026-11-30', reached: false, reaches: true } },
+    },
   })
-  const [employeeJob, colleagueJob, memberJob] = employments.refs as [string, string, string]
   return { de, pl, nl, employee, colleague, member, employeeJob, colleagueJob, memberJob }
 }
 

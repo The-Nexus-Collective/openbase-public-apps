@@ -1,0 +1,31 @@
+{
+  "id": "de-33",
+  "obligations": [
+    "PD30"
+  ],
+  "title": "With a social security number and the address, birth date, gender and nationality, nothing is missing",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01",
+    "category": "de.regular",
+    "insurance": {
+      "svNumber": "65170839J003"
+    },
+    "personal": {
+      "firstName": "Emil",
+      "lastName": "Employee",
+      "dateOfBirth": "1990-04-02",
+      "gender": "male",
+      "nationality": "DE",
+      "street": "Hauptstraße 12a",
+      "postalCode": "10115",
+      "city": "Berlin",
+      "country": "DE"
+    }
+  },
+  "expect": []
+}

@@ -403,7 +403,7 @@ export default defineApp({
   collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers, exports, mappings, payslips, teams, holds, ...importCollections() },
   contracts: {
     defines: CONTRACTS,
-    asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'absence-payroll@1', 'time-month@1'],
+    asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'pay-component@1', 'personal-details@1', 'absence-payroll@1', 'time-month@1'],
     holds: {
       'payroll-facts@1': {
         collection: 'records',
