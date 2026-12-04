@@ -23,5 +23,7 @@ export const neutralPack: PayrollPack = {
   employer: [{ key: 'taxNumber', kind: 'text', maxLength: 40 }],
   minimumWage: () => [],
   suggest: () => ({}),
+  questions: () => [],
+  monthChecks: () => [],
   payBand: () => ({ band: null, findings: [] }),
 }

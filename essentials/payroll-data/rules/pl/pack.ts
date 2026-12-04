@@ -1,6 +1,6 @@
 import { addMonths, createValues, yearOf, type DatedValue, type Day, type Facts, type Flag } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, fteOn, money, type Category, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, fteOn, money, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -12,7 +12,7 @@ import table from './values.json'
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
 
-const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly'] as const
+const RULES = ['pl.PL78.minimum-wage', 'pl.PL78.minimum-hourly', 'pl.PL74.re-enrolment'] as const
 
 const CATEGORIES: Category[] = [{ key: 'pl.employment' }, { key: 'pl.mandate' }, { key: 'pl.specific-task' }]
 
@@ -30,6 +30,7 @@ const FIELDS: Fields = {
     { key: 'pit2On', kind: 'date', self: true, when: { field: 'pit2', is: [true] } },
     { key: 'costs', kind: 'enum', values: ['basic', 'commuter', 'none'], self: true },
     { key: 'youthReliefWaived', kind: 'boolean', self: true },
+    { key: 'deductions', kind: 'boolean' },
   ],
   insurance: [
     { key: 'zusTitle', kind: 'text', check: 'pl-zus-title', required: true },
@@ -55,6 +56,33 @@ const EMPLOYER: readonly FieldDef[] = [
   { key: 'taxOffice', kind: 'text', check: 'pl-tax-office' },
   { key: 'accidentRate', kind: 'number', min: 0.4, max: 8.12 },
 ]
+
+/**
+ * Questions on a sick period (PL58, PL64): sick pay at 80 % or 100 % (the
+ * letter code of the certificate; never the diagnosis), and a ZUS or employer
+ * control with its result.
+ */
+function questions(category: string): readonly FieldDef[] {
+  if (category !== 'sick') return []
+  return [
+    { key: 'rate', kind: 'enum', values: ['80', '100'] },
+    { key: 'letterCode', kind: 'enum', values: ['none', 'A', 'B', 'C', 'D', 'E'] },
+    { key: 'controlOn', kind: 'date' },
+    { key: 'controlResult', kind: 'enum', values: ['upheld', 'benefit-lost'] },
+  ]
+}
+
+/**
+ * PL74: PPK re-enrolment every four years (next on 1 April 2027): someone who
+ * opted out is enrolled again unless they decline anew; the employer tells
+ * them by the end of February. A hint in the months before.
+ */
+function monthChecks({ month, insurance }: MonthCheckInput) {
+  if (insurance.ppk !== 'opted-out') return []
+  const restart = `${month.slice(0, 4)}-04-01`
+  const fourYears = (Number(month.slice(0, 4)) - 2023) % 4 === 0
+  return fourYears && month <= restart && month >= `${month.slice(0, 4)}-01-01` ? [finding('pl.PL74.re-enrolment', month, { day: restart }, 'info')] : []
+}
 
 /** A mandate contract (umowa zlecenie) has the hourly minimum; a contract for a specific task (umowa o dzieło) none. */
 function minimumWage({ facts, pay, category }: Parameters<PayrollPack['minimumWage']>[0]) {
@@ -103,5 +131,7 @@ export const plPack: PayrollPack = {
   minimumWage,
   payBand: () => ({ band: null, findings: [] }),
   suggest: () => ({}),
+  questions,
+  monthChecks,
   retention,
 }

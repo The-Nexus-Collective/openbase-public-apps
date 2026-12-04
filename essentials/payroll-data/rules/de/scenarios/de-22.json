@@ -1,0 +1,23 @@
+{
+  "id": "de-22",
+  "obligations": [
+    "PD43"
+  ],
+  "title": "The same pay in 2027 is below the threshold of 84,150",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {
+      "insuranceKind": "statutory"
+    },
+    "regular": {
+      "amount": 6600,
+      "currency": "EUR"
+    },
+    "hourly": false,
+    "absences": [],
+    "month": "2027-03-01"
+  },
+  "expect": []
+}

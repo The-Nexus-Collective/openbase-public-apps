@@ -3,25 +3,27 @@
     "id": "PD1",
     "title": "Continued pay up to six weeks per illness (§ 3 EFZG)",
     "carriedBy": "payroll-data",
-    "reason": "Leave counts six weeks per illness and finds its end (built); Payroll data sends the last day of continued pay to the advisor"
+    "reason": "Leave counts six weeks per illness and finds its end (built); Payroll data sends the last day of continued pay to the advisor. Built (OPEN-197 step 4): the last day of continued pay from Leave's counter"
   },
   {
     "id": "PD2",
     "title": "No continued pay in the first four weeks (§ 3 (3) EFZG)",
     "carriedBy": "payroll-data",
-    "reason": "From `employment@1.startDate`"
+    "reason": "From `employment@1.startDate`. Built (OPEN-197 step 4): `de.PD2.waiting`"
   },
   {
     "id": "PD3",
     "title": "Follow-up illness: six months free or twelve months since the first",
     "carriedBy": "payroll-data",
-    "reason": "Leave links periods (`followsIllness`); the 6/12-month rule and the insurer's answer are Payroll data's"
+    "reason": "Leave links periods (`followsIllness`); the 6/12-month rule and the insurer's answer are Payroll data's. Built (OPEN-197 step 4): Leave's counter (#1616) and the question on earlier days"
   },
   {
     "id": "PD4",
     "title": "Continued pay is the regular pay, without overtime (§ 4 EFZG)",
-    "carriedBy": "payroll-data",
-    "reason": "Regular hours from HR Core, overtime apart from Time; a hint (P7)"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD5",
@@ -33,7 +35,7 @@
     "id": "PD6",
     "title": "Pay certificate (EEL) when the insurer pays sickness benefit (§ 107 SGB IV)",
     "carriedBy": "payroll-data",
-    "reason": "Payroll data supplies the figures; the advisor files (P1)"
+    "reason": "Payroll data supplies the figures; the advisor files (P1). Built (OPEN-197 step 4): sick periods and pay in the frozen figures for the advisor"
   },
   {
     "id": "PD7",
@@ -45,25 +47,27 @@
     "id": "PD8",
     "title": "Employer's top-up to maternity benefit (§ 20 MuSchG)",
     "carriedBy": "payroll-data",
-    "reason": "Protection periods from Leave's births (L16); the advisor computes"
+    "reason": "Protection periods from Leave's births (L16); the advisor computes. Built (OPEN-197 step 4): protection periods from Leave's maternity category in the figures; the advisor computes"
   },
   {
     "id": "PD9",
     "title": "U2 reimbursement",
     "carriedBy": "payroll-data",
-    "reason": "The periods and the top-up; filed by the advisor (P1)"
+    "reason": "The periods and the top-up; filed by the advisor (P1). Built (OPEN-197 step 4): the periods in the figures; filed by the advisor"
   },
   {
     "id": "PD10",
     "title": "U1 reimbursement (≤ 30 employees)",
     "carriedBy": "payroll-data",
-    "reason": "Headcount per legal entity and year, the U1 flag as a hint"
+    "reason": "Headcount per legal entity and year, the U1 flag as a hint. Built (OPEN-197 step 4): the full-time equivalents of the legal entity as a hint in the close (`de.PD10.u1`)"
   },
   {
     "id": "PD11",
     "title": "Mini-job incapacity to the Minijob-Zentrale",
-    "carriedBy": "payroll-data",
-    "reason": "Mini-job sick periods from Leave and the category"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD12",
@@ -109,7 +113,7 @@
     "id": "PD18",
     "title": "Unforeseen exceedance, at most two months",
     "carriedBy": "payroll-data",
-    "reason": "Months above the limit with HR's reason"
+    "reason": "Months above the limit with HR's reason. Built (OPEN-197 step 4): the warning passed with HR's reason"
   },
   {
     "id": "PD19",
@@ -120,8 +124,10 @@
   {
     "id": "PD20",
     "title": "Short-term employment: three months or 70 days",
-    "carriedBy": "payroll-data",
-    "reason": "Days from Time's months"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD21",
@@ -153,13 +159,13 @@
     "id": "PD25",
     "title": "DEÜV registration within six weeks",
     "carriedBy": "payroll-data",
-    "reason": "Complete master data before the first export; a list of hires without it"
+    "reason": "Complete master data before the first export; a list of hires without it. Built (OPEN-197 step 4): a starter with missing master data is an error in the close"
   },
   {
     "id": "PD26",
     "title": "Immediate registration in listed sectors",
     "carriedBy": "payroll-data",
-    "reason": "Sector setting per legal entity, a warning before the first day"
+    "reason": "Sector setting per legal entity, a warning before the first day. Built (OPEN-197 step 4): `de.PD26.immediate` for a starter where the legal entity's sector needs it"
   },
   {
     "id": "PD27",
@@ -171,7 +177,7 @@
     "id": "PD28",
     "title": "Interruption report after a full month without pay",
     "carriedBy": "payroll-data",
-    "reason": "Payroll data finds the first full calendar month without pay from Leave's periods"
+    "reason": "Payroll data finds the first full calendar month without pay from Leave's periods. Built (OPEN-197 step 4): `de.PD56.unpaid-month`"
   },
   {
     "id": "PD29",
@@ -191,7 +197,7 @@
     "id": "PD31",
     "title": "Other reportable events, dated",
     "carriedBy": "payroll-data",
-    "reason": "Dated master data, so each change goes out with its date"
+    "reason": "Dated master data, so each change goes out with its date. Built (OPEN-197 step 4): master data dated; changes in the month noted in the close"
   },
   {
     "id": "PD32",
@@ -221,19 +227,21 @@
     "id": "PD36",
     "title": "Wage tax return by the 10th",
     "carriedBy": "payroll-data",
-    "reason": "A close date per legal entity before the advisor's deadline (P8)"
+    "reason": "A close date per legal entity before the advisor's deadline (P8). Built (OPEN-197 step 4): the reminder day per legal entity"
   },
   {
     "id": "PD37",
     "title": "Wage tax certificate by the end of February",
-    "carriedBy": "payroll-data",
-    "reason": "Tax-free items and days with letter U in the exports"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD38",
     "title": "Lohnkonto contents",
     "carriedBy": "payroll-data",
-    "reason": "Unpaid periods from Leave"
+    "reason": "Unpaid periods from Leave. Built (OPEN-197 step 4): unpaid periods from Leave in the frozen figures"
   },
   {
     "id": "PD39",
@@ -262,8 +270,10 @@
   {
     "id": "PD43",
     "title": "Contribution ceilings and the insurance threshold",
-    "carriedBy": "payroll-data",
-    "reason": "A hint when pay crosses the threshold"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PD44",
@@ -329,7 +339,7 @@
     "id": "PD53",
     "title": "Garnishment",
     "carriedBy": "payroll-data",
-    "reason": "The order as an HR-only document; the advisor computes"
+    "reason": "The order as an HR-only document; the advisor computes. Built (OPEN-197 step 4): `tax.garnishment` with the order as a document; the advisor computes"
   },
   {
     "id": "PD54",
@@ -347,6 +357,6 @@
     "id": "PD56",
     "title": "Unpaid leave over a month ends insurance",
     "carriedBy": "payroll-data",
-    "reason": "A finding from Leave's unpaid periods"
+    "reason": "A finding from Leave's unpaid periods. Built (OPEN-197 step 4): `de.PD56.unpaid-month`"
   }
 ]

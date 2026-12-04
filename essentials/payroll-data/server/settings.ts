@@ -12,7 +12,7 @@ export const saveSettings = defineAction(
   {
     title: 'Save payroll settings',
     description:
-      'Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only.',
+      'Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder, four eyes for the close through the Approvals app, and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only.',
     effect: 'write',
     input: {
       legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity', description: 'The legal-entity@1 ref.' }),
@@ -22,6 +22,7 @@ export const saveSettings = defineAction(
       payDay: f.number({ integer: true, label: 'Payday' }),
       reminderDay: f.number({ integer: true, label: 'Close reminder on day' }),
       proration: f.enum(PRORATION, { label: 'Pro rata hint by' }),
+      fourEyes: f.boolean({ label: 'Four eyes' }),
       note: f.text({ maxLength: 1000, label: 'Note' }),
     },
     output: { id: f.string({ required: true }) },
@@ -46,6 +47,7 @@ export const saveSettings = defineAction(
       payDay: input.payDay ?? null,
       reminderDay: input.reminderDay ?? null,
       proration: input.proration ?? null,
+      fourEyes: input.fourEyes ?? null,
       note: input.note?.trim() || null,
     }
     const rows = ctx.db.collection('settings')

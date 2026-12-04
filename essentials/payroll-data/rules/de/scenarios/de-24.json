@@ -1,0 +1,33 @@
+{
+  "id": "de-24",
+  "obligations": [
+    "PD37"
+  ],
+  "title": "A week unpaid brings the letter U",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {},
+    "regular": null,
+    "hourly": false,
+    "absences": [
+      {
+        "category": "unpaid",
+        "startDate": "2026-03-09",
+        "endDate": "2026-03-13",
+        "from": "2026-03-09",
+        "to": "2026-03-13",
+        "days": 5,
+        "hours": 40
+      }
+    ],
+    "month": "2026-03-01"
+  },
+  "expect": [
+    {
+      "rule": "de.PD37.letter-u",
+      "severity": "info"
+    }
+  ]
+}

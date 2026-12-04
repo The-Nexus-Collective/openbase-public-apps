@@ -1,0 +1,13 @@
+{
+  "id": "pl-13",
+  "obligations": [
+    "PL58"
+  ],
+  "title": "A holiday asks nothing",
+  "fn": "questions",
+  "facts": {},
+  "input": {
+    "category": "paid-vacation"
+  },
+  "expect": []
+}

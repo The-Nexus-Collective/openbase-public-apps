@@ -1,0 +1,32 @@
+{
+  "id": "de-21",
+  "obligations": [
+    "PD43"
+  ],
+  "title": "Statutorily insured with 6,600 euros a month in 2026: above the threshold of 77,400 a year",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {
+      "insuranceKind": "statutory"
+    },
+    "regular": {
+      "amount": 6600,
+      "currency": "EUR"
+    },
+    "hourly": false,
+    "absences": [],
+    "month": "2026-03-01"
+  },
+  "expect": [
+    {
+      "rule": "de.PD43.above-threshold",
+      "severity": "info",
+      "data": {
+        "year": 79200,
+        "threshold": 77400
+      }
+    }
+  ]
+}

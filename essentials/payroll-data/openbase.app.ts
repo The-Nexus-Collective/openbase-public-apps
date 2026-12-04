@@ -3,6 +3,7 @@ import { ASKED_CONTRACTS } from './shared/hr'
 import { PRORATION, VARIABLE_ITEMS } from './shared/settings'
 import { AREAS } from './rules/fields'
 import { PROPOSAL_STATES, SOURCES } from './shared/master'
+import { CLOSE_STATES, FIGURE_KINDS } from './shared/settings'
 import { CONTRACTS } from './contract'
 
 /** HR running payroll: the admin role, and the app itself in triggers. */
@@ -29,6 +30,7 @@ const settings = defineCollection({
     variableItems: f.enum(VARIABLE_ITEMS, { label: 'Variable items from', description: 'previous-month (default): overtime, premiums and hours of the month before go with this month’s payroll; same-month for companies that pay later (P8).' }),
     payDay: f.number({ min: 1, max: 31, integer: true, label: 'Payday', description: 'Day of the month pay is due; in Poland by the 10th of the next month at the latest (art. 85 § 2 KP).' }),
     reminderDay: f.number({ min: 1, max: 28, integer: true, label: 'Close reminder on day', description: 'Day of the month on which people with the payroll role are reminded to close the month before.' }),
+    fourEyes: f.boolean({ label: 'Four eyes', description: 'A month closes only once a second person approves it through the Approvals app (P8).' }),
     proration: f.enum(PRORATION, { label: 'Pro rata hint by', description: 'How the hint for an entry or exit month divides pay: calendar days, 30 days or working days (P7). The payroll software’s result counts.' }),
     note: f.text({ maxLength: 1000, label: 'Note' }),
   },
@@ -131,6 +133,124 @@ const employers = defineCollection({
   guarantees: { revision: true },
 })
 
+/**
+ * One legal entity's month for payroll (P8, section 9): open while HR checks
+ * it, closed once HR approves (with four eyes through the Approvals app where
+ * the legal entity asks for it), reopened only with a reason and only while
+ * the next month is open. Key figures are the snapshot at the close.
+ */
+const closes = defineCollection({
+  label: 'Month closes',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  unique: [['legalEntity', 'month']],
+  lifecycle: {
+    field: 'state',
+    initial: 'open',
+    transitions: {
+      close: { from: ['open'], to: 'closed', label: 'Close', by: [...PAYROLL], sets: ['closedAt', 'closedBy', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
+      submit: { from: ['open'], to: 'inApproval', label: 'Ask for approval', by: [...PAYROLL], sets: ['approval', 'note', 'people', 'blocked', 'starters', 'leavers', 'totals', 'timeMonth'] },
+      approve: { from: ['inApproval'], to: 'closed', label: 'Approved', by: ['app'], sets: ['closedAt', 'closedBy'] },
+      decline: { from: ['inApproval'], to: 'open', label: 'Declined', by: ['app'], sets: ['note'] },
+      reopen: { from: ['closed'], to: 'open', label: 'Reopen', by: [...PAYROLL], sets: ['reopenReason', 'reopenedAt', 'reopenedBy'] },
+    },
+  },
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    country: f.string({ maxLength: 2, label: 'Country' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month', description: 'YYYY-MM.' }),
+    timeMonth: f.string({ maxLength: 7, label: 'Variable items of', description: 'The month whose hours, overtime and premiums go with this payroll (P8).' }),
+    state: f.enum(CLOSE_STATES, { required: true, label: 'State' }),
+    closedAt: f.datetime({ label: 'Closed at' }),
+    closedBy: f.person({ label: 'Closed by' }),
+    approval: f.string({ maxLength: 200, label: 'Approval', description: 'The request in the Approvals app (approval@1) when four eyes apply.' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+    reopenReason: f.text({ maxLength: 2000, label: 'Reopened because' }),
+    reopenedAt: f.datetime({ label: 'Reopened at' }),
+    reopenedBy: f.person({ label: 'Reopened by' }),
+    people: f.number({ min: 0, integer: true, label: 'People' }),
+    blocked: f.number({ min: 0, integer: true, label: 'Held back', description: 'People with an error, left out of the export until it is fixed.' }),
+    starters: f.number({ min: 0, integer: true, label: 'Starters' }),
+    leavers: f.number({ min: 0, integer: true, label: 'Leavers' }),
+    totals: f.json({ label: 'Base pay by currency', description: 'The sum of the month’s base pay per currency, for the payroll roles.' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * The figures frozen for one person at a close (P7, P8): the master data in
+ * force, base pay and components, Leave's absences and Time's month, the
+ * checklist and the corrections to earlier months. `kind` correction keeps
+ * what a later close reported about an earlier month, so it is reported once.
+ * The person reads what was handed over about them (PL82).
+ */
+const figures = defineCollection({
+  label: 'Month figures',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', ...PAYROLL], write: [...PAYROLL], sensitive: ['owner', ...PAYROLL] },
+  fields: {
+    close: f.ref('closes', { required: true, onDelete: 'restrict', label: 'Close' }),
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Closed month' }),
+    forMonth: f.string({ required: true, maxLength: 7, label: 'Month of the values' }),
+    kind: f.enum(FIGURE_KINDS, { required: true, label: 'Kind' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    person: f.person({ label: 'Person' }),
+    employee: f.string({ maxLength: 200, label: 'Employee' }),
+    name: f.string({ maxLength: 200, search: true, label: 'Name' }),
+    personnelNumber: f.string({ maxLength: 40, label: 'Personnel number' }),
+    values: f.json({ sensitive: 'personal', label: 'Figures', description: 'Master data, pay, absences and hours as handed over.' }),
+    checks: f.json({ label: 'Checklist', description: '[{ rule, level, data, passed? }]' }),
+    blocked: f.boolean({ label: 'Held back', description: 'An error kept the person out of the export.' }),
+    corrections: f.json({ sensitive: 'personal', label: 'Corrections', description: 'Changes to earlier closed months found at this close: [{ month, part, field, before, after }].' }),
+    superseded: f.boolean({ label: 'Superseded', description: 'The month was reopened; a later close holds the figures that count.' }),
+  },
+  guarantees: { reads: 'logged' },
+})
+
+/** What HR noted about a person in a month before the close: warnings passed with a reason, and a note (section 9). */
+const reviews = defineCollection({
+  label: 'Reviews',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...PAYROLL] },
+  unique: [['legalEntity', 'month', 'employment']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    month: f.string({ required: true, maxLength: 7, label: 'Month' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    passed: f.json({ label: 'Passed warnings', description: '[{ rule, reason, by, at }]' }),
+    note: f.text({ maxLength: 2000, label: 'Note' }),
+    hours: f.number({ min: 0, max: 744, label: 'Hours for payroll', description: 'Hours HR sets for the month instead of Time’s, with a reason; Time stays the record (section 7).' }),
+    hoursReason: f.text({ maxLength: 1000, label: 'Why these hours' }),
+  },
+  guarantees: { revision: true },
+})
+
+/**
+ * HR's answers to the questions payroll asks about one of Leave's absences
+ * (sections 6, 8): accident and third party in Germany, the sick pay rate and
+ * controls in Poland. Health data: only the payroll roles read them, every
+ * read is logged.
+ */
+const answers = defineCollection({
+  label: 'Absence answers',
+  classification: 'sensitive',
+  writes: 'actions',
+  access: { read: [...PAYROLL], write: [...PAYROLL], sensitive: [...PAYROLL] },
+  unique: [['legalEntity', 'absence']],
+  fields: {
+    legalEntity: f.string({ required: true, maxLength: 200, label: 'Legal entity' }),
+    employment: f.string({ required: true, maxLength: 200, label: 'Employment' }),
+    absence: f.string({ required: true, maxLength: 200, label: 'Absence', description: 'Leave’s absence id.' }),
+    category: f.string({ maxLength: 40, label: 'Category' }),
+    values: f.json({ sensitive: 'health', label: 'Answers' }),
+  },
+})
+
 /** The apps a payroll admin lets ask payroll-facts@1 as themselves (`callers`). */
 const connections = defineCollection({
   label: 'Connected apps',
@@ -152,10 +272,10 @@ export default defineApp({
     payrollAdmin: { label: 'Payroll admin', description: 'HR: sets up payroll per legal entity and does everything the payroll role does.', default: 'admin' },
     payroll: { label: 'Payroll', description: 'Keeps payroll master data, closes months and makes the exports.' },
   },
-  collections: { settings, records, proposals, employers, connections },
+  collections: { settings, records, proposals, employers, connections, closes, figures, reviews, answers },
   contracts: {
     defines: CONTRACTS,
-    asks: [...ASKED_CONTRACTS, 'approval@1'],
+    asks: [...ASKED_CONTRACTS, 'approval@1', 'compensation@1', 'absence-payroll@1', 'time-month@1'],
     holds: {
       'payroll-facts@1': {
         collection: 'records',

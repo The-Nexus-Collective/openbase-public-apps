@@ -1,6 +1,6 @@
-import { createValues, yearOf, type DatedValue, type Day, type Facts } from '../core'
+import { addDays, addMonths, createValues, daysBetween, eachDay, weekday, yearOf, type DatedValue, type Day, type Facts, type Finding } from '../core'
 import { BANK_FIELDS, type FieldDef, type Fields } from '../fields'
-import { cents, finding, money, monthlyHours, type Band, type Category, type PayrollPack, type RecordClass } from '../payroll'
+import { cents, finding, money, monthlyHours, type Band, type Category, type MonthCheckInput, type PayrollPack, type RecordClass } from '../payroll'
 import table from './values.json'
 
 /**
@@ -12,7 +12,7 @@ import table from './values.json'
 const VALUES = table.values as DatedValue[]
 const values = createValues(VALUES)
 
-const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone'] as const
+const RULES = ['de.PD16.limit-exceeded', 'de.PD16.below-limit', 'de.PD17.minimum-wage', 'de.PD21.outside-zone', 'de.PD21.in-zone', 'de.PD20.short-term-limit', 'de.PD43.above-threshold', 'de.PD11.minijob-sick', 'de.PD37.letter-u', 'de.PD4.hourly-sick'] as const
 
 const CATEGORIES: Category[] = [
   { key: 'de.regular', band: 'regular' },
@@ -45,6 +45,7 @@ const FIELDS: Fields = {
     { key: 'allowanceMonth', kind: 'number', min: 0, max: 100_000 },
     { key: 'additionalAmount', kind: 'number', min: 0, max: 100_000 },
     { key: 'flatTax', kind: 'boolean' },
+    { key: 'garnishment', kind: 'boolean' },
     { key: 'givenOn', kind: 'date', self: true },
   ],
   insurance: [
@@ -148,6 +149,56 @@ function suggest({ category, insurance }: { category: string | null; insurance: 
   }
 }
 
+/**
+ * Questions on an absence that change pay or what the insurer refunds (§ 6
+ * EFZG: a third party liable; an accident at work goes to the accident
+ * insurer; earlier days of the same illness at another employer count
+ * towards the six weeks), and which kind of care leave (section 6).
+ */
+function questions(category: string): readonly FieldDef[] {
+  if (category === 'sick')
+    return [
+      { key: 'accident', kind: 'enum', values: ['none', 'work', 'commute', 'other'] },
+      { key: 'thirdParty', kind: 'boolean' },
+      { key: 'priorDays', kind: 'number', min: 0, max: 42 },
+    ]
+  if (category === 'care') return [{ key: 'careKind', kind: 'enum', values: ['short-term-care', 'care-leave', 'family-care'] }]
+  return []
+}
+
+const workdaysIn = (from: Day, to: Day) => eachDay({ from, to }).filter((d) => weekday(d) <= 5).length
+
+/**
+ * The German checks of a month (hints for HR and the tax advisor): a
+ * short-term job past three months or 70 working days in the calendar year
+ * (PD20), regular pay above the yearly insurance threshold (PD43), a mini
+ * job's sickness for the Minijob-Zentrale (PD11), five or more working days
+ * without pay that bring the letter U (PD37), and continued pay of the hourly
+ * paid from the hours they would have worked (PD4).
+ */
+function monthChecks({ facts, month, category, insurance, regular, hourly, absences }: MonthCheckInput): Finding[] {
+  const out: Finding[] = []
+  const last = addDays(addMonths(month, 1), -1)
+  if (category === 'de.short-term') {
+    const yearStart = `${month.slice(0, 4)}-01-01`
+    const from = facts.start > yearStart ? facts.start : yearStart
+    const to = facts.exit && facts.exit < last ? facts.exit : last
+    const months = values.get<number>('de.minijob.shortTermMonths', month)
+    const days = values.get<number>('de.minijob.shortTermDays', month)
+    if (to >= from && (addMonths(from, months) <= to || workdaysIn(from, to) > days)) out.push(finding('de.PD20.short-term-limit', month, { months, days, from }))
+  }
+  if (regular && insurance.insuranceKind === 'statutory') {
+    const threshold = money(values, 'de.ss.insuranceThreshold', month)
+    if (regular.currency === threshold.currency && regular.amount * 12 > threshold.amount) out.push(finding('de.PD43.above-threshold', month, { year: cents(regular.amount * 12), threshold: threshold.amount, currency: threshold.currency }, 'info'))
+  }
+  const sick = absences.filter((a) => a.category === 'sick')
+  if (category === 'de.mini-job' && sick.length) out.push(finding('de.PD11.minijob-sick', month, { from: sick[0]!.from, to: sick[sick.length - 1]!.to }))
+  const unpaid = absences.filter((a) => a.category === 'unpaid')
+  for (const a of unpaid) if (workdaysIn(a.startDate, a.endDate) >= 5 && daysBetween(a.startDate, a.endDate) >= 4) out.push(finding('de.PD37.letter-u', month, { from: a.startDate, to: a.endDate }, 'info'))
+  if (hourly && sick.length) out.push(finding('de.PD4.hourly-sick', month, { hours: cents(sick.reduce((s, a) => s + a.hours, 0)) }, 'info'))
+  return out
+}
+
 const endOfYear = (year: number) => `${year}-12-31`
 
 /**
@@ -179,5 +230,7 @@ export const dePack: PayrollPack = {
   minimumWage,
   payBand,
   suggest,
+  questions,
+  monthChecks,
   retention,
 }

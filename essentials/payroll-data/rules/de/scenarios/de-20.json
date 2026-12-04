@@ -1,0 +1,20 @@
+{
+  "id": "de-20",
+  "obligations": [
+    "PD20"
+  ],
+  "title": "A short-term job from 1 May is within the limits in June",
+  "fn": "monthChecks",
+  "facts": {
+    "start": "2026-05-01"
+  },
+  "input": {
+    "category": "de.short-term",
+    "insurance": {},
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-06-01"
+  },
+  "expect": []
+}

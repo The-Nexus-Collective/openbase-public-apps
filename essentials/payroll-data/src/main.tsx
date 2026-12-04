@@ -2,6 +2,7 @@ import { mountApp } from '@openbase/app-sdk/ui'
 import { strings } from '../shared/strings'
 import { HomePage } from './pages/home'
 import { MePage } from './pages/me'
+import { MonthsPage } from './pages/months'
 import { PeoplePage } from './pages/people'
 import { ProposalsPage } from './pages/proposals'
 import { RulesPage } from './pages/rules'
@@ -11,6 +12,7 @@ mountApp({
   pages: {
     '/': { title: 'Payroll data', titles: strings.byLanguage('appName'), icon: 'banknote', component: HomePage },
     '/me': { title: 'My payroll data', titles: strings.byLanguage('myData'), icon: 'user', component: MePage },
+    '/months': { title: 'Months', titles: strings.byLanguage('months'), icon: 'calendar', component: MonthsPage },
     '/people': { title: 'People', titles: strings.byLanguage('people'), icon: 'users', component: PeoplePage },
     '/proposals': { title: 'Proposed changes', titles: strings.byLanguage('proposals'), icon: 'inbox', component: ProposalsPage },
     '/rules': { title: 'Country rules', titles: strings.byLanguage('rules'), icon: 'scale', component: RulesPage },

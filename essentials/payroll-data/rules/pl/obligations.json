@@ -80,32 +80,34 @@
   {
     "id": "PL58",
     "title": "Sick pay: 33 or 14 days, 80 % or 100 %",
-    "carriedBy": "payroll-data",
-    "reason": "Leave counts employer days (built) and keeps the e-ZLA number; the 100 % letter code (never the diagnosis) and the days at the previous employer here. Built (OPEN-197 step 2): `insurance.sickDaysPreviousEmployer`; rate and letter code at the close (step 4)"
+    "carriedBy": "pack",
+    "functions": [
+      "questions"
+    ]
   },
   {
     "id": "PL59",
     "title": "Base: average of 12 months",
     "carriedBy": "payroll-data",
-    "reason": "Closed months kept per person, with components marked \"continues during sickness\"; the program computes"
+    "reason": "Closed months kept per person, with components marked \"continues during sickness\"; the program computes. Built (OPEN-197 step 4): closed months kept per person in `figures`"
   },
   {
     "id": "PL60",
     "title": "Waiting period 30 or 90 days",
     "carriedBy": "payroll-data",
-    "reason": "Insurance start and earlier insured periods; a flag on sick periods inside it. Built (OPEN-197 step 2): `insurance.insuredSince`; the flag on sick periods at the close (step 4)"
+    "reason": "Insurance start and earlier insured periods; a flag on sick periods inside it. Built (OPEN-197 step 2): `insurance.insuredSince`; the flag on sick periods at the close (step 4). Built (OPEN-197 step 4): `pl.PL60.waiting`"
   },
   {
     "id": "PL61",
     "title": "Sickness benefit; the employer pays it above 20 insured on 30 November",
     "carriedBy": "payroll-data",
-    "reason": "Headcount on 30 November per legal entity, the payer flag for the next year"
+    "reason": "Headcount on 30 November per legal entity, the payer flag for the next year. Built (OPEN-197 step 4): the insured on 30 November as a hint in December's close"
   },
   {
     "id": "PL62",
     "title": "Z-3 to ZUS within 7 days when ZUS pays",
     "carriedBy": "payroll-data",
-    "reason": "The 12 months and absences for Z-3; the program files"
+    "reason": "The 12 months and absences for Z-3; the program files. Built (OPEN-197 step 4): twelve months of figures and absences kept"
   },
   {
     "id": "PL63",
@@ -116,8 +118,10 @@
   {
     "id": "PL64",
     "title": "Loss of benefit after a control (from 13 April 2026)",
-    "carriedBy": "payroll-data",
-    "reason": "A control record per sick period, HR only"
+    "carriedBy": "pack",
+    "functions": [
+      "questions"
+    ]
   },
   {
     "id": "PL65",
@@ -165,7 +169,7 @@
     "id": "PL72",
     "title": "PPK automatic enrolment after 3 months",
     "carriedBy": "payroll-data",
-    "reason": "Start date, earlier employments, birth date; Payroll data computes the deadline and lists who is due"
+    "reason": "Start date, earlier employments, birth date; Payroll data computes the deadline and lists who is due. Built (OPEN-197 step 4): `pl.PL72.ppk-due`"
   },
   {
     "id": "PL73",
@@ -176,8 +180,10 @@
   {
     "id": "PL74",
     "title": "Opt-out and re-enrolment (next in 2027)",
-    "carriedBy": "payroll-data",
-    "reason": "Declarations as documents; a list for the re-enrolment notice. Built (OPEN-197 step 2): `ppkOptOutOn` with the declaration as a document; the re-enrolment list at the close (step 4)"
+    "carriedBy": "pack",
+    "functions": [
+      "monthChecks"
+    ]
   },
   {
     "id": "PL75",
@@ -217,19 +223,19 @@
     "id": "PL80",
     "title": "Night supplement on the minimum-wage hourly rate",
     "carriedBy": "payroll-data",
-    "reason": "Night hours and the month's norm from Time (`nightHours`, `normHours`, built); the rate here"
+    "reason": "Night hours and the month's norm from Time (`nightHours`, `normHours`, built); the rate here. Built (OPEN-197 step 4): night hours and the month's norm from Time in the figures"
   },
   {
     "id": "PL81",
     "title": "Payday by the 10th of the next month (art. 85 § 2 KP)",
     "carriedBy": "payroll-data",
-    "reason": "Payday per legal entity sets the close date (P8); bank account or cash request"
+    "reason": "Payday per legal entity sets the close date (P8); bank account or cash request. Built (OPEN-197 step 4): payday per legal entity"
   },
   {
     "id": "PL82",
     "title": "Pay documents on request; no duty to hand out a pay slip found",
     "carriedBy": "payroll-data",
-    "reason": "What was handed over per month, viewable by the person"
+    "reason": "What was handed over per month, viewable by the person. Built (OPEN-197 step 4): the person reads what was handed over per month (`personMonth`)"
   },
   {
     "id": "PL83",
@@ -241,25 +247,25 @@
     "id": "PL84",
     "title": "Payment in lieu with the yearly coefficient",
     "carriedBy": "payroll-data",
-    "reason": "Days and hours left from Leave's `exitFigures` (built); the program computes"
+    "reason": "Days and hours left from Leave's `exitFigures` (built); the program computes. Built (OPEN-197 step 4): days or hours in lieu from Leave's `exit`"
   },
   {
     "id": "PL85",
     "title": "Overtime supplements 50 % / 100 %",
     "carriedBy": "payroll-data",
-    "reason": "Time computes the kinds and its month contract carries them (`overtime50Hours`, `overtime100Hours`, OPEN-196); the supplements in money are payroll's"
+    "reason": "Time computes the kinds and its month contract carries them (`overtime50Hours`, `overtime100Hours`, OPEN-196); the supplements in money are payroll's. Built (OPEN-197 step 4): overtime by 50 and 100 % from Time's month in the figures"
   },
   {
     "id": "PL86",
     "title": "Remote work costs",
     "carriedBy": "payroll-data",
-    "reason": "A pay component with remote days from Leave (PQ13)"
+    "reason": "A pay component with remote days from Leave (PQ13). Built (OPEN-197 step 4): Leave's remote days in the figures"
   },
   {
     "id": "PL87",
     "title": "Deductions and their order",
     "carriedBy": "payroll-data",
-    "reason": "Dated records as a hint; the program computes"
+    "reason": "Dated records as a hint; the program computes. Built (OPEN-197 step 4): `tax.deductions` with the order as a document; the program computes"
   },
   {
     "id": "PL88",
@@ -271,7 +277,7 @@
     "id": "PL89",
     "title": "Pay card per employee",
     "carriedBy": "payroll-data",
-    "reason": "What was handed over and when; the program's card if it comes back"
+    "reason": "What was handed over and when; the program's card if it comes back. Built (OPEN-197 step 4): the frozen figures per person and month"
   },
   {
     "id": "PL90",

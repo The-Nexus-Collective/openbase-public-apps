@@ -1,9 +1,16 @@
 import { checkSource, checkTranslation } from '@openbase/app-sdk'
 import { describe, expect, it } from 'vitest'
 import { VALUE_UNITS } from '../rules/core'
+import { CHECK_RULES } from '../shared/close'
 import { CATEGORY_KEYS, PACKS, RULE_CODES } from '../rules/registry'
 import { PRORATION, RELATIONSHIPS, VARIABLE_ITEMS } from '../shared/settings'
 import { categoryKey, ruleKey, strings } from '../shared/strings'
+import { optionKey } from '../src/fields'
+import { neutralPack } from '../rules/neutral'
+import type { FieldDef } from '../rules/fields'
+
+const CATEGORIES_OF_LEAVE = ['paid-vacation', 'unpaid', 'sick', 'child-sick', 'maternity', 'parental', 'care', 'special', 'other']
+const fieldDefs: FieldDef[] = [...Object.values(PACKS), neutralPack].flatMap((p) => [...Object.values(p.fields).flat(), ...p.employer, ...CATEGORIES_OF_LEAVE.flatMap((c) => p.questions(c))])
 
 const PLATFORM_LANGUAGES = ['en', 'de', 'pl', 'nb']
 
@@ -33,12 +40,15 @@ describe('languages', () => {
     const en = strings.table('en')!
     const keys = [
       ...RULE_CODES.map(ruleKey),
+      ...CHECK_RULES.map(ruleKey),
       ...CATEGORY_KEYS.map(categoryKey),
       ...Object.values(PACKS).flatMap((p) => p.values.map((v) => `value_${v.key.replace(/[.-]/g, '_')}`)),
       ...VALUE_UNITS.filter((u) => !['count', 'ratio', 'flag', 'list', 'money', 'money-per-hour', 'month-day', 'time-span'].includes(u)).map((u) => `unit_${u.replace(/-/g, '_')}`),
       ...RELATIONSHIPS.map((r) => `relationship_${r.replace(/-/g, '_')}`),
       ...VARIABLE_ITEMS.map((v) => `variable_${v.replace(/-/g, '_')}`),
       ...PRORATION.map((p) => `proration_${p.replace(/-/g, '_')}`),
+      ...fieldDefs.map((d) => `field_${d.key}`),
+      ...fieldDefs.flatMap((d) => (d.kind === 'enum' && d.key !== 'category' ? (d.values ?? []).map((v) => optionKey(d.key, v)) : [])),
     ]
     expect(keys.filter((k) => !(k in en))).toEqual([])
   })

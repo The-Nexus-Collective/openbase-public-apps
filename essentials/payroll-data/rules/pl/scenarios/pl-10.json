@@ -1,0 +1,27 @@
+{
+  "id": "pl-10",
+  "obligations": [
+    "PL74"
+  ],
+  "title": "Opted out of PPK: in February 2027 a hint that re-enrolment comes on 1 April",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {
+      "ppk": "opted-out"
+    },
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2027-02-01"
+  },
+  "expect": [
+    {
+      "rule": "pl.PL74.re-enrolment",
+      "data": {
+        "day": "2027-04-01"
+      }
+    }
+  ]
+}

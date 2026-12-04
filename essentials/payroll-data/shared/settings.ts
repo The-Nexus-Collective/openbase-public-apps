@@ -17,11 +17,12 @@ export type SettingsRow = {
   payDay?: number | null
   reminderDay?: number | null
   proration?: Proration | null
+  fourEyes?: boolean | null
 }
 
-export type Settings = { notOnPayroll: string[]; variableItems: VariableItems; payDay: number | null; reminderDay: number | null; proration: Proration }
+export type Settings = { notOnPayroll: string[]; variableItems: VariableItems; payDay: number | null; reminderDay: number | null; proration: Proration; fourEyes: boolean }
 
-export const DEFAULTS: Settings = { notOnPayroll: [], variableItems: 'previous-month', payDay: null, reminderDay: null, proration: 'calendar-days' }
+export const DEFAULTS: Settings = { notOnPayroll: [], variableItems: 'previous-month', payDay: null, reminderDay: null, proration: 'calendar-days', fourEyes: false }
 
 /** The settings of a legal entity on a day: the row with the latest `validFrom` not after it, the defaults for what it leaves empty. */
 export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, on: string): Settings {
@@ -33,5 +34,10 @@ export function settingsOn(rows: readonly SettingsRow[], legalEntity: string, on
     payDay: row.payDay ?? DEFAULTS.payDay,
     reminderDay: row.reminderDay ?? DEFAULTS.reminderDay,
     proration: row.proration ?? DEFAULTS.proration,
+    fourEyes: row.fourEyes ?? DEFAULTS.fourEyes,
   }
 }
+
+export const CLOSE_STATES = ['open', 'inApproval', 'closed'] as const
+export type CloseState = (typeof CLOSE_STATES)[number]
+export const FIGURE_KINDS = ['month', 'correction'] as const

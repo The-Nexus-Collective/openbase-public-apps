@@ -28,6 +28,21 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   IBAN and what is missing; each person's master data per area (category,
   tax, insurance, bank, family) with its history, edited from a day on.
 - **Proposed changes** (`/proposals`, payroll roles): changes waiting.
+- **Months** (`/months`, payroll roles): the month close per legal entity
+  (P8). Thirteen months with their state; one month lists everyone on
+  payroll with base pay, the pro rata hint (for checking, P7), Leave's
+  absences (`absence-payroll@1`), Time's month (`time-month@1`; the month
+  before unless the legal entity takes variable items from the same month),
+  the checklist and corrections to earlier closed months. Errors (missing
+  master data, no base pay, a DATEV number that does not fit) hold a person
+  back from the export; warnings may be passed with a reason; HR answers the
+  pack's payroll questions on an absence, sets hours instead of Time's with a
+  reason, and keeps a note. Closing freezes everyone's figures (`figures`);
+  with four eyes the Approvals app is asked first (kind `payroll-close`). A
+  month reopens with a reason while the next one is open. A change dated
+  into a closed month (up to three back) goes into the next close as a
+  correction marked with its month, reported once. On the reminder day the
+  payroll roles are told the month before is not closed.
 - **Country rules** (`/rules`): the values of the law in force on a day,
   each with its unit, source and whether the source was checked.
 - **Settings** (`/settings`, payroll admins): per legal entity from a day on
@@ -55,7 +70,10 @@ PL45–PL92) and `docs/designs/hr-bundle/country-rule-packs.md` (CP1–CP4).
   PL per month by FTE and per hour for mandate contracts), `payBand` (DE
   mini-job limit and transition zone against the person's category),
   `suggest` (DE person and contribution group keys from category and
-  insurance, for HR to confirm) and
+  insurance, for HR to confirm), `questions` (payroll questions on an
+  absence), `monthChecks` (DE short-term limits, the insurance threshold,
+  mini-job sickness, letter U, continued pay of the hourly paid; PL PPK
+  re-enrolment) and
   `retention` per record class (master data, statements, closes, exports).
   `rules/core` is shared with Leave and Time and kept identical by CI
   (`scripts/essentials/rules-core.mjs`); keys two apps read (the continued

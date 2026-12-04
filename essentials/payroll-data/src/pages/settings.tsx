@@ -23,10 +23,11 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
   const [payDay, setPayDay] = useState(current.payDay ? String(current.payDay) : '')
   const [reminderDay, setReminderDay] = useState(current.reminderDay ? String(current.reminderDay) : '')
   const [proration, setProration] = useState<Proration>(current.proration)
+  const [fourEyes, setFourEyes] = useState(current.fourEyes)
   const [note, setNote] = useState('')
   async function submit() {
     const ok = await attempt(t, () =>
-      save.run({ legalEntity: entity.ref, validFrom, notOnPayroll, variableItems, ...(payDay ? { payDay: Number(payDay) } : {}), ...(reminderDay ? { reminderDay: Number(reminderDay) } : {}), proration, note }),
+      save.run({ legalEntity: entity.ref, validFrom, notOnPayroll, variableItems, ...(payDay ? { payDay: Number(payDay) } : {}), ...(reminderDay ? { reminderDay: Number(reminderDay) } : {}), proration, fourEyes, note }),
     )
     if (ok) onClose()
   }
@@ -64,6 +65,7 @@ function SettingsDialog({ entity, current, onClose }: { entity: Entity; current:
         </Stack>
         <Text tone="muted">{t('prorationHint')}</Text>
         <Select label={t('proration')} value={proration} options={PRORATION.map((p) => ({ value: p, label: t(prorationKey(p)) }))} onChange={(p) => setProration(p as Proration)} />
+        <Checkbox label={`${t('fourEyes')} (${t('fourEyesHint')})`} checked={fourEyes} onChange={setFourEyes} />
         <TextField label={t('note')} multiline value={note} onChange={setNote} />
       </Form>
     </Dialog>

@@ -1,0 +1,20 @@
+{
+  "id": "pl-11",
+  "obligations": [
+    "PL74"
+  ],
+  "title": "In 2026 there is no re-enrolment",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": null,
+    "insurance": {
+      "ppk": "opted-out"
+    },
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-02-01"
+  },
+  "expect": []
+}

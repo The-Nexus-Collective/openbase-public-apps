@@ -32,6 +32,16 @@ Payroll data prepares payroll for every employment HR Core holds and hands it to
   - Enforced by: saveEmployer, employers.access
 - **R13** Other apps learn from payroll master data only narrow answers through payroll-facts@1 (insurance kind, children under an age with single parent, whether minimum-wage records are required), and only once a payroll admin allowed them; a person asking gets their own answers, anyone else learns nothing.
   - Enforced by: insuranceFact, childrenFact, minimumWageRecords, allowApp, connections.access
+- **R14** A month of a legal entity is checked per person before it closes: missing master data, no base pay and a DATEV number that does not fit are errors that hold the person back from the export; changes in the month are notes; sources that do not answer, open Time months, sick notes not received and country checks are warnings HR may pass with a reason.
+  - Enforced by: monthOverview, reviewPerson, reviews.access
+- **R15** Closing freezes everyone's figures as they are then (P8); a change dated into a closed month goes into the next close as a correction marked with its month, reported once. Only the payroll roles close; the person reads what was handed over about them.
+  - Enforced by: closeMonth, personMonth, closes.close, figures.access
+- **R16** A closed month is reopened only with a reason and while the next month is open; closing it again marks what it froze before as superseded.
+  - Enforced by: reopenMonth, closes.reopen
+- **R17** Where a legal entity asks for four eyes, a close waits for a second person with a payroll role in the Approvals app and closes once approved; rejected, the month is open again.
+  - Enforced by: closeMonth, closes.submit, closes.approve, closes.decline
+- **R18** HR answers the payroll questions the country asks about an absence of the month (accident and third party in Germany, the sick pay rate and controls in Poland); the answers are health data the payroll roles alone read; unanswered ones are warnings in the close.
+  - Enforced by: answerAbsence, answers.access
 
 ## Scenarios
 
@@ -276,6 +286,112 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Then the employee learns their own kind, the colleague nothing, the withdrawn app is refused
 - Covers: insuranceFact, childrenFact, minimumWageRecords, askingApps
 
+### S36 (R14)
+
+- Given an entry on 16 October and base pay of 3,100 euros
+- When the pro rata hint is computed by calendar days, 30 days and working days
+- Then 1,600, 1,550 and 1,550 euros, for checking; a full month has none
+
+### S37 (R14)
+
+- Given monthly, quarterly, one-time and yearly components
+- When October and December are collected
+- Then each goes with the months it is due in
+
+### S38 (R14)
+
+- Given a German person without master data, pay or a DATEV number, starting in October in a construction company
+- When the checklist is made
+- Then missing data, no pay and the number are errors; the entry a note; the immediate registration a warning
+
+### S39 (R14)
+
+- Given Time's month open, a sick note not received, continued pay ending, Leave and Time not answering
+- When the checklist is made
+- Then each is a warning
+
+### S40 (R14)
+
+- Given sickness in the first four weeks, a whole month unpaid in Germany; a Polish start in June
+- When the checklist is made
+- Then no continued pay and the interruption are warnings; the Polish waiting period, PPK enrolment and the minimum wage too
+
+### S41 (R15)
+
+- Given figures frozen for September
+- When base pay and the IBAN changed since
+- Then two corrections marked September; none when nothing changed
+
+### S42 (R14) - refused
+
+- Given the German legal entity in August
+- When HR, an employee and a wrong month ask for the overview
+- Then HR sees the employee with base pay, Time answering and Leave missing; the employee and the wrong month are refused
+- Covers: monthOverview
+
+### S43 (R14) - refused
+
+- Given a warning and an error in August
+- When HR passes the warning with a reason, without one, passes the error, notes and takes the pass back, sets the month's hours with and without a reason and takes them back
+- Then the warning is passed and taken back; without a reason or for an error it is refused; hours need a reason and show in the checklist until taken back
+- Covers: reviewPerson
+
+### S44 (R15) - refused
+
+- Given August open
+- When an employee closes, HR closes, closes again, and people read the figures
+- Then the employee is refused, HR's close freezes the figures, a second close is refused; the person reads their own, a colleague nothing, an open month is refused to the person
+- Covers: closeMonth, personMonth, closes.close
+
+### S45 (R15)
+
+- Given August closed
+- When a raise is dated back into August and September is closed
+- Then September carries one correction for August; October none
+- Covers: closeMonth, monthOverview
+
+### S46 (R16) - refused
+
+- Given August and September closed
+- When HR reopens August, September without a reason, an employee reopens, then HR reopens September with a reason and closes it again
+- Then August and the empty reason and the employee are refused; September reopens and its old figures are superseded
+- Covers: reopenMonth, closes.reopen, closeMonth
+
+### S47 (R17) - refused
+
+- Given a Polish legal entity with four eyes
+- When HR closes without a second payroll person, then with one, and Approvals approves
+- Then the first is refused; then the month waits and closes once approved, by the approver
+- Covers: closeMonth, closes.submit, closes.approve
+
+### S48 (R14)
+
+- Given the German months and a reminder day of today
+- When HR lists the months and the reminder runs
+- Then thirteen months with September closed; the payroll roles are told
+- Covers: closeList
+
+### S49 (R18) - refused
+
+- Given October without absences from Leave
+- When HR answers questions for an absence that is not in the month, and an employee answers
+- Then HR is told the absence is not in the month; the employee is refused
+- Covers: answerAbsence
+
+### S50 (R17) - refused
+
+- Given a Polish close waiting in the Approvals app
+- When an employee runs the close's steps directly, HR declines it directly, and Approvals rejects it
+- Then the direct steps are refused; the rejection opens the month again with the reason
+- Covers: closeMonth, closes.decline, closes.submit, closes.approve, closes.close, closes.reopen
+
+### S72 (R18)
+
+- Given Leave answers a German sick period of November with the sick note not received and continued pay ending on 13 November
+- When HR opens November, answers the questions wrongly, then rightly, and opens the person
+- Then the checklist warns of the note, the end of continued pay and the open questions; the wrong answer is refused; answered, the question goes and the figures carry the absence and the answers
+- Covers: monthOverview, answerAbsence, personMonth
+
 ## Shared data
 
 - Holds **payroll-facts@1** in records, for Leave: whether a person is statutorily insured (eAU or paper, P6) and how many children under an age (§ 45 SGB V, P5); Time: whether minimum-wage records are required (T7). Narrow answers, never the master data
@@ -285,3 +401,6 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Asks for **location@1**: the establishment an employment belongs to
 - Asks for **working-time@1**: weekly hours and FTE, for the minimum-wage check and the pro rata hint
 - Asks for **approval@1**: asking the payroll roles to confirm a change a person proposed to their own payroll data (P10); the decision arrives as its events
+- Asks for **compensation@1**: base pay in force in a month, for the close, the pro rata hint and the minimum-wage check (P3, P7)
+- Asks for **absence-payroll@1**: Leave’s absences of a legal entity in a month with categories, days and hours, and with HR’s consent the sick details and counters (L19, P3); the leave left at an exit
+- Asks for **time-month@1**: Time’s month per employment: worked, overtime, premium hours and whether it is closed (T15, P3, P8)

@@ -1,0 +1,31 @@
+{
+  "id": "pl-12",
+  "obligations": [
+    "PL58",
+    "PL64"
+  ],
+  "title": "A sick period asks the rate, the letter code and a control",
+  "fn": "questions",
+  "facts": {},
+  "input": {
+    "category": "sick"
+  },
+  "expect": [
+    {
+      "key": "rate",
+      "values": [
+        "80",
+        "100"
+      ]
+    },
+    {
+      "key": "letterCode"
+    },
+    {
+      "key": "controlOn"
+    },
+    {
+      "key": "controlResult"
+    }
+  ]
+}

@@ -44,11 +44,28 @@ export type PayrollPack = PackBase & {
    * and the insurance (PD30). Never written by itself.
    */
   suggest(input: { category: string | null; insurance: FieldValues }): FieldValues
+  /** The questions payroll asks about an absence of a Leave category (HR answers them in the close): accident, third party, the Polish sick pay rate. */
+  questions(category: string): readonly FieldDef[]
+  /** The country's checks of one person's month beyond the minimum wage and the band: hints and warnings for HR, never blocks. */
+  monthChecks(input: MonthCheckInput): readonly Finding[]
   /** The band of a month's regular pay and what does not fit the person's category (DE PD16, PD21). */
   payBand(input: { facts: Facts; month: Day; regular: Money | null; category: string | null }): { band: Band | null; findings: readonly Finding[] }
 }
 
-export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'suggest', 'retention'] as const
+/** What the core hands a pack for the country's checks of a person's month. */
+export type MonthCheckInput = {
+  facts: Facts
+  /** The month, its first day. */
+  month: Day
+  category: string | null
+  insurance: FieldValues
+  /** Monthly base pay; null for the hourly paid. */
+  regular: Money | null
+  hourly: boolean
+  absences: readonly { category: string; startDate: Day; endDate: Day; from: Day; to: Day; days: number; hours: number }[]
+}
+
+export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'suggest', 'questions', 'monthChecks', 'retention'] as const
 
 /** The record classes Payroll data keeps, each with its own retention (PD45–PD49, PL32, PL91). */
 export const RECORD_CLASSES = ['master-data', 'statement', 'close', 'export'] as const

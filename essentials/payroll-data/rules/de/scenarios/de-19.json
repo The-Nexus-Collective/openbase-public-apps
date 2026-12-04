@@ -1,0 +1,24 @@
+{
+  "id": "de-19",
+  "obligations": [
+    "PD20"
+  ],
+  "title": "A short-term job from 1 March is past three months in June",
+  "fn": "monthChecks",
+  "facts": {
+    "start": "2026-03-01"
+  },
+  "input": {
+    "category": "de.short-term",
+    "insurance": {},
+    "regular": null,
+    "hourly": false,
+    "absences": [],
+    "month": "2026-06-01"
+  },
+  "expect": [
+    {
+      "rule": "de.PD20.short-term-limit"
+    }
+  ]
+}

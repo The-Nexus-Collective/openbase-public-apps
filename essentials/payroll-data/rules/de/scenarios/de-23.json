@@ -1,0 +1,32 @@
+{
+  "id": "de-23",
+  "obligations": [
+    "PD11"
+  ],
+  "title": "A mini job sick in March: tell the Minijob-Zentrale",
+  "fn": "monthChecks",
+  "facts": {},
+  "input": {
+    "category": "de.mini-job",
+    "insurance": {},
+    "regular": null,
+    "hourly": false,
+    "absences": [
+      {
+        "category": "sick",
+        "startDate": "2026-03-09",
+        "endDate": "2026-03-13",
+        "from": "2026-03-09",
+        "to": "2026-03-13",
+        "days": 5,
+        "hours": 40
+      }
+    ],
+    "month": "2026-03-01"
+  },
+  "expect": [
+    {
+      "rule": "de.PD11.minijob-sick"
+    }
+  ]
+}
