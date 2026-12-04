@@ -167,6 +167,8 @@ const absences = defineCollection({
     cancelAsked: f.boolean({ label: 'Cancellation asked', description: 'The person asked to cancel this approved absence; Approvals or the manager decides.' }),
     recountedAt: f.datetime({ label: 'Counted again', description: 'When Leave last counted its days again because HR Core’s holidays, company days or working time changed.' }),
     cancelApproval: f.string({ maxLength: 300, label: 'Cancellation approval', description: 'The approval@1 ref of the cancellation request in Approvals.' }),
+    companyLeave: f.string({ maxLength: 60, label: 'Company leave', description: 'The company leave that took days of this absence: they count once, as company leave, and the absence was shortened, split or ended.' }),
+    splitFrom: f.string({ maxLength: 60, label: 'Split from', description: 'The absence this one was part of before company leave split it; it keeps that one’s decision.' }),
     team: f.string({ maxLength: 300, label: 'Team', description: 'The team@1 ref of HR Core the employment belongs to, for the team calendar’s filter; Leave keeps it in line with HR Core.' }),
     kept: f.boolean({ label: 'Kept by HR', description: 'HR keeps it past its retention date, e.g. for a dispute.', access: { read: [...HR, 'app'], write: [...HR, 'app'] } }),
   },

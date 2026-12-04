@@ -96,6 +96,7 @@ export function AbsencePage({ params }: { params: Record<string, string> }) {
         {a.note ? <Property label={t('note')} value={a.note} /> : null}
         {a.openEnd ? <Property label={t('openEnd')} value={t('openEndHint')} /> : null}
         {a.cancelAsked ? <Property label={t('state')} value={t('cancelAsked')} /> : null}
+        {a.companyLeave ? <Property label={t('type_company-leave')} value={t(a.splitFrom ? 'splitByCompanyLeave' : 'gaveWayToCompanyLeave')} /> : null}
       </Properties>
       {a.type === 'sick' && a.state === 'approved' ? <SickNote absence={a.id} own={own} /> : null}
       <Stack direction="horizontal" gap="sm" wrap>

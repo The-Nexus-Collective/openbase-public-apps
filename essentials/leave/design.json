@@ -673,6 +673,18 @@
           "label": "Cancellation approval",
           "description": "The approval@1 ref of the cancellation request in Approvals."
         },
+        "companyLeave": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Company leave",
+          "description": "The company leave that took days of this absence: they count once, as company leave, and the absence was shortened, split or ended."
+        },
+        "splitFrom": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Split from",
+          "description": "The absence this one was part of before company leave split it; it keeps that one’s decision."
+        },
         "team": {
           "type": "string",
           "maxLength": 300,
@@ -1799,7 +1811,7 @@
     },
     "bookCompanyLeave": {
       "effect": "write",
-      "description": "Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG). People whose days already hold an absence, or who have no account, are left out and listed. HR Core’s company days stay paid closures that take no leave. HR for leave."
+      "description": "Books company leave (Betriebsferien, L22) for everyone of a legal entity whose employment covers the days: each person gets an absence of the type company leave that takes annual leave, booked by HR and approved at once. Rests on a works agreement, named in `reference` (§ 87 (1) no. 5 BetrVG). Leave a person already asked for on those days gives way: those days count once, as company leave; the rest stays, shortened or split in two, and the person is told (`split`). People with another absence o"
     },
     "importDescribe": {
       "effect": "read",
@@ -2083,7 +2095,7 @@
     },
     {
       "id": "R26",
-      "text": "HR books company leave for everyone of a legal entity a shutdown covers, resting on a named works agreement; it takes annual leave like vacation, and people whose days already hold an absence are listed, not booked.",
+      "text": "HR books company leave for everyone of a legal entity a shutdown covers, resting on a named works agreement; it takes annual leave like vacation. Leave the person already asked for on those days gives way, so the days count once, as company leave: what lies before or after stays, split in two where it lies on both sides with the second part keeping the first's decision, a request not decided yet is asked again, and the person is told. People with another absence then (sickness, a release) are listed, not booked.",
       "enforcedBy": [
         "bookCompanyLeave"
       ]
@@ -2961,6 +2973,28 @@
       "given": "HR Core with the departments Engineering (with the team Backend) and Sales; the employee in Backend, a colleague in Sales",
       "when": "both ask for the same two days, a member reads the departments, and HR then moves the employee to Sales",
       "then": "every member reads the departments with the team each belongs to; each absence carries the person's team, so Engineering shows only the employee; after the move the employee's absences from today on carry Sales"
+    },
+    {
+      "id": "S65",
+      "rule": "R26",
+      "covers": [
+        "bookCompanyLeave"
+      ],
+      "expect": "allowed",
+      "given": "a shutdown from 13 to 20 July; the employee's approved vacation from 8 to 14 July, the manager's from 10 to 24 July",
+      "when": "HR books the company leave",
+      "then": "the employee's vacation ends on 12 July and takes 5 days, the company leave takes 8; the manager's is split into 10 to 12 July and 21 to 24 July, the second part approved as the first; the people are told"
+    },
+    {
+      "id": "S66",
+      "rule": "R26",
+      "covers": [
+        "bookCompanyLeave"
+      ],
+      "expect": "allowed",
+      "given": "a shutdown from 13 to 20 July; a colleague's vacation request from 15 to 18 July waiting in Approvals",
+      "when": "HR books the company leave",
+      "then": "the request is withdrawn, marked with the company leave that took its days, and the colleague is told; the company leave takes the 8 days once"
     }
   ],
   "confirmed": true

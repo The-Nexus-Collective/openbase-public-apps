@@ -244,13 +244,13 @@ function CompanyLeave() {
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')
   const [agreement, setAgreement] = useState('')
-  const [result, setResult] = useState<{ booked: number; skipped: unknown[] } | null>(null)
+  const [result, setResult] = useState<{ booked: number; skipped: unknown[]; split: unknown[] } | null>(null)
   const list = entities.data?.entities ?? []
   const chosen = entity || list[0]?.ref || ''
   async function submit() {
-    let out: { booked: number; skipped: unknown[] } | null = null
+    let out: { booked: number; skipped: unknown[]; split: unknown[] } | null = null
     const ok = await attempt(t, async () => {
-      out = (await book.run({ legalEntity: chosen, startDate: from, endDate: until || from, reference: agreement })) as { booked: number; skipped: unknown[] }
+      out = (await book.run({ legalEntity: chosen, startDate: from, endDate: until || from, reference: agreement })) as { booked: number; skipped: unknown[]; split: unknown[] }
     })
     if (ok) setResult(out)
   }
@@ -270,7 +270,11 @@ function CompanyLeave() {
       {result && (
         <Banner
           tone={result.skipped.length ? 'warning' : 'success'}
-          title={[t('bookedCount', { count: String(result.booked) }), ...(result.skipped.length ? [t('skippedCount', { count: String(result.skipped.length) })] : [])].join(' · ')}
+          title={[
+            t('bookedCount', { count: String(result.booked) }),
+            ...(result.split.length ? [t('splitCount', { count: String(result.split.length) })] : []),
+            ...(result.skipped.length ? [t('skippedCount', { count: String(result.skipped.length) })] : []),
+          ].join(' · ')}
         />
       )}
     </Section>

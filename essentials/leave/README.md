@@ -96,7 +96,9 @@ Built-in types every country has: vacation, sick, unpaid, special,
 business trip, training, the home-office day (off until HR switches it
 on, never an absence; L26), company leave (L22: `bookCompanyLeave` books it
 for everyone of a legal entity a shutdown covers, resting on a named works
-agreement; it takes annual leave) and time off in lieu (L27, off until HR switches
+agreement; it takes annual leave; leave a person already asked for on those
+days gives way, so the days count once: it is shortened, split in two or
+withdrawn, and the person is told) and time off in lieu (L27, off until HR switches
 it on): its hours come from Time's overtime account (`overtime-account@1`),
 checked against the balance when asked, drawn as the app when approved and
 released when taken back; Time must allow Leave on its account page. Packs add their statutory types; companies add

@@ -152,6 +152,8 @@ export type AbsenceInput = {
   openEnd?: boolean | null
   /** The requested absence this one replaces when it is edited: left out of the overlap, balance and limits. */
   replaces?: string | null
+  /** Absences this one may lie over because they give way to it (own leave under company leave): left out of the overlap only. */
+  besides?: readonly string[] | null
 }
 
 /** How far ahead an open-ended absence runs until its last day is known. */
@@ -194,7 +196,7 @@ export async function prepareAbsence(input: AbsenceInput, ctx: Ctx) {
     const all = await typesOf(ctx, country)
     // A sickness that interrupts leave may lie over approved leave: it gives those days back once certified (L8, PL12).
     const interrupts = (a: (typeof mine)[number]) => type.interruptsLeave && a.state === 'approved' && all.find((t) => t.key === typeOfAbsence(a))?.counts === 'annual'
-    const clash = mine.find((a) => (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }) && !interrupts(a))
+    const clash = mine.find((a) => !input.besides?.includes(a.id) && (OPEN as readonly string[]).includes(a.state) && overlaps({ from: a.startDate, to: a.endDate }, { from: input.startDate, to: input.endDate }) && !interrupts(a))
     if (clash) throw conflict('Another absence covers some of these days', [`overlaps the absence ${clash.startDate} to ${clash.endDate}`])
 
     if (input.openEnd && type.counts !== 'none') throw invalid('Only a type that takes nothing, such as sickness, is asked for without an end', ['openEnd'])
@@ -441,17 +443,25 @@ export const editAbsence = defineAction(
     const endDate = input.openEnd ? maxDay(input.endDate ?? input.startDate, addDays(maxDay(input.startDate, today()), OPEN_AHEAD_DAYS)) : input.endDate!
     const { data, amount, unit, warning } = await prepareAbsence({ ...input, endDate, person: a.person, employment: a.employment, replaces: a.id }, ctx)
     const { person: _p, employment: _e, bookedBy: _b, state: _s, ...changes } = data
-    const old = a.approval
-    const saved = await absences.update(a.id, { ...changes, approval: null })
-    // The old request in Approvals goes; its withdrawal is ignored, since the absence no longer names it.
-    if (old) {
-      const approval = await formats(ctx).get(old)
-      if (approval && !['approved', 'rejected', 'withdrawn'].includes(String(approval.state))) await formats(ctx).call('approval@1', 'withdraw', { approval: old }, { idempotencyKey: `withdraw:${a.id}:${a.version}` })
-    }
-    await askApproval(ctx, saved, `ask:${a.id}:${saved.version}`)
+    const saved = await changeRequest(ctx, a, changes)
     return { id: saved.id, state: saved.state, amount, unit, warning }
   },
 )
+
+/**
+ * A request that is not decided yet, changed: the old request in Approvals goes and approvers are asked about
+ * what it says now. Its withdrawal is ignored, since the absence no longer names it.
+ */
+export async function changeRequest(ctx: Ctx, a: Absence, changes: Record<string, unknown>): Promise<Absence> {
+  const old = a.approval
+  const saved = await ctx.db.collection('absences').update(a.id, { ...changes, approval: null } as never)
+  if (old) {
+    const approval = await formats(ctx).get(old)
+    if (approval && !['approved', 'rejected', 'withdrawn'].includes(String(approval.state))) await formats(ctx).call('approval@1', 'withdraw', { approval: old }, { idempotencyKey: `withdraw:${a.id}:${a.version}` })
+  }
+  await askApproval(ctx, saved, `ask:${a.id}:${saved.version}`)
+  return saved
+}
 
 export const endAbsence = defineAction(
   app,
@@ -598,6 +608,12 @@ export const onAbsenceCreated = defineTrigger(app, { on: { collection: 'absences
   if (event.kind !== 'record') return
   const a = await ctx.db.collection('absences').get(event.recordId)
   if (!a || a.state !== 'requested') return
+  // The days after company leave of an approved absence stay approved, as the absence they were part of.
+  const whole = a.splitFrom ? await ctx.db.collection('absences').get(a.splitFrom) : null
+  if (whole?.state === 'approved') {
+    await ctx.db.collection('absences').transition(a.id, 'approve', { data: { decidedBy: whole.decidedBy ?? null, decidedAt: whole.decidedAt ?? new Date().toISOString(), approval: whole.approval ?? null } })
+    return
+  }
   await askApproval(ctx, a, `ask:${a.id}`)
 })
 
@@ -690,8 +706,9 @@ export const onAbsenceMoved = defineTrigger(app, { on: { collection: 'absences',
     if (approval?.state === 'pending') await formats(ctx).call('approval@1', 'withdraw', { approval: a.approval }, { idempotencyKey: `withdraw:${a.id}` })
   }
   // An absence booked at once (sickness, HR's or the manager's booking, a type without approval) needs no news; a decision does.
-  const decided = a.state === 'approved' && (a.approval || (a.decidedBy && a.decidedBy !== a.person))
-  const key: Key | null = decided ? 'notifyApproved' : a.state === 'rejected' ? 'notifyRejected' : a.state === 'cancelled' ? 'notifyCancelled' : null
+  const decided = a.state === 'approved' && !a.splitFrom && (a.approval || (a.decidedBy && a.decidedBy !== a.person))
+  // Leave company leave took or split was told so by its own notice.
+  const key: Key | null = decided ? 'notifyApproved' : a.state === 'rejected' ? 'notifyRejected' : a.state === 'cancelled' && !a.companyLeave ? 'notifyCancelled' : null
   if (key) await tell(ctx, [a.person], a, key, { period: periodOf(a) })
 })
 

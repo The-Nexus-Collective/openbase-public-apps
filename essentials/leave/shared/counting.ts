@@ -1,4 +1,4 @@
-import { eachDay, round, type Day, type PlannedDay } from '../rules/core'
+import { addDays, eachDay, round, type Day, type PlannedDay } from '../rules/core'
 import type { AccountUnit } from '../rules/leave'
 
 export type Half = 'none' | 'start' | 'end' | 'both'
@@ -47,3 +47,27 @@ export function sameDays(a: readonly CountedDay[], b: readonly CountedDay[]): bo
 
 /** The total an absence takes. */
 export const totalOf = (days: readonly CountedDay[]) => round(days.reduce((s, d) => s + d.amount, 0), 4)
+
+/** A part of an absence that stays when company leave takes some of its days. */
+export type Part = { startDate: Day; endDate: Day; half: Half; days: CountedDay[]; amount: number }
+
+/**
+ * What stays of an absence when company leave from `from` to `to` takes its days (L22, Till 2026-12-03): the
+ * days before the shutdown and the days after it, each as they were counted. A half day stays where its end
+ * stays. A part that takes nothing (only days off) goes, so a request never stays as days off alone.
+ */
+export function partsOutside(a: { startDate: Day; endDate: Day; half: Half; days: readonly CountedDay[] }, from: Day, to: Day): { before: Part | null; after: Part | null } {
+  const part = (start: Day, end: Day, half: Half): Part | null => {
+    if (end < start) return null
+    const days = a.days.filter((d) => d.date >= start && d.date <= end)
+    const amount = totalOf(days)
+    return amount > 0 ? { startDate: start, endDate: end, half, days, amount } : null
+  }
+  const keepsStart = a.half === 'start' || a.half === 'both'
+  const keepsEnd = a.half === 'end' || a.half === 'both'
+  const dayBefore = addDays(from, -1)
+  const dayAfter = addDays(to, 1)
+  const before = a.startDate < from ? part(a.startDate, a.endDate < from ? a.endDate : dayBefore, a.endDate < from ? a.half : keepsStart ? 'start' : 'none') : null
+  const after = a.endDate > to ? part(a.startDate > to ? a.startDate : dayAfter, a.endDate, a.startDate > to ? a.half : keepsEnd ? 'end' : 'none') : null
+  return { before, after }
+}
