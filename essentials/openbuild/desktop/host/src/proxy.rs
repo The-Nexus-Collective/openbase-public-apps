@@ -403,6 +403,8 @@ fn clone_into(ws: &Workspace, turn: &Turn, dir: &Path) -> std::io::Result<()> {
         .current_dir(&ws.root)
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .stdin(std::process::Stdio::null())
+        // stdout is the bridge's line protocol with the plugin; the CLI's output goes to the log.
+        .stdout(std::process::Stdio::from(std::io::stderr()))
         .status()?;
     if !status.success() {
         return Err(std::io::Error::other(format!("openbase clone: {status}")));

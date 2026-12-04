@@ -97,8 +97,9 @@ pub fn rewrite_query(query: &str, opencode_credential: &str) -> String {
 }
 
 /// A request a browser made, which the routes of OpenCode's and the CLI's credentials never take.
+/// Not `sec-fetch-mode`: Node's fetch sends it (`cors`) on every request of the CLI.
 pub fn from_browser(headers: &[(String, String)]) -> bool {
-    header(headers, "sec-fetch-site").is_some() || header(headers, "sec-fetch-mode").is_some() || header(headers, "origin").is_some()
+    header(headers, "sec-fetch-site").is_some() || header(headers, "sec-fetch-dest").is_some() || header(headers, "origin").is_some()
 }
 
 /// Whether a Bearer token, an `x-api-key` or a Basic password is the run's placeholder.
@@ -247,6 +248,23 @@ mod tests {
         assert!(!from_app(&other_origin, "", host, "s3cret"));
         let page = h(&[("Host", host), ("Authorization", &auth), ("Origin", "https://crm.example")]);
         assert!(!from_app(&page, "", host, "s3cret"));
+    }
+
+    #[test]
+    fn the_cli_is_no_browser() {
+        let node_fetch = h(&[
+            ("Host", "127.0.0.1:4100"),
+            ("Authorization", "Bearer obph_1"),
+            ("Accept", "*/*"),
+            ("Sec-Fetch-Mode", "cors"),
+            ("User-Agent", "node"),
+        ]);
+        assert!(!from_browser(&node_fetch));
+        let git = h(&[("Host", "127.0.0.1:4100"), ("User-Agent", "git/2.47.0"), ("Git-Protocol", "version=2")]);
+        assert!(!from_browser(&git));
+        assert!(from_browser(&h(&[("Sec-Fetch-Mode", "cors"), ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Dest", "empty")])));
+        assert!(from_browser(&h(&[("Sec-Fetch-Dest", "document")])));
+        assert!(from_browser(&h(&[("Origin", "https://evil.example")])));
     }
 
     #[test]
