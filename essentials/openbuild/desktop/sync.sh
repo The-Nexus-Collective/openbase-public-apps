@@ -154,6 +154,14 @@ edit "$configure" 1 's/^(  if \(customUserData\) \{\n    app\.setPath\("sessionD
 edit "$electron/src/renderer/desktop-app.tsx" 1 's/^      \.\.\.\(activeSidecar\(\) \? \[sidecarServer\] : \[\]\),\n/      ...(OPENBUILD_LOCAL_SERVER \&\& activeSidecar() ? [sidecarServer] : []),\n/m'
 edit "$electron/src/renderer/desktop-app.tsx" 1 's/^(export function DesktopApp\(props)/const OPENBUILD_LOCAL_SERVER = false as boolean\n\n$1/m'
 
+# The window's startup screens show OpenBuild's mark where OpenCode shows its logo and wordmark.
+splash="$electron/src/renderer/startup/splash.tsx"
+cp "$here/brand/hicolor/256x256/apps/openbuild.png" "$electron/src/renderer/startup/openbuild-mark.png"
+edit "$splash" 1 's/^import \{ Splash \} from "\@opencode\/ui\/logo"\nimport \{ Wordmark \} from "\@opencode\/ui\/wordmark"\n/import mark from ".\/openbuild-mark.png"\n/m'
+edit "$splash" 1 's/<Splash class="w-16 h-20 opacity-50 animate-pulse" \/>/<img src={mark} alt="" class="size-16 rounded-[16px] opacity-50 animate-pulse" \/>/'
+edit "$splash" 1 's/^( *)<Wordmark\n(?:.*\n)*? *\/>\n/$1<img src={mark} alt="" class="mx-auto block size-[72px] rounded-[18px] opacity-50" \/>\n/m'
+edit "$electron/src/renderer/index.html" 1 's/<title data-sm>OpenCode<\/title>/<title data-sm>OpenBuild<\/title>/'
+
 cp "$here/electron-builder.openbuild.ts" "$electron/electron-builder.openbuild.ts"
 
 finish "OpenBuild (OpenCode $tag)"

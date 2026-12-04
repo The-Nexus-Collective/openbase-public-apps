@@ -42,7 +42,9 @@ pub fn opencode_config(s: &Setup) -> Value {
     let mut policies = Vec::new();
     policies.extend(deny_all_but("provider.use", "openbase"));
     policies.extend(deny_all_but("mcp.use", "openbase"));
-    for action in ["plugin.use", "websearch.use", "integration.connect", "integration.use"] {
+    // OpenCode also checks a configured provider against `integration.use` under the provider's own id.
+    policies.extend(deny_all_but("integration.use", "openbase"));
+    for action in ["plugin.use", "websearch.use", "integration.connect"] {
         policies.push(json!({ "action": action, "resource": "*", "effect": "deny" }));
     }
     let root = s.root.to_string_lossy();
@@ -141,6 +143,9 @@ mod tests {
         assert!(policies.contains(&json!({ "action": "provider.use", "resource": "*", "effect": "deny" })));
         assert!(policies.contains(&json!({ "action": "provider.use", "resource": "openbase", "effect": "allow" })));
         assert!(policies.contains(&json!({ "action": "plugin.use", "resource": "*", "effect": "deny" })));
+        let integration: Vec<_> = policies.iter().filter(|p| p["action"] == "integration.use").collect();
+        assert_eq!(integration.last().unwrap()["resource"], "openbase");
+        assert_eq!(integration.last().unwrap()["effect"], "allow");
         assert_eq!(config["mcp"]["servers"]["openbase"]["command"], json!(["/opt/node", "/opt/cli/index.js", "mcp"]));
         assert_eq!(config["mcp"]["servers"]["openbase"]["environment"]["OPENBASE_KEY"], "ph");
         assert_eq!(config["share"], "disabled");
