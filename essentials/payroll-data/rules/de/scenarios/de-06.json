@@ -1,0 +1,29 @@
+{
+  "id": "de-06",
+  "obligations": [
+    "PD16"
+  ],
+  "title": "A mini job paid 650 euros in 2026 is above the limit",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2026-06-01",
+    "regular": {
+      "amount": 650,
+      "currency": "EUR"
+    },
+    "category": "de.mini-job"
+  },
+  "expect": {
+    "band": "transition-zone",
+    "findings": [
+      {
+        "rule": "de.PD16.limit-exceeded",
+        "data": {
+          "pay": 650,
+          "limit": 603
+        }
+      }
+    ]
+  }
+}

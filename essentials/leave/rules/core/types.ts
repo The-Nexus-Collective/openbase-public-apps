@@ -1,5 +1,5 @@
-// Shared by Leave and Time: this folder is identical in both apps, checked by scripts/essentials/rules-core.mjs.
-// Change it in both apps in one pull request (docs/designs/hr-bundle/country-rule-packs.md, 6.1).
+// Shared by Leave, Time and Payroll data: this folder is identical in the three apps, checked by scripts/essentials/rules-core.mjs.
+// Change it in all three apps in one pull request (docs/designs/hr-bundle/country-rule-packs.md, 6.1).
 
 /** A calendar day, `YYYY-MM-DD`. */
 export type Day = string
@@ -28,8 +28,19 @@ export const VALUE_UNITS = [
   'count',
   'flag',
   'list',
+  /** An amount with its currency, `{ amount, currency }`: a limit, a ceiling, a monthly minimum wage. */
+  'money',
+  /** An amount per hour with its currency, `{ amount, currency }`: an hourly minimum wage. */
+  'money-per-hour',
+  /** A difference of rates, e.g. a surcharge of 0.6 points on a contribution rate. */
+  'percentage-points',
+  /** A day of the month, 1–31: "by the 15th". */
+  'day-of-month',
 ] as const
 export type ValueUnit = (typeof VALUE_UNITS)[number]
+
+/** The value of a `money` or `money-per-hour` row; `currency` is ISO 4217, e.g. EUR or PLN. */
+export type Money = { amount: number; currency: string }
 
 /** One row of a pack's table: what the law says from one day to another. */
 export type DatedValue = {
@@ -139,7 +150,7 @@ export type Finding = {
   data: Readonly<Record<string, string | number>>
 }
 
-/** Asked by the core in both apps: until which day a record must be kept; null while that is not known yet (still employed). */
+/** Asked by the core in every app: until which day a record must be kept; null while that is not known yet (still employed). */
 export type Retention = (input: { record: string; facts: Facts; date: Day }) => Day | null
 
 export type PackBase = {

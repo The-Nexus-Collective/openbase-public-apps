@@ -1,0 +1,15 @@
+{
+  "id": "de-13",
+  "obligations": [
+    "PD45",
+    "PD49"
+  ],
+  "title": "Master data is kept while the employment runs",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "master-data",
+    "date": "2026-05-01"
+  },
+  "expect": null
+}

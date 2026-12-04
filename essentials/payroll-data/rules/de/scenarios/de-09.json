@@ -1,0 +1,26 @@
+{
+  "id": "de-09",
+  "obligations": [
+    "PD21"
+  ],
+  "title": "Regular pay of 1,200 euros lies in the transition zone: a hint",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2026-06-01",
+    "regular": {
+      "amount": 1200,
+      "currency": "EUR"
+    },
+    "category": "de.regular"
+  },
+  "expect": {
+    "band": "transition-zone",
+    "findings": [
+      {
+        "rule": "de.PD21.in-zone",
+        "severity": "info"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "id": "de-03",
+  "obligations": [
+    "PD17"
+  ],
+  "title": "An apprentice is outside the minimum wage",
+  "fn": "minimumWage",
+  "facts": {
+    "relationship": "apprentice"
+  },
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 1000,
+        "currency": "EUR"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": null
+  },
+  "expect": []
+}

@@ -1,0 +1,22 @@
+{
+  "id": "pl-05",
+  "obligations": [
+    "PL79"
+  ],
+  "title": "Overtime pay does not count: base pay of 4,806 with overtime left out meets the minimum",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 4806,
+        "currency": "PLN"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": "pl.employment"
+  },
+  "expect": []
+}

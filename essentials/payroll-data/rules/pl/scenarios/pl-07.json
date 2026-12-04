@@ -1,0 +1,24 @@
+{
+  "id": "pl-07",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "First employed before 2019 without ZUS OSW and RIA: fifty years",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-06-30",
+    "start": "2015-03-01",
+    "flags": [
+      {
+        "kind": "records-50-years",
+        "from": "2015-03-01",
+        "to": null
+      }
+    ]
+  },
+  "input": {
+    "record": "master-data",
+    "date": "2027-06-30"
+  },
+  "expect": "2077-12-31"
+}

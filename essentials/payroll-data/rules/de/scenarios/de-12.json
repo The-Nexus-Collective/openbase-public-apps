@@ -1,0 +1,14 @@
+{
+  "id": "de-12",
+  "obligations": [
+    "PD46"
+  ],
+  "title": "An export of May 2026 is a voucher, kept eight years: until the end of 2034",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "export",
+    "date": "2026-06-05"
+  },
+  "expect": "2034-12-31"
+}

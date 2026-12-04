@@ -1,0 +1,33 @@
+{
+  "id": "de-01",
+  "obligations": [
+    "PD17"
+  ],
+  "title": "A full-time salary of 2,400 euros in 2026 is below 13.90 an hour",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 2400,
+        "currency": "EUR"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": "de.regular"
+  },
+  "expect": [
+    {
+      "rule": "de.PD17.minimum-wage",
+      "severity": "warning",
+      "to": "hr",
+      "data": {
+        "rate": 13.85,
+        "minimum": 13.9,
+        "currency": "EUR"
+      }
+    }
+  ]
+}

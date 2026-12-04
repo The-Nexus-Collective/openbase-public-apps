@@ -1,0 +1,17 @@
+{
+  "id": "de-14",
+  "obligations": [
+    "PD45",
+    "PD49"
+  ],
+  "title": "After an exit on 31 March 2027, master data is kept until the end of 2033, then deleted",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-03-31"
+  },
+  "input": {
+    "record": "master-data",
+    "date": "2026-05-01"
+  },
+  "expect": "2033-12-31"
+}

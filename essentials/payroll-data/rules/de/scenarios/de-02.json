@@ -1,0 +1,22 @@
+{
+  "id": "de-02",
+  "obligations": [
+    "PD17"
+  ],
+  "title": "An hourly wage of 14.60 in 2027 meets the minimum",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2027-01-01",
+      "counting": null,
+      "hourly": {
+        "amount": 14.6,
+        "currency": "EUR"
+      },
+      "hours": null
+    },
+    "category": "de.regular"
+  },
+  "expect": []
+}

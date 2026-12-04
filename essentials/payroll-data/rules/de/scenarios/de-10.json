@@ -1,0 +1,26 @@
+{
+  "id": "de-10",
+  "obligations": [
+    "PD16"
+  ],
+  "title": "Regular pay of 500 euros without a category is below the mini-job limit: a hint",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2026-06-01",
+    "regular": {
+      "amount": 500,
+      "currency": "EUR"
+    },
+    "category": null
+  },
+  "expect": {
+    "band": "mini-job",
+    "findings": [
+      {
+        "rule": "de.PD16.below-limit",
+        "severity": "info"
+      }
+    ]
+  }
+}

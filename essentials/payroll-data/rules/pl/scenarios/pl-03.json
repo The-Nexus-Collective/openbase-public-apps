@@ -1,0 +1,30 @@
+{
+  "id": "pl-03",
+  "obligations": [
+    "PL78"
+  ],
+  "title": "A mandate contract at 31 złoty an hour in 2026 is below 31.40",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": null,
+      "hourly": {
+        "amount": 31,
+        "currency": "PLN"
+      },
+      "hours": null
+    },
+    "category": "pl.mandate"
+  },
+  "expect": [
+    {
+      "rule": "pl.PL78.minimum-hourly",
+      "data": {
+        "rate": 31,
+        "minimum": 31.4
+      }
+    }
+  ]
+}

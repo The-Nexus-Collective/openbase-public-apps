@@ -1,6 +1,6 @@
-// Shared by Leave and Time: this folder is identical in both apps, checked by scripts/essentials/rules-core.mjs.
+// Shared by Leave, Time and Payroll data: this folder is identical in the three apps, checked by scripts/essentials/rules-core.mjs.
 import { addDays, isDay } from './dates'
-import { VALUE_UNITS, type DatedValue, type Day, type PackBase, type Room, type Span, type Value, type Values } from './types'
+import { VALUE_UNITS, type DatedValue, type Day, type Money, type PackBase, type Room, type Span, type Value, type Values } from './types'
 
 /** Thrown when a calculation reads a value no row covers, or two rows cover. A bug in the table, never a default. */
 export class MissingValue extends Error {
@@ -39,6 +39,28 @@ export function roomOf(rooms: readonly Room[], key: string, on: Day): Room | nul
   return rooms.find((r) => r.key === key && covers(r, on)) ?? null
 }
 
+/** The amount and currency of a money value, or null when it is not one. */
+export function moneyOf(value: Value | undefined): Money | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const { amount, currency } = value as { amount?: unknown; currency?: unknown }
+  return typeof amount === 'number' && Number.isFinite(amount) && typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? { amount, currency } : null
+}
+
+/** What is wrong with the shape of a row's value for its unit; only the units whose shape the core fixes are checked. */
+function shapeProblem(row: DatedValue): string | null {
+  switch (row.unit) {
+    case 'money':
+    case 'money-per-hour':
+      return moneyOf(row.value) ? null : 'not { amount, currency } with a number and an ISO 4217 code'
+    case 'percentage-points':
+      return typeof row.value === 'number' && Number.isFinite(row.value) ? null : 'not a number'
+    case 'day-of-month':
+      return Number.isInteger(row.value) && (row.value as number) >= 1 && (row.value as number) <= 31 ? null : 'not a day of the month from 1 to 31'
+    default:
+      return null
+  }
+}
+
 const KEY = /^[a-z]{2}\.[a-z]+(\.[a-zA-Z0-9-]+)+$/
 
 /**
@@ -62,6 +84,8 @@ export function tableProblems(pack: Pick<PackBase, 'country' | 'firstDay' | 'val
     if (r.country !== pack.country) out.push(`${at}: country ${r.country} is not ${pack.country}`)
     if (!r.source?.trim()) out.push(`${at}: no source`)
     if (!(VALUE_UNITS as readonly string[]).includes(r.unit)) out.push(`${at}: unknown unit ${r.unit}`)
+    const shape = shapeProblem(r)
+    if (shape) out.push(`${at}: value is ${shape}`)
     if (!isDay(r.validFrom)) out.push(`${at}: validFrom is not a day`)
     if (r.validUntil !== null && !isDay(r.validUntil)) out.push(`${at}: validUntil is not a day`)
     if (r.validUntil !== null && r.validUntil < r.validFrom) out.push(`${at}: ends before it starts`)

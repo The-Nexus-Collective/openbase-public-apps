@@ -1,0 +1,350 @@
+[
+  {
+    "id": "PD1",
+    "title": "Continued pay up to six weeks per illness (§ 3 EFZG)",
+    "carriedBy": "payroll-data",
+    "reason": "Leave counts six weeks per illness and finds its end (built); Payroll data sends the last day of continued pay to the advisor"
+  },
+  {
+    "id": "PD2",
+    "title": "No continued pay in the first four weeks (§ 3 (3) EFZG)",
+    "carriedBy": "payroll-data",
+    "reason": "From `employment@1.startDate`"
+  },
+  {
+    "id": "PD3",
+    "title": "Follow-up illness: six months free or twelve months since the first",
+    "carriedBy": "payroll-data",
+    "reason": "Leave links periods (`followsIllness`); the 6/12-month rule and the insurer's answer are Payroll data's"
+  },
+  {
+    "id": "PD4",
+    "title": "Continued pay is the regular pay, without overtime (§ 4 EFZG)",
+    "carriedBy": "payroll-data",
+    "reason": "Regular hours from HR Core, overtime apart from Time; a hint (P7)"
+  },
+  {
+    "id": "PD5",
+    "title": "Report and certificate; eAU for the statutorily insured (§ 5 EFZG)",
+    "carriedBy": "payroll-data",
+    "reason": "Leave keeps certificates by hand (L10); the insurance type is Payroll data's (P6)"
+  },
+  {
+    "id": "PD6",
+    "title": "Pay certificate (EEL) when the insurer pays sickness benefit (§ 107 SGB IV)",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data supplies the figures; the advisor files (P1)"
+  },
+  {
+    "id": "PD7",
+    "title": "Child sick (§ 45 SGB V) and its pay certificate",
+    "carriedBy": "payroll-data",
+    "reason": "Leave records the days per child (LD15, built); the children are Payroll data's (P5)"
+  },
+  {
+    "id": "PD8",
+    "title": "Employer's top-up to maternity benefit (§ 20 MuSchG)",
+    "carriedBy": "payroll-data",
+    "reason": "Protection periods from Leave's births (L16); the advisor computes"
+  },
+  {
+    "id": "PD9",
+    "title": "U2 reimbursement",
+    "carriedBy": "payroll-data",
+    "reason": "The periods and the top-up; filed by the advisor (P1)"
+  },
+  {
+    "id": "PD10",
+    "title": "U1 reimbursement (≤ 30 employees)",
+    "carriedBy": "payroll-data",
+    "reason": "Headcount per legal entity and year, the U1 flag as a hint"
+  },
+  {
+    "id": "PD11",
+    "title": "Mini-job incapacity to the Minijob-Zentrale",
+    "carriedBy": "payroll-data",
+    "reason": "Mini-job sick periods from Leave and the category"
+  },
+  {
+    "id": "PD12",
+    "title": "eAU content and what a request needs",
+    "carriedBy": "payroll-data",
+    "reason": "Insurer, insurance number, start date (P6)"
+  },
+  {
+    "id": "PD13",
+    "title": "Retrieval only with a system-checked program or completion aid; a third party may be commissioned",
+    "carriedBy": "payroll-data",
+    "reason": "A setting per legal entity: who retrieves; own retrieval postponed (P6, section 8)"
+  },
+  {
+    "id": "PD14",
+    "title": "Not covered by the eAU (private, household mini jobs, abroad)",
+    "carriedBy": "payroll-data",
+    "reason": "Per person and per sick period; Leave asks for paper where no eAU comes"
+  },
+  {
+    "id": "PD15",
+    "title": "Partial incapacity from 1 July 2028 (§ 44c SGB V)",
+    "carriedBy": "postponed",
+    "reason": "Postponed: not in force before 2028. Listed so the model never assumes \"sick = 0 hours\""
+  },
+  {
+    "id": "PD16",
+    "title": "Mini job by the dynamic limit (§ 8 (1a) SGB IV)",
+    "carriedBy": "pack",
+    "functions": [
+      "payBand"
+    ]
+  },
+  {
+    "id": "PD17",
+    "title": "Minimum wage per hour",
+    "carriedBy": "pack",
+    "functions": [
+      "minimumWage"
+    ]
+  },
+  {
+    "id": "PD18",
+    "title": "Unforeseen exceedance, at most two months",
+    "carriedBy": "payroll-data",
+    "reason": "Months above the limit with HR's reason"
+  },
+  {
+    "id": "PD19",
+    "title": "Several jobs added up",
+    "carriedBy": "payroll-data",
+    "reason": "The person's declaration with its date; asked at hire and yearly"
+  },
+  {
+    "id": "PD20",
+    "title": "Short-term employment: three months or 70 days",
+    "carriedBy": "payroll-data",
+    "reason": "Days from Time's months"
+  },
+  {
+    "id": "PD21",
+    "title": "Transition zone up to 2,000 euros",
+    "carriedBy": "pack",
+    "functions": [
+      "payBand"
+    ]
+  },
+  {
+    "id": "PD22",
+    "title": "Mini-job pension exemption request",
+    "carriedBy": "payroll-data",
+    "reason": "The request and revocation with receipt dates, as documents"
+  },
+  {
+    "id": "PD23",
+    "title": "Flat-rate tax for mini jobs",
+    "carriedBy": "payroll-data",
+    "reason": "Flat or ELStAM, per mini job"
+  },
+  {
+    "id": "PD24",
+    "title": "Minimum-wage records",
+    "carriedBy": "time",
+    "reason": "Time records and keeps them (G9, T17); Payroll data names who is a mini job"
+  },
+  {
+    "id": "PD25",
+    "title": "DEÜV registration within six weeks",
+    "carriedBy": "payroll-data",
+    "reason": "Complete master data before the first export; a list of hires without it"
+  },
+  {
+    "id": "PD26",
+    "title": "Immediate registration in listed sectors",
+    "carriedBy": "payroll-data",
+    "reason": "Sector setting per legal entity, a warning before the first day"
+  },
+  {
+    "id": "PD27",
+    "title": "Deregistration within six weeks",
+    "carriedBy": "payroll-data",
+    "reason": "The exit in the month export"
+  },
+  {
+    "id": "PD28",
+    "title": "Interruption report after a full month without pay",
+    "carriedBy": "payroll-data",
+    "reason": "Payroll data finds the first full calendar month without pay from Leave's periods"
+  },
+  {
+    "id": "PD29",
+    "title": "Annual report by 15 February",
+    "carriedBy": "n/a",
+    "reason": "The advisor's software reports from its own results; nothing of ours beyond master data"
+  },
+  {
+    "id": "PD30",
+    "title": "What every report contains",
+    "carriedBy": "payroll-data",
+    "reason": "HR Core has names, birth data, nationality and address (through `personal-details@1`); the keys are Payroll data's (section 2)"
+  },
+  {
+    "id": "PD31",
+    "title": "Other reportable events, dated",
+    "carriedBy": "payroll-data",
+    "reason": "Dated master data, so each change goes out with its date"
+  },
+  {
+    "id": "PD32",
+    "title": "Certificate of employment for unemployment benefit",
+    "carriedBy": "payroll-data",
+    "reason": "HR Core has exit type and notice dates; pay and interruptions from Payroll data and Leave"
+  },
+  {
+    "id": "PD33",
+    "title": "ELStAM at entry",
+    "carriedBy": "payroll-data",
+    "reason": "Tax ID, first or further employment; the birth date from `personal-details@1` (P3)"
+  },
+  {
+    "id": "PD34",
+    "title": "Monthly ELStAM changes",
+    "carriedBy": "n/a",
+    "reason": "The advisor's software retrieves; Payroll data never lets HR type a tax class as the truth"
+  },
+  {
+    "id": "PD35",
+    "title": "ELStAM at exit",
+    "carriedBy": "payroll-data",
+    "reason": "The exit flagged in the export"
+  },
+  {
+    "id": "PD36",
+    "title": "Wage tax return by the 10th",
+    "carriedBy": "payroll-data",
+    "reason": "A close date per legal entity before the advisor's deadline (P8)"
+  },
+  {
+    "id": "PD37",
+    "title": "Wage tax certificate by the end of February",
+    "carriedBy": "payroll-data",
+    "reason": "Tax-free items and days with letter U in the exports"
+  },
+  {
+    "id": "PD38",
+    "title": "Lohnkonto contents",
+    "carriedBy": "payroll-data",
+    "reason": "Unpaid periods from Leave"
+  },
+  {
+    "id": "PD39",
+    "title": "Payroll records per person and year",
+    "carriedBy": "payroll-data",
+    "reason": "Most fields from HR Core; the rest Payroll data's"
+  },
+  {
+    "id": "PD40",
+    "title": "Proofs kept electronically with the payroll records",
+    "carriedBy": "payroll-data",
+    "reason": "Documents per proof; filing in the personnel file waits for the `file` action on `employee@1`"
+  },
+  {
+    "id": "PD41",
+    "title": "Health insurance rate and the insurer's additional rate",
+    "carriedBy": "payroll-data",
+    "reason": "The insurer, dated; rates are the advisor's"
+  },
+  {
+    "id": "PD42",
+    "title": "Care insurance: childless surcharge, reductions per child, proof",
+    "carriedBy": "payroll-data",
+    "reason": "Children with birth dates and proof dates (P5)"
+  },
+  {
+    "id": "PD43",
+    "title": "Contribution ceilings and the insurance threshold",
+    "carriedBy": "payroll-data",
+    "reason": "A hint when pay crosses the threshold"
+  },
+  {
+    "id": "PD44",
+    "title": "Other rates and levies",
+    "carriedBy": "n/a",
+    "reason": "The advisor's software holds them (P1)"
+  },
+  {
+    "id": "PD45",
+    "title": "Lohnkonto kept six years after the last entry",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "PD46",
+    "title": "Tax records: 10, 8 or 6 years (§ 147 AO)",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "PD47",
+    "title": "Payroll records until after the last audit (§ 28f SGB IV)",
+    "carriedBy": "payroll-data",
+    "reason": "The date of the last audit per legal entity"
+  },
+  {
+    "id": "PD48",
+    "title": "Minimum-wage records two years",
+    "carriedBy": "time",
+    "reason": "T17"
+  },
+  {
+    "id": "PD49",
+    "title": "Deletion after the longest period",
+    "carriedBy": "pack",
+    "functions": [
+      "retention"
+    ]
+  },
+  {
+    "id": "PD50",
+    "title": "Payment in lieu on exit",
+    "carriedBy": "payroll-data",
+    "reason": "Days from Leave's `exitFigures` (built); the money is the advisor's"
+  },
+  {
+    "id": "PD51",
+    "title": "Tax-free night, Sunday and holiday premiums (§ 3b EStG)",
+    "carriedBy": "payroll-data",
+    "reason": "Hours per window from Time (built); mapping to wage types here"
+  },
+  {
+    "id": "PD52",
+    "title": "Company pension by conversion",
+    "carriedBy": "payroll-data",
+    "reason": "A pay component in HR Core; provider and contract as a note. Hint only"
+  },
+  {
+    "id": "PD53",
+    "title": "Garnishment",
+    "carriedBy": "payroll-data",
+    "reason": "The order as an HR-only document; the advisor computes"
+  },
+  {
+    "id": "PD54",
+    "title": "Posting abroad, A1",
+    "carriedBy": "postponed",
+    "reason": "Postponed from M3: rare at 20–200 people; HR keeps the certificate as a document"
+  },
+  {
+    "id": "PD55",
+    "title": "Short-time work",
+    "carriedBy": "postponed",
+    "reason": "Postponed from M3: only in a crisis; hours lost would come from Time"
+  },
+  {
+    "id": "PD56",
+    "title": "Unpaid leave over a month ends insurance",
+    "carriedBy": "payroll-data",
+    "reason": "A finding from Leave's unpaid periods"
+  }
+]

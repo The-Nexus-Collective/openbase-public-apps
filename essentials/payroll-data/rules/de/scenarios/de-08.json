@@ -1,0 +1,28 @@
+{
+  "id": "de-08",
+  "obligations": [
+    "PD21"
+  ],
+  "title": "A Midijob paid 2,100 euros is above the transition zone",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2026-06-01",
+    "regular": {
+      "amount": 2100,
+      "currency": "EUR"
+    },
+    "category": "de.midijob"
+  },
+  "expect": {
+    "band": "regular",
+    "findings": [
+      {
+        "rule": "de.PD21.outside-zone",
+        "data": {
+          "upper": 2000
+        }
+      }
+    ]
+  }
+}

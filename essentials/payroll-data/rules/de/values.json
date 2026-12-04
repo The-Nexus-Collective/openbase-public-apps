@@ -1,0 +1,479 @@
+{
+  "values": [
+    {
+      "key": "de.minijob.limit",
+      "value": {
+        "amount": 556,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2025-01-01",
+      "validUntil": "2025-12-31",
+      "source": "§ 8 (1a) SGB IV: 12.82 × 130 / 3 = 555.53, rounded up",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html"
+    },
+    {
+      "key": "de.minijob.limit",
+      "value": {
+        "amount": 603,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2026-01-01",
+      "validUntil": "2026-12-31",
+      "source": "§ 8 (1a) SGB IV: 13.90 × 130 / 3 = 602.33, rounded up",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html"
+    },
+    {
+      "key": "de.minijob.limit",
+      "value": {
+        "amount": 633,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2027-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1a) SGB IV: 14.60 × 130 / 3 = 632.67, rounded up",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html"
+    },
+    {
+      "key": "de.minijob.shortTermDays",
+      "value": 70,
+      "unit": "workdays",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) no. 2 SGB IV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.minijob.shortTermMonths",
+      "value": 3,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) no. 2 SGB IV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.minijob.unforeseenMonths",
+      "value": 2,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1b) SGB IV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__8.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.pay.minimumWage",
+      "value": {
+        "amount": 12.82,
+        "currency": "EUR"
+      },
+      "unit": "money-per-hour",
+      "validFrom": "2025-01-01",
+      "validUntil": "2025-12-31",
+      "source": "§ 1 no. 2 MiLoV4",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/milov_4/"
+    },
+    {
+      "key": "de.pay.minimumWage",
+      "value": {
+        "amount": 13.9,
+        "currency": "EUR"
+      },
+      "unit": "money-per-hour",
+      "validFrom": "2026-01-01",
+      "validUntil": "2026-12-31",
+      "source": "§ 1 no. 1 MiLoV5",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/milov_5/"
+    },
+    {
+      "key": "de.pay.minimumWage",
+      "value": {
+        "amount": 14.6,
+        "currency": "EUR"
+      },
+      "unit": "money-per-hour",
+      "validFrom": "2027-01-01",
+      "validUntil": null,
+      "source": "§ 1 no. 2 MiLoV5",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/milov_5/"
+    },
+    {
+      "key": "de.records.lohnkontoYears",
+      "value": 6,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 41 (1) EStG: to the end of the sixth calendar year after the last entry",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/estg/__41.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.records.payrollAfterAuditYears",
+      "value": 1,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 28f (1) SGB IV: to the end of the calendar year after the last audit",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__28f.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.records.taxVouchersYears",
+      "value": 10,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": "2024-12-31",
+      "source": "§ 147 (3) AO before 2025",
+      "country": "DE",
+      "basis": "law",
+      "checked": "not-verified",
+      "url": "https://www.gesetze-im-internet.de/ao_1977/__147.html",
+      "note": "that version’s text was not read"
+    },
+    {
+      "key": "de.records.taxVouchersYears",
+      "value": 8,
+      "unit": "years",
+      "validFrom": "2025-01-01",
+      "validUntil": null,
+      "source": "§ 147 (3) AO; Art. 97 § 19a (2) EGAO",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/ao_1977/__147.html"
+    },
+    {
+      "key": "de.release.childSickAgeUnder",
+      "value": 12,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 45 (1) SGB V",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_5/__45.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.certificateFromDay",
+      "value": 4,
+      "unit": "calendar-days",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 5 (1) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgfg/__5.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.continuedPayWeeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/entgfg/__3.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.newIllnessFreeMonths",
+      "value": 6,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) sentence 2 no. 1 EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.newIllnessMonths",
+      "value": 12,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (1) sentence 2 no. 2 EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.u1MaxEmployees",
+      "value": 30,
+      "unit": "count",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 1 (1), § 3 (1) AAG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/aag/__1.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.sick.waitingWeeks",
+      "value": 4,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 3 (3) EFZG",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.ss.careChildAgeUnder",
+      "value": 25,
+      "unit": "years",
+      "validFrom": "2023-07-01",
+      "validUntil": null,
+      "source": "§ 55 (3) SGB XI",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_11/__55.html",
+      "note": "value primary; the start from AOK"
+    },
+    {
+      "key": "de.ss.careChildlessFromAge",
+      "value": 23,
+      "unit": "years",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 55 (3) SGB XI",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_11/__55.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.ss.deregisterWeeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 8 (1) DEÜV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/de_v/__8.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.ss.immediateSectors",
+      "value": [
+        "construction",
+        "hospitality",
+        "passenger-transport",
+        "freight-transport",
+        "fairground",
+        "building-cleaning",
+        "trade-fair",
+        "meat-industry",
+        "prostitution",
+        "security",
+        "hairdressing-cosmetics"
+      ],
+      "unit": "list",
+      "validFrom": "2026-01-01",
+      "validUntil": null,
+      "source": "§ 28a (4) SGB IV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__28a.html",
+      "note": "list primary; the date (and the earlier list with forestry) from TK"
+    },
+    {
+      "key": "de.ss.insuranceThreshold",
+      "value": {
+        "amount": 77400,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2026-01-01",
+      "validUntil": "2026-12-31",
+      "source": "§ 2 SvBezGrV 2026, § 6 (6) SGB V: a year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/svbezgrv_2026/"
+    },
+    {
+      "key": "de.ss.insuranceThreshold",
+      "value": {
+        "amount": 84150,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2027-01-01",
+      "validUntil": null,
+      "source": "SvBezGrV 2027, approved by the Bundesrat on 2026-11-20 (DRV): a year",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.deutsche-rentenversicherung.de/"
+    },
+    {
+      "key": "de.ss.interruptionAfterFullMonths",
+      "value": 1,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 9 (1) DEÜV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/de_v/__9.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.ss.registerWeeks",
+      "value": 6,
+      "unit": "weeks",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 6 DEÜV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/de_v/__6.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.ss.transitionLower",
+      "value": {
+        "amount": 556.01,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2025-01-01",
+      "validUntil": "2025-12-31",
+      "source": "§ 20 (2) SGB IV: above the mini-job limit",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+    },
+    {
+      "key": "de.ss.transitionLower",
+      "value": {
+        "amount": 603.01,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2026-01-01",
+      "validUntil": "2026-12-31",
+      "source": "§ 20 (2) SGB IV: above the mini-job limit",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+    },
+    {
+      "key": "de.ss.transitionLower",
+      "value": {
+        "amount": 633.01,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2027-01-01",
+      "validUntil": null,
+      "source": "§ 20 (2) SGB IV: above the mini-job limit",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html"
+    },
+    {
+      "key": "de.ss.transitionUpper",
+      "value": {
+        "amount": 2000,
+        "currency": "EUR"
+      },
+      "unit": "money",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 20 (2) SGB IV",
+      "country": "DE",
+      "basis": "law",
+      "checked": "secondary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__20.html",
+      "note": "value primary; the start from the DRV"
+    },
+    {
+      "key": "de.ss.unpaidContinuesMonths",
+      "value": 1,
+      "unit": "months",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 7 (3) SGB IV: insurance continues for a month without pay",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/sgb_4/__7.html",
+      "note": "in force earlier, start not checked"
+    },
+    {
+      "key": "de.tax.returnDay",
+      "value": 10,
+      "unit": "day-of-month",
+      "validFrom": "2023-01-01",
+      "validUntil": null,
+      "source": "§ 41a (1) EStG: the 10th day after the period",
+      "country": "DE",
+      "basis": "law",
+      "checked": "primary",
+      "url": "https://www.gesetze-im-internet.de/estg/__41a.html",
+      "note": "in force earlier, start not checked"
+    }
+  ]
+}

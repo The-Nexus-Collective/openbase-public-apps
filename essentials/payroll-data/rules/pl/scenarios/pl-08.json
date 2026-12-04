@@ -1,0 +1,14 @@
+{
+  "id": "pl-08",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "While the employment runs, nothing is deleted",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "statement",
+    "date": "2026-03-01"
+  },
+  "expect": null
+}

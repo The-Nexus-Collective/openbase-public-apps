@@ -1,0 +1,16 @@
+{
+  "id": "pl-06",
+  "obligations": [
+    "PL32"
+  ],
+  "title": "Employee documentation of someone who left in June 2027 is kept until the end of 2037",
+  "fn": "retention",
+  "facts": {
+    "exit": "2027-06-30"
+  },
+  "input": {
+    "record": "close",
+    "date": "2027-06-30"
+  },
+  "expect": "2037-12-31"
+}

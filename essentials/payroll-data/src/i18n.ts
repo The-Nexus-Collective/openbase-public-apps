@@ -1,0 +1,58 @@
+import { useMe } from '@openbase/app-sdk/react'
+import { notify, useStrings } from '@openbase/app-sdk/ui'
+import { OpenBaseError } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { moneyOf, type Value } from '../rules/core'
+import { strings, type Key } from '../shared/strings'
+
+export function useT() {
+  const { t, locale } = useStrings(strings)
+  return { t, locale }
+}
+
+export type T = ReturnType<typeof useT>['t']
+
+/** Runs an action and tells the person in their language when it fails. */
+export async function attempt(t: T, run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (err) {
+    const status = err instanceof OpenBaseError ? err.status : 0
+    const key: Key = status === 403 ? 'errorForbidden' : status === 409 ? 'errorConflict' : status === 400 ? 'errorInvalid' : 'errorFailed'
+    void notify({ message: t(key), tone: 'danger' })
+    return false
+  }
+}
+
+/** The signed-in person's payroll roles: workspace admins have both. */
+export function useRoles(): { admin: boolean; payroll: boolean; me: string | null; loading: boolean } {
+  const { user, access } = useMe(app)
+  const admin = Boolean(access?.isAdmin || access?.roles.includes('payrollAdmin'))
+  return { admin, payroll: admin || Boolean(access?.roles.includes('payroll')), me: user?.id ?? null, loading: access === null }
+}
+
+export function formatDate(iso: string | null | undefined, locale: string): string {
+  if (!iso) return ''
+  const d = iso.length === 10 ? new Date(`${iso}T12:00:00Z`) : new Date(iso)
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : {}) }).format(d)
+}
+
+export function formatMoney(amount: number, currency: string, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount)
+}
+
+const UNITLESS = new Set(['count', 'ratio', 'flag', 'list'])
+
+/** A value of the country rules in the person's language: money with its currency, lists joined, flags as yes or no. */
+export function formatValue(t: T, value: Value, unit: string, locale: string): string {
+  const money = moneyOf(value)
+  if (money) return unit === 'money-per-hour' ? t('perHour', { amount: formatMoney(money.amount, money.currency, locale) }) : formatMoney(money.amount, money.currency, locale)
+  if (typeof value === 'boolean') return value ? t('yes') : t('no')
+  if (typeof value === 'number') return UNITLESS.has(unit) ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value) : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${t(`unit_${unit.replace(/-/g, '_')}` as Key)}`
+  if (Array.isArray(value)) return value.map(String).join(', ')
+  return String(value)
+}
+
+export const RULES_TEXT = { reviewed: 'rulesReviewed', 'not-reviewed': 'rulesNotReviewed', 'no-rules': 'rulesNone', 'no-country': 'rulesNoCountry' } as const satisfies Record<string, Key>
+export type RulesState = keyof typeof RULES_TEXT

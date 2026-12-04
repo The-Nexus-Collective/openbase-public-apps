@@ -1,4 +1,4 @@
-// Shared by Leave and Time: this folder is identical in both apps, checked by scripts/essentials/rules-core.mjs.
+// Shared by Leave, Time and Payroll data: this folder is identical in the three apps, checked by scripts/essentials/rules-core.mjs.
 export * from './types'
 export * from './dates'
 export * from './values'

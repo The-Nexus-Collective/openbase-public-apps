@@ -1,0 +1,291 @@
+{
+  "summary": "Payroll data prepares payroll for every employment HR Core holds and hands it to the tax advisor or the accounting office; it never computes pay, tax or contributions (P1). Its rules follow the country of the employment's legal entity: Germany and Poland as country packs of dated values (the minimum wage, the mini-job limit and transition zone, deadlines, retention periods), each row with its source; any other country gets the neutral pack, and HR sees which rules apply and that they are not yet reviewed by a lawyer (CP1). Settings per legal entity are dated: who is not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). Values the law sets are never stored per company. The roles: Payroll admin sets up legal entities; Payroll keeps master data, closes months and makes exports. Later steps add the payroll master data with self-service, narrow answers for Leave and Time, the month close, the exports, retention and the import.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "access": {
+        "read": [
+          "role:payrollAdmin",
+          "role:payroll",
+          "app"
+        ],
+        "write": [
+          "role:payrollAdmin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "legalEntity": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Legal entity",
+          "description": "The legal-entity@1 ref as HR Core gave it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "search": true,
+          "label": "Name",
+          "description": "The legal entity’s name when the setting was saved."
+        },
+        "validFrom": {
+          "type": "date",
+          "required": true,
+          "label": "Valid from"
+        },
+        "notOnPayroll": {
+          "type": "json",
+          "label": "Not on payroll",
+          "description": "Relationships of HR Core that this legal entity does not pay through payroll, e.g. [\"contractor\"]. Everyone else with an employment of the legal entity is."
+        },
+        "variableItems": {
+          "type": "enum",
+          "values": [
+            "previous-month",
+            "same-month"
+          ],
+          "label": "Variable items from",
+          "description": "previous-month (default): overtime, premiums and hours of the month before go with this month’s payroll; same-month for companies that pay later (P8)."
+        },
+        "payDay": {
+          "type": "number",
+          "min": 1,
+          "max": 31,
+          "integer": true,
+          "label": "Payday",
+          "description": "Day of the month pay is due; in Poland by the 10th of the next month at the latest (art. 85 § 2 KP)."
+        },
+        "reminderDay": {
+          "type": "number",
+          "min": 1,
+          "max": 28,
+          "integer": true,
+          "label": "Close reminder on day",
+          "description": "Day of the month on which people with the payroll role are reminded to close the month before."
+        },
+        "proration": {
+          "type": "enum",
+          "values": [
+            "calendar-days",
+            "thirty-days",
+            "working-days"
+          ],
+          "label": "Pro rata hint by",
+          "description": "How the hint for an entry or exit month divides pay: calendar days, 30 days or working days (P7). The payroll software’s result counts."
+        },
+        "note": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Note"
+        }
+      },
+      "unique": [
+        [
+          "legalEntity",
+          "validFrom"
+        ]
+      ],
+      "guarantees": {
+        "revision": true
+      }
+    }
+  },
+  "roles": {
+    "payrollAdmin": {
+      "label": "Payroll admin",
+      "description": "HR: sets up payroll per legal entity and does everything the payroll role does.",
+      "default": "admin"
+    },
+    "payroll": {
+      "label": "Payroll",
+      "description": "Keeps payroll master data, closes months and makes the exports."
+    }
+  },
+  "actions": {
+    "lawValues": {
+      "effect": "read",
+      "description": "The values of a country’s payroll rules in force on a day (today when `on` is empty), each with its unit, the day it applies from and until, its source and whether the source was checked: the minimum wage, the mini-job limit, deadlines and retention periods. Never stored per company; a change in the law is a new row of the pack."
+    },
+    "legalEntityList": {
+      "effect": "read",
+      "description": "The legal entities HR Core shares with the caller, each with its name, country, whether country rules apply (reviewed, not reviewed, no rules, no country: until a lawyer reviewed them HR sees a notice, CP1) and the payroll categories of its country."
+    },
+    "saveSettings": {
+      "effect": "write",
+      "description": "Saves a legal entity’s payroll settings from a day on: relationships not paid through payroll, where variable items come from (the month before by default, P8), payday, the day of the close reminder and how the pro rata hint divides pay (P7). The same day again replaces that row. Payroll admins only."
+    }
+  },
+  "contracts": {
+    "asks": {
+      "employee@1": {
+        "for": "the person behind an employment and their Openbase account"
+      },
+      "employment@1": {
+        "for": "personnel number, legal entity, relationship, start, exit and cost centre of each employment paid through payroll"
+      },
+      "legal-entity@1": {
+        "for": "the legal entities payroll is prepared for, and the country that picks the country rule pack"
+      },
+      "location@1": {
+        "for": "the establishment an employment belongs to"
+      },
+      "working-time@1": {
+        "for": "weekly hours and FTE, for the minimum-wage check and the pro rata hint"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Only payroll admins and workspace admins change payroll settings of a legal entity; the payroll role reads them; nobody else reads them.",
+      "enforcedBy": [
+        "saveSettings",
+        "settings.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Settings are checked before they are kept: payday 1 to 31, reminder day 1 to 28, only HR Core's relationships, only legal entities HR Core shares.",
+      "enforcedBy": [
+        "saveSettings"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A settings row applies from its day until the next row of the same legal entity; the same day again replaces it; before the first row the defaults apply.",
+      "enforcedBy": [
+        "saveSettings"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Each legal entity shows whether country rules apply and whether a lawyer reviewed them, and the payroll categories of its country; only people with a payroll role list them.",
+      "enforcedBy": [
+        "legalEntityList"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The law's values are read from the country pack by day, each with its source and whether it was checked; never stored per company.",
+      "enforcedBy": [
+        "lawValues"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a German legal entity in HR Core",
+      "when": "a payroll admin saves payday 28 and variable items from the same month from 1 January 2027",
+      "then": "the row is kept with the legal entity's name and people with the payroll role read it, but may not change it"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "an employee without a payroll role",
+      "when": "they save settings or list them",
+      "then": "the save is refused and they read no rows"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "a Polish legal entity",
+      "when": "a payroll admin saves payday 32 and the relationship freelancer",
+      "then": "the save is refused naming both"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "refused",
+      "given": "a legal entity HR Core does not share",
+      "when": "a payroll admin saves settings for it",
+      "then": "the save is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "saveSettings"
+      ],
+      "expect": "allowed",
+      "given": "a row from 1 January 2028",
+      "when": "a payroll admin saves the same day again",
+      "then": "that row is replaced, not doubled"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [],
+      "expect": "allowed",
+      "given": "rows from January and July 2027",
+      "when": "the settings of March, August and December 2026 are read",
+      "then": "January's row applies in March, July's in August, the defaults before January"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "legalEntityList"
+      ],
+      "expect": "allowed",
+      "given": "a German, a Polish and a Dutch legal entity",
+      "when": "a payroll admin lists them",
+      "then": "Germany and Poland have rules not yet reviewed with their categories, the Netherlands no rules"
+    },
+    {
+      "id": "S8",
+      "rule": "R4",
+      "covers": [
+        "legalEntityList",
+        "lawValues"
+      ],
+      "expect": "refused",
+      "given": "an employee without a payroll role",
+      "when": "they list legal entities or law values",
+      "then": "both are refused"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "lawValues"
+      ],
+      "expect": "allowed",
+      "given": "the German and Polish packs",
+      "when": "a payroll admin reads the values on 1 June 2026, 1 June 2027 and 1 January 2027",
+      "then": "the German minimum wage is 13.90 then 14.60 euros with its source, the Polish monthly minimum 4,950 złoty"
+    },
+    {
+      "id": "S10",
+      "rule": "R5",
+      "covers": [
+        "lawValues"
+      ],
+      "expect": "allowed",
+      "given": "the neutral pack",
+      "when": "a payroll admin reads the values of the Netherlands",
+      "then": "there are none"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

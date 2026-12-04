@@ -1,0 +1,31 @@
+{
+  "id": "pl-01",
+  "obligations": [
+    "PL78"
+  ],
+  "title": "A full-time salary of 4,800 złoty in 2026 is below the minimum of 4,806",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 4800,
+        "currency": "PLN"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": "pl.employment"
+  },
+  "expect": [
+    {
+      "rule": "pl.PL78.minimum-wage",
+      "data": {
+        "pay": 4800,
+        "minimum": 4806,
+        "currency": "PLN"
+      }
+    }
+  ]
+}

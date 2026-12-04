@@ -1,0 +1,22 @@
+{
+  "id": "pl-04",
+  "obligations": [
+    "PL78"
+  ],
+  "title": "A contract for a specific task has no minimum wage",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 1000,
+        "currency": "PLN"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": "pl.specific-task"
+  },
+  "expect": []
+}

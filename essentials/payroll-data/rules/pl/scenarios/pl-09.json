@@ -1,0 +1,14 @@
+{
+  "id": "pl-09",
+  "obligations": [
+    "PL91"
+  ],
+  "title": "December 2026’s export: the payment deadline falls in 2027, kept until the end of 2032",
+  "fn": "retention",
+  "facts": {},
+  "input": {
+    "record": "export",
+    "date": "2026-12-31"
+  },
+  "expect": "2032-12-31"
+}

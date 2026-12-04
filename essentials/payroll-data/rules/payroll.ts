@@ -1,0 +1,67 @@
+import { moneyOf, type Day, type Facts, type Finding, type Money, type PackBase, type Values } from './core'
+
+/**
+ * Payroll data's side of the country packs (checklist P2). A pack is pure: it
+ * reads facts, values and the figures the core hands it and answers what
+ * payroll preparation should flag. It never computes pay, tax or
+ * contributions (P1): its answers are hints for HR and the tax advisor or
+ * accounting office, labelled "for checking" where they are amounts.
+ */
+
+/** The pay of one month that counts toward the minimum wage, as the core collected it from HR Core and Time. */
+export type MonthPay = {
+  /** The month, its first day. */
+  month: Day
+  /** Agreed pay of the month that counts toward the minimum wage: base pay and the components HR marked as counting. */
+  counting: Money | null
+  /** Agreed hourly rate, for the hourly paid. */
+  hourly: Money | null
+  /** Hours the pay is for: Time's worked hours, else the contractual hours of the month. */
+  hours: number | null
+}
+
+/** A payroll category of one country (Q23): DE mini job, Midijob, short-term…; PL the ZUS title of the contract. */
+export type Category = { key: string; /** The category a payroll band check expects, if any. */ band?: Band }
+
+/** Where a month's regular pay lies against the country's limits. */
+export type Band = 'mini-job' | 'transition-zone' | 'regular'
+
+export type PayrollPack = PackBase & {
+  /** Every finding code the pack can produce, each with a string in every language. */
+  rules: readonly string[]
+  /** The payroll categories HR chooses from for an employment of this country; empty: none. */
+  categories: readonly Category[]
+  /** Minimum wage of a month (DE per hour, PL per month by FTE). A hint at the close, never a block (P7). */
+  minimumWage(input: { facts: Facts; pay: MonthPay; category: string | null }): readonly Finding[]
+  /** The band of a month's regular pay and what does not fit the person's category (DE PD16, PD21). */
+  payBand(input: { facts: Facts; month: Day; regular: Money | null; category: string | null }): { band: Band | null; findings: readonly Finding[] }
+}
+
+export const PAYROLL_FUNCTIONS = ['minimumWage', 'payBand', 'retention'] as const
+
+/** The record classes Payroll data keeps, each with its own retention (PD45–PD49, PL32, PL91). */
+export const RECORD_CLASSES = ['master-data', 'statement', 'close', 'export'] as const
+export type RecordClass = (typeof RECORD_CLASSES)[number]
+
+/** A money value of a pack's table. Throws when the row is not money: a bug in the table, never a default. */
+export function money(values: Values, key: string, on: Day): Money {
+  const m = moneyOf(values.get(key, on))
+  if (!m) throw new Error(`${key} is not a money value on ${on}`)
+  return m
+}
+
+export const cents = (n: number): number => Math.round(n * 100) / 100
+
+/** The contractual hours of a month from working-time@1: weekly hours × 13 / 3, the usual monthly factor. */
+export function monthlyHours(facts: Facts, month: Day): number | null {
+  const wt = facts.workingTime.find((w) => w.from <= month && (w.to === null || w.to >= month)) ?? facts.workingTime[0]
+  return wt ? cents((wt.weeklyHours * 13) / 3) : null
+}
+
+/** The FTE of the employment on a day; 1 when HR Core gave none. */
+export function fteOn(facts: Facts, on: Day): number {
+  const wt = facts.workingTime.find((w) => w.from <= on && (w.to === null || w.to >= on)) ?? facts.workingTime[0]
+  return wt?.fte ?? 1
+}
+
+export const finding = (rule: string, on: Day, data: Record<string, string | number> = {}, severity: Finding['severity'] = 'warning'): Finding => ({ rule, severity, to: 'hr', on, data })

@@ -1,0 +1,59 @@
+import { useState } from 'react'
+import { useReadAction } from '@openbase/app-sdk/react'
+import { Banner, EmptyState, Page, Select, Stack, Table, Text, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Value } from '../../rules/core'
+import type { Key } from '../../shared/strings'
+import { formatDate, formatValue, useRoles, useT } from '../i18n'
+
+type Row = { key: string; value: Value; unit: string; validFrom: string; validUntil: string | null; source: string; url: string | null; checked: string; note: string | null }
+
+const valueKey = (key: string) => `value_${key.replace(/[.-]/g, '_')}` as Key
+const checkedKey = (checked: string) => `checked_${checked.replace(/-/g, '_')}` as Key
+
+/** The law values of a country in force on a day, with their sources: what the checks and hints read. */
+export function RulesPage() {
+  const { t, locale } = useT()
+  const { payroll } = useRoles()
+  const [country, setCountry] = useState('DE')
+  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
+  const res = useReadAction<{ items: Row[]; reviewed: boolean; unverified: number }>(app, 'lawValues', payroll ? { country, on } : null, { collections: [] })
+  const items = res.data?.items ?? []
+  return (
+    <Page title={t('rules')} subtitle={t('rulesHint')} icon="scale">
+      <Stack gap="md">
+        <Stack direction="horizontal" wrap gap="md">
+          <Select label={t('country')} value={country} options={[{ value: 'DE', label: t('countryDE') }, { value: 'PL', label: t('countryPL') }]} onChange={setCountry} />
+          <TextField label={t('on')} type="date" value={on} onChange={setOn} />
+        </Stack>
+        {res.data && !res.data.reviewed && (
+          <Banner tone="warning" title={t('notReviewedTitle')}>
+            {t('unverifiedRows', { n: res.data.unverified })}
+          </Banner>
+        )}
+        {items.length ? (
+          <Table
+            columns={[
+              { key: 'name', label: t('valueName') },
+              { key: 'value', label: t('value'), width: 'sm' },
+              { key: 'since', label: t('validFrom'), width: 'sm' },
+              { key: 'source', label: t('source') },
+              { key: 'checked', label: t('checked'), width: 'sm' },
+            ]}
+            rows={items.map((r) => ({
+              id: `${r.key}:${r.validFrom}`,
+              name: t(valueKey(r.key)),
+              value: formatValue(t, r.value, r.unit, locale),
+              since: formatDate(r.validFrom, locale),
+              source: r.source,
+              checked: t(checkedKey(r.checked)),
+            }))}
+          />
+        ) : (
+          <EmptyState icon="scale" title={t('noValues')} />
+        )}
+        <Text tone="muted">{t('notLegalAdvice')}</Text>
+      </Stack>
+    </Page>
+  )
+}

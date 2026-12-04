@@ -1,0 +1,21 @@
+{
+  "id": "de-05",
+  "obligations": [
+    "PD16"
+  ],
+  "title": "A mini job at 603 euros in 2026 stays a mini job",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2026-06-01",
+    "regular": {
+      "amount": 603,
+      "currency": "EUR"
+    },
+    "category": "de.mini-job"
+  },
+  "expect": {
+    "band": "mini-job",
+    "findings": []
+  }
+}

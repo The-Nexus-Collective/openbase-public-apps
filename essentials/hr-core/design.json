@@ -4381,11 +4381,9 @@
     },
     {
       "id": "R13",
-      "text": "A personnel number is unique within its legal entity. A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.",
+      "text": "A personnel number is unique within its legal entity.",
       "enforcedBy": [
-        "employments.unique(legalEntity,personnelNumber)",
-        "hire",
-        "legalEntities.nextPersonnelNumber"
+        "employments.unique(legalEntity,personnelNumber)"
       ]
     },
     {
@@ -4450,11 +4448,10 @@
     },
     {
       "id": "R21",
-      "text": "A location has an address and may name the legal entity that runs it (a shared office names none) and its coordinates, so apps that check where people clock in can find it.",
+      "text": "A location has an address and may name the legal entity that runs it; a shared office names none.",
       "enforcedBy": [
         "saveLocation",
-        "deleteLegalEntity",
-        "orgData"
+        "deleteLegalEntity"
       ]
     },
     {
@@ -4520,6 +4517,14 @@
         "workingTimes.fte",
         "legalEntities.fullTimeHours",
         "locations.fullTimeHours"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "A legal entity that numbers automatically gives each hire without a personnel number the next free one from its counter; numbers typed by hand are skipped and no number is given twice.",
+      "enforcedBy": [
+        "hire",
+        "legalEntities.nextPersonnelNumber"
       ]
     },
     {
@@ -4765,11 +4770,10 @@
     },
     {
       "id": "R55",
-      "text": "A team has a code, a description and up to three leads, all people of HR Core: the lead, a co-lead and a deputy lead. Looking for the people of a team finds those of the teams inside it too.",
+      "text": "A team has a code, a description, a lead and a deputy lead; looking for the people of a team finds those of the teams inside it too.",
       "enforcedBy": [
         "saveTeam",
-        "listPeople",
-        "orgData"
+        "listPeople"
       ]
     },
     {
@@ -4809,8 +4813,16 @@
       ]
     },
     {
+      "id": "R60",
+      "text": "A location may name its coordinates, so apps that check where people clock in can find it.",
+      "enforcedBy": [
+        "saveLocation",
+        "orgData"
+      ]
+    },
+    {
       "id": "R61",
-      "text": "A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year. Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.",
+      "text": "A reminder HR set up reaches whom HR chose once per date, on its day before or after the date it counts from, a week late at most when the daily run missed days; birthdays and work anniversaries come every year.",
       "enforcedBy": [
         "saveReminder",
         "listReminders",
@@ -4825,6 +4837,13 @@
         "listReminders",
         "reminders.hr",
         "reminders.access"
+      ]
+    },
+    {
+      "id": "R63",
+      "text": "Only HR of the whole company sets up reminders for everyone; they count from a date of each person who works here.",
+      "enforcedBy": [
+        "saveReminder"
       ]
     },
     {
@@ -4916,6 +4935,14 @@
         "saveHrTeam",
         "hrTeams.own",
         "employees.teamHr"
+      ]
+    },
+    {
+      "id": "R73",
+      "text": "A team has up to three leads: the lead, a co-lead and a deputy lead, all people of HR Core.",
+      "enforcedBy": [
+        "saveTeam",
+        "orgData"
       ]
     },
     {
@@ -5051,11 +5078,17 @@
     },
     {
       "id": "R87",
-      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled. A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52; a change in percent is shown only against an entry with the same interval and currency.",
+      "text": "Base pay is dated per employment: a monthly salary (12 to 15 salaries a year), a yearly salary or an hourly wage, gross, from its day until the next entry. The first entry is the hire. An entry on the same day today or before corrects it; a second one ahead is refused; only entries that have not started are cancelled.",
       "enforcedBy": [
         "setPay",
         "removePay",
-        "payEntries.validFrom",
+        "payEntries.validFrom"
+      ]
+    },
+    {
+      "id": "R88",
+      "text": "A year of base pay is a monthly salary times its salaries a year, a yearly salary as it is, or an hourly wage times the weekly hours of that day times 52. A change in percent is shown only against an entry with the same interval and currency.",
+      "enforcedBy": [
         "personPay",
         "payEntries.interval"
       ]
@@ -5128,13 +5161,11 @@
     },
     {
       "id": "R95",
-      "text": "A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else. Approvers read it in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.",
+      "text": "Approvers read a proposal in the proposer's language, each changed field before and after. Lines about personal details are confidential, and health values never leave HR Core. While the workspace set no steps, HR with the personal-details right decides contact and personal details, the manager working time and org changes.",
       "enforcedBy": [
         "savePersonalDetails",
         "proposeWorkingTime",
-        "assign",
-        "proposals.access",
-        "personProposals"
+        "assign"
       ]
     },
     {
@@ -5146,6 +5177,14 @@
         "legalEntities.approveOrgChanges",
         "proposals.lifecycle",
         "proposals.readers"
+      ]
+    },
+    {
+      "id": "R97",
+      "text": "A proposal is read by the person, whoever proposed it, the HR who would make the change (for personal details only those with that right) and HR of the workspace; nobody else.",
+      "enforcedBy": [
+        "proposals.access",
+        "personProposals"
       ]
     },
     {
@@ -5703,7 +5742,7 @@
     },
     {
       "id": "S45",
-      "rule": "R13",
+      "rule": "R29",
       "given": "A legal entity numbers from 1001",
       "when": "HR hires Ada without a number, Bea with 1002 by hand, then Cid without a number, and Dan at an entity that numbers by hand",
       "then": "Ada gets 1001, Bea 1002, Cid 1003, the counter is at 1004; Dan has no number",
@@ -6198,7 +6237,7 @@
     },
     {
       "id": "S87",
-      "rule": "R21",
+      "rule": "R60",
       "given": "The Marienplatz office is at 48.1374, 11.5755",
       "when": "HR saves it and a member reads the organisation",
       "then": "The member gets the coordinates; a latitude of 123 is refused",
@@ -6241,7 +6280,7 @@
     },
     {
       "id": "S90",
-      "rule": "R61",
+      "rule": "R63",
       "given": "Jo started three years ago today",
       "when": "An HR team tries a reminder for everyone, HR sets one on each work anniversary to the manager",
       "then": "The team is refused; Jo’s manager hears of three years at the company",
@@ -6380,7 +6419,7 @@
     },
     {
       "id": "S102",
-      "rule": "R55",
+      "rule": "R73",
       "given": "Lea, Cora and Dirk work here",
       "when": "HR makes them lead, co-lead and deputy lead of a team",
       "then": "Every member reads all three in the organisation",
@@ -6627,7 +6666,7 @@
     },
     {
       "id": "S123",
-      "rule": "R87",
+      "rule": "R88",
       "given": "A part-timer of 20 hours a week paid by the hour",
       "when": "HR reads their pay, then changes it to a yearly salary in another currency",
       "then": "The year is the wage times 20 times 52; the yearly salary counts as it is and shows no change in percent; wrong amounts, dates and salaries a year are refused",
@@ -6769,7 +6808,7 @@
     },
     {
       "id": "S144",
-      "rule": "R95",
+      "rule": "R97",
       "expect": "allowed",
       "given": "A proposal of working time that waits",
       "when": "The person and HR read it",
@@ -6804,7 +6843,7 @@
     },
     {
       "id": "S147",
-      "rule": "R95",
+      "rule": "R97",
       "expect": "refused",
       "given": "A proposal of working time that waits",
       "when": "A colleague reads it or the person's proposals",

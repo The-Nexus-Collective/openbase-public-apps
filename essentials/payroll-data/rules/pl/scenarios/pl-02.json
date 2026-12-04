@@ -1,0 +1,34 @@
+{
+  "id": "pl-02",
+  "obligations": [
+    "PL78"
+  ],
+  "title": "Half time at 2,500 złoty in 2027 meets half the minimum of 4,950",
+  "fn": "minimumWage",
+  "facts": {
+    "workingTime": [
+      {
+        "from": "2020-01-01",
+        "to": null,
+        "kind": "fixed",
+        "weeklyHours": 20,
+        "daysPerWeek": 5,
+        "fte": 0.5,
+        "contractualLeave": null
+      }
+    ]
+  },
+  "input": {
+    "pay": {
+      "month": "2027-02-01",
+      "counting": {
+        "amount": 2500,
+        "currency": "PLN"
+      },
+      "hourly": null,
+      "hours": null
+    },
+    "category": "pl.employment"
+  },
+  "expect": []
+}

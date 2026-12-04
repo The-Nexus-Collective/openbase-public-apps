@@ -1,0 +1,22 @@
+{
+  "id": "de-04",
+  "obligations": [
+    "PD17"
+  ],
+  "title": "Time’s worked hours set the hourly rate: 2,400 euros for 160 hours is 15 an hour",
+  "fn": "minimumWage",
+  "facts": {},
+  "input": {
+    "pay": {
+      "month": "2026-03-01",
+      "counting": {
+        "amount": 2400,
+        "currency": "EUR"
+      },
+      "hourly": null,
+      "hours": 160
+    },
+    "category": "de.regular"
+  },
+  "expect": []
+}

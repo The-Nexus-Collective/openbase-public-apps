@@ -1,0 +1,21 @@
+{
+  "id": "de-07",
+  "obligations": [
+    "PD16"
+  ],
+  "title": "The same 620 euros is a mini job in 2027, when the limit is 633",
+  "fn": "payBand",
+  "facts": {},
+  "input": {
+    "month": "2027-01-01",
+    "regular": {
+      "amount": 620,
+      "currency": "EUR"
+    },
+    "category": "de.mini-job"
+  },
+  "expect": {
+    "band": "mini-job",
+    "findings": []
+  }
+}

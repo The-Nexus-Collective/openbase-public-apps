@@ -1,0 +1,6 @@
+{
+  "name": "Dane płacowe",
+  "subtitle": "Przygotuj listę płac, nie przepisuj",
+  "description": "Przygotowanie list płac dla Niemiec i Polski: dane płacowe, których nie prowadzi żadna inna aplikacja, dane każdego miesiąca z HR Core, nieobecności i czasu pracy, zamknięcie miesiąca dla każdego podmiotu z listą kontrolną dla każdej osoby oraz pliki, które odczytuje doradca podatkowy lub biuro rachunkowe. Przepisy krajowe z datowanymi wartościami i źródłami sprawdzają płacę minimalną i limit minijob; wynagrodzenie, podatek i składki oblicza program biura.",
+  "releaseNotes": "Dane płacowe jako aplikacja eksperymentalna: ustawienia dla każdego podmiotu i przepisy krajowe Niemiec i Polski z datowanymi wartościami i źródłami, jeszcze niesprawdzone przez prawnika."
+}

@@ -1,4 +1,4 @@
-// Shared by Leave and Time: this folder is identical in both apps, checked by scripts/essentials/rules-core.mjs.
+// Shared by Leave, Time and Payroll data: this folder is identical in the three apps, checked by scripts/essentials/rules-core.mjs.
 import type { Country, Day, PackBase, Settings, Value } from './types'
 
 /** ISO 3166-1 alpha-2 in capitals, or null for anything else. */
