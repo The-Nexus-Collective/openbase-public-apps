@@ -1063,7 +1063,7 @@ export default defineApp({
       'employee@1': {
         collection: 'employees',
         fields: { firstName: 'firstName', lastName: 'lastName', displayName: 'displayName', title: 'title', account: 'account', workEmail: 'workEmail' },
-        actions: {},
+        actions: { file: 'fileFromApp' },
         states: { joining: ['joining'], active: ['active'], departing: ['departing'], former: ['former'] },
       },
       'employment@1': {

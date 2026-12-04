@@ -1,4 +1,5 @@
 import type { ContractDefinition } from '@openbase/app-sdk'
+import { SYSTEM_CATEGORIES } from './shared/documents'
 import { EXIT_TYPES, PROBATION_OUTCOMES } from './shared/exits'
 import { COMPONENT_KINDS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { GENDER_DIMENSIONS, GENDER_MEASURES } from './shared/gender-figures'
@@ -26,7 +27,31 @@ export const employeeContract: ContractDefinition = {
     account: { type: 'person' },
     workEmail: { type: 'string' },
   },
-  actions: {},
+  actions: {
+    // Added while apps used employee@1 in live (ADR 0007 §7, ADR 0015): optional for holders; a person sends the document, so not for apps as themselves.
+    file: {
+      description:
+        'Files a document into the person’s personnel file: a signed contract, a payslip, a certificate, a reference. `document` is a file grant of the calling app for the calling person; the holder keeps a copy of the bytes, so the file stays whatever the calling app does later. `category` is a system category of the file: contract, reference, payroll, identity, qualification, health, correspondence or other; the holder decides who besides HR sees it and how long it is kept. Only HR of the person may file (health data only HR with the personal-details right), or the person themself where the category lets them upload. With `acknowledge` the person is asked to confirm reading it; `notify: false` files it without telling the person. Answers the holder’s id of the filed document.',
+      input: {
+        type: 'object',
+        properties: {
+          employee: { type: 'string', ref: 'employee@1' },
+          document: { type: 'string', format: 'document' },
+          category: { type: 'string', enum: [...SYSTEM_CATEGORIES] },
+          title: text(200),
+          date,
+          comment: text(2000),
+          validUntil: date,
+          acknowledge: { type: 'boolean' },
+          notify: { type: 'boolean' },
+        },
+        required: ['employee', 'document', 'category', 'title'],
+      },
+      output: { type: 'object', properties: { id: text(100) }, required: ['id'] },
+      target: 'employee',
+      optional: true,
+    },
+  },
   states: { joining: {}, active: {}, departing: {}, former: {} },
   events: {
     joining: { when: 'enters joining' },

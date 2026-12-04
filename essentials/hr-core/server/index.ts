@@ -14,7 +14,7 @@ import { addNote, disabilityList, personData, removeHire, removeNote } from './r
 import { accountJoined, inviteAccounts } from './accounts'
 import { accountEnded, accountRestored, confirmAccessEnds, saveAccessSettings } from './access'
 import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutPhones } from './phone-access'
-import { acknowledgeDocument, addDocument, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
+import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
 import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
@@ -273,6 +273,7 @@ export default createWorker(app, {
     personnelFile,
     documentCategoryList,
     addDocument,
+    fileFromApp,
     updateDocument,
     removeDocument,
     acknowledgeDocument,

@@ -279,6 +279,56 @@ export const addDocument = defineAction(
   },
 )
 
+/**
+ * Another app files a document into a person's file (`employee@1` `file`,
+ * ADR 0007 §7, ADR 0015): a signed contract, a payslip, a certificate. The
+ * person who runs the calling app sends a file grant; HR Core copies the
+ * bytes, so the file stays whatever the other app does later. Who may is as
+ * for addDocument: HR of the person (health data only with the
+ * personal-details right), or the person themself in a category that lets
+ * them upload. An app calling as itself has no person and sends no files.
+ */
+export const fileFromApp = defineAction(
+  app,
+  {
+    title: 'File a document from another app',
+    description:
+      'Files a document another app hands over (a file grant) into a person’s file under a system category (contract, reference, payroll, identity, qualification, health, correspondence, other), with title, date, comment and an optional valid-until date, as the person who runs that app: HR of the person (health data only with the personal-details right), or the person themself where the category lets them upload. HR Core keeps a copy of the bytes and their SHA-256. With acknowledge the person is asked to confirm reading it; the person is told about a document they can see unless notify is false. Returns the document’s id.',
+    effect: 'write',
+    input: {
+      employee: f.ref('employees', { required: true, label: 'Person' }),
+      document: f.document({ required: true, label: 'Document' }),
+      category: f.enum(SYSTEM_CATEGORIES, { required: true, label: 'Category' }),
+      title: f.string({ required: true, maxLength: 200, label: 'Title' }),
+      date: f.date({ label: 'Date', description: 'The document’s own date; default today.' }),
+      comment: f.text({ maxLength: 2000, label: 'Comment' }),
+      validUntil: f.date({ label: 'Valid until' }),
+      acknowledge: f.boolean({ label: 'Ask to confirm reading' }),
+      notify: f.boolean({ label: 'Tell the person', description: 'Default true when the person sees the category.' }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.app) throw forbidden('A document is filed by a person; an app acting as itself cannot hand one over')
+    const person = await personOf(ctx, input.employee)
+    const scope = await hrScope(ctx)
+    const categories = isAnyHr(scope) && scope.all ? await ensureCategories(ctx) : await listAll(ctx, 'documentCategories')
+    const category = categories.find((c) => c.system === input.category)
+    if (!category) throw conflict('The personnel file has no such category yet; HR of the whole company opens the settings once to set it up')
+    if (category.archived) throw conflict('This category takes no new documents')
+    const hr = await hrFor(ctx, scope, person.id, category)
+    const self = Boolean(person.account) && person.account === ctx.user.id
+    if (!hr && !(self && category.person === 'upload')) {
+      throw forbidden(self ? 'You add documents only to categories that let you upload' : 'Only HR of this person files documents here; health data needs the personal-details right')
+    }
+    const { file, bytes } = await ctx.files.openDocument(input.document as Parameters<Ctx['files']['openDocument']>[0])
+    if (bytes.byteLength > 25 * 1024 * 1024) throw invalid('A document is at most 25 MB', ['document: at most 25 MB'])
+    const stored = (await ctx.files.upload({ collection: 'personnelDocuments', field: 'file', name: file.name, contentType: file.contentType ?? 'application/octet-stream' }, bytes)) as FileRef
+    const doc = await fileDocument(ctx, person, category, { ...input, file: stored, source: 'app', acknowledge: hr ? Boolean(input.acknowledge) : false })
+    if (!hr) await tellHrAboutUpload(ctx, person, doc, category)
+    return { id: doc.id }
+  },
+)
+
 /** Files a stored file into a person's file and keeps the SHA-256 of its bytes; the caller checked who may. */
 export async function fileDocument(
   ctx: Ctx,

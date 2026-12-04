@@ -14,7 +14,7 @@ actions, rules and scenarios.
 
 | Contract | Collection | What |
 |---|---|---|
-| `employee@1` | `employees` | The person: legal name, called name, academic title, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. |
+| `employee@1` | `employees` | The person: legal name, called name, academic title, Openbase account, work email. States joining → active → departing → former, derived from the employments; a rehire makes a former person joining again. Action `file`: another app files a document into the person's file (a file grant, a system category, title, date), as the person running it, with the rights of filing in HR Core; HR Core keeps a copy and its SHA-256. |
 | `employment@1` | `employments` | One working relationship with one legal entity; the values of the org entry valid today, and the exit type (sensitive: only HR with the exits right reads it). States hired → active → leaving → left (final), from the start and exit dates. Action `hire`; without a legal entity it takes the one running the location, else the default one. Action `ageBands(employment, from, to)`: age bands (under 15, 16, 17, 18 or none), never the date of birth (a band boundary still shows a young worker's birthday); a birthday on 29 February counts as 28 February for a Polish legal entity, 1 March otherwise; apps call it as themselves for employments HR lets them read. `leaveSeniorityFrom`: the day leave seniority counts from, entered by HR from proofs (Poland, PQ3); read by the person, HR and reader apps such as Leave, not by managers. |
 | `legal-entity@1` | `legalEntities` | The companies of the group; a default one is created with the first person. |
 | `team@1` | `teams` | Nested teams with lead and cost centre. |
@@ -136,6 +136,16 @@ may keep its documents for a period of its own, counted from the exit year or
 the document's year; HR with the deletion right deletes what is due, and a
 document kept for a legal dispute holds back the deletion of the person. The
 person and HR download a whole file as one ZIP.
+
+Other apps file into it through `employee@1` `file` (`fileFromApp`): Payroll
+data its payslips, Onboarding signed contracts and certificates, References
+the reference. The calling app hands over a file grant for the person running
+it; HR Core copies the bytes, so the document stays whatever the other app
+does later, and files it under a system category with `source: 'app'`. The
+rights are those of filing in HR Core (HR of the person, health data only
+with the personal-details right, or the person where the category lets them
+upload, then HR reviews it). An app acting as itself files nothing. Polish
+file parts A–E (PL41) are not modelled yet.
 
 A document may carry a valid-until date (a work permit, a first-aid
 certificate). Its readers are reminded the category's notice days before it
