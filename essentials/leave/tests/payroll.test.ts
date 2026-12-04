@@ -105,4 +105,25 @@ describe('absences for payroll (absence-payroll@1, L19)', () => {
     await hr.action('allowPayrollApp', { app: TEST_APPS.caller.id, legalEntity: c.entity, allowed: false })
     await expect(caller.action('payrollMonth', { legalEntity: c.entity, month: '2033-03' })).rejects.toMatchObject({ status: 403 })
   })
+
+  it('[S72] a named app reads the leave account at the end of a day: absences count with their days up to it, later years do not show', async () => {
+    type Balance = { unit: string; available: number; lines: { year: number; part: string; granted: number; taken: number; left: number; expiresOn: string | null }[] }
+    await hr.action<Made>('requestAbsence', { type: 'vacation', startDate: '2027-10-11', endDate: '2027-10-15', half: 'end', person: people.colleague.id })
+    await settle()
+    await expect(caller.action('payrollBalance', { employment: c.eColleague, on: '2027-10-31' })).rejects.toMatchObject({ status: 403 })
+    await expect(as('employee').action('payrollBalance', { employment: c.eColleague, on: '2027-10-31' })).rejects.toMatchObject({ status: 403 })
+    await hr.action('allowPayrollApp', { app: TEST_APPS.caller.id, legalEntity: c.entity, allowed: true })
+    const at = (on: string) => caller.action<Balance>('payrollBalance', { employment: c.eColleague, on })
+    // The order of use takes the older year's days first, so the taken days are summed over every year.
+    const taken = (b: Balance) => b.lines.reduce((s, l) => s + l.taken, 0)
+    const [before, during, after] = [await at('2027-10-08'), await at('2027-10-13'), await at('2027-10-31')]
+    expect(after.unit).toBe('days')
+    expect(after.lines.every((l) => l.year <= 2027)).toBe(true)
+    expect(after.lines.filter((l) => l.year === 2027).reduce((s, l) => s + l.granted, 0)).toBe(30)
+    expect(taken(during) - taken(before)).toBe(3)
+    expect(taken(after) - taken(before)).toBe(4.5)
+    expect(before.available - after.available).toBe(4.5)
+    expect(await hr.action('payrollBalance', { employment: c.eColleague, on: '2027-10-31' })).toEqual(after)
+    await hr.action('allowPayrollApp', { app: TEST_APPS.caller.id, legalEntity: c.entity, allowed: false })
+  })
 })

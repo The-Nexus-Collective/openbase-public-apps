@@ -95,7 +95,10 @@ Till releases it. What it does and why is in
   (`payrollMonth`) answers the approved absences of one legal entity in one
   month, cut at its borders, with the type key, the payroll category, the
   absent days (a half day 0.5), the planned hours, what each takes and each
-  day, at most 500 a page; `exit` (`payrollExit`) the figures at the end of
+  day, at most 500 a page; `balance` (`payrollBalance`) the leave account as it
+  stood at the end of a day (for the export, the month's last day: absences
+  with their days up to it, HR's adjustments dated up to it, parts expired by
+  then; later years left out); `exit` (`payrollExit`) the figures at the end of
   an employment. People with "HR (leave)" read them; an app only once HR
   names it for a legal entity (or every one) under Setup → Payroll apps
   (`allowPayrollApp`, kept in `payrollReaders`, the contract's records). The

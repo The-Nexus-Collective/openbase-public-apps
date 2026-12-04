@@ -321,3 +321,44 @@ export function shortfall(state: AccountState, days: readonly CountedDay[]): num
   }
   return round(short, 4)
 }
+
+/**
+ * The account as it stood at the end of `on` (absence-payroll@1 `balance`): the rules' grants up to that day,
+ * the approved absences' days up to it, HR's adjustments and payouts dated on or before it, and what had expired
+ * by then. Everything the rules post is computed again for that day, so nothing posted later (a grant ahead, a
+ * booking of a later day) counts. Years after the day's leave year are left out.
+ */
+export function balanceOn(state: AccountState, on: Day): { unit: AccountUnit['unit']; lines: Line[]; available: number } {
+  const unit = state.pack.unit({ facts: state.facts, on: on < state.facts.start ? state.facts.start : on }).unit
+  if (on < state.facts.start) return { unit, lines: [], available: 0 }
+  const absences = state.absences
+    .filter((a) => a.state === 'approved' && a.startDate <= on)
+    .map((a) => {
+      const days = daysOf(a).filter((d) => d.date <= on)
+      return { ...a, days, amount: round(days.reduce((s, d) => s + d.amount, 0), 4) }
+    })
+  const asOf: AccountState = {
+    ...state,
+    today: on,
+    // Only what a person decided stays: HR's adjustments and payouts up to the day. What the rules post is planned again.
+    posted: standing(state.posted).filter((e) => (e.kind === 'adjustment' || e.kind === 'payout') && (e.on ?? '') <= on),
+    absences,
+    notices: state.notices.filter((n) => n.on <= on),
+    sick: state.sick.filter((s) => s.span.from <= on),
+    reductions: state.reductions.filter((r) => r.from <= on),
+  }
+  const plan = planAccount(asOf)
+  const year = leaveYearOf(on, state.yearStart)
+  const lines = new Map<string, Line>()
+  for (const e of [...asOf.posted, ...plan.grants, ...plan.bookings]) {
+    if (e.year > year) continue
+    const k = `${e.year}:${e.part}`
+    const l = lines.get(k) ?? { year: e.year, part: e.part, granted: 0, taken: 0, left: 0, expiresOn: expiryOf(asOf, e.year, e.part) }
+    if (e.amount >= 0) l.granted = round(l.granted + e.amount, 4)
+    else l.taken = round(l.taken - e.amount, 4)
+    l.left = round(l.granted - l.taken, 4)
+    lines.set(k, l)
+  }
+  const available = plan.buckets.filter((b) => b.year <= year && (b.expiresOn === null || b.expiresOn >= on)).reduce((s, b) => s + b.left, 0)
+  return { unit, lines: [...lines.values()].sort((a, b) => a.year - b.year || a.part.localeCompare(b.part)), available: round(available, 4) }
+}

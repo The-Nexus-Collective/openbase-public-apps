@@ -24,7 +24,7 @@ import { sendCertificate } from './certificates'
 import { saveBirth } from './births'
 import { bookCompanyLeave } from './company-leave'
 import { leaveImport } from './import'
-import { allowPayrollApp, payrollApps, payrollExit, payrollMonth } from './payroll'
+import { allowPayrollApp, payrollApps, payrollBalance, payrollExit, payrollMonth } from './payroll'
 import { countryRules } from './rules'
 import { absentDays, absentOn, account, getAbsence, holidays, listAbsences, teams } from './reads'
 import { daily } from './schedule'
@@ -65,6 +65,7 @@ export default createWorker(app, {
     balanceExport,
     payrollMonth,
     payrollExit,
+    payrollBalance,
     payrollApps,
     allowPayrollApp,
     sendCertificate,

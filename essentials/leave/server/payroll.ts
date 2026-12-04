@@ -5,7 +5,7 @@ import { SICK_DETAILS } from '../contract'
 import { addDays, intersect, lastOfMonth, round, yearOf, type Day } from '../rules/core'
 import { typeOfAbsence } from '../shared/catalog'
 import type { CountedDay } from '../shared/counting'
-import { accountLines, ownSickness, stateOf, type AccountState } from './account'
+import { accountLines, balanceOn, ownSickness, stateOf, type AccountState } from './account'
 import { formats, getEmployment, type Employment } from './hr'
 import { forbidden, invalid, isHealth, listAll, notFound, requireHealth, requireHr, today, type Absence, type Ctx } from './model'
 
@@ -190,6 +190,24 @@ export const payrollExit = defineAction(
     if (!employment) throw notFound('Employment')
     await payrollReader(ctx, employment.legalEntity)
     return exitOf(ctx, employment)
+  },
+)
+
+export const payrollBalance = defineAction(
+  app,
+  {
+    description:
+      'absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps.',
+    effect: 'read',
+    api: true,
+    input: { employment: f.string({ required: true, maxLength: 300, label: 'Employment' }), on: f.date({ required: true, label: 'On' }) },
+    output: { unit: f.string({ required: true }), available: f.number({ required: true }), lines: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const employment = await getEmployment(ctx, input.employment)
+    if (!employment) throw notFound('Employment')
+    await payrollReader(ctx, employment.legalEntity)
+    return balanceOn(await stateOf(ctx, employment), input.on)
   },
 )
 

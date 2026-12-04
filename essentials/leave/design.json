@@ -1902,6 +1902,10 @@
     "allowPayrollApp": {
       "effect": "write",
       "description": "Lets an app of the workspace (Payroll data) read the absences of a legal entity, or of every one, for payroll as itself (absence-payroll@1), or takes that back. Only HR (leave, health) lets the sick details go with them. HR for leave."
+    },
+    "payrollBalance": {
+      "effect": "read",
+      "description": "absence-payroll@1 balance: the leave account of an employment as it stood at the end of a day, for payroll the month’s last day: per leave year and part what was granted, taken and left by then, when it expires, and what was available. HR for leave, and apps HR named for its legal entity under Payroll apps."
     }
   },
   "contracts": {
@@ -2280,10 +2284,11 @@
     },
     {
       "id": "R41",
-      "text": "What payroll needs of the absences (payroll category, type, days and hours per month, the figures at exit) is read only by HR for leave and by the apps HR names for a legal entity, never by default; the sick details (certificate, follow-up illness, continued pay and employer days) only by HR (leave, health) and by apps HR (leave, health) let have them. Without them, every kind of sickness reads as sick. absence@1 stays free of reasons.",
+      "text": "What payroll needs of the absences (payroll category, type, days and hours per month, the leave account at a month's end, the figures at exit) is read only by HR for leave and by the apps HR names for a legal entity, never by default; the sick details (certificate, follow-up illness, continued pay and employer days) only by HR (leave, health) and by apps HR (leave, health) let have them. Without them, every kind of sickness reads as sick. absence@1 stays free of reasons.",
       "enforcedBy": [
         "payrollMonth",
         "payrollExit",
+        "payrollBalance",
         "allowPayrollApp",
         "monthExport",
         "exitFigures"
@@ -3139,6 +3144,17 @@
       "given": "HR (leave) without the health role, and an app HR named for one legal entity",
       "when": "HR (leave) tries to let the sick details go with the app, and the app asks for the figures at exit of an employment in another legal entity",
       "then": "both are refused; for an employment of its legal entity the app gets the days left and paid in lieu"
+    },
+    {
+      "id": "S72",
+      "rule": "R41",
+      "covers": [
+        "payrollBalance"
+      ],
+      "expect": "allowed",
+      "given": "a vacation from 11 to 15 October with a half day at the end, and an app HR named for the legal entity",
+      "when": "the app reads the leave account at the end of 8, 13 and 31 October; an employee asks too",
+      "then": "by 13 October three days are taken, by 31 October four and a half, and what is available falls by as much; no year after October's shows; the employee is refused"
     }
   ],
   "confirmed": true

@@ -149,6 +149,37 @@ export const absencePayrollContract: ContractDefinition = {
         required: ['sickDetails', 'absences', 'next'],
       },
     },
+    balance: {
+      description:
+        'The leave account of one employment as it stood at the end of the day `on` (for payroll, the month’s last day): per leave year and part (statutory, contractual, company) what was granted, taken and left by then and when it expires, and what was available on that day, in `unit`. Absences count with their days up to `on`, HR’s adjustments dated up to it, and parts that expired by then are expired; later years are left out. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
+      apps: true,
+      optional: true,
+      input: { type: 'object', properties: { employment: employmentRef, on: date }, required: ['employment', 'on'] },
+      output: {
+        type: 'object',
+        properties: {
+          unit: { type: 'string', enum: ['days', 'hours'] },
+          available: { type: 'number' },
+          lines: {
+            type: 'array',
+            maxItems: 60,
+            items: {
+              type: 'object',
+              properties: {
+                year: { type: 'number', integer: true },
+                part: { type: 'string', enum: ['statutory', 'contractual', 'company'] },
+                granted: { type: 'number' },
+                taken: { type: 'number' },
+                left: { type: 'number' },
+                expiresOn: { type: ['string', 'null'], format: 'date' },
+              },
+              required: ['year', 'part', 'granted', 'taken', 'left', 'expiresOn'],
+            },
+          },
+        },
+        required: ['unit', 'available', 'lines'],
+      },
+    },
     exit: {
       description:
         'The figures at the end of an employment (LD3, LD11, PL15, PL42): the leave year, the days or hours left at the last day (`left`, in `unit`), what payroll pays in lieu (`inLieu`) and the figures the leave or work certificate carries, by the country rules. People with Leave’s HR right, and apps HR named for the employment’s legal entity.',
