@@ -10,6 +10,7 @@ type Import = { id: string; version: number; project: string; name: string; spac
 
 const BATCH = 50
 const FILES = 5
+const MAX_FILE_BYTES = 25 * 1024 * 1024
 const LABEL_MAX = 40
 
 const invalid = (message: string) => new OpenBaseError(400, 'invalid', message)
@@ -242,7 +243,12 @@ async function copyFiles(ctx: Ctx, site: Site, run: Import): Promise<{ copied: n
   let failed = 0
   for (const q of await ctx.db.collection('jiraFiles').list({ where: { import: run.id }, limit: FILES })) {
     if (q.task) {
-      const got = await ctx.http.download({ url: q.url, headers: { authorization: authOf(site) }, collection: 'attachments', field: 'file', name: q.name, timeoutMs: 120_000 })
+      const got = await ctx.http
+        .download({ url: q.url, headers: { authorization: authOf(site) }, collection: 'attachments', field: 'file', name: q.name, timeoutMs: 120_000 })
+        .catch((err: unknown) => {
+          if (err instanceof OpenBaseError && err.code === 'limit' && /larger than/i.test(err.message)) return { file: null }
+          throw err
+        })
       if (got.file) {
         await ctx.db.collection('attachments').insert({ task: q.task, file: got.file, source: q.source }).catch(() => undefined)
         copied++
@@ -392,7 +398,12 @@ const jiraStep = defineAction(
     let imported = 0
     for (let i = 0; i < commentRecords.length; i += 500) imported += (await ctx.db.collection('comments').import(commentRecords.slice(i, i + 500))).imported.length
     const found = issues.flatMap((issue, n) => (issue.fields.attachment ?? []).map((a) => ({ task: ids[n]!, a })))
+    let tooLarge = 0
     for (const { task, a } of found) {
+      if ((a.size ?? 0) > MAX_FILE_BYTES) {
+        tooLarge++
+        continue
+      }
       const source = await stableId(site.site, 'attachment', a.id)
       if ((await ctx.db.collection('attachments').count({ source })) > 0) continue
       await ctx.db.collection('jiraFiles').insert({ import: run.id, task, source, url: a.content, name: a.filename.slice(0, 255) }).catch(() => undefined)
@@ -400,7 +411,7 @@ const jiraStep = defineAction(
     const read = page.isLast !== false || !page.nextPageToken || !issues.length
     await ctx.db.collection('jiraImports').update(run.id, { done: read, cursor: read ? null : page.nextPageToken! })
     const left = await ctx.db.collection('jiraFiles').count({ import: run.id })
-    return { imported: result.imported.length, skipped: result.skipped.length + unchanged, updated, comments: imported, files: 0, failed: 0, left, done: read && left === 0 }
+    return { imported: result.imported.length, skipped: result.skipped.length + unchanged, updated, comments: imported, files: 0, failed: tooLarge, left, done: read && left === 0 }
   },
 )
 

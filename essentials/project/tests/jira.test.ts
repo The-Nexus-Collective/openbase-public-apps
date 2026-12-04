@@ -252,6 +252,21 @@ describe('jira import', () => {
     expect(files.map((f) => f.file?.name)).toEqual(['trace.log'])
   })
 
+  it('[S34] an attachment over 25 MB is skipped and counted, the others are still copied', async () => {
+    const project = newKey()
+    const { a, started } = await imported(project, (site) => {
+      const [search, answer] = withComments(project)(site)
+      const found = JSON.parse((search as { body: string }).body) as { issues: { fields: { attachment: unknown[] } }[] }
+      found.issues[0]!.fields.attachment.unshift({ id: '500', filename: 'video.mp4', content: `${site}/rest/api/3/attachment/content/500`, size: 30 * 1024 * 1024 })
+      return [{ ...search!, body: JSON.stringify(found) }, answer!]
+    })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 1, failed: 1, left: 1, done: false })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ files: 1, failed: 0, left: 0, done: true })
+    const [task] = (await a.collection('tasks').list({ where: { space: started.space }, limit: 5 })) as unknown as Task[]
+    const files = await a.collection('attachments').list({ where: { task: task!.id }, limit: 5 })
+    expect(files.map((f) => f.file?.name)).toEqual(['trace.log'])
+  })
+
   it('[S34] a second run takes what changed in Jira, without its attachments twice', async () => {
     const project = newKey()
     const { a, started, site } = await imported(project, withComments(project))

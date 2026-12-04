@@ -33,19 +33,21 @@ export function JiraPage() {
   const [key, setKey] = useState('')
   const [running, setRunning] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [counts, setCounts] = useState({ imported: 0, updated: 0, comments: 0, files: 0 })
+  const [counts, setCounts] = useState({ imported: 0, updated: 0, comments: 0, files: 0, failed: 0 })
+  const [shown, setShown] = useState<string | null>(null)
   const stop = useRef(false)
 
   useEffect(() => {
     if (!running) return
     stop.current = false
-    setCounts({ imported: 0, updated: 0, comments: 0, files: 0 })
+    setCounts({ imported: 0, updated: 0, comments: 0, files: 0, failed: 0 })
+    setShown(running)
     let alive = true
     void (async () => {
       try {
         for (;;) {
-          const out = (await step.run({ import: running })) as { done: boolean; imported: number; updated: number; comments: number; files: number }
-          setCounts((c) => ({ imported: c.imported + out.imported, updated: c.updated + out.updated, comments: c.comments + out.comments, files: c.files + out.files }))
+          const out = (await step.run({ import: running })) as { done: boolean; imported: number; updated: number; comments: number; files: number; failed: number }
+          setCounts((c) => ({ imported: c.imported + out.imported, updated: c.updated + out.updated, comments: c.comments + out.comments, files: c.files + out.files, failed: c.failed + out.failed }))
           await overview.refresh()
           if (out.done || stop.current || !alive) break
         }
@@ -131,7 +133,7 @@ export function JiraPage() {
               <ListItem
                 key={i.id}
                 title={`${i.name} (${i.project})`}
-                subtitle={running === i.id ? t('importCounts', counts) : t('tasks', { n: i.tasks })}
+                subtitle={shown === i.id ? [t('importCounts', counts), ...(counts.failed ? [t('importSkipped', counts)] : [])].join(' · ') : t('tasks', { n: i.tasks })}
                 actions={
                   <>
                     <Badge tone={i.done ? 'success' : running === i.id ? 'info' : 'warning'}>{t(i.done ? 'importDone' : running === i.id ? 'importRunning' : 'importPaused')}</Badge>
