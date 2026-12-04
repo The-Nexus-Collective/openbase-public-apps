@@ -22,7 +22,7 @@ actions, rules and scenarios.
 | `working-time@1` | `workingTimes` | Dated working time per employment: hours per weekday (`hoursMon` … `hoursSun`), kind, weekly hours, leave days. Actions `plannedHours(employment, date)` and `personDays(employment, from, to)`; `statutoryLeave` is Germany’s minimum, a hint for German legal entities only. |
 | `org-assignment@1` | `orgAssignments` | Dated org entries per employment: team, manager, location, job title, cost centre (the largest share), work mode and dotted-line manager from `validFrom`. Defined with its first reader, HR Analytics (ADR 0007 §4). |
 | `compensation@1` | `payEntries` | Dated base pay per employment: amount (money), per month, year or hour, salaries a year, reason, from `validFrom`. Only the person, HR with the pay right, the managers the legal entity lets read it and the apps HR names among the apps that read pay (`readerGrants.payApps`, none by default). Defined with its first reader, HR Analytics. |
-| `pay-component@1` | `payComponents` | Pay beyond the base pay per employment: kind (allowance, benefit, company car, bonus, commission, special payment, other), name, gross amount, paid monthly, quarterly, half-yearly, yearly (in the month of `validFrom` and every 3, 6 or 12 months after) or once on `validFrom`, until `validTo`. Read like `compensation@1`. Defined with its first reader, Payroll data. |
+| `pay-component@1` | `payComponents` | Pay beyond the base pay per employment: kind (allowance, benefit, company car, bonus, commission, special payment, other), name, gross amount (or a `percent` of a month of base pay, with the amount kept current), paid monthly, quarterly, half-yearly, yearly (in the month of `validFrom` and every 3, 6 or 12 months after) or once on `validFrom`, until `validTo`. Read like `compensation@1`. Defined with its first reader, Payroll data. |
 | `personal-details@1` | `personalDetails` | What payroll needs of a person's private details: birth name, name prefix and suffix (DATEV's von and Freiherr), date, place and country of birth, gender, nationality, national identifier (type and value, PESEL for Poland), private address (`street`, `postalCode`, `city`, `country`) and disability (degree, equal status as a boolean, valid until). Every field sensitive, the disability as health data; read only by the person and HR with the personal-details right, never by an app as itself; every read logged. Defined with its first reader, Payroll data. |
 
 Fields naming another contract are `{ type: 'ref', ref: '<key>' }`, held as
@@ -208,7 +208,11 @@ weekly hours of that day times 52. Pay components (`payComponents`, shared as
 monthly, quarterly, half-yearly or yearly, or a bonus, commission or special
 payment paid once. A quarterly, half-yearly or yearly one is paid in the month
 of its first day and every three, six or twelve months after; a year of them
-counts 12, 4, 2 or 1 payments. Only the person, HR of the
+counts 12, 4, 2 or 1 payments. A component may be a percent of a month of
+base pay instead of an amount (a holiday allowance of 50 %): a monthly salary,
+a yearly one divided by 12, an hourly wage times weekly hours times 52 divided
+by 12, on the day it is due. HR Core keeps its amount current when base pay
+changes and in its daily run, and refuses one without base pay on that day. Only the person, HR of the
 workspace and HR teams with the pay right read pay. An app reads it as itself
 only once HR of the workspace names it among the apps that read pay
 (settings, `savePayApps`, kept in `readerGrants.payApps`; none by default, and

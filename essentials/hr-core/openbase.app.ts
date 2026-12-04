@@ -7,7 +7,7 @@ import { DOCUMENT_SOURCES, MAX_DOCUMENT_RETENTION_YEARS, PERSON_ACCESS, RETENTIO
 import { KEEPING_STATUSES } from './shared/kept-teams'
 import { GROUP_KEEPING_STATUSES } from './shared/kept-groups'
 import { VIEW_LISTS } from './shared/views'
-import { COMPONENT_KINDS, MAX_PAYMENTS, MIN_PAYMENTS, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
+import { COMPONENT_KINDS, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_FOR_MANAGERS, PAY_INTERVALS, PAY_REASONS, RECURRENCES } from './shared/pay'
 import { PROPOSAL_AREAS, PROPOSAL_REASONS, PROPOSAL_STATES, SELF_MODES } from './shared/proposals'
 import { SIGNING_STATES } from './shared/signing'
 import { DEFAULT_MIN_GROUP, GENDER_DIMENSIONS, GENDER_MEASURES, MIN_GROUP_CEILING, MIN_GROUP_FLOOR } from './shared/gender-figures'
@@ -391,7 +391,8 @@ export const payComponents = defineCollection({
     employment: f.ref('employments', { onDelete: 'nullify', label: 'Employment' }),
     kind: f.enum(COMPONENT_KINDS, { required: true, label: 'Kind' }),
     name: f.string({ maxLength: 100, label: 'Name', description: 'e.g. Job ticket or Christmas bonus 2026.' }),
-    amount: f.money({ required: true, label: 'Amount', description: 'Gross; for a benefit in kind or a company car its taxable value.' }),
+    amount: f.money({ required: true, label: 'Amount', description: 'Gross; for a benefit in kind or a company car its taxable value. For a component given as a percent, kept by HR Core.' }),
+    percent: f.number({ min: MIN_PERCENT, max: MAX_PERCENT, label: 'Percent of base pay', description: 'When set, the amount is this percent of a month of base pay on the day it is due (a yearly salary / 12, an hourly wage × weekly hours × 52 / 12), kept current by HR Core.' }),
     recurrence: f.enum(RECURRENCES, { required: true, label: 'Paid', description: 'monthly, quarterly, half-yearly, yearly or once; a quarterly, half-yearly or yearly one is paid in the month of validFrom and every 3, 6 or 12 months after.' }),
     validFrom: f.date({ required: true, label: 'From', description: 'For a one-time payment the day it is paid.' }),
     validTo: f.date({ label: 'Until', description: 'The day a recurring component ends; payments due after it are not made. Empty: until further notice.' }),
@@ -1157,7 +1158,7 @@ export default defineApp({
       },
       'pay-component@1': {
         collection: 'payComponents',
-        fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
+        fields: { employment: 'employment', kind: 'kind', name: 'name', amount: 'amount', percent: 'percent', recurrence: 'recurrence', validFrom: 'validFrom', validTo: 'validTo' },
         actions: {},
       },
       'personal-details@1': {

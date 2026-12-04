@@ -416,7 +416,9 @@ export const compensationContract: ContractDefinition = {
  * (empty: until further notice), or a bonus, a commission or a special
  * payment paid `once` on `validFrom`. A quarterly, half-yearly or yearly
  * component is paid in the month of `validFrom` and every 3, 6 or 12 months
- * after it. Gross amounts. Defined with its first reader, Payroll data. Read
+ * after it. Gross amounts; a component given as a `percent` of a month of base
+ * pay (a holiday allowance of 50 %) carries the amount that percent makes on
+ * the day it is due, kept current by the holder. Defined with its first reader, Payroll data. Read
  * like `compensation@1`: the person, HR with the pay right, the managers the
  * legal entity lets read pay and the apps HR names among those that read pay.
  */
@@ -427,6 +429,8 @@ export const payComponentContract: ContractDefinition = {
     kind: { type: 'enum', values: [...COMPONENT_KINDS], required: true },
     name: { type: 'string' },
     amount: { type: 'money', required: true },
+    // Added within @1 (OPEN-200): when set, `amount` is this percent of a month of base pay on the day the component is due, kept current by the holder.
+    percent: { type: 'number' },
     recurrence: { type: 'enum', values: [...RECURRENCES], required: true },
     validFrom: { type: 'date', required: true },
     validTo: { type: 'date' },

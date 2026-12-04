@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CONTRACTS } from '../contract'
-import { componentYearly, RECURRENCES } from '../shared/pay'
+import { componentYearly, dueDayOf, monthlyBaseOf, percentOf, RECURRENCES } from '../shared/pay'
 import { as, day, hire, hr, people, personOf, settle, unique, week } from './helpers'
 
 type Money = { amount: string; currency: string }
@@ -226,6 +226,27 @@ describe('pay', () => {
     expect(pay.recurringYearly).toEqual(eur('2400.00'))
     await hr.action('savePayComponent', { component: quarterly.id, recurrence: 'once', validFrom: day(-5) })
     expect((await payOf(made.employee)).employments[0]!.recurringYearly).toEqual(eur('1200.00'))
+  })
+
+  it('[S252] a holiday allowance given as a percent of base pay: its amount follows base pay, and needs base pay to count from', async () => {
+    expect(monthlyBaseOf({ amount: eur('52000'), interval: 'year' })).toEqual(eur('4333.33'))
+    expect(monthlyBaseOf({ amount: eur('20'), interval: 'hour' }, 40)).toEqual(eur('3466.67'))
+    expect(monthlyBaseOf({ amount: eur('20'), interval: 'hour' }, null)).toBeNull()
+    expect(percentOf(eur('3466.67'), 10)).toEqual(eur('346.67'))
+    expect(dueDayOf({ recurrence: 'yearly', validFrom: '2026-06-01', validTo: '2026-12-31' }, '2027-03-01')).toBe('2026-12-31')
+    expect(dueDayOf({ recurrence: 'yearly', validFrom: '2027-06-01' }, '2027-03-01')).toBe('2027-06-01')
+    const made = await hire({ firstName: 'Ulla', lastName: unique('Urlaubsgeld'), startDate: day(-200) })
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'allowance', percent: 50, recurrence: 'yearly', validFrom: day(-200) })).rejects.toMatchObject({ status: 409 })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-200), amount: eur('4000'), interval: 'month' })
+    const holiday = await hr.action<Component & { percent: number | null }>('savePayComponent', { employment: made.id, kind: 'allowance', name: 'Holiday allowance', percent: 50, recurrence: 'yearly', validFrom: day(-200) })
+    expect(holiday).toMatchObject({ percent: 50, amount: eur('2000.00') })
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'allowance', percent: 10, amount: eur('5'), recurrence: 'yearly', validFrom: day(-200) })).rejects.toMatchObject({ status: 400 })
+    await expect(hr.action('savePayComponent', { employment: made.id, kind: 'allowance', percent: 10.005, recurrence: 'yearly', validFrom: day(-200) })).rejects.toMatchObject({ status: 400 })
+    await hr.action('setPay', { employment: made.id, validFrom: day(-10), amount: eur('4400'), interval: 'month', reason: 'raise' })
+    expect(await hr.collection('payComponents').get(holiday.id)).toMatchObject({ percent: 50, amount: eur('2200.00') })
+    const fixed = await hr.action<Component & { percent: number | null }>('savePayComponent', { component: holiday.id, amount: eur('2100') })
+    expect(fixed.percent ?? null).toBeNull()
+    expect(fixed.amount).toEqual(eur('2100.00'))
   })
 
   it('[S126] pay goes with a hire deleted by mistake, also when HR who deletes may not read pay', async () => {

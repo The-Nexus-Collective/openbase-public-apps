@@ -67,6 +67,38 @@ export function componentYearly(c: { amount: Money; recurrence: Recurrence }): n
   return Number(c.amount.amount) * PAYMENTS_A_YEAR[c.recurrence]
 }
 
+/** A component given as a percent of base pay: between these, with at most two decimals. */
+export const MIN_PERCENT = 0.01
+export const MAX_PERCENT = 1000
+
+/**
+ * A month of base pay, what a percentage component counts from: a monthly
+ * salary as it is, a yearly one divided by 12, an hourly wage times the
+ * weekly hours times 52 divided by 12. Null for an hourly wage without
+ * weekly hours.
+ */
+export function monthlyBaseOf(pay: { amount: Money; interval: PayInterval }, weeklyHours?: number | null): Money | null {
+  const n = Number(pay.amount.amount)
+  if (pay.interval === 'month') return { amount: asAmount(n), currency: pay.amount.currency }
+  if (pay.interval === 'year') return { amount: asAmount(n / 12), currency: pay.amount.currency }
+  if (weeklyHours === null || weeklyHours === undefined) return null
+  return { amount: asAmount((n * weeklyHours * WEEKS_A_YEAR) / 12), currency: pay.amount.currency }
+}
+
+/** `percent` of a month of base pay, rounded to the cent. */
+export function percentOf(base: Money, percent: number): Money {
+  return { amount: asAmount((Number(base.amount) * percent) / 100), currency: base.currency }
+}
+
+/**
+ * The day a component's amount counts from: a one-time payment's day; for a
+ * recurring one today, but not before it starts nor after it ends.
+ */
+export function dueDayOf(c: { recurrence: Recurrence; validFrom: string; validTo?: string | null }, today: string): string {
+  if (c.recurrence === 'once' || today < c.validFrom) return c.validFrom
+  return c.validTo && today > c.validTo ? c.validTo : today
+}
+
 /** Change from one base pay to the next in percent, to one decimal; null across currencies, intervals or from nothing. */
 export function changePercent(before: { amount: Money; interval: PayInterval } | null, after: { amount: Money; interval: PayInterval }): number | null {
   if (!before || before.interval !== after.interval || before.amount.currency !== after.amount.currency) return null

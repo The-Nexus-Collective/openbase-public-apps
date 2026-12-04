@@ -135,6 +135,11 @@ export function formatMoney(m: { amount: string; currency: string } | null | und
   }
 }
 
+/** A share such as 50 %, without a sign: a component given as a percent of base pay. */
+export function formatShare(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(n / 100)
+}
+
 export function formatPercent(n: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(n / 100)
 }

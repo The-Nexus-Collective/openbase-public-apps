@@ -17,7 +17,7 @@ import { addMailAddress, createAccountWithoutMail, issueActivationCode, signOutP
 import { acknowledgeDocument, addDocument, fileFromApp, documentCategoryList, deleteDocumentCategory, deleteDueDocuments, documentList, documentsDue, ensureCategories, personnelFile, refreshDocumentAccess, removeDocument, reviewDocument, saveDocumentCategory, sendDocumentExpiry, updateDocument } from './documents'
 import { importWorkspaceTeams, sendTeamsToWorkspace, sendWorkspaceTeams, workspaceTeams } from './workspace-teams'
 import { deleteWorkspaceGroup, saveWorkspaceGroup, sendGroupsToWorkspace, sendWorkspaceGroups, workspaceGroupKeeping } from './workspace-groups'
-import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay } from './pay'
+import { dropOrphanPay, followPerson, refreshPayOf, personPay, removePay, removePayComponent, savePayComponent, setPay, refreshPercentPay } from './pay'
 import { approvalApproved, approvalRejected, personProposals, proposalChanged, proposalCreated, proposalHistory, withdrawProposal } from './proposal-flow'
 import { essentialTerms } from './statement'
 import { refreshGenderFigures, saveFigureSettings } from './gender'
@@ -185,7 +185,7 @@ const daily = defineTrigger(
   {
     on: { schedule: 'daily', at: '00:15' },
     as: 'app',
-    description: 'Applies org, name, address and team changes due today, starts and ends employments, records ending fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents, Polish Saturday holidays, sends HR’s reminders, counts by gender, drops old previews',
+    description: 'Applies changes due today, starts and ends employments and fixed terms, keeps reporting lines, departments and groups, reminds of fixed terms, probation, permits, documents and Polish Saturday holidays, sends HR’s reminders, counts by gender, updates percent pay, drops old previews',
   },
   async (_event, ctx) => {
     await defaultLegalEntity(ctx)
@@ -204,6 +204,7 @@ const daily = defineTrigger(
     await sendDocumentExpiry(ctx, day)
     await refreshBirthdays(ctx)
     await refreshGenderFigures(ctx, day)
+    await refreshPercentPay(ctx)
     await syncShareLists(ctx)
     await sweepPreviews(ctx)
   },

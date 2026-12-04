@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Section, Select, Skeleton, Stack, Stat, Switch, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
-import { attempt, formatDate, formatMoney, formatPercent, todayLocal, type Rec } from '../hr'
+import { COMPONENT_KINDS, type PayForManagers, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, PAY_INTERVALS, PAY_REASONS, RECURRENCES, type ComponentKind, type PayInterval, type PayReason, type Recurrence } from '../../shared/pay'
+import { attempt, formatDate, formatMoney, formatPercent, formatShare, todayLocal, type Rec } from '../hr'
 import { useT, type T } from '../i18n'
 
 type Money = { amount: string; currency: string }
@@ -51,7 +51,7 @@ export function PersonPay({ employee }: { employee: string }) {
       key={c.id}
       icon={c.recurrence === 'once' ? 'gift' : 'refresh'}
       title={[c.name || t(`pay_kind_${c.kind}`), c.recurrence === 'once' ? formatMoney(c.amount, locale) : t(`pay_every_${c.recurrence}`, { amount: formatMoney(c.amount, locale) })].join(' · ')}
-      subtitle={[c.name ? t(`pay_kind_${c.kind}`) : null, c.recurrence === 'once' ? t('pay_paidOn', { date: formatDate(c.validFrom, locale) }) : span(c.validFrom, c.validTo, locale, t)].filter(Boolean).join(' · ')}
+      subtitle={[typeof c.percent === 'number' ? t('pay_percentOf', { percent: formatShare(c.percent, locale) }) : null, c.name ? t(`pay_kind_${c.kind}`) : null, c.recurrence === 'once' ? t('pay_paidOn', { date: formatDate(c.validFrom, locale) }) : span(c.validFrom, c.validTo, locale, t)].filter(Boolean).join(' · ')}
       preview={c.note ?? undefined}
       menu={
         employment.canEdit
@@ -275,12 +275,20 @@ function BasePayDialog({ open, employment, onClose }: { open: boolean; employmen
 const ONCE_KINDS: readonly ComponentKind[] = ['bonus', 'commission', 'special-payment', 'other']
 const RECURRING_KINDS: readonly ComponentKind[] = ['allowance', 'benefit', 'company-car', 'bonus', 'commission', 'other']
 
+/** A percent as typed, with a comma or a point, or null when it is not one HR Core takes. */
+function typedPercent(text: string): number | null {
+  const n = Number(text.trim().replace(',', '.'))
+  return text.trim() && Number.isFinite(n) && n >= MIN_PERCENT && n <= MAX_PERCENT && Math.round(n * 100) === n * 100 ? n : null
+}
+
 function ComponentDialog({ open, once, component, employment, onClose }: { open: boolean; once: boolean; component: Component | null; employment: EmploymentPay; onClose: () => void }) {
   const { t } = useT()
   const save = useAction(app, 'savePayComponent')
   const [kind, setKind] = useState<ComponentKind>(once ? 'bonus' : 'allowance')
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
+  const [byPercent, setByPercent] = useState(false)
+  const [percent, setPercent] = useState('')
   const [currency, setCurrency] = useState('')
   const [recurrence, setRecurrence] = useState<Recurrence>(once ? 'once' : 'monthly')
   const [validFrom, setValidFrom] = useState('')
@@ -291,6 +299,8 @@ function ComponentDialog({ open, once, component, employment, onClose }: { open:
     setKind(component?.kind ?? (once ? 'bonus' : 'allowance'))
     setName(component?.name ?? '')
     setAmount(component ? component.amount.amount : '')
+    setByPercent(typeof component?.percent === 'number')
+    setPercent(typeof component?.percent === 'number' ? String(component.percent) : '')
     setCurrency(component?.amount.currency ?? employment.current?.amount.currency ?? employment.currency)
     setRecurrence(component?.recurrence ?? (once ? 'once' : 'monthly'))
     setValidFrom(component?.validFrom ?? todayLocal())
@@ -298,15 +308,17 @@ function ComponentDialog({ open, once, component, employment, onClose }: { open:
     setNote(component?.note ?? '')
   }, [open])
   const value = amountOf(amount)
+  const share = typedPercent(percent)
   const isOnce = recurrence === 'once'
+  const ready = byPercent ? share !== null : Boolean(value)
   async function submit() {
-    if (!value) return
+    if (!ready) return
     const ok = await attempt(() =>
       save.run({
         ...(component ? { component: component.id } : { employment: employment.id }),
         kind,
         name: name.trim() || null,
-        amount: { amount: value, currency: currency.trim().toUpperCase() },
+        ...(byPercent ? { percent: share } : { amount: { amount: value!, currency: currency.trim().toUpperCase() }, ...(typeof component?.percent === 'number' ? { percent: null } : {}) }),
         recurrence,
         validFrom,
         ...(isOnce ? {} : { validTo: validTo || null }),
@@ -325,7 +337,7 @@ function ComponentDialog({ open, once, component, employment, onClose }: { open:
       actions={
         <>
           <Button onPress={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={!validFrom || !value || !/^[A-Za-z]{3}$/.test(currency.trim()) || (!isOnce && Boolean(validTo) && validTo < validFrom)} loading={save.loading}>
+          <Button variant="primary" type="submit" disabled={!validFrom || !ready || (!byPercent && !/^[A-Za-z]{3}$/.test(currency.trim())) || (!isOnce && Boolean(validTo) && validTo < validFrom)} loading={save.loading}>
             {t('save')}
           </Button>
         </>
@@ -335,8 +347,15 @@ function ComponentDialog({ open, once, component, employment, onClose }: { open:
         <Stack gap="md">
           <Select label={t('kind')} value={kind} options={kinds.map((k) => ({ value: k, label: t(`pay_kind_${k}`) }))} onChange={(v) => setKind(v as ComponentKind)} />
           <TextField label={t('name')} description={t('pay_nameHint')} value={name} onChange={setName} />
-          <TextField label={t('pay_amount')} description={kind === 'benefit' || kind === 'company-car' ? t('pay_taxableHint') : t('pay_amountHint')} value={amount} onChange={setAmount} required error={amount && !value ? t('pay_amountInvalid') : undefined} />
-          <TextField label={t('currency')} value={currency} onChange={setCurrency} required />
+          <Select label={t('pay_howMuch')} value={byPercent ? 'percent' : 'amount'} options={[{ value: 'amount', label: t('pay_byAmount') }, { value: 'percent', label: t('pay_byPercent') }]} onChange={(v) => setByPercent(v === 'percent')} />
+          {byPercent ? (
+            <TextField label={t('pay_percent')} description={t('pay_percentHint')} value={percent} onChange={setPercent} required error={percent && share === null ? t('pay_percentInvalid') : undefined} />
+          ) : (
+            <>
+              <TextField label={t('pay_amount')} description={kind === 'benefit' || kind === 'company-car' ? t('pay_taxableHint') : t('pay_amountHint')} value={amount} onChange={setAmount} required error={amount && !value ? t('pay_amountInvalid') : undefined} />
+              <TextField label={t('currency')} value={currency} onChange={setCurrency} required />
+            </>
+          )}
           {!isOnce ? (
             <Select label={t('pay_paid')} value={recurrence} options={RECURRENCES.filter((r) => r !== 'once').map((r) => ({ value: r, label: t(`pay_recurrence_${r}`) }))} onChange={(v) => setRecurrence(v as Recurrence)} />
           ) : null}

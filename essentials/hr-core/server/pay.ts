@@ -3,7 +3,7 @@ import { f, type Money } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { addDays, inEffect } from '../shared/dates'
 import { CURRENCY, placeEntry, sameDayRefusal } from '../shared/hr'
-import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, MAX_PAYMENTS, MIN_PAYMENTS, PAY_INTERVALS, PAY_REASONS, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
+import { amountIssue, changePercent, type PayForManagers, COMPONENT_KINDS, componentYearly, dueDayOf, MAX_PAYMENTS, MAX_PERCENT, MIN_PAYMENTS, MIN_PERCENT, monthlyBaseOf, PAY_INTERVALS, PAY_REASONS, percentOf, RECURRENCES, yearlyOf, type PayInterval, type PayReason } from '../shared/pay'
 import { conflict, covers, forbidden, hrOf, hrScope, invalid, listAll, notFound, ownPlaces, patchAll, requireAnyHr, requireHrOf, today, trimmed, type Check, type Ctx, type HrScope, type Patch, type Rec } from './model'
 
 /** Who reads one employment's pay besides HR of the workspace: the person's account, the HR team members with the pay right and the managers its legal entity lets read it. */
@@ -55,7 +55,10 @@ export async function managerSees(ctx: Ctx, e: Rec<'employments'>): Promise<bool
 /** Writes the readers of one employment's pay onto its records, read as the app so the whole reporting line is seen. */
 export async function refreshPayOf(ctx: Ctx, employment: string): Promise<void> {
   const e = await ctx.db.collection('employments').get(employment)
-  if (e) await refreshPayReaders(ctx, new Map([[e.id, await readersOf(ctx, e)]]))
+  if (!e) return
+  await refreshPayReaders(ctx, new Map([[e.id, await readersOf(ctx, e)]]))
+  // A base pay entry made elsewhere (an import, an approved proposal) moves the components given as a percent.
+  await refreshPercentPay(ctx, e.id)
 }
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
@@ -197,6 +200,36 @@ export async function writePay(ctx: Ctx, e: Rec<'employments'>, validFrom: strin
   return results[results.length - 1] as unknown as Rec<'payEntries'>
 }
 
+/** A month of an employment's base pay on a day, what a percentage component counts from; null without base pay (or weekly hours for an hourly wage). */
+async function monthlyBaseOn(ctx: Ctx, employment: string, day: string): Promise<Money | null> {
+  const entry = inEffect(await listAll(ctx, 'payEntries', { employment }), day)
+  if (!entry) return null
+  const time = inEffect(await listAll(ctx, 'workingTimes', { employment }), day)
+  return monthlyBaseOf({ amount: entry.amount, interval: entry.interval as PayInterval }, time?.weeklyHours ?? null)
+}
+
+/**
+ * Keeps the amount of components given as a percent of base pay current:
+ * the percent of a month of base pay on the day each is due (`dueDayOf`).
+ * Runs after base pay changes and every day; a component whose base pay is
+ * gone keeps its last amount.
+ */
+export async function refreshPercentPay(ctx: Ctx, employment?: string): Promise<void> {
+  const day = today()
+  const parts = (await listAll(ctx, 'payComponents', employment ? { employment } : undefined)).filter((c) => typeof c.percent === 'number' && c.employment)
+  for (const c of parts) {
+    const base = await monthlyBaseOn(ctx, c.employment!, dueDayOf(c, day))
+    if (!base) continue
+    const amount = percentOf(base, c.percent!)
+    if (amount.amount !== c.amount.amount || amount.currency !== c.amount.currency) await ctx.db.collection('payComponents').update(c.id, { amount })
+  }
+}
+
+function checkPercent(percent: number): number {
+  if (!(percent >= MIN_PERCENT && percent <= MAX_PERCENT) || Math.round(percent * 100) !== percent * 100) throw invalid('The percent is not right', [`percent: between ${MIN_PERCENT} and ${MAX_PERCENT}, at most two decimals`])
+  return percent
+}
+
 export const setPay = defineAction(
   app,
   {
@@ -218,7 +251,9 @@ export const setPay = defineAction(
   async (input, ctx) => {
     const { e } = await payEmployment(ctx, input.employment)
     const pay = await checkPayChange(ctx, e, input.validFrom, input)
-    return writePay(ctx, e, input.validFrom, pay)
+    const entry = await writePay(ctx, e, input.validFrom, pay)
+    await refreshPercentPay(ctx, e.id)
+    return entry
   },
 )
 
@@ -244,6 +279,7 @@ export const removePay = defineAction(
         { op: 'delete', collection: 'payEntries', id: entry.id, expectedVersion: entry.version },
       ],
     })
+    await refreshPercentPay(ctx, entry.employment)
     return { removed: entry.id }
   },
 )
@@ -253,7 +289,7 @@ export const savePayComponent = defineAction(
   {
     title: 'Save a pay component',
     description:
-      'Adds a part of pay beyond the base to an employment, or changes one when `component` is given: an allowance, a benefit in kind or a company car (its taxable value) paid monthly, quarterly, half-yearly or yearly from `validFrom` until `validTo` (empty: until further notice; a quarterly, half-yearly or yearly one is paid in the month of `validFrom` and every three, six or twelve months after), or a bonus, a commission or a special payment paid once on `validFrom`. Gross amounts. Fields left out keep their value when changing. HR with the pay right. Returns the component.',
+      'Adds a part of pay beyond the base to an employment, or changes one when `component` is given, as a fixed amount or as a percent of a month of base pay (e.g. a holiday allowance of 50 %; HR Core keeps its amount current): an allowance, a benefit in kind or a company car (its taxable value) paid monthly, quarterly, half-yearly or yearly from `validFrom` until `validTo` (empty: until further notice; a quarterly, half-yearly or yearly one is paid in the month of `validFrom` and every three, six or twelve months after), or a bonus, a commission or a special payment paid once on `validFrom`. Gross amounts. Fields left out keep their value when changing. HR with the pay right. Returns the component.',
     effect: 'write',
     api: true,
     input: {
@@ -261,7 +297,8 @@ export const savePayComponent = defineAction(
       employment: f.ref('employments', { label: 'Employment', description: 'Required when adding.' }),
       kind: f.enum(COMPONENT_KINDS, { label: 'Kind' }),
       name: f.string({ maxLength: 100, label: 'Name' }),
-      amount: f.money({ label: 'Amount' }),
+      amount: f.money({ label: 'Amount', description: 'A fixed gross amount; leave it out when giving percent.' }),
+      percent: f.number({ min: MIN_PERCENT, max: MAX_PERCENT, label: 'Percent of base pay', description: 'Instead of an amount: this percent of a month of base pay on the day it is due, e.g. 50 for a holiday allowance of half a month; HR Core keeps the amount current. null turns it back into a fixed amount.' }),
       recurrence: f.enum(RECURRENCES, { label: 'Paid', description: 'monthly, quarterly, half-yearly, yearly or once.' }),
       validFrom: f.date({ label: 'From', description: 'For a one-time payment the day it is paid; within the employment.' }),
       validTo: f.date({ label: 'Until', description: 'Recurring components only; null: until further notice.' }),
@@ -278,18 +315,27 @@ export const savePayComponent = defineAction(
     const kind = input.kind ?? have?.kind
     const recurrence = input.recurrence ?? have?.recurrence
     const validFrom = input.validFrom ?? have?.validFrom
-    const rawAmount = input.amount ?? have?.amount
-    const missing = [!kind && 'kind', !recurrence && 'recurrence', !validFrom && 'validFrom', !rawAmount && 'amount'].filter((x): x is string => Boolean(x))
+    if (input.amount && typeof input.percent === 'number') throw invalid('Give an amount or a percent, not both', ['percent: leave it out with an amount'])
+    const percent = input.percent !== undefined ? (input.percent === null ? null : checkPercent(input.percent)) : input.amount ? null : (have?.percent ?? null)
+    const rawAmount = percent === null ? (input.amount ?? have?.amount) : null
+    const missing = [!kind && 'kind', !recurrence && 'recurrence', !validFrom && 'validFrom', percent === null && !rawAmount && 'amount'].filter((x): x is string => Boolean(x))
     if (missing.length) throw invalid('Some values are missing', missing.map((m) => `${m}: required`))
-    const amount = checkMoney(rawAmount!, 'amount')
     withinEmployment(e, validFrom!, 'validFrom')
     const validTo = recurrence === 'once' ? null : input.validTo !== undefined ? input.validTo : (have?.validTo ?? null)
+    let amount: Money
+    if (percent === null) amount = checkMoney(rawAmount!, 'amount')
+    else {
+      const base = await monthlyBaseOn(ctx, e.id, dueDayOf({ recurrence: recurrence!, validFrom: validFrom!, validTo }, today()))
+      if (!base) throw conflict('A percent counts from base pay, and this employment has none on that day (or no weekly hours for an hourly wage)')
+      amount = percentOf(base, percent)
+    }
     if (recurrence === 'once' && input.validTo) throw invalid('A one-time payment has no end', ['validTo: leave it out for a one-time payment'])
     if (validTo && validTo < validFrom!) throw invalid('The end lies before the start', ['validTo: on or after validFrom'])
     const values = {
       kind: kind!,
       name: input.name !== undefined ? trimmed(input.name) : (have?.name ?? null),
       amount,
+      percent,
       recurrence: recurrence!,
       validFrom: validFrom!,
       validTo,

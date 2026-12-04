@@ -174,8 +174,8 @@ HR Core keeps the people of a company and shares them with the HR apps built on 
   - Enforced by: setPay, removePay, payEntries.validFrom, personPay, payEntries.interval
 - **R89** Only the person, HR of the workspace, HR teams with the pay right and the managers their legal entity lets read pay, also through compensation@1, pay-component@1 and the timeline; an app as itself only as R101 says. Only HR with the pay right changes it. HR Core keeps the readers on each record as accounts, HR teams, managers and the setting change.
   - Enforced by: personPay, personOverview, setPay, hrTeams.pay, payEntries.payHr, payComponents.payHr, payEntries.payManagers, payEntries.access, payComponents.access
-- **R90** Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1.
-  - Enforced by: savePayComponent, removePayComponent, personPay, payComponents.recurrence
+- **R90** Pay components are paid monthly, quarterly, half-yearly or yearly from a day until an end, or once on the day paid, within the employment; a one-time payment has no end. A quarterly, half-yearly or yearly one is paid in the month of its first day and every three, six or twelve months after. The recurring ones running today are added up for a year (12, 4, 2 or 1 payments) when they share one currency. Other apps read them as pay-component@1. A component may be a percent of a month of base pay instead of an amount (a holiday allowance of 50 %): a monthly salary, a yearly one divided by 12, an hourly wage times weekly hours times 52 divided by 12, on the day it is due; HR Core keeps its amount current as base pay changes, and refuses it without base pay on that day.
+  - Enforced by: savePayComponent, removePayComponent, personPay, payComponents.recurrence, setPay, payComponents.percent
 - **R91** Pay goes with the small record and with the person, also when HR who reduces or deletes them may not read pay: HR Core itself deletes it.
   - Enforced by: reducePerson, removeHire, deletePerson, payEntries.employment
 - **R92** Each legal entity decides which managers read the pay of its people: none (the default), the line manager, or everyone above in the reporting line. They read only, and only while the employment runs.
@@ -1787,6 +1787,13 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When HR saves von and Freiin with spaces around, a prefix longer than 20 characters, then clears the prefix
 - Then Both are kept trimmed and shared through personal-details@1; the long one is refused; the cleared prefix is empty
 - Covers: savePersonalDetails
+
+### S252 (R90)
+
+- Given A person with a monthly salary of 4,000 and a holiday allowance of 50 % paid yearly
+- When HR raises the salary to 4,400, gives both an amount and a percent, a percent with three decimals, then turns the allowance into a fixed 2,100
+- Then The allowance is 2,000, then 2,200; both refusals hold; a percent without base pay is refused; the fixed amount drops the percent
+- Covers: savePayComponent, setPay
 
 ## Shared data
 
