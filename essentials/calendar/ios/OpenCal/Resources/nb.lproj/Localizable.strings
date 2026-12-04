@@ -1,16 +1,21 @@
-/* OpenCal for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* OpenCal for iPhone, iPad and Mac. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (valgfritt)";
 "%@ before" = "%@ før";
 "%@ invited you. Are you going?" = "%@ har invitert deg. Blir du med?";
+"+%@ more" = "+%@ til";
 "Accept" = "Godta";
+"Account" = "Konto";
 "Add" = "Legg til";
 "Add guest" = "Legg til gjest";
+"Add guests by email" = "Inviter gjester med e-post";
 "Add reminder" = "Legg til påminnelse";
+"Add video meeting" = "Legg til videomøte";
 "After" = "Etter";
 "All day" = "Hele dagen";
 "All events" = "Alle hendelser";
+"All workspaces" = "Alle arbeidsområder";
 "Annually on %@" = "Årlig den %@";
 "At the start" = "Ved start";
 "Availability unknown" = "Tilgjengelighet ukjent";
@@ -65,6 +70,7 @@
 "Go to date" = "Gå til dato";
 "Going" = "Kommer";
 "Going: %@" = "Kommer: %@";
+"Going?" = "Kommer du?";
 "Guests" = "Gjester";
 "Guests are told it is cancelled." = "Gjestene får beskjed om at den er avlyst.";
 "Install OpenMeet to join the video meeting." = "Installer OpenMeet for å bli med i videomøtet.";
@@ -79,6 +85,7 @@
 "Maybe" = "Kanskje";
 "Maybe: %@" = "Kanskje: %@";
 "Members join in the app, guests through the link." = "Medlemmer blir med i appen, gjester via lenken.";
+"Month" = "Måned";
 "Monthly" = "Månedlig";
 "Monthly on day %@" = "Månedlig den %@.";
 "Monthly on the first %@" = "Månedlig: første %@ i måneden";
@@ -87,9 +94,13 @@
 "Monthly on the second %@" = "Månedlig: andre %@ i måneden";
 "Monthly on the third %@" = "Månedlig: tredje %@ i måneden";
 "More" = "Mer";
+"More options …" = "Flere valg …";
 "Never" = "Aldri";
 "New event" = "Ny hendelse";
+"Next" = "Neste";
+"No" = "Nei";
 "No event selected" = "Ingen hendelse valgt";
+"No events found" = "Fant ingen hendelser";
 "None" = "Ingen";
 "Not going" = "Kommer ikke";
 "Not going: %@" = "Kommer ikke: %@";
@@ -101,16 +112,22 @@
 "Number of times: %@" = "Antall ganger: %@";
 "On date" = "Den";
 "Only the organizer can change this event. You can set your own reminders." = "Bare arrangøren kan endre denne hendelsen. Du kan angi dine egne påminnelser.";
+"Open in Maps" = "Åpne i Kart";
 "OpenCal is not available in this workspace." = "OpenCal er ikke tilgjengelig i dette arbeidsområdet.";
 "Optional" = "Valgfri";
 "Organizer" = "Arrangør";
+"Previous" = "Forrige";
+"Redo" = "Gjør om";
+"Refresh" = "Oppdater";
 "Reminder" = "Påminnelse";
 "Reminders" = "Påminnelser";
 "Remove" = "Fjern";
 "Repeat" = "Gjenta";
 "Repeat on" = "Gjenta på";
+"Reply" = "Svar";
 "Room" = "Rom";
 "Save" = "Lagre";
+"Search" = "Søk";
 "Settings" = "Innstillinger";
 "Share guest link" = "Del gjestelenke";
 "Show all" = "Vis alle";
@@ -138,14 +155,18 @@
 "Until" = "Til";
 "Video meeting" = "Videomøte";
 "View" = "Visning";
+"Week" = "Uke";
+"Week %@" = "Uke %@";
 "Weekly" = "Ukentlig";
 "Weekly on %@" = "Ukentlig på %@";
 "Welcome to OpenCal" = "Velkommen til OpenCal";
 "Yearly" = "Årlig";
+"Yes" = "Ja";
 "You are invited. Are you going?" = "Du er invitert. Blir du med?";
 "You might go" = "Du blir kanskje med";
 "You will not attend; the organizer is told." = "Du deltar ikke; arrangøren får beskjed.";
 "You're going" = "Du blir med";
 "You're not going" = "Du blir ikke med";
 "on day %@" = "den %@.";
+"or call" = "eller ring";
 "until %@" = "til %@";

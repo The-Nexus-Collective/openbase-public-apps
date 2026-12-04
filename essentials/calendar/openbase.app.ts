@@ -53,6 +53,7 @@ export default defineApp({
   icon: 'calendar',
   color: 'blue',
   category: 'communication',
+  desktop: { name: 'OpenCal', program: true, targets: ['macos-universal'] },
   services: ['calendars', 'contacts', 'meetings'],
   collections: { prefs, calendarPrefs, calls },
 })

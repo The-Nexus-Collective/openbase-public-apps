@@ -125,6 +125,20 @@ struct EditorState: Identifiable {
         guests.append(guest)
     }
 
+    /// Invites a mail address; a calendar that sends no invitations gives way to one that does.
+    /// False when the address is none.
+    mutating func invite(_ guest: GuestDraft, calendars: [CalendarView]) -> Bool {
+        let address = guest.address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard address.wholeMatch(of: /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+/) != nil else { return false }
+        add(GuestDraft(address: address, name: guest.name, optional: guest.optional))
+        if let current = calendars.first(where: { $0.workspace == workspace && $0.id == calendar }), !current.canSend,
+           let sending = calendars.first(where: { $0.canSend }) {
+            workspace = sending.workspace
+            calendar = sending.id
+        }
+        return true
+    }
+
     /// An all-day event reminds a day before, a timed one as the person set; times go back to the
     /// person's usual length.
     private mutating func allDayChanged() {

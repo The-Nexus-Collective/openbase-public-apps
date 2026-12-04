@@ -1,0 +1,5 @@
+module opencal_engineFFI {
+    header "opencal_engineFFI.h"
+    link "opencal_engine"
+    export *
+}

@@ -1,7 +1,7 @@
-//! OpenCal's engine for the iPhone and iPad app: the account shared by every OpenBase.one app on
-//! the phone, the calendars of every workspace the person belongs to, their events in one view,
-//! and the local cache. The app (SwiftUI) calls the same [`Engine`] through UniFFI and only draws
-//! what it computed.
+//! OpenCal's engine for the iPhone and iPad app and the Mac program (`../../desktop`): the
+//! account shared by every OpenBase.one app on the device, the calendars of every workspace the
+//! person belongs to, their events in one view, and the local cache. The apps (SwiftUI) call the
+//! same [`Engine`] through UniFFI and only draw what it computed.
 //!
 //! The engine talks to OpenCal in each workspace exactly as its screens in the browser do (its
 //! actions and its collections), as the person: what they may not read never reaches the phone.

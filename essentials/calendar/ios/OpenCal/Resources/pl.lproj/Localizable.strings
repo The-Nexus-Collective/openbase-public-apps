@@ -1,16 +1,21 @@
-/* OpenCal for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* OpenCal for iPhone, iPad and Mac. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (opcjonalnie)";
 "%@ before" = "%@ wcześniej";
 "%@ invited you. Are you going?" = "%@ zaprasza Cię. Weźmiesz udział?";
+"+%@ more" = "+%@ więcej";
 "Accept" = "Akceptuj";
+"Account" = "Konto";
 "Add" = "Dodaj";
 "Add guest" = "Dodaj gościa";
+"Add guests by email" = "Zaproś gości przez e-mail";
 "Add reminder" = "Dodaj przypomnienie";
+"Add video meeting" = "Dodaj spotkanie wideo";
 "After" = "Po";
 "All day" = "Cały dzień";
 "All events" = "Wszystkie wydarzenia";
+"All workspaces" = "Wszystkie obszary robocze";
 "Annually on %@" = "Co roku, %@";
 "At the start" = "Na początku";
 "Availability unknown" = "Dostępność nieznana";
@@ -65,6 +70,7 @@
 "Go to date" = "Przejdź do daty";
 "Going" = "Weźmie udział";
 "Going: %@" = "Weźmie udział: %@";
+"Going?" = "Weźmiesz udział?";
 "Guests" = "Goście";
 "Guests are told it is cancelled." = "Goście dowiedzą się, że zostało odwołane.";
 "Install OpenMeet to join the video meeting." = "Zainstaluj OpenMeet, aby dołączyć do spotkania wideo.";
@@ -79,6 +85,7 @@
 "Maybe" = "Może";
 "Maybe: %@" = "Może: %@";
 "Members join in the app, guests through the link." = "Członkowie dołączają w aplikacji, goście przez link.";
+"Month" = "Miesiąc";
 "Monthly" = "Co miesiąc";
 "Monthly on day %@" = "Co miesiąc, %@. dnia";
 "Monthly on the first %@" = "Co miesiąc: 1. %@ miesiąca";
@@ -87,9 +94,13 @@
 "Monthly on the second %@" = "Co miesiąc: 2. %@ miesiąca";
 "Monthly on the third %@" = "Co miesiąc: 3. %@ miesiąca";
 "More" = "Więcej";
+"More options …" = "Więcej opcji …";
 "Never" = "Nigdy";
 "New event" = "Nowe wydarzenie";
+"Next" = "Dalej";
+"No" = "Nie";
 "No event selected" = "Nie wybrano wydarzenia";
+"No events found" = "Nie znaleziono wydarzeń";
 "None" = "Brak";
 "Not going" = "Nie weźmie udziału";
 "Not going: %@" = "Nie weźmie udziału: %@";
@@ -101,16 +112,22 @@
 "Number of times: %@" = "Liczba powtórzeń: %@";
 "On date" = "Dnia";
 "Only the organizer can change this event. You can set your own reminders." = "Tylko organizator może zmienić to wydarzenie. Możesz ustawić własne przypomnienia.";
+"Open in Maps" = "Otwórz w Mapach";
 "OpenCal is not available in this workspace." = "OpenCal nie jest dostępny w tym obszarze roboczym.";
 "Optional" = "Opcjonalny";
 "Organizer" = "Organizator";
+"Previous" = "Wstecz";
+"Redo" = "Ponów";
+"Refresh" = "Odśwież";
 "Reminder" = "Przypomnienie";
 "Reminders" = "Przypomnienia";
 "Remove" = "Usuń";
 "Repeat" = "Powtarzaj";
 "Repeat on" = "Powtarzaj w";
+"Reply" = "Odpowiedz";
 "Room" = "Sala";
 "Save" = "Zapisz";
+"Search" = "Szukaj";
 "Settings" = "Ustawienia";
 "Share guest link" = "Udostępnij link dla gości";
 "Show all" = "Pokaż wszystkie";
@@ -138,14 +155,18 @@
 "Until" = "Do";
 "Video meeting" = "Spotkanie wideo";
 "View" = "Widok";
+"Week" = "Tydzień";
+"Week %@" = "Tydzień %@";
 "Weekly" = "Co tydzień";
 "Weekly on %@" = "Co tydzień: %@";
 "Welcome to OpenCal" = "Witaj w OpenCal";
 "Yearly" = "Co roku";
+"Yes" = "Tak";
 "You are invited. Are you going?" = "Masz zaproszenie. Weźmiesz udział?";
 "You might go" = "Może weźmiesz udział";
 "You will not attend; the organizer is told." = "Nie weźmiesz udziału; organizator zostanie powiadomiony.";
 "You're going" = "Bierzesz udział";
 "You're not going" = "Nie bierzesz udziału";
 "on day %@" = "%@. dnia";
+"or call" = "lub zadzwoń:";
 "until %@" = "do %@";

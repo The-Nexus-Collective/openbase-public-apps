@@ -1,7 +1,11 @@
 import AuthenticationServices
 import Observation
 import SwiftUI
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// The engine's views on the main thread. The engine tells which views changed; only those are
 /// read again, and only what differs is assigned, so SwiftUI redraws no more than changed.
@@ -33,6 +37,10 @@ final class AppModel {
     var editing: EditorState?
     var showsCalendars = false
     var showsDatePicker = false
+    /// The workspace whose events show alone; nil shows those of every workspace.
+    var onlyWorkspace: String? = UserDefaults.standard.string(forKey: "workspace") {
+        didSet { UserDefaults.standard.set(onlyWorkspace, forKey: "workspace") }
+    }
 
     init() {
         demo = Host.demo
@@ -52,10 +60,12 @@ final class AppModel {
             case .account:
                 let wasReady = account.phase == .ready
                 assign(\.account, engine.account())
+                #if os(iOS)
                 if account.phase == .ready && !wasReady && !demo {
                     Host.relaxKeychain()
                     Push.shared.start(self)
                 }
+                #endif
             case .calendars:
                 assign(\.calendars, engine.calendars())
             case .events:
@@ -118,6 +128,13 @@ final class AppModel {
         }
     }
 
+    /// Makes sure the events from one day to another are loaded, with some weeks around them.
+    func load(from: Date, to: Date) {
+        if from < Date(seconds: events.from) || to > Date(seconds: events.to) {
+            engine.setRange(from: Days.add(-14, to: from).seconds, to: Days.add(28, to: to).seconds)
+        }
+    }
+
     /// The days of the loaded range that have events, the day shown first and today.
     var agenda: [(day: Date, rows: [EventRow])] {
         var days: [Date] = []
@@ -141,7 +158,7 @@ final class AppModel {
         let start = day.seconds
         let end = Days.add(1, to: day).seconds
         return events.items.filter { row in
-            row.allDay ? row.startDay <= key && key < row.endDay : row.start < end && row.end > start
+            shows(row) && (row.allDay ? row.startDay <= key && key < row.endDay : row.start < end && row.end > start)
         }
         .sorted { a, b in a.allDay != b.allDay ? a.allDay : a.start < b.start }
     }
@@ -165,17 +182,34 @@ final class AppModel {
         account.workspaces.first { $0.id == id }?.name ?? id
     }
 
+    /// The workspaces OpenCal can show.
+    var workspaces: [WorkspaceView] { account.workspaces.filter { $0.state != .unavailable } }
+
+    /// `onlyWorkspace` while the account still has it; nil when every workspace shows.
+    var shownWorkspace: String? {
+        guard let id = onlyWorkspace, workspaces.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    func shows(_ row: EventRow) -> Bool { shownWorkspace.map { $0 == row.workspace } ?? true }
+
     var multipleWorkspaces: Bool { account.workspaces.filter { $0.state != .unavailable }.count > 1 }
 
     /// A new event at the time given, or else in the next hour of today or at 9 on another day.
     func create(at time: Date? = nil) {
-        guard let calendar = engine.writable().first else {
+        editing = newEvent(at: time)
+    }
+
+    /// What a new event starts as; nil, with a word to the person, when no calendar takes one.
+    func newEvent(at time: Date? = nil) -> EditorState? {
+        let writable = engine.writable()
+        guard let calendar = writable.first(where: { $0.workspace == shownWorkspace }) ?? writable.first else {
             say(L("There is no calendar to add the event to."))
-            return
+            return nil
         }
         let hour = Calendar.current.component(.hour, from: .now)
         let start = time ?? Calendar.current.date(byAdding: .hour, value: Days.key(day) == Days.key(.now) ? hour + 1 : 9, to: day) ?? day
-        editing = EditorState(new: calendar, start: start, prefs: prefs)
+        return EditorState(new: calendar, start: start, prefs: prefs)
     }
 
     func edit(_ event: EventView) {
@@ -207,11 +241,11 @@ final class AppModel {
         if row.ownVideo {
             engine.joinMeeting(key: row.key)
         } else if let link = row.meeting, let url = URL(string: link) {
-            UIApplication.shared.open(url)
+            Platform.open(url)
         }
     }
 
-    /// OpenMeet joins the meeting; without OpenMeet on the phone the browser does.
+    /// OpenMeet joins the meeting; without OpenMeet on the device the browser does.
     private func open(_ meeting: MeetingHandoff) {
         var link = URLComponents()
         link.scheme = "openmeet"
@@ -225,13 +259,13 @@ final class AppModel {
         ] + (meeting.fallback.map { [URLQueryItem(name: "link", value: $0)] } ?? [])
         let fallback = meeting.fallback.flatMap(URL.init(string:))
         guard let url = link.url else {
-            if let fallback { UIApplication.shared.open(fallback) }
+            if let fallback { Platform.open(fallback) }
             return
         }
-        UIApplication.shared.open(url) { opened in
+        Platform.open(url) { opened in
             guard !opened else { return }
             if let fallback {
-                UIApplication.shared.open(fallback)
+                Platform.open(fallback)
             } else {
                 self.say(L("Install OpenMeet to join the video meeting."))
             }
@@ -242,7 +276,9 @@ final class AppModel {
 
     func cameToFront() {
         engine.wake()
+        #if os(iOS)
         if !demo { Host.relaxKeychain() }
+        #endif
     }
 
     // MARK: Sign-in
@@ -282,8 +318,12 @@ final class Bridge: Listener, @unchecked Sendable {
 final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated {
+            #if os(iOS)
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            #else
+            return NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow()
+            #endif
         }
     }
 }

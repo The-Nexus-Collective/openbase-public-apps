@@ -80,7 +80,7 @@ struct EditorView: View {
                 .disabled(readOnly)
             }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("Cancel")) { dismiss() }
@@ -108,6 +108,7 @@ struct EditorView: View {
             }
             .task(id: busyQuestion) { askBusy() }
         }
+        .sheetSize(width: 520, height: 640)
         .interactiveDismissDisabled(state.isNew && !state.title.isEmpty)
     }
 
@@ -200,9 +201,7 @@ struct EditorView: View {
             }
             if !readOnly {
                 TextField(L("Add guest"), text: $guest)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.emailAddress)
+                    .addressField()
                     .focused($typingGuest)
                     .onSubmit { add(GuestDraft(address: guest, name: "", optional: false)) }
                     .onChange(of: guest) { _, query in
@@ -273,15 +272,7 @@ struct EditorView: View {
     }
 
     private func add(_ draft: GuestDraft) {
-        let address = draft.address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard address.wholeMatch(of: /[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+/) != nil else { return }
-        state.add(GuestDraft(address: address, name: draft.name, optional: draft.optional))
-        if let current = calendars.first(where: { $0.workspace == state.workspace && $0.id == state.calendar }), !current.canSend,
-           let sending = calendars.first(where: { $0.canSend }) {
-            state.workspace = sending.workspace
-            state.calendar = sending.id
-        }
-        guest = ""
+        if state.invite(draft, calendars: calendars) { guest = "" }
     }
 }
 
@@ -426,8 +417,9 @@ struct CustomRepeatView: View {
                     }
                 }
             }
+            .sheetSize(width: 420, height: 460)
             .navigationTitle(L("Custom repetition"))
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L("Cancel")) { dismiss() }

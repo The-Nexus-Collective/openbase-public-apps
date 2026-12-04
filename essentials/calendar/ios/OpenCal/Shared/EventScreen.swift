@@ -101,7 +101,7 @@ struct EventScreen: View {
             }
             if !event.description.isEmpty {
                 Section(L("Notes")) {
-                    Text(linked(event.description)).textSelection(.enabled)
+                    Text(linkedText(event.description)).textSelection(.enabled)
                 }
             }
             if let error = event.error {
@@ -111,10 +111,9 @@ struct EventScreen: View {
         .overlay(alignment: .top) {
             if event.loading { ProgressView().padding(.top, 8) }
         }
-        .navigationTitle(row.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .detailTitle(row.title)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 if row.editable {
                     Button(L("Edit")) { model.edit(event) }
                         .disabled(event.loading)
@@ -132,7 +131,7 @@ struct EventScreen: View {
                     } label: {
                         Label(L("Duplicate"), systemImage: "plus.square.on.square")
                     }
-                    if !people.isEmpty, let mail = mailURL(people.map(\.address), subject: row.title) {
+                    if !people.isEmpty, let mail = mailLink(people.map(\.address), subject: row.title) {
                         Button {
                             openURL(mail)
                         } label: {
@@ -156,54 +155,17 @@ struct EventScreen: View {
                 .disabled(event.loading)
             }
         }
-        .confirmationDialog(L("Delete this event?"), isPresented: $asksDelete, titleVisibility: .visible) {
-            if row.recurring && row.editable {
-                Button(L("This event"), role: .destructive) { model.engine.remove(key: row.key, scope: .one) }
-                Button(L("This and following events"), role: .destructive) { model.engine.remove(key: row.key, scope: .following) }
-                Button(L("All events"), role: .destructive) { model.engine.remove(key: row.key, scope: .all) }
-            } else {
-                Button(L("Delete"), role: .destructive) { model.engine.remove(key: row.key, scope: .all) }
-            }
-            Button(L("Cancel"), role: .cancel) {}
-        } message: {
-            if !row.editable {
-                Text(L("You will not attend; the organizer is told."))
-            } else if !people.isEmpty {
-                Text(L("Guests are told it is cancelled."))
-            }
-        }
+        .asksDelete(event, isPresented: $asksDelete)
     }
+}
 
-    private func firstDay(_ row: EventRow) -> Date {
-        row.allDay ? Days.date(row.startDay) ?? Date(seconds: row.start) : Date(seconds: row.start)
-    }
+/// The day an event begins on.
+func firstDay(_ row: EventRow) -> Date {
+    row.allDay ? Days.date(row.startDay) ?? Date(seconds: row.start) : Date(seconds: row.start)
+}
 
-    private func dateText(_ row: EventRow) -> String {
-        firstDay(row).formatted(.dateTime.weekday(.wide).day().month(.wide).year())
-    }
-
-    private func mailURL(_ addresses: [String], subject: String) -> URL? {
-        var mail = URLComponents()
-        mail.scheme = "mailto"
-        mail.path = addresses.joined(separator: ",")
-        if !subject.isEmpty { mail.queryItems = [URLQueryItem(name: "subject", value: subject)] }
-        return mail.url
-    }
-
-    /// Web addresses, mail addresses and phone numbers in the notes open when tapped.
-    private func linked(_ text: String) -> AttributedString {
-        var value = AttributedString(text)
-        let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber]
-        guard let detector = try? NSDataDetector(types: types.rawValue) else { return value }
-        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            let url = match.url ?? match.phoneNumber.flatMap { URL(string: "tel:" + $0.filter { "+0123456789".contains($0) }) }
-            guard let url, let range = Range(match.range, in: text),
-                  let start = AttributedString.Index(range.lowerBound, within: value),
-                  let end = AttributedString.Index(range.upperBound, within: value) else { continue }
-            value[start..<end].link = url
-        }
-        return value
-    }
+func dateText(_ row: EventRow) -> String {
+    firstDay(row).formatted(.dateTime.weekday(.wide).day().month(.wide).year())
 }
 
 /// A web address opens in the browser, a place in Maps.
@@ -219,7 +181,7 @@ private struct LocationRow: View {
             }
             .contextMenu {
                 Button {
-                    UIPasteboard.general.string = location
+                    Platform.copy(location)
                 } label: {
                     Label(L("Copy"), systemImage: "doc.on.doc")
                 }
@@ -354,7 +316,7 @@ private struct Avatar: View {
     var body: some View {
         ZStack {
             if room {
-                Circle().fill(Color(uiColor: .tertiarySystemFill))
+                Circle().fill(Platform.faintFill)
                 Image(systemName: "building.2").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 Circle().fill(Self.colors[abs(address.lowercased().unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Self.colors.count])
@@ -374,14 +336,12 @@ private struct Avatar: View {
 
 /// An answer's color, dark enough to read as text in light mode and light enough in dark mode.
 func answerColor(_ response: String) -> Color {
-    let pair: (light: UIColor, dark: UIColor)
     switch response {
-    case "ACCEPTED": pair = (UIColor(red: 0.11, green: 0.50, blue: 0.27, alpha: 1), UIColor(red: 0.30, green: 0.82, blue: 0.49, alpha: 1))
-    case "TENTATIVE": pair = (UIColor(red: 0.60, green: 0.36, blue: 0.0, alpha: 1), UIColor(red: 1.0, green: 0.70, blue: 0.25, alpha: 1))
-    case "DECLINED": pair = (UIColor(red: 0.71, green: 0.14, blue: 0.09, alpha: 1), UIColor(red: 1.0, green: 0.42, blue: 0.38, alpha: 1))
-    default: return .secondary
+    case "ACCEPTED": Platform.adaptive(light: Color(red: 0.11, green: 0.50, blue: 0.27), dark: Color(red: 0.30, green: 0.82, blue: 0.49))
+    case "TENTATIVE": Platform.adaptive(light: Color(red: 0.60, green: 0.36, blue: 0.0), dark: Color(red: 1.0, green: 0.70, blue: 0.25))
+    case "DECLINED": Platform.adaptive(light: Color(red: 0.71, green: 0.14, blue: 0.09), dark: Color(red: 1.0, green: 0.42, blue: 0.38))
+    default: .secondary
     }
-    return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? pair.dark : pair.light })
 }
 
 /// How long a timed event is, in the person's language.
@@ -448,14 +408,14 @@ func reminderText(_ minutes: UInt32) -> String {
 }
 
 /// How many guests said yes, maybe and no, and how many have not answered.
-private func answerSummary(_ guests: [GuestView]) -> String {
+func answerSummary(_ guests: [GuestView]) -> String {
     let count = { (answer: String) in String(guests.filter { $0.response == answer }.count) }
     let awaiting = String(guests.filter { !["ACCEPTED", "TENTATIVE", "DECLINED"].contains($0.response) }.count)
     return [L("Going: %@", count("ACCEPTED")), L("Maybe: %@", count("TENTATIVE")), L("Not going: %@", count("DECLINED")), L("Awaiting: %@", awaiting)]
         .joined(separator: " · ")
 }
 
-private func answerText(_ response: String, optional: Bool) -> String {
+func answerText(_ response: String, optional: Bool) -> String {
     let answer: String
     switch response {
     case "ACCEPTED": answer = L("Going")
@@ -472,5 +432,62 @@ private func answerSymbol(_ response: String) -> String {
     case "DECLINED": return "xmark.circle"
     case "TENTATIVE": return "questionmark.circle"
     default: return "circle.dashed"
+    }
+}
+
+/// A mail to the addresses, with the subject when there is one.
+func mailLink(_ addresses: [String], subject: String) -> URL? {
+    var mail = URLComponents()
+    mail.scheme = "mailto"
+    mail.path = addresses.joined(separator: ",")
+    if !subject.isEmpty { mail.queryItems = [URLQueryItem(name: "subject", value: subject)] }
+    return mail.url
+}
+
+/// Web addresses, mail addresses and phone numbers in the notes open when tapped.
+func linkedText(_ text: String) -> AttributedString {
+    var value = AttributedString(text)
+    let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber]
+    guard let detector = try? NSDataDetector(types: types.rawValue) else { return value }
+    for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        let url = match.url ?? match.phoneNumber.flatMap { URL(string: "tel:" + $0.filter { "+0123456789".contains($0) }) }
+        guard let url, let range = Range(match.range, in: text),
+              let start = AttributedString.Index(range.lowerBound, within: value),
+              let end = AttributedString.Index(range.upperBound, within: value) else { continue }
+        value[start..<end].link = url
+    }
+    return value
+}
+
+extension View {
+    /// Asks before the event goes: for a repeating one which occurrences, and says who is told.
+    func asksDelete(_ event: EventView, isPresented: Binding<Bool>) -> some View {
+        modifier(DeleteQuestion(event: event, isPresented: isPresented))
+    }
+}
+
+private struct DeleteQuestion: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let event: EventView
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        let row = event.row
+        content.confirmationDialog(L("Delete this event?"), isPresented: $isPresented, titleVisibility: .visible) {
+            if row.recurring && row.editable {
+                Button(L("This event"), role: .destructive) { model.engine.remove(key: row.key, scope: .one) }
+                Button(L("This and following events"), role: .destructive) { model.engine.remove(key: row.key, scope: .following) }
+                Button(L("All events"), role: .destructive) { model.engine.remove(key: row.key, scope: .all) }
+            } else {
+                Button(L("Delete"), role: .destructive) { model.engine.remove(key: row.key, scope: .all) }
+            }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            if !row.editable {
+                Text(L("You will not attend; the organizer is told."))
+            } else if event.guests.contains(where: { !$0.room }) {
+                Text(L("Guests are told it is cancelled."))
+            }
+        }
     }
 }

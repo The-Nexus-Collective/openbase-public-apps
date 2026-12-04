@@ -1,6 +1,6 @@
 [package]
 name = "opencal-engine"
-description = "OpenCal's engine for the iPhone and iPad app: the account, the calendars of every workspace in one view, the local cache"
+description = "OpenCal's engine for the iPhone, iPad and Mac apps: the account, the calendars of every workspace in one view, the local cache"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

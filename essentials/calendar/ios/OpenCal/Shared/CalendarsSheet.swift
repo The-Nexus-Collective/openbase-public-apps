@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// The calendars of every workspace, each to show or hide in the combined view, with its colour.
 struct CalendarsSheet: View {
@@ -13,7 +12,7 @@ struct CalendarsSheet: View {
             List {
                 if all.contains(where: \.hidden) {
                     Section {
-                        Button(L("Show all")) { showOnly(nil) }
+                        Button(L("Show all")) { model.showOnly(nil) }
                     }
                 }
                 ForEach(model.calendars.sections, id: \.workspace) { section in
@@ -31,7 +30,7 @@ struct CalendarsSheet: View {
                                 .foregroundStyle(.secondary)
                         default:
                             ForEach(section.calendars, id: \.id) { calendar in
-                                row(calendar)
+                                CalendarRow(calendar: calendar)
                             }
                         }
                     } header: {
@@ -57,7 +56,7 @@ struct CalendarsSheet: View {
                 }
             }
             .navigationTitle(L("Calendars"))
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Done")) { dismiss() }
@@ -65,11 +64,17 @@ struct CalendarsSheet: View {
             }
         }
     }
+}
 
-    private func row(_ calendar: CalendarView) -> some View {
+/// One calendar to show or hide, with its colour; its menu shows it alone or picks a colour.
+struct CalendarRow: View {
+    @Environment(AppModel.self) private var model
+    let calendar: CalendarView
+
+    var body: some View {
         HStack(spacing: 10) {
             Menu {
-                colours(calendar)
+                CalendarColours(calendar: calendar)
             } label: {
                 Circle()
                     .fill(Color(hex: calendar.color))
@@ -77,6 +82,8 @@ struct CalendarsSheet: View {
                     .frame(width: 30, height: 30)
                     .contentShape(Rectangle())
             }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
             .accessibilityLabel(L("Colour"))
             Toggle(isOn: Binding(
                 get: { !calendar.hidden },
@@ -93,22 +100,35 @@ struct CalendarsSheet: View {
             }
             .tint(Color(hex: calendar.color))
         }
-        .contextMenu {
-            Button {
-                showOnly(calendar)
-            } label: {
-                Label(L("Display this only"), systemImage: "eye")
-            }
-            Menu {
-                colours(calendar)
-            } label: {
-                Label(L("Colour"), systemImage: "paintpalette")
-            }
+        .contextMenu { CalendarMenu(calendar: calendar) }
+    }
+}
+
+/// What a calendar's context menu offers: it alone, and its colour.
+struct CalendarMenu: View {
+    @Environment(AppModel.self) private var model
+    let calendar: CalendarView
+
+    var body: some View {
+        Button {
+            model.showOnly(calendar)
+        } label: {
+            Label(L("Display this only"), systemImage: "eye")
+        }
+        Menu {
+            CalendarColours(calendar: calendar)
+        } label: {
+            Label(L("Colour"), systemImage: "paintpalette")
         }
     }
+}
 
-    @ViewBuilder
-    private func colours(_ calendar: CalendarView) -> some View {
+/// The palette's colours for a calendar, the one it has ticked.
+struct CalendarColours: View {
+    @Environment(AppModel.self) private var model
+    let calendar: CalendarView
+
+    var body: some View {
         ForEach(Array(model.engine.palette().enumerated()), id: \.offset) { index, colour in
             Button {
                 model.engine.setColor(workspace: calendar.workspace, calendar: calendar.id, color: colour)
@@ -116,26 +136,22 @@ struct CalendarsSheet: View {
                 Label {
                     Text(L("Colour %@", String(index + 1)))
                 } icon: {
-                    Image(uiImage: swatch(colour, picked: colour.lowercased() == calendar.color.lowercased()))
+                    Platform.swatch(colour, picked: colour.lowercased() == calendar.color.lowercased())
                 }
             }
         }
     }
+}
 
+extension AppModel {
     /// Shows the one calendar and hides every other, of every workspace; none shows them all.
-    private func showOnly(_ kept: CalendarView?) {
-        for calendar in all {
+    func showOnly(_ kept: CalendarView?) {
+        for calendar in calendars.sections.flatMap(\.calendars) {
             let hidden = kept.map { !($0.workspace == calendar.workspace && $0.id == calendar.id) } ?? false
             if calendar.hidden != hidden {
-                model.engine.setHidden(workspace: calendar.workspace, calendar: calendar.id, hidden: hidden)
+                engine.setHidden(workspace: calendar.workspace, calendar: calendar.id, hidden: hidden)
             }
         }
-    }
-
-    /// Menus draw their icons as templates; the swatch keeps its colour.
-    private func swatch(_ hex: String, picked: Bool) -> UIImage {
-        let image = UIImage(systemName: picked ? "checkmark.circle.fill" : "circle.fill") ?? UIImage()
-        return image.withTintColor(UIColor(Color(hex: hex)), renderingMode: .alwaysOriginal)
     }
 }
 
@@ -192,7 +208,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle(L("Settings"))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     private func set(_ patch: PrefsPatch) {

@@ -6,6 +6,10 @@ OpenCal is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,
 actions, rules and scenarios; `domain.md` the terms it uses.
 
+On phones it has its own iPhone and iPad app (`ios/`), and on the Mac its own
+program (`desktop/`, see its README), both on the same Rust engine. On Windows
+and Linux the launcher opens it in its own window.
+
 Its tests need the platform's calendars, contacts or meeting rooms, so
 `scripts/essentials/test.ts` skips them and they run on the platform when
 the app is published (see the essentials README).

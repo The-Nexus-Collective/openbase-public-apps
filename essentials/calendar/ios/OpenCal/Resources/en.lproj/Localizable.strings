@@ -1,16 +1,21 @@
-/* OpenCal for iPhone and iPad. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
+/* OpenCal for iPhone, iPad and Mac. Keys are the English text; scripts/ios/check-words.py checks that every language has every key the app uses. */
 
 "%1$@ · %2$@" = "%1$@ · %2$@";
 "%@ (optional)" = "%@ (optional)";
 "%@ before" = "%@ before";
 "%@ invited you. Are you going?" = "%@ invited you. Are you going?";
+"+%@ more" = "+%@ more";
 "Accept" = "Accept";
+"Account" = "Account";
 "Add" = "Add";
 "Add guest" = "Add guest";
+"Add guests by email" = "Add guests by email";
 "Add reminder" = "Add reminder";
+"Add video meeting" = "Add video meeting";
 "After" = "After";
 "All day" = "All day";
 "All events" = "All events";
+"All workspaces" = "All workspaces";
 "Annually on %@" = "Annually on %@";
 "At the start" = "At the start";
 "Availability unknown" = "Availability unknown";
@@ -65,6 +70,7 @@
 "Go to date" = "Go to date";
 "Going" = "Going";
 "Going: %@" = "Going: %@";
+"Going?" = "Going?";
 "Guests" = "Guests";
 "Guests are told it is cancelled." = "Guests are told it is cancelled.";
 "Install OpenMeet to join the video meeting." = "Install OpenMeet to join the video meeting.";
@@ -79,6 +85,7 @@
 "Maybe" = "Maybe";
 "Maybe: %@" = "Maybe: %@";
 "Members join in the app, guests through the link." = "Members join in the app, guests through the link.";
+"Month" = "Month";
 "Monthly" = "Monthly";
 "Monthly on day %@" = "Monthly on day %@";
 "Monthly on the first %@" = "Monthly on the first %@";
@@ -87,9 +94,13 @@
 "Monthly on the second %@" = "Monthly on the second %@";
 "Monthly on the third %@" = "Monthly on the third %@";
 "More" = "More";
+"More options …" = "More options …";
 "Never" = "Never";
 "New event" = "New event";
+"Next" = "Next";
+"No" = "No";
 "No event selected" = "No event selected";
+"No events found" = "No events found";
 "None" = "None";
 "Not going" = "Not going";
 "Not going: %@" = "Not going: %@";
@@ -101,16 +112,22 @@
 "Number of times: %@" = "Number of times: %@";
 "On date" = "On date";
 "Only the organizer can change this event. You can set your own reminders." = "Only the organizer can change this event. You can set your own reminders.";
+"Open in Maps" = "Open in Maps";
 "OpenCal is not available in this workspace." = "OpenCal is not available in this workspace.";
 "Optional" = "Optional";
 "Organizer" = "Organizer";
+"Previous" = "Previous";
+"Redo" = "Redo";
+"Refresh" = "Refresh";
 "Reminder" = "Reminder";
 "Reminders" = "Reminders";
 "Remove" = "Remove";
 "Repeat" = "Repeat";
 "Repeat on" = "Repeat on";
+"Reply" = "Reply";
 "Room" = "Room";
 "Save" = "Save";
+"Search" = "Search";
 "Settings" = "Settings";
 "Share guest link" = "Share guest link";
 "Show all" = "Show all";
@@ -138,14 +155,18 @@
 "Until" = "Until";
 "Video meeting" = "Video meeting";
 "View" = "View";
+"Week" = "Week";
+"Week %@" = "Week %@";
 "Weekly" = "Weekly";
 "Weekly on %@" = "Weekly on %@";
 "Welcome to OpenCal" = "Welcome to OpenCal";
 "Yearly" = "Yearly";
+"Yes" = "Yes";
 "You are invited. Are you going?" = "You are invited. Are you going?";
 "You might go" = "You might go";
 "You will not attend; the organizer is told." = "You will not attend; the organizer is told.";
 "You're going" = "You're going";
 "You're not going" = "You're not going";
 "on day %@" = "on day %@";
+"or call" = "or call";
 "until %@" = "until %@";
